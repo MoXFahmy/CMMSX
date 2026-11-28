@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-11-28-client-console-0.29.4-design.md` (approved 28 Nov 2026). Read it before any task.
 
+**Execution:** subagent-driven (chosen by the owner on 28 Nov 2026), as for earlier releases.
+
 ## Global Constraints
 
 - Start only after 0.29.3 is merged to `main`: `git rebase main` on `feature/console-0.29.4` first (Task 0). Console screens use 0.29.3's tokens and shared components as they land on `main` (see 0.29.3's CHANGELOG entry and `web/src/theme.ts`).
