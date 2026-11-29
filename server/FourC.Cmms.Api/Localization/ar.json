@@ -1431,9 +1431,11 @@
  "8–30 days": "8–30 يومًا",
  "{0} (contractor)": "{0} (مقاول)",
  "Your plan includes {0} office users. Ask CWorks to add more.": "تتضمن باقتك {0} مستخدمين مكتبيين. اطلب من CWorks إضافة المزيد.",
- "Your plan includes 1 office user. Ask CWorks to add more.": "تتضمن باقتك مستخدمًا مكتبيًا واحدًا (1). اطلب من CWorks إضافة المزيد.",
+ "Your plan includes 1 office user. Ask CWorks to add more.": "تتضمن باقتك مستخدمًا مكتبيًا واحدًا. اطلب من CWorks إضافة المزيد.",
  "Your plan includes {0} technicians. Ask CWorks to add more.": "تتضمن باقتك {0} فنيين. اطلب من CWorks إضافة المزيد.",
- "Your plan includes 1 technician. Ask CWorks to add more.": "تتضمن باقتك فنيًا واحدًا (1). اطلب من CWorks إضافة المزيد.",
+ "Your plan includes 1 technician. Ask CWorks to add more.": "تتضمن باقتك فنيًا واحدًا. اطلب من CWorks إضافة المزيد.",
  "This change would make {0} more people office users, and your plan includes {1}. Ask CWorks to add more.": "سيجعل هذا التغيير {0} أشخاصًا إضافيين مستخدمين مكتبيين، وتتضمن باقتك {1}. اطلب من CWorks إضافة المزيد.",
- "This change would make {0} more people technicians, and your plan includes {1}. Ask CWorks to add more.": "سيجعل هذا التغيير {0} أشخاصًا إضافيين فنيين، وتتضمن باقتك {1}. اطلب من CWorks إضافة المزيد."
+ "This change would make {0} more people technicians, and your plan includes {1}. Ask CWorks to add more.": "سيجعل هذا التغيير {0} أشخاصًا إضافيين فنيين، وتتضمن باقتك {1}. اطلب من CWorks إضافة المزيد.",
+ "This change would make 1 more person an office user, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا مستخدمًا مكتبيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد.",
+ "This change would make 1 more person a technician, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا فنيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد."
 }

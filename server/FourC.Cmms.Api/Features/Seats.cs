@@ -100,11 +100,13 @@ public static class Seats
     {
         if (after.Office > before.Office && s.OfficeLimit is { } o && after.Office > o)
             return roleEdit
-                ? $"This change would make {after.Office - before.Office} more people office users, and your plan includes {o}. Ask CWorks to add more."
+                ? after.Office - before.Office == 1 ? $"This change would make 1 more person an office user, and your plan includes {o}. Ask CWorks to add more."
+                    : $"This change would make {after.Office - before.Office} more people office users, and your plan includes {o}. Ask CWorks to add more."
                 : o == 1 ? "Your plan includes 1 office user. Ask CWorks to add more." : $"Your plan includes {o} office users. Ask CWorks to add more.";
         if (after.Technicians > before.Technicians && s.TechnicianLimit is { } t && after.Technicians > t)
             return roleEdit
-                ? $"This change would make {after.Technicians - before.Technicians} more people technicians, and your plan includes {t}. Ask CWorks to add more."
+                ? after.Technicians - before.Technicians == 1 ? $"This change would make 1 more person a technician, and your plan includes {t}. Ask CWorks to add more."
+                    : $"This change would make {after.Technicians - before.Technicians} more people technicians, and your plan includes {t}. Ask CWorks to add more."
                 : t == 1 ? "Your plan includes 1 technician. Ask CWorks to add more." : $"Your plan includes {t} technicians. Ask CWorks to add more.";
         return null;
     }

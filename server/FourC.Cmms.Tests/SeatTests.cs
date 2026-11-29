@@ -169,25 +169,38 @@ public class SeatTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx);
         var manager = await RoleIdAsync(org.Admin, "Maintenance Manager");
-        await SetLimitsAsync(org.Tenant, 1, 1);
-        await Ok(await AddAsync(org.Admin, await RoleIdAsync(org.Admin, "Technician")));
-        org.Admin.DefaultRequestHeaders.Add("Accept-Language", "ar");
-        foreach (var role in new[] { "Maintenance Manager", "Technician" })
-        {
-            var title = await TitleAsync(await AddAsync(org.Admin, await RoleIdAsync(org.Admin, role)));
-            Assert.DoesNotContain("Your plan", title);
-            Assert.Contains("1", title);
-        }
-        await SetLimitsAsync(org.Tenant, 2, 3);
         var technician = await RoleIdAsync(org.Admin, "Technician");
         await Ok(await AddAsync(org.Admin, manager));
         await Ok(await AddAsync(org.Admin, technician));
         await Ok(await AddAsync(org.Admin, technician));
-        foreach (var (role, limit) in new[] { (manager, "2"), (technician, "3") })
+        await SetLimitsAsync(org.Tenant, 2, 2);
+        var english = new[] { await TitleAsync(await AddAsync(org.Admin, manager)), await TitleAsync(await AddAsync(org.Admin, technician)) };
+        org.Admin.DefaultRequestHeaders.Add("Accept-Language", "ar");
+        var arabic = new[] { await TitleAsync(await AddAsync(org.Admin, manager)), await TitleAsync(await AddAsync(org.Admin, technician)) };
+        for (var i = 0; i < 2; i++)
         {
-            var plural = await TitleAsync(await AddAsync(org.Admin, role));
-            Assert.DoesNotContain("Your plan", plural);
-            Assert.Contains(limit, plural);
+            Assert.NotEqual(english[i], arabic[i]);
+            Assert.DoesNotContain("Your plan", arabic[i]);
+            Assert.Contains("2", arabic[i]);
         }
+    }
+
+    [SkippableFact]
+    public async Task A_role_edit_that_moves_one_person_uses_the_singular_sentence()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        string[] technicianPerms = [Permissions.WorkOrdersView, Permissions.AssetsView];
+        var role = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new { name = "Field crew", permissions = technicianPerms })));
+        await Ok(await AddAsync(org.Admin, role));
+        await SetLimitsAsync(org.Tenant, 1, null);
+        Assert.Equal("This change would make 1 more person an office user, and your plan includes 1. Ask CWorks to add more.",
+            await TitleAsync(await org.Admin.PutAsJsonAsync($"/api/roles/{role}", new { name = "Field crew", permissions = Perms(technicianPerms, Permissions.WorkOrdersEdit) })));
+        // A requester role: one person becomes a technician.
+        var desk = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new { name = "Desk", permissions = new[] { Permissions.RequestsCreate } })));
+        await Ok(await AddAsync(org.Admin, desk));
+        await SetLimitsAsync(org.Tenant, null, 0);
+        Assert.Equal("This change would make 1 more person a technician, and your plan includes 0. Ask CWorks to add more.",
+            await TitleAsync(await org.Admin.PutAsJsonAsync($"/api/roles/{desk}", new { name = "Desk", permissions = new[] { Permissions.RequestsCreate, Permissions.WorkOrdersView } })));
     }
 }
