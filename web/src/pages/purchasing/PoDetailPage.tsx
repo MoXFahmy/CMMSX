@@ -68,7 +68,7 @@ export function PoDetailPage() {
         subtitle={<>{o.siteName} · {t('po.orderedOn', { date: fmtDate(o.orderDate) })}{o.expectedDate && ` · ${t('po.expectedOn', { date: fmtDate(o.expectedDate) })}`}</>}
         actions={<>
           {a.submit && <Button leftSection={<IconSend size={16} />} variant={a.approve ? 'default' : 'filled'} onClick={() => act('submit', t('po.submitted'))}>{t('po.submit')}</Button>}
-          {a.approve && <Button leftSection={<IconCheck size={16} />} color="teal" onClick={() => act('approve', t('po.approved'))}>{t('po.approve')}</Button>}
+          {a.approve && <Button leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('po.approved'))}>{t('po.approve')}</Button>}
           {a.receive && <Button leftSection={<IconPackageImport size={16} />} onClick={() => setReceiveOpen(true)}>{t('po.receive')}</Button>}
           {can(P.purchasingCreate) && ['Approved', 'PartiallyReceived', 'Received', 'Closed'].includes(o.status) && (
             <Button variant="default" leftSection={<IconMailForward size={16} />} onClick={() => {

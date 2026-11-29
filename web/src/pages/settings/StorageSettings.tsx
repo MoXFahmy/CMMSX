@@ -16,7 +16,7 @@ const PAGE_SIZE = 100;
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <Card withBorder><Stack gap={2}>
-      <Text c="dimmed" fz="xs" tt="uppercase" fw={600} style={{ letterSpacing: '0.04em' }}>{label}</Text>
+      <Text className="cmx-label">{label}</Text>
       <Text fz="xl" fw={700}>{value}</Text>
       {hint && <Text c="dimmed" fz="xs">{hint}</Text>}
     </Stack></Card>

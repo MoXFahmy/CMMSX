@@ -29,7 +29,7 @@
   --cmx-neutral: #8C98A5;  --cmx-neutral-bg: #ECEFF2;  --cmx-neutral-fg: #3E4955;
 
   /* Chart palette (categorical series): muted hues in clearly stepped lightness; never a status tone, never the action blue. */
-  --cmx-chart-1: #3F4E63; --cmx-chart-2: #B9C6D3; --cmx-chart-3: #C2AE86; --cmx-chart-4: #6F8F7A; --cmx-chart-5: #8E6F8F; --cmx-chart-6: #7C93AD;
+  --cmx-chart-1: #3F4E63; --cmx-chart-2: #7F93A8; --cmx-chart-3: #9C8458; --cmx-chart-4: #6F8F7A; --cmx-chart-5: #8E6F8F; --cmx-chart-6: #7479A8;
 
   /* Safety hazard band. */
   --cmx-hazard: repeating-linear-gradient(135deg, #F2C200 0 10px, #14191F 10px 20px);

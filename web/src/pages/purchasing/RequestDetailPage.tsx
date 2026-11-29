@@ -46,7 +46,7 @@ export function RequestDetailPage() {
         subtitle={<>{r.siteName} · {r.requestedByName}{r.neededBy && ` · ${t('pr.neededBy')} ${fmtDate(r.neededBy)}`}</>}
         actions={<>
           {a.submit && <Button leftSection={<IconSend size={16} />} onClick={() => act('submit', t('pr.submitted'))}>{t('pr.submit')}</Button>}
-          {a.approve && <Button leftSection={<IconCheck size={16} />} color="teal" onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
+          {a.approve && <Button leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
           {a.reject && <Button leftSection={<IconArrowBackUp size={16} />} variant="default" onClick={() => setReason({ kind: 'reject', text: '' })}>{t('pr.reject')}</Button>}
           {a.order && <Button leftSection={<IconShoppingCartPlus size={16} />} onClick={() => setOrdering(true)}>{t('pr.order')}</Button>}
           {(a.edit || a.cancel || a.delete || a.close) && (
