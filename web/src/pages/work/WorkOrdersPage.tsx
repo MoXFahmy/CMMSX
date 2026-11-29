@@ -147,6 +147,7 @@ export function WorkOrdersPage() {
   ];
 
   // ---- side panel (0.29.3, ruling P5): on wide screens a row click selects the row and shows it beside the list ----
+  const [panelId, setPanelId] = useState<string | null>(null);
   const { width } = useViewportSize();
   const wide = rowClickOpensPanel(width);
   const showPanel = wide && panelId !== null;
@@ -156,7 +157,6 @@ export function WorkOrdersPage() {
   // ---- bulk actions ----
   const canBulkStatus = can(P.woExecute);
   const canBulkEdit = can(P.woEdit);
-  const [panelId, setPanelId] = useState<string | null>(null);
   const [selected, setSelected] = useState<WorkOrderListItem[]>([]);
   // Ticked rows belong to the list on screen: changing its filters, tab or sort starts a new selection.
   const selectionKey = JSON.stringify(listQuery);
