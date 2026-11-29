@@ -41,6 +41,7 @@ public static class AdminEndpoints
             return await people.OrderBy(u => u.FullName).Select(u => new { u.Id, u.FullName, u.Email }).ToListAsync(ct);
         }).WithTags("Users").RequirePermission(Permissions.LocationsManage);
 
+        api.MapSeatEndpoints();
         var users = api.MapGroup("/users").WithTags("Users").RequirePermission(Permissions.UsersManage);
 
         users.MapGet("/", async (CmmsDbContext db, CancellationToken ct) =>
@@ -71,6 +72,8 @@ public static class AdminEndpoints
             // The organization's password rules (0.25.0).
             foreach (var p in await PasswordRules.ProblemsAsync(db, hasher, user, input.Password!, ct)) v.Add("password", p);
             if (!v.IsValid) return v.Problem();
+            // The plan's limits (0.29.4): a person who would put a type over its limit isn't added.
+            if (await Seats.PersonProblemAsync(db, null, input.IsActive, input.RoleIds.Distinct().ToList(), ct) is { } seat) throw new DomainException(seat);
             user.JobTitle = input.JobTitle.Clean(); user.Phone = input.Phone.Clean(); user.IsActive = input.IsActive; user.PurchaseApprovalLimit = input.PurchaseApprovalLimit;
             (user.SiteIds, user.LocationIds) = access;
             user.PasswordHash = hasher.HashPassword(user, input.Password!);
@@ -96,6 +99,7 @@ public static class AdminEndpoints
             if (id == ctx.UserId && !input.RoleIds.Contains(adminRole) && await db.UserRoles.AnyAsync(r => r.UserId == id && r.RoleId == adminRole, ct))
                 v.Add("roleIds", "You cannot remove the Administrator role from yourself.");
             if (!v.IsValid) return v.Problem();
+            if (await Seats.PersonProblemAsync(db, id, input.IsActive, input.RoleIds.Distinct().ToList(), ct) is { } seat) throw new DomainException(seat);
             var emailChanged = !string.Equals(user.Email, input.Email.Trim(), StringComparison.OrdinalIgnoreCase);
             user.FullName = input.FullName.Trim(); user.JobTitle = input.JobTitle.Clean(); user.Phone = input.Phone.Clean(); user.IsActive = input.IsActive; user.PurchaseApprovalLimit = input.PurchaseApprovalLimit;
             if (emailChanged)
@@ -167,9 +171,11 @@ public static class AdminEndpoints
             if (role is null) return Results.NotFound();
             var v = await ValidateRoleAsync(input, id, db, ct);
             if (!v.IsValid) return v.Problem();
+            var permissions = role.IsSystem ? Permissions.All.Select(p => p.Code).ToList() : CleanPermissions(input.Permissions);
+            if (await Seats.RoleProblemAsync(db, id, permissions, ct) is { } seat) throw new DomainException(seat);
             role.Name = role.IsSystem ? role.Name : input.Name.Trim();
             role.Description = input.Description.Clean();
-            role.Permissions = role.IsSystem ? Permissions.All.Select(p => p.Code).ToList() : CleanPermissions(input.Permissions);
+            role.Permissions = permissions;
             if (input.Home is not null) role.HomeLayout = RoleHomes.CleanHome(input.Home);
             if (input.HiddenModules is not null) role.HiddenModules = RoleHomes.CleanModules(input.HiddenModules);
             await db.SaveChangesAsync(ct);
