@@ -1,0 +1,414 @@
+using System.Globalization;
+using System.Text.Json;
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Auditing;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Services;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// The console's clients (0.29.4), on the console group (<see cref="OperatorAuth.MapConsole"/>): <c>/clients</c> (the list with live seats
+/// and the latest daily usage, a client's page, creating one, its plan, suspending and reactivating, its administrators' links and
+/// sign-out) and <c>/log</c> (the operator log). Owners change things; Support reads, and resends an administrator's link or signs them out.
+/// The console never returns a client's records: only counts, dates, settings, and the administrators' names and e-mail addresses. Every
+/// action goes in the operator log; what the client should know (plan, dates, state) also goes in its own activity log, as CWorks.
+/// </summary>
+public static class ConsoleClientEndpoints
+{
+    public const string ClientNotFound = "Client not found.";
+    public const string AdminNotFound = "Administrator not found.";
+    public const string NeedsEndDate = "Choose a new end date, or no end.";
+    public const string NoEmail = "E-mail isn't set up on this server, so the invitation can't be sent.";
+    public const string EmailTaken = "This e-mail address is already used by another account.";
+    public const string SlugTaken = "This short name is already used by another organization.";
+    /// <summary>The most operator log entries one request returns.</summary>
+    public const int MaxLogEntries = 500;
+    /// <summary>The operator log entries a client's page shows.</summary>
+    private const int PageLogEntries = 100;
+
+    public sealed record NewClientRequest(string? Name, string? Slug, string? DefaultLanguage, PlanKind? Kind, int? OfficeUserLimit, int? TechnicianLimit,
+        DateOnly? StartsOn, DateOnly? EndsOn, string? Notes, string? AdminName, string? AdminEmail);
+    public sealed record PlanRequest(PlanKind? Kind, int? OfficeUserLimit, int? TechnicianLimit, DateOnly? StartsOn, DateOnly? EndsOn, string? Notes);
+    public sealed record SuspendRequest(string? Reason);
+    public sealed record ReactivateRequest(string? Reason, DateOnly? EndsOn, bool NoEnd);
+
+    /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
+    public static void MapConsoleClientEndpoints(this RouteGroupBuilder console)
+    {
+        var clients = console.MapGroup("/clients");
+        clients.MapGet("", ListAsync);
+        clients.MapPost("", CreateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapGet("/{id:guid}", PageAsync);
+        clients.MapPut("/{id:guid}/plan", PlanAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPost("/{id:guid}/suspend", SuspendAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPost("/{id:guid}/reactivate", ReactivateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPost("/{id:guid}/admins/{userId:guid}/resend-invite", ResendInviteAsync);
+        clients.MapPost("/{id:guid}/admins/{userId:guid}/sign-out", SignOutAdminAsync);
+        console.MapGet("/log", LogAsync);
+    }
+
+    /// <summary>A context bound to one organization that acts as CWorks: what it writes to the client's activity log is CWorks'.</summary>
+    private static CmmsDbContext ClientDb(IServiceProvider sp, Guid tenantId) =>
+        new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
+
+    // ---------------- Reading ----------------
+
+    /// <summary>
+    /// Every client (unconfirmed sign-ups aside), by name: seats counted now against the limits, the latest sign-in, and the rest from the
+    /// latest daily usage row (<c>usageDay</c> says which day; null figures before the first).
+    /// </summary>
+    private static async Task<IResult> ListAsync(HttpContext http, CancellationToken ct)
+    {
+        var sp = http.RequestServices;
+        await using var platform = OperatorAuth.PlatformDb(sp);
+        var tenants = await platform.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn, t.OfficeUserLimit, t.TechnicianLimit }).ToListAsync(ct);
+        var lastSignIns = await platform.Users.AsNoTracking().People().GroupBy(u => u.TenantId)
+            .Select(g => new { TenantId = g.Key, At = g.Max(u => u.LastLoginAt) }).ToDictionaryAsync(x => x.TenantId, x => x.At, ct);
+        var rows = new List<object>(tenants.Count);
+        foreach (var t in tenants)
+        {
+            await using var db = ClientDb(sp, t.Id);
+            var seats = await Seats.CountAsync(db, ct);
+            var day = await db.UsageDays.AsNoTracking().OrderByDescending(u => u.Day).FirstOrDefaultAsync(ct);
+            rows.Add(new
+            {
+                t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn,
+                seats.Office, OfficeLimit = t.OfficeUserLimit, seats.Technicians, TechnicianLimit = t.TechnicianLimit, seats.Requesters,
+                OverLimit = (t.OfficeUserLimit is { } office && seats.Office > office) || (t.TechnicianLimit is { } technicians && seats.Technicians > technicians),
+                ActivePeople30 = day?.ActivePeople30, LastSignInAt = lastSignIns.GetValueOrDefault(t.Id), StorageBytes = day?.StorageBytes,
+                WorkOrders30 = day?.WorkOrders30, AiActionsMonth = day?.AiActionsMonth, AiCostMonth = day?.AiCostMonth, UsageDay = day?.Day,
+            });
+        }
+        return Results.Ok(rows);
+    }
+
+    /// <summary>
+    /// One client: plan, dates, state, usage measured now, its administrators (active people who may manage settings: names and addresses
+    /// only), twelve months of history, its exports and the operator log for it.
+    /// </summary>
+    private static async Task<IResult> PageAsync(Guid id, HttpContext http, CancellationToken ct)
+    {
+        var sp = http.RequestServices;
+        var now = DateTimeOffset.UtcNow;
+        await using var db = ClientDb(sp, id);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        var usage = await ClientUsage.MeasureAsync(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), id, now, ct);
+        var adminIds = await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct);
+        var admins = await db.Users.AsNoTracking().People().Where(u => u.TenantId == id && adminIds.Contains(u.Id) && u.IsActive && u.AnonymisedAt == null)
+            .OrderBy(u => u.FullName).Select(u => new { u.Id, u.FullName, u.Email, Invited = u.PasswordHash == null, LastSignInAt = u.LastLoginAt }).ToListAsync(ct);
+        var history = await HistoryAsync(db, now, ct);
+        var exports = await db.OrganizationExports.AsNoTracking().OrderByDescending(e => e.RequestedAt).Take(20)
+            .Select(e => new { e.Id, e.RequestedAt, e.RequestedBy, e.Status, e.Size, e.ReadyAt, e.ExpiresAt, e.DownloadedAt }).ToListAsync(ct);
+        var log = await LogRowsAsync(db, id, PageLogEntries, ct);
+        return Results.Ok(new
+        {
+            t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt,
+            ReadOnlyUntil = t.Kind == PlanKind.Internal ? null : SubscriptionRules.ReadOnlyUntil(t.EndsOn), DeletionDueOn = SubscriptionRules.DeletionDueOn(t.SuspendedOn),
+            OfficeLimit = t.OfficeUserLimit, TechnicianLimit = t.TechnicianLimit, Usage = usage, Admins = admins, History = history, Exports = exports, Log = log,
+        });
+    }
+
+    /// <summary>
+    /// The last twelve UTC months, oldest first: users (office users and technicians) from each month's last daily row, null for a month
+    /// without one, and the work orders created that month, counted now.
+    /// </summary>
+    private static async Task<List<object>> HistoryAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var utc = now.UtcDateTime;
+        var first = new DateOnly(utc.Year, utc.Month, 1).AddMonths(-11);
+        var days = await db.UsageDays.AsNoTracking().Where(u => u.Day >= first).Select(u => new { u.Day, u.OfficeUsers, u.Technicians }).ToListAsync(ct);
+        var months = new List<object>(12);
+        for (var i = 0; i < 12; i++)
+        {
+            var month = first.AddMonths(i);
+            var next = month.AddMonths(1);
+            var last = days.Where(d => d.Day >= month && d.Day < next).MaxBy(d => d.Day);
+            var from = new DateTimeOffset(month.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var to = new DateTimeOffset(next.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var workOrders = await db.WorkOrders.AsNoTracking().CountAsync(w => w.CreatedAt >= from && w.CreatedAt < to, ct);
+            months.Add(new { Month = month.ToString("yyyy-MM", CultureInfo.InvariantCulture), Users = last is null ? (int?)null : last.OfficeUsers + last.Technicians, WorkOrders = workOrders });
+        }
+        return months;
+    }
+
+    /// <summary>The operator log, newest first: everything, or one client's; <c>take</c> entries (100 when not given, 500 at most).</summary>
+    private static async Task<IResult> LogAsync(Guid? clientId, int? take, HttpContext http, CancellationToken ct)
+    {
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        return Results.Ok(await LogRowsAsync(db, clientId, Math.Clamp(take ?? PageLogEntries, 1, MaxLogEntries), ct));
+    }
+
+    private static async Task<List<object>> LogRowsAsync(CmmsDbContext db, Guid? clientId, int take, CancellationToken ct)
+    {
+        var q = db.OperatorLogEntries.AsNoTracking();
+        if (clientId is { } client) q = q.Where(e => e.ClientId == client);
+        var entries = await q.OrderByDescending(e => e.At).ThenByDescending(e => e.Id).Take(take).ToListAsync(ct);
+        return entries.Select(e => (object)new
+        {
+            e.Id, e.At, e.OperatorName, e.Action, e.ClientId, e.ClientName,
+            Changes = e.Changes is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(e.Changes), e.Reason,
+        }).ToList();
+    }
+
+    // ---------------- Creating a client ----------------
+
+    /// <summary>
+    /// A new organization with its usual starting lists and roles, the plan, and its first administrator, who has no password and is
+    /// e-mailed an invitation (in the organization's language) to choose one. The organization, the plan, the link, the e-mail and the
+    /// log entry are saved together. Refused when e-mail can't be sent: the invitation would reach nobody.
+    /// </summary>
+    private static async Task<IResult> CreateAsync(NewClientRequest req, HttpContext http, IPasswordHasher<AppUser> hasher, EmailOutbox outbox, CancellationToken ct)
+    {
+        var name = req.Name?.Trim();
+        if (string.IsNullOrEmpty(name) || name.Length > 200) return OperatorAuth.Problem("Enter the organization's name (up to 200 characters).");
+        var slug = string.IsNullOrWhiteSpace(req.Slug) ? null : req.Slug.Trim();
+        if (slug is not null && TenantProvisioning.Slugify(slug) != slug)
+            return OperatorAuth.Problem("Use lowercase letters, numbers and single dashes for the short name (up to 60 characters).");
+        if (req.DefaultLanguage is not (Languages.English or Languages.Arabic)) return OperatorAuth.Problem("Choose English or Arabic.");
+        if (PlanProblem(req.Kind, req.OfficeUserLimit, req.TechnicianLimit, req.StartsOn, req.EndsOn, req.Notes) is { } plan) return OperatorAuth.Problem(plan);
+        var adminName = req.AdminName?.Trim();
+        if (string.IsNullOrEmpty(adminName) || adminName.Length > 200) return OperatorAuth.Problem("Enter the administrator's name (up to 200 characters).");
+        var adminEmail = req.AdminEmail?.Trim();
+        if (!EmailText.IsAddress(adminEmail)) return OperatorAuth.Problem("Enter a valid e-mail address for the administrator.");
+        if (!outbox.Available) return OperatorAuth.Problem(NoEmail);
+
+        var sp = http.RequestServices;
+        ConsoleOperator me;
+        await using (var platform = OperatorAuth.PlatformDb(sp))
+        {
+            if (await TakenAsync(platform, slug, adminEmail!, ct) is { } taken) return OperatorAuth.Problem(taken);
+            me = await OperatorAuth.CurrentAsync(platform, http.User, ct);
+        }
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var notes = Clean(req.Notes);
+        try
+        {
+            await using var db = ClientDb(sp, tenantId);
+            await TenantProvisioning.CreateAsync(db, hasher, tenantId, name, adminName, adminEmail!, adminPassword: null, language: req.DefaultLanguage, ct: ct, slug: slug,
+                finish: async (tenant, admin, tk) =>
+                {
+                    tenant.Kind = req.Kind!.Value;
+                    tenant.OfficeUserLimit = req.OfficeUserLimit;
+                    tenant.TechnicianLimit = req.TechnicianLimit;
+                    tenant.StartsOn = req.StartsOn;
+                    tenant.EndsOn = req.EndsOn;
+                    tenant.PlanNotes = notes;
+                    var token = await PasswordLinks.IssueAsync(db, admin, PasswordLinkPurpose.Invite, now, tk);
+                    await outbox.InvitationAsync(db, tenant, admin, token, tk);
+                    OperatorLog.Add(db, me.FullName, me.Id, "ClientCreated", tenantId, tenant.Name, new
+                    {
+                        slug = tenant.Slug, kind = tenant.Kind.ToString(), officeUserLimit = tenant.OfficeUserLimit, technicianLimit = tenant.TechnicianLimit,
+                        startsOn = tenant.StartsOn, endsOn = tenant.EndsOn, notes, defaultLanguage = req.DefaultLanguage, adminId = admin.Id, adminName = admin.FullName,
+                    });
+                    await db.SaveChangesAsync(tk);
+                });
+        }
+        catch (DbUpdateException)
+        {
+            // Taken by someone else a moment ago (the short name and the address are unique).
+            await using var platform = OperatorAuth.PlatformDb(sp);
+            if (await TakenAsync(platform, slug, adminEmail!, ct) is { } taken) return OperatorAuth.Problem(taken);
+            throw;
+        }
+        // Dates already near or past: the state follows them at once rather than at the next hourly run.
+        await Subscriptions.ApplyAsync(sp, tenantId, now, me.FullName, me.Id, ct);
+        return Results.Ok(new { id = tenantId });
+    }
+
+    /// <summary>Why the short name or the administrator's address can't be used, or null.</summary>
+    private static async Task<string?> TakenAsync(CmmsDbContext platform, string? slug, string adminEmail, CancellationToken ct)
+    {
+        var normalized = adminEmail.ToUpperInvariant();
+        if (await platform.Users.AnyAsync(u => u.NormalizedEmail == normalized || u.NormalizedUserName == normalized, ct)) return EmailTaken;
+        if (slug is not null && await platform.Tenants.AnyAsync(t => t.Slug == slug, ct)) return SlugTaken;
+        return null;
+    }
+
+    // ---------------- The plan ----------------
+
+    /// <summary>What is wrong with a plan, or null.</summary>
+    private static string? PlanProblem(PlanKind? kind, int? officeLimit, int? technicianLimit, DateOnly? startsOn, DateOnly? endsOn, string? notes)
+    {
+        if (kind is not { } k || !Enum.IsDefined(k)) return "Choose Trial, Paid or Internal.";
+        if (officeLimit is < 1) return "The office users limit is at least 1 (empty for no limit).";
+        if (technicianLimit is < 0) return "The technicians limit can't be negative (empty for no limit).";
+        if (startsOn is { } s && endsOn is { } e && e < s) return "Ends on can't be before Starts on.";
+        if (k == PlanKind.Trial && endsOn is null) return "A trial needs an end date.";
+        if (Clean(notes)?.Length > 2000) return "Keep the notes to 2,000 characters.";
+        return null;
+    }
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    /// <summary>Adds <c>field: { from, to }</c> to <paramref name="changes"/> when the value changes.</summary>
+    private static void Track<T>(Dictionary<string, object?> changes, string field, T from, T to)
+    {
+        if (!EqualityComparer<T>.Default.Equals(from, to)) changes[field] = new { from, to };
+    }
+
+    /// <summary>
+    /// The whole plan, replaced: kind, limits (empty = none), dates (no Ends on = no end) and CWorks' notes. Lowering a limit below what is
+    /// used is allowed (nobody loses access; the client shows as over limit). What changed goes in the operator log, and, without the notes,
+    /// in the client's activity log as CWorks. A new Ends on starts its reminders afresh; then the state follows the dates (a manual
+    /// suspension holds whatever they say).
+    /// </summary>
+    private static async Task<IResult> PlanAsync(Guid id, PlanRequest req, HttpContext http, CancellationToken ct)
+    {
+        if (PlanProblem(req.Kind, req.OfficeUserLimit, req.TechnicianLimit, req.StartsOn, req.EndsOn, req.Notes) is { } problem) return OperatorAuth.Problem(problem);
+        var sp = http.RequestServices;
+        var now = DateTimeOffset.UtcNow;
+        await using var db = ClientDb(sp, id);
+        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var kind = req.Kind!.Value;
+        var notes = Clean(req.Notes);
+        var changes = new Dictionary<string, object?>();
+        Track(changes, "kind", t.Kind.ToString(), kind.ToString());
+        Track(changes, "officeUserLimit", t.OfficeUserLimit, req.OfficeUserLimit);
+        Track(changes, "technicianLimit", t.TechnicianLimit, req.TechnicianLimit);
+        Track(changes, "startsOn", t.StartsOn, req.StartsOn);
+        Track(changes, "endsOn", t.EndsOn, req.EndsOn);
+        var clientChanges = new Dictionary<string, object?>(changes); // the notes are CWorks' own
+        Track(changes, "notes", t.PlanNotes, notes);
+        if (changes.Count > 0)
+        {
+            if (t.EndsOn != req.EndsOn) Subscriptions.EndsOnChanged(t);
+            t.Kind = kind;
+            t.OfficeUserLimit = req.OfficeUserLimit;
+            t.TechnicianLimit = req.TechnicianLimit;
+            t.StartsOn = req.StartsOn;
+            t.EndsOn = req.EndsOn;
+            t.PlanNotes = notes;
+            if (clientChanges.Count > 0) AuditLog.Event(db, "Tenant", id, "PlanChanged", clientChanges);
+            OperatorLog.Add(db, me.FullName, me.Id, "PlanChanged", id, t.Name, changes);
+            await db.SaveChangesAsync(ct);
+        }
+        var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
+        return Results.Ok(new { ok = true, state });
+    }
+
+    // ---------------- Suspending and reactivating ----------------
+
+    private static string? ReasonProblem(string? reason) =>
+        Clean(reason) is not { } r ? "Give a reason." : r.Length > 500 ? "Keep the reason to 500 characters." : null;
+
+    /// <summary>
+    /// Suspends the client now, with a reason: from the organization's today, until someone reactivates it (new dates don't lift it). Its
+    /// people are signed out everywhere and can't sign in; the state change goes in both logs.
+    /// </summary>
+    private static async Task<IResult> SuspendAsync(Guid id, SuspendRequest req, HttpContext http, CancellationToken ct)
+    {
+        if (ReasonProblem(req.Reason) is { } problem) return OperatorAuth.Problem(problem);
+        var sp = http.RequestServices;
+        var now = DateTimeOffset.UtcNow;
+        await using var db = ClientDb(sp, id);
+        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (t.SuspendedManually) return OperatorAuth.Problem("This client is already suspended.");
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        t.SuspendedManually = true;
+        t.SuspendedOn = SubscriptionRules.Today(t.Settings.TimeZone, now);
+        OperatorLog.Add(db, me.FullName, me.Id, "ClientSuspended", id, t.Name, new { suspendedOn = t.SuspendedOn }, Clean(req.Reason));
+        await db.SaveChangesAsync(ct);
+        var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
+        return Results.Ok(new { ok = true, state });
+    }
+
+    /// <summary>
+    /// Brings back a client that is suspended (by hand or by its dates) or read-only, with a reason. It always comes back with a future end
+    /// or none: when Ends on has passed, a new future date or "no end" is needed. Clears the manual suspension, sets the new Ends on (its
+    /// reminders start afresh), and the state follows the dates.
+    /// </summary>
+    private static async Task<IResult> ReactivateAsync(Guid id, ReactivateRequest req, HttpContext http, CancellationToken ct)
+    {
+        if (ReasonProblem(req.Reason) is { } problem) return OperatorAuth.Problem(problem);
+        var sp = http.RequestServices;
+        var now = DateTimeOffset.UtcNow;
+        await using var db = ClientDb(sp, id);
+        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (!t.SuspendedManually && t.State < SubscriptionState.ReadOnly) return OperatorAuth.Problem("This client isn't suspended or read-only.");
+        var endsOn = req.NoEnd ? null : req.EndsOn ?? t.EndsOn;
+        if (endsOn is { } end && end <= SubscriptionRules.Today(t.Settings.TimeZone, now)) return OperatorAuth.Problem(NeedsEndDate);
+        if (endsOn is null && t.Kind == PlanKind.Trial) return OperatorAuth.Problem("A trial needs an end date.");
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var changes = new Dictionary<string, object?>();
+        Track(changes, "endsOn", t.EndsOn, endsOn);
+        if (changes.Count > 0)
+        {
+            AuditLog.Event(db, "Tenant", id, "PlanChanged", changes);
+            Subscriptions.EndsOnChanged(t);
+            t.EndsOn = endsOn;
+        }
+        t.SuspendedManually = false;
+        OperatorLog.Add(db, me.FullName, me.Id, "ClientReactivated", id, t.Name, changes, Clean(req.Reason));
+        await db.SaveChangesAsync(ct);
+        var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
+        return Results.Ok(new { ok = true, state });
+    }
+
+    // ---------------- Administrators ----------------
+
+    /// <summary>One of the client's administrators (an active person who may manage settings), tracked; null when they aren't one.</summary>
+    private static async Task<AppUser?> AdminAsync(CmmsDbContext db, Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        if (!(await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct)).Contains(userId)) return null;
+        return await db.Users.People().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null, ct);
+    }
+
+    /// <summary>
+    /// A fresh link for an administrator, as from the client's own Users page: an invitation (7 days) if they never chose a password, a
+    /// reset (1 hour) if they did. Their earlier links stop working. Not while the organization is suspended.
+    /// </summary>
+    private static async Task<IResult> ResendInviteAsync(Guid id, Guid userId, HttpContext http, EmailOutbox outbox, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
+        if (!outbox.Available) return OperatorAuth.Problem(NoEmail);
+        if (!EmailText.IsAddress(user.Email?.Trim())) return OperatorAuth.Problem("This administrator's e-mail address can't receive mail.");
+        if (!await PasswordLinks.UsableAsync(db, user, ct)) return OperatorAuth.Problem("No link can be sent while this organization is suspended.");
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var now = DateTimeOffset.UtcNow;
+        var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
+        if (purpose == PasswordLinkPurpose.Invite) user.InvitedAt = now;
+        var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
+        await (purpose == PasswordLinkPurpose.Invite ? outbox.InvitationAsync(db, tenant, user, token, ct) : outbox.PasswordResetAsync(db, tenant, user, token, ct));
+        OperatorLog.Add(db, me.FullName, me.Id, "AdminLinkSent", id, tenant.Name, new { userId, fullName = user.FullName, purpose = purpose.ToString() });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { purpose = purpose.ToString() });
+    }
+
+    /// <summary>
+    /// Signs an administrator out everywhere: every device's session ends, the security stamp changes, older sign-ins are refused, and
+    /// any password link already e-mailed stops working.
+    /// </summary>
+    private static async Task<IResult> SignOutAdminAsync(Guid id, Guid userId, HttpContext http, IMemoryCache cache, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var now = DateTimeOffset.UtcNow;
+        await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == userId), ct);
+        await PasswordLinks.EndAllAsync(db, userId, now, ct);
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.SignedOutBefore = now;
+        OperatorLog.Add(db, me.FullName, me.Id, "AdminSignedOut", id, tenant.Name, new { userId, fullName = user.FullName });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
+    }
+}

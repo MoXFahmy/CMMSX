@@ -39,14 +39,14 @@ public sealed class OperatorBootstrapFixture : ApiFixture
 public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, OperatorBootstrapFixture boot)
     : IClassFixture<ApiFixture>, IClassFixture<OperatorNetworkFixture>, IClassFixture<OperatorBootstrapFixture>
 {
-    private const string OpPassword = "Console-Passw0rd!";
+    internal const string OpPassword = "Console-Passw0rd!";
     private const string Invalid = "Invalid email or password.";
     private static readonly Regex TokenIn = new(@"/operator/setup\?token=([A-Za-z0-9_\-]+)");
 
-    private sealed record Op(Guid Id, string Email, byte[] Secret, string[] RecoveryCodes);
+    internal sealed record Op(Guid Id, string Email, byte[] Secret, string[] RecoveryCodes);
 
     /// <summary>An operator who has finished setting up: password, authenticator and ten recovery codes (written straight to the database).</summary>
-    private static async Task<Op> OperatorAsync(ApiFixture f, OperatorRole role = OperatorRole.Owner)
+    internal static async Task<Op> OperatorAsync(ApiFixture f, OperatorRole role = OperatorRole.Owner)
     {
         var secret = Totp.NewSecret();
         var (codes, hashes) = RecoveryCodes.New();
@@ -67,7 +67,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         return new Op(id, email, secret, codes);
     }
 
-    private static Task<HttpResponseMessage> PasswordAsync(HttpClient c, string email, string password) =>
+    internal static Task<HttpResponseMessage> PasswordAsync(HttpClient c, string email, string password) =>
         c.PostAsJsonAsync("/api/operator/auth/sign-in", new { email, password });
 
     private static Task<HttpResponseMessage> CodeAsync(HttpClient c, string code) =>
@@ -95,10 +95,10 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         return (c, CookieValue(done, "cmx.op"));
     }
 
-    private static async Task<HttpClient> SignedInAsync(ApiFixture f, Op op) => (await SignInAsync(f, op)).Client;
+    internal static async Task<HttpClient> SignedInAsync(ApiFixture f, Op op) => (await SignInAsync(f, op)).Client;
 
     /// <summary>The value a response sets for <paramref name="name"/>.</summary>
-    private static string CookieValue(HttpResponseMessage r, string name)
+    internal static string CookieValue(HttpResponseMessage r, string name)
     {
         var header = r.Headers.TryGetValues("Set-Cookie", out var values) ? values.FirstOrDefault(v => v.StartsWith(name + "=", StringComparison.Ordinal)) : null;
         Assert.True(header is not null, $"no {name} cookie set");
@@ -106,7 +106,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
     }
 
     /// <summary>A client that sends exactly <paramref name="cookie"/> and keeps nothing.</summary>
-    private static HttpClient Raw(ApiFixture f, string cookie)
+    internal static HttpClient Raw(ApiFixture f, string cookie)
     {
         var c = f.Factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         c.DefaultRequestHeaders.Add("Cookie", cookie);

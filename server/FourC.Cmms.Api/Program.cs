@@ -266,6 +266,7 @@ api.MapPrintLayoutEndpoints();
 // endpoint opens itself, and takes changes only from the console's own page.
 var console = api.MapConsole();
 console.MapConsoleOperatorEndpoints();
+console.MapConsoleClientEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

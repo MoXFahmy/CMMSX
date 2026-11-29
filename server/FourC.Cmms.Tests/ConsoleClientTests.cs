@@ -1,0 +1,479 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using FourC.Cmms.Api.Features;
+using FourC.Cmms.Core.Ai;
+using FourC.Cmms.Core.Files;
+using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static FourC.Cmms.Tests.Loop;
+using static FourC.Cmms.Tests.OperatorAuthTests;
+
+namespace FourC.Cmms.Tests;
+
+/// <summary>
+/// The console's clients (0.29.4): creating an organization and inviting its first administrator, the plan and its log on both sides,
+/// suspending and reactivating, administrators' links and sign-out, and usage. The console shows counts, dates and settings, never records.
+/// </summary>
+public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
+{
+    private static readonly Regex TokenIn = new(@"/set-password\?token=([A-Za-z0-9_\-]+)");
+    private static DateOnly Utc => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private Task<HttpClient> OwnerAsync() => OperatorClientAsync(OperatorRole.Owner);
+
+    private async Task<HttpClient> OperatorClientAsync(OperatorRole role) => await SignedInAsync(fx, await OperatorAsync(fx, role));
+
+    private Task<Tenant> TenantAsync(Guid tenant) => DbAsync(fx, db => db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenant));
+
+    private Task SetAsync(Guid tenant, Action<Tenant> change) => DbAsync(fx, async db =>
+    {
+        var t = await db.Tenants.FirstAsync(x => x.Id == tenant);
+        change(t);
+        await db.SaveChangesAsync();
+        return 0;
+    });
+
+    private async Task<SubscriptionState> ApplyAsync(Guid tenant)
+    {
+        using var scope = fx.Factory!.Services.CreateScope();
+        return await Subscriptions.ApplyAsync(scope.ServiceProvider, tenant, DateTimeOffset.UtcNow, "CMX", null, CancellationToken.None);
+    }
+
+    private Task<List<OperatorLogEntry>> LogAsync(Guid client) =>
+        DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == client).OrderBy(e => e.At).ToListAsync());
+
+    private static object Plan(string kind = "Paid", int? office = null, int? technicians = null, DateOnly? startsOn = null, DateOnly? endsOn = null, string? notes = null) =>
+        new { kind, officeUserLimit = office, technicianLimit = technicians, startsOn, endsOn, notes };
+
+    private static string[] Names(JsonElement e) => e.EnumerateObject().Select(p => p.Name).ToArray();
+
+    [SkippableFact]
+    public async Task Owner_creates_a_trial_and_the_admin_is_invited()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var email = Addr("first-admin");
+        var id = Id(await Ok(await owner.PostAsJsonAsync("/api/operator/clients", new
+        {
+            name = "Nile Trial Co", defaultLanguage = "ar", kind = "Trial", officeUserLimit = 3, technicianLimit = 10,
+            startsOn = Utc, endsOn = Utc.AddDays(60), notes = "Contract 42", adminName = "First Admin", adminEmail = email,
+        })));
+
+        var t = await TenantAsync(id);
+        Assert.Equal("Nile Trial Co", t.Name);
+        Assert.StartsWith("nile-trial-co", t.Slug);
+        Assert.Equal(PlanKind.Trial, t.Kind);
+        Assert.Equal(3, t.OfficeUserLimit);
+        Assert.Equal(10, t.TechnicianLimit);
+        Assert.Equal(Utc, t.StartsOn);
+        Assert.Equal(Utc.AddDays(60), t.EndsOn);
+        Assert.Equal("Contract 42", t.PlanNotes);
+        Assert.Equal("ar", t.Settings.DefaultLanguage);
+        Assert.Equal(SubscriptionState.Active, t.State);
+        Assert.True(t.IsActive);
+
+        // The administrator has no password and no password history: they choose one from the e-mailed invitation.
+        var admin = await DbAsync(fx, db => db.Users.AsNoTracking().SingleAsync(u => u.TenantId == id));
+        Assert.Equal(email, admin.Email);
+        Assert.Equal("First Admin", admin.FullName);
+        Assert.Null(admin.PasswordHash);
+        Assert.NotNull(admin.InvitedAt);
+        Assert.Empty(await DbAsync(fx, db => db.PasswordHistories.IgnoreQueryFilters().Where(h => h.UserId == admin.Id).ToListAsync()));
+        var link = await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.UserId == admin.Id));
+        Assert.Equal(PasswordLinkPurpose.Invite, link.Purpose);
+        Assert.Equal(id, link.TenantId);
+        var row = Assert.Single(await RowsAsync(fx, email));
+        Assert.Equal(id, row.TenantId);
+        var token = TokenIn.Match(row.TextBody).Groups[1].Value;
+        Assert.NotEmpty(token);
+
+        // The link works: the administrator sets a password, signs in, and is in the new organization with every permission.
+        var c = fx.Client();
+        await Ok(await c.PostAsJsonAsync("/api/auth/set-password", new { token, password = "Brand-new-Passw0rd!" }));
+        await Ok(await c.PostAsJsonAsync("/api/auth/login", new { email, password = "Brand-new-Passw0rd!", rememberMe = false }));
+        var me = await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Equal(id, me.GetProperty("tenant").GetProperty("id").GetGuid());
+        await Ok(await c.GetAsync("/api/roles")); // users.manage: the Administrator role
+
+        var created = Assert.Single(await LogAsync(id));
+        Assert.Equal("ClientCreated", created.Action);
+        Assert.Equal("Owner Person", created.OperatorName);
+        Assert.Equal("Nile Trial Co", created.ClientName);
+        Assert.Contains("Trial", created.Changes);
+        Assert.DoesNotContain(email, created.Changes!); // names, never addresses
+
+        var list = await Ok(await owner.GetAsync("/api/operator/clients"));
+        var mine = list.EnumerateArray().Single(r => Id(r) == id);
+        Assert.Equal("Trial", mine.GetProperty("kind").GetString());
+        Assert.Equal("Active", mine.GetProperty("state").GetString());
+        Assert.Equal(1, mine.GetProperty("office").GetInt32());
+        Assert.Equal(3, mine.GetProperty("officeLimit").GetInt32());
+        Assert.Equal(0, mine.GetProperty("technicians").GetInt32());
+        Assert.Equal(10, mine.GetProperty("technicianLimit").GetInt32());
+        Assert.False(mine.GetProperty("overLimit").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("usageDay").ValueKind); // no day recorded yet
+    }
+
+    [SkippableFact]
+    public async Task Validation_refuses_bad_plans()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var existing = await OrgAsync(fx, emailOn: false);
+        var existingSlug = (await TenantAsync(existing.Tenant)).Slug;
+        object Client(string name = "Refused Co", string? slug = null, string language = "en", string kind = "Paid", int? office = null, int? technicians = null,
+            DateOnly? startsOn = null, DateOnly? endsOn = null, string? email = null) =>
+            new { name, slug, defaultLanguage = language, kind, officeUserLimit = office, technicianLimit = technicians, startsOn, endsOn, adminName = "Admin", adminEmail = email ?? Addr("admin") };
+
+        Assert.Contains("office users limit", await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(office: 0))));
+        Assert.Contains("trial needs an end date", await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(kind: "Trial"))));
+        Assert.Contains("already used", await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(email: existing.AdminEmail.ToUpperInvariant()))));
+        Assert.Contains("short name", await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(slug: existingSlug))));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(technicians: -1)));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(startsOn: Utc, endsOn: Utc.AddDays(-1))));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(language: "fr")));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(name: new string('x', 201))));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(slug: "Not A Slug")));
+        await Bad(await owner.PostAsJsonAsync("/api/operator/clients", Client(email: "not-an-address")));
+        Assert.Empty(await DbAsync(fx, db => db.Tenants.AsNoTracking().Where(t => t.Name == "Refused Co").ToListAsync()));
+
+        // A plan change is checked the same way, and nothing changes.
+        Assert.Contains("office users limit", await Bad(await owner.PutAsJsonAsync($"/api/operator/clients/{existing.Tenant}/plan", Plan(office: 0))));
+        Assert.Contains("trial needs an end date", await Bad(await owner.PutAsJsonAsync($"/api/operator/clients/{existing.Tenant}/plan", Plan(kind: "Trial"))));
+        await Bad(await owner.PutAsJsonAsync($"/api/operator/clients/{existing.Tenant}/plan", Plan(startsOn: Utc, endsOn: Utc.AddDays(-1))));
+        var t = await TenantAsync(existing.Tenant);
+        Assert.Equal(PlanKind.Paid, t.Kind);
+        Assert.Null(t.OfficeUserLimit);
+        Assert.Empty(await LogAsync(existing.Tenant));
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsJsonAsync($"/api/operator/clients/{Guid.NewGuid()}/plan", Plan())).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Client_page_shows_counts_not_records()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        const string assetName = "Zircon Chiller 7731";
+        const string title = "Replace the Quokka valve 4412";
+        var asset = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new { name = assetName, siteId = org.Site, locationId = org.Location, status = "Active", criticality = "High", warrantyType = "None" })));
+        await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title, siteId = org.Site, assetId = asset, type = "Corrective", priority = "Low" }));
+        await UserAsync(fx, org.Admin, "Technician");
+        await UserAsync(fx, org.Admin, "Requester");
+
+        var r = await owner.GetAsync($"/api/operator/clients/{org.Tenant}");
+        var body = await r.Content.ReadAsStringAsync();
+        var page = await Ok(r);
+
+        Assert.Equal(["id", "name", "slug", "kind", "state", "startsOn", "endsOn", "notes", "defaultLanguage", "suspendedManually", "stateChangedAt", "readOnlyUntil",
+            "deletionDueOn", "officeLimit", "technicianLimit", "usage", "admins", "history", "exports", "log"], Names(page));
+        Assert.DoesNotContain(assetName, body);
+        Assert.DoesNotContain(title, body);
+
+        var usage = page.GetProperty("usage");
+        Assert.Equal(["office", "technicians", "requesters", "activePeople30", "lastSignInAt", "storageBytes", "workOrders30", "aiActionsMonth", "aiCostMonth", "devices"], Names(usage));
+        Assert.Equal(1, usage.GetProperty("office").GetInt32());
+        Assert.Equal(1, usage.GetProperty("technicians").GetInt32());
+        Assert.Equal(1, usage.GetProperty("requesters").GetInt32());
+        Assert.Equal(1, usage.GetProperty("workOrders30").GetInt32());
+        Assert.Equal(3, usage.GetProperty("activePeople30").GetInt32()); // the three who signed in
+        Assert.True(usage.GetProperty("devices").GetInt32() >= 3);
+
+        var admin = Assert.Single(page.GetProperty("admins").EnumerateArray()); // only the people allowed to manage settings
+        Assert.Equal(["id", "fullName", "email", "invited", "lastSignInAt"], Names(admin));
+        Assert.Equal(org.AdminId, Id(admin));
+        Assert.Equal(org.AdminEmail, admin.GetProperty("email").GetString());
+        Assert.False(admin.GetProperty("invited").GetBoolean());
+
+        var history = page.GetProperty("history").EnumerateArray().ToList();
+        Assert.Equal(12, history.Count);
+        Assert.All(history, h => Assert.Equal(["month", "users", "workOrders"], Names(h)));
+        Assert.Equal(DateTime.UtcNow.ToString("yyyy-MM"), history[^1].GetProperty("month").GetString());
+        Assert.Equal(DateTime.UtcNow.AddMonths(-11).ToString("yyyy-MM"), history[0].GetProperty("month").GetString());
+        Assert.Equal(1, history[^1].GetProperty("workOrders").GetInt32());
+        Assert.Equal(JsonValueKind.Null, history[^1].GetProperty("users").ValueKind); // no usage day yet
+
+        // Once a day is recorded, the month shows its users (office and technicians).
+        using (var scope = fx.Factory!.Services.CreateScope()) await ClientUsage.RecordDayAsync(scope.ServiceProvider, DateTimeOffset.UtcNow, CancellationToken.None);
+        var again = await Ok(await owner.GetAsync($"/api/operator/clients/{org.Tenant}"));
+        Assert.Equal(2, again.GetProperty("history").EnumerateArray().Last().GetProperty("users").GetInt32());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/operator/clients/{Guid.NewGuid()}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Plan_changes_are_logged_on_both_sides()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await SetAsync(org.Tenant, t => { t.EndsOn = Utc.AddDays(20); t.ReminderSent = 30; });
+        Assert.Equal(SubscriptionState.EndingSoon, await ApplyAsync(org.Tenant));
+        const string notes = "Secret contract 77";
+
+        await Ok(await owner.PutAsJsonAsync($"/api/operator/clients/{org.Tenant}/plan", Plan(office: 5, technicians: 20, startsOn: Utc, endsOn: Utc.AddDays(200), notes: notes)));
+
+        var t = await TenantAsync(org.Tenant);
+        Assert.Equal(5, t.OfficeUserLimit);
+        Assert.Equal(20, t.TechnicianLimit);
+        Assert.Equal(Utc.AddDays(200), t.EndsOn);
+        Assert.Equal(notes, t.PlanNotes);
+        Assert.Null(t.ReminderSent); // a new end date: its reminders start afresh
+
+        var entry = Assert.Single(await LogAsync(org.Tenant), e => e.Action == "PlanChanged");
+        Assert.Equal("Owner Person", entry.OperatorName);
+        Assert.Contains(notes, entry.Changes);
+        var changes = JsonDocument.Parse(entry.Changes!).RootElement;
+        Assert.Equal(JsonValueKind.Null, changes.GetProperty("officeUserLimit").GetProperty("from").ValueKind);
+        Assert.Equal(5, changes.GetProperty("officeUserLimit").GetProperty("to").GetInt32());
+
+        // The client's own activity log says what changed, as CWorks, without CWorks' notes.
+        var theirs = Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == org.Tenant && a.Action == "PlanChanged").ToListAsync()));
+        Assert.Equal("Tenant", theirs.EntityType);
+        Assert.Equal(org.Tenant, theirs.EntityId);
+        Assert.Equal("CWorks", theirs.UserName);
+        Assert.Contains("officeUserLimit", theirs.Changes);
+        Assert.Contains("endsOn", theirs.Changes);
+        Assert.DoesNotContain(notes, theirs.Changes!);
+        Assert.DoesNotContain("notes", theirs.Changes!, StringComparison.OrdinalIgnoreCase);
+
+        // The ending-soon state the old date gave is gone: the new date is months away.
+        Assert.Equal(SubscriptionState.Active, t.State);
+        Assert.Equal("Owner Person", (await LogAsync(org.Tenant)).Last(e => e.Action == "SubscriptionStateChanged").OperatorName);
+
+        // The same plan again changes nothing and logs nothing.
+        await Ok(await owner.PutAsJsonAsync($"/api/operator/clients/{org.Tenant}/plan", Plan(office: 5, technicians: 20, startsOn: Utc, endsOn: Utc.AddDays(200), notes: notes)));
+        Assert.Single(await LogAsync(org.Tenant), e => e.Action == "PlanChanged");
+
+        // Only the notes: CWorks' log only.
+        await Ok(await owner.PutAsJsonAsync($"/api/operator/clients/{org.Tenant}/plan", Plan(office: 5, technicians: 20, startsOn: Utc, endsOn: Utc.AddDays(200), notes: "Renewed by phone")));
+        Assert.Equal(2, (await LogAsync(org.Tenant)).Count(e => e.Action == "PlanChanged"));
+        Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == org.Tenant && a.Action == "PlanChanged").ToListAsync()));
+    }
+
+    [SkippableFact]
+    public async Task Extending_the_end_date_brings_a_paused_client_back()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-20));
+        Assert.Equal(SubscriptionState.Suspended, await ApplyAsync(org.Tenant));
+        Assert.False((await TenantAsync(org.Tenant)).IsActive);
+
+        var answer = await Ok(await owner.PutAsJsonAsync($"/api/operator/clients/{org.Tenant}/plan", Plan(endsOn: Utc.AddDays(365))));
+
+        Assert.Equal("Active", answer.GetProperty("state").GetString());
+        var t = await TenantAsync(org.Tenant);
+        Assert.Equal(SubscriptionState.Active, t.State);
+        Assert.True(t.IsActive);
+        Assert.Null(t.SuspendedOn);
+        var back = await Ok(await owner.GetAsync($"/api/operator/clients/{org.Tenant}"));
+        Assert.Equal("Active", back.GetProperty("state").GetString());
+        await Ok(await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = "Passw0rd!x", rememberMe = false }));
+        var moves = (await LogAsync(org.Tenant)).Where(e => e.Action == "SubscriptionStateChanged").ToList();
+        Assert.Equal("Owner Person", moves[^1].OperatorName); // the move back is the operator's
+
+        // A manual suspension holds, however far the date moves.
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Unpaid invoice" }));
+        await Ok(await owner.PutAsJsonAsync($"/api/operator/clients/{org.Tenant}/plan", Plan(endsOn: Utc.AddDays(700))));
+        var held = await TenantAsync(org.Tenant);
+        Assert.Equal(SubscriptionState.Suspended, held.State);
+        Assert.True(held.SuspendedManually);
+        Assert.False(held.IsActive);
+    }
+
+    [SkippableFact]
+    public async Task Reactivate_needs_a_future_end_date()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-3));
+        Assert.Equal(SubscriptionState.ReadOnly, await ApplyAsync(org.Tenant));
+
+        await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = " " }));
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Not paid" }));
+        var suspended = await TenantAsync(org.Tenant);
+        Assert.Equal(SubscriptionState.Suspended, suspended.State);
+        Assert.True(suspended.SuspendedManually);
+        Assert.Equal(Utc, suspended.SuspendedOn); // the organization's own today (UTC here)
+        Assert.False(suspended.IsActive);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
+        var page = await Ok(await owner.GetAsync($"/api/operator/clients/{org.Tenant}"));
+        Assert.True(page.GetProperty("suspendedManually").GetBoolean());
+        Assert.Equal(Iso(Utc.AddDays(90)), page.GetProperty("deletionDueOn").GetString());
+        Assert.Equal(Iso(Utc.AddDays(11)), page.GetProperty("readOnlyUntil").GetString());
+
+        // Ends on has passed: a new, future date (or no end) is needed.
+        const string needed = "Choose a new end date, or no end.";
+        Assert.Contains(needed, await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Paid" })));
+        Assert.Contains(needed, await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Paid", endsOn = Utc })));
+        await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { endsOn = Utc.AddDays(90) })); // no reason
+        Assert.True((await TenantAsync(org.Tenant)).SuspendedManually);
+
+        var answer = await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Paid", endsOn = Utc.AddDays(90) }));
+        Assert.Equal("Active", answer.GetProperty("state").GetString());
+        var back = await TenantAsync(org.Tenant);
+        Assert.Equal(SubscriptionState.Active, back.State);
+        Assert.False(back.SuspendedManually);
+        Assert.True(back.IsActive);
+        Assert.Equal(Utc.AddDays(90), back.EndsOn);
+        Assert.Null(back.SuspendedOn);
+
+        // Suspended by hand while Ends on is still ahead: Reactivate needs no new date. "No end" works too.
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Dispute" }));
+        Assert.Contains("already suspended", await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Again" })));
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Settled" }));
+        Assert.Equal(Utc.AddDays(90), (await TenantAsync(org.Tenant)).EndsOn);
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Audit" }));
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Done", noEnd = true }));
+        var open = await TenantAsync(org.Tenant);
+        Assert.Null(open.EndsOn);
+        Assert.Equal(SubscriptionState.Active, open.State);
+        Assert.Contains("isn't suspended", await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/reactivate", new { reason = "Nothing to do" })));
+
+        var log = await LogAsync(org.Tenant);
+        Assert.Equal(["ClientSuspended", "ClientReactivated", "ClientSuspended", "ClientReactivated", "ClientSuspended", "ClientReactivated"],
+            log.Where(e => e.Action is "ClientSuspended" or "ClientReactivated").Select(e => e.Action).ToArray());
+        Assert.Equal("Not paid", log.First(e => e.Action == "ClientSuspended").Reason);
+        Assert.Equal("Paid", log.First(e => e.Action == "ClientReactivated").Reason);
+        // The client's activity log hears of the new end date, as CWorks.
+        Assert.NotEmpty(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == org.Tenant && a.Action == "PlanChanged" && a.UserName == "CWorks").ToListAsync()));
+    }
+
+    [SkippableFact]
+    public async Task Support_sees_but_cant_change()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var support = await OperatorAsync(fx, OperatorRole.Support);
+        var c = await SignedInAsync(fx, support);
+        var org = await OrgAsync(fx, emailOn: false);
+        var tech = await UserAsync(fx, org.Admin, "Technician");
+        var url = $"/api/operator/clients/{org.Tenant}";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsJsonAsync("/api/operator/clients", new
+            { name = "Support Co", defaultLanguage = "en", kind = "Paid", adminName = "Admin", adminEmail = Addr("admin") })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PutAsJsonAsync($"{url}/plan", Plan(office: 1))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsJsonAsync($"{url}/suspend", new { reason = "Because" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.PostAsJsonAsync($"{url}/reactivate", new { reason = "Because", noEnd = true })).StatusCode);
+        var t = await TenantAsync(org.Tenant);
+        Assert.Null(t.OfficeUserLimit);
+        Assert.False(t.SuspendedManually);
+
+        await Ok(await c.GetAsync("/api/operator/clients"));
+        await Ok(await c.GetAsync(url));
+        await Ok(await c.GetAsync("/api/operator/log"));
+
+        // An administrator who has a password gets a reset link.
+        var sent = await Ok(await c.PostAsync($"{url}/admins/{org.AdminId}/resend-invite", null));
+        Assert.Equal("Reset", sent.GetProperty("purpose").GetString());
+        Assert.Single(await RowsAsync(fx, org.AdminEmail));
+        var reset = await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.UserId == org.AdminId));
+        Assert.Equal(PasswordLinkPurpose.Reset, reset.Purpose);
+        Assert.Null(reset.UsedAt);
+
+        // Signed out everywhere: sessions end, the stamp changes, and the link just sent stops working.
+        var stamp = (await DbAsync(fx, db => db.Users.AsNoTracking().FirstAsync(u => u.Id == org.AdminId))).SecurityStamp;
+        await Ok(await org.Admin.GetAsync("/api/auth/me"));
+        await Ok(await c.PostAsync($"{url}/admins/{org.AdminId}/sign-out", null));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
+        var user = await DbAsync(fx, db => db.Users.AsNoTracking().FirstAsync(u => u.Id == org.AdminId));
+        Assert.NotEqual(stamp, user.SecurityStamp);
+        Assert.NotNull(user.SignedOutBefore);
+        Assert.NotNull((await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AsNoTracking().SingleAsync(l => l.UserId == org.AdminId))).UsedAt);
+
+        // Only the organization's administrators.
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsync($"{url}/admins/{tech.Id}/resend-invite", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsync($"{url}/admins/{tech.Id}/sign-out", null)).StatusCode);
+
+        var log = await LogAsync(org.Tenant);
+        Assert.Equal(["AdminLinkSent", "AdminSignedOut"], log.Select(e => e.Action).ToArray());
+        Assert.All(log, e => Assert.Equal(support.Id, e.OperatorId));
+        Assert.DoesNotContain(org.AdminEmail, string.Join(" ", log.Select(e => e.Changes)));
+
+        // The operator log, newest first, for one client, as many as asked for (500 at most).
+        var newest = Assert.Single((await Ok(await c.GetAsync($"/api/operator/log?clientId={org.Tenant}&take=1"))).EnumerateArray());
+        Assert.Equal("AdminSignedOut", newest.GetProperty("action").GetString());
+        Assert.Equal(org.Tenant, newest.GetProperty("clientId").GetGuid());
+        Assert.Equal(2, (await Ok(await c.GetAsync($"/api/operator/log?clientId={org.Tenant}&take=5000"))).GetArrayLength());
+    }
+
+    [SkippableFact]
+    public async Task A_password_alone_cant_reach_the_clients()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx);
+        var c = fx.Client();
+        var password = await PasswordAsync(c, op.Email, OpPassword);
+        await Ok(password);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/operator/clients")).StatusCode);
+        var ticket = CookieValue(password, "cmx.op.pending");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, $"cmx.op.pending={ticket}").GetAsync("/api/operator/clients")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, $"cmx.op={ticket}").GetAsync("/api/operator/clients")).StatusCode);
+        // Nor does a client's own sign-in.
+        var org = await OrgAsync(fx, emailOn: false);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/operator/clients")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Usage_is_recorded_daily()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Fix", siteId = org.Site, type = "Corrective", priority = "Low" }));
+        await Ok(await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = "Passw0rd!x", rememberMe = false })); // a sign-in
+        var now = DateTimeOffset.UtcNow;
+        var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        await DbAsync(fx, async db =>
+        {
+            db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = Guid.NewGuid(), FileName = "a.pdf", ContentType = "application/pdf", Size = 1500, StorageKey = $"{org.Tenant}/a" });
+            db.AiCalls.Add(new AiCall { TenantId = org.Tenant, CreatedAt = monthStart, Result = AiResult.Answered, Feature = AiFeature.Report, UserName = "Seed", Model = "m", EstimatedCost = 0.25m });
+            db.AiCalls.Add(new AiCall { TenantId = org.Tenant, CreatedAt = monthStart.AddMinutes(1), Result = AiResult.Failed, Feature = AiFeature.Report, UserName = "Seed", Model = "m", EstimatedCost = 0.01m });
+            db.AiCalls.Add(new AiCall { TenantId = org.Tenant, CreatedAt = monthStart.AddDays(-1), Result = AiResult.Answered, Feature = AiFeature.Report, UserName = "Seed", Model = "m", EstimatedCost = 5m });
+            return await db.SaveChangesAsync();
+        });
+
+        // One organization whose row can't be saved doesn't stop the others.
+        var broken = await OrgAsync(fx, emailOn: false);
+        await using (await FailureInjection.RefuseAsync(fx, "UsageDays", $"[TenantId] <> '{broken.Tenant}'"))
+        using (var scope = fx.Factory!.Services.CreateScope())
+            await ClientUsage.RecordDayAsync(scope.ServiceProvider, now, CancellationToken.None);
+        Assert.Empty(await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == broken.Tenant).ToListAsync()));
+        Assert.Single(await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == org.Tenant).ToListAsync()));
+
+        await DbAsync(fx, async db =>
+        {
+            db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = Guid.NewGuid(), FileName = "b.pdf", ContentType = "application/pdf", Size = 500, StorageKey = $"{org.Tenant}/b" });
+            return await db.SaveChangesAsync();
+        });
+        await fx.Factory!.Services.GetRequiredService<PlatformJobs>().RunDailyAsync(now, CancellationToken.None); // the daily job does it too
+
+        var day = Assert.Single(await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == org.Tenant).ToListAsync()));
+        Assert.Equal(Utc, day.Day);
+        Assert.Equal(1, day.OfficeUsers);
+        Assert.Equal(0, day.Technicians);
+        Assert.Equal(1, day.ActivePeople30);
+        Assert.Equal(2000, day.StorageBytes); // brought up to date by the second run
+        Assert.Equal(1, day.WorkOrders30);
+        Assert.Equal(1, day.AiActionsMonth); // answered or refused this UTC month
+        Assert.Equal(0.26m, day.AiCostMonth);
+        Assert.True(day.Devices >= 2);
+
+        var row = (await Ok(await owner.GetAsync("/api/operator/clients"))).EnumerateArray().Single(r => Id(r) == org.Tenant);
+        Assert.Equal(Iso(Utc), row.GetProperty("usageDay").GetString());
+        Assert.Equal(2000, row.GetProperty("storageBytes").GetInt64());
+        Assert.Equal(1, row.GetProperty("workOrders30").GetInt32());
+        Assert.Equal(1, row.GetProperty("aiActionsMonth").GetInt32());
+        Assert.Equal(0.26m, row.GetProperty("aiCostMonth").GetDecimal());
+        Assert.Equal(1, row.GetProperty("activePeople30").GetInt32());
+        Assert.NotEqual(JsonValueKind.Null, row.GetProperty("lastSignInAt").ValueKind);
+    }
+}

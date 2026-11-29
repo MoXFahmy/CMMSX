@@ -82,14 +82,18 @@ public static partial class TenantProvisioning
     /// <paramref name="adminPassword"/> (0.29.4: an organization CWorks creates) the administrator has no password yet: they are marked
     /// invited and choose one from the e-mailed link; no password history row is written.
     /// </summary>
+    /// <param name="slug">The organization's short name, already checked by the caller; null = one made from the name (with -2, -3… when taken).</param>
+    /// <param name="finish">
+    /// Runs inside the creating transaction once the organization is saved (0.29.4: the console sets the plan and queues the invitation);
+    /// it saves what it adds, and everything is committed together or not at all.
+    /// </param>
     public static async Task<(Tenant Tenant, AppUser Admin)> CreateAsync(
         CmmsDbContext db, IPasswordHasher<AppUser> hasher, Guid tenantId, string orgName, string adminName, string adminEmail, string? adminPassword,
         bool seedCategories = true, string? language = null, CancellationToken ct = default,
-        DateTimeOffset? signUpPendingSince = null, string? signUpTokenHash = null, DateTimeOffset? signUpTokenExpires = null)
+        DateTimeOffset? signUpPendingSince = null, string? signUpTokenHash = null, DateTimeOffset? signUpTokenExpires = null,
+        string? slug = null, Func<Tenant, AppUser, CancellationToken, Task>? finish = null)
     {
-        var slug = Slugify(orgName);
-        var baseSlug = slug; var i = 1;
-        while (await db.Tenants.AnyAsync(t => t.Slug == slug, ct)) slug = $"{baseSlug}-{++i}";
+        slug ??= await FreeSlugAsync(db, orgName, ct);
 
         return await db.InTransactionAsync(async token =>
         {
@@ -127,8 +131,18 @@ public static partial class TenantProvisioning
             db.PasswordHistories.Add(new Identity.PasswordHistory { TenantId = tenantId, UserId = admin.Id, Hash = admin.PasswordHash, SetAt = admin.PasswordChangedAt!.Value });
         db.UserRoles.Add(new UserRole { UserId = admin.Id, RoleId = roles[0].Id });
         await db.SaveChangesAsync(token);
+        if (finish is not null) await finish(tenant, admin, token);
         return (tenant, admin);
         }, ct);
+    }
+
+    /// <summary>A short name made from <paramref name="orgName"/> that no organization has: "acme", else "acme-2", "acme-3"…</summary>
+    private static async Task<string> FreeSlugAsync(CmmsDbContext db, string orgName, CancellationToken ct)
+    {
+        var slug = Slugify(orgName);
+        var baseSlug = slug; var i = 1;
+        while (await db.Tenants.AnyAsync(t => t.Slug == slug, ct)) slug = $"{baseSlug}-{++i}";
+        return slug;
     }
 
     /// <summary>Builds a user record with normalized identity fields (same normalization as ASP.NET Identity).</summary>
