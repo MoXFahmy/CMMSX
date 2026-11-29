@@ -70,6 +70,7 @@ public static class AdminEndpoints
             var hasPassword = !string.IsNullOrWhiteSpace(input.Password);
             if (input.Invite && hasPassword) v.Add("password", "An invited person chooses their own password. Leave the password empty.");
             else if (!input.Invite && !hasPassword) v.Add("password", "Set an initial password or send an invitation.");
+            if (input.Invite && !string.IsNullOrWhiteSpace(input.Email) && input.Email.Contains('@') && !EmailText.IsAddress(input.Email.Trim())) v.Add("email", "Enter a valid email address.");
             if (input.Invite && !input.IsActive) v.Add("isActive", "An invitation can only be sent to an active person.");
             if (input.Invite && !mail.Available) v.Add("invite", "E-mail isn't set up on this server, so invitations can't be sent.");
             var access = await CheckAccessAsync(input, null, db, Access.Of(http) ?? UserAccess.Everything, v, ct);
@@ -119,7 +120,11 @@ public static class AdminEndpoints
                 user.Email = user.UserName = input.Email.Trim();
                 user.NormalizedEmail = user.NormalizedUserName = input.Email.Trim().ToUpperInvariant();
             }
-            if (emailChanged || !input.IsActive) user.SecurityStamp = Guid.NewGuid().ToString("N");
+            if (emailChanged || !input.IsActive)
+            {
+                user.SecurityStamp = Guid.NewGuid().ToString("N");
+                await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // links e-mailed to the old address or before the deactivation stop working
+            }
             (user.SiteIds, user.LocationIds) = access;
             var existing = await db.UserRoles.Where(r => r.UserId == id).ToListAsync(ct);
             db.UserRoles.RemoveRange(existing.Where(r => !input.RoleIds.Contains(r.RoleId)));
@@ -164,6 +169,7 @@ public static class AdminEndpoints
             await PasswordRules.RecordAsync(db, user, ct);
             user.SecurityStamp = Guid.NewGuid().ToString("N");
             user.LockoutEnd = null; user.AccessFailedCount = 0;
+            await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });

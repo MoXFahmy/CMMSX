@@ -298,6 +298,76 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Changing_or_deactivating_a_person_ends_their_open_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var anon = fx.Client();
+        var role = await RoleIdAsync(org.Admin, "Technician");
+
+        // An invitation sent to a mistyped address, then corrected: the old mailbox's link is dead.
+        var (id, email) = await InviteAsync(org.Admin);
+        var old = await TokenAsync(email);
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/users/{id}", new { fullName = "Invited Person", email = Addr("fixed"), isActive = true, roleIds = new[] { role } }));
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/auth/password-link", new { token = old })).StatusCode);
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(anon, old, NewPassword)));
+
+        // A reset link issued before a deactivation stays dead after reactivation.
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
+        var reset = await TokenAsync(person.Email);
+        object Edit(bool active) => new { fullName = "Technician", email = person.Email, isActive = active, roleIds = new[] { role } };
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/users/{person.Id}", Edit(false)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/auth/password-link", new { token = reset })).StatusCode);
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/users/{person.Id}", Edit(true)));
+        Assert.Equal(HttpStatusCode.BadRequest, (await anon.PostAsJsonAsync("/api/auth/password-link", new { token = reset })).StatusCode);
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(anon, reset, NewPassword)));
+    }
+
+    [SkippableFact]
+    public async Task A_suspended_organizations_links_stop_working()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        var anon = fx.Client();
+        await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
+        var token = await TokenAsync(person.Email);
+        await DbAsync(fx, db => db.Tenants.Where(t => t.Id == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.State, SubscriptionState.Suspended)));
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(anon, token, NewPassword)));
+    }
+
+    [SkippableFact]
+    public async Task Changing_a_password_ends_open_reset_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var anon = fx.Client();
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
+        var viaChange = await TokenAsync(person.Email);
+        await Ok(await person.Client.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = Password, newPassword = "Changed-Passw0rd!x" }));
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(anon, viaChange, NewPassword)));
+
+        var other = await UserAsync(fx, org.Admin, "Technician");
+        await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = other.Email }));
+        var viaAdmin = await TokenAsync(other.Email);
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{other.Id}/password", new { password = "Admin-Set-Passw0rd!x" }));
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(anon, viaAdmin, NewPassword)));
+    }
+
+    [SkippableFact]
+    public async Task Inviting_an_unmailable_address_is_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var role = await RoleIdAsync(org.Admin, "Technician");
+        var body = await Bad(await org.Admin.PostAsJsonAsync("/api/users", new { fullName = "Nowhere", email = "a@b", isActive = true, roleIds = new[] { role }, invite = true }));
+        Assert.Contains("email", body);
+        Assert.DoesNotContain(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Select(u => u.Email).ToListAsync()), e => e == "a@b");
+    }
+
+    [SkippableFact]
     public async Task Links_are_rate_limited_per_address()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

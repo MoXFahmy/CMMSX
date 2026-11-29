@@ -32,6 +32,10 @@ public static class PasswordLinks
         return token;
     }
 
+    /// <summary>Ends every unused link of a person (at once, not with the caller's save): their address, status or password changed, so links e-mailed before no longer count.</summary>
+    public static Task<int> EndAllAsync(CmmsDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        db.PasswordLinks.IgnoreQueryFilters().Where(l => l.UserId == userId && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), ct);
+
     /// <summary>The link a token belongs to if it is still unused and unexpired, whichever organization it is in; null otherwise.</summary>
     public static Task<PasswordLink?> FindAsync(CmmsDbContext db, string token, DateTimeOffset now)
     {

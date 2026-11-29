@@ -244,7 +244,7 @@ public static class AuthEndpoints
                     // One person at a time wins the link: the update only counts while it is still unused.
                     if (await db.PasswordLinks.IgnoreQueryFilters().Where(l => l.Id == link.Id && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), token) == 0)
                         return false;
-                    await db.PasswordLinks.IgnoreQueryFilters().Where(l => l.UserId == user.Id && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), token);
+                    await PasswordLinks.EndAllAsync(db, user.Id, now, token);
                     user.PasswordHash = users.PasswordHasher.HashPassword(user, req.Password!);
                     user.SecurityStamp = Guid.NewGuid().ToString("N");
                     user.LockoutEnd = null; user.AccessFailedCount = 0;
@@ -360,6 +360,7 @@ public static class AuthEndpoints
                 return v.Problem();
             }
             await PasswordRules.RecordAsync(db, user, ct);
+            await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // a link e-mailed earlier can't undo this password
             AuditLog.Event(db, "AppUser", user.Id, "PasswordChanged");
             await db.SaveChangesAsync(ct);
             await signIn.RefreshSignInAsync(user);
@@ -377,8 +378,12 @@ public static class AuthEndpoints
         if (string.IsNullOrWhiteSpace(token) || token.Length > 200) return null;
         if (await PasswordLinks.FindAsync(lookup, token.Trim(), DateTimeOffset.UtcNow) is not { } link) return null;
         var db = new CmmsDbContext(options, new FixedTenantContext(link.TenantId, source: "Web"));
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == link.UserId, ct);
-        if (await PasswordLinks.UsableAsync(db, user, ct)) return (link, user!, db);
+        try
+        {
+            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == link.UserId, ct);
+            if (await PasswordLinks.UsableAsync(db, user, ct)) return (link, user!, db); // the caller disposes it
+        }
+        catch { await db.DisposeAsync(); throw; }
         await db.DisposeAsync();
         return null;
     }
