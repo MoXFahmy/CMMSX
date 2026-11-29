@@ -182,7 +182,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(1, usage.GetProperty("requesters").GetInt32());
         Assert.Equal(1, usage.GetProperty("workOrders30").GetInt32());
         Assert.Equal(3, usage.GetProperty("activePeople30").GetInt32()); // the three who signed in
-        Assert.True(usage.GetProperty("devices").GetInt32() >= 3);
+        Assert.Equal(3, usage.GetProperty("devices").GetInt32()); // the administrator's, the technician's and the requester's
 
         var admin = Assert.Single(page.GetProperty("admins").EnumerateArray()); // only the people allowed to manage settings
         Assert.Equal(["id", "fullName", "email", "invited", "lastSignInAt"], Names(admin));
@@ -346,6 +346,71 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // The client's activity log hears of the new end date, as CWorks.
         Assert.NotEmpty(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.TenantId == org.Tenant && a.Action == "PlanChanged" && a.UserName == "CWorks").ToListAsync()));
+
+        // The new end, like any plan's, can't be before Starts on.
+        var later = await OrgAsync(fx, emailOn: false);
+        await SetAsync(later.Tenant, t => t.StartsOn = Utc.AddDays(100));
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{later.Tenant}/suspend", new { reason = "Early" }));
+        Assert.Contains("Ends on can't be before Starts on.",
+            await Bad(await owner.PostAsJsonAsync($"/api/operator/clients/{later.Tenant}/reactivate", new { reason = "Paid", endsOn = Utc.AddDays(30) })));
+        Assert.True((await TenantAsync(later.Tenant)).SuspendedManually);
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{later.Tenant}/reactivate", new { reason = "Paid", endsOn = Utc.AddDays(130) }));
+    }
+
+    [SkippableFact]
+    public async Task Suspending_keeps_the_day_deletion_falls_due()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var url = $"/api/operator/clients/{org.Tenant}";
+        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-110));
+        Assert.Equal(SubscriptionState.DueForDeletion, await ApplyAsync(org.Tenant));
+        var due = (await Ok(await owner.GetAsync(url))).GetProperty("deletionDueOn").GetString();
+        Assert.Equal(Iso(Utc.AddDays(-110 + 14 + 90)), due);
+
+        // Suspending by hand keeps the day its dates suspended it, so it is still due for deletion, on the same day.
+        var answer = await Ok(await owner.PostAsJsonAsync($"{url}/suspend", new { reason = "Hold for the export" }));
+
+        Assert.Equal("DueForDeletion", answer.GetProperty("state").GetString());
+        var t = await TenantAsync(org.Tenant);
+        Assert.True(t.SuspendedManually);
+        Assert.Equal(SubscriptionState.DueForDeletion, t.State);
+        Assert.Equal(Utc.AddDays(-110 + 14), t.SuspendedOn);
+        Assert.Equal(due, (await Ok(await owner.GetAsync(url))).GetProperty("deletionDueOn").GetString());
+    }
+
+    [SkippableFact]
+    public async Task A_client_is_created_even_when_its_state_cant_be_brought_up_to_date()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        const string name = "Apply Fails Co";
+        Guid id;
+        // The state change after the client is saved (Active to Ending soon) is refused by the database.
+        await using (await FailureInjection.RefuseAsync(fx, "Tenants", $"[State] <> {(int)SubscriptionState.EndingSoon} OR [Name] <> N'{name}'"))
+        {
+            id = Id(await Ok(await owner.PostAsJsonAsync("/api/operator/clients", new
+                { name, defaultLanguage = "en", kind = "Trial", endsOn = Utc.AddDays(10), adminName = "Admin", adminEmail = Addr("admin") })));
+            var t = await TenantAsync(id);
+            Assert.Equal(PlanKind.Trial, t.Kind);
+            Assert.Equal(SubscriptionState.Active, t.State); // left for the hourly cycle
+        }
+        Assert.Equal(SubscriptionState.EndingSoon, await ApplyAsync(id));
+    }
+
+    [SkippableFact]
+    public async Task Creating_clients_with_one_name_at_once_never_fails_with_an_error()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var name = $"Race {Guid.NewGuid():N}"[..17];
+        var answers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => owner.PostAsJsonAsync("/api/operator/clients", new
+            { name, defaultLanguage = "en", kind = "Paid", adminName = "Admin", adminEmail = Addr("racer") })));
+        // Each one is created, or (when another took the same short name at the same moment) refused like a short name already in use.
+        foreach (var a in answers)
+            if (a.StatusCode != HttpStatusCode.OK) Assert.Contains("short name", await Bad(a));
+        Assert.Contains(answers, a => a.StatusCode == HttpStatusCode.OK);
     }
 
     [SkippableFact]
@@ -441,14 +506,6 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
             return await db.SaveChangesAsync();
         });
 
-        // One organization whose row can't be saved doesn't stop the others.
-        var broken = await OrgAsync(fx, emailOn: false);
-        await using (await FailureInjection.RefuseAsync(fx, "UsageDays", $"[TenantId] <> '{broken.Tenant}'"))
-        using (var scope = fx.Factory!.Services.CreateScope())
-            await ClientUsage.RecordDayAsync(scope.ServiceProvider, now, CancellationToken.None);
-        Assert.Empty(await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == broken.Tenant).ToListAsync()));
-        Assert.Single(await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == org.Tenant).ToListAsync()));
-
         await DbAsync(fx, async db =>
         {
             db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = Guid.NewGuid(), FileName = "b.pdf", ContentType = "application/pdf", Size = 500, StorageKey = $"{org.Tenant}/b" });
@@ -465,7 +522,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(1, day.WorkOrders30);
         Assert.Equal(1, day.AiActionsMonth); // answered or refused this UTC month
         Assert.Equal(0.26m, day.AiCostMonth);
-        Assert.True(day.Devices >= 2);
+        Assert.Equal(2, day.Devices); // the administrator's first browser and the sign-in
 
         var row = (await Ok(await owner.GetAsync("/api/operator/clients"))).EnumerateArray().Single(r => Id(r) == org.Tenant);
         Assert.Equal(Iso(Utc), row.GetProperty("usageDay").GetString());
@@ -475,5 +532,18 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(0.26m, row.GetProperty("aiCostMonth").GetDecimal());
         Assert.Equal(1, row.GetProperty("activePeople30").GetInt32());
         Assert.NotEqual(JsonValueKind.Null, row.GetProperty("lastSignInAt").ValueKind);
+
+        // One organization whose row can't be saved doesn't stop the others: the first the job takes is made to fail, and every other
+        // confirmed organization still gets today's row.
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().Where(u => u.Day == today).ExecuteDeleteAsync());
+        var ids = await DbAsync(fx, db => db.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Id).Select(t => t.Id).ToListAsync());
+        Assert.True(ids.Count >= 2);
+        var broken = ids[0];
+        await using (await FailureInjection.RefuseAsync(fx, "UsageDays", $"[TenantId] <> '{broken}'"))
+        using (var scope = fx.Factory!.Services.CreateScope())
+            await ClientUsage.RecordDayAsync(scope.ServiceProvider, now, CancellationToken.None);
+        var recorded = await DbAsync(fx, db => db.UsageDays.IgnoreQueryFilters().AsNoTracking().Where(u => u.Day == today).Select(u => u.TenantId).ToListAsync());
+        Assert.Equal(ids.Skip(1).Order(), recorded.Order());
     }
 }

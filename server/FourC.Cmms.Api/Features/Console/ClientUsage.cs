@@ -57,7 +57,7 @@ public static class ClientUsage
         var day = DateOnly.FromDateTime(now.UtcDateTime);
         List<Guid> ids;
         await using (var root = new CmmsDbContext(options, new FixedTenantContext(null)))
-            ids = await root.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).Select(t => t.Id).ToListAsync(ct);
+            ids = await root.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Id).Select(t => t.Id).ToListAsync(ct);
         foreach (var id in ids)
         {
             try

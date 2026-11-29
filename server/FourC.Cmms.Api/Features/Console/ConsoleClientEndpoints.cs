@@ -28,6 +28,7 @@ public static class ConsoleClientEndpoints
     public const string NoEmail = "E-mail isn't set up on this server, so the invitation can't be sent.";
     public const string EmailTaken = "This e-mail address is already used by another account.";
     public const string SlugTaken = "This short name is already used by another organization.";
+    public const string EndsBeforeStart = "Ends on can't be before Starts on.";
     /// <summary>The most operator log entries one request returns.</summary>
     public const int MaxLogEntries = 500;
     /// <summary>The operator log entries a client's page shows.</summary>
@@ -166,7 +167,8 @@ public static class ConsoleClientEndpoints
     /// e-mailed an invitation (in the organization's language) to choose one. The organization, the plan, the link, the e-mail and the
     /// log entry are saved together. Refused when e-mail can't be sent: the invitation would reach nobody.
     /// </summary>
-    private static async Task<IResult> CreateAsync(NewClientRequest req, HttpContext http, IPasswordHasher<AppUser> hasher, EmailOutbox outbox, CancellationToken ct)
+    private static async Task<IResult> CreateAsync(NewClientRequest req, HttpContext http, IPasswordHasher<AppUser> hasher, EmailOutbox outbox, ILoggerFactory logs,
+        CancellationToken ct)
     {
         var name = req.Name?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > 200) return OperatorAuth.Problem("Enter the organization's name (up to 200 characters).");
@@ -186,6 +188,8 @@ public static class ConsoleClientEndpoints
         await using (var platform = OperatorAuth.PlatformDb(sp))
         {
             if (await TakenAsync(platform, slug, adminEmail!, ct) is { } taken) return OperatorAuth.Problem(taken);
+            // Chosen here, not by the provisioning, so a short name taken at the same moment is recognised below as the one this used.
+            slug ??= await TenantProvisioning.FreeSlugAsync(platform, name, ct);
             me = await OperatorAuth.CurrentAsync(platform, http.User, ct);
         }
         var now = DateTimeOffset.UtcNow;
@@ -220,8 +224,13 @@ public static class ConsoleClientEndpoints
             if (await TakenAsync(platform, slug, adminEmail!, ct) is { } taken) return OperatorAuth.Problem(taken);
             throw;
         }
-        // Dates already near or past: the state follows them at once rather than at the next hourly run.
-        await Subscriptions.ApplyAsync(sp, tenantId, now, me.FullName, me.Id, ct);
+        // Dates already near or past: the state follows them at once rather than at the next hourly run. The client is saved by now, so a
+        // failure here is logged (the id and the exception type only) and the hourly cycle brings the state up to date.
+        try { await Subscriptions.ApplyAsync(sp, tenantId, now, me.FullName, me.Id, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logs.CreateLogger(nameof(ConsoleClientEndpoints)).LogError("Client {TenantId} created; its state wasn't brought up to date ({Error})", tenantId, ex.GetType().Name);
+        }
         return Results.Ok(new { id = tenantId });
     }
 
@@ -242,7 +251,7 @@ public static class ConsoleClientEndpoints
         if (kind is not { } k || !Enum.IsDefined(k)) return "Choose Trial, Paid or Internal.";
         if (officeLimit is < 1) return "The office users limit is at least 1 (empty for no limit).";
         if (technicianLimit is < 0) return "The technicians limit can't be negative (empty for no limit).";
-        if (startsOn is { } s && endsOn is { } e && e < s) return "Ends on can't be before Starts on.";
+        if (startsOn is { } s && endsOn is { } e && e < s) return EndsBeforeStart;
         if (k == PlanKind.Trial && endsOn is null) return "A trial needs an end date.";
         if (Clean(notes)?.Length > 2000) return "Keep the notes to 2,000 characters.";
         return null;
@@ -304,8 +313,9 @@ public static class ConsoleClientEndpoints
         Clean(reason) is not { } r ? "Give a reason." : r.Length > 500 ? "Keep the reason to 500 characters." : null;
 
     /// <summary>
-    /// Suspends the client now, with a reason: from the organization's today, until someone reactivates it (new dates don't lift it). Its
-    /// people are signed out everywhere and can't sign in; the state change goes in both logs.
+    /// Suspends the client now, with a reason, until someone reactivates it (new dates don't lift it): from the organization's today, or
+    /// from the day its dates already suspended it (deletion falls due 90 days after that day either way). Its people are signed out
+    /// everywhere and can't sign in; the state change goes in both logs.
     /// </summary>
     private static async Task<IResult> SuspendAsync(Guid id, SuspendRequest req, HttpContext http, CancellationToken ct)
     {
@@ -318,7 +328,8 @@ public static class ConsoleClientEndpoints
         if (t.SuspendedManually) return OperatorAuth.Problem("This client is already suspended.");
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         t.SuspendedManually = true;
-        t.SuspendedOn = SubscriptionRules.Today(t.Settings.TimeZone, now);
+        // Already suspended by its dates: that day stays, so deletion doesn't fall due later than it would have.
+        t.SuspendedOn ??= SubscriptionRules.Today(t.Settings.TimeZone, now);
         OperatorLog.Add(db, me.FullName, me.Id, "ClientSuspended", id, t.Name, new { suspendedOn = t.SuspendedOn }, Clean(req.Reason));
         await db.SaveChangesAsync(ct);
         var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
@@ -342,6 +353,7 @@ public static class ConsoleClientEndpoints
         var endsOn = req.NoEnd ? null : req.EndsOn ?? t.EndsOn;
         if (endsOn is { } end && end <= SubscriptionRules.Today(t.Settings.TimeZone, now)) return OperatorAuth.Problem(NeedsEndDate);
         if (endsOn is null && t.Kind == PlanKind.Trial) return OperatorAuth.Problem("A trial needs an end date.");
+        if (t.StartsOn is { } starts && endsOn is { } ends && ends < starts) return OperatorAuth.Problem(EndsBeforeStart);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var changes = new Dictionary<string, object?>();
         Track(changes, "endsOn", t.EndsOn, endsOn);
@@ -381,11 +393,7 @@ public static class ConsoleClientEndpoints
         if (!EmailText.IsAddress(user.Email?.Trim())) return OperatorAuth.Problem("This administrator's e-mail address can't receive mail.");
         if (!await PasswordLinks.UsableAsync(db, user, ct)) return OperatorAuth.Problem("No link can be sent while this organization is suspended.");
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
-        var now = DateTimeOffset.UtcNow;
-        var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
-        if (purpose == PasswordLinkPurpose.Invite) user.InvitedAt = now;
-        var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
-        await (purpose == PasswordLinkPurpose.Invite ? outbox.InvitationAsync(db, tenant, user, token, ct) : outbox.PasswordResetAsync(db, tenant, user, token, ct));
+        var purpose = await AdminEndpoints.SendPasswordLinkAsync(db, outbox, user, DateTimeOffset.UtcNow, ct);
         OperatorLog.Add(db, me.FullName, me.Id, "AdminLinkSent", id, tenant.Name, new { userId, fullName = user.FullName, purpose = purpose.ToString() });
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { purpose = purpose.ToString() });

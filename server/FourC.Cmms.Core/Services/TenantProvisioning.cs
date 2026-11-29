@@ -137,7 +137,7 @@ public static partial class TenantProvisioning
     }
 
     /// <summary>A short name made from <paramref name="orgName"/> that no organization has: "acme", else "acme-2", "acme-3"…</summary>
-    private static async Task<string> FreeSlugAsync(CmmsDbContext db, string orgName, CancellationToken ct)
+    public static async Task<string> FreeSlugAsync(CmmsDbContext db, string orgName, CancellationToken ct)
     {
         var slug = Slugify(orgName);
         var baseSlug = slug; var i = 1;

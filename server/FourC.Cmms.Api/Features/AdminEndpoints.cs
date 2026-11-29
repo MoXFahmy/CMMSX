@@ -145,10 +145,7 @@ public static class AdminEndpoints
             if (user.IsServiceAccount) throw new DomainException(ServiceAccountEndpoints.NoPassword);
             if (!user.IsActive) throw new DomainException("An invitation can only be sent to an active person.");
             if (!mail.Available) throw new DomainException("E-mail isn't set up on this server, so invitations can't be sent.");
-            var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
-            var now = DateTimeOffset.UtcNow;
-            if (purpose == PasswordLinkPurpose.Invite) user.InvitedAt = now;
-            await QueueLinkAsync(db, mail, user, purpose, now, ct);
+            var purpose = await SendPasswordLinkAsync(db, mail, user, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { purpose = purpose.ToString() });
         });
@@ -461,6 +458,18 @@ public static class AdminEndpoints
                 v.Add("locationIds", "You can only give access to places you can see.");
         }
         return (sites, locationIds);
+    }
+
+    /// <summary>
+    /// Sends <paramref name="user"/> a link to choose a password (0.29.4): an invitation if they never set one (and they show as invited
+    /// again), otherwise a reset. Queued on <paramref name="db"/> (the caller saves); used by the Users page and the console.
+    /// </summary>
+    internal static async Task<PasswordLinkPurpose> SendPasswordLinkAsync(CmmsDbContext db, EmailOutbox mail, AppUser user, DateTimeOffset now, CancellationToken ct)
+    {
+        var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
+        if (purpose == PasswordLinkPurpose.Invite) user.InvitedAt = now;
+        await QueueLinkAsync(db, mail, user, purpose, now, ct);
+        return purpose;
     }
 
     /// <summary>A new link for <paramref name="user"/> and the e-mail that carries it, queued on <paramref name="db"/> (the caller saves).</summary>
