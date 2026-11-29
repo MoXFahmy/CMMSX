@@ -164,6 +164,9 @@ public class SubscriptionCycleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
+        // Read-only first, so the hosted import worker can never claim the job between its insert and the state change.
+        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-2));
+        await ApplyAsync(org.Tenant);
         var job = await DbAsync(fx, async db =>
         {
             var j = new ImportJob { TenantId = org.Tenant, FileName = "assets.xlsx", Status = ImportJobStatus.Queued, CreatedAt = DateTimeOffset.UtcNow };
@@ -171,8 +174,6 @@ public class SubscriptionCycleTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await db.SaveChangesAsync();
             return j.Id;
         });
-        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-2));
-        await ApplyAsync(org.Tenant);
 
         Assert.Null(await DbAsync(fx, db => ImportJobs.ClaimNextAsync(db, DateTimeOffset.UtcNow, default)));
         Assert.Equal(ImportJobStatus.Queued, (await DbAsync(fx, db => db.ImportJobs.IgnoreQueryFilters().AsNoTracking().FirstAsync(j => j.Id == job))).Status);

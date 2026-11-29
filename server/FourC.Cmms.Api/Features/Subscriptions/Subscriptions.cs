@@ -57,7 +57,7 @@ public static class Subscriptions
         // is bound to the organization, so the skip and the state change (still pending here) go out in the skip's one save: both
         // happen or neither does, and a failure leaves the state as it was, so the next run does it again.
         if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
-            await PmGenerator.SkipMissedAsync(db, today, ct);
+            await PmGenerator.SkipMissedAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct); // the generator's own "today" (UTC), not the organization's local date
         await db.SaveChangesAsync(ct);
         SubscriptionGate.Invalidate(cache, tenantId);
         return target;
