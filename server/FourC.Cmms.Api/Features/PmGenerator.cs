@@ -407,13 +407,14 @@ public static class PmGenerator
     /// Moves the organization's date-based PM schedules on to their next due date from <paramref name="today"/>, instead of making work
     /// for every occurrence missed while it was read-only or suspended (0.29.4). It steps exactly as the generator does when it skips an
     /// occurrence (a spread schedule's block moves on, other schedules take their next date; the last due date follows) and makes no work
-    /// orders. Meter and Actual-basis schedules are left alone. Safe to repeat: a schedule that is no longer late is not touched.
+    /// orders. The set is the one the generator runs by date; Actual-basis schedules and pure meter schedules (no time basis, no calendars) are left alone. Safe to repeat: a schedule that is no longer late is not touched.
     /// Saves, and writes one activity-log entry for each schedule moved. Returns, for each, how many occurrences were skipped.
     /// </summary>
     public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> SkipMissedAsync(CmmsDbContext db, DateOnly today, CancellationToken ct)
     {
         var late = await db.PmSchedules.Include(s => s.Assets).Include(s => s.Calendars)
-            .Where(s => s.IsActive && s.Basis == PmBasis.Scheduled && s.Type != PmScheduleType.Meter && s.NextDueDate != null && s.NextDueDate < today)
+            .Where(s => s.IsActive && s.Basis == PmBasis.Scheduled && s.NextDueDate != null && s.NextDueDate < today
+                && (s.Type != PmScheduleType.Meter || s.TimeBased || s.Calendars.Any()))
             .AsSplitQuery().ToListAsync(ct);
         var moved = new List<(Guid ScheduleId, string Code, int Skipped)>();
         foreach (var s in late)
@@ -430,7 +431,6 @@ public static class PmGenerator
                 else s.NextDueDate = PmTriggers.Next(s, due, calendars);
                 skipped++;
             }
-            if (skipped == 0) continue;
             AuditLog.Event(db, "PmSchedule", s.Id, "MissedOccurrencesSkipped", new { skipped = new { to = skipped } });
             moved.Add((s.Id, s.Code, skipped));
         }

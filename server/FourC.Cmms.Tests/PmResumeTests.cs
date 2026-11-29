@@ -44,6 +44,10 @@ public class PmResumeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.True(after.NextDueDate >= Today);
         Assert.Equal(Today.AddMonths(-1), after.LastDueDate);
         Assert.Empty(await WorkOrdersAsync(pm));
+        // Again: nothing is late any more, so nothing moves and no second entry is written.
+        Assert.Empty(await SkipAsync(org.Tenant));
+        Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == org.Tenant && a.EntityId == pm && a.Action == "MissedOccurrencesSkipped").ToListAsync()));
         // Normal generation then makes at most today's occurrence.
         await GenerateAsync(org.Admin, Today, pm);
         Assert.True((await WorkOrdersAsync(pm)).Count <= 1);
@@ -67,6 +71,25 @@ public class PmResumeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.True(after.CycleStart <= after.NextDueDate);
         Assert.InRange(after.SpreadIndex, 0, 1);
         Assert.Equal(0, after.GenerationCount);
+        Assert.Empty(await WorkOrdersAsync(pm));
+    }
+
+    [SkippableFact]
+    public async Task A_meter_schedule_with_a_time_basis_is_skipped_like_any_dated_one()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var asset = await AssetAsync(org.Admin, org.Site, "Truck");
+        var meter = await MeterAsync(org.Admin, asset, "PH");
+        var pm = Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, await TemplateAsync(org.Admin, "H"), Today.AddMonths(-4), asset, extra: new()
+        {
+            ["type"] = "Meter", ["meterId"] = meter, ["meterTrigger"] = "Incremental", ["meterInterval"] = 100, ["timeBased"] = true,
+        })));
+
+        var skipped = await SkipAsync(org.Tenant);
+
+        Assert.Equal(pm, Assert.Single(skipped).ScheduleId);
+        Assert.True((await DbAsync(fx, db => db.PmSchedules.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == pm))).NextDueDate >= Today);
         Assert.Empty(await WorkOrdersAsync(pm));
     }
 
@@ -111,7 +134,7 @@ public class PmResumeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var log = await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.TenantId == org.Tenant && a.EntityId == pm && a.Action == "MissedOccurrencesSkipped").ToListAsync());
         var entry = Assert.Single(log);
-        Assert.Contains("\"skipped\"", entry.Changes);
+        Assert.Equal(5, System.Text.Json.JsonDocument.Parse(entry.Changes!).RootElement.GetProperty("skipped").GetProperty("to").GetInt32());
         Assert.True((await DbAsync(fx, db => db.PmSchedules.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == pm))).NextDueDate >= Today);
         Assert.Empty(await WorkOrdersAsync(pm));
     }
