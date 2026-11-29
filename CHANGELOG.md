@@ -4,6 +4,55 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.29.3] - 2026-11-29
+
+The "Control Room" look, approved by the owner on 28 November. A new look for the whole web app and the technician phone app, in
+light, dark ("night shift") and Arabic. Nothing new to learn and no database change: every page, filter, button, permission and
+report works as before; only how they look and where a few of them sit has changed (described below).
+
+### The new look everywhere
+- Calm grey screens where colour means something: red for stopped or overdue, orange for a warning or high priority, yellow for
+  due, teal for running or in progress, green for done, grey for waiting. Blue is only used for buttons, links and the selected
+  row, never for a status.
+- Every status is a small chip with an icon and a word (work orders, requests, assets, priorities, purchase orders, stock, units,
+  contracts, active/inactive), so it reads in sunlight and for people who don't see colours well.
+- New fonts, IBM Plex Sans, IBM Plex Sans Arabic and IBM Plex Mono, served by CMX itself. Codes (work order, request, asset, part
+  and purchase order numbers, readings) are in the monospaced font.
+- A dark graphite menu on the side, with headings for each group. It can be folded to icons only (the button at its foot); CMX
+  remembers the choice on that computer. On a phone the menu opens in full as before.
+- Night shift: the moon button in the top bar turns the whole app dark, phone app included, with colours tuned for the dark.
+- Charts use calm colours that can be told apart in light and dark; the current month or year stands out in blue. A report's
+  round chart shows its five largest parts and puts the rest together as "Other"; the table still lists every row.
+- Arabic: labels and table headings are no longer spaced out or in capitals, so Arabic letters stay joined.
+
+### Overview (dashboard)
+- Four tiles: open work orders (with how many are late), due soon (with how many were not started in time), completed in the
+  last 30 days, and requests waiting. Every number still opens the same filtered list as before.
+- "Needs attention" replaces "Highest priority open work": the most urgent work first (the latest first), each with how many days
+  late it is and an Open button. Work by site and the asset sections keep their numbers in the new look.
+
+### Work orders list
+- The status tabs with their counts come first, then the search, quick filters, More filters, Views, Columns, Export and a new
+  row-height button (compact or comfortable, remembered on that computer).
+- On a wide screen, clicking a row opens a side panel with the work order's asset, status, due date, people, cost centre and
+  planned parts, its next step (assign, start, finish) and "Open full page". The number still opens the full page. On a smaller
+  screen a click opens the full page as before.
+- The asset now shows under the work order's title; the separate Asset column is hidden by default (it can be shown again under
+  Columns), and exports still include the asset.
+
+### Technician phone app
+- The job screen follows the new design: the work order number and type at the top, due date and priority chips, the asset
+  block, large numbered steps, bigger answer buttons and inputs, and a strip when there is no signal or changes wait on the phone.
+- Start, hold, pause and finish sit in a bar at the bottom of the screen, above the menu, where the thumb is. They do exactly what
+  the buttons did before (safety steps still come first).
+- A night-shift button in the phone's top bar.
+
+### Not included (follow-ups)
+- Some things the design mock-ups show need data CMX does not have yet, so they are left out: PM compliance, mean time to repair
+  and targets on the overview tiles, the "planned and completed by week" chart, "last failure N days ago" and part stock levels in
+  the side panel, "Reading out of limits" in Needs attention, scanning the tag to confirm the asset on the job screen, and a timer
+  for work in progress.
+
 ## [0.29.2] - 2026-11-27
 
 An Arabic and two-language polish release, from the reviews of 0.6.0 and 0.17.0–0.28.0. Nothing new to learn, and no database
