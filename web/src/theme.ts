@@ -1,4 +1,4 @@
-import { createTheme, defaultVariantColorResolver, type MantineColorsTuple, type VariantColorsResolver } from '@mantine/core';
+import { createTheme, defaultVariantColorsResolver, type MantineColorsTuple, type VariantColorsResolver } from '@mantine/core';
 
 // Control Room (0.29.3). Index 6 is the tone's strong colour; helpers that name a Mantine colour (red, orange, yellow, teal, green, blue, gray) pick up the tone without code changes.
 const action: MantineColorsTuple = ['#E7EEFC', '#C9D8F7', '#A5C0F8', '#7FA6F5', '#5B8DEF', '#3F73E3', '#1F5BD8', '#1949B0', '#153C8E', '#102E70'];
@@ -15,7 +15,7 @@ const green: MantineColorsTuple = ['#E2F2E7', '#C4E5CD', '#86D9A0', '#5CC27C', '
 const toneOf: Record<string, string> = { red: 'stopped', orange: 'warning', yellow: 'caution', teal: 'running', cyan: 'running', green: 'done', gray: 'neutral' };
 
 const variantColorResolver: VariantColorsResolver = (input) => {
-  const base = defaultVariantColorResolver(input);
+  const base = defaultVariantColorsResolver(input);
   const tone = input.color ? toneOf[input.color] : undefined;
   if (input.variant === 'light' && tone) {
     return { ...base, background: `var(--cmx-${tone}-bg)`, hover: `var(--cmx-${tone}-bg)`, color: `var(--cmx-${tone}-fg)` };
