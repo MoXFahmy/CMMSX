@@ -84,13 +84,13 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
 .tech-top { position: sticky; top: 0; z-index: 10; }
 .tech-header { background: var(--cmx-panel); border-bottom: 1px solid var(--cmx-line); }
 .tech-sync-strip { background: var(--cmx-line-row); color: var(--cmx-ink-2); }
-.tech-nav { position: fixed; inset-inline: 0; bottom: 0; z-index: 10; align-items: flex-start; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tech-nav { position: fixed; width: 100%; inset-inline: 0; bottom: 0; z-index: 10; align-items: flex-start; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); padding-bottom: env(safe-area-inset-bottom, 0px); }
 .tech-nav-item { display: flex; align-items: center; justify-content: center; color: var(--cmx-label); }
 .tech-nav-item[data-active] { color: var(--cmx-action); }
-.tech-bar { position: fixed; inset-inline: 0; z-index: 10; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); }
+.tech-bar { position: fixed; width: 100%; inset-inline: 0; z-index: 10; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); }
 .tech-safety { overflow: hidden; }
 .tech-safety .cmx-hazard { height: 8px; }
-.tech-safety-label { color: var(--cmx-ink); font-weight: 700; }
+.tech-safety-label { color: var(--cmx-ink); font-weight: 600; }
 .tech-safety-inline { border-bottom: 1px solid var(--cmx-line-row); }
 .tech-steps-head, .tech-steps-group { border-bottom: 1px solid var(--cmx-line-row); }
 .tech-step { padding: 12px 14px; border-bottom: 1px solid var(--cmx-line-row); }
@@ -98,8 +98,7 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
 .tech-step[data-locked] { opacity: 0.55; }
 .tech-step[data-done] .tech-step-text { color: var(--cmx-label); }
 .tech-step-num { width: 32px; height: 32px; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 16px; border: 2px solid var(--cmx-control-border); color: var(--cmx-label); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.tech-step-num[data-done='true'] { background: var(--cmx-done); border-color: var(--cmx-done); color: #fff; }
+  border-radius: 16px; border: 2px solid var(--cmx-control-border); color: var(--cmx-label); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tech-step-num[data-done='true'] { background: var(--cmx-done); border-color: var(--cmx-done); color: var(--cmx-panel); }
+.tech-wrap-label { white-space: normal; overflow: visible; text-align: center; line-height: 1.15; }
 .tech-value input { font-family: var(--cmx-font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
-/* While typing, the fixed bars step aside so they never cover the input or sit on the keyboard (narrow phones). */
-.tech-shell:has(input:not([type='checkbox']):not([type='radio']):not([type='file']):focus, textarea:focus) :is(.tech-bar, .tech-nav) { display: none; }

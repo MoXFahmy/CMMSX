@@ -16,7 +16,8 @@ export function AnswerButtons({ value, disabled, fullWidth, large, onChange }: {
     <Button.Group style={fullWidth ? { width: '100%' } : undefined}>
       {OPTIONS.map(([answer, label, color]) => (
         <Button key={answer} size={large ? 'lg' : 'xs'} color={color} variant={value === answer ? 'filled' : 'default'} aria-pressed={value === answer} disabled={disabled}
-          style={fullWidth ? { flex: 1 } : undefined} onClick={() => onChange(toggleAnswer(value, answer))}>{t(label)}</Button>
+          style={{ ...(fullWidth ? { flex: 1, minWidth: 0 } : {}), ...(large ? { paddingInline: 6, fontSize: 15 } : {}) }}
+          classNames={large ? { label: 'tech-wrap-label' } : undefined} onClick={() => onChange(toggleAnswer(value, answer))}>{t(label)}</Button>
       ))}
     </Button.Group>
   );

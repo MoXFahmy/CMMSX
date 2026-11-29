@@ -5,7 +5,7 @@ import { DateInput } from '@mantine/dates';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import { IconCamera, IconPhoto, IconCheck, IconChevronLeft, IconClock, IconMicrophone, IconPlayerPlay, IconSparkles } from '@tabler/icons-react';
+import { IconCamera, IconPhoto, IconChevronLeft, IconClock, IconMicrophone, IconSparkles } from '@tabler/icons-react';
 import { HOLD_REASONS, type HoldReason } from '@/api/types';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils';
@@ -14,7 +14,8 @@ import { JobUnits } from './JobUnits';
 import { withQueued } from './overlay';
 import { shrink } from './photos';
 import { dueLabel } from './due';
-import { TECH_BAR_HEIGHT, TECH_NAV_HEIGHT, dueTone, finishToo, jobPageBottom, primaryJobAction, secondaryJobAction } from './jobLayout';
+import { dueTone, jobPageBottom } from './jobLayout';
+import { JobBar } from './JobBar';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
 import { codeOptions } from '@/components/codes';
@@ -187,33 +188,6 @@ export function JobPage() {
       <CompleteSheet opened={completeOpen} job={job} onClose={() => setCompleteOpen(false)} onDone={() => navigate('/tech')} />
       <JobBar status={job.status} onStart={start} onHold={() => setHoldOpen(true)} onFinish={() => setCompleteOpen(true)} />
     </Stack>
-  );
-}
-
-/**
- * The job's actions (0.29.3), fixed above the bottom navigation: the second action (outline) and the main one (filled), wired to the same
- * start (safety steps first), hold and complete flows as before. Complete stays offered on an open or held job.
- */
-function JobBar({ status, onStart, onHold, onFinish }: { status: TechJob['status']; onStart: () => void; onHold: () => void; onFinish: () => void }) {
-  const { t } = useTranslation();
-  const primary = primaryJobAction(status);
-  const secondary = secondaryJobAction(status);
-  if (!primary && !secondary) return null;
-  return (
-    <div className="tech-bar" style={{ height: TECH_BAR_HEIGHT, bottom: `calc(${TECH_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))` }}>
-      <Group gap={10} wrap="nowrap" maw={720} mx="auto" h="100%" px={16}>
-        {secondary && (
-          <Button variant="default" size="md" h={52} style={{ flex: 1, minWidth: 0 }} onClick={onHold}>{t(secondary === 'pause' ? 'tech.pause' : 'tech.hold')}</Button>
-        )}
-        {primary && (
-          <Button size="md" h={52} style={{ flex: 2, minWidth: 0 }} onClick={primary === 'start' ? onStart : onFinish}
-            leftSection={primary === 'start' ? <IconPlayerPlay size={18} /> : <IconCheck size={18} />}>{t(primary === 'start' ? 'tech.startWork' : 'tech.finishJob')}</Button>
-        )}
-        {finishToo(status) && (
-          <Button variant="default" size="md" h={52} style={{ flex: 1, minWidth: 0 }} onClick={onFinish}>{t('tech.complete')}</Button>
-        )}
-      </Group>
-    </div>
   );
 }
 

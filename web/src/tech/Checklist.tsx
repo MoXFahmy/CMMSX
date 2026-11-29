@@ -72,7 +72,8 @@ export function Checklist({ job, bundle, meters, stepPhotos, onChange, onPhoto }
 /** One step as a large numbered row (0.29.3): a 32 px number (a check once answered), 15 px text, 48 px inputs and answer buttons. */
 function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onChange, onPhoto }: {
   n: number; s: TechStep; locked: boolean; bundle?: TechBundle; meters: TechPlaces['meters']; job: TechJob; photos: number; onChange: (p: Payload) => void; onPhoto: (f: File) => void;
-}) {  const { t } = useTranslation();
+}) {
+  const { t } = useTranslation();
   const camera = useRef<HTMLInputElement>(null);
   const [remarks, setRemarks] = useState(s.remarks ?? '');
   const [reading, setReading] = useState(s.reading ?? '');

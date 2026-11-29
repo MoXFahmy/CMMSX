@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Group, Indicator, Loader, Stack, Switch, Text, TextInput, Title, UnstyledButton, useMantineColorScheme } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Group, Indicator, Loader, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { changeLabelKey } from './changeLabel';
@@ -163,13 +163,13 @@ function Header() {
   );
 }
 
-/** Night shift (0.29.3): the same colour-scheme setting as the full app (Mantine's own storage). */
+/** Night shift (0.29.3): the same colour-scheme setting as the full app (Mantine's own storage). A fixed label, pressed while night shift is on. */
 function NightToggle() {
   const { t } = useTranslation();
-  const { colorScheme, toggleColorScheme } = useMantineColorScheme();
-  const night = colorScheme === 'dark';
+  const { toggleColorScheme } = useMantineColorScheme();
+  const night = useComputedColorScheme('light') === 'dark';
   return (
-    <ActionIcon size={48} variant="subtle" color="gray" onClick={() => toggleColorScheme()} aria-label={night ? t('tech.dayMode') : t('tech.nightMode')} aria-pressed={night}>
+    <ActionIcon size={48} variant="subtle" color="gray" onClick={() => toggleColorScheme()} aria-label={t('tech.nightMode')} aria-pressed={night}>
       {night ? <IconSun size={20} /> : <IconMoon size={20} />}
     </ActionIcon>
   );
