@@ -27,7 +27,7 @@ export function AlertBell() {
   const total = (data?.overdueWorkOrders ?? 0) + (data?.requestsToTriage ?? 0) + (data?.partsBelowReorder ?? 0) + (data?.waitingForMyApproval ?? 0) + (data?.contractsNeedingAttention ?? 0)
     + (data?.unitsEndingLife ?? 0);
   return (
-    <Menu position="bottom-end" width={300} shadow="md">
+    <Menu position="bottom-end" width={300}>
       <Menu.Target>
         <Indicator label={total > 99 ? '99+' : total} size={16} color="red" disabled={total === 0} offset={4}>
           <ActionIcon variant="subtle" color="gray" size="lg" aria-label={t('alerts.title')}><IconBell size={18} /></ActionIcon>

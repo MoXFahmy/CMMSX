@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +12,7 @@ import { confirmDelete } from '@/components/confirm';
 import { useHierarchy } from '@/components/LocationPicker';
 import { useAssetGroups } from '@/components/ReferencePickers';
 import { notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type Editing = { id?: string; code: string; name: string; siteId: string | null; isActive: boolean };
 const blank: Editing = { code: '', name: '', siteId: null, isActive: true };
@@ -54,7 +55,7 @@ export function AssetGroupsSettings({ editable }: { editable: boolean }) {
             {(data ?? []).map((g) => (
               <Table.Tr key={g.id}>
                 <Table.Td><Text fz="sm" fw={600}>{g.code}</Text></Table.Td>
-                <Table.Td><Group gap={6}><Text fz="sm">{g.name}</Text>{!g.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+                <Table.Td><Group gap={6}><Text fz="sm">{g.name}</Text>{!g.isActive && <ActiveChip active={false} />}</Group></Table.Td>
                 <Table.Td><Text fz="sm" c={g.siteName ? undefined : 'dimmed'}>{g.siteName ?? t('costCentres.allSites')}</Text></Table.Td>
                 <Table.Td ta="end">{g.memberCount}</Table.Td>
                 <Table.Td><Group gap={4} justify="flex-end" wrap="nowrap">

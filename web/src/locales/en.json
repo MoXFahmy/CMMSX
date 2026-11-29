@@ -30,7 +30,9 @@
     "availability": "Availability",
     "timesheet": "Timesheet",
     "budgets": "Budgets",
-    "home": "Home"
+    "home": "Home",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "unit": {
     "overtime": "overtime",
@@ -629,7 +631,9 @@
     "cancelReason": "Cancel reason",
     "completedUntil": "Completed until",
     "unassigned": "Unassigned",
-    "safety": "Safety"
+    "safety": "Safety",
+    "openFullPage": "Open full page",
+    "assignTechnician": "Assign technicians"
   },
   "wr": {
     "title": "Work requests",
@@ -1099,6 +1103,7 @@
     "title": "Reports",
     "subtitle": "Maintenance, reliability, cost, inventory and purchasing analysis",
     "find": "Find a report",
+    "other": "Other",
     "cat": {
       "Work": "Work management",
       "Reliability": "Reliability",
@@ -1392,7 +1397,10 @@
     "roleColumnsSavedReset_one": "Saved as the role's default columns. {{count}} person's columns were reset.",
     "roleColumnsSavedReset_other": "Saved as the role's default columns. {{count}} people's columns were reset.",
     "resetMembers_one": "Also reset the columns of the {{count}} person with this role who changed theirs.",
-    "resetMembers_other": "Also reset the columns of the {{count}} people with this role who changed theirs."
+    "resetMembers_other": "Also reset the columns of the {{count}} people with this role who changed theirs.",
+    "rowHeight": "Row height",
+    "compact": "Compact",
+    "comfortable": "Comfortable"
   },
   "tech": {
     "title": "Technician view",
@@ -1461,7 +1469,6 @@
     "jobGone": "This job is no longer assigned to you or was closed.",
     "due": "due {{date}}",
     "notesToTech": "Notes to the technician",
-    "start": "Start",
     "hold": "Hold",
     "complete": "Complete",
     "checklist": "Checklist",
@@ -1544,7 +1551,23 @@
     "logHoursForMe": "Log {{hours}} h for me",
     "aiNoAnswer": "The AI assistant didn't answer. Try again in a moment.",
     "passwordExpired": "Your password has expired. Choose a new one when you sign in.",
-    "safety": "Safety"
+    "safety": "Safety",
+    "stepsDone": "{{done}} of {{total}} done",
+    "normal": "Normal",
+    "nightMode": "Night shift",
+    "backToJobs": "Back to my jobs",
+    "noSignal": "No signal · working from this phone's copy",
+    "syncStrip_one": "No signal · {{count}} change saved on this phone",
+    "syncStrip_other": "No signal · {{count}} changes saved on this phone",
+    "syncWaiting_one": "{{count}} change waiting to send",
+    "syncWaiting_other": "{{count}} changes waiting to send",
+    "dueChip": "Due {{date}}",
+    "assetRunning": "Running",
+    "assetDown": "Stopped",
+    "safetyBeforeStart": "Safety before you start",
+    "startWork": "Start work",
+    "pause": "Pause",
+    "finishJob": "Finish the job"
   },
   "labels": {
     "title": "QR labels",
@@ -2916,6 +2939,18 @@
     "coversToday_other": "Covers {{count}} assets today"
   },
   "home": {
+    "overviewTitle": "Operations overview",
+    "needsAttention": "Needs attention",
+    "mostUrgentFirst_one": "{{count}} item · most urgent first",
+    "mostUrgentFirst_other": "{{count}} items · most urgent first",
+    "daysLate_one": "{{count}} d late",
+    "daysLate_other": "{{count}} d late",
+    "workBySite": "Work by {{site}}",
+    "lateCount_one": "{{count}} late",
+    "lateCount_other": "{{count}} late",
+    "notStartedCount_one": "{{count}} not started in time",
+    "notStartedCount_other": "{{count}} not started in time",
+    "completed30": "Completed · 30 days",
     "nothingYet": "Your home page has nothing to show yet. Ask your administrator to set one up for your role.",
     "viewAll": "View all",
     "due": "due {{date}}",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Center, Group, Loader, NumberInput, Table, Text } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Center, Group, Loader, NumberInput, Table, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { confirmAction } from '@/components/confirm';
 import { useCostCentres } from '@/components/CostCentrePicker';
 import { spread, treeRows } from '@/components/costCentres';
 import { fmtPrice, notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i);
 const sum = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) * 100) / 100;
@@ -74,7 +75,7 @@ export function BudgetsPage() {
       {error && <Alert color="red" mb="md">{(error as Error).message}</Alert>}
       {isLoading && <Center h={200}><Loader /></Center>}
       {data && rows.length === 0 && (
-        <Alert color="blue" variant="light">{t('budgets.noCostCentres')} {can(P.woView) && <Anchor component={Link} to="/settings/cost-centres" fz="sm">{t('costCentres.title')}</Anchor>}</Alert>
+        <Alert color="gray" variant="light">{t('budgets.noCostCentres')} {can(P.woView) && <Anchor component={Link} to="/settings/cost-centres" fz="sm">{t('costCentres.title')}</Anchor>}</Alert>
       )}
       {data && rows.length > 0 && (
         <Card p={0}>
@@ -95,7 +96,7 @@ export function BudgetsPage() {
                     <Table.Tr key={r.costCentreId}>
                       <Table.Td><Group gap={6} wrap="nowrap" style={{ paddingInlineStart: r.depth * 16 }}>
                         <Text fz="sm" fw={r.depth === 0 ? 600 : 400} lineClamp={1} title={r.path}>{r.name}</Text>
-                        {!r.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}
+                        {!r.isActive && <ActiveChip active={false} />}
                       </Group></Table.Td>
                       {MONTHS.map((m) => (
                         <Table.Td key={m} ta="end">

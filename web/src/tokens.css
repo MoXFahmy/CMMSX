@@ -1,0 +1,71 @@
+/* Control Room design tokens (0.29.3). Light is the default; dark is "night shift". Loaded after the Mantine layered CSS, unlayered, so it wins where intended. */
+:root {
+  --cmx-canvas: #EEF1F4;
+  --cmx-panel: #FFFFFF;
+  --cmx-panel-alt: #F5F7F9;
+  --cmx-line: #D5DBE1;
+  --cmx-line-row: #E3E8ED;
+  --cmx-control-border: #B8C2CC;
+  --cmx-ink: #14191F;
+  --cmx-ink-2: #4A5562;
+  --cmx-label: #5F6B78;
+  --cmx-rail: #161B22;
+  --cmx-rail-active: #2A3340;
+  --cmx-rail-on-active: #FFFFFF;
+  --cmx-rail-text: #C5CDD6;
+  --cmx-rail-heading: #8C98A5;
+  --cmx-action: #1F5BD8;
+  --cmx-action-hover: #1949B0;
+  --cmx-on-action: #FFFFFF;
+  --cmx-selected: #E7EEFC;
+
+  /* Status tones: --cmx-<tone> is the dot / strong colour, -bg the chip background, -fg the chip text. */
+  --cmx-stopped: #C42B1C;  --cmx-stopped-bg: #FCE9E7;  --cmx-stopped-fg: #A8241A;
+  --cmx-warning: #D9650F;  --cmx-warning-bg: #FDEEDF;  --cmx-warning-fg: #B4510A;
+  --cmx-caution: #F2C200;  --cmx-caution-bg: #FFF3C4;  --cmx-caution-fg: #6B5300;
+  --cmx-running: #0B7A8F;  --cmx-running-bg: #DFF1F4;  --cmx-running-fg: #0A6576;
+  --cmx-done:    #1E7B3A;  --cmx-done-bg:    #E2F2E7;  --cmx-done-fg:    #1A6A32;
+  --cmx-waiting: #6B7785;  --cmx-waiting-bg: #ECEFF2;  --cmx-waiting-fg: #3E4955;
+  --cmx-open:    #C5CDD6;  --cmx-open-bg:    transparent; --cmx-open-fg:   #3E4955;
+  --cmx-neutral: #8C98A5;  --cmx-neutral-bg: #ECEFF2;  --cmx-neutral-fg: #3E4955;
+
+  /* Chart palette (categorical series): muted hues in clearly stepped lightness; never a status tone, never the action blue. */
+  --cmx-chart-1: #3F4E63; --cmx-chart-2: #7F93A8; --cmx-chart-3: #9C8458; --cmx-chart-4: #6F8F7A; --cmx-chart-5: #8E6F8F; --cmx-chart-6: #7479A8;
+
+  /* Safety hazard band. */
+  --cmx-hazard: repeating-linear-gradient(135deg, #F2C200 0 10px, #14191F 10px 20px);
+
+  --cmx-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-mantine-color-scheme='dark'] {
+  --cmx-canvas: #0E1217;
+  --cmx-panel: #161C23;
+  --cmx-panel-alt: #1B222A;
+  --cmx-line: #29323D;
+  --cmx-line-row: #232B35;
+  --cmx-control-border: #3B4654;
+  --cmx-ink: #E6EBF0;
+  --cmx-ink-2: #C6CFD8;
+  --cmx-label: #9AA6B2;
+  --cmx-rail: #0A0E12;
+  --cmx-rail-active: #232B35;
+  --cmx-rail-on-active: #FFFFFF;
+  --cmx-rail-text: #C6CFD8;
+  --cmx-rail-heading: #7C8896;
+  --cmx-action: #5B8DEF;
+  --cmx-action-hover: #7FA6F5;
+  --cmx-on-action: #08101F;
+  --cmx-selected: #18233A;
+
+  --cmx-stopped: #E0574A;  --cmx-stopped-bg: #3A1512;  --cmx-stopped-fg: #FF9C91;
+  --cmx-warning: #F08A3C;  --cmx-warning-bg: #3A230F;  --cmx-warning-fg: #FFB36B;
+  --cmx-caution: #F2C200;  --cmx-caution-bg: #3A3008;  --cmx-caution-fg: #F2D45C;
+  --cmx-running: #3DB8CF;  --cmx-running-bg: #0E3A42;  --cmx-running-fg: #8FDDEA;
+  --cmx-done:    #2E9E55;  --cmx-done-bg:    #10301B;  --cmx-done-fg:    #86D9A0;
+  --cmx-waiting: #9AA6B2;  --cmx-waiting-bg: #232B35;  --cmx-waiting-fg: #C6CFD8;
+  --cmx-open:    #4A5562;  --cmx-open-bg:    transparent; --cmx-open-fg:   #C6CFD8;
+  --cmx-neutral: #7C8896;  --cmx-neutral-bg: #232B35;  --cmx-neutral-fg: #C6CFD8;
+
+  --cmx-chart-1: #C6CFD8; --cmx-chart-2: #5E6E82; --cmx-chart-3: #D2BE92; --cmx-chart-4: #7FA48C; --cmx-chart-5: #B08CB1; --cmx-chart-6: #8DA6C2;
+}

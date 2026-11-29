@@ -20,6 +20,8 @@ import { listItems } from '@/components/listLabels';
 import { groupData, useAssetGroups, useBrands } from '@/components/ReferencePickers';
 import { TranslateButton } from '@/components/TranslateButton';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULT_HIDDEN = ['manufacturer', 'model', 'serialNumber', 'commissionedOn', 'warrantyExpiresOn', 'parentAssetNumber'];
@@ -74,14 +76,14 @@ export function AssetsPage() {
 
   const allColumns: ListColumn<AssetListItem>[] = [
     { accessor: 'assetNumber', title: t('assets.number'), sortable: true, width: 130,
-      render: (a) => <Anchor component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{a.assetNumber}</Anchor> },
+      render: (a) => <Anchor component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{a.assetNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.name'), sortable: true, width: 260, render: (a) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{a.name}</Text>{a.parentAssetNumber && <Text fz="xs" c="dimmed">↳ {a.parentAssetNumber}</Text>}</Stack> },
     { accessor: 'category', title: t('assets.category'), sortable: true, noWrap: true, width: 210, export: [{ key: 'categoryName' }],
       render: (a) => a.categoryName ? <Badge variant="dot" color={a.categoryColor ?? 'gray'} style={{ maxWidth: 'none' }} styles={{ label: { textTransform: 'none', fontWeight: 500, overflow: 'visible' } }}>{a.categoryName}</Badge> : '—' },
     { accessor: 'site', title: terms.site, sortable: true, noWrap: true, export: [{ key: 'siteName' }], render: (a) => a.siteName },
     { accessor: 'location', title: terms.location, sortable: true, width: 240, ellipsis: true, export: [{ key: 'locationPath' }], render: (a) => <span title={a.locationPath}>{a.locationPath || '—'}</span> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, width: 160, render: (a) => <Group gap={4} wrap="nowrap"><StatusBadge status={a.status} />
-      {a.downSince && <Tooltip label={t('downtime.downSinceShort', { when: fmtDateTime(a.downSince) })}><Badge color="red" variant="filled" size="sm">{t('downtime.down')}</Badge></Tooltip>}</Group> },
+      {a.downSince && <Tooltip label={t('downtime.downSinceShort', { when: fmtDateTime(a.downSince) })}><span style={{ display: 'inline-flex' }}><StatusChip tone="stopped" label={t('downtime.down')} /></span></Tooltip>}</Group> },
     { accessor: 'criticality', title: t('criticality.label'), sortable: true, noWrap: true, width: 130, render: (a) => <CriticalityBadge value={a.criticality} /> },
     { accessor: 'manufacturer', title: t('assets.manufacturer'), sortable: true, noWrap: true },
     { accessor: 'model', title: t('assets.model'), sortable: true, noWrap: true },

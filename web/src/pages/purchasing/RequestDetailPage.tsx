@@ -14,6 +14,7 @@ import { fmtDate, fmtDateTime, fmtPrice, fmtQty, notifyError, notifySuccess } fr
 import { RequestStatusBadge } from './RequestsTab';
 import { OrderFromRequestsModal } from './OrderFromRequestsModal';
 import { orderableLines, type PurchaseRequestDetail } from './purchaseRequests';
+import { CodeText } from '@/components/CodeText';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children || '—'}</Text></Stack>;
@@ -41,11 +42,11 @@ export function RequestDetailPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: t('pr.title'), to: '/purchasing/requests' }, { label: r.number }]} title={r.number} badge={<RequestStatusBadge status={r.status} />}
+      <PageHeader crumbs={[{ label: t('pr.title'), to: '/purchasing/requests' }, { label: r.number }]} title={<CodeText>{r.number}</CodeText>} badge={<RequestStatusBadge status={r.status} />}
         subtitle={<>{r.siteName} · {r.requestedByName}{r.neededBy && ` · ${t('pr.neededBy')} ${fmtDate(r.neededBy)}`}</>}
         actions={<>
           {a.submit && <Button leftSection={<IconSend size={16} />} onClick={() => act('submit', t('pr.submitted'))}>{t('pr.submit')}</Button>}
-          {a.approve && <Button leftSection={<IconCheck size={16} />} color="teal" onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
+          {a.approve && <Button leftSection={<IconCheck size={16} />} onClick={() => act('approve', t('pr.approved'))}>{t('pr.approve')}</Button>}
           {a.reject && <Button leftSection={<IconArrowBackUp size={16} />} variant="default" onClick={() => setReason({ kind: 'reject', text: '' })}>{t('pr.reject')}</Button>}
           {a.order && <Button leftSection={<IconShoppingCartPlus size={16} />} onClick={() => setOrdering(true)}>{t('pr.order')}</Button>}
           {(a.edit || a.cancel || a.delete || a.close) && (

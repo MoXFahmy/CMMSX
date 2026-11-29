@@ -15,6 +15,8 @@ import { exportUrl } from '@/components/list/ListTools';
 import type { ListColumn } from '@/components/list/types';
 import { fmtDate, fmtPrice } from '@/components/utils';
 import { daysLeft, statusColor } from './contracts';
+import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 const STATUSES: ContractStatus[] = ['Active', 'Upcoming', 'Expired', 'Terminated'];
 
@@ -38,14 +40,14 @@ export function ContractsPage() {
   const { data: h } = useHierarchy();
   const today = new Date().toISOString().slice(0, 10);
   const columns: ListColumn<ContractListItem>[] = useMemo(() => [
-    { accessor: 'number', title: t('contracts.number'), width: 120, render: (c) => <Text fz="sm" fw={600}>{c.number}</Text> },
+    { accessor: 'number', title: t('contracts.number'), width: 120, render: (c) => <Text fz="sm" fw={600}><CodeText>{c.number}</CodeText></Text> },
     { accessor: 'title', title: t('contracts.contractTitle'), render: (c) => <Stack gap={0}><Text fz="sm">{c.title}</Text><Text fz="xs" c="dimmed">{c.companyName}</Text></Stack> },
     { accessor: 'typeName', title: t('common.type'), render: (c) => c.typeName ?? '—' },
     { accessor: 'siteName', title: terms.site, render: (c) => c.siteName ?? t('contracts.allSites') },
     { accessor: 'startDate', title: t('contracts.start'), noWrap: true, render: (c) => fmtDate(c.startDate) },
     { accessor: 'endDate', title: t('contracts.end'), noWrap: true, render: (c) => fmtDate(c.endDate) },
     { accessor: 'deadline', title: t('contracts.deadline'), noWrap: true, render: (c) => c.deadline ? <Group gap={6} wrap="nowrap"><Text fz="sm">{fmtDate(c.deadline)}</Text>
-      {c.needsAttention && <Badge size="xs" color="orange">{t('contracts.daysLeft', { count: daysLeft(c.deadline, today) })}</Badge>}</Group> : '—' },
+      {c.needsAttention && <StatusChip tone="warning" label={t('contracts.daysLeft', { count: daysLeft(c.deadline, today) })} />}</Group> : '—' },
     { accessor: 'status', title: t('common.status'), render: (c) => <Badge size="sm" variant="light" color={statusColor(c.status)}>{t(`contracts.status.${c.status}`)}</Badge> },
     { accessor: 'value', title: t('contracts.value'), textAlign: 'right', noWrap: true, render: (c) => fmtPrice(c.value, c.currency ?? me?.tenant.settings.currency ?? 'USD', 0) },
   ], [t, me, terms, today]);

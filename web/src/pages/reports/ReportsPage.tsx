@@ -4,6 +4,9 @@ import { Anchor, Badge, Button, Card, Center, Group, Loader, NumberInput, Select
 import { DatePickerInput } from '@mantine/dates';
 import { BarChart, DonutChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
+import { CHART_HIGHLIGHT, chartSeries, chartTheme, groupSlices, isCurrentPeriod, sliceColor } from '@/components/chartColors';
+import { StatusChip } from '@/components/StatusChip';
+import type { Tone } from '@/components/tones';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -26,8 +29,7 @@ import { downloadCsv } from '../inventory/InventoryPage';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 
 const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart };
-const CATEGORY_COLOR: Record<string, string> = { Work: 'blue', Reliability: 'red', Costs: 'teal', Assets: 'indigo', Inventory: 'orange', Purchasing: 'grape' };
-const PALETTE = ['blue.6', 'teal.6', 'orange.6', 'grape.6', 'red.6', 'cyan.6', 'lime.6', 'pink.6', 'indigo.6', 'yellow.6'];
+const STATUS_TONE: Record<'red' | 'orange' | 'gray', Tone> = { red: 'stopped', orange: 'warning', gray: 'neutral' };
 
 export function ReportsPage() {
   const { t } = useTranslation();
@@ -47,7 +49,7 @@ export function ReportsPage() {
           const Icon = CATEGORY_ICON[cat] ?? IconChartBar;
           return (
             <div key={cat}>
-              <Group gap="xs" mb="sm"><ThemeIcon variant="light" color={CATEGORY_COLOR[cat]} size="md"><Icon size={16} /></ThemeIcon><Title order={4}>{t(`rep.cat.${cat}`)}</Title></Group>
+              <Group gap="xs" mb="sm"><ThemeIcon variant="light" color="action" size="md"><Icon size={16} /></ThemeIcon><Title order={4}>{t(`rep.cat.${cat}`)}</Title></Group>
               <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
                 {reports.map((r) => (
                   <Card key={r.key} component={Link} to={`/reports/${r.key}`} className="hover-card" padding="lg">
@@ -131,8 +133,11 @@ export function ReportViewPage() {
   const AxisTick = ({ x, y, payload }: { x: number; y: number; payload: { value: unknown } }) => (
     <text x={x} y={y} dy={4} textAnchor={dir === 'rtl' ? 'start' : 'end'} fontSize={12} fill="var(--mantine-color-dimmed)"><title>{String(payload.value)}</title>{clip(String(payload.value))}</text>
   );
-  const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 10 : 15);
+  const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 200 : 15);
   const monthAxis = data?.chart?.x === 'month' || (data?.chart?.x === 'group' && q.groupBy === 'month');
+  const barColors = chartSeries(data?.chart?.series.length ?? 0);
+  const ch = data?.chart;
+  const slices = ch?.type === 'donut' ? groupSlices(chartRows.map((r) => ({ name: String(r[ch.x]), value: Number(r[ch.series[0]] ?? 0) })), t('rep.other')) : [];
   const horizontalBars = chartRows.length > 6 && !monthAxis;
   const axes = useChartAxes({ yAxisProps: horizontalBars ? { width: axisW, interval: 0, tick: AxisTick } : undefined });
   const label = (k: string) => data?.columns.find((c) => c.key === k)?.label ?? k;
@@ -168,7 +173,7 @@ export function ReportViewPage() {
         </Card>
       )}
       {error && <Alert color="red" mb="md">{(error as Error).message}</Alert>}
-      {needsAsset && <Alert color="blue" variant="light" mb="md">{t('rep.chooseAsset')}</Alert>}
+      {needsAsset && <Alert color="gray" variant="light" mb="md">{t('rep.chooseAsset')}</Alert>}
       {!data && isFetching && <Center h={240}><Loader /></Center>}
       {data && !needsAsset && (
         <Stack style={{ opacity: isFetching ? 0.6 : 1, transition: 'opacity 120ms' }}>
@@ -180,7 +185,7 @@ export function ReportViewPage() {
               costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name }, t)]} /></div>
           {data.summary.length > 0 && (
             <SimpleGrid cols={{ base: 2, md: data.summary.length }}>
-              {data.summary.map((s) => <Card key={s.label} p="md"><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{s.label}</Text><Text fz={26} fw={700} lh={1.3}>{fmt(s.value, s.type)}</Text></Card>)}
+              {data.summary.map((s) => <Card key={s.label} p="md"><Text className="cmx-label">{s.label}</Text><Text fz={26} fw={600} lh={1.3} className="cmx-code">{fmt(s.value, s.type)}</Text></Card>)}
             </SimpleGrid>
           )}
           {data.chart && chartRows.length > 0 && (
@@ -188,14 +193,15 @@ export function ReportViewPage() {
               {data.chart.type === 'donut'
                 ? <Group justify="center" gap="xl" wrap="wrap">
                     <DonutChart size={220} thickness={34} withTooltip valueFormatter={chartFmt}
-                      data={chartRows.map((r, i) => ({ name: String(r[data.chart!.x]), value: Number(r[data.chart!.series[0]] ?? 0), color: PALETTE[i % PALETTE.length] }))} />
-                    <Stack gap={4}>{chartRows.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: `var(--mantine-color-${PALETTE[i % PALETTE.length].replace('.', '-')})` }} /><Text fz="sm">{String(r[data.chart!.x])}</Text><Text fz="sm" c="dimmed">{fmt(r[data.chart!.series[0]], 'currency')}</Text></Group>)}</Stack>
+                      data={slices.map((r, i) => ({ name: r.name, value: r.value, color: sliceColor(i) }))} />
+                    <Stack gap={4}>{slices.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: sliceColor(i) }} /><Text fz="sm">{r.name}</Text><Text fz="sm" c="dimmed">{fmt(r.value, 'currency')}</Text></Group>)}</Stack>
                   </Group>
-                : <BarChart h={Math.min(420, Math.max(220, chartRows.length * (data.chart.x === 'month' || data.chart.x === 'group' && q.groupBy === 'month' ? 0 : 28) + 60))} data={chartRows}
+                : <BarChart h={Math.min(420, Math.max(220, chartRows.length * (data.chart.x === 'month' || data.chart.x === 'group' && q.groupBy === 'month' ? 0 : 28) + 60))}
+                    data={data.chart.series.length === 1 ? chartRows.map((r) => (isCurrentPeriod(r[data.chart!.x]) ? { ...r, color: CHART_HIGHLIGHT } : r)) : chartRows}
                     dataKey={data.chart.x} type={data.chart.stacked ? 'stacked' : 'default'} withLegend={data.chart.series.length > 1} valueFormatter={chartFmt}
                     orientation={chartRows.length > 6 && !(data.chart.x === 'month' || (data.chart.x === 'group' && q.groupBy === 'month')) ? 'vertical' : 'horizontal'}
-                    {...axes}
-                    series={data.chart.series.map((s, i) => ({ name: s, label: label(s), color: PALETTE[i % PALETTE.length] }))} />}
+                    {...axes} {...chartTheme}
+                    series={data.chart.series.map((s, i) => ({ name: s, label: label(s), color: barColors[i] }))} />}
             </Card>
           )}
           <Card p={0}>
@@ -214,8 +220,8 @@ export function ReportViewPage() {
                     return to ? <Anchor component={Link} to={to} fz="sm" style={style}>{v}</Anchor> : <Text fz="sm" style={style}>{v}</Text>;
                   }
                   if (to) return <Anchor component={Link} to={to} fz="sm">{v}</Anchor>;
-                  if (c.key === 'status' && typeof r[c.key] === 'string') return <Badge variant="light" color={statusColor(r)}>{v}</Badge>;
-                  return <Text fz="sm" c={c.key === 'daysLate' && r[c.key] ? 'red' : undefined} fw={c.key === 'total' ? 600 : undefined}>{v}</Text>;
+                  if (c.key === 'status' && typeof r[c.key] === 'string') return <StatusChip tone={STATUS_TONE[statusColor(r)]} label={v} />;
+                  return <Text fz="sm" c={c.key === 'daysLate' && r[c.key] ? 'var(--cmx-stopped-fg)' : undefined} fw={c.key === 'total' ? 600 : undefined}>{v}</Text>;
                 },
               }))}
             />
@@ -227,7 +233,7 @@ export function ReportViewPage() {
   );
 }
 
-const PLAN_COLORS: Record<(typeof PLAN_PARTS)[number], string> = { done: 'teal', late: 'orange', missed: 'red', cancelled: 'gray', planned: 'blue' };
+const PLAN_COLORS: Record<(typeof PLAN_PARTS)[number], string> = { done: 'green', late: 'orange', missed: 'red', cancelled: 'gray', planned: 'gray' };
 
 /** A month of the PM annual plan (0.14.0): small coloured counts, with the counts in words for screen readers. */
 function PlanCellView({ cell }: { cell: PlanCell | null }) {

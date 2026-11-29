@@ -1,14 +1,58 @@
 @layer mantine, mantine-datatable;
-:root { --app-bg: var(--mantine-color-gray-0); }
-body { background: var(--app-bg); }
-[data-mantine-color-scheme='dark'] { --app-bg: var(--mantine-color-dark-8); }
+:root { --app-bg: var(--cmx-canvas); }
+body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; line-height: 20px; }
+
+/* Control Room helpers: codes in mono, small caps-like labels, the safety hazard band. */
+.cmx-code { font-family: var(--cmx-font-mono); font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.cmx-label { font-size: 11.5px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); }
+.cmx-hazard { height: 6px; background: var(--cmx-hazard); }
+
+/* App shell: graphite menu rail (full 248 px, or 64 px icons only) and a panel-white top bar with a 1 px line. */
+.cmx-topbar { background: var(--cmx-panel); border-bottom: 1px solid var(--cmx-line); }
+.cmx-rail { display: flex; flex-direction: column; background: var(--cmx-rail); border-inline-end: 1px solid var(--cmx-line); color: var(--cmx-rail-text); }
+.cmx-rail-scroll { flex: 1 1 auto; min-height: 0; }
+.cmx-rail-heading { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-rail-heading); }
+.cmx-rail-rule { height: 1px; margin: 10px 8px; background: var(--cmx-rail-active); }
+.cmx-rail-link { position: relative; border-radius: 4px; color: var(--cmx-rail-text); }
+.cmx-rail-link:hover { background: var(--cmx-rail-active); }
+.cmx-rail-link[data-active] { background: var(--cmx-rail-active); color: var(--cmx-rail-on-active); }
+.cmx-rail-link[data-active]::before { content: ''; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 3px; border-radius: 2px; background: var(--cmx-action); }
+.cmx-rail[data-mini] .cmx-rail-link { justify-content: center; padding-inline: 0; }
+.cmx-rail[data-mini] .cmx-rail-link .mantine-NavLink-section { margin-inline: 0; }
+.cmx-rail-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--cmx-rail-active); }
+.cmx-rail[data-mini] .cmx-rail-foot { justify-content: center; }
+.cmx-rail-toggle { color: var(--cmx-rail-text); }
+.cmx-rail-toggle:hover { background: var(--cmx-rail-active); }
+.cmx-rail-foot-text { color: var(--cmx-rail-heading); }
+@media (max-width: 48em) { .cmx-rail-foot[data-desktop] { display: none; } }
+
+/* Tables: quiet label header on the alt panel, 1 px row lines, hover and selected rows. */
+.mantine-Table-th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
+.mantine-datatable-header th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
+.mantine-datatable-row[data-with-row-border]:not(:last-of-type) td { border-bottom-color: var(--cmx-line-row); }
+.mantine-datatable-row:hover td { background: var(--cmx-panel-alt); }
+.mantine-datatable-row[data-selected] td { background: var(--cmx-selected); }
+.mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset 3px 0 0 var(--cmx-action); }
+[dir='rtl'] .mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset -3px 0 0 var(--cmx-action); }
 .clickable-row { cursor: pointer; }
+/* The row whose side panel is open (work-order list, 0.29.3); mantine-datatable's own data-selected marks ticked (bulk) rows. */
+.mantine-datatable-row.cmx-row-selected td { background: var(--cmx-selected); }
+.mantine-datatable-row.cmx-row-selected td:first-of-type { box-shadow: inset 3px 0 0 var(--cmx-action); }
+[dir='rtl'] .mantine-datatable-row.cmx-row-selected td:first-of-type { box-shadow: inset -3px 0 0 var(--cmx-action); }
+/* Filter chips: removable outline chips. */
+.cmx-filter-chip { background: transparent; border: 1px solid var(--cmx-line); border-radius: 4px; color: var(--mantine-color-text); }
+/* The work-order side panel: sticky beside the table, scrolling on its own. */
+.cmx-side-panel { position: sticky; top: calc(var(--app-shell-header-height, 0px) + var(--mantine-spacing-md)); align-self: flex-start;
+  max-height: calc(100vh - var(--app-shell-header-height, 0px) - 2 * var(--mantine-spacing-md)); overflow-y: auto; }
 .tree-node { border-radius: var(--mantine-radius-sm); }
-.tree-node:hover { background: var(--mantine-color-gray-1); }
+.tree-node:hover { background: var(--cmx-panel-alt); }
 [data-mantine-color-scheme='dark'] .tree-node:hover { background: var(--mantine-color-dark-6); }
-.tree-node[data-selected='true'] { background: var(--mantine-color-brand-light); color: var(--mantine-color-brand-light-color); }
+.tree-node[data-selected='true'] { background: var(--cmx-selected); color: var(--cmx-action); }
 .kpi-card { transition: box-shadow 120ms ease, transform 120ms ease; }
-a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-1px); }
+/* A work tile on the overview: its main link covers the whole tile; the sub-line link sits above it. */
+.cmx-tile-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.cmx-tile:hover { border-color: var(--cmx-control-border); }
+a.kpi-card:hover { box-shadow: var(--mantine-shadow-xs); transform: translateY(-1px); }
 
 /* Printing: documents (purchase orders, reports, count sheets) print without the app chrome. */
 .print-doc { max-width: 960px; margin: 0 auto; padding: 32px; background: var(--mantine-color-body); min-height: 100vh; }
@@ -20,7 +64,7 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
   .mantine-Card-root { box-shadow: none !important; }
 }
 .hover-card { text-decoration: none; color: inherit; transition: box-shadow 120ms ease, transform 120ms ease, border-color 120ms ease; border: 1px solid var(--mantine-color-default-border); }
-.hover-card:hover { box-shadow: var(--mantine-shadow-md); transform: translateY(-1px); border-color: var(--mantine-color-brand-4, var(--mantine-color-blue-4)); }
+.hover-card:hover { box-shadow: var(--mantine-shadow-xs); transform: translateY(-1px); border-color: var(--cmx-action); }
 .print-only { display: none; }
 @media print { .print-only { display: block; } thead { display: table-header-group; } tr { break-inside: avoid; } }
 
@@ -32,3 +76,40 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
 /* Table columns that were set to "right" / "left" follow the reading direction. Not in a layer, so it beats the layered data-table CSS. */
 .mantine-datatable-text-align-right { text-align: end; }
 .mantine-datatable-text-align-left { text-align: start; }
+
+/* Technician phone view (0.29.3): token surfaces so night shift works on every page; 48 px touch targets; the job's bottom bar. */
+.tech-shell { font-size: 15px; line-height: 22px; }
+.tech-shell .mantine-Button-root, .tech-shell .mantine-ActionIcon-root { min-height: 48px; }
+.tech-shell .mantine-ActionIcon-root { min-width: 48px; }
+.tech-top { position: sticky; top: 0; z-index: 10; }
+.tech-header { background: var(--cmx-panel); border-bottom: 1px solid var(--cmx-line); }
+.tech-sync-strip { background: var(--cmx-line-row); color: var(--cmx-ink-2); }
+.tech-nav { position: fixed; width: 100%; inset-inline: 0; bottom: 0; z-index: 10; align-items: flex-start; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tech-nav-item { display: flex; align-items: center; justify-content: center; color: var(--cmx-label); }
+.tech-nav-item[data-active] { color: var(--cmx-action); }
+.tech-bar { position: fixed; width: 100%; inset-inline: 0; z-index: 10; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); }
+.tech-safety { overflow: hidden; }
+.tech-safety .cmx-hazard { height: 8px; }
+.tech-safety-label { color: var(--cmx-ink); font-weight: 600; }
+.tech-safety-inline { border-bottom: 1px solid var(--cmx-line-row); }
+.tech-steps-head, .tech-steps-group { border-bottom: 1px solid var(--cmx-line-row); }
+.tech-step { padding: 12px 14px; border-bottom: 1px solid var(--cmx-line-row); }
+.tech-steps > div:last-child > .tech-step:last-child { border-bottom: 0; }
+.tech-step[data-locked] { opacity: 0.55; }
+.tech-step[data-done] .tech-step-text { color: var(--cmx-label); }
+.tech-step-num { width: 32px; height: 32px; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 16px; border: 2px solid var(--cmx-control-border); color: var(--cmx-label); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tech-step-num[data-done='true'] { background: var(--cmx-done); border-color: var(--cmx-done); color: var(--cmx-panel); }
+.tech-wrap-label { white-space: normal; overflow: visible; text-align: center; line-height: 1.15; }
+.tech-value input { font-family: var(--cmx-font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+/* Charts (0.29.3): the tooltip is a panel with a 1 px line; legends and axes read in the label ink. */
+.mantine-ChartTooltip-tooltip { background: var(--cmx-panel); color: var(--cmx-ink); border: 1px solid var(--cmx-line); box-shadow: var(--mantine-shadow-xs); }
+.mantine-ChartLegend-legendItem { color: var(--cmx-ink-2); }
+
+/* Arabic: letter-spacing breaks joined letters and there is no case, so label styles drop both. */
+[dir='rtl'] .cmx-label, [dir='rtl'] .cmx-rail-heading, [dir='rtl'] .mantine-Table-th, [dir='rtl'] .mantine-datatable-header th,
+:lang(ar) .cmx-label, :lang(ar) .cmx-rail-heading, :lang(ar) .mantine-Table-th, :lang(ar) .mantine-datatable-header th { letter-spacing: 0; text-transform: none; }
+
+/* Phone: the fixed header (64 px) and bottom bar (72 px) must not cover a focused field when the keyboard opens. */
+html:has(.tech-shell) { scroll-padding-top: calc(64px + 16px); scroll-padding-bottom: calc(64px + 72px + 24px); }

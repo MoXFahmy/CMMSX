@@ -16,6 +16,7 @@ import { confirmDelete } from '@/components/confirm';
 import { fmtMoney, handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { listItems } from '@/components/listLabels';
 import { formKey } from '@/components/formInit';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type PartRow = { partId: string; label: string; unit: string; quantity: number | ''; unitCost: number };
 type F = {
@@ -77,7 +78,7 @@ export function TemplatePage() {
   return (
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${x?.code} · ${x?.name}` : t('pm12.newTemplate')} crumbs={[{ label: t('pm.tasks'), to: '/pm/tasks' }, { label: editing ? x?.code ?? '' : t('pm12.newTemplate') }]}
-        badge={editing && <Badge color={x?.isActive ? 'teal' : 'gray'}>{x?.isActive ? t('common.active') : t('common.inactive')}</Badge>}
+        badge={editing && <ActiveChip active={!!x?.isActive} />}
         actions={editable && <>
           {editing && <Button variant="subtle" color="red" onClick={() => confirmDelete(x!.code, async () => {
             try { await del(`/pm-tasks/${id}`); await qc.invalidateQueries({ queryKey: ['pm-tasks'] }); navigate('/pm/tasks'); } catch (e) { notifyError(e); }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Checkbox, ColorInput, Group, Modal, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Checkbox, ColorInput, Group, Modal, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import { confirmDelete } from './confirm';
 import { handleFormError, notifyError, notifySuccess } from './utils';
 import { TranslateButton } from './TranslateButton';
 import type { TranslationList } from './translations';
+import { ActiveChip } from './ActiveChip';
 
 /** CRUD table for simple code/name lookups (trades, failure codes); with kinds, each item also has one of them (availability types, 0.19.0). */
 /** <c>bilingual</c> (0.28.0): the list has Arabic names — an Arabic column and field, and the AI drafts button. */
@@ -44,7 +45,7 @@ export function LookupTable({ path, title, newLabel, editable, withColor, kinds,
         { accessor: 'name', title: t('common.name'), render: (x) => <Group gap={8}>{withColor && <span style={{ width: 10, height: 10, borderRadius: 5, background: x.color ?? '#adb5bd', display: 'inline-block' }} />}{x.name}</Group> },
         { accessor: 'nameAr', title: t('bilingual.nameAr'), hidden: !bilingual, render: (x) => <Text fz="sm" dir="rtl">{x.nameAr}</Text> },
         { accessor: 'kind', title: t('availability.kind'), width: 150, hidden: !kinds, render: (x) => kinds?.find((k) => k.value === x.kind)?.label ?? x.kind },
-        { accessor: 'isActive', title: t('common.status'), width: 110, render: (x) => <Badge color={x.isActive ? 'teal' : 'gray'}>{x.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+        { accessor: 'isActive', title: t('common.status'), width: 110, render: (x) => <ActiveChip active={!!x.isActive} /> },
         { accessor: 'actions', title: '', width: 90, hidden: !editable, render: (x) => (
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => open(x)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>

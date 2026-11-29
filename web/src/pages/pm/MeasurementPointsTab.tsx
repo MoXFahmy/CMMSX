@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Button, Card, Checkbox, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -13,6 +13,7 @@ import { AssetListEditor, type AssetRef } from '@/components/AssetListEditor';
 import { confirmDelete } from '@/components/confirm';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { UnitSelect } from '@/components/ReferencePickers';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type N = number | '';
 type F = {
@@ -82,7 +83,7 @@ export function MeasurementPointsTab() {
           { accessor: 'levels', title: t('points.levels'), render: (p) => <Text fz="xs" c="dimmed">{show(p.alarmLow)} · {show(p.alertLow)} · {show(p.target)} · {show(p.alertHigh)} · {show(p.alarmHigh)}</Text> },
           { accessor: 'assetCount', title: t('points.assets'), textAlign: 'right' },
           { accessor: 'readingCount', title: t('points.readings'), textAlign: 'right' },
-          { accessor: 'isActive', title: t('common.status'), render: (p) => <Badge color={p.isActive ? 'teal' : 'gray'}>{p.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), render: (p) => <ActiveChip active={!!p.isActive} /> },
         ]} />
       <Modal opened={open} onClose={() => setOpen(false)} title={editing ? `${t('points.edit')} · ${editing.code}` : t('points.new')} size="xl">
         <form onSubmit={submit}><Stack>

@@ -1,6 +1,7 @@
 import { Anchor, Badge, Button, Card, Group, Progress, Select, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { BarChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
+import { CHART_HIGHLIGHT, chartSeries, chartTheme } from '@/components/chartColors';
 import { DatePickerInput } from '@mantine/dates';
 import { IconDownload } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
@@ -70,8 +71,8 @@ export function AiUsageSettings() {
       <Card><Stack gap="xs">
         <Title order={5}>{t('ai.lastYear')}</Title>
         <BarChart h={220} dataKey="label" gridAxis="y" {...axes}
-          data={u.months.map((m) => ({ label: dayjs(`${m.month}-01`).format('MMM YY'), actions: m.actions, cost: Number(m.cost.toFixed(4)) }))}
-          series={[{ name: 'actions', label: t('ai.actions'), color: 'brand.6' }]}
+          data={u.months.map((m) => ({ label: dayjs(`${m.month}-01`).format('MMM YY'), actions: m.actions, cost: Number(m.cost.toFixed(4)), ...(m.month === dayjs().format('YYYY-MM') ? { color: CHART_HIGHLIGHT } : {}) }))}
+          series={[{ name: 'actions', label: t('ai.actions'), color: chartSeries(1)[0] }]} {...chartTheme}
           tooltipProps={{ content: ({ payload }) => payload?.[0] ? (
             <Card withBorder p="xs"><Text fz="sm">{t('ai.actions')}: {payload[0].payload.actions}</Text><Text fz="sm">{t('ai.cost')}: {fmtUsd(payload[0].payload.cost)}</Text></Card>
           ) : null }} />

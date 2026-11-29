@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card, Group, Stack, Switch, Table, Text } from '@mantine/core';
 import { BarChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
+import { chartSeries, chartTheme } from '@/components/chartColors';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
@@ -9,6 +10,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { fmtNumber, fmtPrice } from '@/components/utils';
 
 type CostYear = { year: number; labor: number; parts: number; other: number; contractor: number; downtimeHours: number; downtimeCost: number | null; total: number };
+const costSeries = chartSeries(5);
 type AssetCostsData = { years: CostYear[]; costPerHour: number | null; fromCategory: boolean; components: boolean };
 
 /** An asset's costs by year (0.14.0): labour, parts, other costs and what its downtime cost, with its components if asked. */
@@ -31,9 +33,9 @@ export function AssetCosts({ assetId, hasComponents }: { assetId: string; hasCom
         {hasComponents && <Switch label={t('rep.withComponents')} checked={components} onChange={(e) => setComponents(e.currentTarget.checked)} />}
       </Group>
       <Card>
-        <BarChart h={260} data={chart} dataKey="year" {...axes} type="stacked" withLegend valueFormatter={(v) => fmtPrice(v, currency, 0)} series={[
-          { name: 'labor', label: t('costs.labour'), color: 'blue.6' }, { name: 'parts', label: t('costs.parts'), color: 'teal.6' },
-          { name: 'other', label: t('costs.other'), color: 'orange.6' }, { name: 'contractor', label: t('contractors.cost'), color: 'grape.6' }, { name: 'downtime', label: t('costs.downtime'), color: 'red.6' }]} />
+        <BarChart h={260} data={chart} dataKey="year" {...axes} type="stacked" withLegend valueFormatter={(v) => fmtPrice(v, currency, 0)} {...chartTheme} series={[
+          { name: 'labor', label: t('costs.labour'), color: costSeries[0] }, { name: 'parts', label: t('costs.parts'), color: costSeries[1] },
+          { name: 'other', label: t('costs.other'), color: costSeries[2] }, { name: 'contractor', label: t('contractors.cost'), color: costSeries[3] }, { name: 'downtime', label: t('costs.downtime'), color: costSeries[4] }]} />
       </Card>
       <Card p={0}>
         <Table striped verticalSpacing="xs" fz="sm">

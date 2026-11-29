@@ -13,6 +13,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { companyRoles, rolesError, type CompanyRole } from './companies';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const blank = {
   code: '', name: '', contactName: '', email: '', phone: '', address: '', city: '', country: '', taxNumber: '', paymentTerms: '', currency: '',
@@ -85,7 +86,7 @@ export function CompaniesTab() {
           { accessor: 'code', title: t('common.code'), width: 110, render: (s) => <Text fz="sm" fw={600}>{s.code}</Text> },
           { accessor: 'name', title: t('common.name'), render: (s) => <Group gap={6} wrap="nowrap"><Text fz="sm">{s.name}</Text>
             {companyRoles(s).map((r) => <Badge key={r} size="xs" variant="light" color={ROLE_COLOR[r]}>{t(`companies.role.${r}`)}</Badge>)}
-            {!s.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group> },
+            {!s.isActive && <ActiveChip active={false} />}</Group> },
           { accessor: 'contact', title: t('po.contact'), render: (s) => <Stack gap={0}><Text fz="sm">{s.contactName ?? '—'}</Text><Text fz="xs" c="dimmed">{[s.email, s.phone].filter(Boolean).join(' · ')}</Text></Stack> },
           { accessor: 'city', title: t('po.city'), render: (s) => [s.city, s.country].filter(Boolean).join(', ') || '—' },
           { accessor: 'paymentTerms', title: t('po.paymentTerms'), render: (s) => s.paymentTerms ?? '—' },

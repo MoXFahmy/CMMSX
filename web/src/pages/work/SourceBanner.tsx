@@ -1,9 +1,11 @@
-import { Alert, Anchor, Badge, Group, Stack, Text } from '@mantine/core';
+import { Alert, Anchor, Group, Stack, Text } from '@mantine/core';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconArrowBackUp } from '@tabler/icons-react';
 import type { StepSource } from '@/api/types';
 import { levelColor } from '@/components/measure';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 /** Follow-up work (0.13.0): the work order and checklist step that raised it, with the answer, the value and the step's photos. */
 export function SourceBanner({ source }: { source: StepSource }) {
@@ -15,9 +17,9 @@ export function SourceBanner({ source }: { source: StepSource }) {
       <Stack gap={4}>
         {source.stepDescription && <Text fz="sm">{source.stepDescription}</Text>}
         <Group gap="xs">
-          {source.answer && <Badge size="sm" color={source.answer === 'NotOk' ? 'red' : 'gray'}>{t(`checklist.answers.${source.answer}`)}</Badge>}
+          {source.answer && <StatusChip tone={source.answer === 'NotOk' ? 'stopped' : 'neutral'} label={t(`checklist.answers.${source.answer}`)} />}
           {source.value !== null && source.value !== undefined && <Text fz="sm">{source.value} {source.unit ?? ''}</Text>}
-          {source.level && source.level !== 'Normal' && <Badge size="sm" color={levelColor(source.level)}>{t(`checklist.levels.${source.level}`)}</Badge>}
+          {source.level && source.level !== 'Normal' && <StatusChip tone={toneOfColor(levelColor(source.level))} label={t(`checklist.levels.${source.level}`)} />}
           {source.textValue && <Text fz="sm">{source.textValue}</Text>}
         </Group>
         {source.remarks && <Text fz="sm" c="dimmed">{source.remarks}</Text>}

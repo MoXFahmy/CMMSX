@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, SegmentedControl, Select, Stack, Table, Text, TextInput, Textarea } from '@mantine/core';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -13,10 +13,12 @@ import { SerialsBox, serialsError } from '@/components/SerialsBox';
 import { fmtDate, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
 import { openLabels } from '@/pages/labels/LabelsPage';
 import { UNIT_STATES, UNIT_STATE_COLOR, parseSerials } from './units';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 export function UnitStateBadge({ state }: { state: UnitState }) {
   const { t } = useTranslation();
-  return <Badge color={UNIT_STATE_COLOR[state]} variant="light">{t(`units.state.${state}`)}</Badge>;
+  return <StatusChip tone={toneOfColor(UNIT_STATE_COLOR[state])} label={t(`units.state.${state}`)} />;
 }
 
 /** Everything that shows a unit's place or a part's stock, refreshed after a unit moves. */

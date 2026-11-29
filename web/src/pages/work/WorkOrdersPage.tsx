@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Anchor, Badge, Button, Card, Collapse, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Button, Card, Collapse, Flex, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { useDisclosure } from '@mantine/hooks';
+import { useDisclosure, useHotkeys, useViewportSize } from '@mantine/hooks';
 import dayjs from 'dayjs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
@@ -27,6 +27,9 @@ import { listItems } from '@/components/listLabels';
 import { codeFilterOptions, lookupName } from '@/components/codes';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
+import { WorkOrderSidePanel } from './WorkOrderSidePanel';
+import { rowClickOpensPanel, rowDensity, setRowDensity, type RowDensity } from './sidePanel';
 
 /** Filters behind "More filters"; they live in the address like the others. */
 const EXTRA_FILTERS = ['locationId', 'assetId', 'assetGroupId', 'assigneeId', 'teamId', 'createdFrom', 'createdTo', 'dueFrom', 'dueTo', 'source', 'completedFrom', 'cancelReasonId', 'onlyWhenStopped', 'groupId',
@@ -81,10 +84,13 @@ export function WorkOrdersPage() {
 
   const allColumns: ListColumn<WorkOrderListItem>[] = [
     { accessor: 'number', title: t('wo.number'), sortable: true, noWrap: true,
-      render: (w) => <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{w.number}</Anchor> },
-    { accessor: 'title', title: t('common.name'), sortable: true, width: 300,
-      render: (w) => <Stack gap={0}><Group gap={4} wrap="nowrap"><Text fz="sm" lineClamp={1}>{w.title}</Text><StoppedBadge show={w.onlyWhenStopped} size="xs" /></Group>
-        <Text fz="xs" c="dimmed" lineClamp={1}>{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.cancelReasonName && ` · ${w.cancelReasonName}`}</Text></Stack> },
+      render: (w) => <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{w.number}</CodeText></Anchor> },
+    { accessor: 'title', title: t('common.name'), sortable: true, width: 320,
+      // The asset rides on the second line (the asset column is hidden by default), so the export keeps it with the title.
+      export: [{ key: 'title' }, { key: 'assetNumber', title: terms.asset }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
+      render: (w) => <Stack gap={0} style={{ minWidth: 0 }}><Group gap={4} wrap="nowrap"><Text fz="sm" fw={500} lineClamp={1}>{w.title}</Text><StoppedBadge show={w.onlyWhenStopped} size="xs" /></Group>
+        <Text fz="xs" c="dimmed" lineClamp={1}>{w.assetId ? <><CodeText>{w.assetNumber}</CodeText>{w.assetName && ` · ${w.assetName}`}</> : (w.locationPath ?? w.siteName)}
+          {` · ${t(`workType.${w.type}`)}`}{w.tradeName && ` · ${w.tradeName}`}{w.cancelReasonName && ` · ${w.cancelReasonName}`}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true,
       export: [{ key: 'status' }, { key: 'holdReason', title: t('wo.holdReason') }],
       render: (w) => <Stack gap={2}><WoStatusBadge status={w.status} />{w.holdReason && <Text fz={11} c="dimmed">{t(`holdReason.${w.holdReason}`)}</Text>}</Stack> },
@@ -97,7 +103,7 @@ export function WorkOrdersPage() {
     { accessor: 'remedy', title: t('codes.remedy'), noWrap: true, export: [{ key: 'remedyName' }], render: (w) => w.remedyName ?? '—' },
     { accessor: 'asset', title: terms.asset, sortable: true, width: 220,
       export: [{ key: 'assetNumber' }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
-      render: (w) => w.assetId ? <Stack gap={0}><Text fz="sm" lineClamp={1}>{w.assetNumber}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{w.assetName}</Text></Stack> : <Text fz="sm" c="dimmed" lineClamp={1}>{w.locationPath ?? w.siteName}</Text> },
+      render: (w) => w.assetId ? <Stack gap={0}><Text fz="sm" lineClamp={1}><CodeText>{w.assetNumber}</CodeText></Text><Text fz="xs" c="dimmed" lineClamp={1}>{w.assetName}</Text></Stack> : <Text fz="sm" c="dimmed" lineClamp={1}>{w.locationPath ?? w.siteName}</Text> },
     { accessor: 'group', title: t('groups.group'), noWrap: true, export: [{ key: 'groupNumber' }],
       render: (w) => w.groupId ? <Anchor component={Link} to={`/work-groups/${w.groupId}`} fz="sm" onClick={(e) => e.stopPropagation()}>{w.groupNumber}</Anchor> : '—' },
     { accessor: 'site', title: terms.site, sortable: true, noWrap: true, export: [{ key: 'siteName' }], render: (w) => w.siteName },
@@ -113,7 +119,7 @@ export function WorkOrdersPage() {
     { accessor: 'createdAt', title: t('wo.createdOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.createdAt) },
     { accessor: 'completedAt', title: t('wo.completedOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.completedAt) },
   ];
-  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy'] });
+  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'asset', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy'] });
 
   const chips: FilterDef[] = [
     { keys: ['search'], label: t('common.search') },
@@ -140,13 +146,22 @@ export function WorkOrdersPage() {
     { keys: ['groupId'], label: t('groups.group'), format: () => data?.items.find((w) => w.groupId === p('groupId'))?.groupNumber ?? '…' },
   ];
 
+  // ---- side panel (0.29.3, ruling P5): on wide screens a row click selects the row and shows it beside the list ----
+  const [panelId, setPanelId] = useState<string | null>(null);
+  const { width } = useViewportSize();
+  const wide = rowClickOpensPanel(width);
+  const showPanel = wide && panelId !== null;
+  const [density, setDensityState] = useState<RowDensity>(rowDensity);
+  const changeDensity = (d: RowDensity) => { setDensityState(d); setRowDensity(d); };
+
   // ---- bulk actions ----
   const canBulkStatus = can(P.woExecute);
   const canBulkEdit = can(P.woEdit);
   const [selected, setSelected] = useState<WorkOrderListItem[]>([]);
   // Ticked rows belong to the list on screen: changing its filters, tab or sort starts a new selection.
   const selectionKey = JSON.stringify(listQuery);
-  useEffect(() => setSelected([]), [selectionKey]);
+  // The side panel follows the same rule: it shows a row of the list on screen, so a new list closes it.
+  useEffect(() => { setSelected([]); setPanelId(null); }, [selectionKey]);
   const [statusTarget, setStatusTarget] = useState<WorkOrderStatus | null>(null);
   const [cancelReasonId, setCancelReasonId] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState('');
@@ -164,25 +179,38 @@ export function WorkOrdersPage() {
       showBulkResult(t, r);
       setSelected([]); setStatusTarget(null); setTechOpen(false); setTechs([]); setNotes(''); setHoldReason(null);
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
+      void qc.invalidateQueries({ queryKey: ['work-order'] });
     },
     onError: notifyError,
   });
   // Statuses that need more (a reason, notes) or can't be taken back lightly (closing, cancelling) ask first.
   const pickStatus = (s: WorkOrderStatus) => (['OnHold', 'Completed', 'Closed', 'Cancelled'].includes(s) ? setStatusTarget(s) : bulk.mutate({ status: { status: s } }));
+  // Esc closes the side panel (a dialog's own Esc closes the dialog first).
+  const dialogOpen = statusTarget !== null || techOpen || costCentreOpen;
+  useHotkeys([['Escape', () => { if (!dialogOpen) setPanelId(null); }]]);
   const statusOptions = BULK_STATUSES.filter((s) => can(P.woClose) || (s !== 'Closed' && s !== 'Cancelled'));
 
   return (
     <>
       <PageHeader title={t('wo.title')} subtitle={t('wo.subtitle')}
         actions={can(P.woCreate) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/work-orders/new">{t('wo.new')}</Button>} />
-      <Card p="sm" mb="md">
+      <Tabs value={tab} onChange={(v) => set({ tab: v === 'active' ? null : v })} mb="xs">
+        <Tabs.List>
+          {WO_TABS.map((x) => (
+            <Tabs.Tab key={x.key} value={x.key} rightSection={<Badge size="xs" variant="default" circle={count(x.statuses) < 10}>{count(x.statuses)}</Badge>}>
+              {x.key === 'active' ? t('wo.active') : x.key === 'all' ? t('wo.all') : t(`woStatus.${x.key}`)}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs>
+      <Card p="sm" mb="sm">
         <Group gap="xs" align="center" wrap="wrap">
+          <TextInput placeholder={t('wo.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
           <SegmentedControl value={view} onChange={(v) => set({ view: v === 'everyone' ? null : v })} data={[
             { value: 'everyone', label: t('wo.all') }, { value: 'mine', label: t('wo.mine') }, { value: 'unassigned', label: t('wo.unassigned') },
             { value: 'overdue', label: `${t('sla.lateFilter')}${summary?.overdue ? ` (${summary.overdue})` : ''}` },
             { value: 'dueSoon', label: t('sla.dueSoonFilter') }, { value: 'responseLate', label: t('sla.notStartedFilter') },
           ]} />
-          <TextInput placeholder={t('wo.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
           <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v, locationId: null, assetId: null, assigneeId: null })} clearable searchable w={{ base: '100%', xs: 180 }} />
           <MultiSelect placeholder={p('priority') ? undefined : t('priority.label')} data={listItems('priority', t, null, true)}
             value={p('priority') ? p('priority').split(',') : []} onChange={(v) => set({ priority: v.join(',') || null })} clearable w={{ base: '100%', xs: 170 }} />
@@ -195,7 +223,7 @@ export function WorkOrdersPage() {
             onClick={() => lp.replaceAll(new URLSearchParams(Object.entries({ tab: tab !== 'active' ? tab : '', view: view !== 'everyone' ? view : '' }).filter(([, v]) => v)).toString())}>
             <IconFilterOff size={16} /></ActionIcon></Tooltip>}
           <Group gap={6} ms="auto">
-            <ListTools list="work-orders" lp={lp} cols={cols} exportPath="/work-orders/export" exportQuery={listQuery} total={data?.total} />
+            <ListTools list="work-orders" lp={lp} cols={cols} exportPath="/work-orders/export" exportQuery={listQuery} total={data?.total} density={density} onDensity={changeDensity} />
           </Group>
         </Group>
         <Collapse in={moreOpen}>
@@ -227,15 +255,6 @@ export function WorkOrdersPage() {
         <FilterChips defs={chips} p={p} set={set} />
         {p('assetId') && <Text fz="xs" c="dimmed" mt={6}>{t('wo.assetFilterHint')}</Text>}
       </Card>
-      <Tabs value={tab} onChange={(v) => set({ tab: v === 'active' ? null : v })} mb="sm">
-        <Tabs.List>
-          {WO_TABS.map((x) => (
-            <Tabs.Tab key={x.key} value={x.key} rightSection={<Badge size="xs" variant="default" circle={count(x.statuses) < 10}>{count(x.statuses)}</Badge>}>
-              {x.key === 'active' ? t('wo.active') : x.key === 'all' ? t('wo.all') : t(`woStatus.${x.key}`)}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
       <BulkBar count={selected.length} onClear={() => setSelected([])}>
         {canBulkStatus && (
           <Menu><Menu.Target><Button size="xs" variant="white" leftSection={<IconArrowsExchange size={14} />} loading={bulk.isPending}>{t('list.setStatus')}</Button></Menu.Target>
@@ -248,18 +267,22 @@ export function WorkOrdersPage() {
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconUserPlus size={14} />} onClick={() => setTechOpen(true)}>{t('list.addTechnicians')}</Button>}
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconCoin size={14} />} onClick={() => setCostCentreOpen(true)}>{t('costCentres.change')}</Button>}
       </BulkBar>
-      <ChangeCostCentreModal ids={selected.map((s) => s.id)} opened={costCentreOpen} onClose={() => setCostCentreOpen(false)} onDone={() => setSelected([])} />
-      <Card p={0}>
-        <DataTable<WorkOrderListItem>
-          minHeight={260} withTableBorder={false} highlightOnHover striped verticalSpacing="xs" fetching={isFetching} records={data?.items ?? []} columns={cols.columns}
-          noRecordsText={t('wo.emptyTitle')} totalRecords={data?.total ?? 0} recordsPerPage={lp.pageSize} page={lp.page} onPageChange={(n) => set({ page: String(n) })}
-          recordsPerPageOptions={[25, 50, 100]} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
-          sortStatus={lp.sort} onSortStatusChange={lp.setSort}
-          selectedRecords={canBulkStatus || canBulkEdit ? selected : undefined} onSelectedRecordsChange={canBulkStatus || canBulkEdit ? setSelected : undefined}
-          rowClassName={() => 'clickable-row'} onRowClick={({ record }) => navigate(`/work-orders/${record.id}`)}
-          paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}
-        />
-      </Card>
+      <ChangeCostCentreModal ids={selected.map((s) => s.id)} opened={costCentreOpen} onClose={() => setCostCentreOpen(false)} onDone={() => { setSelected([]); void qc.invalidateQueries({ queryKey: ['work-order'] }); }} />
+      <Flex align="flex-start" gap="md">
+        <Card p={0} style={{ flex: 1, minWidth: 0 }}>
+          <DataTable<WorkOrderListItem>
+            minHeight={260} withTableBorder={false} highlightOnHover striped verticalSpacing={density === 'compact' ? 4 : 'xs'} fetching={isFetching} records={data?.items ?? []} columns={cols.columns}
+            noRecordsText={t('wo.emptyTitle')} totalRecords={data?.total ?? 0} recordsPerPage={lp.pageSize} page={lp.page} onPageChange={(n) => set({ page: String(n) })}
+            recordsPerPageOptions={[25, 50, 100]} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
+            sortStatus={lp.sort} onSortStatusChange={lp.setSort}
+            selectedRecords={canBulkStatus || canBulkEdit ? selected : undefined} onSelectedRecordsChange={canBulkStatus || canBulkEdit ? setSelected : undefined}
+            rowClassName={(r) => (showPanel && r.id === panelId ? 'clickable-row cmx-row-selected' : 'clickable-row')}
+            onRowClick={({ record }) => (wide ? setPanelId(record.id) : navigate(`/work-orders/${record.id}`))}
+            paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}
+          />
+        </Card>
+        {showPanel && <WorkOrderSidePanel id={panelId} onClose={() => setPanelId(null)} />}
+      </Flex>
 
       <Modal opened={statusTarget !== null} onClose={() => setStatusTarget(null)} size="md"
         title={t('list.statusTitle', { count: selected.length })}>

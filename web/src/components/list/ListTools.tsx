@@ -6,7 +6,7 @@ import { getSite } from '@/components/siteSwitch';
 import i18n from '@/i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { IconBookmark, IconCheck, IconColumns3, IconDeviceFloppy, IconDownload, IconPencil, IconPinned, IconPinnedOff, IconRestore, IconStar, IconStarOff, IconTrash, IconUsersGroup } from '@tabler/icons-react';
+import { IconBookmark, IconCheck, IconColumns3, IconDeviceFloppy, IconDownload, IconLineHeight, IconPencil, IconPinned, IconPinnedOff, IconRestore, IconStar, IconStarOff, IconTrash, IconUsersGroup } from '@tabler/icons-react';
 import { del, get, post, put, toQuery } from '@/api/client';
 import { confirmDelete } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
@@ -48,8 +48,10 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
  * The toolbar of a list: saved views, the column chooser and the export menu. Opening a list with nothing in its address
  * applies the person's default view.
  */
-export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total }: {
+export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, density, onDensity }: {
   list: ListKey; lp: ListParams<T>; cols: ListColumns<T>; exportPath: string; exportQuery: Query; total?: number;
+  /** The row height, when the list offers the control (the work-order list, 0.29.3). */
+  density?: 'compact' | 'comfortable'; onDensity?: (d: 'compact' | 'comfortable') => void;
 }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -106,7 +108,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total }:
 
   return (
     <Group gap={6}>
-      <Menu position="bottom-end" shadow="md" width={280}>
+      <Menu position="bottom-end" width={280}>
         <Menu.Target>
           <Button variant={active ? 'light' : 'default'} leftSection={<IconBookmark size={16} />} maw={220}>
             <Text fz="sm" truncate>{active ? active.name : t('list.views')}</Text>
@@ -148,7 +150,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total }:
         </Menu.Dropdown>
       </Menu>
 
-      <Menu closeOnItemClick={false} position="bottom-end" shadow="md">
+      <Menu closeOnItemClick={false} position="bottom-end">
         <Menu.Target>
           <Tooltip label={t('list.columns')}><ActionIcon variant="default" size="lg" aria-label={t('list.columns')}><IconColumns3 size={16} /></ActionIcon></Tooltip>
         </Menu.Target>
@@ -165,7 +167,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total }:
         </Menu.Dropdown>
       </Menu>
 
-      <Menu position="bottom-end" shadow="md">
+      <Menu position="bottom-end">
         <Menu.Target>
           <Tooltip label={t('list.export')}><ActionIcon variant="default" size="lg" aria-label={t('list.export')}><IconDownload size={16} /></ActionIcon></Tooltip>
         </Menu.Target>
@@ -175,6 +177,20 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total }:
           <Menu.Item component="a" href={exportUrl(exportPath, exportQuery, cols.columns, 'csv')} download>{t('list.exportCsv')}</Menu.Item>
         </Menu.Dropdown>
       </Menu>
+
+      {density && onDensity && (
+        <Menu position="bottom-end">
+          <Menu.Target>
+            <Tooltip label={t('list.rowHeight')}><ActionIcon variant="default" size="lg" aria-label={t('list.rowHeight')}><IconLineHeight size={16} /></ActionIcon></Tooltip>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {(['compact', 'comfortable'] as const).map((d) => (
+              <Menu.Item key={d} onClick={() => onDensity(d)} aria-checked={density === d} role="menuitemradio"
+                leftSection={density === d ? <IconCheck size={14} /> : <span style={{ display: 'inline-block', width: 14 }} />}>{t(`list.${d}`)}</Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      )}
 
       {roleDialog && <RoleColumnsModal list={list} tokens={cols.tokens} onClose={() => setRoleDialog(false)} />}
 

@@ -46,6 +46,7 @@ import { confirmDelete } from '@/components/confirm';
 import { fromNow, handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { listItems } from '@/components/listLabels';
 import { TranslateButton } from '@/components/TranslateButton';
+import { ActiveChip } from '@/components/ActiveChip';
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -294,7 +295,7 @@ function CategorySettings() {
         { accessor: 'name', title: t('common.name'), render: (c) => <Group gap={8}><span style={{ width: 10, height: 10, borderRadius: 5, background: c.color ?? '#adb5bd', display: 'inline-block' }} />{c.name}</Group> },
         { accessor: 'nameAr', title: t('bilingual.nameAr'), render: (c) => <Text fz="sm" dir="rtl">{c.nameAr}</Text> },
         { accessor: 'assetCount', title: t('settings.assets'), textAlign: 'right', width: 100 },
-        { accessor: 'isActive', title: t('common.status'), width: 110, render: (c) => <Badge color={c.isActive ? 'teal' : 'gray'}>{c.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+        { accessor: 'isActive', title: t('common.status'), width: 110, render: (c) => <ActiveChip active={!!c.isActive} /> },
         { accessor: 'actions', title: '', width: 90, hidden: !editable, render: (c) => (
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => open(c)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>
@@ -439,7 +440,7 @@ function UserSettings() {
           : <Text fz="sm" c="dimmed">{t('access.allSites', { sites: terms.sites.toLowerCase() })}</Text>) },
         { accessor: 'lastLoginAt', title: t('settings.lastLogin'), render: (u) => (u.lastLoginAt ? fromNow(u.lastLoginAt) : t('settings.never')) },
         { accessor: 'isActive', title: t('common.status'), render: (u) => (u.anonymisedAt ? <Badge color="dark" variant="light">{t('anonymise.badge')}</Badge>
-          : <Badge color={u.isActive ? 'teal' : 'gray'}>{u.isActive ? t('common.active') : t('common.inactive')}</Badge>) },
+          : <ActiveChip active={!!u.isActive} />) },
         { accessor: 'actions', title: '', width: 150, render: (u) => (u.anonymisedAt ? null : u.isServiceAccount ? (
           // 0.26.0: a service account is edited in its own dialog; its keys are under API keys; deleting it revokes them.
           <Group gap={4} justify="flex-end" wrap="nowrap">

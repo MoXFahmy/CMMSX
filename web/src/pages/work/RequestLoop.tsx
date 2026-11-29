@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Alert, Button, Card, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconCheck, IconMessage, IconSend, IconX } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import type { RequestComment, RequestFeedback } from '@/api/types';
 import { fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
+import { StatusChip } from '@/components/StatusChip';
 
 /** The thread between the requester and maintenance (0.10.0). Read-only (on the work order) when <comments> are given. */
 export function RequestComments({ requestId, comments, readOnly }: { requestId: string; comments?: RequestComment[]; readOnly?: boolean }) {
@@ -47,7 +48,7 @@ export function FeedbackLine({ f }: { f: RequestFeedback }) {
   return (
     <Stack gap={2}>
       <Group gap="xs">
-        <Badge color={f.accepted ? 'teal' : 'red'} variant="light">{f.accepted ? t('requestLoop.accepted') : t('requestLoop.refused')}</Badge>
+        <StatusChip tone={f.accepted ? 'done' : 'stopped'} label={f.accepted ? t('requestLoop.accepted') : t('requestLoop.refused')} />
         {f.rating ? <Rating value={f.rating} readOnly size="sm" /> : null}
         <Text fz="xs" c="dimmed">{f.byName} · {fmtDateTime(f.answeredAt)}</Text>
       </Group>
@@ -76,7 +77,7 @@ export function AnswerForm({ refuseNeedsComment, onAnswer }: { refuseNeedsCommen
         value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
       {error && <Text c="red" fz="sm">{error}</Text>}
       <Group>
-        <Button color="teal" leftSection={<IconCheck size={16} />} loading={busy === 'accept'} disabled={busy !== null} onClick={() => void answer(true)}>{t('requestLoop.accept')}</Button>
+        <Button leftSection={<IconCheck size={16} />} loading={busy === 'accept'} disabled={busy !== null} onClick={() => void answer(true)}>{t('requestLoop.accept')}</Button>
         <Button color="red" variant="light" leftSection={<IconX size={16} />} loading={busy === 'refuse'} disabled={busy !== null} onClick={() => void answer(false)}>{t('requestLoop.refuse')}</Button>
       </Group>
     </Stack>
@@ -96,7 +97,7 @@ export function FeedbackPanel({ requestId, awaiting, canAnswer, feedback, refuse
   return (
     <Card><Stack gap="sm">
       <Title order={6}>{t('requestLoop.finishedWork')}</Title>
-      {awaiting && canAnswer && <><Alert color="blue">{t('requestLoop.pleaseAnswer')}</Alert><AnswerForm refuseNeedsComment={refuseNeedsComment} onAnswer={send} /></>}
+      {awaiting && canAnswer && <><Alert color="gray">{t('requestLoop.pleaseAnswer')}</Alert><AnswerForm refuseNeedsComment={refuseNeedsComment} onAnswer={send} /></>}
       {awaiting && !canAnswer && <Alert color="yellow">{t('requestLoop.waitingForRequester')}</Alert>}
       {feedback.map((f, i) => <FeedbackLine key={f.id ?? i} f={f} />)}
     </Stack></Card>

@@ -23,6 +23,8 @@ import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, handleFormError, notifyError
 import { BulkBar, FilterChips, ListTools, showBulkResult, useListColumns, useListParams, type BulkResult, type FilterDef, type ListColumn } from '@/components/list';
 import { apiQuery } from '@/components/list/apiQueries';
 import { TranslateButton } from '@/components/TranslateButton';
+import { ActiveChip } from '@/components/ActiveChip';
+import { StatusChip } from '@/components/StatusChip';
 
 const TABS = ['schedules', 'tasks', 'calendars', 'points', 'generate', 'forecast', 'meters'] as const;
 
@@ -64,7 +66,7 @@ function SchedulesTab() {
     queryFn: () => get<Paged<PmScheduleListItem>>('/pm-schedules', { ...listQuery, page: lp.page, pageSize: lp.pageSize }),
   });
   const allColumns: ListColumn<PmScheduleListItem>[] = [
-          { accessor: 'code', title: t('pm.code'), sortable: true, noWrap: true, render: (s) => <Text fw={600} fz="sm" c={s.isActive ? 'brand' : 'dimmed'}>{s.code}</Text> },
+          { accessor: 'code', title: t('pm.code'), sortable: true, noWrap: true, render: (s) => <Text fw={600} fz="sm" c={s.isActive ? 'action' : 'dimmed'}>{s.code}</Text> },
           { accessor: 'name', title: t('common.name'), sortable: true, width: 260, export: [{ key: 'name' }, { key: 'taskCode', title: t('pm.task') }, { key: 'taskName', title: `${t('pm.task')} · ${t('common.name')}` }], render: (s) => <Stack gap={0}><Group gap={4} wrap="nowrap"><Text fz="sm" lineClamp={1}>{s.name}</Text><StoppedBadge show={s.onlyWhenStopped} size="xs" /></Group><Text fz="xs" c="dimmed" lineClamp={1}>{s.taskCode} · {s.taskName}{s.multipleTasks > 0 && ` +${s.multipleTasks}`}</Text></Stack> },
           { accessor: 'asset', title: t('pm.target'), sortable: true, width: 220, export: [{ key: 'assetNumber' }, { key: 'assetName', title: `${t('pm.target')} · ${t('common.name')}` }, { key: 'locationName', title: terms.location }, { key: 'assetCount', title: t('pm.assetsInRound') }], render: (s) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{s.assetCount > 0 ? t('pm.assetCount', { count: s.assetCount }) : s.assetNumber ?? s.locationName}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{s.assetCount > 0 ? s.locationName ?? s.siteName : s.assetName ?? s.siteName}</Text></Stack> },
           { accessor: 'schedule', title: t('pm.schedule'), export: [{ key: 'schedule' }, { key: 'type', title: t('pm.typeLabel') }], render: (s) => <Stack gap={0}><Text fz="sm">{s.schedule}{s.type === 'Meter' && s.meterUnit ? ` ${s.meterUnit}` : ''}</Text><Text fz="xs" c="dimmed">{t(`pm.types.${s.type}`)}</Text></Stack> },
@@ -74,7 +76,7 @@ function SchedulesTab() {
               {s.type === 'Meter' && s.nextDueReading != null && <Text fz="xs" c="dimmed">@ {fmtNumber(s.nextDueReading)} {s.meterUnit} ({t('pm.current').toLowerCase()} {fmtNumber(s.meterReading)})</Text>}
             </Stack>) },
           { accessor: 'lastWorkOrderNumber', title: t('pm.lastWo'), noWrap: true, render: (s) => s.lastWorkOrderId ? <Anchor component={Link} to={`/work-orders/${s.lastWorkOrderId}`} fz="sm" onClick={(e) => e.stopPropagation()}>{s.lastWorkOrderNumber}</Anchor> : '—' },
-          { accessor: 'isActive', title: t('common.status'), noWrap: true, render: (s) => <Badge color={s.isActive ? 'teal' : 'gray'}>{s.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), noWrap: true, render: (s) => <ActiveChip active={!!s.isActive} /> },
     { accessor: 'site', title: terms.site, noWrap: true, export: [{ key: 'siteName' }], render: (s) => s.siteName },
     { accessor: 'lastGeneratedAt', title: t('pm.lastGenerated'), sortable: true, noWrap: true, render: (s) => fmtDateTime(s.lastGeneratedAt) },
     { accessor: 'openWorkOrders', title: t('pm.openWorkOrders'), noWrap: true },
@@ -142,7 +144,7 @@ function TasksTab() {
           { accessor: 'stepCount', title: t('pm.steps'), textAlign: 'right' },
           { accessor: 'estimatedHours', title: t('pm.estimatedHours'), textAlign: 'right' },
           { accessor: 'scheduleCount', title: t('pm.schedules'), textAlign: 'right' },
-          { accessor: 'isActive', title: t('common.status'), render: (x) => <Badge color={x.isActive ? 'teal' : 'gray'}>{x.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), render: (x) => <ActiveChip active={!!x.isActive} /> },
         ]} />
     </Card>
   );
@@ -186,7 +188,7 @@ function GenerateTab() {
             { accessor: 'dueDate', title: t('wo.plannedStart'), noWrap: true, render: (r) => fmtDate(r.dueDate) },
             { accessor: 'code', title: t('pm.code'), noWrap: true, render: (r) => <Anchor component={Link} to={`/pm/schedules/${r.scheduleId}`} fz="sm">{r.code}</Anchor> },
             { accessor: 'name', title: t('common.name') }, { accessor: 'taskName', title: t('pm.task') }, { accessor: 'assetNumber', title: t('wo.asset') },
-            { accessor: 'skipped', title: t('common.status'), render: (r) => r.skipped ? <Badge color="yellow" variant="light">{r.skipped}</Badge> : <Badge color="blue" variant="light">{t('pm.nextDue')}</Badge> },
+            { accessor: 'skipped', title: t('common.status'), render: (r) => r.skipped ? <StatusChip tone="caution" label={r.skipped} /> : <StatusChip tone="open" label={t('pm.nextDue')} /> },
           ]} />
       </Card>
     </Stack>

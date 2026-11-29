@@ -12,10 +12,10 @@ import { PASSWORD_EXPIRED_FLAG, signInStep } from './auth/signIn';
 function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const { t } = useTranslation();
   return (
-    <Center mih="100vh" p="md" style={{ background: 'linear-gradient(135deg, var(--mantine-color-brand-0), var(--mantine-color-gray-0))' }}>
+    <Center mih="100vh" p="md" style={{ background: 'var(--cmx-canvas)' }}>
       <Stack w="100%" maw={420} gap="lg">
-        <Group gap="sm" justify="center"><img src="/favicon.svg" width={40} height={40} alt="" /><Title order={2}>{t('app.name')}</Title></Group>
-        <Paper withBorder shadow="sm" p="xl">
+        <Group gap="sm" justify="center"><img src="/favicon.svg" width={40} height={40} alt="" /><Title order={2} fw={600}>{t('app.name')}</Title></Group>
+        <Paper withBorder radius={6} p="xl" style={{ background: 'var(--cmx-panel)', borderColor: 'var(--cmx-line)' }}>
           <Stack gap={4} mb="lg"><Title order={3}>{title}</Title><Text c="dimmed" fz="sm">{subtitle}</Text></Stack>
           {children}
         </Paper>

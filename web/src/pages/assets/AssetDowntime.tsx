@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Group, Modal, SimpleGrid, Stack, Table, Text, Textarea, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Button, Card, Checkbox, Group, Modal, SimpleGrid, Stack, Table, Text, Textarea, Title, Tooltip } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import type { AssetDowntime as Downtime, DowntimeStop } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { downFor } from '@/components/downtime';
 import { fmtDateTime, fmtNumber, handleFormError, hoursText, notifyError, notifySuccess } from '@/components/utils';
+import { StatusChip } from '@/components/StatusChip';
 
 /** Invalidates everything that shows whether an asset is down. */
 export async function refreshDowntime(qc: ReturnType<typeof useQueryClient>, assetId: string) {
@@ -31,7 +32,7 @@ export function BackRunningButton({ assetId, size = 'sm' }: { assetId: string; s
     try { await post(`/assets/${assetId}/back-running`); notifySuccess(t('downtime.backRunningDone')); await refreshDowntime(qc, assetId); }
     catch (e) { notifyError(e); } finally { setBusy(false); }
   };
-  return <Button size={size} color="teal" leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
+  return <Button size={size} leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
 }
 
 /** The asset's Downtime tab: down since, running time, availability over 30 days, and its stops (newest first). */
@@ -75,7 +76,7 @@ export function AssetDowntimeTab({ assetId }: { assetId: string }) {
                 {data.stops.map((s) => (
                   <Table.Tr key={s.id}>
                     <Table.Td>{fmtDateTime(s.startedAt)}</Table.Td>
-                    <Table.Td>{s.endedAt ? fmtDateTime(s.endedAt) : <Badge color="red" variant="light">{t('downtime.stillDown')}</Badge>}</Table.Td>
+                    <Table.Td>{s.endedAt ? fmtDateTime(s.endedAt) : <StatusChip tone="stopped" label={t('downtime.stillDown')} />}</Table.Td>
                     <Table.Td>{hoursText(fmtNumber(s.hours))}</Table.Td>
                     <Table.Td style={{ whiteSpace: 'pre-wrap' }}>{s.reason}</Table.Td>
                     <Table.Td>

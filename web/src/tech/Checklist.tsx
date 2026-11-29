@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
-import { ActionIcon, Alert, Badge, Button, Card, Checkbox, Group, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Checkbox, Group, NumberInput, Select, Stack, Text, TextInput } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import { IconCamera, IconChecks, IconLock, IconShieldCheck } from '@tabler/icons-react';
+import { IconCamera, IconCheck, IconChecks, IconLock, IconShieldCheck } from '@tabler/icons-react';
 import { AnswerButtons } from '@/components/AnswerButtons';
 import { answered, failed, levelColor, outOfRange, rangeMessage, roundProgress, tooBig } from '@/components/measure';
 import { notifyError } from '@/components/utils';
 import { safetyOpen } from './complete';
+import { normalRange } from './jobLayout';
 import type { TechBundle, TechJob, TechPlaces, TechStep } from './types';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 type Payload = { isDone?: boolean; answer?: string; value?: number; text?: string; meterId?: string; reading?: string; remarks?: string };
 
@@ -30,37 +33,47 @@ export function Checklist({ job, bundle, meters, stepPhotos, onChange, onPhoto }
   const allOk = (list: TechStep[]) => list.filter((s) => (s.type ?? 'Check') === 'Check' && !s.beforeStart && !s.photoRequired && !answered(state(s)))
     .forEach((s) => onChange(s.id, { answer: 'Ok' }));
   const done = job.tasks.filter((s) => answered(state(s))).length;
+  const sorted = (list: TechStep[]) => [...list].sort((a, b) => Number(!!b.beforeStart) - Number(!!a.beforeStart) || a.sequence - b.sequence);
+  // Steps are numbered in the order they show, across the round's assets.
+  const numbers = new Map(groups.flatMap((g) => sorted(g.tasks)).map((s, i) => [s.id, i + 1]));
   return (
-    <Card withBorder p="sm">
-      <Group justify="space-between" mb={6}>
-        <Text fw={600}>{t('tech.checklist')} · {done}/{job.tasks.length}</Text>
+    <Card withBorder p={0} className="tech-steps">
+      <Group justify="space-between" px={14} py={12} className="tech-steps-head">
+        <span className="cmx-label">{t('tech.checklist')}</span>
+        <Text fz={13} fw={600}>{t('tech.stepsDone', { done, total: job.tasks.length })}</Text>
       </Group>
-      {safetyOpen(job.tasks, null).some((s) => !s.assetId) && <Alert color="orange" icon={<IconLock size={16} />} mb="xs" p="xs">{t('checklist.safetyFirstBody')}</Alert>}
+      {safetyOpen(job.tasks, null).some((s) => !s.assetId) && (
+        <div className="tech-safety tech-safety-inline">
+          <div className="cmx-hazard" />
+          <Group gap={8} wrap="nowrap" px={14} py={10}><IconLock size={18} style={{ flexShrink: 0 }} /><Text fz={14}>{t('checklist.safetyFirstBody')}</Text></Group>
+        </div>
+      )}
       {groups.map((g) => {
         const progress = roundProgress(g.tasks.map(state));
         const blocked = safetyOpen(job.tasks, g.assetId).length > 0;
         const plain = g.tasks.some((s) => (s.type ?? 'Check') === 'Check' && !s.beforeStart && !s.photoRequired && !answered(state(s)));
         return (
-          <Stack key={g.key} gap={8} mt={6}>
+          <div key={g.key}>
             {(g.title || plain) && (
-              <Group justify="space-between" gap="xs" px={4} py={2} bg={progress === 'red' ? 'var(--mantine-color-red-light)' : progress === 'green' ? 'var(--mantine-color-teal-light)' : undefined}>
+              <Group justify="space-between" gap="xs" px={14} py={4} className="tech-steps-group" bg={progress === 'red' ? 'var(--mantine-color-red-light)' : progress === 'green' ? 'var(--mantine-color-teal-light)' : undefined}>
                 <Text fz="xs" fw={700} c="dimmed">{g.title ?? ''}</Text>
-                {plain && !blocked && <Button size="compact-xs" variant="subtle" leftSection={<IconChecks size={12} />} onClick={() => allOk(g.tasks)}>{t('checklist.allOk')}</Button>}
+                {plain && !blocked && <Button size="sm" variant="subtle" leftSection={<IconChecks size={16} />} onClick={() => allOk(g.tasks)}>{t('checklist.allOk')}</Button>}
               </Group>
             )}
-            {[...g.tasks].sort((a, b) => Number(!!b.beforeStart) - Number(!!a.beforeStart) || a.sequence - b.sequence).map((s) => (
-              <PhoneStep key={s.id} s={s} locked={!s.beforeStart && blocked} bundle={bundle} meters={meters} job={job} photos={(stepPhotos[s.id] ?? 0) + job.files.filter((f) => f.workOrderTaskId === s.id).length}
+            {sorted(g.tasks).map((s) => (
+              <PhoneStep key={s.id} n={numbers.get(s.id) ?? 0} s={s} locked={!s.beforeStart && blocked} bundle={bundle} meters={meters} job={job} photos={(stepPhotos[s.id] ?? 0) + job.files.filter((f) => f.workOrderTaskId === s.id).length}
                 onChange={(p) => onChange(s.id, p)} onPhoto={(f) => onPhoto(s.id, f)} />
             ))}
-          </Stack>
+          </div>
         );
       })}
     </Card>
   );
 }
 
-function PhoneStep({ s, locked, bundle, meters: allMeters, job, photos, onChange, onPhoto }: {
-  s: TechStep; locked: boolean; bundle?: TechBundle; meters: TechPlaces['meters']; job: TechJob; photos: number; onChange: (p: Payload) => void; onPhoto: (f: File) => void;
+/** One step as a large numbered row (0.29.3): a 32 px number (a check once answered), 15 px text, 48 px inputs and answer buttons. */
+function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onChange, onPhoto }: {
+  n: number; s: TechStep; locked: boolean; bundle?: TechBundle; meters: TechPlaces['meters']; job: TechJob; photos: number; onChange: (p: Payload) => void; onPhoto: (f: File) => void;
 }) {
   const { t } = useTranslation();
   const camera = useRef<HTMLInputElement>(null);
@@ -83,44 +96,55 @@ function PhoneStep({ s, locked, bundle, meters: allMeters, job, photos, onChange
     if (type === 'Meter' && !s.meterId && !meterId) { notifyError(new Error(t('checklist.chooseMeter'))); return; }
     onChange({ value: v, meterId: type === 'Meter' && !s.meterId && meterId ? meterId : undefined });
   };
+  const isDone = answered(st);
+  const normal = point ? normalRange({ ...point, unit: point.unit ?? (unit || null), decimals: s.decimals ?? point.decimals }) : null;
   return (
-    <div style={{ opacity: locked ? 0.55 : 1 }}>
-      <Group gap={6} wrap="nowrap" align="flex-start">
-        {s.beforeStart && <IconShieldCheck size={16} color="var(--mantine-color-orange-6)" style={{ marginTop: 2 }} />}
-        {locked && <IconLock size={14} style={{ marginTop: 3 }} />}
-        <Text fz="sm" style={{ flex: 1 }}>{s.description}</Text>
-        {s.followUpNumber && <Badge size="xs" color="orange">{t('checklist.followUp', { number: s.followUpNumber })}</Badge>}
-      </Group>
-      <Stack gap={4} mt={4} ps={22}>
-        {type === 'Check' && (s.type === undefined
-          ? <Checkbox label={t('checklist.ok')} checked={s.isDone} disabled={locked} onChange={(e) => onChange({ isDone: e.currentTarget.checked })} />
-          : <AnswerButtons value={st.answer} disabled={locked} fullWidth onChange={onChange} />)}
-        {(type === 'Number' || type === 'Meter') && (
-          <Group gap="xs" wrap="nowrap">
-            {type === 'Meter' && !s.meterId && (
-              <Select size="xs" w={150} placeholder={t('checklist.chooseMeter')} data={meters.map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }))} value={meterId} onChange={setMeterId} disabled={locked} />
-            )}
-            <NumberInput key={`v:${s.value ?? ''}`} size="xs" style={{ flex: 1 }} inputMode="decimal" disabled={locked} defaultValue={s.value ?? ''} decimalScale={s.decimals ?? point?.decimals ?? 2}
-              suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} />
-            {st.level && st.level !== 'Normal' && <Badge size="sm" color={levelColor(st.level)}>{t(`checklist.levels.${st.level}`)}</Badge>}
+    <div className="tech-step" data-locked={locked || undefined} data-done={isDone || undefined}>
+      <Group gap={12} wrap="nowrap" align="flex-start">
+        <span className="tech-step-num" data-done={isDone}>{isDone ? <IconCheck size={18} stroke={3} aria-hidden /> : n}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Group gap={6} wrap="nowrap" align="flex-start" mih={32}>
+            {s.beforeStart && <IconShieldCheck size={18} color="var(--cmx-warning)" style={{ marginTop: 5, flexShrink: 0 }} aria-label={t('tech.safety')} />}
+            {locked && <IconLock size={16} style={{ marginTop: 6, flexShrink: 0 }} />}
+            <Text fz={15} lh="22px" className="tech-step-text" style={{ flex: 1, paddingTop: 5 }}>{s.description}</Text>
+            {s.followUpNumber && <span style={{ marginTop: 6 }}><StatusChip tone="warning" label={t('checklist.followUp', { number: s.followUpNumber })} /></span>}
           </Group>
-        )}
-        {type === 'Text' && (
-          <TextInput size="xs" disabled={locked} maxLength={1000} placeholder={t('checklist.answer')} value={text} onChange={(e) => setText(e.currentTarget.value)}
-            onBlur={() => { const v = text.trim(); if (v !== (s.textValue ?? '')) onChange(v ? { text: v } : { isDone: false }); }} />
-        )}
-        <Group gap="xs" wrap="nowrap">
-          <TextInput size="xs" w={96} placeholder={t('tech.reading')} maxLength={100} value={reading} onChange={(e) => setReading(e.currentTarget.value)}
-            onBlur={() => { if (reading.trim() !== (s.reading ?? '')) onChange({ reading: reading.trim() }); }} />
-          <TextInput size="xs" style={{ flex: 1 }} placeholder={t('tech.remarks')} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.currentTarget.value)}
-            onBlur={() => { if (remarks !== (s.remarks ?? '')) onChange({ remarks }); }} />
-          <ActionIcon variant={s.photoRequired && photos === 0 ? 'filled' : 'light'} color={s.photoRequired && photos === 0 ? 'orange' : 'gray'} aria-label={t('checklist.addPhoto')}
-            onClick={() => camera.current?.click()}><IconCamera size={16} /></ActionIcon>
-          {photos > 0 && <Badge size="xs" variant="light">{photos}</Badge>}
-          <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) onPhoto(f); e.currentTarget.value = ''; }} />
-        </Group>
-        {failed(st) && !s.followUpNumber && <Text fz="xs" c="orange">{t('checklist.followUpOnSync')}</Text>}
-      </Stack>
+          <Stack gap={8} mt={8}>
+            {type === 'Check' && (s.type === undefined
+              ? <Checkbox size="md" label={t('checklist.ok')} checked={s.isDone} disabled={locked} onChange={(e) => onChange({ isDone: e.currentTarget.checked })} />
+              : <AnswerButtons value={st.answer} disabled={locked} fullWidth large onChange={onChange} />)}
+            {(type === 'Number' || type === 'Meter') && (
+              <Stack gap={4}>
+                <Group gap="xs" wrap="nowrap">
+                  {type === 'Meter' && !s.meterId && (
+                    <Select size="lg" w={150} placeholder={t('checklist.chooseMeter')} data={meters.map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }))} value={meterId} onChange={setMeterId} disabled={locked} />
+                  )}
+                  <NumberInput key={`v:${s.value ?? ''}`} size="lg" className="tech-value" style={{ flex: 1 }} inputMode="decimal" disabled={locked} defaultValue={s.value ?? ''} decimalScale={s.decimals ?? point?.decimals ?? 2}
+                    suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={s.description} onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} />
+                  {st.level && st.level !== 'Normal' && <StatusChip size="md" tone={toneOfColor(levelColor(st.level))} label={t(`checklist.levels.${st.level}`)} />}
+                </Group>
+                {normal && <Text fz={12} c="var(--cmx-label)">{t('tech.normal')} <span dir="ltr" className="cmx-code">{normal}</span></Text>}
+              </Stack>
+            )}
+            {type === 'Text' && (
+              <TextInput size="lg" disabled={locked} maxLength={1000} placeholder={t('checklist.answer')} value={text} onChange={(e) => setText(e.currentTarget.value)}
+                onBlur={() => { const v = text.trim(); if (v !== (s.textValue ?? '')) onChange(v ? { text: v } : { isDone: false }); }} />
+            )}
+            {/* Remarks get the full width (the placeholder was clipped beside the reading box at 360 px); reading, photo and count share the next row. */}
+            <TextInput size="lg" placeholder={t('tech.remarks')} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.currentTarget.value)}
+              onBlur={() => { if (remarks !== (s.remarks ?? '')) onChange({ remarks }); }} />
+            <Group gap="xs" wrap="nowrap">
+              <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} placeholder={t('tech.reading')} maxLength={100} value={reading} onChange={(e) => setReading(e.currentTarget.value)}
+                onBlur={() => { if (reading.trim() !== (s.reading ?? '')) onChange({ reading: reading.trim() }); }} />
+              <ActionIcon size={50} variant={s.photoRequired && photos === 0 ? 'filled' : 'default'} color={s.photoRequired && photos === 0 ? 'orange' : undefined} aria-label={t('checklist.addPhoto')}
+                onClick={() => camera.current?.click()}><IconCamera size={22} /></ActionIcon>
+              {photos > 0 && <Badge size="md" variant="light">{photos}</Badge>}
+              <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) onPhoto(f); e.currentTarget.value = ''; }} />
+            </Group>
+            {failed(st) && !s.followUpNumber && <Text fz="xs" c="orange">{t('checklist.followUpOnSync')}</Text>}
+          </Stack>
+        </div>
+      </Group>
     </div>
   );
 }

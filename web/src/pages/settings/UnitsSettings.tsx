@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Group, Modal, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Modal, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { confirmAction, confirmDelete } from '@/components/confirm';
 import { isMergeConflict } from '@/components/merge';
 import { useUnits } from '@/components/ReferencePickers';
 import { notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type Editing = { id?: string; symbol: string; name: string; nameAr: string; isActive: boolean };
 const blank: Editing = { symbol: '', name: '', nameAr: '', isActive: true };
@@ -52,7 +53,7 @@ export function UnitsSettings({ editable }: { editable: boolean }) {
         <Table.Tbody>
           {(data ?? []).map((u) => (
             <Table.Tr key={u.id}>
-              <Table.Td><Group gap={6}><Text fz="sm" fw={600}>{u.symbol}</Text>{!u.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+              <Table.Td><Group gap={6}><Text fz="sm" fw={600}>{u.symbol}</Text>{!u.isActive && <ActiveChip active={false} />}</Group></Table.Td>
               <Table.Td><Text fz="sm">{u.name}</Text></Table.Td>
               <Table.Td><Text fz="sm" dir="rtl">{u.nameAr}</Text></Table.Td>
               <Table.Td>{editable && <Group gap={4} justify="flex-end" wrap="nowrap">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, Menu, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Card, Checkbox, Group, Menu, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
@@ -14,12 +14,15 @@ import type { ListColumn } from '@/components/list/types';
 import { fmtDate, fmtPrice, fmtQty } from '@/components/utils';
 import { requestStatusColor, type OrderableLine, type PurchaseRequestListItem, type PurchaseRequestStatus } from './purchaseRequests';
 import { OrderFromRequestsModal } from './OrderFromRequestsModal';
+import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 const STATUSES: PurchaseRequestStatus[] = ['Draft', 'Submitted', 'Approved', 'Rejected', 'PartlyOrdered', 'Ordered', 'Closed', 'Cancelled'];
 
 export function RequestStatusBadge({ status }: { status: PurchaseRequestStatus }) {
   const { t } = useTranslation();
-  return <Badge color={requestStatusColor(status)} variant="light" radius="sm" style={{ textTransform: 'none' }}>{t(`prStatus.${status}`)}</Badge>;
+  return <StatusChip tone={toneOfColor(requestStatusColor(status))} label={t(`prStatus.${status}`)} />;
 }
 
 type LineToOrder = OrderableLine & { lineNumber: number; requestId: string; siteName: string; requestedByName?: string | null; neededBy?: string | null };
@@ -56,7 +59,7 @@ function LinesToOrder() {
           minHeight={200} withTableBorder={false} striped verticalSpacing="xs" fetching={isFetching} records={data ?? []} noRecordsText={t('pr.noLinesToOrder')}
           selectedRecords={selected} onSelectedRecordsChange={setSelected}
           columns={[
-            { accessor: 'requestNumber', title: t('pr.number'), render: (l) => <Anchor component={Link} to={`/purchasing/requests/${l.requestId}`} fz="sm" fw={600}>{l.requestNumber}</Anchor> },
+            { accessor: 'requestNumber', title: t('pr.number'), render: (l) => <Anchor component={Link} to={`/purchasing/requests/${l.requestId}`} fz="sm" fw={600}><CodeText>{l.requestNumber}</CodeText></Anchor> },
             { accessor: 'description', title: t('pr.description'), render: (l) => <Stack gap={0}><Text fz="sm">{l.part ? `${l.part.partNumber} · ` : ''}{l.description}</Text>
               {l.workOrder && <Text fz="xs" c="dimmed">{l.workOrder.number}</Text>}</Stack> },
             { accessor: 'quantity', title: t('pr.quantity'), textAlign: 'right', render: (l) => `${fmtQty(l.quantity)} ${l.unitOfMeasure ?? ''}` },
@@ -92,13 +95,13 @@ function RequestList() {
   });
   const columns: ListColumn<PurchaseRequestListItem>[] = [
     { accessor: 'number', title: t('pr.number'), sortable: true, noWrap: true,
-      render: (r) => <Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{r.number}</Anchor> },
+      render: (r) => <Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{r.number}</CodeText></Anchor> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (r) => <RequestStatusBadge status={r.status} /> },
     { accessor: 'requestedBy', title: t('pr.requestedBy'), sortable: true, export: [{ key: 'requestedByName' }, { key: 'siteName', title: terms.site }],
       render: (r) => <Stack gap={0}><Text fz="sm">{r.requestedByName ?? '—'}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Stack> },
     { accessor: 'neededBy', title: t('pr.neededBy'), sortable: true, noWrap: true,
       render: (r) => <Group gap={4} wrap="nowrap"><Text fz="sm" c={r.isLate ? 'red' : undefined} fw={r.isLate ? 600 : undefined}>{fmtDate(r.neededBy)}</Text>
-        {r.isLate && <Badge size="xs" color="red" variant="filled">{t('pr.late')}</Badge>}</Group> },
+        {r.isLate && <StatusChip tone="stopped" label={t('pr.late')} />}</Group> },
     { accessor: 'lines', title: t('pr.lines'), textAlign: 'right', noWrap: true },
     { accessor: 'estimatedTotal', title: t('pr.estimate'), textAlign: 'right', noWrap: true, render: (r) => (r.estimatedTotal == null ? '—' : fmtPrice(r.estimatedTotal, currency)) },
     { accessor: 'submittedAt', title: t('pr.submittedAt'), sortable: true, noWrap: true, render: (r) => fmtDate(r.submittedAt) },

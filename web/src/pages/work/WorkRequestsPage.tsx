@@ -34,6 +34,7 @@ import { dateTimeFormat, fmtDate, fmtDateTime, handleFormError, notifyError, not
 import { FilterChips, ListTools, useListColumns, useListParams, type FilterDef, type ListColumn } from '@/components/list';
 import { listDefault, listItems } from '@/components/listLabels';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
 
 export function WorkRequestsPage() {
   const { t } = useTranslation();
@@ -55,7 +56,7 @@ export function WorkRequestsPage() {
   const setKeep = (k: 'open' | 'new', v: string | null) => set({ [k]: v, page: lp.p('page') || null });
 
   const allColumns: ListColumn<WorkRequestListItem>[] = [
-    { accessor: 'number', title: t('wr.number'), sortable: true, noWrap: true, render: (r) => <Text fw={600} fz="sm" c="brand">{r.number}</Text> },
+    { accessor: 'number', title: t('wr.number'), sortable: true, noWrap: true, render: (r) => <Text fw={600} fz="sm" c="action"><CodeText>{r.number}</CodeText></Text> },
     { accessor: 'title', title: t('common.name'), sortable: true, width: 320,
       render: (r) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{r.title}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{[r.assetNumber && `${r.assetNumber} · ${r.assetName}`, r.locationName, r.siteName].filter(Boolean).join(' · ')}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (r) => <WrStatusBadge status={r.status} /> },
@@ -250,7 +251,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
           </Group>
           {r.status === 'New' && (
             <Group>
-              {can(P.requestsManage) && <Button color="teal" leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
+              {can(P.requestsManage) && <Button leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
               {can(P.requestsManage) && <Button variant="default" color="red" leftSection={<IconX size={16} />} onClick={reject.open}>{t('wr.reject')}</Button>}
               {r.canCancel && !can(P.requestsManage) && <Button variant="default" onClick={cancel}>{t('wr.cancel')}</Button>}
             </Group>
@@ -276,7 +277,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
               <Anchor fz="xs" onClick={() => af.setFieldValue('dueAt', `${r.requiredBy} 23:59:00`)}>{t('wr.useNeededBy', { date: fmtDate(r.requiredBy) })}</Anchor>
             )} />
           <Textarea label={t('wo.note')} autosize {...af.getInputProps('note')} />
-          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button type="submit" color="teal" loading={af.submitting}>{t('wr.approve')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button type="submit" loading={af.submitting}>{t('wr.approve')}</Button></Group>
         </Stack></form>
       </Modal>
       <Modal opened={rejectOpen} onClose={reject.close} title={t('wr.rejectTitle')}>

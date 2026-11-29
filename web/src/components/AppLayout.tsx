@@ -1,5 +1,6 @@
-import { AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor, Box } from '@mantine/core';
-import { useDisclosure } from '@mantine/hooks';
+import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor, Box } from '@mantine/core';
+import { useDisclosure, useMediaQuery } from '@mantine/hooks';
+import { useState } from 'react';
 import { useForm } from '@mantine/form';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -13,11 +14,12 @@ import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
 import { menuModule } from './menuModules';
+import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
 
 type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; anyPerm?: string[]; soon?: boolean; module?: string; show?: boolean };
 
@@ -33,6 +35,11 @@ export function AppLayout() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
+  // The icon-only rail is a desktop feature: the phone's burger drawer always shows the full menu.
+  const [railOff, setRailOff] = useState(railCollapsed);
+  const isPhone = useMediaQuery('(max-width: 48em)') ?? false;
+  const mini = railOff && !isPhone;
+  const toggleRail = () => { setRailOff(!railOff); setRailCollapsed(!railOff); };
 
   const roleHome = (me?.home?.cards.length ?? 0) > 0;
   const hidden = me?.home?.hiddenModules ?? [];
@@ -86,15 +93,15 @@ export function AppLayout() {
   const initials = (me?.user.fullName ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
-      <AppShell.Header>
+    <AppShell header={{ height: 56 }} navbar={{ width: mini ? RAIL_WIDTH.collapsed : RAIL_WIDTH.full, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+      <AppShell.Header className="cmx-topbar">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('common.toggleNavigation')} />
             <img src="/favicon.svg" width={28} height={28} alt="" />
-            <Text fw={700} visibleFrom="xs">{t('app.name')}</Text>
+            <Text fw={600} visibleFrom="xs">{t('app.name')}</Text>
             <Divider orientation="vertical" visibleFrom="md" />
-            <Text c="dimmed" fz="sm" visibleFrom="md" lineClamp={1}>{me?.tenant.name}</Text>
+            <Text c="dimmed" fz="sm" visibleFrom="md" lineClamp={1} maw={260}>{me?.tenant.name}</Text>
           </Group>
           <Group gap="xs" wrap="nowrap">
             <SiteSwitch />
@@ -102,11 +109,11 @@ export function AppLayout() {
             <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6}>
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
-            <Menu position="bottom-end" width={220} shadow="md">
+            <Menu position="bottom-end" width={220}>
               <Menu.Target>
                 <UnstyledButton>
                   <Group gap={8} wrap="nowrap">
-                    <Avatar color="brand" radius="xl" size={32}>{initials}</Avatar>
+                    <Avatar color="action" radius="xl" size={32}>{initials}</Avatar>
                     <Text fz="sm" fw={500} visibleFrom="sm" lineClamp={1} maw={160}>{me?.user.fullName}</Text>
                     <IconChevronDown size={14} />
                   </Group>
@@ -131,8 +138,8 @@ export function AppLayout() {
           </Group>
         </Group>
       </AppShell.Header>
-      <AppShell.Navbar p="xs">
-        <ScrollArea>
+      <AppShell.Navbar className="cmx-rail" data-mini={mini || undefined} p="xs">
+        <ScrollArea className="cmx-rail-scroll">
           {sections.map((s, i) => {
             // A role may hide items from the menu: tidying only, the pages still check permissions.
             const items = s.items.filter((it) => (it.show ?? true) && (!it.perm || can(it.perm)) && (!it.anyPerm || it.anyPerm.some((x) => can(x)))
@@ -140,16 +147,27 @@ export function AppLayout() {
             if (!items.length) return null;
             return (
               <div key={i}>
-                {s.title && <Text fz={11} fw={700} c="dimmed" tt="uppercase" px="sm" mt="md" mb={4}>{s.title}</Text>}
-                {items.map((it) => (
-                  <NavLink key={it.to} component={Link} to={it.to} label={it.label} active={isActive(it.to)} onClick={close}
-                    leftSection={<it.icon size={18} stroke={1.6} />} style={{ borderRadius: 8 }} c={it.soon ? 'dimmed' : undefined}
-                    rightSection={it.soon ? <Badge size="xs" variant="default">{t('nav.soon')}</Badge> : undefined} />
-                ))}
+                {s.title && (mini ? <div className="cmx-rail-rule" role="presentation" /> : <Text className="cmx-rail-heading" px="sm" mt="md" mb={4}>{s.title}</Text>)}
+                {items.map((it) => {
+                  const link = (
+                    <NavLink key={it.to} component={Link} to={it.to} label={mini ? undefined : it.label} aria-label={it.label} active={isActive(it.to)} onClick={close}
+                      className="cmx-rail-link" leftSection={<it.icon size={18} stroke={1.6} />} style={it.soon ? { opacity: 0.6 } : undefined}
+                      rightSection={it.soon && !mini ? <Badge size="xs" variant="default">{t('nav.soon')}</Badge> : undefined} />
+                  );
+                  return mini ? <Tooltip key={it.to} label={it.label} position="right" withArrow>{link}</Tooltip> : link;
+                })}
               </div>
             );
           })}
         </ScrollArea>
+        <div className="cmx-rail-foot" data-desktop>
+          <Tooltip label={railOff ? t('nav.expand') : t('nav.collapse')} position="right" withArrow disabled={!mini}>
+            <ActionIcon variant="subtle" className="cmx-rail-toggle" onClick={toggleRail} aria-label={railOff ? t('nav.expand') : t('nav.collapse')} aria-pressed={railOff}>
+              {railOff ? <IconLayoutSidebarLeftExpand size={18} className="mirror-rtl" /> : <IconLayoutSidebarLeftCollapse size={18} className="mirror-rtl" />}
+            </ActionIcon>
+          </Tooltip>
+          {!mini && <Text fz="xs" className="cmx-rail-foot-text">{railOff ? t('nav.expand') : t('nav.collapse')}</Text>}
+        </div>
       </AppShell.Navbar>
       <AppShell.Main>
         {!online && (

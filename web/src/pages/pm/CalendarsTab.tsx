@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Badge, Button, Card, Checkbox, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Anchor, Button, Card, Checkbox, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
 import { DateInput, DatePicker } from '@mantine/dates';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +12,7 @@ import { FREQ_UNITS, type ScheduleCalendarDetail, type ScheduleCalendarItem } fr
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, handleFormError, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type F = { code: string; name: string; kind: 'Interval' | 'Dates'; frequency: number | ''; unit: string; anchorDate: Date | null; dates: Date[]; isActive: boolean };
 const blank: F = { code: '', name: '', kind: 'Dates', frequency: 1, unit: 'Month', anchorDate: new Date(), dates: [], isActive: true };
@@ -59,7 +60,7 @@ export function CalendarsTab() {
           { accessor: 'kind', title: t('pm12.kind'), render: (c) => c.kind === 'Dates' ? t('pm12.datesCount', { count: c.dateCount }) : t('pm12.everyUnit', { n: c.frequency, unit: t(`pm.units.${c.unit}`) }) },
           { accessor: 'next', title: t('pm.nextDue'), render: (c) => fmtDate(c.next) },
           { accessor: 'scheduleCount', title: t('pm.schedules'), textAlign: 'right' },
-          { accessor: 'isActive', title: t('common.status'), render: (c) => <Badge color={c.isActive ? 'teal' : 'gray'}>{c.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), render: (c) => <ActiveChip active={!!c.isActive} /> },
         ]} />
       <Modal opened={open} onClose={() => setOpen(false)} title={editing ? `${t('pm12.editCalendar')} · ${editing.code}` : t('pm12.newCalendar')} size="lg">
         <form onSubmit={submit}><Stack>

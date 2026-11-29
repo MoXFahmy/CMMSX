@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Anchor, Badge, Button, Card, Center, Group, Loader, SimpleGrid, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Button, Card, Center, Group, Loader, SimpleGrid, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -16,7 +16,7 @@ import { fmtDate } from '@/components/utils';
 import { RequestFormModal } from '@/pages/work/WorkRequestsPage';
 import { CARD_INFO, gridRows, type HomeCard, type HomeCardType, type HomeTile } from './cards';
 import {
-  AssetsByCategory, AssetsBySite, AssetsByStatus, AssetSummary, RecentAssets, UrgentWork, useDashboard, WarrantySoon, WorkBySite, WorkSummary,
+  AssetsByCategory, AssetsBySite, AssetsByStatus, AssetSummary, Panel, RecentAssets, UrgentWork, useDashboard, WarrantySoon, WorkBySite, WorkSummary,
 } from './DashboardSections';
 import { cardContent, listCardRequest, type ListCardType } from './listCards';
 
@@ -30,16 +30,12 @@ const DASHBOARD_PIECES: Partial<Record<HomeCardType, (p: { data: Dashboard }) =>
 function Frame({ title, count, link, children }: { title: string; count?: number; link?: string; children: ReactNode }) {
   const { t } = useTranslation();
   return (
-    <Card h="100%">
-      <Group justify="space-between" mb="sm" wrap="nowrap">
-        <Group gap={8} wrap="nowrap" style={{ minWidth: 0 }}>
-          <Title order={5} lineClamp={1}>{title}</Title>
-          {count !== undefined && <Badge variant="light" size="lg">{count.toLocaleString()}</Badge>}
-        </Group>
-        {link && <Anchor component={Link} to={link} fz="sm" style={{ whiteSpace: 'nowrap' }}>{t('home.viewAll')}</Anchor>}
-      </Group>
+    <Panel
+      title={<Group gap={8} wrap="nowrap" component="span" style={{ minWidth: 0 }}><span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>{count !== undefined && <Badge variant="default" size="md">{count.toLocaleString()}</Badge>}</Group>}
+      aside={link && <Anchor component={Link} to={link} fz="sm" style={{ whiteSpace: 'nowrap' }}>{t('home.viewAll')}</Anchor>}
+    >
       {children}
-    </Card>
+    </Panel>
   );
 }
 
@@ -56,7 +52,7 @@ function Row({ to, main, sub, right }: { to: string; main: ReactNode; sub?: Reac
     <Group justify="space-between" wrap="nowrap" gap="xs">
       <Stack gap={0} style={{ minWidth: 0 }}>
         <Anchor component={Link} to={to} fz="sm" lineClamp={1}>{main}</Anchor>
-        {sub && <Text fz="xs" c="dimmed" lineClamp={1}>{sub}</Text>}
+        {sub && <Text fz="xs" c="var(--cmx-label)" lineClamp={1}>{sub}</Text>}
       </Stack>
       {right && <div style={{ flexShrink: 0 }}>{right}</div>}
     </Group>
@@ -173,7 +169,7 @@ function ShortcutsCard({ tiles }: { tiles: HomeTile[] }) {
     <SimpleGrid cols={{ base: 2, sm: 3, lg: 6 }} spacing="md">
       {tiles.map((tile) => (
         <UnstyledButton key={tile.to} component={Link} to={tile.to} p="md"
-          style={{ borderRadius: 'var(--mantine-radius-md)', background: `var(--mantine-color-${tile.color}-light)`, color: `var(--mantine-color-${tile.color}-light-color)`, minHeight: 72, display: 'flex', alignItems: 'center' }}>
+          style={{ borderRadius: 'var(--mantine-radius-md)', border: '1px solid var(--cmx-line)', background: `var(--mantine-color-${tile.color}-light)`, color: `var(--mantine-color-${tile.color}-light-color)`, minHeight: 72, display: 'flex', alignItems: 'center' }}>
           <Text fw={600} fz="sm" lineClamp={2}>{tileLabel(tile, i18n.language)}</Text>
         </UnstyledButton>
       ))}
