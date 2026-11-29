@@ -30,7 +30,9 @@
     "availability": "Availability",
     "timesheet": "Timesheet",
     "budgets": "Budgets",
-    "home": "Home"
+    "home": "Home",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "unit": {
     "overtime": "overtime",

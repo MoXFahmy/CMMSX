@@ -7,6 +7,25 @@ body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; li
 .cmx-label { font-size: 11.5px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); }
 .cmx-hazard { height: 6px; background: var(--cmx-hazard); }
 
+/* App shell: graphite menu rail (full 248 px, or 64 px icons only) and a panel-white top bar with a 1 px line. */
+.cmx-topbar { background: var(--cmx-panel); border-bottom: 1px solid var(--cmx-line); }
+.cmx-rail { display: flex; flex-direction: column; background: var(--cmx-rail); border-inline-end: 1px solid var(--cmx-line); color: var(--cmx-rail-text); }
+.cmx-rail-scroll { flex: 1 1 auto; min-height: 0; }
+.cmx-rail-heading { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-rail-heading); }
+.cmx-rail-rule { height: 1px; margin: 10px 8px; background: var(--cmx-rail-active); }
+.cmx-rail-link { position: relative; border-radius: 4px; color: var(--cmx-rail-text); }
+.cmx-rail-link:hover { background: var(--cmx-rail-active); }
+.cmx-rail-link[data-active] { background: var(--cmx-rail-active); color: #fff; }
+.cmx-rail-link[data-active]::before { content: ''; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 3px; border-radius: 2px; background: var(--cmx-action); }
+.cmx-rail[data-mini] .cmx-rail-link { justify-content: center; padding-inline: 0; }
+.cmx-rail[data-mini] .cmx-rail-link .mantine-NavLink-section { margin-inline: 0; }
+.cmx-rail-foot { display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--cmx-rail-active); }
+.cmx-rail[data-mini] .cmx-rail-foot { justify-content: center; }
+.cmx-rail-toggle { color: var(--cmx-rail-text); }
+.cmx-rail-toggle:hover { background: var(--cmx-rail-active); }
+.cmx-rail-foot-text { color: var(--cmx-rail-heading); }
+@media (max-width: 48em) { .cmx-rail-foot[data-desktop] { display: none; } }
+
 /* Tables: quiet label header on the alt panel, 1 px row lines, hover and selected rows. */
 .mantine-Table-th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
 .mantine-datatable-header th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
