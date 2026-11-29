@@ -10,7 +10,9 @@ namespace FourC.Cmms.Api.Features;
 /// <summary>
 /// Refuses changes from an organization whose subscription has ended and is in its read-only days (0.29.4): people can still view,
 /// export, sign out and manage their own sign-ins, but nothing else is saved. Suspended organizations never reach here (their
-/// sessions end and nobody signs in); a request without an organization (anonymous, the operator console) is not gated.
+/// sessions end and nobody signs in); a request without an organization (anonymous, the operator console) is not gated. Nor is anything
+/// under <c>/api/operator</c>: the console is nobody's organization, even when the browser also sends a client's cookie (CWorks staff
+/// looking at a client in the same browser), and it signs its operators in with a scheme of its own.
 /// </summary>
 public static class SubscriptionGate
 {
@@ -43,7 +45,7 @@ public static class SubscriptionGate
     /// <summary>After sign-in and the key rules, before permissions: a read-only organization's change is refused with 423.</summary>
     public static IApplicationBuilder UseSubscriptionGate(this IApplicationBuilder app) => app.Use(async (http, next) =>
     {
-        if (Changes(http.Request.Method) && !Allowed(http.Request.Path)
+        if (Changes(http.Request.Method) && !Allowed(http.Request.Path) && !http.Request.Path.StartsWithSegments("/api/operator")
             && http.User.Identity?.IsAuthenticated == true
             && Guid.TryParse(http.User.FindFirstValue(ClaimNames.TenantId), out var tenantId)
             && await StandingAsync(http, tenantId) is { State: SubscriptionState.ReadOnly })

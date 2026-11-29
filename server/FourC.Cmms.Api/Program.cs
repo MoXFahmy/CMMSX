@@ -44,6 +44,8 @@ services.AddAuthentication(ApiKeyAuth.Smart)
 services.AddAuthentication().AddIdentityCookies();
 services.AddApiKeyLimits(builder.Configuration);
 services.AddAbuseLimits(builder.Configuration);
+// The client console's operators (0.29.4): their own cookie schemes and policies, never a client's; and the optional network allow-list.
+services.AddOperatorAuth(builder.Configuration);
 services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "cmms.auth";
@@ -69,7 +71,7 @@ services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 services.AddSingleton<PermissionService>();
 services.AddSingleton<AccessService>();
-services.AddAuthorization();
+services.AddAuthorization(OperatorAuth.AddPolicies);
 
 switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
 {
@@ -156,6 +158,11 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
         app.Logger.LogError(e, "Couldn't build the brand, model and unit lists for organization {Tenant}; it keeps working without them.", tenant));
 }
 
+// The first console operator (0.29.4): Operator:BootstrapEmail gets a setup link while nobody has set up. A failure is logged by type
+// (never the address) and the server starts anyway.
+try { await OperatorBootstrap.RunAsync(app.Services, DateTimeOffset.UtcNow, CancellationToken.None); }
+catch (Exception e) { app.Logger.LogError("Couldn't set up the first console operator ({Error}); the server starts without it.", e.GetType().Name); }
+
 // The app says which language it shows (Accept-Language); messages come back in it. Only the wording changes: numbers
 // and dates the server formats keep the invariant culture.
 app.UseRequestLocalization(o =>
@@ -167,6 +174,7 @@ app.UseRequestLocalization(o =>
 });
 app.UseExceptionHandler();
 app.UseSecurityHeaders();
+app.UseOperatorNetworkAllowList(); // before sign-in: outside the allowed networks, /api/operator isn't there (0.29.4)
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
@@ -254,6 +262,7 @@ FourC.Cmms.Api.Features.Ai.AiEndpoints.MapAiEndpoints(api);
 api.MapTechActions();
 api.MapLabelEndpoints();
 api.MapPrintLayoutEndpoints();
+api.MapConsoleOperatorEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

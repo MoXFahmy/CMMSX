@@ -84,6 +84,13 @@ public static class EmailTemplates
         [("Organization", org), ("Ends on", Translator.Date(endsOn))],
         "Its administrators have been sent the same reminder.", null, "");
 
+    /// <summary>The link a CWorks operator uses to choose a console password and connect an authenticator app (0.29.4): a platform e-mail, always English.</summary>
+    public static EmailContent OperatorSetup(string name, string link) => Layout("CMX",
+        "Set up your CMX console sign-in", "Set up your sign-in to the CMX console",
+        [("Name", name)],
+        "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
+        link, "Set up your sign-in");
+
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,
         ok ? (import ? $"Import finished: {fileName}" : $"Check finished: {fileName}") : (import ? $"Import failed: {fileName}" : $"Check failed: {fileName}"),

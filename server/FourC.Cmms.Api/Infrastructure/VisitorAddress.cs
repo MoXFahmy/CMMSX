@@ -13,13 +13,19 @@ namespace FourC.Cmms.Api.Infrastructure;
 /// </summary>
 public static class VisitorAddress
 {
-    public static string Of(HttpContext http, IConfiguration config)
+    public static string Of(HttpContext http, IConfiguration config) => Ip(http, config) is { } ip ? Key(ip) : "unknown";
+
+    /// <summary>
+    /// The visitor's own address, before any grouping: from the named header when it parses, else the connection's; null when neither
+    /// is known. The operator console's network allow-list (0.29.4) matches it against its ranges.
+    /// </summary>
+    public static IPAddress? Ip(HttpContext http, IConfiguration config)
     {
         var name = config["Abuse:ViewerAddressHeader"];
         if (!string.IsNullOrWhiteSpace(name) && http.Request.Headers.TryGetValue(name, out var values)
             && Parse(values.ToString()) is { } fromHeader)
-            return Key(fromHeader);
-        return http.Connection.RemoteIpAddress is { } connection ? Key(connection) : "unknown";
+            return fromHeader;
+        return http.Connection.RemoteIpAddress;
     }
 
     /// <summary>What an address is counted under: IPv4 as itself, IPv6 as its /64 network.</summary>
