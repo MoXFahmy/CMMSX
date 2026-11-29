@@ -29,3 +29,7 @@ export const toneMantine = (t: Tone): string => mantine[t];
 
 const icons = { stopped: IconAlertTriangleFilled, warning: IconAlertCircle, caution: IconClock, running: IconPlayerPlayFilled, done: IconCheck, waiting: IconPlayerPause, open: IconCircle, neutral: IconMinus };
 export const toneIcon = (t: Tone) => icons[t];
+
+/** The tone for a Mantine colour name a helper returns (P10: the helpers keep their colour names; chips map them here). Blue is the action colour, so it reads as "open", not a status. */
+const fromMantine: Record<string, Tone> = { red: 'stopped', orange: 'warning', yellow: 'caution', teal: 'running', cyan: 'running', green: 'done', blue: 'open', gray: 'neutral', dark: 'neutral' };
+export const toneOfColor = (name: string | null | undefined): Tone => fromMantine[(name ?? '').split('.')[0]] ?? 'neutral';

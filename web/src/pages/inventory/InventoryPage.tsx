@@ -27,6 +27,7 @@ import { BulkBar, FilterChips, ListTools, showBulkResult, useListColumns, useLis
 import { apiQuery } from '@/components/list/apiQueries';
 import { TranslateButton } from '@/components/TranslateButton';
 import { CodeText } from '@/components/CodeText';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const TABS = ['parts', 'stores', 'transactions', 'shortages', 'counts', 'stock-take', 'groups'] as const;
 
@@ -92,7 +93,7 @@ function PartsTab() {
     { accessor: 'partNumber', title: t('inv.partNumber'), sortable: true, noWrap: true,
       render: (x) => <Anchor component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.partNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.description'), sortable: true, width: 320, export: [{ key: 'name' }, { key: 'groupName', title: t('inv.group') }, { key: 'manufacturer', title: t('inv.manufacturer') }],
-      render: (x) => <Stack gap={0}><Group gap={6} wrap="nowrap"><Text fz="sm" lineClamp={1}>{x.name}</Text>{x.isCritical && <Badge size="xs" color="red" variant="light">{t('inv.critical')}</Badge>}{!x.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group>
+      render: (x) => <Stack gap={0}><Group gap={6} wrap="nowrap"><Text fz="sm" lineClamp={1}>{x.name}</Text>{x.isCritical && <Badge size="xs" color="red" variant="light">{t('inv.critical')}</Badge>}{!x.isActive && <ActiveChip active={false} />}</Group>
         <Text fz="xs" c="dimmed" lineClamp={1}>{[x.groupName, x.manufacturer].filter(Boolean).join(' · ') || '—'}</Text></Stack> },
     { accessor: 'onHand', title: t('inv.onHand'), textAlign: 'right', noWrap: true, export: [{ key: 'onHand' }, { key: 'unitOfMeasure', title: t('inv.unit') }],
       render: (x) => <Group gap={4} justify="flex-end" wrap="nowrap">{x.low && <Tooltip label={t('inv.atReorder')}><IconAlertTriangle size={14} color="var(--mantine-color-orange-6)" /></Tooltip>}
@@ -196,7 +197,7 @@ function StoresTab() {
         { accessor: 'siteName', title: terms.site },
         { accessor: 'parts', title: t('inv.partsStocked'), textAlign: 'right' },
         { accessor: 'stockValue', title: t('inv.value'), textAlign: 'right', render: (s) => fmtPrice(s.stockValue, currency) },
-        { accessor: 'isActive', title: t('common.status'), width: 110, render: (s) => <Badge color={s.isActive ? 'teal' : 'gray'}>{s.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+        { accessor: 'isActive', title: t('common.status'), width: 110, render: (s) => <ActiveChip active={!!s.isActive} /> },
         { accessor: 'actions', title: '', width: 90, hidden: !can(P.inventoryManage), render: (s) => (
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => open(s)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>

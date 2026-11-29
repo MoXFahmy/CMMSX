@@ -30,7 +30,7 @@ export const theme = createTheme({
   primaryColor: 'action',
   primaryShade: { light: 6, dark: 4 },
   autoContrast: true,
-  colors: { action, brand: action, blue: action, gray, dark, red, orange, yellow, teal, cyan: teal, green },
+  colors: { action, blue: action, gray, dark, red, orange, yellow, teal, cyan: teal, green },
   variantColorResolver,
   defaultRadius: 4,
   radius: { xs: '2px', sm: '4px', md: '6px', lg: '8px', xl: '12px' },
@@ -43,6 +43,11 @@ export const theme = createTheme({
     Button: { defaultProps: { radius: 4 } },
     Input: { defaultProps: { radius: 4 } },
     Badge: { defaultProps: { variant: 'light', radius: 4 } },
+    // Floating surfaces sit on a 1 px line with at most the xs shadow (Control Room).
+    Menu: { defaultProps: { shadow: 'xs' } },
+    Popover: { defaultProps: { shadow: 'xs' } },
+    Combobox: { defaultProps: { shadow: 'xs' } },
+    HoverCard: { defaultProps: { shadow: 'xs' } },
     Modal: { defaultProps: { centered: true, radius: 'md', overlayProps: { blur: 2 } } },
   },
 });

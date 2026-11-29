@@ -8,6 +8,8 @@ import { notifyError } from '@/components/utils';
 import { safetyOpen } from './complete';
 import { normalRange } from './jobLayout';
 import type { TechBundle, TechJob, TechPlaces, TechStep } from './types';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 type Payload = { isDone?: boolean; answer?: string; value?: number; text?: string; meterId?: string; reading?: string; remarks?: string };
 
@@ -105,7 +107,7 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
             {s.beforeStart && <IconShieldCheck size={18} color="var(--cmx-warning)" style={{ marginTop: 5, flexShrink: 0 }} aria-label={t('tech.safety')} />}
             {locked && <IconLock size={16} style={{ marginTop: 6, flexShrink: 0 }} />}
             <Text fz={15} lh="22px" className="tech-step-text" style={{ flex: 1, paddingTop: 5 }}>{s.description}</Text>
-            {s.followUpNumber && <Badge size="sm" color="orange" mt={6}>{t('checklist.followUp', { number: s.followUpNumber })}</Badge>}
+            {s.followUpNumber && <span style={{ marginTop: 6 }}><StatusChip tone="warning" label={t('checklist.followUp', { number: s.followUpNumber })} /></span>}
           </Group>
           <Stack gap={8} mt={8}>
             {type === 'Check' && (s.type === undefined
@@ -119,7 +121,7 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
                   )}
                   <NumberInput key={`v:${s.value ?? ''}`} size="lg" className="tech-value" style={{ flex: 1 }} inputMode="decimal" disabled={locked} defaultValue={s.value ?? ''} decimalScale={s.decimals ?? point?.decimals ?? 2}
                     suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={s.description} onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} />
-                  {st.level && st.level !== 'Normal' && <Badge size="lg" color={levelColor(st.level)}>{t(`checklist.levels.${st.level}`)}</Badge>}
+                  {st.level && st.level !== 'Normal' && <StatusChip size="md" tone={toneOfColor(levelColor(st.level))} label={t(`checklist.levels.${st.level}`)} />}
                 </Group>
                 {normal && <Text fz={12} c="var(--cmx-label)">{t('tech.normal')} <span dir="ltr" className="cmx-code">{normal}</span></Text>}
               </Stack>
@@ -128,11 +130,12 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
               <TextInput size="lg" disabled={locked} maxLength={1000} placeholder={t('checklist.answer')} value={text} onChange={(e) => setText(e.currentTarget.value)}
                 onBlur={() => { const v = text.trim(); if (v !== (s.textValue ?? '')) onChange(v ? { text: v } : { isDone: false }); }} />
             )}
+            {/* Remarks get the full width (the placeholder was clipped beside the reading box at 360 px); reading, photo and count share the next row. */}
+            <TextInput size="lg" placeholder={t('tech.remarks')} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.currentTarget.value)}
+              onBlur={() => { if (remarks !== (s.remarks ?? '')) onChange({ remarks }); }} />
             <Group gap="xs" wrap="nowrap">
-              <TextInput size="lg" w={110} placeholder={t('tech.reading')} maxLength={100} value={reading} onChange={(e) => setReading(e.currentTarget.value)}
+              <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} placeholder={t('tech.reading')} maxLength={100} value={reading} onChange={(e) => setReading(e.currentTarget.value)}
                 onBlur={() => { if (reading.trim() !== (s.reading ?? '')) onChange({ reading: reading.trim() }); }} />
-              <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} placeholder={t('tech.remarks')} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.currentTarget.value)}
-                onBlur={() => { if (remarks !== (s.remarks ?? '')) onChange({ remarks }); }} />
               <ActionIcon size={50} variant={s.photoRequired && photos === 0 ? 'filled' : 'default'} color={s.photoRequired && photos === 0 ? 'orange' : undefined} aria-label={t('checklist.addPhoto')}
                 onClick={() => camera.current?.click()}><IconCamera size={22} /></ActionIcon>
               {photos > 0 && <Badge size="md" variant="light">{photos}</Badge>}

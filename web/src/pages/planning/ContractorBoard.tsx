@@ -65,7 +65,7 @@ export function ContractorBoard({ from, to, days, siteId, companyId, categoryId,
               <Box style={{ display: 'grid', gridTemplateColumns: `180px repeat(${days.length}, ${colWidth}px)`, width: 180 + days.length * colWidth }}>
                 <Box />
                 {days.map((d) => (
-                  <Text key={d} fz="xs" fw={600} ta="center" py={4} c={d === dayjs().format('YYYY-MM-DD') ? 'brand' : 'dimmed'}
+                  <Text key={d} fz="xs" fw={600} ta="center" py={4} c={d === dayjs().format('YYYY-MM-DD') ? 'action' : 'dimmed'}
                     style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>{dayjs(d).format('ddd D MMM')}</Text>
                 ))}
                 {data.companies.length === 0 && <Text fz="sm" c="dimmed" p="sm" style={{ gridColumn: `1 / span ${days.length + 1}` }}>{t('planning.noVisits')}</Text>}
@@ -97,7 +97,7 @@ function VisitCell({ id, visits, canEdit, onOpen }: { id: string; visits: Visit[
   return (
     <Stack ref={setNodeRef} gap={4} p={4} mih={64}
       style={{ borderBottom: '1px solid var(--mantine-color-default-border)', borderInlineStart: '1px solid var(--mantine-color-default-border)',
-        background: isOver ? 'var(--mantine-color-brand-light)' : undefined }}>
+        background: isOver ? 'var(--cmx-selected)' : undefined }}>
       {visits.map((v) => <VisitCard key={v.lineId} visit={v} canEdit={canEdit} onOpen={onOpen} />)}
     </Stack>
   );
@@ -120,11 +120,11 @@ function VisitCard({ visit, canEdit, onOpen }: { visit: Visit; canEdit: boolean;
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: visit.lineId, data: visit, disabled: !canEdit });
   return (
-    <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'md' : undefined}
+    <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'xs' : undefined}
       onClick={() => { if (Date.now() - lastDragEnd > 300) onOpen(visit); }}
       style={{ cursor: canEdit ? 'grab' : 'pointer', touchAction: canEdit ? 'none' : undefined, background: 'var(--mantine-color-body)', zIndex: isDragging ? 10 : undefined,
         transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined }}>
-      <Text fz={11} fw={700} c="brand">{visit.number}</Text>
+      <Text fz={11} fw={700} c="action">{visit.number}</Text>
       <Text fz={11} lineClamp={2}>{visit.title}</Text>
       {(visit.categoryName || visit.person) && <Text fz={10} c="dimmed" lineClamp={1}>{[visit.categoryName, visit.person].filter(Boolean).join(' · ')}</Text>}
       <Text fz={10} c="dimmed">{t('planning.visitHours', { done: fmtQty(visit.hoursDone), planned: fmtQty(visit.plannedHours) })}</Text>

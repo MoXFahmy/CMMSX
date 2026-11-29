@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Breadcrumbs, Button, Card, Center, Grid, Group, Loader, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Timeline, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Breadcrumbs, Button, Card, Center, Grid, Group, Loader, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Textarea, Timeline, Tooltip } from '@mantine/core';
 import { DateInput, DateTimePicker } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
@@ -41,9 +41,10 @@ import { BackRunningButton } from '@/pages/assets/AssetDowntime';
 import { downFor } from '@/components/downtime';
 import { pick, safetyText } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <Stack gap={2}><Text fz="xs" c="dimmed">{label}</Text><Text fz="sm" fw={500} style={{ whiteSpace: 'pre-wrap' }}>{children === undefined || children === null || children === '' ? '—' : children}</Text></Stack>;
+  return <Stack gap={2}><Text className="cmx-label">{label}</Text><Text fz="sm" fw={500} style={{ whiteSpace: 'pre-wrap' }}>{children === undefined || children === null || children === '' ? '—' : children}</Text></Stack>;
 }
 
 const transitionIcon: Partial<Record<WorkOrderStatus, typeof IconCheck>> = { InProgress: IconPlayerPlay, OnHold: IconPlayerPause, Completed: IconCheck, Closed: IconLock, Cancelled: IconX, Open: IconRefresh };
@@ -94,9 +95,9 @@ export function WorkOrderDetailPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: t('wo.title'), to: '/work-orders' }, { label: w.number }]} title={pick(w.title, w.titleAr)}
-        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <Badge color="red" variant="filled">{t('wo.overdueBadge')}</Badge>}</Group>}
-        subtitle={<>{w.onlyWhenStopped && <><StoppedBadge show size="sm" />{' '}</>}<CodeText>{w.number}</CodeText> · {t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.status === 'OnHold' && w.holdReason && ` · ${t(`holdReason.${w.holdReason}`)}`}
+      <PageHeader crumbs={[{ label: t('wo.title'), to: '/work-orders' }, { label: w.number }]} title={<><CodeText>{w.number}</CodeText>{' '}{pick(w.title, w.titleAr)}</>}
+        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}</Group>}
+        subtitle={<>{w.onlyWhenStopped && <><StoppedBadge show size="sm" />{' '}</>}{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.status === 'OnHold' && w.holdReason && ` · ${t(`holdReason.${w.holdReason}`)}`}
           {w.request && <> · <Anchor component={Link} to={`/work-requests?open=${w.request.id}`} fz="sm">{t('wo.fromRequest', { number: w.request.number })}</Anchor></>}
           {w.pm && <> · <Anchor component={Link} to={`/pm/schedules/${w.pm.id}`} fz="sm">{t('pm.fromPm', { code: w.pm.code })}</Anchor></>}</>}
         actions={<>
@@ -169,7 +170,7 @@ export function WorkOrderDetailPage() {
                   </Alert>
                 )}
                 <Card>
-                  <Text fz="xs" c="dimmed" mb={4}>{t('wo.location')}</Text>
+                  <Text component="h3" className="cmx-label" mb={4}>{t('wo.location')}</Text>
                   <Breadcrumbs separator="›" mb="md">
                     <Anchor component={Link} to={`/locations?site=${w.site.id}`} fz="sm" fw={500}>{w.site.name}</Anchor>
                     {w.locationTrail.map((l) => <Anchor key={l.id} component={Link} to={`/locations?loc=${l.id}`} fz="sm" fw={500}>{l.name}</Anchor>)}
@@ -187,7 +188,7 @@ export function WorkOrderDetailPage() {
                 </Card>
                 {(w.completedAt || w.completionNotes || w.signatures.length > 0) && (
                   <Card>
-                    <Title order={5} mb="sm">{t('wo.completed')}</Title>
+                    <Text component="h3" className="cmx-label" mb="sm">{t('wo.completed')}</Text>
                     <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                       <Field label={t('wo.completionNotes')}>{w.completionNotes}</Field>
                       <Field label={t('wo.causeNotes')}>{w.causeNotes}</Field>
@@ -250,7 +251,7 @@ export function WorkOrderDetailPage() {
                 </SimpleGrid></Card>
                 {w.template && <TemplateCard template={w.template} />}
                 <Card>
-                  <Text fw={600} mb="sm">{t('wo.totals')}</Text>
+                  <Text component="h3" className="cmx-label" mb="sm">{t('wo.totals')}</Text>
                   <Table verticalSpacing={4}><Table.Tbody>
                     <Table.Tr><Table.Td>{t('wo.laborHours')}</Table.Td><Table.Td ta="end">{w.totals.laborHours}</Table.Td></Table.Tr>
                     {costLines(w.totals).map((l) => <Table.Tr key={l.key}><Table.Td>{t(l.key)}</Table.Td><Table.Td ta="end">{fmtMoney(l.value, currency)}</Table.Td></Table.Tr>)}
@@ -294,7 +295,7 @@ function LaborPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
   });
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('wo.labor')} · {w.totals.laborHours} h · {fmtMoney(w.totals.laborCost, currency)}</Title>
+      <Group justify="space-between" p="md"><Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.labor')}</Text><Text fz="sm" fw={600}><CodeText>{w.totals.laborHours}</CodeText> h · <CodeText>{fmtMoney(w.totals.laborCost, currency)}</CodeText></Text></Group>
         {canExec && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>{t('wo.logLabor')}</Button>}</Group>
       <Table.ScrollContainer minWidth={640}>
         <Table verticalSpacing="sm" highlightOnHover>
@@ -344,7 +345,7 @@ function WoPartsPanel({ w, canPlan, canIssue, canOrder, onChange, currency }: { 
       )}
       <Card p={0}>
         <Group justify="space-between" p="md" wrap="wrap">
-          <Title order={5}>{t('wo.parts')} · {fmtPrice(w.totals.partsCost, currency)}</Title>
+          <Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.parts')}</Text><Text fz="sm" fw={600}><CodeText>{fmtPrice(w.totals.partsCost, currency)}</CodeText></Text></Group>
           <Group gap="xs">
             {canOrder && <Button size="xs" variant="default" component={Link} to={`/purchasing/orders/new?workOrderId=${w.id}`}>{t('wo.orderForJob')}</Button>}
             {canIssue && <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} disabled={!net.some((n) => n.qty > 0)} onClick={() => open('return', null)}>{t('inv.tx.return')}</Button>}
@@ -369,7 +370,7 @@ function WoPartsPanel({ w, canPlan, canIssue, canOrder, onChange, currency }: { 
       </Card>
       {w.parts.length > 0 && (
         <Card p={0}>
-          <Text fw={600} p="md" pb={0}>{t('wo.partsMovements')}</Text>
+          <Text component="h3" className="cmx-label" p="md" pb={0}>{t('wo.partsMovements')}</Text>
           <Table verticalSpacing={6} mt="xs">
             <Table.Tbody>
               {w.parts.map((p) => <Table.Tr key={p.id}><Table.Td>{fmtDate(p.date)}</Table.Td><Table.Td><TxTypeBadge type={p.type} /></Table.Td><Table.Td>{p.partNumber}</Table.Td><Table.Td>{p.storeCode}</Table.Td>
@@ -392,7 +393,7 @@ function CostsPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
   });
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('wo.costs')} · {fmtMoney(w.totals.otherCost, currency)}</Title></Group>
+      <Group justify="space-between" p="md"><Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.costs')}</Text><Text fz="sm" fw={600}><CodeText>{fmtMoney(w.totals.otherCost, currency)}</CodeText></Text></Group></Group>
       <Table.ScrollContainer minWidth={600}>
         <Table verticalSpacing="sm">
           <Table.Thead><Table.Tr><Table.Th>{t('common.description')}</Table.Th><Table.Th>{t('wo.vendor')}</Table.Th><Table.Th>{t('wo.reference')}</Table.Th><Table.Th ta="end">{t('wo.qty')}</Table.Th><Table.Th ta="end">{t('wo.unitCost')}</Table.Th><Table.Th ta="end">{t('wo.total')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -515,7 +516,7 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
             current={w.remedy ?? null} pairing="causeRemedy" pairedWith={form.values.failureCodeId} error={form.errors.remedyId} />
         </SimpleGrid>
         {w.assetId && w.downtime && (
-          <Alert color="blue" variant="light" title={t('wo.assetWasDown')}>
+          <Alert color="gray" variant="light" title={t('wo.assetWasDown')}>
             {w.downtime.endedAt
               ? t('downtime.fromLogEnded', { start: fmtDateTime(w.downtime.startedAt), end: fmtDateTime(w.downtime.endedAt) })
               : t('downtime.fromLogOpen', { start: fmtDateTime(w.downtime.startedAt) })}

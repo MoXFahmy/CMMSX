@@ -30,7 +30,7 @@ function Tile({ view, order }: { view: PinnedView; order: string[] }) {
     : <Text fz={26} fw={600} lh={1.1} className="cmx-code">{data ? data.total.toLocaleString() : '…'}</Text>;
   return (
     <Card p="sm" style={{ position: 'relative' }}>
-      <Menu position="bottom-end" shadow="md">
+      <Menu position="bottom-end">
         <Menu.Target>
           <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('home.tileMenu')} style={{ position: 'absolute', insetInlineEnd: 6, top: 6 }}><IconDots size={14} /></ActionIcon>
         </Menu.Target>

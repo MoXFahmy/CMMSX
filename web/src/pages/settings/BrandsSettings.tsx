@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Grid, Group, Modal, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Grid, Group, Modal, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { confirmAction, confirmDelete } from '@/components/confirm';
 import { isMergeConflict } from '@/components/merge';
 import { useBrands } from '@/components/ReferencePickers';
 import { notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type Editing = { kind: 'brand' | 'model'; id?: string; brandId?: string; name: string; isActive: boolean };
 
@@ -60,7 +61,7 @@ export function BrandsSettings({ editable }: { editable: boolean }) {
               {(data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={3}><Text fz="sm" c="dimmed">{t('brands.none')}</Text></Table.Td></Table.Tr>}
               {(data ?? []).map((b) => (
                 <Table.Tr key={b.id} onClick={() => setChosen(b.id)} style={{ cursor: 'pointer' }} bg={b.id === brand?.id ? 'var(--mantine-primary-color-light)' : undefined}>
-                  <Table.Td><Group gap={6}><Text fz="sm" fw={600}>{b.name}</Text>{!b.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+                  <Table.Td><Group gap={6}><Text fz="sm" fw={600}>{b.name}</Text>{!b.isActive && <ActiveChip active={false} />}</Group></Table.Td>
                   <Table.Td ta="end">{b.models.length}</Table.Td>
                   <Table.Td>{editable && <Group gap={4} justify="flex-end" wrap="nowrap">
                     <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={(e) => { e.stopPropagation(); open({ kind: 'brand', id: b.id, name: b.name, isActive: b.isActive }); }}><IconEdit size={16} /></ActionIcon>
@@ -83,7 +84,7 @@ export function BrandsSettings({ editable }: { editable: boolean }) {
                 {brand.models.length === 0 && <Table.Tr><Table.Td><Text fz="sm" c="dimmed">{t('brands.noModels')}</Text></Table.Td></Table.Tr>}
                 {brand.models.map((x) => (
                   <Table.Tr key={x.id}>
-                    <Table.Td><Group gap={6}><Text fz="sm">{x.name}</Text>{!x.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+                    <Table.Td><Group gap={6}><Text fz="sm">{x.name}</Text>{!x.isActive && <ActiveChip active={false} />}</Group></Table.Td>
                     <Table.Td>{editable && <Group gap={4} justify="flex-end" wrap="nowrap">
                       <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => open({ kind: 'model', id: x.id, brandId: brand.id, name: x.name, isActive: x.isActive })}><IconEdit size={16} /></ActionIcon>
                       <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => confirmDelete(x.name, async () => {

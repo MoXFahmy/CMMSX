@@ -18,6 +18,7 @@ import { useHierarchy } from '@/components/LocationPicker';
 import { confirmDelete } from '@/components/confirm';
 import { AnonymiseModal } from '@/components/AnonymiseModal';
 import { fmtMoney, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 export function PeoplePage() {
   const { t } = useTranslation();
@@ -86,7 +87,7 @@ function EmployeesTable() {
           { accessor: 'hourlyRate', title: t('people.hourlyRate'), textAlign: 'right', render: (e) => fmtMoney(e.hourlyRate, currency) },
           { accessor: 'openWorkOrders', title: t('people.openWork'), textAlign: 'right' },
           { accessor: 'isActive', title: t('common.status'), render: (e) => (e.anonymisedAt ? <Badge color="dark" variant="light">{t('anonymise.badge')}</Badge>
-            : <Badge color={e.isActive ? 'teal' : 'gray'}>{e.isActive ? t('common.active') : t('common.inactive')}</Badge>) },
+            : <ActiveChip active={!!e.isActive} />) },
         ]} />
       <AnonymiseModal who={anonymise} onClose={() => setAnonymise(null)} onDone={m.close} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('people.edit') : t('people.new')} size="lg">
@@ -179,7 +180,7 @@ function TeamsTable() {
           { accessor: 'name', title: t('common.name'), render: (x) => <Group gap={6} wrap="nowrap">{x.color && <Badge circle size="xs" color={x.color} />}<Stack gap={0}><Text fz="sm" fw={500}>{x.name}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack></Group> },
           { accessor: 'siteName', title: terms.site, render: (x) => x.siteName ?? <Text fz="sm" c="dimmed">{t('access.allSites', { sites: terms.sites.toLowerCase() })}</Text> },
           { accessor: 'memberIds', title: t('teams.members'), render: (x) => <Text fz="sm" lineClamp={1}>{x.memberIds.map(person).join(', ') || '—'}</Text> },
-          { accessor: 'isActive', title: t('common.status'), render: (x) => <Badge color={x.isActive ? 'teal' : 'gray'}>{x.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), render: (x) => <ActiveChip active={!!x.isActive} /> },
         ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('teams.edit') : t('teams.new')} size="lg">
         <form onSubmit={submit}><Stack>

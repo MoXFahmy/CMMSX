@@ -15,12 +15,14 @@ import { fmtDate, fmtPrice, fmtQty } from '@/components/utils';
 import { requestStatusColor, type OrderableLine, type PurchaseRequestListItem, type PurchaseRequestStatus } from './purchaseRequests';
 import { OrderFromRequestsModal } from './OrderFromRequestsModal';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 const STATUSES: PurchaseRequestStatus[] = ['Draft', 'Submitted', 'Approved', 'Rejected', 'PartlyOrdered', 'Ordered', 'Closed', 'Cancelled'];
 
 export function RequestStatusBadge({ status }: { status: PurchaseRequestStatus }) {
   const { t } = useTranslation();
-  return <Badge color={requestStatusColor(status)} variant="light" radius="sm" style={{ textTransform: 'none' }}>{t(`prStatus.${status}`)}</Badge>;
+  return <StatusChip tone={toneOfColor(requestStatusColor(status))} label={t(`prStatus.${status}`)} />;
 }
 
 type LineToOrder = OrderableLine & { lineNumber: number; requestId: string; siteName: string; requestedByName?: string | null; neededBy?: string | null };

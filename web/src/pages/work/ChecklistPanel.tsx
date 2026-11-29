@@ -11,6 +11,8 @@ import { answered, failed, levelColor, levelOf, outOfRange, rangeMessage, roundP
 import { confirmAction } from '@/components/confirm';
 import { fromNow, notifyError, notifySuccess } from '@/components/utils';
 import { pick } from '@/components/bilingual';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 type Step = WorkOrderStep;
 
@@ -133,11 +135,11 @@ function StepRow({ w, x, canExec, canEdit, locked, onChange }: { w: WorkOrderDet
           {x.beforeStart && <Tooltip label={t('steps.beforeStart')}><IconShieldCheck size={16} color="var(--mantine-color-orange-6)" /></Tooltip>}
           {locked && <Tooltip label={t('checklist.lockedHint')}><IconLock size={14} /></Tooltip>}
           <Text fz="sm" fw={500}>{x.sequence}. {pick(x.description, x.descriptionAr)}</Text>
-          {x.photoRequired && <Badge size="xs" variant="light" color={x.photos.length ? 'teal' : 'gray'} leftSection={<IconCamera size={10} />}>{t('steps.photoRequired')}</Badge>}
+          {x.photoRequired && <StatusChip tone={x.photos.length ? 'done' : 'neutral'} icon={IconCamera} label={t('steps.photoRequired')} />}
         </Group>
         <Group gap={6} wrap="nowrap">
-          {x.followUp && <Badge size="sm" color="orange" component={Link} to={x.followUp.kind === 'workOrder' ? `/work-orders/${x.followUp.id}` : `/work-requests/${x.followUp.id}`}
-            style={{ cursor: 'pointer' }}>{t('checklist.followUp', { number: x.followUp.number })}</Badge>}
+          {x.followUp && <Link to={x.followUp.kind === 'workOrder' ? `/work-orders/${x.followUp.id}` : `/work-requests/${x.followUp.id}`} style={{ textDecoration: 'none' }}>
+            <StatusChip tone="warning" label={t('checklist.followUp', { number: x.followUp.number })} /></Link>}
           {x.isDone && <Text fz="xs" c="dimmed" visibleFrom="xs">{x.doneBy} · {fromNow(x.doneAt)}</Text>}
           {canExec && (canEdit || !(x.beforeStart || x.photoRequired)) && <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('common.delete')} onClick={async () => { try { await del(`/work-orders/${w.id}/tasks/${x.id}`); await onChange(); } catch (e) { notifyError(e); } }}><IconTrash size={14} /></ActionIcon>}
         </Group>
@@ -154,7 +156,7 @@ function StepRow({ w, x, canExec, canEdit, locked, onChange }: { w: WorkOrderDet
             <NumberInput key={`v:${x.value ?? ''}`} size="xs" w={150} disabled={!editable || busy} defaultValue={x.value ?? ''} decimalScale={x.decimals ?? point?.decimals ?? 2}
               suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={t('checklist.value')}
               onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
-            {level && <Badge size="sm" color={levelColor(level)}>{t(`checklist.levels.${level}`)}</Badge>}
+            {level && <StatusChip tone={toneOfColor(levelColor(level))} label={t(`checklist.levels.${level}`)} />}
             {point && <Text fz="xs" c="dimmed">{point.code}</Text>}
           </>
         )}

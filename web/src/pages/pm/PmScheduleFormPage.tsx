@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Anchor, Badge, Button, Card, Center, Checkbox, Grid, Group, Loader, NumberInput, Radio, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Card, Center, Checkbox, Grid, Group, Loader, NumberInput, Radio, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useForm } from '@mantine/form';
 import { CostCentrePicker } from '@/components/CostCentrePicker';
@@ -27,6 +27,7 @@ import { fmtDate, fmtDateTime, fmtMoney, handleFormError, notifyError, notifySuc
 import { listItems } from '@/components/listLabels';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { formKey } from '@/components/formInit';
+import { ActiveChip } from '@/components/ActiveChip';
 
 export type V = {
   code: string; name: string; /** 0.28.0, as stored (blank clears) */ nameAr: string; description: string; siteId: string | null; locationId: string | null; assetId: string | null; tradeId: string | null; teamId: string | null; priority: string;
@@ -161,7 +162,7 @@ export function PmScheduleFormPage() {
   return (
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${s?.code} · ${s?.name}` : t('pm.newSchedule')} crumbs={[{ label: t('pm.title'), to: '/pm/schedules' }, { label: editing ? s?.code ?? '' : t('pm.newSchedule') }]}
-        badge={editing && <Badge color={s?.isActive ? 'teal' : 'gray'}>{s?.isActive ? t('common.active') : t('common.inactive')}</Badge>}
+        badge={editing && <ActiveChip active={!!s?.isActive} />}
         subtitle={editing && s ? `${s.schedule} · ${t('pm.generatedCount', { count: s.generationCount })}` : undefined}
         actions={(editable || canGenerateNext) && <>
           {/* Generating reloads the schedule, which would replace edits not saved yet: save them first. */}

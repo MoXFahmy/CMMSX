@@ -13,10 +13,12 @@ import { SerialsBox, serialsError } from '@/components/SerialsBox';
 import { fmtDate, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
 import { openLabels } from '@/pages/labels/LabelsPage';
 import { UNIT_STATES, UNIT_STATE_COLOR, parseSerials } from './units';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 export function UnitStateBadge({ state }: { state: UnitState }) {
   const { t } = useTranslation();
-  return <Badge color={UNIT_STATE_COLOR[state]} variant="light">{t(`units.state.${state}`)}</Badge>;
+  return <StatusChip tone={toneOfColor(UNIT_STATE_COLOR[state])} label={t(`units.state.${state}`)} />;
 }
 
 /** Everything that shows a unit's place or a part's stock, refreshed after a unit moves. */

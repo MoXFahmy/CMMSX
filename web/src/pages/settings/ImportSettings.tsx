@@ -144,7 +144,7 @@ export function ImportSettings() {
           </Accordion>
 
           {result.newLookups.length > 0 && (
-            <Alert color="blue" mb="sm" title={t('import.newLookups')}><Text fz="sm">{result.newLookups.join(', ')}</Text></Alert>
+            <Alert color="gray" mb="sm" title={t('import.newLookups')}><Text fz="sm">{result.newLookups.join(', ')}</Text></Alert>
           )}
           {result.notes.map((n) => <Alert key={n} color="gray" mb="sm">{n}</Alert>)}
 

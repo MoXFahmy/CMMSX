@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Button, Card, Grid, Group, Loader, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Center, Anchor } from '@mantine/core';
 import { DonutChart, BarChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
+import { assetStatusChartColor, chartSeries, chartTheme } from '@/components/chartColors';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import dayjs from 'dayjs';
@@ -11,7 +12,7 @@ import { PriorityBadge } from '@/components/WorkBadges';
 import { get, post } from '@/api/client';
 import type { Dashboard } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
-import { StatusBadge, statusColors } from '@/components/Badges';
+import { StatusBadge } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
 import { fmtDate, fmtMoney, fromNow, notifyError, notifySuccess } from '@/components/utils';
 import { CodeText } from '@/components/CodeText';
@@ -166,7 +167,7 @@ export function AssetSummary({ data }: { data: Dashboard }) {
   const currency = me?.tenant.settings.currency ?? 'USD';
   return (
     <SimpleGrid cols={{ base: 1, xs: 2, lg: can(P.assetsView) ? 5 : 4 }}>
-      <Kpi label={t('dashboard.totalAssets')} value={data.totals.assets.toLocaleString()} icon={IconBox} color="brand" to="/assets" />
+      <Kpi label={t('dashboard.totalAssets')} value={data.totals.assets.toLocaleString()} icon={IconBox} color="action" to="/assets" />
       {can(P.assetsView) && <Kpi label={t('dashboard.assetsDown')} value={(data.totals.assetsDown ?? 0).toLocaleString()} icon={IconAlertOctagon} color="red" to="/assets?downNow=true" />}
       <Kpi label={t('dashboard.critical')} value={data.totals.criticalAssets.toLocaleString()} icon={IconAlertTriangle} color="red" to="/assets?criticality=Critical" />
       <Kpi label={t('dashboard.underRepair')} value={data.totals.underRepair.toLocaleString()} icon={IconTool} color="orange" to="/assets?status=UnderRepair" />
@@ -180,7 +181,7 @@ export function AssetsByStatus({ data }: { data: Dashboard }) {
   return (
     <Panel title={t('dashboard.byStatus')}>
       <Group justify="center" wrap="nowrap" align="center">
-        <DonutChart size={170} thickness={26} withTooltip data={data.byStatus.map((s) => ({ name: t(`status.${s.status}`), value: s.count, color: `${statusColors[s.status]}.6` }))} />
+        <DonutChart size={170} thickness={26} withTooltip data={data.byStatus.map((s) => ({ name: t(`status.${s.status}`), value: s.count, color: assetStatusChartColor(s.status) }))} {...chartTheme} />
         <Stack gap={6}>
           {data.byStatus.map((s) => (
             <Anchor key={s.status} component={Link} to={`/assets?status=${s.status}`} underline="never" c="inherit">
@@ -200,7 +201,7 @@ export function AssetsByCategory({ data }: { data: Dashboard }) {
   return (
     <Panel title={t('dashboard.byCategory')}>
       <BarChart h={Math.max(160, data.byCategory.length * 30 + 40)} data={data.byCategory.map((c) => ({ name: c.name, count: c.count }))} dataKey="name" orientation="vertical" {...axes}
-        series={[{ name: 'count', label: terms.assets, color: 'brand.6' }]} gridAxis="none" />
+        series={[{ name: 'count', label: terms.assets, color: chartSeries(1)[0] }]} gridAxis="none" {...chartTheme} />
     </Panel>
   );
 }

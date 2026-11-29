@@ -143,7 +143,7 @@ function ChildrenCard({ nodes, onSelect }: { nodes: Node[]; onSelect: (id: strin
         {nodes.map((c) => (
           <UnstyledButton key={c.id} onClick={() => onSelect(c.id)}>
             <Card padding="sm" className="kpi-card">
-              <Group gap="xs" wrap="nowrap"><Box c="brand"><LocationTypeIcon type={c.loc!.type} size={20} /></Box>
+              <Group gap="xs" wrap="nowrap"><Box c="action"><LocationTypeIcon type={c.loc!.type} size={20} /></Box>
                 <Stack gap={0} style={{ minWidth: 0 }}><Text fz="sm" fw={500} lineClamp={1}>{c.name}</Text><Text fz="xs" c="dimmed">{t(`locationType.${c.loc!.type}`)} · {subtreeCount(c)} assets</Text></Stack></Group>
             </Card>
           </UnstyledButton>

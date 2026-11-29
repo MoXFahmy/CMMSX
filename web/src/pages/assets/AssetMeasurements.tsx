@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Anchor, Badge, Button, Card, Group, Modal, NumberInput, Stack, Table, Text, Textarea, Title } from '@mantine/core';
 import { LineChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
+import { CHART_HIGHLIGHT, chartTheme, chartTone } from '@/components/chartColors';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -37,8 +38,8 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
   return (
     <Stack>
       {data.map((p) => {
-        const levels = ([['alarmHigh', 'red'], ['alertHigh', 'orange'], ['target', 'teal'], ['alertLow', 'orange'], ['alarmLow', 'red']] as const)
-          .filter(([k]) => p[k] !== null && p[k] !== undefined).map(([k, color]) => ({ y: p[k] as number, label: t(`points.level.${k}`), color: `${color}.6` }));
+        const levels = ([['alarmHigh', 'stopped'], ['alertHigh', 'warning'], ['target', 'running'], ['alertLow', 'warning'], ['alarmLow', 'stopped']] as const)
+          .filter(([k]) => p[k] !== null && p[k] !== undefined).map(([k, color]) => ({ y: p[k] as number, label: t(`points.level.${k}`), color: chartTone(color) }));
         const series = p.readings.map((r) => ({ date: fmtDate(r.readAt), value: r.value }));
         return (
           <Card key={p.id}><Stack gap="xs">
@@ -47,7 +48,7 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
               {can(P.metersRecord) && p.isActive && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setAdding(p)}>{t('measurements.add')}</Button>}
             </Group>
             {series.length > 1
-              ? <LineChart h={220} data={series} dataKey="date" {...axes} series={[{ name: 'value', label: p.unit ?? t('checklist.value'), color: 'blue.6' }]} referenceLines={levels} curveType="linear" withDots />
+              ? <LineChart h={220} data={series} dataKey="date" {...axes} series={[{ name: 'value', label: p.unit ?? t('checklist.value'), color: CHART_HIGHLIGHT }]} {...chartTheme} referenceLines={levels} curveType="linear" withDots />
               : <Text fz="sm" c="dimmed">{t('measurements.needTwo')}</Text>}
             {p.readings.length > 0 && (
               <Table verticalSpacing={4} fz="sm"><Table.Tbody>

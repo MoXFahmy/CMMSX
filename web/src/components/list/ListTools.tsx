@@ -108,7 +108,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
 
   return (
     <Group gap={6}>
-      <Menu position="bottom-end" shadow="md" width={280}>
+      <Menu position="bottom-end" width={280}>
         <Menu.Target>
           <Button variant={active ? 'light' : 'default'} leftSection={<IconBookmark size={16} />} maw={220}>
             <Text fz="sm" truncate>{active ? active.name : t('list.views')}</Text>
@@ -150,7 +150,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
         </Menu.Dropdown>
       </Menu>
 
-      <Menu closeOnItemClick={false} position="bottom-end" shadow="md">
+      <Menu closeOnItemClick={false} position="bottom-end">
         <Menu.Target>
           <Tooltip label={t('list.columns')}><ActionIcon variant="default" size="lg" aria-label={t('list.columns')}><IconColumns3 size={16} /></ActionIcon></Tooltip>
         </Menu.Target>
@@ -167,7 +167,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
         </Menu.Dropdown>
       </Menu>
 
-      <Menu position="bottom-end" shadow="md">
+      <Menu position="bottom-end">
         <Menu.Target>
           <Tooltip label={t('list.export')}><ActionIcon variant="default" size="lg" aria-label={t('list.export')}><IconDownload size={16} /></ActionIcon></Tooltip>
         </Menu.Target>
@@ -179,7 +179,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
       </Menu>
 
       {density && onDensity && (
-        <Menu position="bottom-end" shadow="md">
+        <Menu position="bottom-end">
           <Menu.Target>
             <Tooltip label={t('list.rowHeight')}><ActionIcon variant="default" size="lg" aria-label={t('list.rowHeight')}><IconLineHeight size={16} /></ActionIcon></Tooltip>
           </Menu.Target>

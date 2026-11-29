@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, NumberInput, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Modal, NumberInput, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
 import { useState } from 'react';
@@ -10,6 +10,7 @@ import type { ContractorCategory } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const blank = { code: '', name: '', defaultRate: 0 as number | string, isActive: true };
 
@@ -48,7 +49,7 @@ export function ContractorCategoriesSettings({ editable }: { editable: boolean }
           {(data ?? []).map((c) => (
             <Table.Tr key={c.id}>
               <Table.Td><Text fz="sm" fw={600}>{c.code}</Text></Table.Td>
-              <Table.Td><Group gap={6}><Text fz="sm">{c.name}</Text>{!c.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+              <Table.Td><Group gap={6}><Text fz="sm">{c.name}</Text>{!c.isActive && <ActiveChip active={false} />}</Group></Table.Td>
               <Table.Td ta="end">{fmtPrice(c.defaultRate, currency)}</Table.Td>
               <Table.Td>{editable && <Group gap={4} justify="flex-end" wrap="nowrap">
                 <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => open(c)}><IconEdit size={16} /></ActionIcon>

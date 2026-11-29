@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetTone, criticalityTone, priorityTone, requestTone, toneColor, toneMantine, woTone, type Tone } from './tones';
+import { assetTone, criticalityTone, priorityTone, requestTone, toneColor, toneMantine, toneOfColor, woTone, type Tone } from './tones';
 
 describe('status tones (ruling P4)', () => {
   it.each([
@@ -21,5 +21,20 @@ describe('status tones (ruling P4)', () => {
     expect(toneMantine('running')).toBe('teal');
     expect(toneMantine('done')).toBe('green');
     for (const t of all) expect(toneMantine(t)).not.toBe('blue');
+  });
+});
+
+describe('toneOfColor', () => {
+  it('maps the helpers\' Mantine colour names to tones', () => {
+    expect(toneOfColor('red')).toBe('stopped');
+    expect(toneOfColor('orange')).toBe('warning');
+    expect(toneOfColor('yellow')).toBe('caution');
+    expect(toneOfColor('teal')).toBe('running');
+    expect(toneOfColor('green')).toBe('done');
+    expect(toneOfColor('blue')).toBe('open');
+    expect(toneOfColor('gray')).toBe('neutral');
+    expect(toneOfColor('dark')).toBe('neutral');
+    expect(toneOfColor('red.6')).toBe('stopped');
+    expect(toneOfColor(undefined)).toBe('neutral');
   });
 });

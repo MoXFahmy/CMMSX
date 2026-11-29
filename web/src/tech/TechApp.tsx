@@ -338,7 +338,7 @@ function SyncPage() {
       {notes.length > 0 && (
         <>
           <Text className="cmx-label">{t('tech.notes')}</Text>
-          {notes.map((n, i) => <Alert key={i} p="xs" color="blue"><Text fz="xs">{fmtDateTime(n.at)} · {n.text}</Text></Alert>)}
+          {notes.map((n, i) => <Alert key={i} p="xs" color="gray"><Text fz="xs">{fmtDateTime(n.at)} · {n.text}</Text></Alert>)}
         </>
       )}
     </Stack>

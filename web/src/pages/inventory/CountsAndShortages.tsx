@@ -10,6 +10,8 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { confirmAction } from '@/components/confirm';
 import { draftsFromShortages } from '@/pages/purchasing/purchaseRequests';
 import { fmtDate, fmtDateTime, fmtQty, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
+import { StatusChip } from '@/components/StatusChip';
+import { type Tone } from '@/components/tones';
 
 type Store = { id: string; code: string; name: string; siteId: string };
 type Shortage = { workOrderId: string; workOrderNumber: string; dueDate?: string | null; partId: string; partNumber: string; partName: string; unitOfMeasure: string; storeId: string; storeCode: string; short: number };
@@ -22,6 +24,9 @@ type CountDetail = {
 const useStores = () => useQuery({ queryKey: ['stores'], queryFn: () => get<Store[]>('/stores') });
 
 /** Inventory › Short for work (0.11.0): planned parts on open work that their store can't cover — the store keeper's list. */
+/** A stock count's state as a status tone: open, posted (done), anything else neutral. */
+const countTone = (s: string): Tone => (s === 'Open' ? 'open' : s === 'Posted' ? 'done' : 'neutral');
+
 export function ShortagesTab() {
   const { t } = useTranslation();
   const { can } = useAuth();
@@ -71,7 +76,7 @@ export function ShortagesTab() {
           { accessor: 'dueDate', title: t('wo.due'), render: (r) => fmtDate(r.dueDate) },
           { accessor: 'partNumber', title: t('inv.part'), render: (r) => <Link to={`/inventory/parts/${r.partId}`}>{r.partNumber} · {r.partName}</Link> },
           { accessor: 'storeCode', title: t('invPhone.store') },
-          { accessor: 'short', title: t('invPhone.short'), textAlign: 'right', render: (r) => <Badge color="orange" variant="light">{fmtQty(r.short)} {r.unitOfMeasure}</Badge> },
+          { accessor: 'short', title: t('invPhone.short'), textAlign: 'right', render: (r) => <StatusChip tone="warning" label={`${fmtQty(r.short)} ${r.unitOfMeasure}`} /> },
         ]} />
     </Stack>
   );
@@ -103,7 +108,7 @@ export function StockCountsTab() {
           { accessor: 'name', title: t('common.name') },
           { accessor: 'storeCode', title: t('invPhone.store') },
           { accessor: 'lines', title: t('invPhone.partsCounted'), textAlign: 'right' },
-          { accessor: 'status', title: t('common.status'), render: (r) => <Badge variant="light" color={r.status === 'Open' ? 'blue' : r.status === 'Posted' ? 'teal' : 'gray'}>{t(`invPhone.status.${r.status}`)}</Badge> },
+          { accessor: 'status', title: t('common.status'), render: (r) => <StatusChip tone={countTone(r.status)} label={t(`invPhone.status.${r.status}`)} /> },
           { accessor: 'createdAt', title: t('invPhone.opened'), render: (r) => fmtDateTime(r.createdAt) },
         ]} />
       <Modal opened={creating} onClose={() => setCreating(false)} title={t('invPhone.newCount')}>
@@ -134,7 +139,7 @@ function CountDrawer({ id, onClose }: { id: string | null; onClose: () => void }
       {c && (
         <Stack>
           <Group justify="space-between">
-            <Badge variant="light">{t(`invPhone.status.${c.status}`)}</Badge>
+            <StatusChip tone={countTone(c.status)} label={t(`invPhone.status.${c.status}`)} />
             {c.status === 'Open' && can(P.inventoryTransact) && (
               <Group gap="xs">
                 <Button variant="default" color="red" onClick={() => act('cancel')}>{t('invPhone.cancelCount')}</Button>

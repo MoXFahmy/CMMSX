@@ -109,7 +109,7 @@ export function AppLayout() {
             <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6}>
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
-            <Menu position="bottom-end" width={220} shadow="md">
+            <Menu position="bottom-end" width={220}>
               <Menu.Target>
                 <UnstyledButton>
                   <Group gap={8} wrap="nowrap">

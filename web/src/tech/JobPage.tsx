@@ -346,7 +346,7 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
         <Select label={t('codes.remedy')} clearable searchable data={codeOptions(bundle?.remedies ?? [], bundle?.codePairs?.causeRemedy ?? [], failure, t)}
           value={remedy} onChange={setRemedy} />
         {job.downtime
-          ? <Alert color="blue" variant="light" title={t('tech.assetWasDown')}>
+          ? <Alert color="gray" variant="light" title={t('tech.assetWasDown')}>
               {job.downtime.endedAt
                 ? t('downtime.fromLogEnded', { start: fmtDateTime(job.downtime.startedAt), end: fmtDateTime(job.downtime.endedAt) })
                 : t('tech.stopFromLog', { start: fmtDateTime(job.downtime.startedAt) })}

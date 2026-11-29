@@ -21,6 +21,7 @@ import { groupData, useAssetGroups, useBrands } from '@/components/ReferencePick
 import { TranslateButton } from '@/components/TranslateButton';
 import { pick } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULT_HIDDEN = ['manufacturer', 'model', 'serialNumber', 'commissionedOn', 'warrantyExpiresOn', 'parentAssetNumber'];
@@ -82,7 +83,7 @@ export function AssetsPage() {
     { accessor: 'site', title: terms.site, sortable: true, noWrap: true, export: [{ key: 'siteName' }], render: (a) => a.siteName },
     { accessor: 'location', title: terms.location, sortable: true, width: 240, ellipsis: true, export: [{ key: 'locationPath' }], render: (a) => <span title={a.locationPath}>{a.locationPath || '—'}</span> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, width: 160, render: (a) => <Group gap={4} wrap="nowrap"><StatusBadge status={a.status} />
-      {a.downSince && <Tooltip label={t('downtime.downSinceShort', { when: fmtDateTime(a.downSince) })}><Badge color="red" variant="filled" size="sm">{t('downtime.down')}</Badge></Tooltip>}</Group> },
+      {a.downSince && <Tooltip label={t('downtime.downSinceShort', { when: fmtDateTime(a.downSince) })}><span style={{ display: 'inline-flex' }}><StatusChip tone="stopped" label={t('downtime.down')} /></span></Tooltip>}</Group> },
     { accessor: 'criticality', title: t('criticality.label'), sortable: true, noWrap: true, width: 130, render: (a) => <CriticalityBadge value={a.criticality} /> },
     { accessor: 'manufacturer', title: t('assets.manufacturer'), sortable: true, noWrap: true },
     { accessor: 'model', title: t('assets.model'), sortable: true, noWrap: true },

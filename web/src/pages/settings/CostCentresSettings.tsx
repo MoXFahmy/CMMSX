@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
@@ -15,6 +15,7 @@ import { useCostCentres } from '@/components/CostCentrePicker';
 import { useHierarchy } from '@/components/LocationPicker';
 import { costCentreOptions, treeRows } from '@/components/costCentres';
 import { handleFormError, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const blank = { code: '', name: '', parentId: null as string | null, siteId: null as string | null, isActive: true };
 
@@ -68,7 +69,7 @@ export function CostCentresSettings({ editable }: { editable: boolean }) {
             {rows.map((c) => (
               <Table.Tr key={c.id}>
                 <Table.Td><Text fz="sm" fw={600} style={{ paddingInlineStart: c.depth * 20 }}>{c.code}</Text></Table.Td>
-                <Table.Td><Group gap={6}><Text fz="sm">{c.name}</Text>{!c.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group></Table.Td>
+                <Table.Td><Group gap={6}><Text fz="sm">{c.name}</Text>{!c.isActive && <ActiveChip active={false} />}</Group></Table.Td>
                 <Table.Td><Text fz="sm" c={c.siteName ? undefined : 'dimmed'}>{c.siteName ?? t('costCentres.allSites')}</Text></Table.Td>
                 <Table.Td>{editable && <Group gap={4} justify="flex-end" wrap="nowrap">
                   <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => open(c)}><IconEdit size={16} /></ActionIcon>

@@ -138,7 +138,7 @@ export function PlanningPage() {
               <Box style={{ display: 'grid', gridTemplateColumns: `180px repeat(${days.length}, ${colWidth}px)`, width: 180 + days.length * colWidth }}>
                 <Box />
                 {days.map((d) => (
-                  <Text key={d} fz="xs" fw={600} ta="center" py={4} c={d === dayjs().format('YYYY-MM-DD') ? 'brand' : 'dimmed'}
+                  <Text key={d} fz="xs" fw={600} ta="center" py={4} c={d === dayjs().format('YYYY-MM-DD') ? 'action' : 'dimmed'}
                     style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>{dayjs(d).format('ddd D MMM')}</Text>
                 ))}
                 {rows.map((r) => (
@@ -204,7 +204,7 @@ function Cell({ id, items, rowKey, capacity, hours, day, canEdit, takeAs, onChan
   return (
     <Stack ref={setNodeRef} gap={4} p={4} mih={64}
       style={{ borderBottom: '1px solid var(--mantine-color-default-border)', borderInlineStart: '1px solid var(--mantine-color-default-border)',
-        background: isOver ? 'var(--mantine-color-brand-light)' : over ? 'var(--mantine-color-red-light)' : tint }}>
+        background: isOver ? 'var(--cmx-selected)' : over ? 'var(--mantine-color-red-light)' : tint }}>
       {day && day.slots.length > 0 && (
         <Text fz={10} fw={600} lineClamp={1} title={day.slots.map((x) => x.name).join(', ')}>{day.slots.map((x) => (x.hours ? `${x.name} ${x.hours} h` : x.name)).join(' · ')}</Text>
       )}
@@ -224,14 +224,14 @@ function JobCard({ job, row, canEdit, canTake = false, onChanged, showStop = fal
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `${job.id}|${row}`, data: { job, row } satisfies Dragged, disabled: !canEdit });
   const late = job.sla.completion === 'Late' || job.sla.response === 'Late';
   return (
-    <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'md' : undefined}
+    <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'xs' : undefined}
       onClick={() => { if (Date.now() - lastDragEnd > 300) navigate(`/work-orders/${job.id}`); }}
       // touch-action: a finger on a card drags it instead of scrolling the page (tablets).
       style={{ borderInlineStart: `3px solid var(--mantine-color-${priorityColors[job.priority]}-6)`, cursor: canEdit ? 'grab' : 'pointer', opacity: isDragging ? 0.8 : 1,
         touchAction: canEdit ? 'none' : undefined,
         transform: transform ? `translate(${transform.x}px, ${transform.y}px)` : undefined, zIndex: isDragging ? 10 : undefined, background: 'var(--mantine-color-body)' }}>
       <Group justify="space-between" gap={4} wrap="nowrap">
-        <Text fz={11} fw={700} c={late ? 'red' : 'brand'}>{job.number}</Text>
+        <Text fz={11} fw={700} c={late ? 'red' : 'action'}>{job.number}</Text>
         <Text fz={9} c="dimmed" tt="uppercase">{t(`woStatus.${job.status}`)}</Text>
       </Group>
       <Text fz={11} lineClamp={2}>{job.title}</Text>

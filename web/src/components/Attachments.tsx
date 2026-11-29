@@ -46,7 +46,7 @@ export function Attachments({ entityType, entityId, canEdit, onChanged }: { enti
       {canEdit && (
         <Dropzone onDrop={upload} loading={busy} maxSize={25 * 1024 * 1024} onReject={() => notifyError(new Error('File too large (max 25 MB)'))}>
           <Group justify="center" gap="md" mih={90} style={{ pointerEvents: 'none' }}>
-            <IconCloudUpload size={36} stroke={1.4} color="var(--mantine-color-brand-6)" />
+            <IconCloudUpload size={36} stroke={1.4} color="var(--cmx-action)" />
             <Stack gap={0}><Text fw={500}>{t('assets.dropFiles')}</Text><Text fz="sm" c="dimmed">{t('assets.dropHint')}</Text></Stack>
           </Group>
         </Dropzone>

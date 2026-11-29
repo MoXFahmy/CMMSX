@@ -34,6 +34,7 @@ import { AssetCosts } from './AssetCosts';
 import { AssetContracts } from './AssetContracts';
 import { pick, pickNote } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -87,7 +88,7 @@ export function AssetDetailPage() {
       <PageHeader
         crumbs={[{ label: terms.assets, to: '/assets' }, ...(a.parentAsset ? [{ label: a.parentAsset.assetNumber, to: `/assets/${a.parentAsset.id}` }] : []), { label: a.assetNumber }]}
         title={<>{pick(a.name, a.nameAr)}</>} badge={<Group gap={6}><StatusBadge status={a.status} />{a.unitState && <UnitStateBadge state={a.unitState} />}<CriticalityBadge value={a.criticality} /><StoppedBadge show={a.onlyWhenStopped} />
-          {a.downSince && <Badge color="red" variant="filled" style={{ cursor: 'pointer' }} onClick={() => setTab('downtime')}>{t('downtime.down')}</Badge>}</Group>}
+          {a.downSince && <span style={{ cursor: 'pointer', display: 'inline-flex' }} onClick={() => setTab('downtime')}><StatusChip tone="stopped" label={t('downtime.down')} /></span>}</Group>}
         subtitle={<><CodeText>{a.assetNumber}</CodeText>{a.category && <> · {a.category.name}</>}{a.legacyRef && <> · <Badge size="xs" variant="outline" color="gray">4CSQL</Badge></>}</>}
         actions={<>
           {can(P.assetsEdit) && <Button leftSection={<IconEdit size={16} />} component={Link} to={`/assets/${a.id}/edit`}>{t('common.edit')}</Button>}
@@ -113,7 +114,7 @@ export function AssetDetailPage() {
           {applicableFields.length > 0 && <Tabs.Tab value="specs">{t('assets.specifications')}</Tabs.Tab>}
           <Tabs.Tab value="components" rightSection={a.childCount ? <Badge size="xs" variant="default">{a.childCount}</Badge> : null}>{t('assets.components')}</Tabs.Tab>
           {can(P.woView) && <Tabs.Tab value="work">{t('assets.workOrders')}</Tabs.Tab>}
-          <Tabs.Tab value="downtime" rightSection={a.downSince ? <Badge size="xs" color="red" variant="filled">{t('downtime.down')}</Badge> : null}>{t('downtime.tab')}</Tabs.Tab>
+          <Tabs.Tab value="downtime" rightSection={a.downSince ? <StatusChip tone="stopped" label={t('downtime.down')} /> : null}>{t('downtime.tab')}</Tabs.Tab>
           <Tabs.Tab value="parts">{t('assetParts.tab')}</Tabs.Tab>
           {can(P.pmView) && <Tabs.Tab value="pm">{t('pm.maintenancePlan')}</Tabs.Tab>}
           <Tabs.Tab value="measurements">{t('measurements.tab')}</Tabs.Tab>

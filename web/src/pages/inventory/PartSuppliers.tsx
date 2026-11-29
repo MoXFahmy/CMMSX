@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import type { SupplierLookup, SupplierPartRow } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { ActiveChip } from '@/components/ActiveChip';
 
 type Values = {
   supplierId: string | null; supplierPartNumber: string; packName: string; packSize: number | ''; packPrice: number | ''; currency: string; discountPercent: number | '';
@@ -87,7 +88,7 @@ export function PartSuppliers({ partId, unit }: { partId: string; unit: string }
                 </Table.Td>
                 <Table.Td>
                   <Group gap={6} wrap="nowrap"><Text fz="sm" fw={500}>{r.supplierName}</Text>
-                    {(!r.isActive || !r.supplierActive) && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group>
+                    {(!r.isActive || !r.supplierActive) && <ActiveChip active={false} />}</Group>
                   {r.supplierPartNumber && <Text fz="xs" c="dimmed">{r.supplierPartNumber}</Text>}
                 </Table.Td>
                 <Table.Td><Text fz="sm">{r.packName}</Text>{r.packSize !== 1 && <Text fz="xs" c="dimmed">{t('catalogue.piecesPerPack', { count: r.packSize, unit })}</Text>}</Table.Td>

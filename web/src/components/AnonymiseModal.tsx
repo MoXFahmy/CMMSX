@@ -40,7 +40,7 @@ export function AnonymiseModal({ who, onClose, onDone }: { who: { employeeId?: s
         <Stack>
           <Text fz="sm">{t('anonymise.what', { placeholder: p.placeholder, count: p.records })}</Text>
           {p.sameNameAs.length > 0 && (
-            <Alert color="blue" variant="light" title={t('anonymise.sameName')}>
+            <Alert color="gray" variant="light" title={t('anonymise.sameName')}>
               <List size="sm">{p.sameNameAs.map((n) => <List.Item key={n}>{n}</List.Item>)}</List>
               <Text fz="sm" mt="xs">{t('anonymise.sameNameKept')}</Text>
             </Alert>

@@ -18,6 +18,7 @@ import { PartSuppliers } from './PartSuppliers';
 import { PartUnits, SerialTrackingModal } from './PartUnits';
 import { pick } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
+import { ActiveChip } from '@/components/ActiveChip';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></Stack>;
@@ -53,7 +54,7 @@ export function PartDetailPage() {
     <>
       <PageHeader crumbs={[{ label: t('inv.title'), to: '/inventory' }, { label: p.partNumber }]} title={pick(p.name, p.nameAr)}
         badge={<Group gap={6}>{p.isCritical && <Badge color="red">{t('inv.critical')}</Badge>}{p.isShelfItem && <Badge color="grape" variant="light">{t('inv.shelfLife')}</Badge>}{serial && <Badge color="indigo" variant="light">{t('units.serialTracked')}</Badge>}
-          {!p.isActive && <Badge color="gray">{t('common.inactive')}</Badge>}{low && <Badge color="orange" variant="light">{t('inv.atReorder')}</Badge>}</Group>}
+          {!p.isActive && <ActiveChip active={false} />}{low && <Badge color="orange" variant="light">{t('inv.atReorder')}</Badge>}</Group>}
         subtitle={<><CodeText>{p.partNumber}</CodeText>{p.groupName && ` · ${p.groupName}`}{p.manufacturer && ` · ${p.manufacturer}`}{p.manufacturerPartNumber && ` ${p.manufacturerPartNumber}`}</>}
         actions={<>
           {can(P.inventoryTransact) && <>

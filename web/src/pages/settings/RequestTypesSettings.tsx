@@ -14,6 +14,7 @@ import { handleFormError, notifyError, notifySuccess } from '@/components/utils'
 import { listItems } from '@/components/listLabels';
 import { requestRecipientOptions } from './recipientOptions';
 import { TranslateButton } from '@/components/TranslateButton';
+import { ActiveChip } from '@/components/ActiveChip';
 
 const blank = { code: '', name: '', nameAr: '', isActive: true, defaultTradeId: null as string | null, defaultPriority: null as string | null, recipientIds: [] as string[], autoApprove: false, teamId: null as string | null };
 
@@ -59,7 +60,7 @@ export function RequestTypesSettings({ editable }: { editable: boolean }) {
           { accessor: 'defaultPriority', title: t('requestTypes.defaultPriority'), render: (x) => (x.defaultPriority ? t(`priority.${x.defaultPriority}`) : '—') },
           { accessor: 'recipientIds', title: t('requestTypes.recipients'), render: (x) => x.recipientIds.length || '—' },
           { accessor: 'autoApprove', title: t('requestTypes.autoApprove'), render: (x) => (x.autoApprove ? <Badge variant="light" color="teal">{t('common.yes')}</Badge> : '—') },
-          { accessor: 'isActive', title: t('common.status'), render: (x) => <Badge variant="light" color={x.isActive ? 'teal' : 'gray'}>{x.isActive ? t('common.active') : t('common.inactive')}</Badge> },
+          { accessor: 'isActive', title: t('common.status'), render: (x) => <ActiveChip active={!!x.isActive} /> },
           ...(editable ? [{
             accessor: 'actions', title: '', width: 90, render: (x: RequestType) => (
               <Group gap={4} wrap="nowrap">
