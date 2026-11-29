@@ -251,7 +251,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
           </Group>
           {r.status === 'New' && (
             <Group>
-              {can(P.requestsManage) && <Button color="teal" leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
+              {can(P.requestsManage) && <Button leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
               {can(P.requestsManage) && <Button variant="default" color="red" leftSection={<IconX size={16} />} onClick={reject.open}>{t('wr.reject')}</Button>}
               {r.canCancel && !can(P.requestsManage) && <Button variant="default" onClick={cancel}>{t('wr.cancel')}</Button>}
             </Group>
@@ -277,7 +277,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
               <Anchor fz="xs" onClick={() => af.setFieldValue('dueAt', `${r.requiredBy} 23:59:00`)}>{t('wr.useNeededBy', { date: fmtDate(r.requiredBy) })}</Anchor>
             )} />
           <Textarea label={t('wo.note')} autosize {...af.getInputProps('note')} />
-          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button type="submit" color="teal" loading={af.submitting}>{t('wr.approve')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button type="submit" loading={af.submitting}>{t('wr.approve')}</Button></Group>
         </Stack></form>
       </Modal>
       <Modal opened={rejectOpen} onClose={reject.close} title={t('wr.rejectTitle')}>

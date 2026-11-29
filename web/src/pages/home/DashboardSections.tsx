@@ -181,7 +181,7 @@ export function AssetsByStatus({ data }: { data: Dashboard }) {
   return (
     <Panel title={t('dashboard.byStatus')}>
       <Group justify="center" wrap="nowrap" align="center">
-        <DonutChart size={170} thickness={26} withTooltip data={data.byStatus.map((s) => ({ name: t(`status.${s.status}`), value: s.count, color: assetStatusChartColor(s.status) }))} {...chartTheme} />
+        <DonutChart size={170} thickness={26} withTooltip data={data.byStatus.map((s) => ({ name: t(`status.${s.status}`), value: s.count, color: assetStatusChartColor(s.status) }))} />
         <Stack gap={6}>
           {data.byStatus.map((s) => (
             <Anchor key={s.status} component={Link} to={`/assets?status=${s.status}`} underline="never" c="inherit">

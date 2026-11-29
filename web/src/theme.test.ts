@@ -49,4 +49,10 @@ describe('Control Room theme', () => {
     expect(r.background).toBe('var(--cmx-stopped-bg)');
     expect(r.color).toBe('var(--cmx-stopped-fg)');
   });
+  it('keeps the on-action ink on filled action buttons (near-black on the night blue)', () => {
+    const r = theme.variantColorResolver!({ color: 'action', variant: 'filled', theme: DEFAULT_THEME });
+    expect(r.color).toBe('var(--cmx-on-action)');
+    expect(tokens).toContain('--cmx-on-action: #FFFFFF');
+    expect(darkBlock).toContain('--cmx-on-action: #08101F');
+  });
 });

@@ -137,6 +137,7 @@ export function ReportViewPage() {
   );
   const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 10 : 15);
   const monthAxis = data?.chart?.x === 'month' || (data?.chart?.x === 'group' && q.groupBy === 'month');
+  const barColors = chartSeries(data?.chart?.series.length ?? 0);
   const horizontalBars = chartRows.length > 6 && !monthAxis;
   const axes = useChartAxes({ yAxisProps: horizontalBars ? { width: axisW, interval: 0, tick: AxisTick } : undefined });
   const label = (k: string) => data?.columns.find((c) => c.key === k)?.label ?? k;
@@ -191,7 +192,7 @@ export function ReportViewPage() {
             <Card>
               {data.chart.type === 'donut'
                 ? <Group justify="center" gap="xl" wrap="wrap">
-                    <DonutChart size={220} thickness={34} withTooltip valueFormatter={chartFmt} {...chartTheme}
+                    <DonutChart size={220} thickness={34} withTooltip valueFormatter={chartFmt}
                       data={chartRows.map((r, i) => ({ name: String(r[data.chart!.x]), value: Number(r[data.chart!.series[0]] ?? 0), color: PALETTE[i % PALETTE.length] }))} />
                     <Stack gap={4}>{chartRows.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: PALETTE[i % PALETTE.length] }} /><Text fz="sm">{String(r[data.chart!.x])}</Text><Text fz="sm" c="dimmed">{fmt(r[data.chart!.series[0]], 'currency')}</Text></Group>)}</Stack>
                   </Group>
@@ -200,7 +201,7 @@ export function ReportViewPage() {
                     dataKey={data.chart.x} type={data.chart.stacked ? 'stacked' : 'default'} withLegend={data.chart.series.length > 1} valueFormatter={chartFmt}
                     orientation={chartRows.length > 6 && !(data.chart.x === 'month' || (data.chart.x === 'group' && q.groupBy === 'month')) ? 'vertical' : 'horizontal'}
                     {...axes} {...chartTheme}
-                    series={data.chart.series.map((s, i) => ({ name: s, label: label(s), color: PALETTE[i % PALETTE.length] }))} />}
+                    series={data.chart.series.map((s, i) => ({ name: s, label: label(s), color: barColors[i] }))} />}
             </Card>
           )}
           <Card p={0}>

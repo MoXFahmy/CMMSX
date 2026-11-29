@@ -362,7 +362,7 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
         {problems.length > 0 && <Alert color="orange">{problems.map((p) => <Text key={p} fz="sm">{p}</Text>)}</Alert>}
         <Group grow>
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button color="teal" loading={saving} disabled={problems.length > 0} onClick={() => void submit()}>{t('tech.complete')}</Button>
+          <Button loading={saving} disabled={problems.length > 0} onClick={() => void submit()}>{t('tech.complete')}</Button>
         </Group>
       </Stack>
     </Modal>

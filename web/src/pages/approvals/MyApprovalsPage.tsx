@@ -51,7 +51,7 @@ export function MyApprovalsPage() {
                     <Table.Td><Text fz="sm">{o.signedBefore.join(', ') || '—'}</Text></Table.Td>
                     <Table.Td><Text fz="sm">{o.next.join(', ') || '—'}</Text></Table.Td>
                     <Table.Td><Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Button size="xs" color="teal" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-orders/${o.id}/approve`, t('po.approved'))}>{t('po.approve')}</Button>
+                      <Button size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-orders/${o.id}/approve`, t('po.approved'))}>{t('po.approve')}</Button>
                       <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} onClick={() => setRejecting({ path: `/purchase-orders/${o.id}/reject`, number: o.number, text: '' })}>{t('pr.reject')}</Button>
                     </Group></Table.Td>
                   </Table.Tr>
@@ -75,7 +75,7 @@ export function MyApprovalsPage() {
                     <Table.Td ta="end">{r.lines}</Table.Td>
                     <Table.Td ta="end">{r.estimatedTotal == null ? '—' : fmtPrice(r.estimatedTotal, base)}</Table.Td>
                     <Table.Td><Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Button size="xs" color="teal" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-requests/${r.id}/approve`, t('pr.approved'))}>{t('pr.approve')}</Button>
+                      <Button size="xs" leftSection={<IconCheck size={14} />} onClick={() => act(`/purchase-requests/${r.id}/approve`, t('pr.approved'))}>{t('pr.approve')}</Button>
                       <Button size="xs" variant="default" leftSection={<IconArrowBackUp size={14} />} onClick={() => setRejecting({ path: `/purchase-requests/${r.id}/reject`, number: r.number, text: '' })}>{t('pr.reject')}</Button>
                     </Group></Table.Td>
                   </Table.Tr>

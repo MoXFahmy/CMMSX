@@ -31,7 +31,7 @@ export function BackRunningButton({ assetId, size = 'sm' }: { assetId: string; s
     try { await post(`/assets/${assetId}/back-running`); notifySuccess(t('downtime.backRunningDone')); await refreshDowntime(qc, assetId); }
     catch (e) { notifyError(e); } finally { setBusy(false); }
   };
-  return <Button size={size} color="teal" leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
+  return <Button size={size} leftSection={<IconPlayerPlay size={14} />} loading={busy} onClick={go}>{t('downtime.backRunning')}</Button>;
 }
 
 /** The asset's Downtime tab: down since, running time, availability over 30 days, and its stops (newest first). */

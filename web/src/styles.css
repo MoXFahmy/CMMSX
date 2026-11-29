@@ -106,3 +106,7 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-xs); transform: translateY(-
 /* Charts (0.29.3): the tooltip is a panel with a 1 px line; legends and axes read in the label ink. */
 .mantine-ChartTooltip-tooltip { background: var(--cmx-panel); color: var(--cmx-ink); border: 1px solid var(--cmx-line); box-shadow: var(--mantine-shadow-xs); }
 .mantine-ChartLegend-legendItem { color: var(--cmx-ink-2); }
+
+/* Arabic: letter-spacing breaks joined letters and there is no case, so label styles drop both. */
+[dir='rtl'] .cmx-label, [dir='rtl'] .cmx-rail-heading, [dir='rtl'] .mantine-Table-th, [dir='rtl'] .mantine-datatable-header th,
+:lang(ar) .cmx-label, :lang(ar) .cmx-rail-heading, :lang(ar) .mantine-Table-th, :lang(ar) .mantine-datatable-header th { letter-spacing: 0; text-transform: none; }

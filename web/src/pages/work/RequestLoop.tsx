@@ -77,7 +77,7 @@ export function AnswerForm({ refuseNeedsComment, onAnswer }: { refuseNeedsCommen
         value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
       {error && <Text c="red" fz="sm">{error}</Text>}
       <Group>
-        <Button color="teal" leftSection={<IconCheck size={16} />} loading={busy === 'accept'} disabled={busy !== null} onClick={() => void answer(true)}>{t('requestLoop.accept')}</Button>
+        <Button leftSection={<IconCheck size={16} />} loading={busy === 'accept'} disabled={busy !== null} onClick={() => void answer(true)}>{t('requestLoop.accept')}</Button>
         <Button color="red" variant="light" leftSection={<IconX size={16} />} loading={busy === 'refuse'} disabled={busy !== null} onClick={() => void answer(false)}>{t('requestLoop.refuse')}</Button>
       </Group>
     </Stack>

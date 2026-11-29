@@ -20,6 +20,8 @@ const variantColorResolver: VariantColorsResolver = (input) => {
   if (input.variant === 'light' && tone) {
     return { ...base, background: `var(--cmx-${tone}-bg)`, hover: `var(--cmx-${tone}-bg)`, color: `var(--cmx-${tone}-fg)` };
   }
+  // Filled action: the on-action ink (white in light, near-black on the lighter night blue).
+  if (input.variant === 'filled' && (input.color === 'action' || input.color === 'blue')) return { ...base, color: 'var(--cmx-on-action)' };
   if (input.variant === 'light' && (input.color === 'action' || input.color === 'blue')) {
     return { ...base, background: 'var(--cmx-selected)', hover: 'var(--cmx-selected)', color: 'var(--cmx-action)' };
   }

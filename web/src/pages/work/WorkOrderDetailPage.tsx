@@ -105,7 +105,7 @@ export function WorkOrderDetailPage() {
             <IconPrinter size={16} /></ActionIcon></Tooltip>
           {primary.map((s) => { const Icon = transitionIcon[s] ?? IconCheck; return (
             <Button key={s} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
-              color={s === 'Completed' ? 'teal' : undefined} onClick={() => move(s)}>{label(s)}</Button>); })}
+              onClick={() => move(s)}>{label(s)}</Button>); })}
           {(can(P.woEdit) || can(P.woDelete) || can(P.woCreate) || secondary.length > 0) && (
             <Menu position="bottom-end">
               <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
@@ -527,7 +527,7 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
           {form.values.assetWasDown && <NumberInput label={t('wo.downtimeHours')} min={0} decimalScale={2} {...form.getInputProps('downtimeHours')}
             rightSectionWidth={110} rightSection={<Button size="compact-xs" variant="subtle" onClick={calcDowntime}>{t('wo.calcDowntime')}</Button>} />}
         </Group>}
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" color="teal" leftSection={<IconCheck size={16} />} loading={form.submitting}>{t('transition.Completed')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" leftSection={<IconCheck size={16} />} loading={form.submitting}>{t('transition.Completed')}</Button></Group>
       </Stack></form>
     </Modal>
   );

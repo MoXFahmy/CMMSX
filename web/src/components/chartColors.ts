@@ -4,12 +4,17 @@ import { assetTone, toneColor, type Tone } from './tones';
 /** The current period (or the one value to read) in a quantity chart: the action colour, never a status colour. */
 export const CHART_HIGHLIGHT = 'var(--cmx-action)';
 
-/** Neutral ramp for quantities and for series that carry no status meaning (darkest first). */
-const NEUTRALS = ['var(--cmx-ink-2)', 'var(--cmx-label)', 'var(--cmx-control-border)', 'var(--cmx-neutral)', 'var(--cmx-waiting)', 'var(--cmx-line)', 'var(--cmx-open)'];
+/** The categorical chart palette (tokens.css `--cmx-chart-1..6`): clearly stepped lightness, muted hues, light and dark. */
+const CHART = [1, 2, 3, 4, 5, 6].map((n) => `var(--cmx-chart-${n})`);
+const NEUTRAL = 'var(--cmx-ink-2)';
 
-/** `n` neutral series colours (greys from the tokens); after the ramp runs out it cycles. Never a tone colour or the highlight. */
+/**
+ * Series colours. One series is a quantity: a single neutral (pair it with `CHART_HIGHLIGHT` for the current period).
+ * Several series are categories: the chart palette, cycling after six. Never a tone colour or the highlight.
+ */
 export function chartSeries(n: number): string[] {
-  return Array.from({ length: Math.max(0, n) }, (_, i) => NEUTRALS[i % NEUTRALS.length]);
+  if (n === 1) return [NEUTRAL];
+  return Array.from({ length: Math.max(0, n) }, (_, i) => CHART[i % CHART.length]);
 }
 
 /** A status breakdown slice or bar: the tone's strong colour. */
@@ -19,7 +24,7 @@ export const chartTone = (t: Tone): string => toneColor(t);
 export const chartTheme = { gridColor: 'var(--cmx-line)', textColor: 'var(--cmx-label)' } as const;
 
 /** The asset-status donut: Active and Under repair use their tones; the three neutral statuses get three different greys so the slices stay apart. */
-const NEUTRAL_ASSET: Partial<Record<AssetStatus, string>> = { Inactive: NEUTRALS[1], InStorage: NEUTRALS[2], Disposed: NEUTRALS[0] };
+const NEUTRAL_ASSET: Partial<Record<AssetStatus, string>> = { Inactive: CHART[1], InStorage: CHART[2], Disposed: CHART[0] };
 export const assetStatusChartColor = (s: AssetStatus): string => NEUTRAL_ASSET[s] ?? chartTone(assetTone(s));
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

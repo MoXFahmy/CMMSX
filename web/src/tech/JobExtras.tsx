@@ -32,7 +32,7 @@ export function StopCard({ job }: { job: TechJob }) {
       <Group justify="space-between">
         <Text fz="sm">{down ? t('techJob.downSince', { when: fmtDateTime(down) }) : t('techJob.running')}</Text>
         {down
-          ? <Button size="xs" color="teal" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
+          ? <Button size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
           : <Button size="xs" color="red" variant="light" leftSection={<IconHandStop size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.start'); }}>{t('techJob.assetStopped')}</Button>}
       </Group>
       <Modal opened={!!action} onClose={() => setAction(null)} title={action === 'downtime.end' ? t('techJob.backRunning') : t('techJob.assetStopped')}>
