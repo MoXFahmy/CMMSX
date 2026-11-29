@@ -14,6 +14,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { StatusBadge, statusColors } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
 import { fmtDate, fmtMoney, fromNow, notifyError, notifySuccess } from '@/components/utils';
+import { CodeText } from '@/components/CodeText';
 
 export function Kpi({ label, value, icon: Icon, color, to }: { label: string; value: string; icon: typeof IconBox; color: string; to?: string }) {
   const inner = (
@@ -94,7 +95,7 @@ export function UrgentWork({ data }: { data: Dashboard }) {
       <Table verticalSpacing={6}><Table.Tbody>
         {data.work.urgent.map((w) => (
           <Table.Tr key={w.id}>
-            <Table.Td w={110}><Anchor component={Link} to={`/work-orders/${w.id}`} fz="sm" fw={600}>{w.number}</Anchor></Table.Td>
+            <Table.Td w={110}><Anchor component={Link} to={`/work-orders/${w.id}`} fz="sm" fw={600}><CodeText>{w.number}</CodeText></Anchor></Table.Td>
             <Table.Td><Text fz="sm" lineClamp={1}>{w.title}</Text></Table.Td>
             <Table.Td visibleFrom="sm"><Text fz="sm" c="dimmed">{w.assetNumber}</Text></Table.Td>
             <Table.Td w={110}><PriorityBadge value={w.priority} /></Table.Td>

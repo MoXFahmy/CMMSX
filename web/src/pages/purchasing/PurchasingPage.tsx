@@ -18,6 +18,7 @@ import { RequestsTab } from './RequestsTab';
 import { CompaniesTab } from './CompaniesTab';
 import { draftFromShortages, proposalMode, proposalTotals } from './purchaseRequests';
 import { packsFor } from './packs';
+import { CodeText } from '@/components/CodeText';
 
 export function PurchasingPage() {
   const { t } = useTranslation();
@@ -68,7 +69,7 @@ function OrdersTab() {
   const filtersActive = ['search', 'supplierId', 'siteId', 'overdue', 'orderTypeId'].some((k) => p(k));
   const allColumns: ListColumn<PoListItem>[] = [
     { accessor: 'number', title: t('po.number'), sortable: true, noWrap: true,
-      render: (x) => <Anchor component={Link} to={`/purchasing/orders/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{x.number}</Anchor> },
+      render: (x) => <Anchor component={Link} to={`/purchasing/orders/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.number}</CodeText></Anchor> },
     { accessor: 'supplier', title: t('po.supplier'), sortable: true, width: 260, export: [{ key: 'supplierName' }, { key: 'siteName', title: terms.site }, { key: 'requestedBy', title: t('po.requestedBy') }],
       render: (x) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{x.supplierName}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{x.siteName}{x.requestedBy && ` · ${x.requestedBy}`}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (x) => <PoStatusBadge status={x.status} /> },

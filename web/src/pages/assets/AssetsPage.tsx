@@ -20,6 +20,7 @@ import { listItems } from '@/components/listLabels';
 import { groupData, useAssetGroups, useBrands } from '@/components/ReferencePickers';
 import { TranslateButton } from '@/components/TranslateButton';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
 
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULT_HIDDEN = ['manufacturer', 'model', 'serialNumber', 'commissionedOn', 'warrantyExpiresOn', 'parentAssetNumber'];
@@ -74,7 +75,7 @@ export function AssetsPage() {
 
   const allColumns: ListColumn<AssetListItem>[] = [
     { accessor: 'assetNumber', title: t('assets.number'), sortable: true, width: 130,
-      render: (a) => <Anchor component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{a.assetNumber}</Anchor> },
+      render: (a) => <Anchor component={Link} to={`/assets/${a.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{a.assetNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.name'), sortable: true, width: 260, render: (a) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{a.name}</Text>{a.parentAssetNumber && <Text fz="xs" c="dimmed">↳ {a.parentAssetNumber}</Text>}</Stack> },
     { accessor: 'category', title: t('assets.category'), sortable: true, noWrap: true, width: 210, export: [{ key: 'categoryName' }],
       render: (a) => a.categoryName ? <Badge variant="dot" color={a.categoryColor ?? 'gray'} style={{ maxWidth: 'none' }} styles={{ label: { textTransform: 'none', fontWeight: 500, overflow: 'visible' } }}>{a.categoryName}</Badge> : '—' },

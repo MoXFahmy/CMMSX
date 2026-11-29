@@ -15,6 +15,7 @@ import { exportUrl } from '@/components/list/ListTools';
 import type { ListColumn } from '@/components/list/types';
 import { fmtDate, fmtPrice } from '@/components/utils';
 import { daysLeft, statusColor } from './contracts';
+import { CodeText } from '@/components/CodeText';
 
 const STATUSES: ContractStatus[] = ['Active', 'Upcoming', 'Expired', 'Terminated'];
 
@@ -38,7 +39,7 @@ export function ContractsPage() {
   const { data: h } = useHierarchy();
   const today = new Date().toISOString().slice(0, 10);
   const columns: ListColumn<ContractListItem>[] = useMemo(() => [
-    { accessor: 'number', title: t('contracts.number'), width: 120, render: (c) => <Text fz="sm" fw={600}>{c.number}</Text> },
+    { accessor: 'number', title: t('contracts.number'), width: 120, render: (c) => <Text fz="sm" fw={600}><CodeText>{c.number}</CodeText></Text> },
     { accessor: 'title', title: t('contracts.contractTitle'), render: (c) => <Stack gap={0}><Text fz="sm">{c.title}</Text><Text fz="xs" c="dimmed">{c.companyName}</Text></Stack> },
     { accessor: 'typeName', title: t('common.type'), render: (c) => c.typeName ?? '—' },
     { accessor: 'siteName', title: terms.site, render: (c) => c.siteName ?? t('contracts.allSites') },

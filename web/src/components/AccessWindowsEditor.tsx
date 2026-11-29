@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconClockHour4, IconHandStop, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { AccessWindow } from '@/api/types';
 import { MAX_WINDOWS, windowDate as iso } from './accessWindows';
+import { StatusChip } from './StatusChip';
 import { dateTimeFormat, fmtDateTime } from './utils';
 
 /** Tomorrow at <hour>:00, local time. */
@@ -52,5 +53,5 @@ export function AccessWindowsList({ windows, outside }: { windows?: AccessWindow
 export function StoppedBadge({ show, size }: { show?: boolean; size?: 'xs' | 'sm' | 'md' }) {
   const { t } = useTranslation();
   if (!show) return null;
-  return <Badge color="red" variant="outline" size={size} leftSection={<IconHandStop size={12} />}>{t('accessWindows.onlyWhenStopped')}</Badge>;
+  return <StatusChip tone="stopped" icon={IconHandStop} size={size === 'md' ? 'md' : 'sm'} label={t('accessWindows.onlyWhenStopped')} />;
 }

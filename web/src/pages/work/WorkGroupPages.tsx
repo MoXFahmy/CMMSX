@@ -15,6 +15,7 @@ import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
 import { CodeSelect } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
 
 const asStatus = (s: string) => s as WorkOrderStatus;
 
@@ -33,7 +34,7 @@ export function WorkGroupsPage() {
         <DataTable minHeight={200} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover rowClassName={() => 'clickable-row'}
           onRowClick={({ record }) => navigate(`/work-groups/${record.id}`)}
           columns={[
-            { accessor: 'number', title: t('groups.number'), noWrap: true, render: (g) => <Text fw={600} fz="sm">{g.number}</Text> },
+            { accessor: 'number', title: t('groups.number'), noWrap: true, render: (g) => <Text fw={600} fz="sm"><CodeText>{g.number}</CodeText></Text> },
             { accessor: 'title', title: t('common.name') },
             { accessor: 'siteName', title: terms.site },
             { accessor: 'pmCode', title: t('groups.pm'), render: (g) => g.pmScheduleId ? <Anchor component={Link} to={`/pm/schedules/${g.pmScheduleId}`} fz="sm" onClick={(e) => e.stopPropagation()}>{g.pmCode}</Anchor> : '—' },

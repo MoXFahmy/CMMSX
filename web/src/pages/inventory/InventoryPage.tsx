@@ -26,6 +26,7 @@ import { fmtDate, fmtPrice, fmtQty, handleFormError, notifyError, notifySuccess,
 import { BulkBar, FilterChips, ListTools, showBulkResult, useListColumns, useListParams, type BulkResult, type FilterDef, type ListColumn } from '@/components/list';
 import { apiQuery } from '@/components/list/apiQueries';
 import { TranslateButton } from '@/components/TranslateButton';
+import { CodeText } from '@/components/CodeText';
 
 const TABS = ['parts', 'stores', 'transactions', 'shortages', 'counts', 'stock-take', 'groups'] as const;
 
@@ -89,7 +90,7 @@ function PartsTab() {
   const filtersActive = ['search', 'groupId', 'storeId', 'low', 'critical', 'inactive'].some((k) => p(k));
   const allColumns: ListColumn<PartListItem>[] = [
     { accessor: 'partNumber', title: t('inv.partNumber'), sortable: true, noWrap: true,
-      render: (x) => <Anchor component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{x.partNumber}</Anchor> },
+      render: (x) => <Anchor component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.partNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.description'), sortable: true, width: 320, export: [{ key: 'name' }, { key: 'groupName', title: t('inv.group') }, { key: 'manufacturer', title: t('inv.manufacturer') }],
       render: (x) => <Stack gap={0}><Group gap={6} wrap="nowrap"><Text fz="sm" lineClamp={1}>{x.name}</Text>{x.isCritical && <Badge size="xs" color="red" variant="light">{t('inv.critical')}</Badge>}{!x.isActive && <Badge size="xs" color="gray">{t('common.inactive')}</Badge>}</Group>
         <Text fz="xs" c="dimmed" lineClamp={1}>{[x.groupName, x.manufacturer].filter(Boolean).join(' · ') || '—'}</Text></Stack> },
@@ -282,7 +283,7 @@ export function TransactionsTable({ partId, workOrderId, purchaseOrderId, compac
           { accessor: 'date', title: t('inv.date'), noWrap: true, render: (x) => fmtDate(x.date) },
           { accessor: 'type', title: t('common.type'), noWrap: true, render: (x) => <TxTypeBadge type={x.type} /> },
           { accessor: 'partNumber', title: t('inv.part'), hidden: !!partId, width: 240,
-            render: (x) => <Stack gap={0}><Anchor component={Link} to={`/inventory/parts/${x.partId}`} fz="sm" fw={600}>{x.partNumber}</Anchor><Text fz="xs" c="dimmed" lineClamp={1}>{x.partName}</Text></Stack> },
+            render: (x) => <Stack gap={0}><Anchor component={Link} to={`/inventory/parts/${x.partId}`} fz="sm" fw={600}><CodeText>{x.partNumber}</CodeText></Anchor><Text fz="xs" c="dimmed" lineClamp={1}>{x.partName}</Text></Stack> },
           { accessor: 'storeCode', title: t('inv.store'), noWrap: true },
           { accessor: 'quantity', title: t('inv.quantity'), textAlign: 'right', noWrap: true, render: (x) => <Text fz="sm" c={x.quantity < 0 ? 'red' : 'teal'} fw={500}>{x.quantity > 0 ? '+' : ''}{fmtQty(x.quantity)} {x.unit}</Text> },
           { accessor: 'unitCost', title: t('inv.unitCost'), textAlign: 'right', noWrap: true, render: (x) => fmtPrice(x.unitCost, currency) },

@@ -33,6 +33,7 @@ import { UnitStateBadge } from '@/pages/inventory/PartUnits';
 import { AssetCosts } from './AssetCosts';
 import { AssetContracts } from './AssetContracts';
 import { pick, pickNote } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -87,7 +88,7 @@ export function AssetDetailPage() {
         crumbs={[{ label: terms.assets, to: '/assets' }, ...(a.parentAsset ? [{ label: a.parentAsset.assetNumber, to: `/assets/${a.parentAsset.id}` }] : []), { label: a.assetNumber }]}
         title={<>{pick(a.name, a.nameAr)}</>} badge={<Group gap={6}><StatusBadge status={a.status} />{a.unitState && <UnitStateBadge state={a.unitState} />}<CriticalityBadge value={a.criticality} /><StoppedBadge show={a.onlyWhenStopped} />
           {a.downSince && <Badge color="red" variant="filled" style={{ cursor: 'pointer' }} onClick={() => setTab('downtime')}>{t('downtime.down')}</Badge>}</Group>}
-        subtitle={<>{a.assetNumber}{a.category && <> · {a.category.name}</>}{a.legacyRef && <> · <Badge size="xs" variant="outline" color="gray">4CSQL</Badge></>}</>}
+        subtitle={<><CodeText>{a.assetNumber}</CodeText>{a.category && <> · {a.category.name}</>}{a.legacyRef && <> · <Badge size="xs" variant="outline" color="gray">4CSQL</Badge></>}</>}
         actions={<>
           {can(P.assetsEdit) && <Button leftSection={<IconEdit size={16} />} component={Link} to={`/assets/${a.id}/edit`}>{t('common.edit')}</Button>}
           {can(P.woCreate) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to={`/work-orders/new?assetId=${a.id}`}>{t('wo.createFromAsset')}</Button>}

@@ -27,6 +27,7 @@ import { listItems } from '@/components/listLabels';
 import { codeFilterOptions, lookupName } from '@/components/codes';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
+import { CodeText } from '@/components/CodeText';
 
 /** Filters behind "More filters"; they live in the address like the others. */
 const EXTRA_FILTERS = ['locationId', 'assetId', 'assetGroupId', 'assigneeId', 'teamId', 'createdFrom', 'createdTo', 'dueFrom', 'dueTo', 'source', 'completedFrom', 'cancelReasonId', 'onlyWhenStopped', 'groupId',
@@ -81,7 +82,7 @@ export function WorkOrdersPage() {
 
   const allColumns: ListColumn<WorkOrderListItem>[] = [
     { accessor: 'number', title: t('wo.number'), sortable: true, noWrap: true,
-      render: (w) => <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{w.number}</Anchor> },
+      render: (w) => <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{w.number}</CodeText></Anchor> },
     { accessor: 'title', title: t('common.name'), sortable: true, width: 300,
       render: (w) => <Stack gap={0}><Group gap={4} wrap="nowrap"><Text fz="sm" lineClamp={1}>{w.title}</Text><StoppedBadge show={w.onlyWhenStopped} size="xs" /></Group>
         <Text fz="xs" c="dimmed" lineClamp={1}>{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.cancelReasonName && ` · ${w.cancelReasonName}`}</Text></Stack> },

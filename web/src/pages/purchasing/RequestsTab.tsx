@@ -14,6 +14,7 @@ import type { ListColumn } from '@/components/list/types';
 import { fmtDate, fmtPrice, fmtQty } from '@/components/utils';
 import { requestStatusColor, type OrderableLine, type PurchaseRequestListItem, type PurchaseRequestStatus } from './purchaseRequests';
 import { OrderFromRequestsModal } from './OrderFromRequestsModal';
+import { CodeText } from '@/components/CodeText';
 
 const STATUSES: PurchaseRequestStatus[] = ['Draft', 'Submitted', 'Approved', 'Rejected', 'PartlyOrdered', 'Ordered', 'Closed', 'Cancelled'];
 
@@ -56,7 +57,7 @@ function LinesToOrder() {
           minHeight={200} withTableBorder={false} striped verticalSpacing="xs" fetching={isFetching} records={data ?? []} noRecordsText={t('pr.noLinesToOrder')}
           selectedRecords={selected} onSelectedRecordsChange={setSelected}
           columns={[
-            { accessor: 'requestNumber', title: t('pr.number'), render: (l) => <Anchor component={Link} to={`/purchasing/requests/${l.requestId}`} fz="sm" fw={600}>{l.requestNumber}</Anchor> },
+            { accessor: 'requestNumber', title: t('pr.number'), render: (l) => <Anchor component={Link} to={`/purchasing/requests/${l.requestId}`} fz="sm" fw={600}><CodeText>{l.requestNumber}</CodeText></Anchor> },
             { accessor: 'description', title: t('pr.description'), render: (l) => <Stack gap={0}><Text fz="sm">{l.part ? `${l.part.partNumber} · ` : ''}{l.description}</Text>
               {l.workOrder && <Text fz="xs" c="dimmed">{l.workOrder.number}</Text>}</Stack> },
             { accessor: 'quantity', title: t('pr.quantity'), textAlign: 'right', render: (l) => `${fmtQty(l.quantity)} ${l.unitOfMeasure ?? ''}` },
@@ -92,7 +93,7 @@ function RequestList() {
   });
   const columns: ListColumn<PurchaseRequestListItem>[] = [
     { accessor: 'number', title: t('pr.number'), sortable: true, noWrap: true,
-      render: (r) => <Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}>{r.number}</Anchor> },
+      render: (r) => <Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{r.number}</CodeText></Anchor> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (r) => <RequestStatusBadge status={r.status} /> },
     { accessor: 'requestedBy', title: t('pr.requestedBy'), sortable: true, export: [{ key: 'requestedByName' }, { key: 'siteName', title: terms.site }],
       render: (r) => <Stack gap={0}><Text fz="sm">{r.requestedByName ?? '—'}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Stack> },
