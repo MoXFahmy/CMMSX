@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Pm;
@@ -399,12 +400,43 @@ public static class PmGenerator
         return results;
     }
 
+    /// <summary>Most occurrences one schedule is moved past in one go (a daily PM paused for years is still bounded).</summary>
+    private const int MaxSkipSteps = 2000;
+
     /// <summary>
-    /// Moves the organization's PM schedules on to their next due date from <paramref name="today"/>, instead of making work for every
-    /// occurrence missed while it was read-only or suspended (0.29.4, Task 6 fills this in). Returns, for each schedule moved, how many were skipped.
+    /// Moves the organization's date-based PM schedules on to their next due date from <paramref name="today"/>, instead of making work
+    /// for every occurrence missed while it was read-only or suspended (0.29.4). It steps exactly as the generator does when it skips an
+    /// occurrence (a spread schedule's block moves on, other schedules take their next date; the last due date follows) and makes no work
+    /// orders. Meter and Actual-basis schedules are left alone. Safe to repeat: a schedule that is no longer late is not touched.
+    /// Saves, and writes one activity-log entry for each schedule moved. Returns, for each, how many occurrences were skipped.
     /// </summary>
-    public static Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> SkipMissedAsync(CmmsDbContext db, DateOnly today, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>>([]);
+    public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> SkipMissedAsync(CmmsDbContext db, DateOnly today, CancellationToken ct)
+    {
+        var late = await db.PmSchedules.Include(s => s.Assets).Include(s => s.Calendars)
+            .Where(s => s.IsActive && s.Basis == PmBasis.Scheduled && s.Type != PmScheduleType.Meter && s.NextDueDate != null && s.NextDueDate < today)
+            .AsSplitQuery().ToListAsync(ct);
+        var moved = new List<(Guid ScheduleId, string Code, int Skipped)>();
+        foreach (var s in late)
+        {
+            var calendars = await PmEndpoints.CalendarsAsync(db, s.Calendars.Select(c => c.ScheduleCalendarId), ct);
+            var spread = PmTriggers.Spreads(s);
+            var skipped = 0;
+            while (s.NextDueDate is { } due && due < today && skipped < MaxSkipSteps)
+            {
+                // The same step the generator takes for a skipped occurrence: not a generation, so "every Nth" tasks are not lost.
+                if (spread && s.CycleStart is null) { s.CycleStart = due; s.SpreadIndex = 0; }
+                s.LastDueDate = due;
+                if (spread) AdvanceSpread(s, countPeriod: false);
+                else s.NextDueDate = PmTriggers.Next(s, due, calendars);
+                skipped++;
+            }
+            if (skipped == 0) continue;
+            AuditLog.Event(db, "PmSchedule", s.Id, "MissedOccurrencesSkipped", new { skipped = new { to = skipped } });
+            moved.Add((s.Id, s.Code, skipped));
+        }
+        if (moved.Count > 0) await db.SaveChangesAsync(ct);
+        return moved;
+    }
 }
 
 /// <summary>Background job: periodically generates due PM work orders for every organization that enabled it.</summary>

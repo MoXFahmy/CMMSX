@@ -4,6 +4,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Import;
@@ -57,7 +58,7 @@ public static class ImportJobs
     {
         var ids = await root.Database.SqlQuery<Guid>($"""
             WITH next AS (SELECT TOP (1) * FROM [ImportJobs] WITH (UPDLOCK, READPAST, ROWLOCK) WHERE [Status] = N'Queued'
-                AND [TenantId] IN (SELECT [Id] FROM [Tenants] WHERE [IsActive] = 1 AND [State] < 3) ORDER BY [CreatedAt])
+                AND [TenantId] IN (SELECT [Id] FROM [Tenants] WHERE [IsActive] = 1 AND [State] < {(int)SubscriptionState.ReadOnly}) ORDER BY [CreatedAt])
             UPDATE next SET [Status] = N'Running', [StartedAt] = {now}, [HeartbeatAt] = {now} OUTPUT inserted.[Id] AS [Value]
             """).ToListAsync(ct);
         return ids.Count == 1 ? ids[0] : null;

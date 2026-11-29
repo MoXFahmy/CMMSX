@@ -53,11 +53,12 @@ public static class Subscriptions
         // The sessions go first: a failure here leaves the state alone, so the next run tries again.
         if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended)
             await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == tenantId), ct);
-        await db.SaveChangesAsync(ct);
-
-        // Back after a pause: schedules move on to their next due date instead of making work for every missed occurrence (Task 6 fills this in).
+        // Back after a pause: schedules move on to their next due date instead of making work for every missed occurrence. This context
+        // is bound to the organization, so the skip and the state change (still pending here) go out in the skip's one save: both
+        // happen or neither does, and a failure leaves the state as it was, so the next run does it again.
         if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
             await PmGenerator.SkipMissedAsync(db, today, ct);
+        await db.SaveChangesAsync(ct);
         SubscriptionGate.Invalidate(cache, tenantId);
         return target;
     }

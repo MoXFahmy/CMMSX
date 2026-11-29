@@ -84,6 +84,23 @@ public class SubscriptionCycleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Jumping_from_active_to_due_for_deletion_switches_it_off_and_ends_sessions()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.GetAsync("/api/auth/me"));
+        await SetAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-200));
+
+        Assert.Equal(SubscriptionState.DueForDeletion, await ApplyAsync(org.Tenant));
+
+        var t = await TenantAsync(org.Tenant);
+        Assert.False(t.IsActive);
+        var cookie = await org.Admin.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, cookie.StatusCode);
+        Assert.Equal("1", cookie.Headers.GetValues("X-Session-Revoked").Single());
+    }
+
+    [SkippableFact]
     public async Task Manual_suspension_holds_when_dates_move()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
