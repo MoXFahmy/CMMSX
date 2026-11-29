@@ -1437,5 +1437,7 @@
  "This change would make {0} more people office users, and your plan includes {1}. Ask CWorks to add more.": "سيجعل هذا التغيير {0} أشخاصًا إضافيين مستخدمين مكتبيين، وتتضمن باقتك {1}. اطلب من CWorks إضافة المزيد.",
  "This change would make {0} more people technicians, and your plan includes {1}. Ask CWorks to add more.": "سيجعل هذا التغيير {0} أشخاصًا إضافيين فنيين، وتتضمن باقتك {1}. اطلب من CWorks إضافة المزيد.",
  "This change would make 1 more person an office user, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا مستخدمًا مكتبيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد.",
- "This change would make 1 more person a technician, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا فنيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد."
+ "This change would make 1 more person a technician, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا فنيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد.",
+ "Your CMX subscription has ended, so nothing can be changed. You can still view and export your data.": "انتهى اشتراكك في CMX، لذلك لا يمكن تغيير أي شيء. ما زال بإمكانك عرض بياناتك وتصديرها.",
+ "This organization's CMX subscription has ended. Contact CWorks.": "انتهى اشتراك هذه المنشأة في CMX. تواصل مع CWorks."
 }

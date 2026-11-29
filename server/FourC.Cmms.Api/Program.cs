@@ -173,6 +173,7 @@ app.UseAuthentication();
 app.UseSiteAccess();
 app.UseRateLimiter();
 app.UseApiKeyRules();
+app.UseSubscriptionGate();
 app.UseAuthorization();
 
 // Signed in or with a key (0.26.0): the description isn't public.

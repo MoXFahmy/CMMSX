@@ -4,6 +4,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
+using FourC.Cmms.Core.Tenancy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -137,8 +138,8 @@ public static class AuthEndpoints
             var address = VisitorAddress.Of(http, config); // kept in memory only (0.29.0)
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
-            var tenantActive = user is not null && await db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.IsActive);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !tenantActive)
+            var standing = await StandingAsync(db, user, ct);
+            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
@@ -146,6 +147,7 @@ public static class AuthEndpoints
             var result = await CheckPasswordAsync(http, users, signIn, db, user, req.Password, guard, address, ct);
             if (result.IsLockedOut) return Results.Problem(title: Translator.T("Too many failed attempts. Try again in a few minutes."), statusCode: 429);
             if (!result.Succeeded) return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+            if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting; // right password, address not yet confirmed (not a failure)
             // The organization's password rules (0.25.0): an expired password, or one shorter than today's minimum, is renewed first.
             var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
@@ -193,8 +195,8 @@ public static class AuthEndpoints
             var address = VisitorAddress.Of(http, config); // kept in memory only (0.29.0)
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
-            var tenantActive = user is not null && await db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.IsActive, ct);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !tenantActive)
+            var standing = await StandingAsync(db, user, ct);
+            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
@@ -202,6 +204,7 @@ public static class AuthEndpoints
             var result = await CheckPasswordAsync(http, users, signIn, db, user, req.Password, guard, address, ct); // logged like signing in (0.26.1)
             if (result.IsLockedOut) return Results.Problem(title: Translator.T("Too many failed attempts. Try again in a few minutes."), statusCode: 429);
             if (!result.Succeeded) return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+            if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)
@@ -250,6 +253,7 @@ public static class AuthEndpoints
                 // The technician view is for people linked to an employee record.
                 employeeId = await db.Employees.AsNoTracking().Where(e => e.UserId == user.Id && e.IsActive).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(),
                 tenant = new { tenant.Id, tenant.Name, tenant.Slug, tenant.Settings },
+                subscription = new { state = tenant.State.ToString(), endsOn = tenant.EndsOn, readOnlyUntil = SubscriptionRules.ReadOnlyUntil(tenant.EndsOn) },
                 permissions = permissions.Order(),
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
@@ -291,6 +295,25 @@ public static class AuthEndpoints
             return Results.Ok(new { ok = true });
         }).RequireAuthorization();
     }
+
+    /// <summary>Whether a person's organization lets them try a password, and whether it is suspended (0.29.4).</summary>
+    private readonly record struct OrgStanding(bool CanTry, bool Suspended);
+
+    /// <summary>
+    /// A switched-on organization lets people sign in. A suspended one (its subscription ended) still has their password checked, so only
+    /// the right password hears why it can't sign in; any other organization that is off answers like an unknown address.
+    /// </summary>
+    private static async Task<OrgStanding> StandingAsync(CmmsDbContext db, AppUser? user, CancellationToken ct)
+    {
+        if (user is null) return new(false, false);
+        var t = await db.Tenants.AsNoTracking().Where(x => x.Id == user.TenantId).Select(x => new { x.IsActive, x.State }).FirstOrDefaultAsync(ct);
+        if (t is null) return new(false, false);
+        var suspended = t.State >= SubscriptionState.Suspended;
+        return new(t.IsActive || suspended, suspended);
+    }
+
+    private static IResult SubscriptionEnded() =>
+        Results.Problem(title: Translator.T(SubscriptionGate.EndedRefusal), statusCode: 403, extensions: new Dictionary<string, object?> { ["code"] = SubscriptionGate.EndedCode });
 
     /// <summary>The device a sign-in event came from, as the device list names it (no address is kept).</summary>
     private static Dictionary<string, object?> Device(HttpContext http) =>

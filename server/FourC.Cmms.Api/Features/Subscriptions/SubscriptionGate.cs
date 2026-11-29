@@ -1,12 +1,69 @@
+using System.Security.Claims;
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace FourC.Cmms.Api.Features;
 
-/// <summary>Refuses changes from organizations that can't accept them (0.29.4, Task 4). For now only the cache hook the cycle calls.</summary>
+/// <summary>
+/// Refuses changes from an organization whose subscription has ended and is in its read-only days (0.29.4): people can still view,
+/// export, sign out and manage their own sign-ins, but nothing else is saved. Suspended organizations never reach here (their
+/// sessions end and nobody signs in); a request without an organization (anonymous, the operator console) is not gated.
+/// </summary>
 public static class SubscriptionGate
 {
+    public const string ReadOnlyRefusal = "Your CMX subscription has ended, so nothing can be changed. You can still view and export your data.";
+    public const string ReadOnlyCode = "subscription-read-only";
+    public const string EndedRefusal = "This organization's CMX subscription has ended. Contact CWorks.";
+    public const string EndedCode = "subscription-ended";
+
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
+
+    /// <summary>What the gate needs to know about an organization.</summary>
+    private sealed record Standing(SubscriptionState State, DateOnly? EndsOn);
+
+    private static string Key(Guid tenantId) => $"subscription:{tenantId}";
+
     /// <summary>Forgets what is cached about an organization's state, so a change takes effect at once.</summary>
-    public static void Invalidate(IMemoryCache cache, Guid tenantId)
+    public static void Invalidate(IMemoryCache cache, Guid tenantId) => cache.Remove(Key(tenantId));
+
+    /// <summary>Paths a read-only organization may still change: sign-in and password, its exports, and phones and sign-ins.</summary>
+    public static bool Allowed(PathString path)
     {
+        if (path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/organization-exports") || path.StartsWithSegments("/api/devices")) return true;
+        var parts = (path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 4 && parts[0].Equals("api", StringComparison.OrdinalIgnoreCase) && parts[1].Equals("users", StringComparison.OrdinalIgnoreCase)
+               && parts[3].Equals("devices", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool Changes(string method) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method);
+
+    /// <summary>After sign-in and the key rules, before permissions: a read-only organization's change is refused with 423.</summary>
+    public static IApplicationBuilder UseSubscriptionGate(this IApplicationBuilder app) => app.Use(async (http, next) =>
+    {
+        if (Changes(http.Request.Method) && !Allowed(http.Request.Path)
+            && http.User.Identity?.IsAuthenticated == true
+            && Guid.TryParse(http.User.FindFirstValue(ClaimNames.TenantId), out var tenantId)
+            && await StandingAsync(http, tenantId) is { State: SubscriptionState.ReadOnly })
+        {
+            http.Response.StatusCode = StatusCodes.Status423Locked;
+            http.Response.Headers["X-Subscription"] = "read-only";
+            await http.Response.WriteAsJsonAsync(new { title = Translator.T(ReadOnlyRefusal), status = 423, code = ReadOnlyCode }, options: null, contentType: "application/problem+json");
+            return;
+        }
+        await next();
+    });
+
+    /// <summary>The organization's state and Ends on, kept for 30 seconds (a state change forgets it at once).</summary>
+    private static async Task<Standing?> StandingAsync(HttpContext http, Guid tenantId)
+    {
+        var cache = http.RequestServices.GetRequiredService<IMemoryCache>();
+        if (cache.TryGetValue(Key(tenantId), out Standing? known)) return known;
+        var db = http.RequestServices.GetRequiredService<CmmsDbContext>();
+        var found = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => new Standing(t.State, t.EndsOn)).FirstOrDefaultAsync(http.RequestAborted);
+        if (found is not null) cache.Set(Key(tenantId), found, CacheFor);
+        return found;
     }
 }
