@@ -26,8 +26,8 @@ function Tile({ view, order }: { view: PinnedView; order: string[] }) {
   const unpin = useMutation({ mutationFn: () => put(`/views/${view.id}/pin`, { pinned: false }), onSuccess: refresh, onError: notifyError });
   const link = counterLink(view);
   const value = !allowed ? <Text fz="sm" c="dimmed">{t('home.noAccess')}</Text>
-    : error ? <Tooltip label={error instanceof Error ? error.message : String(error)}><Text fz={28} fw={700} lh={1.1} c="dimmed">—</Text></Tooltip>
-    : <Text fz={28} fw={700} lh={1.1}>{data ? data.total.toLocaleString() : '…'}</Text>;
+    : error ? <Tooltip label={error instanceof Error ? error.message : String(error)}><Text fz={26} fw={600} lh={1.1} c="dimmed">—</Text></Tooltip>
+    : <Text fz={26} fw={600} lh={1.1} className="cmx-code">{data ? data.total.toLocaleString() : '…'}</Text>;
   return (
     <Card p="sm" style={{ position: 'relative' }}>
       <Menu position="bottom-end" shadow="md">
@@ -42,9 +42,9 @@ function Tile({ view, order }: { view: PinnedView; order: string[] }) {
       </Menu>
       <Link to={link.to} state={link.state} style={{ color: 'inherit', textDecoration: 'none' }}>
         <Stack gap={2} pe={24}>
-          <Text fz="xs" c="dimmed" tt="uppercase" fw={700} lineClamp={1}>{t(`home.lists.${view.list}`)}</Text>
+          <Text className="cmx-label" lineClamp={1}>{t(`home.lists.${view.list}`)}</Text>
           {value}
-          <Text fz="sm" fw={500} lineClamp={1}>{view.name}</Text>
+          <Text fz="sm" fw={500} lineClamp={1} c="var(--cmx-ink-2)">{view.name}</Text>
         </Stack>
       </Link>
     </Card>
@@ -60,7 +60,7 @@ export function Counters() {
   const order = data.map((v) => v.id);
   return (
     <Stack gap={6} mb="lg">
-      <Group justify="space-between"><Text fw={600} fz="sm">{t('home.myCounters')}</Text></Group>
+      <Group justify="space-between"><Text className="cmx-label">{t('home.myCounters')}</Text></Group>
       <SimpleGrid cols={{ base: 2, sm: 3, md: 4, lg: 6 }} spacing="sm">
         {data.map((v) => <Tile key={v.id} view={v} order={order} />)}
       </SimpleGrid>

@@ -2923,6 +2923,18 @@
     "coversToday_other": "Covers {{count}} assets today"
   },
   "home": {
+    "overviewTitle": "Operations overview",
+    "needsAttention": "Needs attention",
+    "mostUrgentFirst_one": "{{count}} item · most urgent first",
+    "mostUrgentFirst_other": "{{count}} items · most urgent first",
+    "daysLate_one": "{{count}} d late",
+    "daysLate_other": "{{count}} d late",
+    "workBySite": "Work by {{site}}",
+    "lateCount_one": "{{count}} late",
+    "lateCount_other": "{{count}} late",
+    "notStartedCount_one": "{{count}} not started in time",
+    "notStartedCount_other": "{{count}} not started in time",
+    "completed30": "Completed · 30 days",
     "nothingYet": "Your home page has nothing to show yet. Ask your administrator to set one up for your role.",
     "viewAll": "View all",
     "due": "due {{date}}",

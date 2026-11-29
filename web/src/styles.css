@@ -49,6 +49,9 @@ body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; li
 [data-mantine-color-scheme='dark'] .tree-node:hover { background: var(--mantine-color-dark-6); }
 .tree-node[data-selected='true'] { background: var(--cmx-selected); color: var(--cmx-action); }
 .kpi-card { transition: box-shadow 120ms ease, transform 120ms ease; }
+/* A work tile on the overview: its main link covers the whole tile; the sub-line link sits above it. */
+.cmx-tile-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.cmx-tile:hover { border-color: var(--cmx-control-border); }
 a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-1px); }
 
 /* Printing: documents (purchase orders, reports, count sheets) print without the app chrome. */

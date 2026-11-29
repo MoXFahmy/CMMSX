@@ -6,8 +6,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
-import { IconAlertOctagon, IconAlertTriangle, IconBox, IconCash, IconShieldCheck, IconTool, IconDatabaseImport, IconClipboardList, IconClockExclamation, IconCircleCheck, IconInbox, IconHourglass, IconBellRinging } from '@tabler/icons-react';
-import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
+import { IconAlertOctagon, IconAlertTriangle, IconAlertTriangleFilled, IconBox, IconCash, IconShieldCheck, IconTool, IconDatabaseImport } from '@tabler/icons-react';
+import { PriorityBadge } from '@/components/WorkBadges';
 import { get, post } from '@/api/client';
 import type { Dashboard } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -15,18 +15,56 @@ import { StatusBadge, statusColors } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
 import { fmtDate, fmtMoney, fromNow, notifyError, notifySuccess } from '@/components/utils';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
+import { attentionItems } from './attention';
 
+/** A Control Room panel: a titled header strip (title, optional note or link at the end) over its content. `flush` drops the content padding (tables). */
+export function Panel({ title, aside, flush, children, h100 = true }: { title: ReactNode; aside?: ReactNode; flush?: boolean; children: ReactNode; h100?: boolean }) {
+  return (
+    <Card p={0} h={h100 ? '100%' : undefined}>
+      <Group justify="space-between" wrap="nowrap" gap="sm" px="md" py={12} style={{ borderBlockEnd: '1px solid var(--cmx-line-row)' }}>
+        <Title order={2} fz={16} fw={600} lh="22px" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</Title>
+        {aside && <Text component="div" fz="sm" c="var(--cmx-label)" style={{ flexShrink: 0 }}>{aside}</Text>}
+      </Group>
+      <Box p={flush ? 0 : 'md'}>{children}</Box>
+    </Card>
+  );
+}
+
+/** A count tile: caption, a large number and an optional icon. The tile opens `to`. */
 export function Kpi({ label, value, icon: Icon, color, to }: { label: string; value: string; icon: typeof IconBox; color: string; to?: string }) {
   const inner = (
-    <Group justify="space-between" wrap="nowrap">
-      <Stack gap={2}>
-        <Text c="dimmed" fz="xs" tt="uppercase" fw={700}>{label}</Text>
-        <Text fz={28} fw={700} lh={1.1}>{value}</Text>
+    <Group justify="space-between" wrap="nowrap" align="flex-start">
+      <Stack gap={4} style={{ minWidth: 0 }}>
+        <Text className="cmx-label" lineClamp={1}>{label}</Text>
+        <Text fz={30} fw={600} lh="36px" style={{ overflowWrap: 'anywhere' }}>{value}</Text>
       </Stack>
-      <ThemeIcon size={44} radius="md" variant="light" color={color}><Icon size={24} /></ThemeIcon>
+      <ThemeIcon size={32} radius={4} variant="light" color={color}><Icon size={18} aria-hidden /></ThemeIcon>
     </Group>
   );
-  return to ? <Card component={Link} to={to} className="kpi-card">{inner}</Card> : <Card className="kpi-card">{inner}</Card>;
+  return to ? <Card component={Link} to={to} className="kpi-card" p="md">{inner}</Card> : <Card className="kpi-card" p="md">{inner}</Card>;
+}
+
+/**
+ * A work tile: the caption and large number open the list; the optional sub-line is its own link to a narrower list
+ * (stopped colour with an icon when `alert`). The tile is one click target, with the sub-line sitting above it.
+ */
+function WorkTile({ label, value, to, sub }: { label: string; value: number; to: string; sub?: { text: string; to: string; alert?: boolean } }) {
+  return (
+    <Card p="md" className="kpi-card cmx-tile" style={{ position: 'relative' }}>
+      <Stack gap={4}>
+        <Anchor component={Link} to={to} underline="never" c="inherit" className="cmx-tile-link">
+          <Text className="cmx-label" lineClamp={1}>{label}</Text>
+          <Text fz={32} fw={600} lh="38px" style={{ overflowWrap: 'anywhere' }}>{value.toLocaleString()}</Text>
+        </Anchor>
+        {sub && (
+          <Anchor component={Link} to={sub.to} underline="hover" fz={13} fw={600} style={{ position: 'relative', zIndex: 1, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, color: sub.alert ? 'var(--cmx-stopped-fg)' : 'var(--cmx-label)' }}>
+            {sub.alert && <IconAlertTriangleFilled size={13} aria-hidden />}{sub.text}
+          </Anchor>
+        )}
+      </Stack>
+    </Card>
+  );
 }
 
 /** The dashboard's numbers, fetched once for every section on the page. */
@@ -40,14 +78,16 @@ const since30 = (data: Dashboard) => data.work.completedFrom ?? dayjs().subtract
 
 export function WorkSummary({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
+  const late = data.work.late ?? data.work.overdue;
+  const responseLate = data.work.responseLate ?? 0;
   return (
-    <SimpleGrid cols={{ base: 1, xs: 2, lg: 3 }}>
-      <Kpi label={t('dashboard.openWork')} value={data.work.open.toLocaleString()} icon={IconClipboardList} color="blue" to="/work-orders" />
-      <Kpi label={t('dashboard.lateWork')} value={(data.work.late ?? data.work.overdue).toLocaleString()} icon={IconClockExclamation} color="red" to="/work-orders?view=overdue" />
-      <Kpi label={t('dashboard.dueSoon')} value={(data.work.dueSoon ?? 0).toLocaleString()} icon={IconHourglass} color="orange" to="/work-orders?view=dueSoon" />
-      <Kpi label={t('dashboard.responseLate')} value={(data.work.responseLate ?? 0).toLocaleString()} icon={IconBellRinging} color="red" to="/work-orders?view=responseLate" />
-      <Kpi label={t('dashboard.completed30')} value={data.work.completedLast30.toLocaleString()} icon={IconCircleCheck} color="teal" to={`/work-orders?tab=all&completedFrom=${since30(data)}`} />
-      <Kpi label={t('dashboard.requestsAwaiting')} value={data.work.requestsAwaiting.toLocaleString()} icon={IconInbox} color="grape" to="/work-requests" />
+    <SimpleGrid cols={{ base: 1, xs: 2, lg: 4 }}>
+      <WorkTile label={t('dashboard.openWork')} value={data.work.open} to="/work-orders"
+        sub={{ text: t('home.lateCount', { count: late }), to: '/work-orders?view=overdue', alert: late > 0 }} />
+      <WorkTile label={t('dashboard.dueSoon')} value={data.work.dueSoon ?? 0} to="/work-orders?view=dueSoon"
+        sub={{ text: t('home.notStartedCount', { count: responseLate }), to: '/work-orders?view=responseLate' }} />
+      <WorkTile label={t('home.completed30')} value={data.work.completedLast30} to={`/work-orders?tab=all&completedFrom=${since30(data)}`} />
+      <WorkTile label={t('dashboard.requestsAwaiting')} value={data.work.requestsAwaiting} to="/work-requests" />
     </SimpleGrid>
   );
 }
@@ -55,13 +95,12 @@ export function WorkSummary({ data }: { data: Dashboard }) {
 export function WorkBySite({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   const { terms } = useAuth();
-  if ((data.bySiteWork?.length ?? 0) === 0) return null;
+  if ((data.bySiteWork?.length ?? 0) < 2) return null;
   const since = since30(data);
   return (
-    <Card p={0}>
-      <Title order={5} p="md" pb="xs">{t('dashboard.workBySite', { site: terms.site.toLowerCase() })}</Title>
+    <Panel title={t('home.workBySite', { site: terms.site.toLowerCase() })} flush>
       <Table.ScrollContainer minWidth={520}>
-        <Table verticalSpacing={6} highlightOnHover>
+        <Table verticalSpacing={8} highlightOnHover>
           <Table.Thead><Table.Tr>
             <Table.Th>{terms.site}</Table.Th>
             <Table.Th ta="end">{t('dashboard.openWork')}</Table.Th>
@@ -72,39 +111,52 @@ export function WorkBySite({ data }: { data: Dashboard }) {
           <Table.Tbody>
             {data.bySiteWork!.map((s) => (
               <Table.Tr key={s.siteId}>
-                <Table.Td><Text fz="sm" fw={500}>{s.name}</Text></Table.Td>
-                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?siteId=${s.siteId}`} fz="sm" fw={600}>{s.open.toLocaleString()}</Anchor></Table.Td>
-                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?view=overdue&siteId=${s.siteId}`} fz="sm" fw={600} c={s.late ? 'red' : undefined}>{s.late.toLocaleString()}</Anchor></Table.Td>
-                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?tab=all&completedFrom=${since}&siteId=${s.siteId}`} fz="sm">{s.completedLast30.toLocaleString()}</Anchor></Table.Td>
-                <Table.Td ta="end"><Anchor component={Link} to={`/work-requests?siteId=${s.siteId}`} fz="sm">{s.requestsWaiting.toLocaleString()}</Anchor></Table.Td>
+                <Table.Td><Text fz="sm" fw={500} lineClamp={1} maw={260}>{s.name}</Text></Table.Td>
+                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?siteId=${s.siteId}`} fz="sm" fw={600} className="cmx-code">{s.open.toLocaleString()}</Anchor></Table.Td>
+                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?view=overdue&siteId=${s.siteId}`} fz="sm" fw={600} className="cmx-code" style={s.late ? { color: 'var(--cmx-stopped-fg)' } : undefined}>{s.late.toLocaleString()}</Anchor></Table.Td>
+                <Table.Td ta="end"><Anchor component={Link} to={`/work-orders?tab=all&completedFrom=${since}&siteId=${s.siteId}`} fz="sm" className="cmx-code">{s.completedLast30.toLocaleString()}</Anchor></Table.Td>
+                <Table.Td ta="end"><Anchor component={Link} to={`/work-requests?siteId=${s.siteId}`} fz="sm" className="cmx-code">{s.requestsWaiting.toLocaleString()}</Anchor></Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
-    </Card>
+    </Panel>
   );
 }
 
+/** "Needs attention": the dashboard's urgent open work, late first, each with its next action (open the work order). */
 export function UrgentWork({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
-  if (data.work.urgent.length === 0) return null;
+  const today = data.work.completedFrom ? dayjs(data.work.completedFrom).add(30, 'day').format('YYYY-MM-DD') : dayjs().format('YYYY-MM-DD');
+  const items = attentionItems(data.work.urgent, today);
+  if (items.length === 0) return null;
+  const due = new Map(data.work.urgent.map((w) => [w.id, w.dueDate]));
   return (
-    <Card>
-      <Title order={5} mb="sm">{t('dashboard.urgentWork')}</Title>
-      <Table verticalSpacing={6}><Table.Tbody>
-        {data.work.urgent.map((w) => (
-          <Table.Tr key={w.id}>
-            <Table.Td w={110}><Anchor component={Link} to={`/work-orders/${w.id}`} fz="sm" fw={600}><CodeText>{w.number}</CodeText></Anchor></Table.Td>
-            <Table.Td><Text fz="sm" lineClamp={1}>{w.title}</Text></Table.Td>
-            <Table.Td visibleFrom="sm"><Text fz="sm" c="dimmed">{w.assetNumber}</Text></Table.Td>
-            <Table.Td w={110}><PriorityBadge value={w.priority} /></Table.Td>
-            <Table.Td w={120}><WoStatusBadge status={w.status} /></Table.Td>
-            <Table.Td w={110} visibleFrom="sm"><Text fz="sm" c="dimmed">{fmtDate(w.dueDate)}</Text></Table.Td>
-          </Table.Tr>
+    <Panel title={t('home.needsAttention')} aside={t('home.mostUrgentFirst', { count: items.length })} flush>
+      <Stack gap={0}>
+        {items.map((w, i) => (
+          <Group key={w.id} wrap="nowrap" gap="md" px="md" py={12} style={i > 0 ? { borderBlockStart: '1px solid var(--cmx-line-row)' } : undefined}>
+            <span aria-hidden style={{ width: 32, height: 32, borderRadius: 4, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              background: `var(--cmx-${w.late || w.priority === 'Urgent' ? 'stopped' : 'warning'}-bg)`, color: `var(--cmx-${w.late || w.priority === 'Urgent' ? 'stopped' : 'warning'}-fg)` }}>
+              <IconAlertTriangleFilled size={16} />
+            </span>
+            <Stack gap={2} style={{ flexGrow: 1, minWidth: 0 }}>
+              <Text fz="sm" fw={600} lineClamp={1}>
+                <Anchor component={Link} to={`/work-orders/${w.id}`} fw={600} c="inherit"><CodeText>{w.number}</CodeText></Anchor> · {w.title}
+              </Text>
+              {(w.assetNumber || due.get(w.id)) && (
+                <Text fz={13} c="var(--cmx-label)" lineClamp={1}>
+                  {w.assetNumber && <CodeText>{w.assetNumber}</CodeText>}{w.assetNumber && due.get(w.id) ? ' · ' : ''}{due.get(w.id) && t('home.due', { date: fmtDate(due.get(w.id)) })}
+                </Text>
+              )}
+            </Stack>
+            {w.late ? <StatusChip tone="stopped" label={t('home.daysLate', { count: w.daysLate })} /> : <PriorityBadge value={w.priority} />}
+            <Button component={Link} to={`/work-orders/${w.id}`} variant="default" size="sm" h={{ base: 48, sm: 36 }} style={{ flexShrink: 0 }}>{t('home.open')}</Button>
+          </Group>
         ))}
-      </Table.Tbody></Table>
-    </Card>
+      </Stack>
+    </Panel>
   );
 }
 
@@ -126,8 +178,7 @@ export function AssetSummary({ data }: { data: Dashboard }) {
 export function AssetsByStatus({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   return (
-    <Card h="100%">
-      <Title order={5} mb="md">{t('dashboard.byStatus')}</Title>
+    <Panel title={t('dashboard.byStatus')}>
       <Group justify="center" wrap="nowrap" align="center">
         <DonutChart size={170} thickness={26} withTooltip data={data.byStatus.map((s) => ({ name: t(`status.${s.status}`), value: s.count, color: `${statusColors[s.status]}.6` }))} />
         <Stack gap={6}>
@@ -138,7 +189,7 @@ export function AssetsByStatus({ data }: { data: Dashboard }) {
           ))}
         </Stack>
       </Group>
-    </Card>
+    </Panel>
   );
 }
 
@@ -147,54 +198,50 @@ export function AssetsByCategory({ data }: { data: Dashboard }) {
   const { terms } = useAuth();
   const axes = useChartAxes({ yAxisProps: { width: 170, interval: 0 } });
   return (
-    <Card h="100%">
-      <Title order={5} mb="md">{t('dashboard.byCategory')}</Title>
+    <Panel title={t('dashboard.byCategory')}>
       <BarChart h={Math.max(160, data.byCategory.length * 30 + 40)} data={data.byCategory.map((c) => ({ name: c.name, count: c.count }))} dataKey="name" orientation="vertical" {...axes}
         series={[{ name: 'count', label: terms.assets, color: 'brand.6' }]} gridAxis="none" />
-    </Card>
+    </Panel>
   );
 }
 
 export function AssetsBySite({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   return (
-    <Card h="100%">
-      <Title order={5} mb="sm">{t('dashboard.bySite')}</Title>
-      <Table verticalSpacing={6}>
+    <Panel title={t('dashboard.bySite')} flush>
+      <Table verticalSpacing={8}>
         <Table.Tbody>
           {data.bySite.map((s) => (
             <Table.Tr key={s.siteId}><Table.Td><Anchor component={Link} to={`/assets?siteId=${s.siteId}`} fz="sm">{s.name}</Anchor></Table.Td><Table.Td ta="end" fw={600}>{s.count}</Table.Td></Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
-    </Card>
+    </Panel>
   );
 }
 
 export function WarrantySoon({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   return (
-    <Card h="100%">
-      <Group justify="space-between" mb="sm"><Title order={5}>{t('dashboard.upcomingWarranty')}</Title><ThemeIcon variant="light" color="yellow"><IconShieldCheck size={16} /></ThemeIcon></Group>
+    <Panel title={t('dashboard.upcomingWarranty')} aside={<IconShieldCheck size={16} aria-hidden />}>
       {data.warrantyExpiring.length === 0 ? <Text c="dimmed" fz="sm">{t('common.noRecords')}</Text> : (
         <Stack gap={8}>
           {data.warrantyExpiring.map((a) => (
             <Group key={a.id} justify="space-between" wrap="nowrap">
               <Anchor component={Link} to={`/assets/${a.id}`} fz="sm" lineClamp={1}>{a.assetNumber} · {a.name}</Anchor>
-              <Text fz="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.warrantyExpiresOn)}</Text>
+              <Text fz="xs" c="var(--cmx-label)" style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.warrantyExpiresOn)}</Text>
             </Group>
           ))}
         </Stack>
       )}
-    </Card>
+    </Panel>
   );
 }
 
 export function RecentAssets({ data }: { data: Dashboard }) {
   const { t } = useTranslation();
   return (
-    <Card h="100%">
-      <Title order={5} mb="sm">{t('dashboard.recentAssets')}</Title>
+    <Panel title={t('dashboard.recentAssets')}>
       <Stack gap={8}>
         {data.recentAssets.map((a) => (
           <Group key={a.id} justify="space-between" wrap="nowrap">
@@ -206,7 +253,7 @@ export function RecentAssets({ data }: { data: Dashboard }) {
           </Group>
         ))}
       </Stack>
-    </Card>
+    </Panel>
   );
 }
 
@@ -223,7 +270,7 @@ export function useGreeting() {
  */
 export function ClassicDashboard({ top }: { top?: ReactNode }) {
   const { t } = useTranslation();
-  const { terms, can } = useAuth();
+  const { can } = useAuth();
   const qc = useQueryClient();
   const { data, isLoading } = useDashboard();
   const greeting = useGreeting();
@@ -257,13 +304,13 @@ export function ClassicDashboard({ top }: { top?: ReactNode }) {
 
   return (
     <>
-      <PageHeader title={greeting} subtitle={t('dashboard.subtitle', { sites: terms.sites.toLowerCase() })} />
+      <PageHeader title={t('home.overviewTitle')} subtitle={`${greeting} · ${dayjs().format('dddd DD MMM YYYY')}`} />
       {top}
       {can(P.woView) && (
         <>
           <Box mb="lg"><WorkSummary data={data} /></Box>
-          {(data.bySiteWork?.length ?? 0) > 0 && <Box mb="lg"><WorkBySite data={data} /></Box>}
           {data.work.urgent.length > 0 && <Box mb="lg"><UrgentWork data={data} /></Box>}
+          {(data.bySiteWork?.length ?? 0) > 1 && <Box mb="lg"><WorkBySite data={data} /></Box>}
         </>
       )}
       <Box mb="lg"><AssetSummary data={data} /></Box>
