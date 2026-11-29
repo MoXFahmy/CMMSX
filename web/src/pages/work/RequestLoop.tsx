@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Badge, Button, Card, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Alert, Button, Card, Group, Paper, Rating, Stack, Text, Textarea, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconCheck, IconMessage, IconSend, IconX } from '@tabler/icons-react';

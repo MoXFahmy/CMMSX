@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Button, Card, Drawer, Group, Modal, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Button, Card, Drawer, Group, Modal, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
