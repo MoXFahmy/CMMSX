@@ -16,6 +16,24 @@ public class Tenant : Entity
     /// <summary>SHA-256 (hex) of the link's token; the token itself is only ever in the e-mail.</summary>
     public string? SignUpTokenHash { get; set; }
     public DateTimeOffset? SignUpTokenExpires { get; set; }
+
+    /// <summary>0.29.4: the kind of plan. Organizations from before it are Paid.</summary>
+    public PlanKind Kind { get; set; } = PlanKind.Paid;
+    /// <summary>Office users the plan includes; null = no limit.</summary>
+    public int? OfficeUserLimit { get; set; }
+    /// <summary>Technicians the plan includes; null = no limit.</summary>
+    public int? TechnicianLimit { get; set; }
+    public DateOnly? StartsOn { get; set; }
+    /// <summary>The last day of the subscription; null = no end.</summary>
+    public DateOnly? EndsOn { get; set; }
+    public string? PlanNotes { get; set; }
+    public SubscriptionState State { get; set; } = SubscriptionState.Active;
+    public DateTimeOffset? StateChangedAt { get; set; }
+    /// <summary>An operator suspended it by hand; a new Ends on doesn't reactivate it.</summary>
+    public bool SuspendedManually { get; set; }
+    public DateOnly? SuspendedOn { get; set; }
+    /// <summary>The last reminder threshold (30, 14 or 7 days) e-mailed for the current Ends on.</summary>
+    public int? ReminderSent { get; set; }
 }
 
 /// <summary>Per-tenant configuration stored as JSON. Replaces the legacy keyvalue / relable / tblFeatures tables.</summary>

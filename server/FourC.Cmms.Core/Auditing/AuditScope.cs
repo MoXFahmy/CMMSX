@@ -75,6 +75,9 @@ public static class AuditScope
         typeof(PushMessage), typeof(TechAction), typeof(AiCall), typeof(AiDiagnosisVote), typeof(NumberSequence), typeof(StockReservation),
         typeof(SavedView), typeof(UserListSetting), typeof(WorkOrderStatusChange), typeof(AssetTransfer), typeof(Tenant), typeof(DataProtectionKey),
         typeof(IdentityUserClaim<Guid>), typeof(IdentityUserLogin<Guid>), typeof(IdentityUserToken<Guid>), typeof(PasswordHistory), typeof(FourC.Cmms.Core.Imports.ImportJob),
+        // 0.29.4: the client console's own records (links, daily counts, exports, operators and their log, deletion records).
+        typeof(PasswordLink), typeof(FourC.Cmms.Core.Platform.UsageDay), typeof(FourC.Cmms.Core.Platform.OrganizationExport), typeof(FourC.Cmms.Core.Platform.Operator),
+        typeof(FourC.Cmms.Core.Platform.OperatorSession), typeof(FourC.Cmms.Core.Platform.OperatorLogEntry), typeof(FourC.Cmms.Core.Platform.ClientDeletion),
     };
 
     /// <summary>Whether changes to <paramref name="type"/> are recorded.</summary>

@@ -8,6 +8,7 @@ using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Locations;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.People;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Purchasing;
@@ -59,6 +60,13 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<PasswordHistory> PasswordHistories => Set<PasswordHistory>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<PasswordLink> PasswordLinks => Set<PasswordLink>();
+    public DbSet<FourC.Cmms.Core.Platform.UsageDay> UsageDays => Set<FourC.Cmms.Core.Platform.UsageDay>();
+    public DbSet<FourC.Cmms.Core.Platform.OrganizationExport> OrganizationExports => Set<FourC.Cmms.Core.Platform.OrganizationExport>();
+    public DbSet<FourC.Cmms.Core.Platform.Operator> Operators => Set<FourC.Cmms.Core.Platform.Operator>();
+    public DbSet<FourC.Cmms.Core.Platform.OperatorSession> OperatorSessions => Set<FourC.Cmms.Core.Platform.OperatorSession>();
+    public DbSet<FourC.Cmms.Core.Platform.OperatorLogEntry> OperatorLogEntries => Set<FourC.Cmms.Core.Platform.OperatorLogEntry>();
+    public DbSet<FourC.Cmms.Core.Platform.ClientDeletion> ClientDeletions => Set<FourC.Cmms.Core.Platform.ClientDeletion>();
     public DbSet<FourC.Cmms.Core.Imports.ImportJob> ImportJobs => Set<FourC.Cmms.Core.Imports.ImportJob>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
@@ -159,6 +167,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Slug).HasMaxLength(100);
             e.HasIndex(x => x.Slug).IsUnique();
             e.Property(x => x.SignUpTokenHash).HasMaxLength(64);
+            e.Property(x => x.Kind).HasDefaultValue(PlanKind.Paid);
+            e.Property(x => x.State).HasDefaultValue(SubscriptionState.Active);
+            e.Property(x => x.SuspendedManually).HasDefaultValue(false);
+            e.Property(x => x.PlanNotes).HasMaxLength(2000);
             e.Property(x => x.Settings).HasConversion(JsonConverter<TenantSettings>()).Metadata.SetValueComparer(JsonComparer<TenantSettings>());
         });
 
@@ -363,6 +375,59 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.CreatedByName).HasMaxLength(200);
             e.HasIndex(x => x.Prefix);
             e.HasIndex(x => new { x.TenantId, x.ServiceAccountId });
+        });
+
+        b.Entity<PasswordLink>(e =>
+        {
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.HasIndex(x => x.TokenHash);
+        });
+
+        b.Entity<UsageDay>(e =>
+        {
+            e.Property(x => x.AiCostMonth).HasPrecision(18, 4);
+            e.HasIndex(x => new { x.TenantId, x.Day }).IsUnique();
+        });
+
+        b.Entity<OrganizationExport>(e =>
+        {
+            e.Property(x => x.RequestedBy).HasMaxLength(200);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.StorageKey).HasMaxLength(500);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.HasIndex(x => new { x.TenantId, x.RequestedAt });
+        });
+
+        // The platform's own records: no TenantId and no link to an organization's tables, so they outlive any organization.
+        b.Entity<Operator>(e =>
+        {
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.NormalizedEmail).HasMaxLength(256);
+            e.HasIndex(x => x.NormalizedEmail).IsUnique();
+            e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.Role).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.PasswordHash).HasMaxLength(500);
+            e.Property(x => x.ProtectedTotpSecret).HasMaxLength(1000);
+            e.Property(x => x.RecoveryCodeHashes).HasConversion(JsonConverter<List<string>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<string>>());
+            e.Property(x => x.SetupTokenHash).HasMaxLength(64);
+        });
+        b.Entity<OperatorSession>(e => e.HasIndex(x => x.OperatorId));
+        b.Entity<OperatorLogEntry>(e =>
+        {
+            e.Property(x => x.OperatorName).HasMaxLength(200);
+            e.Property(x => x.Action).HasMaxLength(100);
+            e.Property(x => x.ClientName).HasMaxLength(200);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasIndex(x => new { x.ClientId, x.At });
+        });
+        b.Entity<ClientDeletion>(e =>
+        {
+            e.Property(x => x.ClientName).HasMaxLength(200);
+            e.Property(x => x.Slug).HasMaxLength(100);
+            e.Property(x => x.DeletedBy).HasMaxLength(200);
+            e.Property(x => x.SkippedExportReason).HasMaxLength(500);
+            e.Property(x => x.IrelandPurgedBy).HasMaxLength(200);
+            e.HasIndex(x => x.ClientId);
         });
 
         b.Entity<AuditEntry>(e =>
