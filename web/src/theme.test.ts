@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_THEME } from '@mantine/core';
 import { theme } from './theme';
 
 const tokens = readFileSync(fileURLToPath(new URL('./tokens.css', import.meta.url)), 'utf8');
@@ -42,5 +43,10 @@ describe('Control Room theme', () => {
     expect(tokens).toContain('--cmx-stopped: #C42B1C');
     expect(darkBlock).toContain('--cmx-canvas: #0E1217');
     expect(darkBlock).toContain('--cmx-action: #5B8DEF');
+  });
+  it('makes the light variant of a status colour the tone chip', () => {
+    const r = theme.variantColorResolver!({ color: 'red', variant: 'light', theme: DEFAULT_THEME });
+    expect(r.background).toBe('var(--cmx-stopped-bg)');
+    expect(r.color).toBe('var(--cmx-stopped-fg)');
   });
 });
