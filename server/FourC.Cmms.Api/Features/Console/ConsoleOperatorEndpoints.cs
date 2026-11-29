@@ -10,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
-/// The console's sign-in and its operators (0.29.4), under <c>/api/operator</c>: <c>/auth</c> (sign-in with password then code, the setup
-/// link, sign-out, who am I) and <c>/operators</c> (Owners only). Every refusal of a sign-in is the same 401, whatever the reason; failures
-/// count toward the operator's lockout and the address guard. Log lines carry the operator's id only. Not in the API description: the
-/// console isn't part of the API clients use.
+/// The console's sign-in and its operators (0.29.4), on the console group (<see cref="OperatorAuth.MapConsole"/>, <c>/api/operator</c>):
+/// <c>/auth</c> (sign-in with password then code, the setup link, sign-out, who am I) and <c>/operators</c> (Owners only). The group needs a
+/// session everywhere; only the steps before one exists, and sign-out, are open. Every refusal of a sign-in is the same 401, whatever the
+/// reason; failures count toward the operator's lockout and the address guard. Log lines carry the operator's id only.
 /// </summary>
 public static class ConsoleOperatorEndpoints
 {
@@ -33,22 +33,24 @@ public static class ConsoleOperatorEndpoints
 
     private enum Outcome { Passed, Failed, LockedOut, Refused }
 
-    public static void MapConsoleOperatorEndpoints(this RouteGroupBuilder api)
+    /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
+    public static void MapConsoleOperatorEndpoints(this RouteGroupBuilder console)
     {
-        var auth = api.MapGroup("/operator/auth").WithTags("Console").ExcludeFromDescription();
+        var auth = console.MapGroup("/auth");
         auth.MapPost("/sign-in", SignInAsync).AllowAnonymous();
         auth.MapPost("/code", CodeAsync).AllowAnonymous();
         auth.MapPost("/setup/check", SetupCheckAsync).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
         auth.MapPost("/setup", SetupAsync).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
         auth.MapPost("/setup/confirm", SetupConfirmAsync).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
         auth.MapPost("/sign-out", SignOutAsync).AllowAnonymous();
-        auth.MapGet("/me", MeAsync).RequireAuthorization(OperatorAuth.Policy);
+        auth.MapGet("/me", MeAsync); // the group's session policy
 
-        var operators = api.MapGroup("/operator/operators").WithTags("Console").ExcludeFromDescription().RequireAuthorization(OperatorAuth.OwnerPolicy);
+        var operators = console.MapGroup("/operators").RequireAuthorization(OperatorAuth.OwnerPolicy);
         operators.MapGet("", ListAsync);
         operators.MapPost("", AddAsync);
         operators.MapPut("/{id:guid}", ChangeAsync);
         operators.MapPost("/{id:guid}/resend-setup", ResendSetupAsync);
+        operators.MapPost("/{id:guid}/reset-sign-in", ResetSignInAsync);
     }
 
     // ---------------- Sign-in ----------------
@@ -95,14 +97,15 @@ public static class ConsoleOperatorEndpoints
             return Outcome.Passed;
         }, ct);
         if (outcome != Outcome.Passed) return Failure(guard, address, logs, id, outcome, InvalidSignIn);
-        await http.SignInAsync(OperatorAuth.PendingScheme, OperatorAuth.PendingPrincipal(id),
+        await http.SignInAsync(OperatorAuth.PendingScheme, OperatorAuth.PendingPrincipal(id, now),
             new AuthenticationProperties { IsPersistent = false, ExpiresUtc = now + OperatorAuth.PendingLife });
         return Results.Ok(new { next = "code" });
     }
 
     /// <summary>
     /// The code step, behind the pending cookie: the authenticator's code (a step after the last one used) or an unused recovery code, which
-    /// is then gone. Starts the session, sets the console cookie and ends the pending one. Wrong codes count toward the same lockout.
+    /// is then gone. Starts the session, sets the console cookie and ends the pending one. Wrong codes count toward the same lockout. A pending
+    /// ticket is good for one sign-in: one issued before the operator's last sign-in (a copy kept and replayed) is refused like a wrong code.
     /// </summary>
     private static async Task<IResult> CodeAsync(CodeRequest req, HttpContext http, SignInGuard guard, IConfiguration config, IDataProtectionProvider protection,
         ILoggerFactory logs, CancellationToken ct)
@@ -110,14 +113,15 @@ public static class ConsoleOperatorEndpoints
         var address = VisitorAddress.Of(http, config);
         if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
         var pending = await http.AuthenticateAsync(OperatorAuth.PendingScheme);
-        if (!pending.Succeeded || !Guid.TryParse(pending.Principal?.FindFirstValue(OperatorAuth.PendingClaim), out var id))
+        if (!pending.Succeeded || !Guid.TryParse(pending.Principal?.FindFirstValue(OperatorAuth.PendingClaim), out var id)
+            || OperatorAuth.PendingIssued(pending.Principal!) is not { } issued)
             return OperatorAuth.Problem(SignInAgain, StatusCodes.Status401Unauthorized);
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
         var (outcome, session) = await db.InTransactionAsync<(Outcome, Started?)>(async tk =>
         {
             var op = await OperatorAuth.LockAsync(db, id, tk);
-            if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null } || op.LockedUntil > now)
+            if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null } || op.LockedUntil > now || op.LastSignInAt > issued)
                 return (Outcome.Refused, (Started?)null);
             bool right;
             if (!string.IsNullOrWhiteSpace(req.Code))
@@ -359,5 +363,37 @@ public static class ConsoleOperatorEndpoints
         OperatorLog.Add(db, me.FullName, me.Id, "OperatorSetupResent", null, null, new { operatorId = op.Id, fullName = op.FullName });
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Starts another operator's sign-in again (a lost phone): password, authenticator, recovery codes and any lockout are cleared under the
+    /// operator's row lock, every session ends, and a fresh 24-hour setup link goes to their own address. Never your own; only an active operator.
+    /// </summary>
+    private static async Task<IResult> ResetSignInAsync(Guid id, HttpContext http, EmailOutbox outbox, CancellationToken ct)
+    {
+        var meId = OperatorAuth.Id(http.User);
+        if (id == meId) return OperatorAuth.Problem("You can't reset your own sign-in. Ask another owner.");
+        if (!outbox.Available) return OperatorAuth.Problem(NoEmail);
+        var now = DateTimeOffset.UtcNow;
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        return await db.InTransactionAsync<IResult>(async tk =>
+        {
+            var op = await OperatorAuth.LockAsync(db, id, tk);
+            if (op is null) return OperatorAuth.Problem("Operator not found.", StatusCodes.Status404NotFound);
+            if (!op.IsActive) return OperatorAuth.Problem("This operator is inactive.");
+            var me = await OperatorAuth.CurrentAsync(db, http.User, tk);
+            op.PasswordHash = null;
+            op.ProtectedTotpSecret = null;
+            op.TotpConfirmedAt = null;
+            op.LastTotpStep = null;
+            op.RecoveryCodeHashes = [];
+            op.FailedAttempts = 0;
+            op.LockedUntil = null;
+            await db.OperatorSessions.Where(s => s.OperatorId == id && s.RevokedAt == null).ExecuteUpdateAsync(x => x.SetProperty(s => s.RevokedAt, now), tk);
+            await OperatorAuth.SendSetupLinkAsync(db, op, now, http.RequestServices, tk);
+            OperatorLog.Add(db, me.FullName, me.Id, "OperatorSignInReset", null, null, new { operatorId = op.Id, fullName = op.FullName });
+            await db.SaveChangesAsync(tk);
+            return Results.Ok(new { ok = true });
+        }, ct);
     }
 }

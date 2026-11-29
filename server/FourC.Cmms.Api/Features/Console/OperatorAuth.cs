@@ -36,6 +36,8 @@ public static class OperatorAuth
     public const string RoleClaim = "op_role";
     /// <summary>The pending step's only claim: the operator whose password was right.</summary>
     public const string PendingClaim = "op_pending";
+    /// <summary>When the pending ticket was issued (UTC ticks), so a ticket from before the operator's last sign-in is refused.</summary>
+    public const string PendingIssuedClaim = "op_pending_at";
 
     /// <summary>The data-protection purpose of the authenticator secret.</summary>
     public const string TotpPurpose = "Operator.Totp";
@@ -91,12 +93,61 @@ public static class OperatorAuth
             .RequireClaim(RoleClaim, nameof(OperatorRole.Owner)));
     }
 
+    // ---------------- The console's routes ----------------
+
+    public const string NotFromConsole = "This change didn't come from the CMX console's own page, so it wasn't made.";
+
+    /// <summary>
+    /// The one group every console endpoint hangs off: <c>/api/operator</c>. It fails closed: every endpoint in it needs a console session
+    /// (<see cref="Policy"/>) unless it says <c>AllowAnonymous</c> itself, and every change in it must come from the console's own page
+    /// (<see cref="SameSiteChange"/>). Kept out of the API description: the console isn't part of the API clients use. Created once, in
+    /// Program.cs; each set of console endpoints maps onto the group it returns.
+    /// </summary>
+    public static RouteGroupBuilder MapConsole(this RouteGroupBuilder api)
+    {
+        var console = api.MapGroup("/operator").RequireAuthorization(Policy).WithTags("Console").ExcludeFromDescription();
+        console.AddEndpointFilter(async (context, next) =>
+            SameSiteChange(context.HttpContext.Request, context.HttpContext.RequestServices.GetRequiredService<IConfiguration>())
+                ? await next(context)
+                : Problem(NotFromConsole, StatusCodes.Status403Forbidden));
+        return console;
+    }
+
+    /// <summary>
+    /// Whether a request may change something: reading always may; a change (POST, PUT, PATCH, DELETE) only when the browser says it comes from
+    /// this same origin (<c>Sec-Fetch-Site: same-origin</c>, or no such header, as from older browsers and scripts) and any <c>Origin</c> it
+    /// carries is this site's: the request's own scheme and host, or <c>App:PublicUrl</c>'s. The cookies are SameSite=Strict already; this
+    /// also covers changes with no body, which need no special content type to be sent from another page.
+    /// </summary>
+    public static bool SameSiteChange(HttpRequest request, IConfiguration config)
+    {
+        if (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method) || HttpMethods.IsTrace(request.Method)) return true;
+        var fetchSite = request.Headers["Sec-Fetch-Site"].ToString();
+        if (fetchSite.Length > 0 && !fetchSite.Equals("same-origin", StringComparison.OrdinalIgnoreCase)) return false;
+        var origin = request.Headers.Origin.ToString();
+        if (origin.Length == 0) return true;
+        if (!System.Uri.TryCreate(origin, UriKind.Absolute, out var from)) return false; // "null" (a sandboxed or privacy-hiding page) included
+        if (SameOrigin(from, request.Scheme, request.Host.Host, request.Host.Port ?? (request.IsHttps ? 443 : 80))) return true;
+        return config["App:PublicUrl"] is { Length: > 0 } url && System.Uri.TryCreate(url, UriKind.Absolute, out var publicSite)
+               && SameOrigin(from, publicSite.Scheme, publicSite.Host, publicSite.Port);
+    }
+
+    private static bool SameOrigin(System.Uri origin, string scheme, string host, int port) =>
+        origin.Scheme.Equals(scheme, StringComparison.OrdinalIgnoreCase) && origin.Host.Equals(host, StringComparison.OrdinalIgnoreCase) && origin.Port == port;
+
     // ---------------- Principals and sessions ----------------
 
     public static ClaimsPrincipal Principal(Guid operatorId, Guid sessionId, OperatorRole role) =>
         new(new ClaimsIdentity([new Claim(IdClaim, operatorId.ToString()), new Claim(SessionClaim, sessionId.ToString()), new Claim(RoleClaim, role.ToString())], Scheme));
 
-    public static ClaimsPrincipal PendingPrincipal(Guid operatorId) => new(new ClaimsIdentity([new Claim(PendingClaim, operatorId.ToString())], PendingScheme));
+    /// <summary>The pending step's ticket: the operator, and exactly when the password was right (the ticket's own issue time is kept only to the second).</summary>
+    public static ClaimsPrincipal PendingPrincipal(Guid operatorId, DateTimeOffset issued) => new(new ClaimsIdentity(
+        [new Claim(PendingClaim, operatorId.ToString()), new Claim(PendingIssuedClaim, issued.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture))], PendingScheme));
+
+    /// <summary>When a pending ticket was issued, to the tick; null when it doesn't say.</summary>
+    public static DateTimeOffset? PendingIssued(ClaimsPrincipal pending) =>
+        long.TryParse(pending.FindFirstValue(PendingIssuedClaim), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var ticks)
+            ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
 
     /// <summary>The signed-in operator's id (the console's endpoints run only behind <see cref="Policy"/>).</summary>
     public static Guid Id(ClaimsPrincipal user) =>

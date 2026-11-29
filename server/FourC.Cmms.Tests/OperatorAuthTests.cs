@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Features;
+using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -252,7 +253,8 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var used = await Ok(await c.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[0] }));
         Assert.Equal(9, used.GetProperty("recoveryCodesLeft").GetInt32());
         await Ok(await c.GetAsync("/api/operator/auth/me"));
-        // The pending step ended with the sign-in: it can't be used for another.
+        // The sign-in also deleted this browser's pending cookie, so a second code here has nothing to go with (a pending ticket
+        // replayed from elsewhere is refused by the server too: A_pending_ticket_is_good_for_one_sign_in_only).
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[1] })).StatusCode);
         await Ok(await c.PostAsync("/api/operator/auth/sign-out", null));
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/operator/auth/me")).StatusCode);
@@ -422,6 +424,142 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("Operator:AllowedNetworks", "10.0.0.0/33"));
         var e = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("Operator:AllowedNetworks", e.ToString());
+    }
+
+    [SkippableFact]
+    public async Task A_pending_ticket_is_good_for_one_sign_in_only()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx);
+        var c = fx.Client();
+        var password = await PasswordAsync(c, op.Email, OpPassword);
+        await Ok(password);
+        var ticket = CookieValue(password, "cmx.op.pending");
+        // Sent under the console cookie's name, the pending ticket opens nothing.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, $"cmx.op={ticket}").GetAsync("/api/operator/auth/me")).StatusCode);
+        await Ok(await CodeAsync(c, CodeNow(op.Secret)));
+
+        // Replayed after the sign-in it led to (here with a good recovery code): refused, and the code isn't used up.
+        var replay = await Raw(fx, $"cmx.op.pending={ticket}").PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[0] });
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+        Assert.Equal(10, (await ReadAsync(fx, op.Id)).RecoveryCodeHashes.Count);
+
+        // Deactivated between the password and the code: the code opens nothing.
+        var other = await OperatorAsync(fx);
+        var d = fx.Client();
+        await Ok(await PasswordAsync(d, other.Email, OpPassword));
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == other.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.IsActive, false)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(d, CodeNow(other.Secret))).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await d.GetAsync("/api/operator/auth/me")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Changes_from_another_site_are_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await SignedInAsync(fx, await OperatorAsync(fx));
+        var email = Addr("invited");
+        // No Sec-Fetch-Site and no Origin (a test client, an older browser): allowed.
+        var invited = Id(await Ok(await owner.PostAsJsonAsync("/api/operator/operators", new { email, fullName = "Invited Person", role = "Support" })));
+
+        Task<HttpResponseMessage> Resend(string header, string value)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/operator/operators/{invited}/resend-setup");
+            request.Headers.TryAddWithoutValidation(header, value);
+            return owner.SendAsync(request);
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, (await Resend("Sec-Fetch-Site", "same-site")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Resend("Sec-Fetch-Site", "cross-site")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Resend("Origin", "https://cmx.example.test")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Resend("Origin", "null")).StatusCode);
+        Assert.Single(await RowsAsync(fx, email)); // nothing refused was done
+
+        // From the console's own page: allowed (the request's own origin, or the configured public address).
+        await Ok(await Resend("Sec-Fetch-Site", "same-origin"));
+        await Ok(await Resend("Origin", "http://localhost"));
+        await Ok(await Resend("Origin", "https://cmms.test"));
+        Assert.Equal(4, (await RowsAsync(fx, email)).Count);
+
+        // The steps anyone can reach are covered too; reading never is refused.
+        var signIn = new HttpRequestMessage(HttpMethod.Post, "/api/operator/auth/sign-in") { Content = JsonContent.Create(new { email, password = OpPassword }) };
+        signIn.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+        Assert.Equal(HttpStatusCode.Forbidden, (await fx.Client().SendAsync(signIn)).StatusCode);
+        var read = new HttpRequestMessage(HttpMethod.Get, "/api/operator/operators");
+        read.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+        Assert.Equal(HttpStatusCode.OK, (await owner.SendAsync(read)).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Owners_reset_another_operators_sign_in()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OperatorAsync(fx);
+        var c = await SignedInAsync(fx, owner);
+        var support = await OperatorAsync(fx, OperatorRole.Support);
+        var s = await SignedInAsync(fx, support);
+
+        await Bad(await c.PostAsync($"/api/operator/operators/{owner.Id}/reset-sign-in", null)); // never yourself
+        Assert.Equal(HttpStatusCode.Forbidden, (await s.PostAsync($"/api/operator/operators/{owner.Id}/reset-sign-in", null)).StatusCode); // Support can't
+        await Ok(await c.PostAsync($"/api/operator/operators/{support.Id}/reset-sign-in", null));
+
+        // Signed out everywhere, nothing of the old sign-in kept, and a fresh setup link at their own address.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await s.GetAsync("/api/operator/auth/me")).StatusCode);
+        Assert.All(await DbAsync(fx, db => db.OperatorSessions.AsNoTracking().Where(x => x.OperatorId == support.Id).ToListAsync()), x => Assert.NotNull(x.RevokedAt));
+        var stored = await ReadAsync(fx, support.Id);
+        Assert.Null(stored.PasswordHash);
+        Assert.Null(stored.ProtectedTotpSecret);
+        Assert.Null(stored.TotpConfirmedAt);
+        Assert.Null(stored.LastTotpStep);
+        Assert.Empty(stored.RecoveryCodeHashes);
+        Assert.Equal(0, stored.FailedAttempts);
+        Assert.Null(stored.LockedUntil);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PasswordAsync(fx.Client(), support.Email, OpPassword)).StatusCode);
+        var row = Assert.Single(await RowsAsync(fx, support.Email));
+        Assert.Equal("Set up your CMX console sign-in", row.Subject);
+        var log = await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.OperatorId == owner.Id).ToListAsync());
+        Assert.Equal("OperatorSignInReset", Assert.Single(log).Action);
+
+        // The link sets the sign-in up again.
+        var token = TokenIn.Match(row.TextBody).Groups[1].Value;
+        var again = fx.Client();
+        var setup = await Ok(await again.PostAsJsonAsync("/api/operator/auth/setup", new { token, password = "A-new-Passw0rd!" }));
+        var secret = FromBase32(setup.GetProperty("secret").GetString()!);
+        Assert.Equal(10, (await Ok(await again.PostAsJsonAsync("/api/operator/auth/setup/confirm", new { token, code = CodeNow(secret) }))).GetProperty("recoveryCodes").GetArrayLength());
+        await Ok(await PasswordAsync(again, support.Email, "A-new-Passw0rd!"));
+        await Ok(await CodeAsync(again, CodeNow(secret, 30)));
+        Assert.Equal("Support", (await Ok(await again.GetAsync("/api/operator/auth/me"))).GetProperty("role").GetString());
+
+        // Only active operators.
+        await Ok(await c.PutAsJsonAsync($"/api/operator/operators/{support.Id}", new { role = "Support", isActive = false }));
+        await Bad(await c.PostAsync($"/api/operator/operators/{support.Id}/reset-sign-in", null));
+    }
+
+    [SkippableFact]
+    public async Task Sent_setup_links_are_not_kept()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await SignedInAsync(fx, await OperatorAsync(fx));
+        var email = Addr("kept");
+        await Ok(await owner.PostAsJsonAsync("/api/operator/operators", new { email, fullName = "Kept Person", role = "Support" }));
+        // Another platform e-mail goes in the same run: it keeps its text.
+        var other = Addr("other");
+        await DbAsync(fx, async db =>
+        {
+            await fx.Factory!.Services.GetRequiredService<EmailOutbox>().QueuePlatformAsync(db, "subscription.reminder", other, null,
+                EmailTemplates.SubscriptionReminderCopy("Kept Co", new DateOnly(2027, 3, 1), 30), CancellationToken.None);
+            return await db.SaveChangesAsync();
+        });
+
+        var sender = fx.Factory!.Services.GetRequiredService<EmailSenderService>();
+        while (await sender.RunOnceAsync() > 0) { }
+
+        Assert.Matches(TokenIn, Assert.Single(fx.Emails.To(email)).Text); // the operator got the link
+        var row = Assert.Single(await RowsAsync(fx, email));
+        Assert.Equal(EmailStatus.Sent, row.Status);
+        Assert.Equal("Set up your CMX console sign-in", row.Subject);
+        Assert.Equal("", row.HtmlBody); // the link isn't kept once sent
+        Assert.Equal("", row.TextBody);
+        Assert.NotEqual("", Assert.Single(await RowsAsync(fx, other)).TextBody);
     }
 
     [SkippableFact]

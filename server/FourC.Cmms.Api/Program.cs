@@ -262,7 +262,10 @@ FourC.Cmms.Api.Features.Ai.AiEndpoints.MapAiEndpoints(api);
 api.MapTechActions();
 api.MapLabelEndpoints();
 api.MapPrintLayoutEndpoints();
-api.MapConsoleOperatorEndpoints();
+// The client console (0.29.4): one group, /api/operator, that every console feature maps onto. It needs a console session unless an
+// endpoint opens itself, and takes changes only from the console's own page.
+var console = api.MapConsole();
+console.MapConsoleOperatorEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

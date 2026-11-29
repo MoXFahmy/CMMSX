@@ -86,12 +86,17 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
                     row.Status = EmailStatus.Sent;
                     row.SentAt = DateTimeOffset.UtcNow;
                     row.LastError = null;
+                    ForgetKeyText(row);
                     sent++;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested) // a timeout is a failed attempt; only shutdown stops the batch
                 {
                     row.LastError = ex.Message.Length > 1000 ? ex.Message[..1000] : ex.Message;
-                    if (row.Attempts >= MaxAttempts) row.Status = EmailStatus.Failed;
+                    if (row.Attempts >= MaxAttempts)
+                    {
+                        row.Status = EmailStatus.Failed;
+                        ForgetKeyText(row);
+                    }
                     else row.NextAttemptAt = at + RetryDelays[Math.Min(row.Attempts, RetryDelays.Length) - 1];
                     log.LogWarning("E-mail {Id} to {To} failed (attempt {Attempt}): {Error}", row.Id, row.ToAddress, row.Attempts, row.LastError);
                 }
@@ -101,5 +106,16 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
         var cutoff = at - KeepSent;
         await all.Where(e => e.Status == EmailStatus.Sent && e.SentAt < cutoff).ExecuteDeleteAsync(ct);
         return sent;
+    }
+
+    /// <summary>
+    /// A console setup link (0.29.4) is a key to an operator account: once its e-mail is sent, or has failed for good, the link's text isn't
+    /// kept. The row and its subject stay as the record that it was sent.
+    /// </summary>
+    private static void ForgetKeyText(OutboundEmail row)
+    {
+        if (row.EventKey != OperatorAuth.SetupEventKey) return;
+        row.HtmlBody = "";
+        row.TextBody = "";
     }
 }
