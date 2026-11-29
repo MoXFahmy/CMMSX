@@ -20,3 +20,26 @@ describe('phone checklist', () => {
     expect(pressed(render(step({ answer: 'Ok', isDone: true })))).toBe("OK");
   });
 });
+
+describe('phone checklist, Control Room (0.29.3)', () => {
+  const withPoint = (x: TechStep) => renderHtml(
+    <Checklist job={{ id: 'w1', tasks: [x], roundAssets: [], files: [], asset: { id: 'a1' } } as unknown as TechJob}
+      bundle={{ points: [{ id: 'p1', unit: 'V', decimals: 1, alertLow: 24, alertHigh: 27.6 }] } as never} meters={[]} stepPhotos={{}} onChange={() => {}} onPhoto={() => {}} />);
+
+  it('shows the normal range under a reading when the step has limits', () => {
+    const text = (h: string) => h.replace(/<[^>]+>/g, '');
+    expect(text(withPoint(step({ type: 'Number', measurementPointId: 'p1' })))).toContain('Normal 24.0–27.6 V');
+    expect(withPoint(step({ type: 'Number', measurementPointId: 'p1' }))).toMatch(/dir="ltr" class="cmx-code">24.0–27.6 V/);
+    expect(text(render(step({ type: 'Number' })))).not.toContain('Normal ');
+  });
+
+  it('numbers the steps and counts the done ones', () => {
+    const html = render(step({ answer: 'Ok', isDone: true }));
+    expect(html).toContain('1 of 1 done');
+    expect(html).toMatch(/class="tech-step-num"[^>]*data-done="true"/);
+  });
+
+  it('uses large answer buttons on the phone (48 px or more)', () => {
+    expect(render(step({}))).toMatch(/<button[^>]*data-size="lg"[^>]*aria-pressed/);
+  });
+});

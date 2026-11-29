@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Group, Indicator, Loader, Stack, Switch, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Group, Indicator, Loader, Stack, Switch, Text, TextInput, Title, UnstyledButton, useMantineColorScheme } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { changeLabelKey } from './changeLabel';
@@ -8,13 +8,16 @@ import { NewWorkOrderPage } from './JobExtras';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { notifications } from '@mantine/notifications';
-import { IconClock, IconCloudOff, IconCloudCheck, IconFingerprint, IconList, IconLogout, IconPackage, IconRefresh, IconScan, IconSearch, IconTransferVertical } from '@tabler/icons-react';
+import { IconClock, IconCloudOff, IconCloudCheck, IconFingerprint, IconList, IconLogout, IconMoon, IconPackage, IconRefresh, IconScan, IconSearch, IconSun, IconTransferVertical } from '@tabler/icons-react';
 import { BIOMETRIC_KEY, biometricAvailable, registerPush, shouldLock, verifyBiometric } from './native';
 import { sendPushToken } from './api';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDateTime, fromNow } from '@/components/utils';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { dueLabel } from './due';
+import { TECH_NAV_HEIGHT, syncStrip } from './jobLayout';
+import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 import { JobPage } from './JobPage';
 import { DayPage } from './DayPage';
 import { PlacePage } from './PlacePage';
@@ -101,8 +104,11 @@ function TechShell() {
   if (phase !== 'ready') return <PhaseScreen phase={phase} />;
   if (locked.locked) return <LockScreen onUnlock={locked.unlock} />;
   return (
-    <Box mih="100vh" pb={72} bg="var(--mantine-color-gray-0)">
-      <Header />
+    <Box mih="100vh" pb={TECH_NAV_HEIGHT + 8} bg="var(--cmx-canvas)" className="tech-shell">
+      <div className="tech-top">
+        <Header />
+        <SyncStrip />
+      </div>
       <Box p="sm" maw={720} mx="auto">
         <Routes>
           <Route path="/tech" element={<MyJobsPage />} />
@@ -136,22 +142,50 @@ function Header() {
     onConfirm: () => { void signOut().then((ok) => { if (!ok) notifications.show({ color: 'orange', message: t('tech.signOutNeedsSignal') }); }); },
   });
   return (
-    <Group justify="space-between" px="sm" py={8} bg="white" style={{ borderBottom: '1px solid var(--mantine-color-gray-3)', position: 'sticky', top: 0, zIndex: 10 }}>
-      <div>
-        <Text fw={700} fz="sm">{t('app.name')}</Text>
-        <Text fz="xs" c="dimmed">{fullName}</Text>
+    <Group justify="space-between" wrap="nowrap" gap={4} ps="sm" pe={4} mih={56} className="tech-header">
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <Text fw={600} fz="sm" truncate>{t('app.name')}</Text>
+        <Text fz="xs" c="dimmed" truncate>{fullName}</Text>
       </div>
-      <Group gap="xs">
-        <Badge variant="light" color={online ? 'teal' : 'gray'} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}>
+      <Group gap={0} wrap="nowrap">
+        <Badge variant="light" color={online ? 'teal' : 'gray'} me={4} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}>
           {online ? t('tech.online') : t('tech.offline')}
         </Badge>
-        <Indicator label={waiting} size={16} disabled={waiting === 0} color={queue.some((c) => c.state === 'failed') ? 'red' : 'orange'}>
-          <ActionIcon component={Link} to="/tech/sync" variant="default" aria-label={t('tech.sync')}><IconTransferVertical size={16} /></ActionIcon>
-        </Indicator>
         {/* The full app needs a connection; without one it would only fail. */}
-        {online && <Anchor fz="xs" href="/" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('tech.fullApp')}</Anchor>}
-        <ActionIcon variant="subtle" color="gray" onClick={confirmSignOut} aria-label={t('tech.signOut')}><IconLogout size={16} /></ActionIcon>
+        {online && <Anchor fz="xs" px={4} href="/" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('tech.fullApp')}</Anchor>}
+        <Indicator label={waiting} size={16} offset={10} disabled={waiting === 0} color={queue.some((c) => c.state === 'failed') ? 'red' : 'orange'}>
+          <ActionIcon component={Link} to="/tech/sync" size={48} variant="subtle" color="gray" aria-label={t('tech.sync')}><IconTransferVertical size={20} /></ActionIcon>
+        </Indicator>
+        <NightToggle />
+        <ActionIcon size={48} variant="subtle" color="gray" onClick={confirmSignOut} aria-label={t('tech.signOut')}><IconLogout size={20} /></ActionIcon>
       </Group>
+    </Group>
+  );
+}
+
+/** Night shift (0.29.3): the same colour-scheme setting as the full app (Mantine's own storage). */
+function NightToggle() {
+  const { t } = useTranslation();
+  const { colorScheme, toggleColorScheme } = useMantineColorScheme();
+  const night = colorScheme === 'dark';
+  return (
+    <ActionIcon size={48} variant="subtle" color="gray" onClick={() => toggleColorScheme()} aria-label={night ? t('tech.dayMode') : t('tech.nightMode')} aria-pressed={night}>
+      {night ? <IconSun size={20} /> : <IconMoon size={20} />}
+    </ActionIcon>
+  );
+}
+
+/** "No signal · 2 changes saved on this phone" / "2 changes waiting to send", under the header (0.29.3); hidden when online with nothing waiting. */
+function SyncStrip() {
+  const { t } = useTranslation();
+  const { online, queue } = useTech();
+  const kind = syncStrip(online, queue.length);
+  if (!kind) return null;
+  const text = kind === 'waiting' ? t('tech.syncWaiting', { count: queue.length }) : queue.length > 0 ? t('tech.syncStrip', { count: queue.length }) : t('tech.noSignal');
+  return (
+    <Group gap={8} wrap="nowrap" px={16} mih={32} className="tech-sync-strip" role="status">
+      {kind === 'offline' ? <IconCloudOff size={16} aria-hidden /> : <IconTransferVertical size={16} aria-hidden />}
+      <Text fz={12} fw={500} truncate>{text}</Text>
     </Group>
   );
 }
@@ -165,10 +199,10 @@ function BottomNav() {
     { to: '/tech/sync', icon: IconTransferVertical, label: t('tech.sync'), active: pathname.startsWith('/tech/sync') },
   ];
   return (
-    <Group grow gap={0} bg="white" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, borderTop: '1px solid var(--mantine-color-gray-3)', zIndex: 10 }}>
+    <Group grow gap={0} wrap="nowrap" className="tech-nav" style={{ height: `calc(${TECH_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))` }}>
       {items.map((i) => (
-        <UnstyledButton key={i.to} component={Link} to={i.to} py={8}>
-          <Stack gap={0} align="center"><i.icon size={20} color={i.active ? 'var(--mantine-color-blue-6)' : undefined} /><Text fz={11} c={i.active ? 'blue' : 'dimmed'}>{i.label}</Text></Stack>
+        <UnstyledButton key={i.to} component={Link} to={i.to} h={TECH_NAV_HEIGHT} className="tech-nav-item" data-active={i.active || undefined} aria-current={i.active ? 'page' : undefined}>
+          <Stack gap={2} align="center"><i.icon size={22} /><Text fz={12} fw={i.active ? 600 : 500} c="inherit">{i.label}</Text></Stack>
         </UnstyledButton>
       ))}
     </Group>
@@ -224,26 +258,26 @@ function MyJobsPage() {
     <Stack gap="sm">
       {problem && <Alert color="orange" p="xs">{problem === 'server' ? t('tech.refreshServerProblem') : problem}</Alert>}
       <Group gap="xs" wrap="nowrap">
-        <TextInput style={{ flex: 1 }} leftSection={<IconSearch size={16} />} placeholder={t('tech.searchJobs')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+        <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} leftSection={<IconSearch size={18} />} placeholder={t('tech.searchJobs')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
         <Button variant="light" leftSection={<IconClock size={16} />} onClick={() => navigate('/tech/day')}>{t('techDay.title')}</Button>
         <Button variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/stock')}>{t('techStock.stock')}</Button>
       </Group>
       {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
       {groups.map(({ g, items }) => (
         <Stack key={g} gap={6}>
-          <Text fz="xs" fw={700} tt="uppercase" c={g === 'overdue' ? 'red' : 'dimmed'}>{t(`tech.group.${g}`)} · {items.length}</Text>
+          <Text className="cmx-label" c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : undefined}>{t(`tech.group.${g}`)} · {items.length}</Text>
           {items.map((j) => (
             <Card key={j.id} withBorder p="sm" onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer' }}>
               <Group justify="space-between" wrap="nowrap" align="flex-start">
                 <div style={{ minWidth: 0 }}>
-                  <Group gap={6}><Text fz="xs" c="dimmed">{j.number}</Text>{pending.has(j.id) && <Badge size="xs" color="orange" variant="light">{t('tech.unsent')}</Badge>}</Group>
-                  <Text fw={600} lineClamp={2}>{j.title}</Text>
-                  {j.asset && <Text fz="xs" c="dimmed" lineClamp={1}>{j.asset.assetNumber} · {j.asset.name}</Text>}
+                  <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending.has(j.id) && <Badge size="xs" color="orange" variant="light">{t('tech.unsent')}</Badge>}</Group>
+                  <Text fz={15} fw={600} lh="22px" lineClamp={2}>{j.title}</Text>
+                  {j.asset && <Text fz="xs" c="dimmed" lineClamp={1}><CodeText>{j.asset.assetNumber}</CodeText> · {j.asset.name}</Text>}
                 </div>
                 <Stack gap={4} align="flex-end">
                   <PriorityBadge value={j.priority} />
                   <WoStatusBadge status={j.status} />
-                  <Text fz="xs" c={g === 'overdue' ? 'red' : 'dimmed'}>{dueLabel(j.dueDate, j.dueAt) ?? '—'}</Text>
+                  <Text fz="xs" fw={g === 'overdue' ? 600 : undefined} c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : 'dimmed'}>{dueLabel(j.dueDate, j.dueAt) ?? '—'}</Text>
                 </Stack>
               </Group>
             </Card>
@@ -279,17 +313,17 @@ function SyncPage() {
         {online && <Group mt="xs" justify="space-between"><Text fz="sm">{t('common.language')}</Text><LanguageSwitch onChanged={() => void refresh()} /></Group>}
         {problem && <Alert color="orange" mt="xs" p="xs">{problem === 'server' ? t('tech.refreshServerProblem') : problem}</Alert>}
       </Card>
-      <Text fz="xs" fw={700} tt="uppercase" c="dimmed">{t('tech.waiting')} · {sorted.length}</Text>
+      <Text className="cmx-label">{t('tech.waiting')} · {sorted.length}</Text>
       {sorted.length === 0 && <Text c="dimmed" fz="sm" ta="center" py="md">{t('tech.allSent')}</Text>}
       {sorted.map((c) => (
         <Card key={c.clientId} withBorder p="sm">
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
-              <Text fz="sm" fw={600}>{t(changeLabelKey(c), { defaultValue: c.type })} {jobNo(c.workOrderId)}</Text>
+              <Text fz="sm" fw={600}>{t(changeLabelKey(c), { defaultValue: c.type })} <CodeText>{jobNo(c.workOrderId)}</CodeText></Text>
               <Text fz="xs" c="dimmed">{fmtDateTime(c.at)}</Text>
               {c.state === 'failed' && <Text fz="xs" c="red">{c.code === 'tooSlow' ? t('tech.tooSlow', { tries: FILE_TRIES }) : c.message}</Text>}
             </div>
-            <Badge color={c.state === 'failed' ? 'red' : c.state === 'sending' ? 'blue' : 'orange'} variant="light">{t(`tech.state.${c.state}`)}</Badge>
+            <StatusChip tone={c.state === 'failed' ? 'stopped' : c.state === 'sending' ? 'running' : 'caution'} label={t(`tech.state.${c.state}`)} />
           </Group>
           {c.state === 'failed' && (
             <Group gap="xs" mt="xs">
@@ -303,7 +337,7 @@ function SyncPage() {
       ))}
       {notes.length > 0 && (
         <>
-          <Text fz="xs" fw={700} tt="uppercase" c="dimmed">{t('tech.notes')}</Text>
+          <Text className="cmx-label">{t('tech.notes')}</Text>
           {notes.map((n, i) => <Alert key={i} p="xs" color="blue"><Text fz="xs">{fmtDateTime(n.at)} · {n.text}</Text></Alert>)}
         </>
       )}

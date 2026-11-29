@@ -5,7 +5,7 @@ import { DateInput } from '@mantine/dates';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import { IconCamera, IconPhoto, IconCheck, IconChevronLeft, IconClock, IconMicrophone, IconPlayerPause, IconPlayerPlay, IconSparkles } from '@tabler/icons-react';
+import { IconCamera, IconPhoto, IconCheck, IconChevronLeft, IconClock, IconMicrophone, IconPlayerPlay, IconSparkles } from '@tabler/icons-react';
 import { HOLD_REASONS, type HoldReason } from '@/api/types';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils';
@@ -14,6 +14,9 @@ import { JobUnits } from './JobUnits';
 import { withQueued } from './overlay';
 import { shrink } from './photos';
 import { dueLabel } from './due';
+import { TECH_BAR_HEIGHT, TECH_NAV_HEIGHT, dueTone, finishToo, jobPageBottom, primaryJobAction, secondaryJobAction } from './jobLayout';
+import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 import { codeOptions } from '@/components/codes';
 import { alreadySigned, needsLabour, safetyOpen, staleCompletions, stepProblems } from './complete';
 import { Checklist } from './Checklist';
@@ -46,9 +49,6 @@ export function JobPage() {
 
   if (!job) return <Stack><Anchor onClick={() => navigate('/tech')}>{t('tech.back')}</Anchor><Text c="dimmed">{t('tech.jobGone')}</Text></Stack>;
   const change = (type: string, payload: unknown) => add({ type, workOrderId: job.id, payload });
-  const canStart = job.status === 'Open' || job.status === 'OnHold';
-  const canHold = job.status === 'Open' || job.status === 'InProgress';
-  const canComplete = job.status === 'Open' || job.status === 'InProgress' || job.status === 'OnHold';
   // Safety steps first (0.13.0): the work doesn't start until they are answered.
   const safetyBlocked = safetyOpen(job.tasks, null).some((s) => !s.assetId);
   const start = () => (safetyBlocked ? notifyError(new Error(t('checklist.safetyFirstBody'))) : void change('status.change', { status: 'InProgress' }));
@@ -65,32 +65,61 @@ export function JobPage() {
     }
     for (const input of [photoInput.current, galleryInput.current]) if (input) input.value = '';
   };
+  const due = dueLabel(job.dueDate, job.dueAt);
+  // As the stop card below reads it: the asset's open stop, or the job's own stop not yet ended.
+  const assetDown = job.asset ? (job.asset.downSince ?? (job.downtime && !job.downtime.endedAt ? job.downtime.startedAt : null)) : null;
+  const hasInfo = !!(job.asset || job.location?.path || job.teamName || job.group || job.description || job.symptomId || job.failureCodeId || job.remedyId);
 
   return (
-    <Stack gap="sm">
-      <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
-      <Card withBorder p="sm">
-        <Group justify="space-between" align="flex-start" wrap="nowrap">
-          <div style={{ minWidth: 0 }}>
-            <Text fz="xs" c="dimmed">{job.number}{dueLabel(job.dueDate, job.dueAt) ? ` · ${t('tech.due', { date: dueLabel(job.dueDate, job.dueAt) })}` : ''}</Text>
-            <Title order={4}>{job.title}</Title>
-          </div>
-          <Stack gap={4} align="flex-end"><PriorityBadge value={job.priority} /><WoStatusBadge status={job.status} /></Stack>
-        </Group>
-        {job.asset && <Text fz="sm" mt={6}>{job.asset.assetNumber} · {job.asset.name}</Text>}
-        {job.location?.path && <Text fz="xs" c="dimmed">{job.location.path}</Text>}
-        {job.teamName && <Text fz="xs" c="dimmed">{t('tech.team', { team: job.teamName })}</Text>}
-        <JobCodes job={job} />
-        {job.group && <Text fz="xs" c="dimmed">{t('tech.inGroup', { number: job.group.number })}</Text>}
-        {job.description && <Text fz="sm" mt={6} style={{ whiteSpace: 'pre-wrap' }}>{job.description}</Text>}
-      </Card>
+    <Stack gap="sm" className="tech-job" pb={jobPageBottom}>
+      <Group gap={4} wrap="nowrap" ms={-8}>
+        <ActionIcon size={48} variant="subtle" color="gray" aria-label={t('tech.backToJobs')} onClick={() => navigate('/tech')}><IconChevronLeft size={22} className="mirror-rtl" /></ActionIcon>
+        <div style={{ minWidth: 0 }}>
+          <Text fz={16} fw={600} lh="22px"><CodeText>{job.number}</CodeText></Text>
+          <Text fz={12} c="var(--cmx-label)" truncate>{t(`workType.${job.type}`)}</Text>
+        </div>
+      </Group>
+      <Group gap={8}>
+        {due && <StatusChip size="md" tone={dueTone(job.dueDate, job.dueAt, new Date())} label={t('tech.dueChip', { date: due })} />}
+        <PriorityBadge value={job.priority} />
+        <WoStatusBadge status={job.status} />
+      </Group>
+      <Title order={1} fz={22} lh="28px" fw={600}>{job.title}</Title>
+      {hasInfo && (
+        <Card withBorder p={14}>
+          <Stack gap={4}>
+            {job.asset && (
+              <Group justify="space-between" align="flex-start" wrap="nowrap" gap={12}>
+                <div style={{ minWidth: 0 }}>
+                  <Text fz={18} fw={600} lh="24px"><CodeText>{job.asset.assetNumber}</CodeText></Text>
+                  <Text fz={15} fw={500}>{job.asset.name}</Text>
+                </div>
+                <StatusChip tone={assetDown ? 'stopped' : 'running'} label={t(assetDown ? 'tech.assetDown' : 'tech.assetRunning')} />
+              </Group>
+            )}
+            {job.location?.path && <Text fz={12} c="var(--cmx-label)">{job.location.path}</Text>}
+            {job.teamName && <Text fz="xs" c="dimmed">{t('tech.team', { team: job.teamName })}</Text>}
+            <JobCodes job={job} />
+            {job.group && <Text fz="xs" c="dimmed">{t('tech.inGroup', { number: job.group.number })}</Text>}
+            {job.description && <Text fz={15} mt={6} style={{ whiteSpace: 'pre-wrap' }}>{job.description}</Text>}
+          </Stack>
+        </Card>
+      )}
       {job.asset?.downSince && (
         <Alert color="red" title={t('downtime.downSince', { when: fmtDateTime(job.asset.downSince), for: downFor(job.asset.downSince, new Date()) })} />
       )}
       {(job.onlyWhenStopped || (job.accessWindows?.length ?? 0) > 0) && (
         <Card><Stack gap={6}><StoppedBadge show={job.onlyWhenStopped} /><AccessWindowsList windows={job.accessWindows} /></Stack></Card>
       )}
-      {job.safetyNotes && <Alert color="red" title={t('tech.safety')}>{job.safetyNotes}</Alert>}
+      {job.safetyNotes && (
+        <Card withBorder p={0} className="tech-safety">
+          <div className="cmx-hazard" />
+          <Stack gap={4} px={14} py={12}>
+            <span className="cmx-label tech-safety-label">{t('tech.safetyBeforeStart')}</span>
+            <Text fz={15} lh="22px" style={{ whiteSpace: 'pre-wrap' }}>{job.safetyNotes}</Text>
+          </Stack>
+        </Card>
+      )}
       {(job.asset?.notesToTechnician || job.location?.notesToTechnician) && (
         <Alert color="yellow" title={t('tech.notesToTech')}>{[job.asset?.notesToTechnician, job.location?.notesToTechnician].filter(Boolean).join('\n\n')}</Alert>
       )}
@@ -101,11 +130,6 @@ export function JobPage() {
           {job.group.comments.slice(0, 10).map((c, i) => <div key={i}><Text fz="xs" c="dimmed">{c.userName} · {fmtDateTime(c.createdAt)}</Text><Text fz="sm" style={{ whiteSpace: 'pre-wrap' }}>{c.body}</Text></div>)}
         </Stack></Card>
       )}
-      <Group grow>
-        {canStart && <Button leftSection={<IconPlayerPlay size={16} />} onClick={start}>{t('tech.start')}</Button>}
-        {canHold && <Button variant="default" leftSection={<IconPlayerPause size={16} />} onClick={() => setHoldOpen(true)}>{t('tech.hold')}</Button>}
-        {canComplete && <Button color="teal" leftSection={<IconCheck size={16} />} onClick={() => setCompleteOpen(true)}>{t('tech.complete')}</Button>}
-      </Group>
 
       {job.tasks.length > 0 && (
         <Checklist job={job} bundle={bundle} meters={places?.meters ?? []} stepPhotos={job.stepPhotos} onChange={(taskId, p) => void change('task.update', { taskId, ...p })} onPhoto={(taskId, f) => void addStepPhoto(taskId, f)} />
@@ -119,7 +143,7 @@ export function JobPage() {
       <Card withBorder p="sm">
         <Group justify="space-between" mb={6}>
           <Text fw={600}>{t('tech.myHours')} · {hoursText(job.myLabor.reduce((a, l) => a + l.hours + l.overtimeHours, 0))}</Text>
-          <Button size="compact-xs" variant="light" leftSection={<IconClock size={12} />} onClick={() => setHoursOpen(true)}>{t('tech.logHours')}</Button>
+          <Button size="sm" variant="light" leftSection={<IconClock size={16} />} onClick={() => setHoursOpen(true)}>{t('tech.logHours')}</Button>
         </Group>
         {job.myLabor.map((l, i) => <Text key={i} fz="sm">{fmtDate(l.workDate)} · {hoursText(l.hours)}{l.overtimeHours ? ` + ${hoursText(l.overtimeHours)} ${t('unit.overtime')}` : ''}{l.notes ? ` · ${l.notes}` : ''}</Text>)}
       </Card>
@@ -129,8 +153,8 @@ export function JobPage() {
           <Text fw={600}>{t('tech.photos')}</Text>
           <Group gap={6}>
             {/* The camera, or photos already on the phone (capture alone opens only the camera on Android). */}
-            <Button size="compact-xs" variant="light" leftSection={<IconCamera size={12} />} onClick={() => photoInput.current?.click()}>{t('tech.takePhoto')}</Button>
-            <Button size="compact-xs" variant="default" leftSection={<IconPhoto size={12} />} onClick={() => galleryInput.current?.click()}>{t('tech.pickPhoto')}</Button>
+            <Button size="sm" variant="light" leftSection={<IconCamera size={16} />} onClick={() => photoInput.current?.click()}>{t('tech.takePhoto')}</Button>
+            <Button size="sm" variant="default" leftSection={<IconPhoto size={16} />} onClick={() => galleryInput.current?.click()}>{t('tech.pickPhoto')}</Button>
           </Group>
           <input ref={photoInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void addPhoto(e.currentTarget.files)} />
           <input ref={galleryInput} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhoto(e.currentTarget.files)} />
@@ -148,7 +172,7 @@ export function JobPage() {
       <Card withBorder p="sm">
         <Text fw={600} mb={6}>{t('tech.comments')}</Text>
         <Group align="flex-end" wrap="nowrap">
-          <Textarea style={{ flex: 1 }} autosize minRows={1} placeholder={t('tech.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+          <Textarea size="lg" style={{ flex: 1 }} autosize minRows={1} placeholder={t('tech.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
           <Button disabled={!comment.trim()} onClick={() => { void change('comment.add', { body: comment.trim() }); setComment(''); }}>{t('tech.send')}</Button>
         </Group>
         <Stack gap={6} mt="sm">
@@ -161,10 +185,37 @@ export function JobPage() {
         crew={bundle?.can?.logForOthers ? job.crew : undefined} me={bundle?.employeeId} />
       <HoldModal opened={holdOpen} noteRequired={!!bundle?.completionRules.holdNote} onClose={() => setHoldOpen(false)} onSave={(p) => void change('status.change', { status: 'OnHold', ...p })} />
       <CompleteSheet opened={completeOpen} job={job} onClose={() => setCompleteOpen(false)} onDone={() => navigate('/tech')} />
+      <JobBar status={job.status} onStart={start} onHold={() => setHoldOpen(true)} onFinish={() => setCompleteOpen(true)} />
     </Stack>
   );
 }
 
+/**
+ * The job's actions (0.29.3), fixed above the bottom navigation: the second action (outline) and the main one (filled), wired to the same
+ * start (safety steps first), hold and complete flows as before. Complete stays offered on an open or held job.
+ */
+function JobBar({ status, onStart, onHold, onFinish }: { status: TechJob['status']; onStart: () => void; onHold: () => void; onFinish: () => void }) {
+  const { t } = useTranslation();
+  const primary = primaryJobAction(status);
+  const secondary = secondaryJobAction(status);
+  if (!primary && !secondary) return null;
+  return (
+    <div className="tech-bar" style={{ height: TECH_BAR_HEIGHT, bottom: `calc(${TECH_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))` }}>
+      <Group gap={10} wrap="nowrap" maw={720} mx="auto" h="100%" px={16}>
+        {secondary && (
+          <Button variant="default" size="md" h={52} style={{ flex: 1, minWidth: 0 }} onClick={onHold}>{t(secondary === 'pause' ? 'tech.pause' : 'tech.hold')}</Button>
+        )}
+        {primary && (
+          <Button size="md" h={52} style={{ flex: 2, minWidth: 0 }} onClick={primary === 'start' ? onStart : onFinish}
+            leftSection={primary === 'start' ? <IconPlayerPlay size={18} /> : <IconCheck size={18} />}>{t(primary === 'start' ? 'tech.startWork' : 'tech.finishJob')}</Button>
+        )}
+        {finishToo(status) && (
+          <Button variant="default" size="md" h={52} style={{ flex: 1, minWidth: 0 }} onClick={onFinish}>{t('tech.complete')}</Button>
+        )}
+      </Group>
+    </div>
+  );
+}
 
 export function HoursModal({ opened, onClose, onSave, crew, me, initialDate }: {
   opened: boolean; onClose: () => void; onSave: (p: { workDate: string; hours: number; overtimeHours: number; notes: string | null; employeeId?: string }) => void;

@@ -76,3 +76,30 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
 /* Table columns that were set to "right" / "left" follow the reading direction. Not in a layer, so it beats the layered data-table CSS. */
 .mantine-datatable-text-align-right { text-align: end; }
 .mantine-datatable-text-align-left { text-align: start; }
+
+/* Technician phone view (0.29.3): token surfaces so night shift works on every page; 48 px touch targets; the job's bottom bar. */
+.tech-shell { font-size: 15px; line-height: 22px; }
+.tech-shell .mantine-Button-root, .tech-shell .mantine-ActionIcon-root { min-height: 48px; }
+.tech-shell .mantine-ActionIcon-root { min-width: 48px; }
+.tech-top { position: sticky; top: 0; z-index: 10; }
+.tech-header { background: var(--cmx-panel); border-bottom: 1px solid var(--cmx-line); }
+.tech-sync-strip { background: var(--cmx-line-row); color: var(--cmx-ink-2); }
+.tech-nav { position: fixed; inset-inline: 0; bottom: 0; z-index: 10; align-items: flex-start; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.tech-nav-item { display: flex; align-items: center; justify-content: center; color: var(--cmx-label); }
+.tech-nav-item[data-active] { color: var(--cmx-action); }
+.tech-bar { position: fixed; inset-inline: 0; z-index: 10; background: var(--cmx-panel); border-top: 1px solid var(--cmx-line); }
+.tech-safety { overflow: hidden; }
+.tech-safety .cmx-hazard { height: 8px; }
+.tech-safety-label { color: var(--cmx-ink); font-weight: 700; }
+.tech-safety-inline { border-bottom: 1px solid var(--cmx-line-row); }
+.tech-steps-head, .tech-steps-group { border-bottom: 1px solid var(--cmx-line-row); }
+.tech-step { padding: 12px 14px; border-bottom: 1px solid var(--cmx-line-row); }
+.tech-steps > div:last-child > .tech-step:last-child { border-bottom: 0; }
+.tech-step[data-locked] { opacity: 0.55; }
+.tech-step[data-done] .tech-step-text { color: var(--cmx-label); }
+.tech-step-num { width: 32px; height: 32px; box-sizing: border-box; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 16px; border: 2px solid var(--cmx-control-border); color: var(--cmx-label); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tech-step-num[data-done='true'] { background: var(--cmx-done); border-color: var(--cmx-done); color: #fff; }
+.tech-value input { font-family: var(--cmx-font-mono); font-variant-numeric: tabular-nums; font-weight: 600; }
+/* While typing, the fixed bars step aside so they never cover the input or sit on the keyboard (narrow phones). */
+.tech-shell:has(input:not([type='checkbox']):not([type='radio']):not([type='file']):focus, textarea:focus) :is(.tech-bar, .tech-nav) { display: none; }

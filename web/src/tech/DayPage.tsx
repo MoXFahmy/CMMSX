@@ -7,6 +7,7 @@ import { IconChevronLeft, IconChevronRight, IconPlus } from '@tabler/icons-react
 import { fmtQty } from '@/components/utils';
 import { dayRows, myDayChanges } from './day';
 import { HoursModal } from './JobPage';
+import { CodeText } from '@/components/CodeText';
 import { useTech } from './useTech';
 
 /** My day (0.19.0): my hours per job for a day of the last 30, against the hours I have that day; hours are added offline. */
@@ -44,7 +45,7 @@ export function DayPage() {
         <Card key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
-              <Group gap={6}><Text fz="xs" c="dimmed">{r.number}</Text>{r.readOnly && <Badge size="xs" color="gray" variant="light">{t('techDay.finished')}</Badge>}</Group>
+              <Group gap={6}><Text fz={13} fw={600}><CodeText>{r.number}</CodeText></Text>{r.readOnly && <Badge size="xs" color="gray" variant="light">{t('techDay.finished')}</Badge>}</Group>
               <Text fw={600} lineClamp={2}>{r.title}</Text>
               <Text fz="sm">{t('techDay.hours', { hours: fmtQty(r.hours) })}{r.overtimeHours > 0 && ` + ${t('techDay.overtime', { hours: fmtQty(r.overtimeHours) })}`}</Text>
             </div>
