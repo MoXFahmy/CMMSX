@@ -18,7 +18,7 @@ namespace FourC.Cmms.Api.Features;
 public static class AdminEndpoints
 {
     public sealed record UserInput(string FullName, string Email, string? JobTitle, string? Phone, bool IsActive, List<Guid> RoleIds, string? Password, decimal? PurchaseApprovalLimit = null,
-        List<Guid>? SiteIds = null, List<Guid>? LocationIds = null);
+        List<Guid>? SiteIds = null, List<Guid>? LocationIds = null, bool Invite = false);
     /// <summary>A role. Home and HiddenModules (0.22.0) are left unchanged when null, so older clients never clear them.</summary>
     public sealed record RoleColumnsInput(List<string>? HiddenColumns, bool ResetMembers = false);
     public sealed record RoleInput(string Name, string? Description, List<string> Permissions, List<HomeCardInput>? Home = null, List<string>? HiddenModules = null);
@@ -50,6 +50,7 @@ public static class AdminEndpoints
                 .Select(u => new
                 {
                     u.Id, u.FullName, u.Email, u.JobTitle, u.Phone, u.IsActive, u.IsServiceAccount, u.AnonymisedAt, u.LastLoginAt, u.CreatedAt, u.PurchaseApprovalLimit, u.SiteIds, u.LocationIds,
+                    Invited = u.PasswordHash == null && !u.IsServiceAccount && u.AnonymisedAt == null, // invited, no password chosen yet (0.29.4)
                     Roles = db.UserRoles.Where(r => r.UserId == u.Id).Select(r => new { r.RoleId, r.Role!.Name }).ToList(),
                 }).ToListAsync(ct);
             // Places given to someone that no longer exist (0.9.1): the editor's own view of the tree can't tell "deleted" from "not mine to see", so the server says.
@@ -57,29 +58,40 @@ public static class AdminEndpoints
             var alive = given.Count == 0 ? [] : (await db.Locations.AllSites().Where(l => given.Contains(l.Id)).Select(l => l.Id).ToListAsync(ct)).ToHashSet();
             return rows.Select(r => new
             {
-                r.Id, r.FullName, r.Email, r.JobTitle, r.Phone, r.IsActive, r.IsServiceAccount, r.AnonymisedAt, r.LastLoginAt, r.CreatedAt, r.PurchaseApprovalLimit, r.SiteIds, r.LocationIds,
+                r.Id, r.FullName, r.Email, r.JobTitle, r.Phone, r.IsActive, r.IsServiceAccount, r.AnonymisedAt, r.LastLoginAt, r.CreatedAt, r.PurchaseApprovalLimit, r.SiteIds, r.LocationIds, r.Invited,
                 DeletedLocationIds = r.LocationIds.Where(l => !alive.Contains(l)).ToList(), r.Roles,
             });
         });
 
-        users.MapPost("/", async (UserInput input, CmmsDbContext db, UserManager<AppUser> um, IPasswordHasher<AppUser> hasher, HttpContext http, CancellationToken ct) =>
+        users.MapPost("/", async (UserInput input, CmmsDbContext db, UserManager<AppUser> um, IPasswordHasher<AppUser> hasher, EmailOutbox mail, HttpContext http, CancellationToken ct) =>
         {
             var v = await ValidateUserAsync(input, null, db, um, ct);
-            if (string.IsNullOrWhiteSpace(input.Password)) v.Add("password", "Set an initial password.");
+            // Either an initial password, or an invitation (0.29.4) to choose one: never both.
+            var hasPassword = !string.IsNullOrWhiteSpace(input.Password);
+            if (input.Invite && hasPassword) v.Add("password", "An invited person chooses their own password. Leave the password empty.");
+            else if (!input.Invite && !hasPassword) v.Add("password", "Set an initial password or send an invitation.");
+            if (input.Invite && !input.IsActive) v.Add("isActive", "An invitation can only be sent to an active person.");
+            if (input.Invite && !mail.Available) v.Add("invite", "E-mail isn't set up on this server, so invitations can't be sent.");
             var access = await CheckAccessAsync(input, null, db, Access.Of(http) ?? UserAccess.Everything, v, ct);
             if (!v.IsValid) return v.Problem();
             var user = TenantProvisioning.NewUser(db.CurrentTenantId!.Value, input.FullName, input.Email);
             // The organization's password rules (0.25.0).
-            foreach (var p in await PasswordRules.ProblemsAsync(db, hasher, user, input.Password!, ct)) v.Add("password", p);
+            if (!input.Invite) foreach (var p in await PasswordRules.ProblemsAsync(db, hasher, user, input.Password!, ct)) v.Add("password", p);
             if (!v.IsValid) return v.Problem();
             // The plan's limits (0.29.4): a person who would put a type over its limit isn't added.
             if (await Seats.PersonProblemAsync(db, null, input.IsActive, input.RoleIds.Distinct().ToList(), ct) is { } seat) throw new DomainException(seat);
             user.JobTitle = input.JobTitle.Clean(); user.Phone = input.Phone.Clean(); user.IsActive = input.IsActive; user.PurchaseApprovalLimit = input.PurchaseApprovalLimit;
             (user.SiteIds, user.LocationIds) = access;
-            user.PasswordHash = hasher.HashPassword(user, input.Password!);
-            await PasswordRules.RecordAsync(db, user, ct);
+            var now = DateTimeOffset.UtcNow;
+            if (input.Invite) user.InvitedAt = now; // no password until the person chooses one from the link
+            else
+            {
+                user.PasswordHash = hasher.HashPassword(user, input.Password!);
+                await PasswordRules.RecordAsync(db, user, ct);
+            }
             db.Users.Add(user);
             db.UserRoles.AddRange(input.RoleIds.Distinct().Select(r => new UserRole { UserId = user.Id, RoleId = r }));
+            if (input.Invite) await QueueLinkAsync(db, mail, user, PasswordLinkPurpose.Invite, now, ct); // saved together with the person
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/users/{user.Id}", new { user.Id });
         });
@@ -116,6 +128,24 @@ public static class AdminEndpoints
             PermissionService.Invalidate(user.TenantId);
             AccessService.Invalidate(user.Id);
             return Results.Ok(new { user.Id });
+        });
+
+        // Sends the person a link to choose a password (0.29.4): an invitation if they never set one, otherwise a reset.
+        users.MapPost("/{id:guid}/invite", async (Guid id, CmmsDbContext db, EmailOutbox mail, HttpContext http, CancellationToken ct) =>
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == db.CurrentTenantId, ct);
+            if (user is null) return Results.NotFound();
+            if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
+            if (user.AnonymisedAt is not null) throw new DomainException(AnonymiseEndpoints.Closed);
+            if (user.IsServiceAccount) throw new DomainException(ServiceAccountEndpoints.NoPassword);
+            if (!user.IsActive) throw new DomainException("An invitation can only be sent to an active person.");
+            if (!mail.Available) throw new DomainException("E-mail isn't set up on this server, so invitations can't be sent.");
+            var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
+            var now = DateTimeOffset.UtcNow;
+            if (purpose == PasswordLinkPurpose.Invite) user.InvitedAt = now;
+            await QueueLinkAsync(db, mail, user, purpose, now, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { purpose = purpose.ToString() });
         });
 
         users.MapPost("/{id:guid}/password", async (Guid id, PasswordInput input, CmmsDbContext db, UserManager<AppUser> um, HttpContext http, CancellationToken ct) =>
@@ -425,6 +455,14 @@ public static class AdminEndpoints
                 v.Add("locationIds", "You can only give access to places you can see.");
         }
         return (sites, locationIds);
+    }
+
+    /// <summary>A new link for <paramref name="user"/> and the e-mail that carries it, queued on <paramref name="db"/> (the caller saves).</summary>
+    private static async Task QueueLinkAsync(CmmsDbContext db, EmailOutbox mail, AppUser user, PasswordLinkPurpose purpose, DateTimeOffset now, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
+        var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
+        await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct) : mail.PasswordResetAsync(db, tenant, user, token, ct));
     }
 
     private static async Task<Validator> ValidateUserAsync(UserInput i, Guid? id, CmmsDbContext db, UserManager<AppUser> um, CancellationToken ct)

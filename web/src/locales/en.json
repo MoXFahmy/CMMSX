@@ -3307,6 +3307,9 @@
       "OtherSessionsEnded": "Other sessions ended",
       "PasswordChanged": "Password changed",
       "PasswordRenewed": "Password renewed",
+      "PasswordResetRequested": "Password reset requested",
+      "PasswordSet": "Password chosen",
+      "PasswordReset": "Password reset",
       "Anonymised": "Anonymised"
     },
     "types": {

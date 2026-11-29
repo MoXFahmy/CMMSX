@@ -400,7 +400,6 @@
  "Sent to": "أُرسلت إلى",
  "Serial number": "الرقم التسلسلي",
  "Set a lower and/or upper limit.": "حدد حدًا أدنى و/أو أعلى.",
- "Set an initial password.": "عيّن كلمة مرور أولية.",
  "Set each priority's targets once.": "حدد أهداف كل أولوية مرة واحدة.",
  "Share": "النسبة",
  "Share of stock value": "النسبة من قيمة المخزون",
@@ -1443,5 +1442,16 @@
  "Your CMX subscription ends on {0}": "ينتهي اشتراكك في CMX في {0}",
  "Your CMX subscription ends in {0} days": "ينتهي اشتراكك في CMX خلال {0} يومًا",
  "Ends on": "ينتهي في",
- "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.": "بعد هذا التاريخ يمكنك عرض بياناتك وتصديرها لمدة 14 يومًا، ثم لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد."
+ "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.": "بعد هذا التاريخ يمكنك عرض بياناتك وتصديرها لمدة 14 يومًا، ثم لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد.",
+ "An invited person chooses their own password. Leave the password empty.": "الشخص المدعو يختار كلمة المرور بنفسه. اترك كلمة المرور فارغة.",
+ "Set an initial password or send an invitation.": "عيّن كلمة مرور أولية أو أرسل دعوة.",
+ "An invitation can only be sent to an active person.": "لا يمكن إرسال الدعوة إلا لشخص نشط.",
+ "E-mail isn't set up on this server, so invitations can't be sent.": "البريد الإلكتروني غير مُعدّ على هذا الخادم، لذا لا يمكن إرسال الدعوات.",
+ "You're invited to CMX": "تمت دعوتك إلى CMX",
+ "Set your password to start using CMX": "عيّن كلمة المرور لتبدأ استخدام CMX",
+ "Select the button to choose your password. The link works for 7 days and once only.": "اضغط على الزر لاختيار كلمة المرور. الرابط صالح لمدة 7 أيام ويُستخدم مرة واحدة فقط.",
+ "Set your password": "عيّن كلمة المرور",
+ "Reset your CMX password": "إعادة تعيين كلمة مرور CMX",
+ "Choose a new password": "اختر كلمة مرور جديدة",
+ "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.": "اضغط على الزر لاختيار كلمة مرور جديدة. الرابط صالح لمدة ساعة واحدة ويُستخدم مرة واحدة فقط. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة؛ وتبقى كلمة المرور كما هي."
 }

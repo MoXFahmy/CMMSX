@@ -36,6 +36,9 @@ public class ApiFixture : IAsyncLifetime
             b.UseSetting("Auth:RequireEmailConfirmation", "false"); // sign-up waits for an e-mail link (0.29.0) only in SignUpConfirmationTests
             b.UseSetting("Email:AllowedOrganizations", "*"); // sign-up is open in tests; the operator allows every organization (set before Configure, so a fixture can narrow it)
             b.UseSetting("Platform:JobsAutoRun", "false"); // the platform jobs (0.29.0: unconfirmed sign-ups, backups) run only when a test calls them
+            // Public sign-up has been closed by default since 0.29.4 (CWorks creates every organization); the tests create theirs through it,
+            // so it is open here (set before Configure, so a fixture can close it again).
+            if (OpenSignUp) b.UseSetting("Auth:AllowRegistration", "true");
             Configure(b);
             b.UseSetting("ConnectionStrings:Cmms", cs);
             b.UseSetting("Storage:Path", Path.Combine(Path.GetTempPath(), _db));
@@ -92,6 +95,9 @@ public class ApiFixture : IAsyncLifetime
     }
 
     public HttpClient Client() => Factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+
+    /// <summary>Whether sign-up is open here; a fixture that tests the default (closed) returns false and the setting is never given.</summary>
+    protected virtual bool OpenSignUp => true;
 
     /// <summary>Settings a test class needs on top of these (its own fixture type derives from this one).</summary>
     protected virtual void Configure(IWebHostBuilder b) { }

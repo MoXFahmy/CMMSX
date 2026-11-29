@@ -3471,6 +3471,9 @@
       "OtherSessionsEnded": "إنهاء الجلسات الأخرى",
       "PasswordChanged": "تغيير كلمة المرور",
       "PasswordRenewed": "تجديد كلمة المرور",
+      "PasswordResetRequested": "طلب إعادة تعيين كلمة المرور",
+      "PasswordSet": "اختيار كلمة المرور",
+      "PasswordReset": "إعادة تعيين كلمة المرور",
       "Anonymised": "إزالة الهوية"
     },
     "types": {

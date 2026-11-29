@@ -26,6 +26,9 @@ public static class AuthEndpoints
     public sealed record LanguageInput(string? Language);
     public sealed record ConfirmEmailRequest(string? Token);
     public sealed record ResendConfirmationRequest(string? Email);
+    public sealed record ForgotPasswordRequest(string? Email);
+    public sealed record PasswordLinkRequest(string? Token);
+    public sealed record SetPasswordRequest(string? Token, string? Password);
 
     private const string BadLink = "This link has expired or was already used.";
 
@@ -64,8 +67,8 @@ public static class AuthEndpoints
         return true;
     }
 
-    /// <summary>Self-service sign-up of new organizations; switch off with Auth:AllowRegistration=false.</summary>
-    private static bool AllowRegistration(IConfiguration config) => config.GetValue("Auth:AllowRegistration", true);
+    /// <summary>Self-service sign-up of new organizations: closed unless Auth:AllowRegistration=true (0.29.4; CWorks creates every organization).</summary>
+    private static bool AllowRegistration(IConfiguration config) => config.GetValue("Auth:AllowRegistration", false);
 
     /// <summary>
     /// Checks a known person's password. Failures reach the activity log (0.25.0), with the device and never the password. A
@@ -188,6 +191,74 @@ public static class AuthEndpoints
             return Results.Ok(new { ok = true });
         }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Resend);
 
+        // Forgot password (0.29.4). Always "ok", with the same status and no sign of whether the address has an account: only an active
+        // person of an organization in good standing is e-mailed (a reset link, or an invitation if they never chose a password).
+        g.MapPost("/forgot-password", async (ForgotPasswordRequest req, HttpContext http, UserManager<AppUser> users, DbContextOptions<CmmsDbContext> options,
+            EmailOutbox mail, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Email) || req.Email.Length > 256 || await users.FindByEmailAsync(req.Email.Trim()) is not { } user) return Results.Ok(new { ok = true });
+            await using var db = new CmmsDbContext(options, new FixedTenantContext(user.TenantId, source: "Web"));
+            if (!await PasswordLinks.UsableAsync(db, user, ct)) return Results.Ok(new { ok = true });
+            var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
+            var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
+            var token = await PasswordLinks.IssueAsync(db, user, purpose, DateTimeOffset.UtcNow, ct);
+            await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct) : mail.PasswordResetAsync(db, tenant, user, token, ct));
+            AuditLog.Event(db, "AppUser", user.Id, "PasswordResetRequested", Device(http), user.TenantId, user.Id, user.FullName);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { ok = true });
+        }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Reset);
+
+        // What the page behind an e-mailed link shows before the person chooses a password.
+        g.MapPost("/password-link", async (PasswordLinkRequest req, CmmsDbContext lookup, DbContextOptions<CmmsDbContext> options, CancellationToken ct) =>
+        {
+            if (await UsableLinkAsync(req.Token, lookup, options, ct) is not { } usable) return Results.Problem(title: Translator.T(BadLink), statusCode: 400);
+            var (link, user, db) = usable;
+            await using (db)
+            {
+                var org = await db.Tenants.AsNoTracking().Where(t => t.Id == user.TenantId).Select(t => t.Name).FirstAsync(ct);
+                return Results.Ok(new
+                {
+                    purpose = link.Purpose.ToString(), fullName = user.FullName, email = user.Email, organization = org,
+                    minLength = (await PasswordRules.SettingsAsync(db, user.TenantId, ct)).PasswordMinLength,
+                });
+            }
+        }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
+
+        // Choosing the password: the organization's rules apply, the link works once, and every device the person was signed in on is signed out.
+        g.MapPost("/set-password", async (SetPasswordRequest req, UserManager<AppUser> users, CmmsDbContext lookup, DbContextOptions<CmmsDbContext> options,
+            Microsoft.Extensions.Caching.Memory.IMemoryCache cache, CancellationToken ct) =>
+        {
+            if (await UsableLinkAsync(req.Token, lookup, options, ct) is not { } usable) return Results.Problem(title: Translator.T(BadLink), statusCode: 400);
+            var (link, found, db) = usable;
+            await using (db)
+            {
+                var user = await db.Users.FirstAsync(u => u.Id == found.Id, ct); // the copy this context saves
+                var v = new Validator();
+                foreach (var pv in users.PasswordValidators)
+                    foreach (var e in (await pv.ValidateAsync(users, user, req.Password ?? "")).Errors) v.Add("password", e.Description);
+                if (v.IsValid) foreach (var p in await PasswordRules.ProblemsAsync(db, users.PasswordHasher, user, req.Password!, ct)) v.Add("password", p);
+                if (!v.IsValid) return v.Problem();
+                var now = DateTimeOffset.UtcNow;
+                var used = await db.InTransactionAsync(async token =>
+                {
+                    // One person at a time wins the link: the update only counts while it is still unused.
+                    if (await db.PasswordLinks.IgnoreQueryFilters().Where(l => l.Id == link.Id && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), token) == 0)
+                        return false;
+                    await db.PasswordLinks.IgnoreQueryFilters().Where(l => l.UserId == user.Id && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), token);
+                    user.PasswordHash = users.PasswordHasher.HashPassword(user, req.Password!);
+                    user.SecurityStamp = Guid.NewGuid().ToString("N");
+                    user.LockoutEnd = null; user.AccessFailedCount = 0;
+                    await PasswordRules.RecordAsync(db, user, token);
+                    AuditLog.Event(db, "AppUser", user.Id, link.Purpose == PasswordLinkPurpose.Invite ? "PasswordSet" : "PasswordReset", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
+                    await db.SaveChangesAsync(token);
+                    return true;
+                }, ct);
+                if (!used) return Results.Problem(title: Translator.T(BadLink), statusCode: 400);
+                await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == user.Id), ct);
+                return Results.Ok(new { email = user.Email });
+            }
+        }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
+
         // A new password in place of an expired one, or one that no longer meets the rules; then signed in as usual (0.25.0).
         g.MapPost("/renew-password", async (RenewPasswordRequest req, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, CmmsDbContext db,
             Microsoft.Extensions.Caching.Memory.IMemoryCache cache, SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
@@ -294,6 +365,22 @@ public static class AuthEndpoints
             await signIn.RefreshSignInAsync(user);
             return Results.Ok(new { ok = true });
         }).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// The unused, unexpired link a token belongs to, with its person and a context bound to the person's organization (the caller disposes it);
+    /// null when the token is wrong, used, expired, or its person can no longer use it (deactivated, anonymised, a suspended organization).
+    /// </summary>
+    private static async Task<(PasswordLink Link, AppUser User, CmmsDbContext Db)?> UsableLinkAsync(string? token, CmmsDbContext lookup,
+        DbContextOptions<CmmsDbContext> options, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 200) return null;
+        if (await PasswordLinks.FindAsync(lookup, token.Trim(), DateTimeOffset.UtcNow) is not { } link) return null;
+        var db = new CmmsDbContext(options, new FixedTenantContext(link.TenantId, source: "Web"));
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == link.UserId, ct);
+        if (await PasswordLinks.UsableAsync(db, user, ct)) return (link, user!, db);
+        await db.DisposeAsync();
+        return null;
     }
 
     /// <summary>Whether a person's organization lets them try a password, and whether it is suspended (0.29.4).</summary>

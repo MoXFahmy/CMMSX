@@ -58,6 +58,20 @@ public static class EmailTemplates
         "Select the button to confirm your e-mail address and start using CMX. The link works for 48 hours and once only. If you didn't sign up, you can ignore this e-mail.",
         link, "Confirm e-mail address");
 
+    /// <summary>The link that lets an invited person choose their password (0.29.4).</summary>
+    public static EmailContent Invitation(string org, string link) => Layout(org,
+        "You're invited to CMX", "Set your password to start using CMX",
+        [("Organization", org)],
+        "Select the button to choose your password. The link works for 7 days and once only.",
+        link, "Set your password");
+
+    /// <summary>The link that lets someone who forgot their password choose a new one (0.29.4).</summary>
+    public static EmailContent PasswordReset(string org, string link) => Layout(org,
+        "Reset your CMX password", "Choose a new password",
+        [("Organization", org)],
+        "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.",
+        link, "Choose a new password");
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",

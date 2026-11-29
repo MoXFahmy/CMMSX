@@ -24,7 +24,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     public bool Available => options.Value.Available;
 
     /// <summary>E-mail set up on the server and this organization allowed to send (see <see cref="EmailOptions.AllowedOrganizations"/>).</summary>
-    public bool AllowedFor(FourC.Cmms.Core.Tenancy.Tenant tenant) => Available && options.Value.AllowsOrganization(tenant.Slug, config.GetValue("Auth:AllowRegistration", true));
+    public bool AllowedFor(FourC.Cmms.Core.Tenancy.Tenant tenant) => Available && options.Value.AllowsOrganization(tenant.Slug, config.GetValue("Auth:AllowRegistration", false));
 
     private string? Link(string path) => config["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') + path : null;
 
@@ -601,6 +601,18 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     public async Task SignUpConfirmationAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser owner, string token, CancellationToken ct) =>
         await QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "signup.confirm", [new EmailRecipient(owner.Email, owner.FullName, owner.Id)],
             org => EmailTemplates.ConfirmSignUp(org, Link($"/confirm-email?token={token}") ?? $"/confirm-email?token={token}"), "Tenant", tenant.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+
+    /// <summary>The link a person invited to an organization uses to choose their password (0.29.4); a system e-mail, in the person's language or the organization's. Queued on <paramref name="db"/> (the caller saves).</summary>
+    public Task InvitationAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct) =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "user.invite", [new EmailRecipient(user.Email, user.FullName, user.Id)],
+            org => EmailTemplates.Invitation(org, Link($"/set-password?token={token}") ?? $"/set-password?token={token}"), "AppUser", user.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+
+    /// <summary>The link a person who forgot their password uses to choose a new one (0.29.4); a system e-mail like <see cref="InvitationAsync"/>.</summary>
+    public Task PasswordResetAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct) =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "user.reset", [new EmailRecipient(user.Email, user.FullName, user.Id)],
+            org => EmailTemplates.PasswordReset(org, Link($"/set-password?token={token}") ?? $"/set-password?token={token}"), "AppUser", user.Id, ct,
             ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
 
     internal static async Task<List<EmailRecipient>> UsersAsync(CmmsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
