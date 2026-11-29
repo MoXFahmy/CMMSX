@@ -1,6 +1,7 @@
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Contracts;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
@@ -36,7 +37,7 @@ public sealed class ContractNotifier(IServiceScopeFactory scopes, IConfiguration
         var mail = scope.ServiceProvider.GetRequiredService<EmailOutbox>();
         List<(Guid Id, string TimeZone, bool Mail)> tenants;
         await using (var root = new CmmsDbContext(options, new FixedTenantContext(null)))
-            tenants = (await root.Tenants.AsNoTracking().Where(t => t.IsActive && (onlyTenant == null || t.Id == onlyTenant)).ToListAsync(ct))
+            tenants = (await root.Tenants.AsNoTracking().Writable().Where(t => onlyTenant == null || t.Id == onlyTenant).ToListAsync(ct))
                 .Select(t => (t.Id, t.Settings.TimeZone, mail.Available && t.Settings.EmailEnabled && mail.AllowedFor(t))).ToList();
         int renewed = 0, emails = 0;
         foreach (var (tenantId, timeZone, mailOn) in tenants)

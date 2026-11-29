@@ -36,9 +36,10 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
-    /// <summary>One look at the clock: the daily work once per UTC date.</summary>
+    /// <summary>One look at the clock: the subscription cycle every time (a day starts on time in every time zone), the daily work once per UTC date.</summary>
     private async Task TickAsync(DateTimeOffset now, CancellationToken ct)
     {
+        await RunHourlyAsync(now, ct);
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (_lastDaily != today)
         {
@@ -47,6 +48,10 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
         }
         await RunWeeklyAsync(now, ct);
     }
+
+    /// <summary>The hourly work: moves every organization along its subscription cycle. Safe to repeat: it only acts when a state changes.</summary>
+    public Task RunHourlyAsync(DateTimeOffset now, CancellationToken ct) =>
+        RunServiceJobAsync("Subscription cycle", sp => Subscriptions.RunAsync(sp, now, ct), ct);
 
     /// <summary>The day's work, each job on its own: one that fails is logged and the others still run.</summary>
     public async Task RunDailyAsync(DateTimeOffset now, CancellationToken ct)
@@ -69,6 +74,20 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
     {
         var utc = nowUtc.UtcDateTime;
         return utc.DayOfWeek == DayOfWeek.Sunday && utc.TimeOfDay >= TimeSpan.FromHours(2) && lastExport != DateOnly.FromDateTime(utc);
+    }
+
+    /// <summary>A job that needs the scope's services (and makes its own database contexts); a failure is logged by type only.</summary>
+    private async Task RunServiceJobAsync(string job, Func<IServiceProvider, Task> work, CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopes.CreateScope();
+            await work(scope.ServiceProvider);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            log.LogError("Platform job failed: {Job} ({Error})", job, ex.GetType().Name);
+        }
     }
 
     /// <summary>A job on a database context of its own, bound to no organization: the job says which rows it works on.</summary>

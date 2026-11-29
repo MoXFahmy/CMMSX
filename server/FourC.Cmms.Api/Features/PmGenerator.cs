@@ -398,6 +398,13 @@ public static class PmGenerator
         }
         return results;
     }
+
+    /// <summary>
+    /// Moves the organization's PM schedules on to their next due date from <paramref name="today"/>, instead of making work for every
+    /// occurrence missed while it was read-only or suspended (0.29.4, Task 6 fills this in). Returns, for each schedule moved, how many were skipped.
+    /// </summary>
+    public static Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> SkipMissedAsync(CmmsDbContext db, DateOnly today, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>>([]);
 }
 
 /// <summary>Background job: periodically generates due PM work orders for every organization that enabled it.</summary>
@@ -424,7 +431,7 @@ public sealed class PmSchedulerService(IServiceScopeFactory scopes, IConfigurati
         List<Guid> tenantIds;
         await using (var root = new CmmsDbContext(options, new FixedTenantContext(null)))
         {
-            tenantIds = (await root.Tenants.AsNoTracking().Where(t => t.IsActive).ToListAsync(ct)).Where(t => t.Settings.AutoGeneratePm).Select(t => t.Id).ToList();
+            tenantIds = (await root.Tenants.AsNoTracking().Writable().ToListAsync(ct)).Where(t => t.Settings.AutoGeneratePm).Select(t => t.Id).ToList();
             // Due dates written without a due time since the last run (an older server during a deploy, an import) get theirs.
             await FourC.Cmms.Core.Services.DueBackfill.RunAsync(root, ct);
             await Housekeeping.TrimAsync(root, DateTimeOffset.UtcNow, ct);

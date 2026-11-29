@@ -1,0 +1,85 @@
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Auditing;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>Moves each organization along its subscription cycle (0.29.4): Active, Ending soon, Read-only, Suspended, Due for deletion.</summary>
+public static class Subscriptions
+{
+    /// <summary>
+    /// Brings one organization's state in line with its dates (or its manual suspension). On a change: sets the state, the day it changed and
+    /// whether the organization is switched on; ends every session when it becomes suspended; moves PM schedules forward when it returns
+    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now.
+    /// </summary>
+    public static async Task<SubscriptionState> ApplyAsync(IServiceProvider sp, Guid tenantId, DateTimeOffset now, string actorName, Guid? actorId, CancellationToken ct)
+    {
+        var options = sp.GetRequiredService<DbContextOptions<CmmsDbContext>>();
+        var cache = sp.GetRequiredService<IMemoryCache>();
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
+        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+        if (tenant is null) return SubscriptionState.Active;
+
+        var today = SubscriptionRules.Today(tenant.Settings.TimeZone, now);
+        var target = SubscriptionRules.Target(tenant.Kind, tenant.EndsOn, tenant.SuspendedManually, tenant.SuspendedOn, today);
+        var from = tenant.State;
+
+        // The suspension day follows the dates (a manual suspension keeps the day the operator suspended it).
+        if (!tenant.SuspendedManually)
+        {
+            var suspendedOn = target >= SubscriptionState.Suspended && tenant.EndsOn is { } end ? SubscriptionRules.SuspendedOn(end) : (DateOnly?)null;
+            tenant.SuspendedOn = suspendedOn;
+        }
+        if (target == from)
+        {
+            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
+            return from;
+        }
+
+        tenant.State = target;
+        tenant.StateChangedAt = now;
+        // Switched off on entering Suspended, back on when it leaves; between the lower states the switch is left as it is.
+        if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended) tenant.IsActive = false;
+        else if (target < SubscriptionState.Suspended && from >= SubscriptionState.Suspended) tenant.IsActive = true;
+
+        var change = new { state = new { from = from.ToString(), to = target.ToString() } };
+        AuditLog.Event(db, "Tenant", tenantId, "SubscriptionStateChanged", change);
+        OperatorLog.Add(db, actorName, actorId, "SubscriptionStateChanged", tenantId, tenant.Name, change);
+
+        // The sessions go first: a failure here leaves the state alone, so the next run tries again.
+        if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended)
+            await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == tenantId), ct);
+        await db.SaveChangesAsync(ct);
+
+        // Back after a pause: schedules move on to their next due date instead of making work for every missed occurrence (Task 6 fills this in).
+        if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
+            await PmGenerator.SkipMissedAsync(db, today, ct);
+        SubscriptionGate.Invalidate(cache, tenantId);
+        return target;
+    }
+
+    /// <summary>
+    /// Every organization except unconfirmed sign-ups. One that fails is logged by its id and the rest carry on. Safe to repeat: it only
+    /// does something when a state changes.
+    /// </summary>
+    public static async Task RunAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)
+    {
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(Subscriptions));
+        List<Guid> ids;
+        await using (var root = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null)))
+            ids = await root.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).Select(t => t.Id).ToListAsync(ct);
+        foreach (var id in ids)
+        {
+            try { await ApplyAsync(sp, id, now, "CMX", null, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The id and the exception type only: a database failure's message can carry the server's address.
+                log.LogError("Subscription cycle failed for {TenantId} ({Error})", id, ex.GetType().Name);
+            }
+        }
+    }
+}

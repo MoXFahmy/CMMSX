@@ -56,7 +56,8 @@ public static class ImportJobs
     public static async Task<Guid?> ClaimNextAsync(CmmsDbContext root, DateTimeOffset now, CancellationToken ct)
     {
         var ids = await root.Database.SqlQuery<Guid>($"""
-            WITH next AS (SELECT TOP (1) * FROM [ImportJobs] WITH (UPDLOCK, READPAST, ROWLOCK) WHERE [Status] = N'Queued' ORDER BY [CreatedAt])
+            WITH next AS (SELECT TOP (1) * FROM [ImportJobs] WITH (UPDLOCK, READPAST, ROWLOCK) WHERE [Status] = N'Queued'
+                AND [TenantId] IN (SELECT [Id] FROM [Tenants] WHERE [IsActive] = 1 AND [State] < 3) ORDER BY [CreatedAt])
             UPDATE next SET [Status] = N'Running', [StartedAt] = {now}, [HeartbeatAt] = {now} OUTPUT inserted.[Id] AS [Value]
             """).ToListAsync(ct);
         return ids.Count == 1 ? ids[0] : null;

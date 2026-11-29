@@ -1033,8 +1033,8 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
 
                     b.Property<Guid>("ChangeId")
                         .HasColumnType("uniqueidentifier");

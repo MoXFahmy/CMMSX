@@ -1,5 +1,6 @@
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,7 +38,7 @@ public sealed class OverdueNotifier(IServiceScopeFactory scopes, IConfiguration 
         List<Guid> tenantIds;
         await using (var root = new CmmsDbContext(options, new FixedTenantContext(null)))
         {
-            var tenants = await root.Tenants.AsNoTracking().Where(t => t.IsActive && (onlyTenant == null || t.Id == onlyTenant)).ToListAsync(ct);
+            var tenants = await root.Tenants.AsNoTracking().Writable().Where(t => onlyTenant == null || t.Id == onlyTenant).ToListAsync(ct);
             tenantIds = tenants.Where(t => t.Settings.EmailEnabled && mail.AllowedFor(t)).Select(t => t.Id).ToList();
         }
         var queued = 0;

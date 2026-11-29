@@ -433,7 +433,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<AuditEntry>(e =>
         {
             e.Property(x => x.EntityType).HasMaxLength(100);
-            e.Property(x => x.Action).HasMaxLength(20);
+            e.Property(x => x.Action).HasMaxLength(40);
             e.Property(x => x.UserName).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId, x.Timestamp });
             e.Property(x => x.Source).HasMaxLength(10);
