@@ -1,7 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
 
-afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+/** A browser's storage, for tests that run without one. */
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; }, clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); },
+  };
+}
+
+beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
+afterEach(() => vi.unstubAllGlobals());
 
 describe('rail', () => {
   it('is expanded by default', () => { expect(railCollapsed()).toBe(false); });
