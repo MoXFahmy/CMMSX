@@ -2,7 +2,7 @@ import { Group, Pill } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import type { FilterDef } from './types';
 
-/** One removable chip per active filter, reading "Label: value". */
+/** One removable outline chip per active filter, reading "Label: value". */
 export function FilterChips({ defs, p, set }: { defs: FilterDef[]; p: (k: string) => string; set: (patch: Record<string, string | null>) => void }) {
   const { t } = useTranslation();
   const active = defs.filter((d) => d.keys.some((k) => p(k)));
@@ -13,7 +13,7 @@ export function FilterChips({ defs, p, set }: { defs: FilterDef[]; p: (k: string
         const values = d.keys.map(p);
         const text = d.format ? d.format(values) : values.filter(Boolean).join(' – ');
         return (
-          <Pill key={d.keys.join(',')} size="md" withRemoveButton removeButtonProps={{ 'aria-label': t('list.removeFilter', { name: d.label }) }}
+          <Pill key={d.keys.join(',')} size="md" className="cmx-filter-chip" withRemoveButton removeButtonProps={{ 'aria-label': t('list.removeFilter', { name: d.label }) }}
             onRemove={() => set(Object.fromEntries(d.keys.map((k) => [k, null])))}>
             {d.label}: {text}
           </Pill>

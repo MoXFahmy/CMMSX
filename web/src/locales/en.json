@@ -631,7 +631,9 @@
     "cancelReason": "Cancel reason",
     "completedUntil": "Completed until",
     "unassigned": "Unassigned",
-    "safety": "Safety"
+    "safety": "Safety",
+    "openFullPage": "Open full page",
+    "assignTechnician": "Assign technicians"
   },
   "wr": {
     "title": "Work requests",
@@ -1394,7 +1396,10 @@
     "roleColumnsSavedReset_one": "Saved as the role's default columns. {{count}} person's columns were reset.",
     "roleColumnsSavedReset_other": "Saved as the role's default columns. {{count}} people's columns were reset.",
     "resetMembers_one": "Also reset the columns of the {{count}} person with this role who changed theirs.",
-    "resetMembers_other": "Also reset the columns of the {{count}} people with this role who changed theirs."
+    "resetMembers_other": "Also reset the columns of the {{count}} people with this role who changed theirs.",
+    "rowHeight": "Row height",
+    "compact": "Compact",
+    "comfortable": "Comfortable"
   },
   "tech": {
     "title": "Technician view",

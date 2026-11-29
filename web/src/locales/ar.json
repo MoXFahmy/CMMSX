@@ -631,7 +631,9 @@
     "cancelReason": "سبب الإلغاء",
     "completedUntil": "اكتمل حتى",
     "unassigned": "غير مُسند",
-    "safety": "السلامة"
+    "safety": "السلامة",
+    "openFullPage": "فتح الصفحة الكاملة",
+    "assignTechnician": "إسناد فنيين"
   },
   "wr": {
     "title": "طلبات العمل",
@@ -1442,7 +1444,10 @@
     "resetMembers_two": "إعادة أعمدة الشخصين صاحبي هذا الدور اللذين غيّراها أيضًا.",
     "resetMembers_few": "إعادة أعمدة {{count}} أشخاص من أصحاب هذا الدور غيّروها أيضًا.",
     "resetMembers_many": "إعادة أعمدة {{count}} شخصًا من أصحاب هذا الدور غيّروها أيضًا.",
-    "resetMembers_other": "إعادة أعمدة {{count}} شخص من أصحاب هذا الدور غيّروها أيضًا."
+    "resetMembers_other": "إعادة أعمدة {{count}} شخص من أصحاب هذا الدور غيّروها أيضًا.",
+    "rowHeight": "ارتفاع الصفوف",
+    "compact": "مضغوط",
+    "comfortable": "مريح"
   },
   "tech": {
     "title": "واجهة الفني",

@@ -35,6 +35,15 @@ body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; li
 .mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset 3px 0 0 var(--cmx-action); }
 [dir='rtl'] .mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset -3px 0 0 var(--cmx-action); }
 .clickable-row { cursor: pointer; }
+/* The row whose side panel is open (work-order list, 0.29.3); mantine-datatable's own data-selected marks ticked (bulk) rows. */
+.mantine-datatable-row.cmx-row-selected td { background: var(--cmx-selected); }
+.mantine-datatable-row.cmx-row-selected td:first-of-type { box-shadow: inset 3px 0 0 var(--cmx-action); }
+[dir='rtl'] .mantine-datatable-row.cmx-row-selected td:first-of-type { box-shadow: inset -3px 0 0 var(--cmx-action); }
+/* Filter chips: removable outline chips. */
+.cmx-filter-chip { background: transparent; border: 1px solid var(--cmx-line); border-radius: 4px; color: var(--mantine-color-text); }
+/* The work-order side panel: sticky beside the table, scrolling on its own. */
+.cmx-side-panel { position: sticky; top: calc(var(--app-shell-header-height, 0px) + var(--mantine-spacing-md)); align-self: flex-start;
+  max-height: calc(100vh - var(--app-shell-header-height, 0px) - 2 * var(--mantine-spacing-md)); overflow-y: auto; }
 .tree-node { border-radius: var(--mantine-radius-sm); }
 .tree-node:hover { background: var(--cmx-panel-alt); }
 [data-mantine-color-scheme='dark'] .tree-node:hover { background: var(--mantine-color-dark-6); }
