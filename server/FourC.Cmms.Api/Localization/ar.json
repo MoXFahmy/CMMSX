@@ -1439,5 +1439,9 @@
  "This change would make 1 more person an office user, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا مستخدمًا مكتبيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد.",
  "This change would make 1 more person a technician, and your plan includes {0}. Ask CWorks to add more.": "سيجعل هذا التغيير شخصًا إضافيًا واحدًا فنيًا، وتتضمن باقتك {0}. اطلب من CWorks إضافة المزيد.",
  "Your CMX subscription has ended, so nothing can be changed. You can still view and export your data.": "انتهى اشتراكك في CMX، لذلك لا يمكن تغيير أي شيء. ما زال بإمكانك عرض بياناتك وتصديرها.",
- "This organization's CMX subscription has ended. Contact CWorks.": "انتهى اشتراك هذه المنشأة في CMX. تواصل مع CWorks."
+ "This organization's CMX subscription has ended. Contact CWorks.": "انتهى اشتراك هذه المنشأة في CMX. تواصل مع CWorks.",
+ "Your CMX subscription ends on {0}": "ينتهي اشتراكك في CMX في {0}",
+ "Your CMX subscription ends in {0} days": "ينتهي اشتراكك في CMX خلال {0} يومًا",
+ "Ends on": "ينتهي في",
+ "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.": "بعد هذا التاريخ يمكنك عرض بياناتك وتصديرها لمدة 14 يومًا، ثم لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد."
 }

@@ -74,7 +74,11 @@ public static class Subscriptions
             ids = await root.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).Select(t => t.Id).ToListAsync(ct);
         foreach (var id in ids)
         {
-            try { await ApplyAsync(sp, id, now, "CMX", null, ct); }
+            try
+            {
+                await ApplyAsync(sp, id, now, "CMX", null, ct);
+                await RemindAsync(sp, id, now, ct);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // The id and the exception type only: a database failure's message can carry the server's address.
@@ -82,4 +86,20 @@ public static class Subscriptions
             }
         }
     }
+
+    /// <summary>Sends the reminder that is due for one organization, if any (after its state was brought up to date).</summary>
+    private static async Task RemindAsync(IServiceProvider sp, Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        Tenant? t;
+        await using (var root = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null)))
+            t = await root.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tenantId, ct);
+        // A manually suspended organization hears nothing: nobody is waiting for its end date.
+        if (t is null || t.SuspendedManually) return;
+        var today = SubscriptionRules.Today(t.Settings.TimeZone, now);
+        if (SubscriptionRules.ReminderDue(t.Kind, t.EndsOn, t.ReminderSent, today) is { } threshold)
+            await SubscriptionReminders.SendAsync(sp, t, threshold, today, ct);
+    }
+
+    /// <summary>Ends on was changed (by an operator): the reminders for the new date start afresh.</summary>
+    public static void EndsOnChanged(Tenant t) => t.ReminderSent = null;
 }

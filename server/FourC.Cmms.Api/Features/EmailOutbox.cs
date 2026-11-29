@@ -530,6 +530,23 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         }
     }
 
+    /// <summary>
+    /// An e-mail that belongs to no organization (0.29.4: CWorks' copy of a subscription reminder): a row with <c>TenantId = Guid.Empty</c>,
+    /// to be saved from a context bound to no organization (the save guard keeps the empty id only then). The sender sends it from "CMX".
+    /// Nothing is queued when e-mail isn't set up or the address can't be sent to.
+    /// </summary>
+    public Task QueuePlatformAsync(CmmsDbContext db, string eventKey, string toAddress, string? toName, EmailContent content, CancellationToken ct)
+    {
+        if (!Available || !EmailText.IsAddress(toAddress?.Trim())) return Task.CompletedTask;
+        db.OutboundEmails.Add(new OutboundEmail
+        {
+            TenantId = Guid.Empty, EventKey = eventKey, ToAddress = toAddress!.Trim(),
+            ToName = toName is null ? null : EmailText.OneLine(toName), Subject = EmailText.OneLine(content.Subject),
+            HtmlBody = content.Html, TextBody = content.Text,
+        });
+        return Task.CompletedTask;
+    }
+
     // ---------------- Recipients and facts ----------------
 
     /// <summary>

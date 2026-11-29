@@ -58,6 +58,18 @@ public static class EmailTemplates
         "Select the button to confirm your e-mail address and start using CMX. The link works for 48 hours and once only. If you didn't sign up, you can ignore this e-mail.",
         link, "Confirm e-mail address");
 
+    /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
+    public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
+        $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",
+        [("Organization", org), ("Ends on", Translator.Date(endsOn))],
+        "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.", null, "");
+
+    /// <summary>CWorks' copy of a subscription reminder (0.29.4): always English, and it names the organization.</summary>
+    public static EmailContent SubscriptionReminderCopy(string org, DateOnly endsOn, int days) => Layout("CMX",
+        $"Subscription ending: {org} ends on {Translator.Date(endsOn)}", $"{org}'s CMX subscription ends in {days} days",
+        [("Organization", org), ("Ends on", Translator.Date(endsOn))],
+        "Its administrators have been sent the same reminder.", null, "");
+
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,
         ok ? (import ? $"Import finished: {fileName}" : $"Check finished: {fileName}") : (import ? $"Import failed: {fileName}" : $"Check failed: {fileName}"),

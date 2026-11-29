@@ -1367,7 +1367,12 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             if (entry.Entity is ITenantOwned owned)
             {
                 if (entry.State == EntityState.Added && owned.TenantId == Guid.Empty)
-                    owned.TenantId = tenant.TenantId ?? throw new InvalidOperationException("No tenant in context.");
+                {
+                    // The one row that may belong to no organization: a platform e-mail (0.29.4), saved from an unbound context.
+                    // A bound context still stamps its own organization on it.
+                    if (tenant.TenantId is { } bound) owned.TenantId = bound;
+                    else if (owned is not OutboundEmail) throw new InvalidOperationException("No tenant in context.");
+                }
                 else if (entry.State != EntityState.Unchanged && tenant.TenantId is { } t && owned.TenantId != t)
                     throw new InvalidOperationException("Cross-tenant write blocked.");
             }
