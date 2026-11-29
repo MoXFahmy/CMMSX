@@ -1,12 +1,25 @@
 @layer mantine, mantine-datatable;
-:root { --app-bg: var(--mantine-color-gray-0); }
-body { background: var(--app-bg); }
-[data-mantine-color-scheme='dark'] { --app-bg: var(--mantine-color-dark-8); }
+:root { --app-bg: var(--cmx-canvas); }
+body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; line-height: 20px; }
+
+/* Control Room helpers: codes in mono, small caps-like labels, the safety hazard band. */
+.cmx-code { font-family: var(--cmx-font-mono); font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.cmx-label { font-size: 11.5px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); }
+.cmx-hazard { height: 6px; background: var(--cmx-hazard); }
+
+/* Tables: quiet label header on the alt panel, 1 px row lines, hover and selected rows. */
+.mantine-Table-th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
+.mantine-datatable-header th { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cmx-label); background: var(--cmx-panel-alt); }
+.mantine-datatable-row[data-with-row-border]:not(:last-of-type) td { border-bottom-color: var(--cmx-line-row); }
+.mantine-datatable-row:hover td { background: var(--cmx-panel-alt); }
+.mantine-datatable-row[data-selected] td { background: var(--cmx-selected); }
+.mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset 3px 0 0 var(--cmx-action); }
+[dir='rtl'] .mantine-datatable-row[data-selected] td:first-of-type { box-shadow: inset -3px 0 0 var(--cmx-action); }
 .clickable-row { cursor: pointer; }
 .tree-node { border-radius: var(--mantine-radius-sm); }
-.tree-node:hover { background: var(--mantine-color-gray-1); }
+.tree-node:hover { background: var(--cmx-panel-alt); }
 [data-mantine-color-scheme='dark'] .tree-node:hover { background: var(--mantine-color-dark-6); }
-.tree-node[data-selected='true'] { background: var(--mantine-color-brand-light); color: var(--mantine-color-brand-light-color); }
+.tree-node[data-selected='true'] { background: var(--cmx-selected); color: var(--cmx-action); }
 .kpi-card { transition: box-shadow 120ms ease, transform 120ms ease; }
 a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-1px); }
 
@@ -20,7 +33,7 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-sm); transform: translateY(-
   .mantine-Card-root { box-shadow: none !important; }
 }
 .hover-card { text-decoration: none; color: inherit; transition: box-shadow 120ms ease, transform 120ms ease, border-color 120ms ease; border: 1px solid var(--mantine-color-default-border); }
-.hover-card:hover { box-shadow: var(--mantine-shadow-md); transform: translateY(-1px); border-color: var(--mantine-color-brand-4, var(--mantine-color-blue-4)); }
+.hover-card:hover { box-shadow: var(--mantine-shadow-md); transform: translateY(-1px); border-color: var(--cmx-action); }
 .print-only { display: none; }
 @media print { .print-only { display: block; } thead { display: table-header-group; } tr { break-inside: avoid; } }
 
