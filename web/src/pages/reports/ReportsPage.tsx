@@ -4,7 +4,7 @@ import { Anchor, Badge, Button, Card, Center, Group, Loader, NumberInput, Select
 import { DatePickerInput } from '@mantine/dates';
 import { BarChart, DonutChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
-import { CHART_HIGHLIGHT, chartSeries, chartTheme, isCurrentPeriod } from '@/components/chartColors';
+import { CHART_HIGHLIGHT, chartSeries, chartTheme, groupSlices, isCurrentPeriod, sliceColor } from '@/components/chartColors';
 import { StatusChip } from '@/components/StatusChip';
 import type { Tone } from '@/components/tones';
 import { useQuery } from '@tanstack/react-query';
@@ -29,8 +29,6 @@ import { downloadCsv } from '../inventory/InventoryPage';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 
 const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart };
-/** Report charts are quantities, not statuses: neutral greys, with the current month or year in the action colour. */
-const PALETTE = chartSeries(10);
 const STATUS_TONE: Record<'red' | 'orange' | 'gray', Tone> = { red: 'stopped', orange: 'warning', gray: 'neutral' };
 
 export function ReportsPage() {
@@ -135,9 +133,11 @@ export function ReportViewPage() {
   const AxisTick = ({ x, y, payload }: { x: number; y: number; payload: { value: unknown } }) => (
     <text x={x} y={y} dy={4} textAnchor={dir === 'rtl' ? 'start' : 'end'} fontSize={12} fill="var(--mantine-color-dimmed)"><title>{String(payload.value)}</title>{clip(String(payload.value))}</text>
   );
-  const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 10 : 15);
+  const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 200 : 15);
   const monthAxis = data?.chart?.x === 'month' || (data?.chart?.x === 'group' && q.groupBy === 'month');
   const barColors = chartSeries(data?.chart?.series.length ?? 0);
+  const ch = data?.chart;
+  const slices = ch?.type === 'donut' ? groupSlices(chartRows.map((r) => ({ name: String(r[ch.x]), value: Number(r[ch.series[0]] ?? 0) })), t('rep.other')) : [];
   const horizontalBars = chartRows.length > 6 && !monthAxis;
   const axes = useChartAxes({ yAxisProps: horizontalBars ? { width: axisW, interval: 0, tick: AxisTick } : undefined });
   const label = (k: string) => data?.columns.find((c) => c.key === k)?.label ?? k;
@@ -193,8 +193,8 @@ export function ReportViewPage() {
               {data.chart.type === 'donut'
                 ? <Group justify="center" gap="xl" wrap="wrap">
                     <DonutChart size={220} thickness={34} withTooltip valueFormatter={chartFmt}
-                      data={chartRows.map((r, i) => ({ name: String(r[data.chart!.x]), value: Number(r[data.chart!.series[0]] ?? 0), color: PALETTE[i % PALETTE.length] }))} />
-                    <Stack gap={4}>{chartRows.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: PALETTE[i % PALETTE.length] }} /><Text fz="sm">{String(r[data.chart!.x])}</Text><Text fz="sm" c="dimmed">{fmt(r[data.chart!.series[0]], 'currency')}</Text></Group>)}</Stack>
+                      data={slices.map((r, i) => ({ name: r.name, value: r.value, color: sliceColor(i) }))} />
+                    <Stack gap={4}>{slices.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: sliceColor(i) }} /><Text fz="sm">{r.name}</Text><Text fz="sm" c="dimmed">{fmt(r.value, 'currency')}</Text></Group>)}</Stack>
                   </Group>
                 : <BarChart h={Math.min(420, Math.max(220, chartRows.length * (data.chart.x === 'month' || data.chart.x === 'group' && q.groupBy === 'month' ? 0 : 28) + 60))}
                     data={data.chart.series.length === 1 ? chartRows.map((r) => (isCurrentPeriod(r[data.chart!.x]) ? { ...r, color: CHART_HIGHLIGHT } : r)) : chartRows}

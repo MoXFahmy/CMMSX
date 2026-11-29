@@ -36,3 +36,25 @@ export function isCurrentPeriod(label: unknown, now: Date = new Date()): boolean
   const m = now.getMonth();
   return s === `${MONTHS[m]} ${y}` || s === `${y}-${String(m + 1).padStart(2, '0')}` || s === String(y);
 }
+
+export interface Slice { name: string; value: number; other?: boolean }
+
+/**
+ * Donut slices: at most `max` (the palette length, so no colour repeats). More rows than that keep the biggest `max - 1`
+ * and fold the rest into one "Other" slice, which comes last. Keeps the order of the rows it keeps.
+ */
+export function groupSlices(rows: { name: string; value: number }[], otherLabel: string, max = CHART.length): Slice[] {
+  if (rows.length <= max) return rows.map((r) => ({ ...r }));
+  const keep = new Set([...rows.keys()].sort((a, b) => rows[b].value - rows[a].value || a - b).slice(0, max - 1));
+  const kept = rows.filter((_, i) => keep.has(i)).map((r) => ({ ...r }));
+  const rest = rows.filter((_, i) => !keep.has(i)).reduce((sum, r) => sum + r.value, 0);
+  return [...kept, { name: otherLabel, value: rest, other: true }];
+}
+
+/** The palette colour of the n-th donut slice. */
+export const sliceColor = (i: number): string => CHART[i % CHART.length];
+
+/** KPI tile value size: long numbers (money, six-digit counts) shrink instead of wrapping. */
+export function kpiValueSize(text: string, base = 30): number {
+  return text.length > 7 ? Math.min(base, 22) : text.length > 5 ? Math.min(base, 26) : base;
+}

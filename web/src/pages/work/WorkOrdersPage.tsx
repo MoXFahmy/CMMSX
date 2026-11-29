@@ -149,7 +149,6 @@ export function WorkOrdersPage() {
   // ---- side panel (0.29.3, ruling P5): on wide screens a row click selects the row and shows it beside the list ----
   const { width } = useViewportSize();
   const wide = rowClickOpensPanel(width);
-  const [panelId, setPanelId] = useState<string | null>(null);
   const showPanel = wide && panelId !== null;
   const [density, setDensityState] = useState<RowDensity>(rowDensity);
   const changeDensity = (d: RowDensity) => { setDensityState(d); setRowDensity(d); };
@@ -157,10 +156,12 @@ export function WorkOrdersPage() {
   // ---- bulk actions ----
   const canBulkStatus = can(P.woExecute);
   const canBulkEdit = can(P.woEdit);
+  const [panelId, setPanelId] = useState<string | null>(null);
   const [selected, setSelected] = useState<WorkOrderListItem[]>([]);
   // Ticked rows belong to the list on screen: changing its filters, tab or sort starts a new selection.
   const selectionKey = JSON.stringify(listQuery);
-  useEffect(() => setSelected([]), [selectionKey]);
+  // The side panel follows the same rule: it shows a row of the list on screen, so a new list closes it.
+  useEffect(() => { setSelected([]); setPanelId(null); }, [selectionKey]);
   const [statusTarget, setStatusTarget] = useState<WorkOrderStatus | null>(null);
   const [cancelReasonId, setCancelReasonId] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState('');
@@ -178,6 +179,7 @@ export function WorkOrdersPage() {
       showBulkResult(t, r);
       setSelected([]); setStatusTarget(null); setTechOpen(false); setTechs([]); setNotes(''); setHoldReason(null);
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
+      void qc.invalidateQueries({ queryKey: ['work-order'] });
     },
     onError: notifyError,
   });
@@ -265,7 +267,7 @@ export function WorkOrdersPage() {
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconUserPlus size={14} />} onClick={() => setTechOpen(true)}>{t('list.addTechnicians')}</Button>}
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconCoin size={14} />} onClick={() => setCostCentreOpen(true)}>{t('costCentres.change')}</Button>}
       </BulkBar>
-      <ChangeCostCentreModal ids={selected.map((s) => s.id)} opened={costCentreOpen} onClose={() => setCostCentreOpen(false)} onDone={() => setSelected([])} />
+      <ChangeCostCentreModal ids={selected.map((s) => s.id)} opened={costCentreOpen} onClose={() => setCostCentreOpen(false)} onDone={() => { setSelected([]); void qc.invalidateQueries({ queryKey: ['work-order'] }); }} />
       <Flex align="flex-start" gap="md">
         <Card p={0} style={{ flex: 1, minWidth: 0 }}>
           <DataTable<WorkOrderListItem>

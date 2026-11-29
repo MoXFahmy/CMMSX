@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { assetStatusChartColor, CHART_HIGHLIGHT, chartSeries, chartTone, isCurrentPeriod } from './chartColors';
+import { assetStatusChartColor, CHART_HIGHLIGHT, chartSeries, chartTone, groupSlices, isCurrentPeriod, kpiValueSize, sliceColor } from './chartColors';
 import { toneColor } from './tones';
 
 describe('chartColors', () => {
@@ -46,5 +46,24 @@ describe('chartColors', () => {
       expect(new Set(v).size).toBe(6);
       v.slice(1).forEach((c, i) => expect(c).not.toBe(v[i]));
     }
+  });
+
+  it('keeps up to six donut slices as they are', () => {
+    const rows = [1, 2, 3, 4, 5, 6].map((n) => ({ name: `r${n}`, value: n }));
+    expect(groupSlices(rows, 'Other')).toEqual(rows);
+  });
+  it('groups the smallest rows into one Other slice so no colour repeats', () => {
+    const rows = [5, 1, 9, 2, 8, 3, 7, 4].map((v) => ({ name: `r${v}`, value: v }));
+    const out = groupSlices(rows, 'Other');
+    expect(out).toHaveLength(6);
+    expect(out.map((r) => r.name)).toEqual(['r5', 'r9', 'r8', 'r7', 'r4', 'Other']);
+    expect(out[5]).toEqual({ name: 'Other', value: 1 + 2 + 3, other: true });
+    expect(new Set(out.map((_, i) => sliceColor(i))).size).toBe(6);
+  });
+  it('shrinks long KPI values instead of letting them wrap', () => {
+    expect(kpiValueSize('1,234', 30)).toBe(30);
+    expect(kpiValueSize('12,345', 30)).toBe(26);
+    expect(kpiValueSize('$6,579,704', 30)).toBe(22);
+    expect(kpiValueSize('$6,579,704', 32)).toBe(22);
   });
 });

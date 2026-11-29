@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useTranslation } from 'react-i18next';
 import { IconClockHour4, IconHandStop, IconPlus, IconTrash } from '@tabler/icons-react';
@@ -43,7 +43,7 @@ export function AccessWindowsList({ windows, outside }: { windows?: AccessWindow
   return (
     <Stack gap={4}>
       <Group gap={6}><IconClockHour4 size={16} /><Text fz="sm" fw={500}>{t('accessWindows.title')}</Text>
-        {outside && <Badge color="orange" variant="light">{t('accessWindows.outside')}</Badge>}</Group>
+        {outside && <StatusChip tone="warning" label={t('accessWindows.outside')} />}</Group>
       {windows.map((w, i) => <Text key={i} fz="sm">{fmtDateTime(w.start)} – {fmtDateTime(w.end)}{w.note ? ` · ${w.note}` : ''}</Text>)}
     </Stack>
   );

@@ -23,6 +23,7 @@ import { parseSerials } from '@/pages/inventory/units';
 import { PoBody } from '@/print/PoBody';
 import { PageSize } from '@/print/PrintTexts';
 import { LayoutChooser, usePrintLayout } from '@/print/usePrintLayout';
+import { StatusChip } from '@/components/StatusChip';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children || '—'}</Text></Stack>;
@@ -64,7 +65,7 @@ export function PoDetailPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: t('po.title'), to: '/purchasing' }, { label: o.number }]} title={`${o.number} · ${o.supplier.name}`}
-        badge={<Group gap={6}><PoStatusBadge status={o.status} />{o.isOverdue && <Badge color="red" variant="filled">{t('wo.overdueBadge')}</Badge>}</Group>}
+        badge={<Group gap={6}><PoStatusBadge status={o.status} />{o.isOverdue && <StatusChip tone="stopped" size="md" label={t('wo.overdueBadge')} />}</Group>}
         subtitle={<>{o.siteName} · {t('po.orderedOn', { date: fmtDate(o.orderDate) })}{o.expectedDate && ` · ${t('po.expectedOn', { date: fmtDate(o.expectedDate) })}`}</>}
         actions={<>
           {a.submit && <Button leftSection={<IconSend size={16} />} variant={a.approve ? 'default' : 'filled'} onClick={() => act('submit', t('po.submitted'))}>{t('po.submit')}</Button>}

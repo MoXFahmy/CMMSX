@@ -22,7 +22,7 @@ export const SIDE_PANEL_WIDTH = 400;
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <Stack gap={2}>
-      <Text fz={11.5} fw={600} tt="uppercase" style={{ letterSpacing: '0.08em', color: 'var(--cmx-label)' }}>{label}</Text>
+      <Text className="cmx-label">{label}</Text>
       {children}
     </Stack>
   );

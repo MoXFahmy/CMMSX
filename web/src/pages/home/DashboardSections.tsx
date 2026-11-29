@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Button, Card, Grid, Group, Loader, SimpleGrid, Stack, Table, Text, ThemeIcon, Title, Center, Anchor } from '@mantine/core';
 import { DonutChart, BarChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
-import { assetStatusChartColor, chartSeries, chartTheme } from '@/components/chartColors';
+import { assetStatusChartColor, chartSeries, chartTheme, kpiValueSize } from '@/components/chartColors';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import dayjs from 'dayjs';
@@ -38,7 +38,7 @@ export function Kpi({ label, value, icon: Icon, color, to }: { label: string; va
     <Group justify="space-between" wrap="nowrap" align="flex-start">
       <Stack gap={4} style={{ minWidth: 0 }}>
         <Text className="cmx-label" lineClamp={1}>{label}</Text>
-        <Text fz={30} fw={600} lh="36px" style={{ overflowWrap: 'anywhere' }}>{value}</Text>
+        <Text fz={kpiValueSize(value, 30)} fw={600} lh="36px" style={{ whiteSpace: 'nowrap' }}>{value}</Text>
       </Stack>
       <ThemeIcon size={32} radius={4} variant="light" color={color}><Icon size={18} aria-hidden /></ThemeIcon>
     </Group>
@@ -56,7 +56,7 @@ function WorkTile({ label, value, to, sub }: { label: string; value: number; to:
       <Stack gap={4}>
         <Anchor component={Link} to={to} underline="never" c="inherit" className="cmx-tile-link">
           <Text className="cmx-label" lineClamp={1}>{label}</Text>
-          <Text fz={32} fw={600} lh="38px" style={{ overflowWrap: 'anywhere' }}>{value.toLocaleString()}</Text>
+          <Text fz={kpiValueSize(value.toLocaleString(), 32)} fw={600} lh="38px" style={{ whiteSpace: 'nowrap' }}>{value.toLocaleString()}</Text>
         </Anchor>
         {sub && (
           <Anchor component={Link} to={sub.to} underline="hover" fz={13} fw={600} style={{ position: 'relative', zIndex: 1, alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 4, color: sub.alert ? 'var(--cmx-stopped-fg)' : 'var(--cmx-label)' }}>
@@ -185,7 +185,7 @@ export function AssetsByStatus({ data }: { data: Dashboard }) {
         <Stack gap={6}>
           {data.byStatus.map((s) => (
             <Anchor key={s.status} component={Link} to={`/assets?status=${s.status}`} underline="never" c="inherit">
-              <Group gap={8} wrap="nowrap"><StatusBadge status={s.status} /><Text fw={600}>{s.count}</Text></Group>
+              <Group gap={8} wrap="nowrap"><span aria-hidden style={{ width: 10, height: 10, borderRadius: 5, flexShrink: 0, background: assetStatusChartColor(s.status) }} /><StatusBadge status={s.status} /><Text fw={600}>{s.count}</Text></Group>
             </Anchor>
           ))}
         </Stack>

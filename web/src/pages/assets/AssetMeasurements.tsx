@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Badge, Button, Card, Group, Modal, NumberInput, Stack, Table, Text, Textarea, Title } from '@mantine/core';
+import { Anchor, Button, Card, Group, Modal, NumberInput, Stack, Table, Text, Textarea, Title } from '@mantine/core';
 import { LineChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
 import { CHART_HIGHLIGHT, chartTheme, chartTone } from '@/components/chartColors';
@@ -12,6 +12,8 @@ import type { AssetMeasurement } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { levelColor, outOfRange, rangeMessage } from '@/components/measure';
 import { fmtDate, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
+import { StatusChip } from '@/components/StatusChip';
+import { toneOfColor } from '@/components/tones';
 
 /** An asset's measurements (0.13.0): a chart per measurement point with its levels, the latest readings, and Add reading. */
 export function AssetMeasurements({ assetId }: { assetId: string }) {
@@ -56,7 +58,7 @@ export function AssetMeasurements({ assetId }: { assetId: string }) {
                   <Table.Tr key={r.id}>
                     <Table.Td>{fmtDateTime(r.readAt)}</Table.Td>
                     <Table.Td ta="end">{r.value} {p.unit ?? ''}</Table.Td>
-                    <Table.Td>{r.level !== 'Normal' && <Badge size="xs" color={levelColor(r.level)}>{t(`checklist.levels.${r.level}`)}</Badge>}</Table.Td>
+                    <Table.Td>{r.level !== 'Normal' && <StatusChip tone={toneOfColor(levelColor(r.level))} label={t(`checklist.levels.${r.level}`)} />}</Table.Td>
                     <Table.Td>{r.workOrderId && <Anchor component={Link} to={`/work-orders/${r.workOrderId}`} fz="xs">{t('measurements.onWork')}</Anchor>}</Table.Td>
                     <Table.Td>{(r.followUpWorkOrderId || r.followUpRequestId) && (
                       <Anchor component={Link} to={r.followUpWorkOrderId ? `/work-orders/${r.followUpWorkOrderId}` : `/work-requests/${r.followUpRequestId}`} fz="xs">{t('measurements.followUp')}</Anchor>)}</Table.Td>

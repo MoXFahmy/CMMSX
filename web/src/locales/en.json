@@ -1103,6 +1103,7 @@
     "title": "Reports",
     "subtitle": "Maintenance, reliability, cost, inventory and purchasing analysis",
     "find": "Find a report",
+    "other": "Other",
     "cat": {
       "Work": "Work management",
       "Reliability": "Reliability",

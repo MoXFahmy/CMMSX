@@ -156,7 +156,7 @@ function StepRow({ w, x, canExec, canEdit, locked, onChange }: { w: WorkOrderDet
             <NumberInput key={`v:${x.value ?? ''}`} size="xs" w={150} disabled={!editable || busy} defaultValue={x.value ?? ''} decimalScale={x.decimals ?? point?.decimals ?? 2}
               suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={t('checklist.value')}
               onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
-            {level && <StatusChip tone={toneOfColor(levelColor(level))} label={t(`checklist.levels.${level}`)} />}
+            {level && <StatusChip tone={level === 'Normal' ? 'done' : toneOfColor(levelColor(level))} label={t(`checklist.levels.${level}`)} />}
             {point && <Text fz="xs" c="dimmed">{point.code}</Text>}
           </>
         )}

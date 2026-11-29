@@ -11,6 +11,7 @@
   --cmx-label: #5F6B78;
   --cmx-rail: #161B22;
   --cmx-rail-active: #2A3340;
+  --cmx-rail-on-active: #FFFFFF;
   --cmx-rail-text: #C5CDD6;
   --cmx-rail-heading: #8C98A5;
   --cmx-action: #1F5BD8;
@@ -49,6 +50,7 @@
   --cmx-label: #9AA6B2;
   --cmx-rail: #0A0E12;
   --cmx-rail-active: #232B35;
+  --cmx-rail-on-active: #FFFFFF;
   --cmx-rail-text: #C6CFD8;
   --cmx-rail-heading: #7C8896;
   --cmx-action: #5B8DEF;

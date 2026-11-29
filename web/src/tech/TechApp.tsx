@@ -270,7 +270,7 @@ function MyJobsPage() {
             <Card key={j.id} withBorder p="sm" onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer' }}>
               <Group justify="space-between" wrap="nowrap" align="flex-start">
                 <div style={{ minWidth: 0 }}>
-                  <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending.has(j.id) && <Badge size="xs" color="orange" variant="light">{t('tech.unsent')}</Badge>}</Group>
+                  <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending.has(j.id) && <StatusChip tone="warning" label={t('tech.unsent')} />}</Group>
                   <Text fz={15} fw={600} lh="22px" lineClamp={2}>{j.title}</Text>
                   {j.asset && <Text fz="xs" c="dimmed" lineClamp={1}><CodeText>{j.asset.assetNumber}</CodeText> · {j.asset.name}</Text>}
                 </div>

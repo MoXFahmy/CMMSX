@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, Menu, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Anchor, Button, Card, Checkbox, Group, Menu, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
@@ -101,7 +101,7 @@ function RequestList() {
       render: (r) => <Stack gap={0}><Text fz="sm">{r.requestedByName ?? '—'}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Stack> },
     { accessor: 'neededBy', title: t('pr.neededBy'), sortable: true, noWrap: true,
       render: (r) => <Group gap={4} wrap="nowrap"><Text fz="sm" c={r.isLate ? 'red' : undefined} fw={r.isLate ? 600 : undefined}>{fmtDate(r.neededBy)}</Text>
-        {r.isLate && <Badge size="xs" color="red" variant="filled">{t('pr.late')}</Badge>}</Group> },
+        {r.isLate && <StatusChip tone="stopped" label={t('pr.late')} />}</Group> },
     { accessor: 'lines', title: t('pr.lines'), textAlign: 'right', noWrap: true },
     { accessor: 'estimatedTotal', title: t('pr.estimate'), textAlign: 'right', noWrap: true, render: (r) => (r.estimatedTotal == null ? '—' : fmtPrice(r.estimatedTotal, currency)) },
     { accessor: 'submittedAt', title: t('pr.submittedAt'), sortable: true, noWrap: true, render: (r) => fmtDate(r.submittedAt) },

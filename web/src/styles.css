@@ -15,7 +15,7 @@ body { background: var(--cmx-canvas); color: var(--cmx-ink); font-size: 14px; li
 .cmx-rail-rule { height: 1px; margin: 10px 8px; background: var(--cmx-rail-active); }
 .cmx-rail-link { position: relative; border-radius: 4px; color: var(--cmx-rail-text); }
 .cmx-rail-link:hover { background: var(--cmx-rail-active); }
-.cmx-rail-link[data-active] { background: var(--cmx-rail-active); color: #fff; }
+.cmx-rail-link[data-active] { background: var(--cmx-rail-active); color: var(--cmx-rail-on-active); }
 .cmx-rail-link[data-active]::before { content: ''; position: absolute; inset-block: 6px; inset-inline-start: 0; width: 3px; border-radius: 2px; background: var(--cmx-action); }
 .cmx-rail[data-mini] .cmx-rail-link { justify-content: center; padding-inline: 0; }
 .cmx-rail[data-mini] .cmx-rail-link .mantine-NavLink-section { margin-inline: 0; }
@@ -110,3 +110,6 @@ a.kpi-card:hover { box-shadow: var(--mantine-shadow-xs); transform: translateY(-
 /* Arabic: letter-spacing breaks joined letters and there is no case, so label styles drop both. */
 [dir='rtl'] .cmx-label, [dir='rtl'] .cmx-rail-heading, [dir='rtl'] .mantine-Table-th, [dir='rtl'] .mantine-datatable-header th,
 :lang(ar) .cmx-label, :lang(ar) .cmx-rail-heading, :lang(ar) .mantine-Table-th, :lang(ar) .mantine-datatable-header th { letter-spacing: 0; text-transform: none; }
+
+/* Phone: the fixed header (64 px) and bottom bar (72 px) must not cover a focused field when the keyboard opens. */
+html:has(.tech-shell) { scroll-padding-top: calc(64px + 16px); scroll-padding-bottom: calc(64px + 72px + 24px); }

@@ -16,6 +16,7 @@ import type { ListColumn } from '@/components/list/types';
 import { fmtDate, fmtPrice } from '@/components/utils';
 import { daysLeft, statusColor } from './contracts';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 const STATUSES: ContractStatus[] = ['Active', 'Upcoming', 'Expired', 'Terminated'];
 
@@ -46,7 +47,7 @@ export function ContractsPage() {
     { accessor: 'startDate', title: t('contracts.start'), noWrap: true, render: (c) => fmtDate(c.startDate) },
     { accessor: 'endDate', title: t('contracts.end'), noWrap: true, render: (c) => fmtDate(c.endDate) },
     { accessor: 'deadline', title: t('contracts.deadline'), noWrap: true, render: (c) => c.deadline ? <Group gap={6} wrap="nowrap"><Text fz="sm">{fmtDate(c.deadline)}</Text>
-      {c.needsAttention && <Badge size="xs" color="orange">{t('contracts.daysLeft', { count: daysLeft(c.deadline, today) })}</Badge>}</Group> : '—' },
+      {c.needsAttention && <StatusChip tone="warning" label={t('contracts.daysLeft', { count: daysLeft(c.deadline, today) })} />}</Group> : '—' },
     { accessor: 'status', title: t('common.status'), render: (c) => <Badge size="sm" variant="light" color={statusColor(c.status)}>{t(`contracts.status.${c.status}`)}</Badge> },
     { accessor: 'value', title: t('contracts.value'), textAlign: 'right', noWrap: true, render: (c) => fmtPrice(c.value, c.currency ?? me?.tenant.settings.currency ?? 'USD', 0) },
   ], [t, me, terms, today]);

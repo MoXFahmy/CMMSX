@@ -19,6 +19,7 @@ import { CompaniesTab } from './CompaniesTab';
 import { draftFromShortages, proposalMode, proposalTotals } from './purchaseRequests';
 import { packsFor } from './packs';
 import { CodeText } from '@/components/CodeText';
+import { StatusChip } from '@/components/StatusChip';
 
 export function PurchasingPage() {
   const { t } = useTranslation();
@@ -207,7 +208,7 @@ function ProposalTab() {
           columns={[
             { accessor: 'partNumber', title: t('inv.part'), width: 260, render: (r) => <Stack gap={0}>
               <Group gap={6} wrap="nowrap"><Anchor component={Link} to={`/inventory/parts/${r.partId}`} fz="sm" fw={600}>{r.partNumber}</Anchor>
-                {r.isCritical && <Badge size="xs" color="red" variant="light">{t('inv.critical')}</Badge>}</Group><Text fz="xs" c="dimmed" lineClamp={1}>{r.partName}</Text></Stack> },
+                {r.isCritical && <StatusChip tone="stopped" label={t('inv.critical')} />}</Group><Text fz="xs" c="dimmed" lineClamp={1}>{r.partName}</Text></Stack> },
             { accessor: 'storeCode', title: t('inv.store'), noWrap: true },
             { accessor: 'quantityOnHand', title: t('inv.onHand'), textAlign: 'right', noWrap: true,
               render: (r) => <Text fz="sm" fw={600} c={r.quantityOnHand <= 0 ? 'red' : r.belowMinimum ? 'orange' : undefined}>{fmtQty(r.quantityOnHand)} {r.unitOfMeasure}</Text> },

@@ -167,7 +167,7 @@ export function JobPage() {
             ? <Anchor key={d.id} fz="sm" href={`/api/attachments/${d.id}/content`} target="_blank" rel="noopener">{d.fileName}</Anchor>
             : <Text key={d.id} fz="sm" c="dimmed">{d.fileName}</Text>)}
         </Stack>}
-        {job.pendingPhotos + job.pendingSignatures > 0 && <Badge color="orange" variant="light">{t('tech.photosWaiting', { count: job.pendingPhotos + job.pendingSignatures })}</Badge>}
+        {job.pendingPhotos + job.pendingSignatures > 0 && <StatusChip tone="warning" size="md" label={t('tech.photosWaiting', { count: job.pendingPhotos + job.pendingSignatures })} />}
       </Card>
 
       <Card withBorder p="sm">
