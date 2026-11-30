@@ -26,4 +26,6 @@ public static class LegacyImportTexts
     public const string WrongSize = "The uploaded file isn't the size that was announced, so it was discarded. Upload it again.";
     public const string UploadIncomplete = "The upload couldn't be finished: a part is missing or changed. Send the file again.";
     public const string BackupNotFound = "This client has no such backup.";
+    public const string JobNotFound = "This client has no such check or import.";
+    public const string JobEnded = "This check or import has already ended.";
 }

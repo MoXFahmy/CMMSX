@@ -1,0 +1,225 @@
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Imports;
+using Microsoft.EntityFrameworkCore;
+
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// Starts the 4CSQL checks and imports the console queues, one at a time across all clients, and watches them (0.29.7, spec 6.5). Each run, at
+/// <c>now</c>:
+/// <list type="number">
+/// <item>a job still <c>Starting</c> after <see cref="StartLimit"/> has failed (<see cref="LegacyImportTexts.MachineNoStart"/>), and one
+/// <c>Running</c> without a heartbeat for <see cref="SilenceLimit"/> too (<see cref="LegacyImportTexts.MachineSilent"/>); one running for
+/// <c>Import:MaxRunHours</c> (8) is stopped, then failed (<see cref="LegacyImportTexts.TooLong"/>). A failed job's machine is told to stop
+/// too, in case it still runs; whatever it saved stays.</item>
+/// <item>a job being stopped (the console's Stop) has its machine stopped, then is <c>Stopped</c>. A machine that polls for its jobs has no task
+/// to stop: it reads its job's row between batches and stops itself.</item>
+/// <item>when no job is starting, running or stopping, the oldest queued one, or a waiting one whose night has come (<c>NotBefore</c>), becomes
+/// <c>Starting</c> (a conditional update under an application lock, so of two app instances only one starts a machine), its machine is started
+/// and its task kept, and the operator log gets <see cref="StartedAction"/>.</item>
+/// <item>each job that has ended (done, failed or stopped) and not been announced gets the operator log line <see cref="EndedAction"/> and an
+/// e-mail to the Owner who started it, once (<c>NotifiedAt</c>).</item>
+/// </list>
+/// It runs every minute and at once when the console queues or stops a job on this server (<see cref="Wake"/>). Off when
+/// <c>Import:SchedulerAutoRun</c> is false (tests run <see cref="RunOnceAsync"/> themselves). Its log lines carry job ids and states only.
+/// </summary>
+public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMachine machine, IConfiguration config, ILogger<LegacyImportScheduler> log) : BackgroundService
+{
+    /// <summary>The operator log line written when a job's machine is started.</summary>
+    public const string StartedAction = "LegacyJobStarted";
+    /// <summary>The operator log line written when a job has ended (with its status).</summary>
+    public const string EndedAction = "LegacyJobEnded";
+    /// <summary>The e-mail's event (the outbox's column).</summary>
+    public const string EmailEventKey = "operator.legacy-job";
+
+    /// <summary>How long a machine may take to start before its job has failed.</summary>
+    public static readonly TimeSpan StartLimit = TimeSpan.FromMinutes(15);
+    /// <summary>How long a running machine may go without a heartbeat (it beats every 30 s) before its job has failed.</summary>
+    public static readonly TimeSpan SilenceLimit = TimeSpan.FromMinutes(10);
+
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(1);
+
+    private readonly SemaphoreSlim _one = new(1, 1);
+    private readonly SemaphoreSlim _wake = new(0, 1);
+
+    /// <summary>A job was queued or stopped: the loop looks now instead of at its next minute.</summary>
+    public void Wake()
+    {
+        try { if (_wake.CurrentCount == 0) _wake.Release(); }
+        catch (SemaphoreFullException) { } // woken by another request a moment ago
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        if (!config.GetValue("Import:SchedulerAutoRun", true)) return;
+        while (!stop.IsCancellationRequested)
+        {
+            try { await RunOnceAsync(DateTimeOffset.UtcNow, stop); }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            // The type and the stack trace only: a database failure's message can carry the server's address.
+            catch (Exception ex) { log.LogError("4CSQL import scheduler run failed ({Error}) {StackTrace}", ex.GetType().Name, ex.StackTrace); }
+            try { await _wake.WaitAsync(Every, stop); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>One pass, as of <paramref name="now"/>: watch, stop, start, announce (see the class).</summary>
+    public async Task RunOnceAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        await _one.WaitAsync(ct);
+        try
+        {
+            using var scope = scopes.CreateScope();
+            var sp = scope.ServiceProvider;
+            await using var db = PlatformDb(sp);
+            await WatchAsync(db, now, ct);
+            await StopStoppingAsync(db, now, ct);
+            await StartNextAsync(db, now, ct);
+            await AnnounceAsync(sp, db, now, ct);
+        }
+        finally { _one.Release(); }
+    }
+
+    /// <summary>Every client's jobs: the console's root context (bound to no organization), whose queries name the organizations themselves.</summary>
+    private static CmmsDbContext PlatformDb(IServiceProvider sp) =>
+        new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null, source: "Console"));
+
+    private static IQueryable<LegacyImportJob> Jobs(CmmsDbContext db) => db.LegacyImportJobs.IgnoreQueryFilters();
+
+    /// <summary>Tells a machine to stop; a failure is logged by its type (the machine also stops itself when its job's row isn't running any more).</summary>
+    private async Task TryStopAsync(Guid jobId, string taskArn, CancellationToken ct)
+    {
+        try { await machine.StopAsync(taskArn, ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            log.LogWarning("4CSQL job {JobId}: its machine couldn't be stopped ({Error})", jobId, e.GetType().Name);
+        }
+    }
+
+    /// <summary>Step 1: machines that didn't start, went silent or ran too long.</summary>
+    private async Task WatchAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var maxRun = TimeSpan.FromHours(config.GetValue("Import:MaxRunHours", 8.0));
+        var live = await Jobs(db).AsNoTracking().Where(j => j.Status == LegacyJobStatus.Starting || j.Status == LegacyJobStatus.Running)
+            .Select(j => new { j.Id, j.Status, j.CreatedAt, j.StartedAt, j.HeartbeatAt, j.TaskArn }).ToListAsync(ct);
+        foreach (var j in live)
+        {
+            var started = j.StartedAt ?? j.CreatedAt;
+            if (j.Status == LegacyJobStatus.Running && now - started >= maxRun)
+            {
+                // Stopped first, so it stops writing before the next job may start.
+                if (j.TaskArn is { } arn) await TryStopAsync(j.Id, arn, ct);
+                if (await FailAsync(db, j.Id, j.Status, j.HeartbeatAt, LegacyImportTexts.TooLong, now, ct))
+                    log.LogWarning("4CSQL job {JobId} ran for {Hours} hours and was stopped", j.Id, maxRun.TotalHours);
+                continue;
+            }
+            var silentSince = j.Status == LegacyJobStatus.Starting ? started : j.HeartbeatAt ?? started;
+            var limit = j.Status == LegacyJobStatus.Starting ? StartLimit : SilenceLimit;
+            if (now - silentSince < limit) continue;
+            // Only as it was read: a machine that beat, or finished, a moment ago keeps its own word.
+            if (!await FailAsync(db, j.Id, j.Status, j.HeartbeatAt,
+                    j.Status == LegacyJobStatus.Starting ? LegacyImportTexts.MachineNoStart : LegacyImportTexts.MachineSilent, now, ct)) continue;
+            log.LogWarning("4CSQL job {JobId} failed: its machine {What}", j.Id, j.Status == LegacyJobStatus.Starting ? "didn't start" : "stopped answering");
+            if (j.TaskArn is { } silent) await TryStopAsync(j.Id, silent, ct);
+        }
+    }
+
+    /// <summary>
+    /// Fails a job that still stands as it was read (in <paramref name="status"/>, with the same <paramref name="heartbeat"/>); true when it did. One
+    /// that moved on meanwhile is looked at again at the next run.
+    /// </summary>
+    private static async Task<bool> FailAsync(CmmsDbContext db, Guid id, LegacyJobStatus status, DateTimeOffset? heartbeat, string error, DateTimeOffset now,
+        CancellationToken ct) =>
+        await Jobs(db).Where(j => j.Id == id && j.Status == status && j.HeartbeatAt == heartbeat)
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Failed).SetProperty(j => j.Error, error).SetProperty(j => j.FinishedAt, now), ct) == 1;
+
+    /// <summary>Step 2: jobs the console is stopping.</summary>
+    private async Task StopStoppingAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var stopping = await Jobs(db).AsNoTracking().Where(j => j.Status == LegacyJobStatus.Stopping).Select(j => new { j.Id, j.TaskArn }).ToListAsync(ct);
+        foreach (var j in stopping)
+        {
+            if (j.TaskArn is { } arn) await TryStopAsync(j.Id, arn, ct);
+            if (await Jobs(db).Where(x => x.Id == j.Id && x.Status == LegacyJobStatus.Stopping)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, LegacyJobStatus.Stopped).SetProperty(x => x.FinishedAt, now), ct) == 1)
+                log.LogInformation("4CSQL job {JobId} stopped", j.Id);
+        }
+    }
+
+    /// <summary>Step 3: the next job's turn, when no other is starting, running or stopping.</summary>
+    private async Task StartNextAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await Jobs(db).AnyAsync(j => j.Status == LegacyJobStatus.Starting || j.Status == LegacyJobStatus.Running || j.Status == LegacyJobStatus.Stopping, ct)) return;
+        var next = await Jobs(db).AsNoTracking()
+            .Where(j => j.Status == LegacyJobStatus.Queued || (j.Status == LegacyJobStatus.Waiting && j.NotBefore <= now))
+            .OrderBy(j => j.CreatedAt).ThenBy(j => j.Id)
+            .Select(j => new { j.Id, j.TenantId, j.Kind, j.StartedBy, j.OperatorId }).FirstOrDefaultAsync(ct);
+        if (next is null) return;
+        // Two app instances (a deploy) may get here at once: the lock lets one in at a time, and the update starts the job only if it is still
+        // waiting and nothing else has started meanwhile.
+        var won = await db.InTransactionAsync(async tk =>
+        {
+            var held = await db.Database.SqlQuery<int>(
+                $"DECLARE @r int; EXEC @r = sp_getapplock @Resource = N'cmx-legacy-import-start', @LockMode = N'Exclusive', @LockOwner = N'Transaction', @LockTimeout = 15000; SELECT @r AS [Value]")
+                .ToListAsync(tk);
+            if (held is not [>= 0]) return false;
+            return await Jobs(db).Where(j => j.Id == next.Id && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting)
+                    && !db.LegacyImportJobs.IgnoreQueryFilters().Any(o => o.Status == LegacyJobStatus.Starting || o.Status == LegacyJobStatus.Running || o.Status == LegacyJobStatus.Stopping))
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Starting).SetProperty(j => j.StartedAt, now)
+                    .SetProperty(j => j.HeartbeatAt, (DateTimeOffset?)null), tk) == 1;
+        }, ct);
+        if (!won) return;
+
+        string? arn;
+        try { arn = await machine.StartAsync(next.Id, ct); }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            log.LogError("4CSQL job {JobId}: the import machine didn't start ({Error})", next.Id, e.GetType().Name);
+            await FailAsync(db, next.Id, LegacyJobStatus.Starting, null, LegacyImportTexts.MachineNoStart, now, ct);
+            return;
+        }
+        if (arn is not null) await Jobs(db).Where(j => j.Id == next.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.TaskArn, arn), ct);
+        var client = await db.Tenants.AsNoTracking().Where(t => t.Id == next.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct);
+        OperatorLog.Add(db, next.StartedBy, next.OperatorId, StartedAction, next.TenantId, client, new { jobId = next.Id, kind = next.Kind.ToString() });
+        await db.SaveChangesAsync(ct);
+        log.LogInformation("4CSQL job {JobId} ({Kind}) started", next.Id, next.Kind);
+    }
+
+    /// <summary>Step 4: the ended jobs nobody has been told about.</summary>
+    private async Task AnnounceAsync(IServiceProvider sp, CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var ended = await Jobs(db).AsNoTracking()
+            .Where(j => (j.Status == LegacyJobStatus.Done || j.Status == LegacyJobStatus.Failed || j.Status == LegacyJobStatus.Stopped) && j.NotifiedAt == null)
+            .OrderBy(j => j.FinishedAt).ThenBy(j => j.Id)
+            .Select(j => new { j.Id, j.TenantId, j.Kind, j.Status, j.Error, j.StartedBy, j.OperatorId }).ToListAsync(ct);
+        if (ended.Count == 0) return;
+        var outbox = sp.GetRequiredService<EmailOutbox>();
+        var site = config["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : "";
+        foreach (var j in ended)
+        {
+            var client = await db.Tenants.AsNoTracking().Where(t => t.Id == j.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct) ?? "";
+            var to = j.OperatorId is { } operatorId
+                ? await db.Operators.AsNoTracking().Where(o => o.Id == operatorId && o.IsActive).Select(o => new { o.Email, o.FullName }).FirstOrDefaultAsync(ct)
+                : null;
+            EmailContent? mail = null;
+            if (to is not null)
+            {
+                using (Translator.Use(Languages.English)) // the console is English only
+                    mail = EmailTemplates.LegacyJobEnded(client, j.Kind, j.Status, j.Error, $"{site}/operator/clients/{j.TenantId}");
+            }
+            // The line and the e-mail together, once: a second server announcing the same job adds nothing.
+            var announced = await db.InTransactionAsync(async tk =>
+            {
+                db.ChangeTracker.Clear();
+                if (await Jobs(db).Where(x => x.Id == j.Id && x.NotifiedAt == null).ExecuteUpdateAsync(s => s.SetProperty(x => x.NotifiedAt, now), tk) == 0) return false;
+                OperatorLog.Add(db, j.StartedBy, j.OperatorId, EndedAction, j.TenantId, client,
+                    new { jobId = j.Id, kind = j.Kind.ToString(), status = j.Status.ToString(), error = j.Error });
+                if (to is not null && mail is not null) await outbox.QueuePlatformAsync(db, EmailEventKey, to.Email, to.FullName, mail, tk);
+                await db.SaveChangesAsync(tk);
+                return true;
+            }, ct);
+            if (announced) log.LogInformation("4CSQL job {JobId} ({Kind}) ended: {Status}", j.Id, j.Kind, j.Status);
+        }
+    }
+}

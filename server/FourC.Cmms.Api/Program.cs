@@ -84,6 +84,14 @@ switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Import:Bucket"]))
     services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore>(sp => new FourC.Cmms.Api.Features.S3BackupStore(sp.GetRequiredService<IConfiguration>()));
 else services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore, FourC.Cmms.Api.Features.DiskBackupStore>();
+// The 4CSQL import machine (0.29.7): a Fargate task per job on AWS (Import:Runner = Ecs); locally the compose import service polls for the
+// jobs the scheduler marks Starting. The scheduler starts one check or import at a time and watches it; a singleton so the console can
+// wake it and tests can run it.
+if (string.Equals(builder.Configuration["Import:Runner"], "Ecs", StringComparison.OrdinalIgnoreCase))
+    services.AddSingleton<FourC.Cmms.Api.Features.IImportMachine>(sp => new FourC.Cmms.Api.Features.EcsImportMachine(sp.GetRequiredService<IConfiguration>()));
+else services.AddSingleton<FourC.Cmms.Api.Features.IImportMachine, FourC.Cmms.Api.Features.PollImportMachine>();
+services.AddSingleton<FourC.Cmms.Api.Features.LegacyImportScheduler>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.LegacyImportScheduler>());
 
 // Behind a proxy that reports the original scheme in its own header (CloudFront: CloudFront-Forwarded-Proto),
 // read it so HTTPS requests are recognised and sign-in cookies are marked Secure.

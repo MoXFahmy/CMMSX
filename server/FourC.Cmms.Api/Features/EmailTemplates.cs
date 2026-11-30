@@ -1,5 +1,6 @@
 using System.Text;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Imports;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -90,6 +91,26 @@ public static class EmailTemplates
         [("Name", name)],
         "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
         link, "Set up your sign-in", platform: true);
+
+    /// <summary>
+    /// A 4CSQL check or import has ended (0.29.7): to the Owner who started it, a platform e-mail, always English. A check that finished passed; a
+    /// failure says why; an import stopped half-way keeps what it saved.
+    /// </summary>
+    public static EmailContent LegacyJobEnded(string client, LegacyJobKind kind, LegacyJobStatus status, string? error, string link)
+    {
+        var what = kind == LegacyJobKind.Check ? "check" : "import";
+        var (outcome, heading, paragraph) = status switch
+        {
+            LegacyJobStatus.Done when kind == LegacyJobKind.Check =>
+                ("passed", $"The 4CSQL check for {client} passed", "Its report is on the client's page, and the backup can be imported now."),
+            LegacyJobStatus.Done => ("finished", $"The 4CSQL import into {client} finished",
+                "Its report is on the client's page. The client stays in setup until you press Go live."),
+            LegacyJobStatus.Stopped => ("stopped", $"The 4CSQL {what} for {client} was stopped",
+                kind == LegacyJobKind.Import ? "Whatever was saved stays; run the import again to finish it." : null),
+            _ => ("failed", $"The 4CSQL {what} for {client} didn't finish", error),
+        };
+        return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", platform: true);
+    }
 
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,

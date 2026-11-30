@@ -519,7 +519,8 @@ public static class ConsoleClientEndpoints
     /// (its export zips with them, as intended; a file the storage refuses is counted on the record, never an error), then completes the record
     /// and writes <c>ClientDeleted</c>. From the start the console treats the client as gone (<see cref="Clients"/>). The record keeps the name,
     /// short name, created date and counts, never a record of the client's, and says when the database copies and London's file versions are
-    /// gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
+    /// gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>). 0.29.7: refused while a 4CSQL check or
+    /// import of the client is waiting or running (an import writing into a client being deleted would fight the eraser).
     /// </summary>
     private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http,
         ClientDeletionWorker worker, IMemoryCache cache, IConfiguration config, CancellationToken ct)
@@ -549,29 +550,38 @@ public static class ConsoleClientEndpoints
         };
         await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == id), ct);
         var (manual, endsOn) = (t.SuspendedManually, t.EndsOn);
-        var started = await db.InTransactionAsync(async tk =>
+        bool started;
+        try
         {
-            db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
-            // The claim: still stopped, and still as it was read (a reactivation saves SuspendedManually and Ends on before the state follows).
-            if (await db.Tenants
-                    .Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion)
-                        && x.SuspendedManually == manual && x.EndsOn == endsOn)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) != 1)
-                return false;
-            // Holding the row now, in a statement of its own (so it sees a deletion another request saved while this one waited): none yet.
-            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == id, tk)) return false;
-            // What there is to delete, read under the row lock: an export asked for before this point is counted and its file listed; one asked
-            // for after it is refused (OrganizationExports.RequestAsync).
-            var counts = await OrganizationEraser.CountsAsync(db, id, tk);
-            deletion.Counts = JsonSerializer.Serialize(counts);
-            deletion.RowsTotal = counts.Values.Sum(n => (long)n);
-            deletion.FileKeys = JsonSerializer.Serialize(await OrganizationEraser.StorageKeysAsync(db, id, tk));
-            deletion.BackupKeys = JsonSerializer.Serialize(await ClientBackups.ToRemoveAsync(db, id, tk), JsonSerializerOptions.Web);
-            db.ClientDeletions.Add(deletion);
-            OperatorLog.Add(db, me.FullName, me.Id, ClientDeletionWorker.StartedAction, id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
-            await db.SaveChangesAsync(tk);
-            return true;
-        }, ct);
+            started = await db.InTransactionAsync(async tk =>
+            {
+                db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
+                // The claim: still stopped, and still as it was read (a reactivation saves SuspendedManually and Ends on before the state follows).
+                if (await db.Tenants
+                        .Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion)
+                            && x.SuspendedManually == manual && x.EndsOn == endsOn)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) != 1)
+                    return false;
+                // Holding the row now, in a statement of its own (so it sees a deletion another request saved while this one waited): none yet.
+                if (await db.ClientDeletions.AnyAsync(d => d.ClientId == id, tk)) return false;
+                // 0.29.7: no 4CSQL check or import of the client waiting or running, also read under the row lock (queuing one takes the same lock).
+                // Thrown, so the claim is rolled back and the refusal saves nothing.
+                if (await db.LegacyImportJobs.IgnoreQueryFilters().AnyAsync(j => j.TenantId == id && LegacyImportRules.OpenStatuses.Contains(j.Status), tk))
+                    throw new ImportStillOpenException();
+                // What there is to delete, read under the row lock: an export asked for before this point is counted and its file listed; one asked
+                // for after it is refused (OrganizationExports.RequestAsync).
+                var counts = await OrganizationEraser.CountsAsync(db, id, tk);
+                deletion.Counts = JsonSerializer.Serialize(counts);
+                deletion.RowsTotal = counts.Values.Sum(n => (long)n);
+                deletion.FileKeys = JsonSerializer.Serialize(await OrganizationEraser.StorageKeysAsync(db, id, tk));
+                deletion.BackupKeys = JsonSerializer.Serialize(await ClientBackups.ToRemoveAsync(db, id, tk), JsonSerializerOptions.Web);
+                db.ClientDeletions.Add(deletion);
+                OperatorLog.Add(db, me.FullName, me.Id, ClientDeletionWorker.StartedAction, id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
+                await db.SaveChangesAsync(tk);
+                return true;
+            }, ct);
+        }
+        catch (ImportStillOpenException) { return OperatorAuth.Problem(LegacyImportTexts.WaitForImport); }
         // Not started: changed meanwhile (409), or deleted or being deleted by someone else (404); unless a retry after a lost reply found its
         // own deletion already saved.
         if (!started && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct))
@@ -582,6 +592,9 @@ public static class ConsoleClientEndpoints
         worker.Wake();
         return Results.Accepted(value: new { deletionId = deletion.Id });
     }
+
+    /// <summary>A deletion's claim met a 4CSQL check or import still waiting or running: thrown inside its transaction so nothing is saved.</summary>
+    private sealed class ImportStillOpenException : Exception;
 
     /// <summary>
     /// Every deletion record, newest first, for any operator: names, dates, counts and where the copies stand, never a client's records (nor the
