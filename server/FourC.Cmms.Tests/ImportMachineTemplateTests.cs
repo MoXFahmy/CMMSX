@@ -152,10 +152,12 @@ public class ImportMachineTemplateTests
         foreach (var setting in new[]
                  {
                      "Import__Runner, Value: Ecs", "Import__Bucket, Value: !Ref ImportsBucket", "Import__Cluster, Value: !Ref Cluster",
-                     "Import__TaskDefinition, Value: !Sub \"${AWS::StackName}-import\"",
+                     // The revision, not the family: during a later deploy an older app must not start a newer machine against its older schema.
+                     "Import__TaskDefinition, Value: !Ref ImportTaskDefinition",
                      "Import__Subnets, Value: !Sub \"${PublicSubnet1},${PublicSubnet2}\"",
                      "Import__SecurityGroup, Value: !Ref ImportMachineSecurityGroup",
                  })
             Assert.Contains(setting, app);
+        Assert.DoesNotContain("Import__TaskDefinition, Value: !Sub", app);
     }
 }

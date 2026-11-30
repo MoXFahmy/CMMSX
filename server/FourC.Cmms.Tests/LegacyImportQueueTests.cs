@@ -29,8 +29,12 @@ public sealed class FakeImportMachine : IImportMachine
     public int StartsOf(Guid job) { lock (_gate) return _started.Count(j => j == job); }
     public bool WasStopped(string arn) { lock (_gate) return _stopped.Contains(arn); }
 
+    /// <summary>When set, every start fails with it (and starts nothing).</summary>
+    public Exception? FailStarts { get; set; }
+
     public Task<string?> StartAsync(Guid jobId, CancellationToken ct)
     {
+        if (FailStarts is { } e) return Task.FromException<string?>(e);
         lock (_gate) _started.Add(jobId);
         return Task.FromResult<string?>(ArnOf(jobId));
     }
@@ -524,6 +528,32 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
         Assert.Contains(await LogAsync(client), e => e.Action == LegacyImportScheduler.EndedAction && e.Changes!.Contains("qzrecord"));
     }
 
+    [SkippableFact]
+    public async Task A_machine_that_fails_to_start_says_why()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        await QuietAsync();
+        var now = DateTimeOffset.UtcNow;
+        var job = await JobAsync((await OrgAsync(fx, emailOn: false)).Tenant, LegacyJobKind.Check, LegacyJobStatus.Queued);
+
+        // ECS's reason (it names no client data) goes in the job's error beside the usual words.
+        Machine.FailStarts = new ImportMachineStartException("RESOURCE:MEMORY");
+        try { await Scheduler.RunOnceAsync(now, default); }
+        finally { Machine.FailStarts = null; }
+
+        var failed = await JobRowAsync(job);
+        Assert.Equal(LegacyJobStatus.Failed, failed.Status);
+        Assert.Equal($"{MachineNoStart} AWS said: RESOURCE:MEMORY", failed.Error);
+        Assert.Equal(now, failed.FinishedAt);
+
+        // Any other failure keeps to the usual words: its message could say anything.
+        var other = await JobAsync((await OrgAsync(fx, emailOn: false)).Tenant, LegacyJobKind.Check, LegacyJobStatus.Queued);
+        Machine.FailStarts = new HttpRequestException("qzhost can't be reached");
+        try { await Scheduler.RunOnceAsync(now.AddMinutes(1), default); }
+        finally { Machine.FailStarts = null; }
+        Assert.Equal((LegacyJobStatus.Failed, MachineNoStart), ((await JobRowAsync(other)).Status, (await JobRowAsync(other)).Error));
+    }
+
     // ---------------- Who may do what ----------------
 
     [SkippableFact]
@@ -578,7 +608,8 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
         var job = await JobAsync(org.Tenant, LegacyJobKind.Check, LegacyJobStatus.Queued);
         HttpRequestMessage Delete() => new(HttpMethod.Delete, $"/api/operator/clients/{org.Tenant}") { Content = JsonContent.Create(new { confirmName = Name, skipExportReason = "Trial only" }) };
 
-        Assert.Equal(WaitForImport, await Refused(await owner.SendAsync(Delete()), HttpStatusCode.BadRequest));
+        // A queued job could wait all day: the refusal says what to do rather than to wait.
+        Assert.Equal(StopBeforeDelete, await Refused(await owner.SendAsync(Delete()), HttpStatusCode.BadRequest));
         Assert.False(await DbAsync(fx, db => db.ClientDeletions.AnyAsync(d => d.ClientId == org.Tenant)));
         Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == ClientDeletionWorker.StartedAction);
         await Ok(await owner.GetAsync($"/api/operator/clients/{org.Tenant}")); // still a client the console works on

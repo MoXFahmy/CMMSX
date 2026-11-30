@@ -20,6 +20,9 @@ public static class LegacyImportTexts
     public const string RestoreFailed = "SQL Server couldn't open this backup: {0}";
     /// <summary>A report warning: {0} = how many backups the file holds, {1} = when the restored one was taken (yyyy-MM-dd HH:mm, SQL Server's clock).</summary>
     public const string SeveralBackups = "This backup file holds {0} backups; the newest (taken {1}) was used.";
+    /// <summary>As <see cref="SeveralBackups"/> when {2} differential or log backups follow the newest full one in the file (they aren't applied).</summary>
+    public const string SeveralBackupsLaterLeftOut =
+        "This backup file holds {0} backups; the newest full backup (taken {1}) was used. Differential or log backups after it in the file were not applied ({2}): send a full backup taken after the last change.";
     public const string TooLong = "This run took longer than 8 hours and was stopped. Whatever was saved stays; run the import again to finish it.";
     public const string MachineSilent = "The import machine stopped answering. Whatever was saved stays; run the import again to finish it.";
     public const string MachineNoStart = "The import machine didn't start. Try again.";
@@ -27,6 +30,10 @@ public static class LegacyImportTexts
     public const string MachineError = "The import machine hit an error: {0}";
     public const string NotInSetup = "This client isn't being set up.";
     public const string WaitForImport = "Wait for the running import to finish first.";
+    /// <summary>A client's delete while one of its checks or imports is waiting or running (a waiting one could wait all day).</summary>
+    public const string StopBeforeDelete = "Stop this client's check or import first.";
+    /// <summary>Added to <see cref="MachineNoStart"/> when AWS said why: {0} = its words (ECS's reasons name no client data).</summary>
+    public const string AwsSaid = "AWS said: {0}";
     public const string WrongSize = "The uploaded file isn't the size that was announced, so it was discarded. Upload it again.";
     public const string UploadIncomplete = "The upload couldn't be finished: a part is missing or changed. Send the file again.";
     public const string BackupNotFound = "This client has no such backup.";

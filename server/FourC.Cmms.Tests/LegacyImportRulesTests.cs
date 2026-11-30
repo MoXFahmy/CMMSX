@@ -134,7 +134,7 @@ public class LegacyImportRulesTests
     // ---------------- The machine on AWS ----------------
 
     /// <summary>ECS, recording the requests and answering as it would.</summary>
-    private sealed class RecordingEcs(RunTaskResponse answer) : AmazonECSClient(new AnonymousAWSCredentials(), new AmazonECSConfig { RegionEndpoint = Amazon.RegionEndpoint.EUWest2 })
+    private sealed class RecordingEcs(RunTaskResponse answer, Exception? refusal = null) : AmazonECSClient(new AnonymousAWSCredentials(), new AmazonECSConfig { RegionEndpoint = Amazon.RegionEndpoint.EUWest2 })
     {
         public RunTaskRequest? Run { get; private set; }
         public StopTaskRequest? Stop { get; private set; }
@@ -142,7 +142,7 @@ public class LegacyImportRulesTests
         public override Task<RunTaskResponse> RunTaskAsync(RunTaskRequest request, CancellationToken cancellationToken = default)
         {
             Run = request;
-            return Task.FromResult(answer);
+            return refusal is null ? Task.FromResult(answer) : Task.FromException<RunTaskResponse>(refusal);
         }
 
         public override Task<StopTaskResponse> StopTaskAsync(StopTaskRequest request, CancellationToken cancellationToken = default)
@@ -188,7 +188,18 @@ public class LegacyImportRulesTests
     [Fact]
     public async Task Ecs_machine_that_starts_no_task_fails()
     {
-        var ecs = new RecordingEcs(new RunTaskResponse { Failures = [new Failure { Reason = "RESOURCE:MEMORY" }] });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new EcsImportMachine(EcsSettings, ecs).StartAsync(Guid.NewGuid(), default));
+        // ECS's reasons (they name no client data) travel with the failure, for the job's error.
+        var ecs = new RecordingEcs(new RunTaskResponse { Failures = [new Failure { Reason = "RESOURCE:MEMORY" }, new Failure { Reason = "AGENT" }] });
+        var e = await Assert.ThrowsAsync<ImportMachineStartException>(() => new EcsImportMachine(EcsSettings, ecs).StartAsync(Guid.NewGuid(), default));
+        Assert.Equal("RESOURCE:MEMORY; AGENT", e.Reason);
+
+        // ECS refusing the call says why too.
+        var refused = new RecordingEcs(new RunTaskResponse(), new AmazonECSException("Access denied to ecs:RunTask"));
+        Assert.Equal("Access denied to ecs:RunTask",
+            (await Assert.ThrowsAsync<ImportMachineStartException>(() => new EcsImportMachine(EcsSettings, refused).StartAsync(Guid.NewGuid(), default))).Reason);
+
+        // So does a missing setting.
+        var unset = new ConfigurationBuilder().Build();
+        Assert.Contains("Import:Cluster", (await Assert.ThrowsAsync<ImportMachineStartException>(() => new EcsImportMachine(unset, ecs).StartAsync(Guid.NewGuid(), default))).Reason);
     }
 }

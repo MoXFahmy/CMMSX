@@ -3,6 +3,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
+using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,12 +54,33 @@ public static class ConsoleExcelEndpoints
         if (!t.IsActive || t.State >= SubscriptionState.ReadOnly) return OperatorAuth.Problem(LegacyImportTexts.NotWritable);
         var file = await ImportJobs.FileOfAsync(http.Request, ct);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var storage = sp.GetRequiredService<IFileStorage>();
         var jobId = await ImportJobs.QueueAsync(file, db, userId: null, userName: $"CWorks ({me.FullName})", language: "en", new ImportJobs.Access(null, null), save,
-            sp.GetRequiredService<IFileStorage>(), ct);
+            storage, ct);
         OperatorLog.Add(db, me.FullName, me.Id, save ? "ExcelImportQueued" : "ExcelCheckQueued", id, t.Name, new { jobId, fileName = file.FileName });
-        // The job is queued either way; a client whose deletion has started meanwhile has its rows removed with the rest.
-        if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct))
+        {
+            // The client's deletion started meanwhile. Its list of files was taken when it started, perhaps before this workbook was kept, so the
+            // workbook goes now, and the job with it if the deletion hasn't removed it yet (the worker runs only active clients' jobs).
+            await ForgetAsync(db, storage, jobId, sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(ConsoleExcelEndpoints)));
+            return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        }
         return Results.Accepted($"/api/operator/clients/{id}/data-import/excel/jobs/{jobId}", new { id = jobId });
+    }
+
+    /// <summary>Removes a just-queued job and its stored workbook (whatever is left of either); a failure is logged by the job's id and the exception's type.</summary>
+    private static async Task ForgetAsync(CmmsDbContext db, IFileStorage storage, Guid jobId, ILogger log)
+    {
+        var key = db.ChangeTracker.Entries<ImportJob>().Select(e => e.Entity).FirstOrDefault(j => j.Id == jobId)?.StorageKey;
+        try
+        {
+            if (key is not null) await storage.DeleteAsync(key, CancellationToken.None);
+            await db.ImportJobs.Where(j => j.Id == jobId).ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            log.LogWarning("Console Excel job {JobId}: its workbook couldn't be removed after the client's deletion started ({Error})", jobId, e.GetType().Name);
+        }
     }
 
     /// <summary>One job the console started for the client (a job its own people started is not shown here: 404), with its result, for any operator.</summary>

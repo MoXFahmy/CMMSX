@@ -4,12 +4,16 @@ using System.Text.Json;
 using FourC.Cmms.Api.Features;
 using FourC.Cmms.Api.Features.Import;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using static FourC.Cmms.Tests.ImportFiles;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.OperatorAuthTests;
@@ -210,5 +214,75 @@ public class ConsoleExcelImportTests(ManualImportFixture fx) : IClassFixture<Man
         var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent(file), "file", "data.xlsx");
         return form;
+    }
+}
+
+/// <summary>Imports run when a test says (as <see cref="ManualImportFixture"/>), and the file storage runs <see cref="AfterSave"/> after each save.</summary>
+public sealed class ConsoleExcelRaceFixture : ApiFixture
+{
+    /// <summary>Run after a file is saved, with its key; null: nothing.</summary>
+    public Func<string, Task>? AfterSave { get; set; }
+
+    protected override void Configure(IWebHostBuilder b)
+    {
+        b.UseSetting("Import:RunInBackground", "false");
+        b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<LocalFileStorage>();
+            s.Replace(ServiceDescriptor.Singleton<IFileStorage>(sp => new HookedStorage(sp.GetRequiredService<LocalFileStorage>(), this)));
+        });
+    }
+
+    private sealed class HookedStorage(IFileStorage inner, ConsoleExcelRaceFixture fx) : IFileStorage
+    {
+        public async Task SaveAsync(string key, Stream content, CancellationToken ct = default)
+        {
+            await inner.SaveAsync(key, content, ct);
+            if (fx.AfterSave is { } after) await after(key);
+        }
+
+        public Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default) => inner.OpenReadAsync(key, ct);
+        public Task DeleteAsync(string key, CancellationToken ct = default) => inner.DeleteAsync(key, ct);
+    }
+}
+
+/// <summary>A console Excel run racing the client's deletion (0.29.7): nothing of it is left behind.</summary>
+public class ConsoleExcelDeletionRaceTests(ConsoleExcelRaceFixture fx) : IClassFixture<ConsoleExcelRaceFixture>
+{
+    [SkippableFact]
+    public async Task A_workbook_queued_while_the_client_is_deleted_leaves_nothing_behind()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var console = await SignedInAsync(fx, await OperatorAsync(fx));
+        var storage = fx.Factory!.Services.GetRequiredService<IFileStorage>();
+        string? kept = null;
+        // The deletion starts while the workbook is being kept: after the console read the client, before the run is recorded (so the
+        // deletion's list of files, taken when it started, can't hold the workbook).
+        fx.AfterSave = async key =>
+        {
+            kept = key;
+            await DbAsync(fx, db =>
+            {
+                db.ClientDeletions.Add(new ClientDeletion { ClientId = org.Tenant, ClientName = "Loop Co", Slug = "loop", DeletedAt = DateTimeOffset.UtcNow, DeletedBy = "Owner Person", Counts = "{}" });
+                return db.SaveChangesAsync();
+            });
+        };
+        HttpResponseMessage answer;
+        try
+        {
+            answer = await PostAsync(console, $"/api/operator/clients/{org.Tenant}/data-import/excel/run",
+                Book(new Sheet("Symptoms", ["Code", "Name"], [new object?[] { "RACE", "Race" }])));
+        }
+        finally { fx.AfterSave = null; }
+
+        Assert.Equal(HttpStatusCode.NotFound, answer.StatusCode);
+        Assert.NotNull(kept);
+        Assert.StartsWith($"{org.Tenant}/imports/", kept);
+        // The workbook and the job are gone; nothing went in the operator log.
+        await using (var file = await storage.OpenReadAsync(kept!)) Assert.Null(file);
+        Assert.Empty(await DbAsync(fx, db => db.ImportJobs.IgnoreQueryFilters().Where(j => j.TenantId == org.Tenant).ToListAsync()));
+        Assert.DoesNotContain(await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == org.Tenant).Select(e => e.Action).ToListAsync()),
+            a => a == "ExcelImportQueued");
     }
 }

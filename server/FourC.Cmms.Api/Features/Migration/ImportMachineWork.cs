@@ -67,6 +67,19 @@ public static class ImportMachineWork
     public static string CheckDatabase(Guid jobId) => $"CmxCheck_{jobId:N}";
 
     /// <summary>
+    /// The report's first warning for a file holding <paramref name="sets"/> backups, the newest full one (taken <paramref name="taken"/>) restored:
+    /// when <paramref name="later"/> differential or log backups follow it in the file, it says they were not applied (only the full backup is
+    /// restored, so changes after it are missing) and asks for a full backup taken after the last change.
+    /// </summary>
+    public static string SeveralBackupsNote(int sets, DateTime? taken, int later)
+    {
+        var when = taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown";
+        return later > 0
+            ? string.Format(CultureInfo.InvariantCulture, LegacyImportTexts.SeveralBackupsLaterLeftOut, sets, when, later)
+            : string.Format(CultureInfo.InvariantCulture, LegacyImportTexts.SeveralBackups, sets, when);
+    }
+
+    /// <summary>
     /// The machine's SQL Server: <c>Import:MachineSql</c>, with <c>Import:MachineSqlPassword</c> as its password when that is set (on AWS the
     /// password comes from a secret, so it is never written into the connection string).
     /// </summary>
@@ -265,9 +278,11 @@ public static class ImportMachineWork
                 await using var c = new SqlConnection(_master);
                 await c.OpenAsync(Token);
                 // One file can hold several backups (SQL Server Management Studio appends to an existing file by default): the newest full database
-                // backup in it is the one restored, and the report says so. Without a full one, the first is tried and SQL Server says what's wrong.
+                // backup in it is the one restored, and the report says so, and says when differential or log backups after it were left out (only
+                // the full backup is restored). Without a full one, the first is tried and SQL Server says what's wrong.
                 int sets = 0, newest = 0;
                 DateTime? taken = null;
+                var positions = new List<int>();
                 await using (var head = new SqlCommand("RESTORE HEADERONLY FROM DISK = @disk", c) { CommandTimeout = 0 })
                 {
                     head.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
@@ -277,6 +292,7 @@ public static class ImportMachineWork
                     {
                         sets++;
                         var at = Convert.ToInt32(r.GetValue(position));
+                        positions.Add(at);
                         if (Convert.ToInt32(r.GetValue(type)) != 1 || at <= newest) continue; // 1: a full database backup
                         newest = at;
                         taken = r.IsDBNull(finished) ? null : r.GetDateTime(finished);
@@ -285,9 +301,10 @@ public static class ImportMachineWork
                 var file = newest > 0 ? newest : 1;
                 if (sets > 1 && newest > 0)
                 {
-                    _restoreNote = string.Format(CultureInfo.InvariantCulture, LegacyImportTexts.SeveralBackups, sets,
-                        taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown");
-                    _log.LogInformation("4CSQL job {JobId}: the backup file holds {Sets} backups; number {File} is restored", _job.Id, sets, file);
+                    // Every set after the newest full one is a differential or log backup (or a file one), which isn't applied.
+                    var later = positions.Count(p => p > newest);
+                    _restoreNote = SeveralBackupsNote(sets, taken, later);
+                    _log.LogInformation("4CSQL job {JobId}: the backup file holds {Sets} backups; number {File} is restored, {Later} after it are not", _job.Id, sets, file, later);
                 }
                 var files = new List<(string Logical, string Type, long FileId)>();
                 await using (var list = new SqlCommand("RESTORE FILELISTONLY FROM DISK = @disk WITH FILE = @file", c) { CommandTimeout = 0 })

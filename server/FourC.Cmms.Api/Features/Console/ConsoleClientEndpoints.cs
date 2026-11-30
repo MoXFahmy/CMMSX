@@ -520,7 +520,8 @@ public static class ConsoleClientEndpoints
     /// and writes <c>ClientDeleted</c>. From the start the console treats the client as gone (<see cref="Clients"/>). The record keeps the name,
     /// short name, created date and counts, never a record of the client's, and says when the database copies and London's file versions are
     /// gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>). 0.29.7: refused while a 4CSQL check or
-    /// import of the client is waiting or running (an import writing into a client being deleted would fight the eraser).
+    /// import of the client is waiting or running (an import writing into a client being deleted would fight the eraser), with
+    /// <see cref="LegacyImportTexts.StopBeforeDelete"/>.
     /// </summary>
     private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http,
         ClientDeletionWorker worker, IMemoryCache cache, IConfiguration config, CancellationToken ct)
@@ -581,7 +582,8 @@ public static class ConsoleClientEndpoints
                 return true;
             }, ct);
         }
-        catch (ImportStillOpenException) { return OperatorAuth.Problem(LegacyImportTexts.WaitForImport); }
+        // A queued or waiting job could wait all day for its turn: the Owner stops it rather than waits.
+        catch (ImportStillOpenException) { return OperatorAuth.Problem(LegacyImportTexts.StopBeforeDelete); }
         // Not started: changed meanwhile (409), or deleted or being deleted by someone else (404); unless a retry after a lost reply found its
         // own deletion already saved.
         if (!started && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct))

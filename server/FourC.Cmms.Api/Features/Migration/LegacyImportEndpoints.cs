@@ -429,8 +429,9 @@ public static class LegacyImportEndpoints
         t.SetupSince = null;
         AuditLog.Event(db, "Organization", id, "WentLive", new { setupSince = since, wentLiveAt = now });
         OperatorLog.Add(db, me.FullName, me.Id, "WentLive", id, t.Name, new { setupSince = since, wentLiveAt = now });
-        // The schedules and the stage change are saved together; the generator's own "today" (UTC), as for a resumed organization.
-        var moved = await PmGenerator.LeaveOneDueAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct);
+        // The schedules, the stage change and both log lines are saved together, once, under the client's row lock (a deletion that started
+        // meanwhile stops all of it); the generator's own "today" (UTC), as for a resumed organization.
+        var moved = await PmGenerator.LeaveOneDueAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct, save: false);
         if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
         return Results.Ok(new { ok = true, wentLiveAt = now, schedulesMoved = moved.Count });

@@ -272,4 +272,25 @@ public class SetupStageTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(Today, (await ScheduleRowAsync(pm)).NextDueDate);
         Assert.Empty(await PmGenerator.LeaveOneDueAsync(db, Today, CancellationToken.None));
     }
+
+    /// <summary>
+    /// Go live saves the stage change, both log lines and the moved schedules in one save, under the client's row lock (so a deletion that
+    /// starts meanwhile stops all of it): the schedules are moved without a save of their own.
+    /// </summary>
+    [SkippableFact]
+    public async Task Go_live_moves_the_schedules_in_its_own_save()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, pm) = await ScheduledOrgAsync(daysLate: 14);
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(org.Tenant, null, "CWorks", "CWorks"));
+
+        var moved = await PmGenerator.LeaveOneDueAsync(db, Today, CancellationToken.None, save: false);
+
+        Assert.Equal(2, Assert.Single(moved).Skipped);
+        Assert.Equal(Today.AddDays(-14), (await ScheduleRowAsync(pm)).NextDueDate); // nothing saved yet
+        Assert.True(db.ChangeTracker.HasChanges());
+        await db.SaveChangesAsync();
+        Assert.Equal(Today, (await ScheduleRowAsync(pm)).NextDueDate);
+    }
 }

@@ -137,6 +137,14 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         await Jobs(db).Where(j => j.Id == id && j.Status == status && j.HeartbeatAt == heartbeat)
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Failed).SetProperty(j => j.Error, error).SetProperty(j => j.FinishedAt, now), ct) == 1;
 
+    /// <summary>The job's error when its machine didn't start: <see cref="LegacyImportTexts.MachineNoStart"/>, with AWS's reason when there is one (at most 1,000 characters).</summary>
+    internal static string NoStartError(Exception e)
+    {
+        if (e is not ImportMachineStartException { Reason: { Length: > 0 } why }) return LegacyImportTexts.MachineNoStart;
+        var text = $"{LegacyImportTexts.MachineNoStart} {string.Format(System.Globalization.CultureInfo.InvariantCulture, LegacyImportTexts.AwsSaid, why)}";
+        return text.Length <= 1000 ? text : text[..999] + "…";
+    }
+
     /// <summary>Step 2: jobs the console is stopping.</summary>
     private async Task StopStoppingAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
@@ -192,7 +200,9 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         catch (Exception e) when (!ct.IsCancellationRequested)
         {
             log.LogError("4CSQL job {JobId}: the import machine didn't start ({Error})", next.Id, e.GetType().Name);
-            await FailAsync(db, next.Id, LegacyJobStatus.Starting, null, LegacyImportTexts.MachineNoStart, now, ct);
+            // AWS's own reason (it names no client data) goes in the job's error, for the console; any other failure's message could say
+            // anything, so only the usual words go there. The log keeps the type only.
+            await FailAsync(db, next.Id, LegacyJobStatus.Starting, null, NoStartError(e), now, ct);
             return;
         }
         if (arn is not null) await Jobs(db).Where(j => j.Id == next.Id).ExecuteUpdateAsync(s => s.SetProperty(j => j.TaskArn, arn), ct);

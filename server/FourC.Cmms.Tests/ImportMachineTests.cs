@@ -52,7 +52,7 @@ public sealed class ImportMachineFixture : ApiFixture
         b.ConfigureTestServices(s => s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage));
     }
 
-    private Task<byte[]>? _synthetic, _empty, _twoSets;
+    private Task<byte[]>? _synthetic, _empty, _severalSets;
 
     /// <summary>A SQL Server backup of the synthetic 4CSQL database (made once for the class).</summary>
     public Task<byte[]> SyntheticBackupAsync() => _synthetic ??= SyntheticAsync();
@@ -61,26 +61,31 @@ public sealed class ImportMachineFixture : ApiFixture
     public Task<byte[]> EmptyBackupAsync() => _empty ??= EmptyAsync();
 
     /// <summary>
-    /// One file holding two backups of the synthetic database, as SQL Server Management Studio's default "append to the existing backup set" leaves
-    /// it: the first as built, the second (newer) with one more asset, A999.
+    /// One file holding three backups of the synthetic database, as SQL Server Management Studio's default "append to the existing backup set" leaves
+    /// it: a full backup as built, a newer full one with one more asset (A999), and after that a differential one with another (A998), which a
+    /// restore of the newest full backup alone doesn't apply.
     /// </summary>
-    public Task<byte[]> TwoBackupsAsync() => _twoSets ??= TwoSetsAsync();
+    public Task<byte[]> SeveralBackupsAsync() => _severalSets ??= SeveralSetsAsync();
 
-    private static async Task<byte[]> TwoSetsAsync()
+    private static async Task<byte[]> SeveralSetsAsync()
     {
         var source = await Synthetic4Csql.CreateAsync(Sql);
+        async Task AddAssetAsync(string number)
+        {
+            await using var db = new SqlConnection(source);
+            await db.OpenAsync();
+            await using var add = new SqlCommand(
+                $"SELECT * INTO #a FROM assets WHERE AssetNumber = N'A001'; UPDATE #a SET AssetNumber = N'{number}'; INSERT INTO assets SELECT * FROM #a;", db);
+            await add.ExecuteNonQueryAsync();
+        }
         try
         {
             return await BackupBytesAsync(new SqlConnectionStringBuilder(source).InitialCatalog, async append =>
             {
-                await using (var db = new SqlConnection(source))
-                {
-                    await db.OpenAsync();
-                    await using var add = new SqlCommand(
-                        "SELECT * INTO #a FROM assets WHERE AssetNumber = N'A001'; UPDATE #a SET AssetNumber = N'A999'; INSERT INTO assets SELECT * FROM #a;", db);
-                    await add.ExecuteNonQueryAsync();
-                }
-                await append();
+                await AddAssetAsync("A999");
+                await append("NOINIT"); // a full backup that isn't copy-only: the differential's base
+                await AddAssetAsync("A998");
+                await append("DIFFERENTIAL, NOINIT");
             });
         }
         finally { await Synthetic4Csql.DropAsync(source); }
@@ -115,8 +120,8 @@ public sealed class ImportMachineFixture : ApiFixture
     /// SQL Server backs the database up into the shared folder and hands the file's bytes back (OPENROWSET reads it as SQL Server, so the runner
     /// needs no right to SQL Server's files); the file is then removed.
     /// </summary>
-    /// <param name="then">Runs after the first backup, with a way to append another backup of the database to the same file.</param>
-    private static async Task<byte[]> BackupBytesAsync(string database, Func<Func<Task>, Task>? then = null)
+    /// <param name="then">Runs after the first backup (copy-only), with a way to append another backup of the database to the same file, with these options.</param>
+    private static async Task<byte[]> BackupBytesAsync(string database, Func<Func<string, Task>, Task>? then = null)
     {
         var file = $"{database}.bak";
         var sqlPath = $"{SqlDir!.TrimEnd('/')}/{file}";
@@ -124,15 +129,15 @@ public sealed class ImportMachineFixture : ApiFixture
         await c.OpenAsync();
         async Task BackupAsync(string with)
         {
-            await using var backup = new SqlCommand($"BACKUP DATABASE @db TO DISK = @disk WITH COPY_ONLY, {with}", c) { CommandTimeout = 300 };
+            await using var backup = new SqlCommand($"BACKUP DATABASE @db TO DISK = @disk WITH {with}", c) { CommandTimeout = 300 };
             backup.Parameters.AddWithValue("@db", database);
             backup.Parameters.AddWithValue("@disk", sqlPath);
             await backup.ExecuteNonQueryAsync();
         }
         try
         {
-            await BackupAsync("INIT, FORMAT");
-            if (then is not null) await then(() => BackupAsync("NOINIT"));
+            await BackupAsync("COPY_ONLY, INIT, FORMAT");
+            if (then is not null) await then(BackupAsync);
             await using var read = new SqlCommand($"SELECT BulkColumn FROM OPENROWSET(BULK N'{sqlPath.Replace("'", "''")}', SINGLE_BLOB) AS b", c) { CommandTimeout = 300 };
             return (byte[])(await read.ExecuteScalarAsync())!;
         }
@@ -640,17 +645,29 @@ public class ImportMachineTests(ImportMachineFixture fx) : IClassFixture<ImportM
         Skip.IfNot(fx.Enabled, NeedsSql);
         Skip.IfNot(fx.CanRestore, NeedsShared);
         var client = (await OrgAsync(fx, emailOn: false)).Tenant;
-        var job = await JobAsync(client, await BackupAsync(client, await fx.TwoBackupsAsync()), LegacyJobKind.Check);
+        var job = await JobAsync(client, await BackupAsync(client, await fx.SeveralBackupsAsync()), LegacyJobKind.Check);
 
         await RunAsync(job);
 
         var row = await RowAsync(job);
         Assert.True(row.Status == LegacyJobStatus.Done, $"{row.Status}: {row.Error}");
         var report = JsonSerializer.Deserialize<LegacyReport>(row.ReportJson!)!;
-        // The second, newer backup (with A999), not the first in the file.
+        // The newest full backup (with A999), not the first in the file; the differential after it (A998) isn't applied.
         Assert.Equal(121, report.Counts["Asset"].Created);
-        // The report says so first, with when that backup was taken.
-        Assert.Matches(new Regex(@"^This backup file holds 2 backups; the newest \(taken \d{4}-\d{2}-\d{2} \d{2}:\d{2}\) was used\.$"), report.Warnings[0]);
+        // The report says so first, with when that backup was taken, and that a later change in the file was left out.
+        Assert.Matches(new Regex(@"^This backup file holds 3 backups; the newest full backup \(taken \d{4}-\d{2}-\d{2} \d{2}:\d{2}\) was used\. "
+            + @"Differential or log backups after it in the file were not applied \(1\): send a full backup taken after the last change\.$"), report.Warnings[0]);
+    }
+
+    /// <summary>No database needed: the note for a file with several backups, with and without later ones left out.</summary>
+    [Fact]
+    public void The_several_backups_note_says_what_was_left_out()
+    {
+        var at = new DateTime(2026, 11, 30, 21, 5, 0);
+        Assert.Equal("This backup file holds 2 backups; the newest (taken 2026-11-30 21:05) was used.", ImportMachineWork.SeveralBackupsNote(2, at, 0));
+        Assert.Equal("This backup file holds 4 backups; the newest full backup (taken 2026-11-30 21:05) was used. Differential or log backups after it "
+            + "in the file were not applied (2): send a full backup taken after the last change.", ImportMachineWork.SeveralBackupsNote(4, at, 2));
+        Assert.Equal("This backup file holds 2 backups; the newest (taken unknown) was used.", ImportMachineWork.SeveralBackupsNote(2, null, 0));
     }
 
     [SkippableFact]

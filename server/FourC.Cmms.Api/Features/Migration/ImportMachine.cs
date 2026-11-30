@@ -49,12 +49,27 @@ public sealed class EcsImportMachine : IImportMachine, IDisposable
             region is { Length: > 0 } r ? new AmazonECSClient(RegionEndpoint.GetBySystemName(r)) : new AmazonECSClient());
     }
 
-    /// <summary>Runs the task; its ARN. Throws when a setting is missing or ECS starts no task (ECS's reason, which names no record, goes in the message).</summary>
+    /// <summary>
+    /// Runs the task; its ARN. Throws <see cref="ImportMachineStartException"/> when a setting is missing, ECS refuses the call or starts no task, with
+    /// what is missing or ECS's own words (they name no record), which the scheduler puts in the job's error.
+    /// </summary>
     public async Task<string?> StartAsync(Guid jobId, CancellationToken ct)
     {
         if (_cluster is not { Length: > 0 } || _taskDefinition is not { Length: > 0 } || _securityGroup is not { Length: > 0 } || _subnets.Count == 0)
-            throw new InvalidOperationException("Import:Cluster, Import:TaskDefinition, Import:Subnets and Import:SecurityGroup are needed to start the import machine.");
-        var answer = await _ecs.Value.RunTaskAsync(new RunTaskRequest
+            throw new ImportMachineStartException("Import:Cluster, Import:TaskDefinition, Import:Subnets and Import:SecurityGroup are needed to start the import machine.");
+        RunTaskResponse answer;
+        try
+        {
+            answer = await RunAsync(jobId, ct);
+        }
+        catch (AmazonECSException e) { throw new ImportMachineStartException(e.Message, e); }
+        if (answer.Tasks?.FirstOrDefault()?.TaskArn is { Length: > 0 } arn) return arn;
+        var why = string.Join("; ", answer.Failures?.Select(f => f.Reason).Where(r => !string.IsNullOrEmpty(r)) ?? []);
+        throw new ImportMachineStartException(why.Length > 0 ? why : "ECS started no task and gave no reason.");
+    }
+
+    private Task<RunTaskResponse> RunAsync(Guid jobId, CancellationToken ct) =>
+        _ecs.Value.RunTaskAsync(new RunTaskRequest
         {
             Cluster = _cluster,
             TaskDefinition = _taskDefinition,
@@ -67,10 +82,6 @@ public sealed class EcsImportMachine : IImportMachine, IDisposable
             },
             Overrides = new TaskOverride { ContainerOverrides = [new ContainerOverride { Name = Container, Command = ["legacy-import", "--job", jobId.ToString()] }] },
         }, ct);
-        if (answer.Tasks?.FirstOrDefault()?.TaskArn is { Length: > 0 } arn) return arn;
-        var why = string.Join("; ", answer.Failures?.Select(f => f.Reason).Where(r => !string.IsNullOrEmpty(r)) ?? []);
-        throw new InvalidOperationException($"ECS started no import machine{(why.Length > 0 ? $": {why}" : ".")}");
-    }
 
     public Task StopAsync(string taskArn, CancellationToken ct) =>
         _ecs.Value.StopTaskAsync(new StopTaskRequest { Cluster = _cluster, Task = taskArn, Reason = "Stopped by CMX" }, ct);
@@ -79,6 +90,13 @@ public sealed class EcsImportMachine : IImportMachine, IDisposable
     {
         if (_ecs.IsValueCreated) _ecs.Value.Dispose();
     }
+}
+
+/// <summary>The import machine couldn't be started; <see cref="Reason"/> is AWS's own words (they name no client data), for the job's error.</summary>
+public sealed class ImportMachineStartException(string reason, Exception? inner = null)
+    : InvalidOperationException($"The import machine didn't start: {reason}", inner)
+{
+    public string Reason { get; } = reason;
 }
 
 /// <summary>

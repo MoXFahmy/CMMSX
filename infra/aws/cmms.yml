@@ -945,7 +945,9 @@ Resources:
             - { Name: Import__Runner, Value: Ecs }
             - { Name: Import__Bucket, Value: !Ref ImportsBucket }
             - { Name: Import__Cluster, Value: !Ref Cluster }
-            - { Name: Import__TaskDefinition, Value: !Sub "${AWS::StackName}-import" }
+            # The revision's ARN, not the family: during a later deploy, an app still on the old version starts the machine its own schema
+            # matches, never a newer one (IAM allows every revision of the family).
+            - { Name: Import__TaskDefinition, Value: !Ref ImportTaskDefinition }
             - { Name: Import__Subnets, Value: !Sub "${PublicSubnet1},${PublicSubnet2}" }
             - { Name: Import__SecurityGroup, Value: !Ref ImportMachineSecurityGroup }
           Secrets:

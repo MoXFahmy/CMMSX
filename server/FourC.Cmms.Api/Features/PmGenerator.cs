@@ -434,9 +434,10 @@ public static class PmGenerator
     /// Moves each late schedule on to its <b>last</b> occurrence on or before <paramref name="today"/> and no further (Go live, 0.29.7): the
     /// occurrences before it are skipped, as <see cref="SkipMissedAsync"/> skips them, and that one stays due, so the next run makes a single work
     /// order for the schedule rather than one for each occurrence missed during setup. Same set and same stepping as <see cref="SkipMissedAsync"/>.
-    /// Saves, and writes one activity-log entry for each schedule moved (a schedule already on its last occurrence is not touched). Safe to repeat.
+    /// Writes one activity-log entry for each schedule moved (a schedule already on its last occurrence is not touched), and saves unless
+    /// <paramref name="save"/> is false: Go live saves the schedules with the rest of its changes, once, under the client's row lock. Safe to repeat.
     /// </summary>
-    public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> LeaveOneDueAsync(CmmsDbContext db, DateOnly today, CancellationToken ct)
+    public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> LeaveOneDueAsync(CmmsDbContext db, DateOnly today, CancellationToken ct, bool save = true)
     {
         var moved = new List<(Guid ScheduleId, string Code, int Skipped)>();
         foreach (var s in await LateSchedulesAsync(db, today, ct))
@@ -460,7 +461,7 @@ public static class PmGenerator
             AuditLog.Event(db, "PmSchedule", s.Id, "MissedOccurrencesSkipped", new { skipped = new { to = skipped } });
             moved.Add((s.Id, s.Code, skipped));
         }
-        if (moved.Count > 0) await db.SaveChangesAsync(ct);
+        if (save && moved.Count > 0) await db.SaveChangesAsync(ct);
         return moved;
     }
 
