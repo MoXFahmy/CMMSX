@@ -19,6 +19,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
 import { usePlaceFields } from '@/components/place/usePlaceFields';
+import { reportPlacePatch, reportPlaceValue } from './reportPlace';
 import { CostCentrePicker, useCostCentres } from '@/components/CostCentrePicker';
 import { PrintHeader } from '@/components/PrintHeader';
 import { printFilters } from './printFilters';
@@ -99,8 +100,8 @@ export function ReportViewPage() {
   const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${q.assetId}`), enabled: !!q.assetId });
   // 0.29.5: site and asset stay linked (picking an asset fills the site); a report shows only the boxes it takes.
   const place = usePlaceFields({
-    mode: 'filter', withLocation: false, assetLabel: t('wo.asset'), value: { siteId: p('siteId') || null, locationId: null, assetId: q.assetId ?? null },
-    onChange: (v) => set({ siteId: v.siteId, assetId: v.assetId }),
+    mode: 'filter', withLocation: false, assetLabel: t('wo.asset'), value: reportPlaceValue(has('siteId'), p('siteId') || null, q.assetId ?? null),
+    onChange: (v) => set(reportPlacePatch(has('siteId'), v)),
     initialAsset: chosenAsset && q.assetId ? { id: q.assetId, assetNumber: chosenAsset.assetNumber, name: chosenAsset.name } : null,
   });
   const { data, isFetching, error } = useQuery({ queryKey: ['report', key, q], queryFn: () => get<ReportResult>(`/reports/${key}`, q), enabled: !!def && !needsAsset, placeholderData: (prev) => (prev?.key === key ? prev : undefined) });
