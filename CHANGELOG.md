@@ -4,6 +4,91 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.29.7] - 2026-11-30
+
+Client data import. CWorks staff now move a client's data in from 4CSQL, and run the Excel workbook import for it, from the client
+console: upload the customer's backup, check it, import it, and press **Go live** when the customer is happy. Nobody needs a
+terminal or AWS access. A MEG-size client (290,000 work orders) works from the start. One database change, applied when the new
+version starts (below). No new repository variables, and no `setup.sh` re-run. Full guides:
+[docs/LEGACY_MIGRATION.md](docs/LEGACY_MIGRATION.md) and [docs/CLIENT_CONSOLE.md](docs/CLIENT_CONSOLE.md#data-import).
+
+### For CWorks
+- **Data import** on each client's page. An Owner uploads a `.bak` of up to 15 GB (the browser sends it straight to S3 in parts; it
+  is kept 7 days and never copied to Ireland), runs a **check** (writes nothing to the client; a report of counts, warnings and the
+  room it takes) and then an **import**. A stage and progress show while it runs, with **Stop**. The Owner who started it gets an
+  e-mail when it ends. Support sees the section and the reports and can change nothing. The client list shows **Being set up**.
+- **Rehearse, then switch.** Import an early backup into a trial for the client to look through, delete the trial, then on
+  switch-over day import a fresh backup into the real organization.
+- **The setup stage and Go live.** From its first 4CSQL import until an Owner presses **Go live**, the client's people can look,
+  print and export but change nothing (banner in English and Arabic; phone changes wait and are sent after Go live). PM work
+  orders, reminders and renewals wait too, and the client's own Settings › Import is refused. Go live ends the stage and closes
+  4CSQL imports; each PM schedule that fell due gets one work order, not one per missed occurrence.
+- **Large imports run at night.** An import whose check measured more than 200 MB waits for 22:00–06:00 Cairo time and starts by
+  itself; smaller ones start at once. One check or import runs at a time across all clients; a run is stopped after 8 hours.
+- **A stopped or failed import is finished by running it again**, and ends as if it had run once. "Delete and start again" is
+  gone. Records deleted in 4CSQL between two backups stay. **Do not re-import into an organization imported by the old
+  command-line tool**: its status history and tasks would be added again (the console refuses it; the command line does not).
+- **A `.bak` holding several backups** restores the newest full one, and the report says so.
+- **Excel workbooks from the console:** download the template, check a workbook, import a workbook, with the problems workbook.
+- **Deleting a client no longer runs in one request.** It answers at once and finishes in the background in small steps
+  (**Deleting… 300 of 1,200 records** in the Deletions list), then writes the usual deletion record. A restart resumes it. A client
+  being deleted is treated as gone from the first moment, and the delete is refused while a 4CSQL check or import is waiting or
+  running. A MEG-size trial deletes without holding anyone up (KandilGlass's, 145,674 rows, took 12 seconds on the Mac).
+- **Measured on the Mac with the three real backups:** check and import of EGA 77 s and 67 s, KandilGlass 64 s and 65 s, MEG 11 min
+  51 s and 11 min 46 s. The check measured MEG at **978 MB**, so plan with about **1 GB per MEG-size client**, not the 0.5 GB the
+  design hoped for. Another client saving a work order every 2 seconds waited at most 0.79 s during the MEG import (29 ms
+  with nothing running). Attachments are not in a 4CSQL backup (60,740 of MEG's 60,741 links are `C:\` paths), so they do not come
+  across.
+- The command-line importer still works, with `--dry-run` (command line only). It does not use the setup stage, the night window
+  or the room check.
+
+### For client administrators
+- While CWorks is moving your data you see "CWorks is moving your data from 4CSQL. You can look around; changes open when CWorks
+  finishes." You can sign in, look, print and export. Changes open at Go live.
+- **Settings › Import** lists CWorks' runs too: each 4CSQL import as "Moved from 4CSQL" with what was moved and its warnings.
+  4CSQL checks don't appear (they wrote nothing).
+- The activity log shows one line for each 4CSQL import and one for Go live, not one per record. Imported records show "Imported
+  from 4CSQL" in their history.
+
+### For technicians
+- During setup the phone shows the same banner, and changes made meanwhile stay queued, marked waiting, and are sent after Go live.
+
+### For whoever runs CMX on AWS
+- **A new imports bucket** (`cmms-imports-<account>-<region>`): private, no copy to Ireland, objects deleted after 7 days, unfinished
+  uploads after 1 day, CORS `PUT` from the app's address with `ETag` exposed. The app's security policy lets the browser connect to it.
+- **A new import machine**, a Fargate task per job: 2 vCPU, 8 GB, 60 GB of disk; SQL Server 2022 Express pinned at CU28 from
+  Microsoft's registry, and the importer running as root inside its own task from the app's own image. It has no inbound connections;
+  its roles may read the imports bucket only. About $0.13 an hour of a run; a MEG move is minutes of compute. The permissions
+  boundary already allows it, so there is no manual AWS step.
+- **New settings** (defaults in brackets): `Import:Runner`, `Import:Bucket`, `Import:Cluster`, `Import:TaskDefinition`,
+  `Import:Subnets`, `Import:SecurityGroup`, `Import:MachineSql`, `Import:MachineSqlPassword`, `Import:WorkDir`, `Import:SqlWorkDir`
+  (set by the template), `Import:DatabaseLimitMb` (9216), `Import:NightStart` (22:00), `Import:NightEnd` (06:00),
+  `Import:NightTimeZone` (Africa/Cairo), `Import:LargeImportMb` (200), `Import:MaxRunHours` (8), `Deletion:AutoRun` (true),
+  `Deletion:PollMilliseconds` (60000) and `Database:MigrationTimeoutMinutes` (30).
+- **The one migration, `ClientDataImport`:** adds the setup stage and go-live dates to organizations, the backup and job tables, the
+  deletion progress columns, and rebuilds eight history tables (work orders, activity log, status changes, work order tasks,
+  labour, work order assets, work requests, stock transactions) with **page compression**. All eight run in one transaction at the
+  new version's start, each locking its table briefly (seconds on today's data); the startup migration may now run a command for
+  30 minutes. A later migration that rebuilds one of these tables must keep the compression (a test checks).
+- **Room in the database:** an import is refused when the data would pass `Import:DatabaseLimitMb` (9 GB), next to the 10 GB Express
+  cap and the 7 GB alarm. Plan the move to a paid SQL Server edition: about 8 MEG-size clients fit on top of today's data
+  ([docs/SECURITY_AND_BACKUPS.md](docs/SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297)).
+- **After deploying, run the first-deploy checklist** in [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md#first-deploy-of-0297-the-checklist):
+  EGA by day and MEG at night on throwaway clients (delete them afterwards), read the first `import-sql` log stream against the
+  0.29.0 log rule (SQL Server's startup lines may include the task's private IP), check the time from Starting to Running against
+  the 15-minute limit, confirm the import reaches "Restoring the backup" (the `/backup` volume's ownership), check the 60 GB disk,
+  and read the database size before and after.
+- **Do not delete clients during a deploy.** An older server running mid-deploy would leave the deletion open and the new server
+  would complete it too, writing `ClientDeleted` to the operator log twice.
+- CI mounts a folder into its SQL Server container so the import machine's restore tests run there.
+
+### Good to know
+- If a client is deleted within a minute of its import ending, the end is not announced (no operator log line, no e-mail). The
+  report is gone with the client. This is a known gap.
+- After an import, the check line still shows what the check measured against a database that now holds that data, so checking and
+  importing the same backup into a second client counts it twice. That is the safe side.
+- The screens learn that an import has started within 30 seconds, so a first refused change can come that long after it starts.
+
 ## [0.29.6] - 2026-11-30
 
 Three small fixes to the site, location and asset pickers from 0.29.5. No database change and no new settings.

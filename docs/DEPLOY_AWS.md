@@ -23,6 +23,7 @@ In the region you choose:
 | Public IPv4 address (the app task) | Charged by AWS per address | ~$4 |
 | CloudFront distribution | HTTPS address `https://dxxxxxxxx.cloudfront.net` | ~$1 at test volumes |
 | S3 bucket | Attachments; deleted or replaced files kept 90 days | < $1 |
+| S3 imports bucket, and the 4CSQL import machine (a Fargate task, 2 vCPU, 8 GB, started per job; 0.29.7) | Clients' 4CSQL backups for 7 days; the machine only exists while a check or import runs | < $1, plus about $0.13 an hour of a run |
 | ECR repository, CloudWatch logs (90 days), Secrets Manager secret | Images, logs, database login | ~$2 |
 | VPC with 2 public + 2 private subnets (the private ones hold the load balancer), IAM roles | Network and permissions | free |
 
@@ -233,6 +234,117 @@ sign up, never get the e-mail, and lose their organization after 7 days: leave i
 e-mail is not set up at all (`CMMS_MAIL_DOMAIN` empty), the setting has no effect: the app logs a warning when it starts
 (*"Auth:RequireEmailConfirmation is true, but this server cannot send e-mail"*) and lets new owners in without a link.
 
+## The 4CSQL import (0.29.7)
+
+From 0.29.7 CWorks staff move a client's 4CSQL data in from the console ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#data-import),
+[LEGACY_MIGRATION.md](LEGACY_MIGRATION.md#moving-a-client-from-the-console)). It needs no repository variable and no `setup.sh`
+re-run: the `cmms-app` template creates what it needs, and the first deploy of 0.29.7 does. (Azure has no console import; use the
+command-line importer there.)
+
+### The imports bucket
+
+`cmms-imports-<account>-<region>` (stack output `ImportsBucketName`), in the app's region:
+
+- **Private and encrypted**, HTTPS only. **No copy to Ireland**, no versions, no logging of the files anywhere else.
+- Every object is deleted **7 days after upload**, and an unfinished upload after **1 day**. It is kept if the stack is deleted
+  (it empties itself) and removed only when the deploy that created it rolls back.
+- **CORS:** `PUT` only, from the app's own address (`https://<CMMS_DOMAIN>` when set, and the `dxxxxxxxx.cloudfront.net`
+  address), with `ETag` exposed. The browser sends each 100 MB part straight to S3 with a link the app signs, and reads the part's
+  ETag from the answer; without the exposed header an upload cannot finish.
+- The app's security policy lets the browser connect to this one bucket address (`Import:Bucket` is set), on every page: the
+  console is reached by navigation inside the same app, which keeps the first page's policy, and the bucket accepts only signed
+  requests.
+
+### The import machine
+
+One **Fargate task per check or import**, started by the app (`ecs:RunTask`) and gone when the job ends. Task definition
+`<stack>-import` (`cmms-app-import`):
+
+| | |
+|---|---|
+| Size | 2 vCPU, 8 GB, **60 GB** of temporary disk |
+| Containers | `sql`: SQL Server 2022 **Express**, `mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04` (pinned at CU28, pulled from Microsoft's registry, memory capped at 3 GB; its `sa` password comes from a secret the stack generates). `importer`: the app's own image started as `legacy-import --job <id>`, so no second image is built. It waits for `sql` to be healthy. |
+| Disk | One task volume, `/backup`, shared by both: the importer downloads the backup there and SQL Server restores from it. |
+| User | The importer runs as **root** inside its own task, so it can write the file for SQL Server (uid 10001) to read. The container lives for one job and takes no inbound connection. |
+| Network | A public IP (to pull the SQL Server image and reach S3), the security group `ImportMachineSecurityGroup` with **no inbound rules**, and the database's security group admits it on 1433. Its own SQL Server is reached only over the task's loopback address, unencrypted (`Encrypt=False`), inside the task. |
+| Logs | The app's log group (`/ecs/cmms-app`), streams starting `import` (the importer) and `import-sql` (SQL Server). They carry job ids, stages, timings and counts, never connection strings, passwords, e-mail or IP addresses, record numbers or warnings (the 0.29.0 rule). |
+| Cost | About **$0.13 an hour** while it runs. MEG's check and import took about 24 minutes together on the Mac, so a MEG move costs a few cents of compute. |
+
+What each role may do:
+
+| Role | May |
+|---|---|
+| The app's task role | Sign the browser's upload to the imports bucket and read, delete and finish or abort uploads there (`PutObject`, `GetObject`, `DeleteObject`, `AbortMultipartUpload`, `ListMultipartUploadParts`, and `ListBucket` so an expired backup reads as "not found"). `ecs:RunTask` for the import task definition only, on this cluster. `ecs:StopTask` and `ecs:DescribeTasks` on this cluster's tasks. `iam:PassRole` for the execution role and the machine's task role, to ECS tasks only. |
+| The machine's task role (`ImportTaskRole`) | Read the backup: `s3:GetObject` and `s3:ListBucket` on the imports bucket. **Nothing else**: it never deletes (the app does, and the bucket empties itself). |
+| The execution role | Shared with the app: pulls the images, writes logs, reads secrets, including the machine's SQL password. |
+
+The permissions boundary in `bootstrap.yml` already allows all of this: **no manual AWS step**.
+
+The machine reports through the `cmms` database's job record: it writes where it is every 30 seconds. The app marks a job failed
+when the machine has not started after **15 minutes** ("The import machine didn't start. Try again."), has been silent for **10
+minutes**, or has run more than **8 hours**.
+
+### Import settings
+
+None are repository variables. The template sets the ones that need a value; the rest have the defaults shown. To change a
+default, a developer adds it to the environment of the app task (and, for those marked "app, machine", of `ImportTaskDefinition`
+too) in `infra/aws/cmms.yml`; a setting on only one of them applies to that one only.
+
+| Setting | Where | Value |
+|---|---|---|
+| `Import__Runner` | app | `Ecs` (start a task per job). Anything else means the local polling service. |
+| `Import__Bucket` | app, machine | The imports bucket's name. |
+| `Import__Cluster`, `Import__TaskDefinition`, `Import__Subnets`, `Import__SecurityGroup` | app | Where `RunTask` starts the machine. |
+| `Storage__Region` | app, machine | The stack's region (the bucket's). |
+| `Import__MachineSql`, `Import__MachineSqlPassword` | machine | The task's own SQL Server, and its password from the secret. |
+| `Import__WorkDir`, `Import__SqlWorkDir` | machine | `/backup`, where the importer writes the backup and where SQL Server reads it. |
+| `Import:DatabaseLimitMb` | app, machine | `9216`. The most data an import may take the database to ([SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297)). |
+| `Import:NightStart`, `Import:NightEnd`, `Import:NightTimeZone`, `Import:LargeImportMb` | app, machine | `22:00`, `06:00`, `Africa/Cairo`, `200`: when large imports run. |
+| `Import:MaxRunHours` | app | `8`. |
+| `Database:MigrationTimeoutMinutes` | app | `30`. How long one command of the startup migration may run. The page compression of the eight history tables (below) runs there; today's tables are small, so it takes seconds, but a very large table would need more. |
+| `Deletion:AutoRun`, `Deletion:PollMilliseconds` | app | `true`, `60000`. The background client deletion ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)). Tests set `AutoRun` to false. |
+
+The same release rebuilds eight history tables with **page compression** in its one database migration (`ClientDataImport`,
+applied when the new version starts; it also adds the setup stage's and the import jobs' columns and tables). All eight rebuilds
+run in one transaction, each briefly locking its table. See
+[SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297).
+
+### First deploy of 0.29.7: the checklist
+
+Do this once, before the first client's real move, with **throwaway clients** you delete afterwards. It is the part that could
+not be tried on the Mac: the real AWS network, roles and disk. The three test backups (EGA, KandilGlass and MEG, from 4CSQL
+6.108.1.1) are the ones the importer was proven on; ask a developer for the files.
+
+1. **Write down the database size** first: the Data import section's "database: x of 9 GB" on any client, or the daily
+   `DatabaseSize mb=` line in `/ecs/cmms-app`.
+2. **EGA, by day.** Create a throwaway Trial client. Upload EGA's `.bak`, check it, import it (it is small, so it starts at once),
+   see the banner as that client's administrator, press **Go live**, then suspend and **Delete without an export** ("rehearsal").
+   Watch **Deleting…** finish.
+3. **MEG, check by day, import at night.** Create another throwaway Trial client. Upload MEG's `.bak` (2.6 GB), check it by day, and
+   queue the import: it waits for 22:00 Cairo time by itself. Next morning read the report and the times, then delete the client
+   as above. Put the real run times in [LEGACY_MIGRATION.md](LEGACY_MIGRATION.md#results).
+4. **Read the database size again** after the MEG import (about 1 GB more) and again after the delete. Compare with step 1.
+
+While they run, check these, one at a time. Each is a way the first AWS run can fail that the Mac could not show:
+
+- **The log rule.** Open the first `import-sql` log stream (CloudWatch, `/ecs/cmms-app`) and read it against the 0.29.0 rule: no
+  connection strings, passwords, e-mail or IP addresses. SQL Server's own startup lines may include the task's **private IP**. If
+  they do, tell a developer before the next run.
+- **Time to Running.** From the moment the import is queued to the first stage ("Downloading the backup") should be well under the
+  app's 15-minute limit for a task that is **Starting** (image pull of the app and the SQL Server images, then SQL Server's start
+  and health check, which can take up to about 3 minutes by itself). Read it from ECS (the task's *Created* and *Started* times)
+  and the job's history.
+- **`/backup` ownership.** The import must reach **Restoring the backup** and pass it. If it fails there with a "permission
+  denied" or "operating system error 5", the shared volume's ownership is wrong (the importer writes as root, SQL Server reads as
+  uid 10001): tell a developer.
+- **The 60 GB disk.** It holds the two images, the downloaded backup (up to 15 GB), the restored 4CSQL database and, for a check,
+  the check database. For MEG that is about 2.6 GB of backup, 2.6 GB restored and about 1 GB checked: far below 60 GB. Only a
+  backup near the 15 GB limit makes this tight.
+- **Another client keeps working.** Open the app in another browser during the MEG import and save a work order. It should not
+  feel slower.
+
+If a check or import fails, the job's error is on the client's page; the CloudWatch streams say which stage.
+
 ## Sending e-mail
 
 CMX e-mails requesters, technicians, approvers and suppliers through **Amazon SES**. The app's role is allowed to
@@ -318,7 +430,7 @@ put another proxy in front of the app, let it pass request bodies of 52 MB.
 1. If GuardDuty runtime monitoring of the app task is on, turn it off first (GuardDuty console, *Runtime monitoring*, ECS Fargate
    agent management). GuardDuty adds a network endpoint to the VPC, and it would block the VPC from being deleted.
 2. CloudFormation → delete the stack **`cmms-app`** (10–20 minutes). RDS keeps a final snapshot of the database, and
-   the S3 buckets with attachments and database exports, the backup vault with its snapshots, and the native-backup option group
+   the S3 buckets with attachments, database exports and 4CSQL imports (the last empties itself in 7 days), the backup vault with its snapshots, and the native-backup option group
    are kept on purpose. Delete them by hand if you don't need them.
 3. CloudFormation (N. Virginia) → delete **`cmms-edge`**. CloudFormation (Ireland) → delete **`cmms-dr`** only if you
    no longer want the locked copies (as the administrator; the pipeline cannot): it keeps its vault, key and buckets anyway, and
@@ -340,6 +452,8 @@ put another proxy in front of the app, let it pass request bodies of 52 MB.
 | Deploy warns *"infra/aws/dr.yml differs from the deployed recovery stack"* | The recovery stack is only ever deployed by `setup.sh`. Re-run it in CloudShell to apply the change (the deploy itself went on). |
 | Deploy stops with *"Set the repository variable CMMS_ALERT_EMAIL"* | Add the variable (the address that gets alarms), then re-run. |
 | A stack is *stuck in UPDATE_ROLLBACK_FAILED* | See *When a deploy fails* in [SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#7-when-a-deploy-fails). |
+| A 4CSQL check or import fails with *"The import machine didn't start. Try again."* | The task was not Running within 15 minutes. In ECS (the cluster's *Tasks*, stopped tasks) read why it stopped: an image that could not be pulled (the task needs its public IP), a secret it could not read, or no capacity. Fix it and run the check again. |
+| A 4CSQL job fails with *"The import machine stopped answering."* | Its task died or lost the database for 10 minutes. Whatever was saved stays; run the import again to finish it. |
 | *"did not report version … within 15 minutes"* | The app failed to start. Look at the newest stream in the CloudWatch log group `/ecs/cmms-app`; the first lines show why. |
 
 ## Before going into production

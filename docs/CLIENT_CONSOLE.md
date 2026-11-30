@@ -2,8 +2,10 @@
 
 The console is where CWorks runs CMX as a subscription service. From it, CWorks staff (called **operators**) create each client's
 organization, set how many people the client pays for, see how much the client uses, and end access cleanly when a subscription
-ends. It lives at `/operator` on the same address as the app. It is for CWorks staff only: it never shows a client's work
-orders, assets, files or people, only counts, dates, settings and the administrators' names and e-mail addresses.
+ends, and moves a client's data in from 4CSQL. It lives at `/operator` on the same address as the app. It is for CWorks staff
+only: it never shows a client's work orders, assets, files or people, only counts, dates, settings and the administrators' names
+and e-mail addresses. The one exception is the report of a 4CSQL backup or Excel workbook an operator uploaded: it names records
+from that file (see [Data import](#data-import)).
 
 This page is for the CWorks administrator who sets the console up and runs it. Billing stays manual: CMX enforces dates and
 limits, and takes no payments.
@@ -19,12 +21,13 @@ Sign-up is closed. See [Public sign-up is closed](#public-sign-up-is-closed).
 5. [Plans and user types](#plans-and-user-types)
 6. [The subscription cycle](#the-subscription-cycle)
 7. [What read-only means](#what-read-only-means)
-8. [Export a client's data](#export-a-clients-data)
-9. [Delete a client](#delete-a-client)
-10. [The Ireland purge](#the-ireland-purge)
-11. [Public sign-up is closed](#public-sign-up-is-closed)
-12. [Settings](#settings)
-13. [After the first deploy](#after-the-first-deploy)
+8. [Data import](#data-import)
+9. [Export a client's data](#export-a-clients-data)
+10. [Delete a client](#delete-a-client)
+11. [The Ireland purge](#the-ireland-purge)
+12. [Public sign-up is closed](#public-sign-up-is-closed)
+13. [Settings](#settings)
+14. [After the first deploy](#after-the-first-deploy)
 
 ## The first operator
 
@@ -70,8 +73,8 @@ Good to know:
 
 | Role | Can |
 |---|---|
-| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, mark the Ireland purge done, add and manage operators, reset another operator's sign-in. |
-| **Support** | See the client list, each client page, usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Nothing else. |
+| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, upload 4CSQL backups, check and import them, import Excel workbooks, press Go live, mark the Ireland purge done, add and manage operators, reset another operator's sign-in. |
+| **Support** | See the client list, each client page (its Data import section, progress and reports included), usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Nothing else. |
 
 An Owner cannot demote or deactivate themselves, and the last active Owner cannot be demoted or deactivated by anyone.
 
@@ -203,6 +206,88 @@ contract renewal that fell due during the pause runs once.
 - **Suspended** is different: people who type the right password are told "This organization's CMX subscription has ended.
   Contact CWorks." A wrong password gets the usual "Invalid email or password.", so nothing reveals that the organization exists.
 
+## Data import
+
+The **Data import** section on a client's page moves the client's data in from 4CSQL, and runs the Excel workbook import for it.
+CWorks staff do it all from the console; nobody needs a terminal or AWS. This page says who can do what and what the client sees.
+The whole path, with sizes and times, is in [LEGACY_MIGRATION.md](LEGACY_MIGRATION.md#moving-a-client-from-the-console).
+
+**Who can do what.** Owners upload, check, import, stop, remove a backup, import Excel workbooks and press Go live. Support sees
+the section, the progress and the reports, and can do none of those. The client list shows **Being set up** beside a client that
+has not gone live (it is also a filter), so none is forgotten. Every step goes in the operator log.
+
+```
+Data import                                              Being set up since 1 Dec · [Go live]
+  Move from 4CSQL
+    Backup   MEG.bak · 2.6 GB · uploaded 1 Dec 09:12 by Mohamed          [Upload another] [Remove now]
+    Check    Passed 1 Dec 09:40 · 46 warnings · adds about 1 GB (database: 1.2 of 9 GB)   [Report] [Check again]
+             [Import into MEG Engineering]   Large import: waits for the night window, 22:00–06:00 (Africa/Cairo)
+  Excel workbook
+    [Download template]  [Check a workbook]  [Import a workbook]
+  History
+    1 Dec 22:00  4CSQL import  Mohamed  12 min  Imported · 46 warnings   [Report]
+```
+
+**Uploading a backup.**
+
+- The file must end in `.bak` and be at most **15 GB**. The browser sends it straight to the imports bucket in parts, with links the
+  app signs for an Owner on an allowed network, for one object and one hour. It does not go through the app or CloudFront.
+- It is kept **7 days** (the bucket deletes it) and is **never copied to Ireland**. **Remove now** deletes it at once. There is one
+  backup per client: uploading another replaces it. A client's backup is also removed when the client is deleted.
+- Upload and Remove are refused while a check or import of that client is waiting or running. An upload that stops half-way can be
+  sent again; the bucket drops unfinished uploads after a day.
+
+**Check, import and stop.**
+
+- **Check** writes nothing to the client's organization and can run at any hour. **Import** needs a passed check of that backup, a
+  client that is Active or Ending soon, a client that is being set up or holds no work data, and room under the database limit.
+  When one of these fails, the page says which.
+- One check or import runs at a time across all clients; the next waits. While one runs the line shows the stage and progress
+  and an Owner can press **Stop**. A run is stopped after 8 hours. If it fails or is stopped, whatever was saved stays and
+  running the import again finishes it.
+- The Owner who started it gets an e-mail when it ends (English, like the rest of the console), usually within a minute.
+
+**The night window.** An import whose check measured more than **200 MB** waits for the night, **22:00–06:00 Cairo time**, and starts
+by itself; the page says when, and an Owner can stop it before then. Smaller imports run at once. One that has started when the
+window closes carries on. Settings (below): `Import:NightStart`, `Import:NightEnd`, `Import:NightTimeZone`, `Import:LargeImportMb`.
+
+**The setup stage and Go live.** From a client's first 4CSQL import until an Owner presses **Go live**, the client's people can
+sign in and look, print and export, but change nothing; the page shows the banner "CWorks is moving your data from 4CSQL. You can
+look around; changes open when CWorks finishes." (English and Arabic), and a phone keeps its changes waiting. Automatic PM work
+orders, reminders and contract renewals wait too, and only the console imports into the client. **Go live** (with a confirmation)
+ends the stage for good and closes 4CSQL imports for that client; each PM schedule that fell due during setup gets one work order.
+It is refused while a check or import is running. If the client becomes read-only or suspended, that wins over setup.
+
+**Excel workbooks.** **Download template**, **Check a workbook** and **Import a workbook** start the usual background Excel import
+for the client: all or nothing, 25 MB, 20,000 rows a sheet, 50,000 a file. They run as "CWorks (your name)", see every site, and
+are in English. A finished run shows its result and a **problems workbook** to download. They are allowed while the client is
+Active, Ending soon or being set up, and refused while it is read-only or suspended. The section follows a run during the visit
+that started it; the client's Settings › Import history lists it afterwards.
+
+**What the client sees.**
+
+- During setup, the banner above, and everything to look at. A first refusal can come up to 30 seconds after an import starts
+  (the app keeps a client's standing for 30 seconds).
+- In **Settings › Import** (administrators), the history lists the console's runs: Excel runs as before, and each 4CSQL import as
+  "Moved from 4CSQL" with its report (counts and warnings). 4CSQL checks do not appear: they wrote nothing.
+- In the **activity log**: one line for each 4CSQL import (counts and time, "CWorks") and one for Go live. Records that came across
+  show "Imported from 4CSQL" in their history when they have no other. The old per-record lines are gone.
+
+**What the console shows of a client's records.** Only the reports: the 4CSQL report (counts, warnings, which can name record
+numbers) and the Excel problems workbook. Both come from the file the operator brought. Everything else is counts, dates and sizes.
+
+**Settings.** App settings, not repository variables. The AWS template sets the `Import__…` ones for the app and the machine; the
+rest have the defaults below ([DEPLOY_AWS.md](DEPLOY_AWS.md#the-4csql-import-0297) has the AWS ones).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Import:NightStart`, `Import:NightEnd` | `22:00`, `06:00` | The night window large imports wait for (`HH:mm`). |
+| `Import:NightTimeZone` | `Africa/Cairo` | The window's time zone. |
+| `Import:LargeImportMb` | `200` | A check measuring more than this makes the import wait for the night. |
+| `Import:DatabaseLimitMb` | `9216` | The most data (9 GB) an import may take the database to; see [SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297). |
+| `Import:MaxRunHours` | `8` | A run still going after this is stopped and marked failed. |
+| `Import:SchedulerAutoRun` | `true` | Off in tests only: the loop that starts, watches and announces checks and imports. |
+
 ## Export a client's data
 
 An export is a full copy of one organization: a zip with a short read-me, one readable JSON file for every kind of record
@@ -228,8 +313,16 @@ Only an **Owner** can delete, and only when the client is **Suspended** or **Due
 3. The delete needs an export finished in the **last 30 days**. Otherwise tick **Delete without an export** and give a reason;
    the reason is recorded.
 
-**What happens at once:** every record of the organization and every file (attachments, logo, imports and its export zips) is
-erased in London. People's sessions end. The deletion cannot be undone.
+**What happens:** the delete answers at once and finishes in the background, in small steps (0.29.7). People's sessions end
+straight away, and from then on the console treats the client as gone: its page and its actions answer "not found". The
+**Deletions** list shows it as **Deleting… 300 of 1,200 records** (progress, counted in rows). A worker removes the organization's
+rows in batches of 2,000, table by table, then every file (attachments, logo, imports, its export zips and its 4CSQL backup)
+in London, then the organization itself, and last writes the deletion record and the operator log line `ClientDeleted`. A
+very large client, such as MEG's rehearsal trial, therefore does not hold up anyone else. If the app restarts part-way, the next
+start finishes the deletion from where it stopped. The deletion cannot be undone.
+
+The delete is **refused while a 4CSQL check or import of the client is waiting or running** ("Wait for the running import to
+finish first."): stop it or wait for it to end.
 
 **What stays:**
 
@@ -243,8 +336,7 @@ erased in London. People's sessions end. The deletion cannot be undone.
 - The **operator log** keeps what operators did, including the full names of client administrators it mentions (for example "resent
   an invitation to…"), after a client is deleted. That is a privacy choice for the owner of CMX to review.
 
-A very large delete can take longer than the load balancer allows for one request (it may show a timeout in the browser). The work
-still finishes. Open the **Deletions** list to check.
+**Mark as purged** (below) is for a deletion that has finished. Open the **Deletions** list to see which are still running.
 
 ## The Ireland purge
 
@@ -299,6 +391,10 @@ The deploy summary says only whether each of the three console variables is set,
 
 Release checklist (do these before the first client):
 
+- **Don't delete clients during a deploy.** From 0.29.7 a deletion is finished by a background job. If an older server is still
+  running during the deploy and a client is deleted then, the older server leaves the record open, and the new server completes it
+  too: the operator log would show `ClientDeleted` twice. Delete clients before the deploy starts or after it finishes.
+
 - **SES sandbox:** until AWS grants production access, verify the first operator's address and every new client
   administrator's address in SES, or the invitations fail ([DEPLOY_AWS.md](DEPLOY_AWS.md#sending-e-mail)).
 - **Ordinary e-mail for console-created clients:** with sign-up closed (the default), clear `CMMS_MAIL_ALLOWED_ORGS` or set it
@@ -306,7 +402,8 @@ Release checklist (do these before the first client):
   reminders are system e-mails and still go out.
 
 1. **Try the console on a throwaway client.** Create a client, press **Delete** on it after suspending it, and confirm that
-   deleting works from start to finish **through CloudFront and the web firewall**. The delete request carries a body, and a
+   deleting works from start to finish **through CloudFront and the web firewall** (the delete answers at once and the
+   Deletions list shows it under **Deleting…** until it ends). The delete request carries a body, and a
    firewall or proxy rule that refuses a `DELETE` with a body would only show up here.
 2. Run the Ireland purge as a dry run on that client (see above).
 3. Check that the setup e-mail reached the first operator, and that sign-in works from an allowed address and answers 404 from

@@ -24,6 +24,7 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 | First deploy of 0.29.0 | [After the first deploy](#8-one-time-steps-after-the-first-deploy) |
 | Every three months | [The quarterly rehearsal](#9-the-quarterly-rehearsal) |
 | A client was deleted from the console | [Deleting a client](#11-deleting-a-client-0294) |
+| The database is nearly full, or an import says there is no room | [Room in the database](#13-room-in-the-database-and-the-4csql-import-0297) |
 
 ## 1. What protects CMX
 
@@ -117,7 +118,7 @@ raw JSON: look for `state`, `status`, `severity`, `type` and `title`. Alarm name
 | `cmms-app-app-down` | No healthy app task behind the load balancer for 3 minutes (no data counts as down) | ECS, the cluster whose name starts with `cmms-app`, the service, *Tasks* and *Events*: see why the task stopped. `https://<address>/api/health` should answer. Often a bad deploy or a database that is down. The service restarts tasks by itself. |
 | `cmms-app-database-busy` | Database CPU above 85% for 15 minutes | Look for a heavy import or report. If it keeps happening, a bigger class (`CMMS_DB_INSTANCE_CLASS`, e.g. `db.t3.small`; a few minutes' restart). |
 | `cmms-app-database-disk` | Free database storage below 3 GB (of 20 GB) | Check the size alarm below. More storage is a change to `AllocatedStorage` in `infra/aws/cmms.yml`; in an emergency raise it in the RDS console (Modify) and put the same value in the template so the next deploy does not fight it. |
-| `cmms-app-database-size` | The daily size measurement reached 7 GB (7,168 MB) | The free SQL Server Express edition stops at **10 GB**, and then writes fail. You have time, not much. Plan the move to a bigger edition: restore a snapshot into a new instance (minutes of downtime). Attachments are in S3, not in the database, so growth is data, history and logs. |
+| `cmms-app-database-size` | The daily size measurement reached 7 GB (7,168 MB) | The free SQL Server Express edition stops at **10 GB**, and then writes fail. You have time, not much. Plan the move to a bigger edition: restore a snapshot into a new instance (minutes of downtime). Attachments are in S3, not in the database, so growth is data, history and logs. From 0.29.7 a client's 4CSQL import is also refused at 9 GB (`Import:DatabaseLimitMb`), before it writes anything; see [section 13](#13-room-in-the-database-and-the-4csql-import-0297). |
 | `cmms-app-database-size-not-measured` | **"Database size not measured":** no daily size line (`DatabaseSize mb=`) in the app log for 2 days | The 7 GB alarm is blind until this is fixed. The app measures once a day. Check the app is running, then the log for `Platform job failed: Measuring the database`. Platform jobs are off if the setting `Platform:JobsAutoRun` is false. |
 | `cmms-app-sign-in-attack` | More than 50 failed or turned-away sign-ins in 5 minutes (from 0.29.1 the app's refusals, logged as `SignInRefused`, count too, so the alarm stays on while an attack is being turned away) | Someone is guessing passwords (or a shift of people forgot a changed password; wrong passwords, locked accounts and unknown e-mails all count). The per-address limit already turns an address away after 20 wrong tries in 15 minutes. To see the addresses: N. Virginia console, *WAF & Shield*, web ACL `cmms-edge-webacl`, *Sampled requests*. If it is a real attack and the firewall is still in `count`, switch to `block`. |
 | `cmms-app-native-export-error` | An export reported `BackupExport status=ERROR` | Sundays only. Read the log line in `/ecs/cmms-app` for the reason. The app tries again every hour that Sunday until it works (or gives up after 3 hours of waiting on one try). Common causes: the option group or its role was changed, the bucket is missing. Fix, then wait for the next try, or restart the service to try at once (an export is due on a Sunday from 02:00 UTC until one has succeeded). On any other day the next Sunday tries again. |
@@ -566,8 +567,11 @@ The checklist behind a release of 0.29.0. Detail is in [DEPLOY_AWS.md](DEPLOY_AW
 A CWorks owner can delete a suspended client from the console ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)). This is what
 that does to the layers above.
 
-**Erased at once (London):** every record of the organization in the live database, and every file of its folders in the files
-bucket (attachments, logo, imports and its export zips). Its people's sessions end. This cannot be undone from the app.
+**Erased by a background job (London):** from 0.29.7 the delete answers at once and a worker finishes it in small batches: every
+record of the organization in the live database, then every file of its folders in the files bucket (attachments, logo, imports
+and its export zips) and its 4CSQL backup in the imports bucket. Its people's sessions end when the delete starts. A restart
+resumes the job, and the deletion record is written when it ends. The dates below count from the day it ends. This cannot be
+undone from the app.
 
 **Expires on its own:**
 
@@ -602,3 +606,38 @@ own origin (uploads download with a stricter policy and never run as pages). Do 
   read the operators' authenticator secrets. Keep database copies and exports under the controls above.
 - Client invitation and password-reset e-mails keep their links in the stored e-mail bodies until the e-mail records are cleaned
   up. The links are single use and expire (7 days and 1 hour), but they are readable by anyone who can read the database.
+
+## 13. Room in the database and the 4CSQL import (0.29.7)
+
+The live database is SQL Server **Express**, which stops writing at **10 GB** per database. Three things now sit in front of that
+cap, from the earliest to the last:
+
+| Guard | Where | What it does |
+|---|---|---|
+| `Import:DatabaseLimitMb` = **9,216 MB (9 GB)** | the console, when an import is queued, and again when the import machine starts | A 4CSQL import is **refused before it writes anything** when the database's data size now plus the size its check measured would pass the limit: "This import needs about 0.5 GB; the database has 0.3 GB left under its limit." |
+| The 7 GB alarm `cmms-app-database-size` | CloudWatch, from the app's daily size line | An e-mail to `CMMS_ALERT_EMAIL` when the daily measurement reaches 7,168 MB ([alarms](#3-alarms-and-e-mails)). It watches growth of every kind, not only imports. |
+| Express's own **10 GB** cap | SQL Server | Writes fail. Do not reach it. |
+
+The limit counts data in use (the pages SQL Server holds data in), not the files' allocated size: free space inside a file is
+reused before the file grows. It is a setting, not a constant in the code ([DEPLOY_AWS.md](DEPLOY_AWS.md#import-settings)),
+and it should always stay under 10 GB with room for the other clients' growth and the log.
+
+**Page compression (0.29.7).** The migration `ClientDataImport` rebuilds the eight biggest history tables, and every index on
+them, with page compression: `WorkOrders`, `AuditEntries`, `WorkOrderStatusChanges`, `WorkOrderTasks`, `WorkOrderLabor`,
+`WorkOrderAssets`, `WorkRequests` and `StockTransactions`. Express can only rebuild offline, so each table is locked for the
+moment it takes (seconds on today's data; all eight run in one transaction at the new version's start, with a 30-minute command
+timeout, `Database:MigrationTimeoutMinutes`). **A later migration that rebuilds one of these tables must keep the compression**:
+a rebuild that forgets it would quietly make the table big again. A test (`Big_tables_are_page_compressed`) fails when one of the
+eight is not `PAGE` compressed, so a developer sees it in CI. The 4CSQL importer also writes **one activity-log line per import**
+instead of one per record.
+
+**The real figure.** Measured on the Mac with the real backups (30 Nov 2026): one **MEG-size client takes about 0.98 GB** of the
+database (978 MB measured by the check; 922 MB was the real growth), EGA about 0.1 GB and KandilGlass about 0.09 GB. The design
+had hoped for about 0.5 GB for MEG; compression and the single activity line saved only about 11 % of the uncompressed 1.1 GB.
+**Plan with 1 GB per MEG-size client.** With the 9 GB limit, that leaves room for about **8 MEG-size clients** on top of today's
+data. **Plan the move to a paid SQL Server edition (restore a snapshot into a bigger instance, as in the 7 GB alarm's advice)
+before the database gets near that, not at the limit.** Smaller clients take far less.
+
+**What stays out of the database.** A client's 4CSQL backup is in the imports bucket, never in the database, never copied to
+Ireland, deleted after 7 days. The restored copy of it lives only inside the import machine's own SQL Server and goes with the
+task.
