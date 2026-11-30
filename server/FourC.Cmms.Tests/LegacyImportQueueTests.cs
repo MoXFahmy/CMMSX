@@ -237,6 +237,44 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
     }
 
     [SkippableFact]
+    public async Task A_large_import_that_missed_the_night_waits_for_the_next()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        await QuietAsync();
+        var window = ImportWindow.From(fx.Factory!.Services.GetRequiredService<IConfiguration>());
+        var open = LegacyImportRules.NextStart(DateTimeOffset.UtcNow, 500, window); // the window opens in about three hours, for an hour
+        var (client, backup) = await ClientAsync();
+        var waiting = await JobAsync(client, LegacyJobKind.Import, LegacyJobStatus.Waiting, j => { j.BackupId = backup; j.NotBefore = open; });
+        // Another client's run keeps the queue busy through the night.
+        var busy = await JobAsync((await OrgAsync(fx, emailOn: false)).Tenant, LegacyJobKind.Check, LegacyJobStatus.Running, j =>
+        {
+            j.StartedAt = open; j.HeartbeatAt = open.AddMinutes(30); j.TaskArn = FakeImportMachine.ArnOf(j.Id);
+        });
+
+        // Inside the window it keeps its turn.
+        await Scheduler.RunOnceAsync(open.AddMinutes(35), default);
+        var kept = await JobRowAsync(waiting);
+        Assert.Equal((LegacyJobStatus.Waiting, (DateTimeOffset?)open), (kept.Status, kept.NotBefore));
+
+        // The run ends after the window has closed: the large import doesn't start in the day, it waits for the next night.
+        await SetAsync(busy, LegacyJobStatus.Done);
+        var late = open.AddHours(1).AddMinutes(5);
+        await Scheduler.RunOnceAsync(late, default);
+        var moved = await JobRowAsync(waiting);
+        Assert.Equal(LegacyJobStatus.Waiting, moved.Status);
+        Assert.Equal(0, Machine.StartsOf(waiting));
+        Assert.Equal(open.AddDays(1), moved.NotBefore);
+        Assert.Equal(LegacyImportRules.NextStart(late, 500, window), moved.NotBefore);
+
+        // That night it starts.
+        await Scheduler.RunOnceAsync(open.AddDays(1).AddMinutes(-1), default);
+        Assert.Equal(0, Machine.StartsOf(waiting));
+        await Scheduler.RunOnceAsync(open.AddDays(1), default);
+        Assert.Equal(1, Machine.StartsOf(waiting));
+        Assert.Equal(LegacyJobStatus.Starting, (await JobRowAsync(waiting)).Status);
+    }
+
+    [SkippableFact]
     public async Task Import_follows_the_rules()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

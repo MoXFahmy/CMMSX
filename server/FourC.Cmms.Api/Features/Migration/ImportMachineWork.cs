@@ -1,0 +1,507 @@
+using System.Data;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Services;
+using FourC.Cmms.Migration;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// The 4CSQL import machine's work (0.29.7, spec 6.5 and 6.8): one check or import. On AWS the machine is a Fargate task, the app's own image
+/// started with <c>legacy-import --job &lt;id&gt;</c> beside a SQL Server 2022 Express container of its own; locally the compose import service
+/// polls for jobs (<see cref="LegacyImportCommand"/>). It reports through the job's row in the live database, in this order:
+/// <list type="number">
+/// <item>It claims the job: only a <c>Starting</c> job becomes <c>Running</c> (a conditional update), so a job the scheduler has already
+/// stopped or failed, or another machine took, is left alone. From then on it beats every 30 s (<see cref="HeartbeatEvery"/>), writing where it
+/// is (stage, step, rows done of the stage's total).</item>
+/// <item>An import checks the rules again first (<see cref="LegacyImportRules.CanImport"/>): a client can be suspended, deleted or set live while
+/// its large import waits for the night. A refusal fails the job with the rule's words and nothing is written.</item>
+/// <item>It downloads the backup to <c>Import:WorkDir</c>, checks that it is a SQL Server backup (it starts with <c>TAPE</c>), restores it on
+/// <c>Import:MachineSql</c> as <see cref="LegacyDatabase"/> (SQL Server reads it from <c>Import:SqlWorkDir</c>, the same folder as SQL Server
+/// sees it) and checks that it is 4CSQL (it has <c>workorders</c> and <c>assets</c>).</item>
+/// <item>A <b>check</b> imports into an empty CMX database on the machine's SQL Server (<see cref="CheckDatabase"/>, migrated, with an organization
+/// of the client's name) and measures the room the import takes there: the pages in use after it less those before
+/// (<see cref="DatabaseSize.UsedPagesAsync"/>). It writes nothing to the live database but its job's row.</item>
+/// <item>An <b>import</b> checks the rules once more (the restore took a while), puts the client into setup if it isn't yet, and imports into
+/// the live organization as "CWorks (operator)".</item>
+/// <item>The report goes into the job's row and the job is <c>Done</c>.</item>
+/// </list>
+/// It ends as soon as the row says the job isn't running any more: it reads the row at every batch the importer saves (its progress callback)
+/// and at every beat, and a job the console is stopping ends <c>Stopped</c>; whatever was saved stays (6.8). Its last word (Done, Failed) is
+/// written only while the job is still <c>Running</c>, so it never overwrites what the console or the scheduler decided. Whatever happens, it
+/// drops both temporary databases and deletes the download. Its log lines carry the job's id, stages, timings and counts only.
+/// </summary>
+public static class ImportMachineWork
+{
+    /// <summary>The machine's own stages before the importer's (<see cref="LegacyImporter.Stages"/>); they report step 0.</summary>
+    public const string DownloadStage = "Downloading the backup";
+    public const string RestoreStage = "Restoring the backup";
+    public const string PrepareStage = "Preparing the check";
+
+    /// <summary>How often the machine writes where it is (the scheduler fails a job silent for 10 minutes).</summary>
+    public static readonly TimeSpan HeartbeatEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>The restored 4CSQL database of one job, on the machine's SQL Server.</summary>
+    public static string LegacyDatabase(Guid jobId) => $"Legacy_{jobId:N}";
+
+    /// <summary>The empty CMX database a check imports into, on the machine's SQL Server.</summary>
+    public static string CheckDatabase(Guid jobId) => $"CmxCheck_{jobId:N}";
+
+    /// <summary>
+    /// The machine's SQL Server: <c>Import:MachineSql</c>, with <c>Import:MachineSqlPassword</c> as its password when that is set (on AWS the
+    /// password comes from a secret, so it is never written into the connection string).
+    /// </summary>
+    public static string MachineSql(IConfiguration config)
+    {
+        var cs = config["Import:MachineSql"] is { Length: > 0 } s ? s : throw new InvalidOperationException("Import:MachineSql isn't set, so the import machine has no SQL Server.");
+        return config["Import:MachineSqlPassword"] is { Length: > 0 } password ? new SqlConnectionStringBuilder(cs) { Password = password }.ConnectionString : cs;
+    }
+
+    /// <summary>Whether the file is a SQL Server backup: it starts with the Microsoft Tape Format's <c>TAPE</c>.</summary>
+    public static async Task<bool> IsSqlServerBackupAsync(string path, CancellationToken ct)
+    {
+        var head = new byte[4];
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+        var read = await file.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false, ct);
+        return read == head.Length && head.AsSpan().SequenceEqual("TAPE"u8);
+    }
+
+    /// <summary>Runs the job <paramref name="jobId"/> if it is starting (see the class); returns when it has ended, or at once.</summary>
+    public static Task RunJobAsync(IServiceProvider sp, Guid jobId, CancellationToken ct) => RunJobAsync(sp, jobId, observe: null, ct);
+
+    /// <summary>
+    /// The same, with <paramref name="observe"/> seeing where the job is each time the machine reports it (its own stages, and every report of the
+    /// importer), just before the machine reads the job's row again: the tests stop a job there.
+    /// </summary>
+    public static async Task RunJobAsync(IServiceProvider sp, Guid jobId, Action<LegacyProgress>? observe, CancellationToken ct)
+    {
+        var config = sp.GetRequiredService<IConfiguration>();
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ImportMachineWork).FullName!);
+        var live = LiveOptions(config);
+        var now = DateTimeOffset.UtcNow;
+        LegacyImportJob job;
+        await using (var db = Root(live))
+        {
+            if (await Jobs(db).Where(j => j.Id == jobId && j.Status == LegacyJobStatus.Starting)
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Running).SetProperty(j => j.HeartbeatAt, now)
+                        .SetProperty(j => j.Step, 0).SetProperty(j => j.Steps, LegacyImporter.Stages.Count)
+                        .SetProperty(j => j.Done, 0L).SetProperty(j => j.Total, 0L), ct) == 0)
+            {
+                log.LogInformation("4CSQL job {JobId} isn't starting, so this machine leaves it", jobId);
+                return;
+            }
+            job = await Jobs(db).AsNoTracking().SingleAsync(j => j.Id == jobId, ct);
+        }
+        log.LogInformation("4CSQL job {JobId} ({Kind}) running", job.Id, job.Kind);
+        using var machineRun = new MachineRun(job, config, sp.GetRequiredService<IBackupStore>(), live, log, observe, ct);
+        await machineRun.RunAsync();
+    }
+
+    /// <summary>
+    /// The live database, as the app reaches it (<see cref="DatabaseConnection.Build"/>), with the command line's longer command timeout: the
+    /// importer's set-based statements can take longer than a web request's.
+    /// </summary>
+    internal static DbContextOptions<CmmsDbContext> LiveOptions(IConfiguration config) =>
+        new DbContextOptionsBuilder<CmmsDbContext>().UseSqlServer(DatabaseConnection.Build(config),
+            sql => sql.EnableRetryOnFailure(3).UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery).CommandTimeout(300)).Options;
+
+    /// <summary>A context bound to no organization, for the job rows (every query names its job).</summary>
+    internal static CmmsDbContext Root(DbContextOptions<CmmsDbContext> options) => new(options, new FixedTenantContext(null, source: "Import"));
+
+    internal static IQueryable<LegacyImportJob> Jobs(CmmsDbContext db) => db.LegacyImportJobs.IgnoreQueryFilters();
+
+    /// <summary>A refusal the operator reads as the job's error (the words are the console's, from <see cref="LegacyImportTexts"/>).</summary>
+    private sealed class Refusal(string reason, string message) : Exception(message)
+    {
+        /// <summary>For the log: which refusal, never its words (a restore error carries SQL Server's).</summary>
+        public string Reason { get; } = reason;
+    }
+
+    /// <summary>One claimed job, from the download to the clean-up. Its progress callback is the importer's.</summary>
+    private sealed class MachineRun : IProgress<LegacyProgress>, IDisposable
+    {
+        private readonly LegacyImportJob _job;
+        private readonly IConfiguration _config;
+        private readonly IBackupStore _store;
+        private readonly DbContextOptions<CmmsDbContext> _live;
+        private readonly ILogger _log;
+        private readonly Action<LegacyProgress>? _observe;
+        /// <summary>Cancelled when the job's row isn't running any more, or the machine is shutting down.</summary>
+        private readonly CancellationTokenSource _stop;
+        private readonly CancellationTokenSource _beats = new();
+        private readonly Lock _gate = new();
+        private readonly string _workFile, _sqlFile, _master, _legacyCs, _checkCs;
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+        private LegacyProgress _at = new(DownloadStage, 0, LegacyImporter.Stages.Count, 0, 0);
+        private string? _logged;
+
+        public MachineRun(LegacyImportJob job, IConfiguration config, IBackupStore store, DbContextOptions<CmmsDbContext> live, ILogger log,
+            Action<LegacyProgress>? observe, CancellationToken ct)
+        {
+            (_job, _config, _store, _live, _log, _observe) = (job, config, store, live, log, observe);
+            _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var workDir = config["Import:WorkDir"] is { Length: > 0 } w ? w : Path.Combine(Path.GetTempPath(), "cmx-import");
+            var sqlDir = config["Import:SqlWorkDir"] is { Length: > 0 } q ? q : workDir;
+            var file = $"{job.Id:N}.bak";
+            _workFile = Path.Combine(workDir, file);
+            _sqlFile = $"{sqlDir.TrimEnd('/', '\\')}/{file}";
+            // Read lazily, so a machine without Import:MachineSql still fails its job with words instead of leaving it to the watch.
+            _master = _legacyCs = _checkCs = "";
+            try
+            {
+                var machine = MachineSql(config);
+                _master = new SqlConnectionStringBuilder(machine) { InitialCatalog = "master" }.ConnectionString;
+                _legacyCs = new SqlConnectionStringBuilder(machine) { InitialCatalog = LegacyDatabase(job.Id) }.ConnectionString;
+                _checkCs = new SqlConnectionStringBuilder(machine) { InitialCatalog = CheckDatabase(job.Id) }.ConnectionString;
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        private CancellationToken Token => _stop.Token;
+        private string Actor => $"CWorks ({_job.StartedBy})";
+
+        public async Task RunAsync()
+        {
+            var beating = BeatEveryAsync();
+            try
+            {
+                await WorkAsync();
+            }
+            catch (Exception) when (_stop.IsCancellationRequested)
+            {
+                // The row moved on (the console's Stop, or the scheduler's watch), or the machine is being shut down: a job being stopped is now
+                // stopped, anything else stays as the console or the scheduler left it.
+                await EndStoppedAsync();
+            }
+            catch (Refusal r)
+            {
+                _log.LogWarning("4CSQL job {JobId} failed: {Reason}", _job.Id, r.Reason);
+                await FailAsync(r.Message);
+            }
+            catch (Exception e)
+            {
+                // The type and the stack trace only: a database error's message can carry a server's address. The operator reads the message.
+                _log.LogError("4CSQL job {JobId} failed ({Error}) {StackTrace}", _job.Id, e.GetType().Name, e.StackTrace);
+                await FailAsync(string.Format(LegacyImportTexts.MachineError, Words(e.GetBaseException().Message)));
+            }
+            finally
+            {
+                await _beats.CancelAsync();
+                await beating;
+                await CleanUpAsync();
+            }
+        }
+
+        private async Task WorkAsync()
+        {
+            // A large import waits for the night, and the client may have been suspended, deleted or set live meanwhile: nothing is downloaded then.
+            if (_job.Kind == LegacyJobKind.Import) await RulesAsync();
+
+            await StageAsync(DownloadStage);
+            if (_master.Length == 0) MachineSql(_config); // throws, with what is missing
+            LegacyBackup? backup;
+            await using (var db = Root(_live))
+                backup = await db.LegacyBackups.IgnoreQueryFilters().AsNoTracking()
+                    .FirstOrDefaultAsync(b => b.Id == _job.BackupId && b.TenantId == _job.TenantId && b.Status == LegacyBackupStatus.Ready, Token);
+            // The imports bucket deletes a backup 7 days after its upload, while its row still says Ready.
+            if (backup is null || await _store.SizeAsync(backup.StorageKey, Token) is null) throw new Refusal("backup gone", LegacyImportTexts.BackupNotFound);
+            Directory.CreateDirectory(Path.GetDirectoryName(_workFile)!);
+            await _store.DownloadAsync(backup.StorageKey, _workFile, Token);
+            if (!await IsSqlServerBackupAsync(_workFile, Token)) throw new Refusal("not a backup", LegacyImportTexts.NotABackup);
+
+            await StageAsync(RestoreStage);
+            await RestoreAsync();
+            await using var legacy = new SqlConnection(_legacyCs);
+            await legacy.OpenAsync(Token);
+            await using (var probe = new SqlCommand("SELECT CASE WHEN OBJECT_ID(N'workorders', N'U') IS NOT NULL AND OBJECT_ID(N'assets', N'U') IS NOT NULL THEN 1 ELSE 0 END", legacy))
+                if ((int)(await probe.ExecuteScalarAsync(Token))! != 1) throw new Refusal("not 4CSQL", LegacyImportTexts.Not4Csql);
+
+            if (_job.Kind == LegacyJobKind.Check) await CheckAsync(legacy);
+            else await ImportAsync(legacy);
+        }
+
+        /// <summary>The rules for an import, checked again now; a refusal ends the job with the rule's words.</summary>
+        private async Task RulesAsync()
+        {
+            await using var db = new CmmsDbContext(_live, new FixedTenantContext(_job.TenantId, source: "Import"));
+            var check = await LegacyImportRules.LastCheckAsync(db, _job.BackupId, Token);
+            var facts = await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(_config), check, Token);
+            if (LegacyImportRules.CanImport(facts) is { } refusal) throw new Refusal("refused by the import rules", refusal);
+        }
+
+        /// <summary>RESTORE FILELISTONLY, then RESTORE DATABASE with every file moved to the server's own folders. Any error is SQL Server's words.</summary>
+        private async Task RestoreAsync()
+        {
+            try
+            {
+                await using var c = new SqlConnection(_master);
+                await c.OpenAsync(Token);
+                var files = new List<(string Logical, string Type, long FileId)>();
+                await using (var list = new SqlCommand("RESTORE FILELISTONLY FROM DISK = @disk", c) { CommandTimeout = 0 })
+                {
+                    list.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
+                    await using var r = await list.ExecuteReaderAsync(Token);
+                    int name = r.GetOrdinal("LogicalName"), type = r.GetOrdinal("Type"), id = r.GetOrdinal("FileId");
+                    while (await r.ReadAsync(Token)) files.Add((r.GetString(name), r.GetString(type).Trim(), Convert.ToInt64(r.GetValue(id))));
+                }
+                string dataDir, logDir;
+                await using (var paths = new SqlCommand(
+                    "SELECT CAST(SERVERPROPERTY('InstanceDefaultDataPath') AS nvarchar(4000)), CAST(SERVERPROPERTY('InstanceDefaultLogPath') AS nvarchar(4000))", c))
+                await using (var r = await paths.ExecuteReaderAsync(Token))
+                {
+                    await r.ReadAsync(Token);
+                    dataDir = Folder(r.GetString(0));
+                    logDir = Folder(r.IsDBNull(1) ? r.GetString(0) : r.GetString(1));
+                }
+                var db = LegacyDatabase(_job.Id);
+                var sql = new StringBuilder("RESTORE DATABASE @db FROM DISK = @disk WITH RECOVERY");
+                await using var restore = new SqlCommand { Connection = c, CommandTimeout = 0 };
+                restore.Parameters.Add(new SqlParameter("@db", SqlDbType.NVarChar, 128) { Value = db });
+                restore.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
+                for (var i = 0; i < files.Count; i++)
+                {
+                    var (logical, type, fileId) = files[i];
+                    var target = type switch
+                    {
+                        "L" => $"{logDir}{db}_{fileId}.ldf",
+                        "D" => $"{dataDir}{db}_{fileId}.{(fileId == 1 ? "mdf" : "ndf")}",
+                        _ => $"{dataDir}{db}_{fileId}", // full-text catalogs and FILESTREAM containers are folders
+                    };
+                    sql.Append($", MOVE @l{i} TO @f{i}");
+                    restore.Parameters.Add(new SqlParameter($"@l{i}", SqlDbType.NVarChar, 128) { Value = logical });
+                    restore.Parameters.Add(new SqlParameter($"@f{i}", SqlDbType.NVarChar, 4000) { Value = target });
+                }
+                restore.CommandText = sql.ToString();
+                await restore.ExecuteNonQueryAsync(Token);
+            }
+            catch (SqlException e) when (!Token.IsCancellationRequested)
+            {
+                throw new Refusal("restore failed", string.Format(LegacyImportTexts.RestoreFailed, Words(e.Message)));
+            }
+        }
+
+        private static string Folder(string path) => path.EndsWith('/') || path.EndsWith('\\') ? path : path + (path.Contains('\\') ? "\\" : "/");
+
+        /// <summary>The check: into an empty CMX database on the machine's SQL Server, measuring what the import added there.</summary>
+        private async Task CheckAsync(SqlConnection legacy)
+        {
+            await StageAsync(PrepareStage);
+            var options = new DbContextOptionsBuilder<CmmsDbContext>()
+                .UseSqlServer(_checkCs, sql => sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery).CommandTimeout(300)).Options;
+            await using (var db = Root(options))
+            {
+                DatabaseSettings.UseMigrationTimeout(db, _config);
+                await db.Database.MigrateAsync(Token);
+            }
+            string name;
+            await using (var db = Root(_live))
+                name = await db.Tenants.AsNoTracking().Where(t => t.Id == _job.TenantId).Select(t => t.Name).FirstAsync(Token);
+            await using (var db = new CmmsDbContext(options, new FixedTenantContext(_job.TenantId, source: "Import")))
+                await TenantProvisioning.CreateAsync(db, new PasswordHasher<AppUser>(), _job.TenantId, name, "CWorks", $"check-{_job.Id:N}@cmx.invalid", adminPassword: null,
+                    seedCategories: false, ct: Token);
+
+            var before = await PagesAsync(options);
+            var report = await LegacyImporter.RunAsync(legacy, options, _job.TenantId, new LegacyImportOptions(Actor), this, Token);
+            var after = await PagesAsync(options);
+            // Pages of 8 KB; any page added counts (a small import still takes room).
+            var measured = (Math.Max(0, after - before) * 8 + 1023) / 1024;
+            await DoneAsync(report, measured);
+        }
+
+        private async Task<long> PagesAsync(DbContextOptions<CmmsDbContext> options)
+        {
+            await using var db = Root(options);
+            return await DatabaseSize.UsedPagesAsync(db, Token) ?? 0;
+        }
+
+        /// <summary>The import: into the live organization, which goes into setup first if it isn't being set up yet.</summary>
+        private async Task ImportAsync(SqlConnection legacy)
+        {
+            // Again, now that the backup is restored: a large restore takes a while.
+            await RulesAsync();
+            // The machine can't reach the app's memory cache: the write gate's cached standing expires within 30 s, and the organization holds no work
+            // data at this point (a first import is allowed only into one that holds none).
+            await using (var db = Root(_live))
+                await db.Tenants.Where(t => t.Id == _job.TenantId && t.SetupSince == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow), Token);
+            var report = await LegacyImporter.RunAsync(legacy, _live, _job.TenantId, new LegacyImportOptions(Actor), this, Token);
+            await DoneAsync(report, measuredMb: null);
+        }
+
+        // ---------------- The job's row ----------------
+
+        /// <summary>The importer's progress (at each stage and each saved batch): kept for the next beat, then the row is read again.</summary>
+        public void Report(LegacyProgress value)
+        {
+            lock (_gate) _at = value;
+            if (value.Stage != _logged)
+            {
+                _logged = value.Stage;
+                _log.LogInformation("4CSQL job {JobId}: {Stage}", _job.Id, value.Stage);
+            }
+            _observe?.Invoke(value);
+            if (!StillRunning()) _stop.Cancel();
+        }
+
+        /// <summary>
+        /// Whether the job's row still says Running. Called on the importer's own thread between its batches, so it waits for the answer (one
+        /// lookup by key). A database that can't be reached counts as running: the beats and the scheduler's watch decide then.
+        /// </summary>
+        private bool StillRunning()
+        {
+            try
+            {
+                using var db = Root(_live);
+                return Jobs(db).Where(j => j.Id == _job.Id).Select(j => j.Status).FirstOrDefault() == LegacyJobStatus.Running;
+            }
+            catch (Exception e) when (e is SqlException or InvalidOperationException or TimeoutException)
+            {
+                _log.LogWarning("4CSQL job {JobId}: its row couldn't be read ({Error})", _job.Id, e.GetType().Name);
+                return true;
+            }
+        }
+
+        /// <summary>One of the machine's own stages: reported at once, and the machine ends there if the job isn't running any more.</summary>
+        private async Task StageAsync(string stage)
+        {
+            var at = new LegacyProgress(stage, 0, LegacyImporter.Stages.Count, 0, 0);
+            lock (_gate) _at = at;
+            _logged = stage;
+            _log.LogInformation("4CSQL job {JobId}: {Stage}", _job.Id, stage);
+            _observe?.Invoke(at);
+            await BeatAsync(Token);
+            Token.ThrowIfCancellationRequested();
+        }
+
+        /// <summary>Beats until the run ends. Never throws: the run's end and its clean-up don't wait on a beat that went wrong.</summary>
+        private async Task BeatEveryAsync()
+        {
+            using var timer = new PeriodicTimer(HeartbeatEvery);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(_beats.Token)) await BeatAsync(_beats.Token);
+            }
+            catch (Exception) when (_beats.IsCancellationRequested) { } // a beat cut short as the run ended (SqlClient may say so with a SqlException)
+            catch (Exception e)
+            {
+                _log.LogError("4CSQL job {JobId}: its heartbeat stopped ({Error})", _job.Id, e.GetType().Name);
+            }
+        }
+
+        /// <summary>The heartbeat: where the job is, written while it is running; a row that isn't running any more stops the machine.</summary>
+        private async Task BeatAsync(CancellationToken ct)
+        {
+            LegacyProgress at;
+            lock (_gate) at = _at;
+            try
+            {
+                await using var db = Root(_live);
+                var stage = at.Stage.Length <= 100 ? at.Stage : at.Stage[..100];
+                if (await Jobs(db).Where(j => j.Id == _job.Id && j.Status == LegacyJobStatus.Running)
+                        .ExecuteUpdateAsync(s => s.SetProperty(j => j.HeartbeatAt, DateTimeOffset.UtcNow).SetProperty(j => j.Stage, stage)
+                            .SetProperty(j => j.Step, at.Step).SetProperty(j => j.Steps, at.Steps).SetProperty(j => j.Done, at.Done).SetProperty(j => j.Total, at.Total), ct) == 0)
+                    await _stop.CancelAsync();
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested && e is SqlException or InvalidOperationException or TimeoutException or DbUpdateException)
+            {
+                _log.LogWarning("4CSQL job {JobId}: its heartbeat couldn't be written ({Error})", _job.Id, e.GetType().Name);
+            }
+        }
+
+        /// <summary>Done, with the report (and a check's measured size), while the job is still running; a Stop that came at the very end wins.</summary>
+        private async Task DoneAsync(LegacyReport report, long? measuredMb)
+        {
+            LegacyProgress at;
+            lock (_gate) at = _at;
+            var json = JsonSerializer.Serialize(report);
+            var now = DateTimeOffset.UtcNow;
+            await using var db = Root(_live);
+            if (await Jobs(db).Where(j => j.Id == _job.Id && j.Status == LegacyJobStatus.Running)
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Done).SetProperty(j => j.FinishedAt, now).SetProperty(j => j.HeartbeatAt, now)
+                        .SetProperty(j => j.ReportJson, json).SetProperty(j => j.MeasuredMb, measuredMb).SetProperty(j => j.Error, (string?)null)
+                        .SetProperty(j => j.Stage, at.Stage).SetProperty(j => j.Step, at.Step).SetProperty(j => j.Done, at.Done).SetProperty(j => j.Total, at.Total),
+                        CancellationToken.None) == 0)
+            {
+                await EndStoppedAsync();
+                return;
+            }
+            _log.LogInformation("4CSQL job {JobId} ({Kind}) done in {Seconds} s: {Records} records, {Warnings} warnings, {MeasuredMb} MB measured",
+                _job.Id, _job.Kind, Math.Round(_clock.Elapsed.TotalSeconds), report.Counts.Values.Sum(c => c.Created + c.Updated), report.Warnings.Count, measuredMb);
+        }
+
+        /// <summary>Failed with <paramref name="error"/>, while the job is still running (not over a Stop or the scheduler's own verdict).</summary>
+        private async Task FailAsync(string error)
+        {
+            var text = error.Length <= 1000 ? error : error[..999] + "…";
+            var now = DateTimeOffset.UtcNow;
+            await using var db = Root(_live);
+            await Jobs(db).Where(j => j.Id == _job.Id && j.Status == LegacyJobStatus.Running)
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Failed).SetProperty(j => j.Error, text)
+                    .SetProperty(j => j.FinishedAt, now).SetProperty(j => j.HeartbeatAt, now), CancellationToken.None);
+        }
+
+        /// <summary>A job the console is stopping is now stopped (as the scheduler would mark it); a row in any other state is left alone.</summary>
+        private async Task EndStoppedAsync()
+        {
+            await using var db = Root(_live);
+            if (await Jobs(db).Where(j => j.Id == _job.Id && j.Status == LegacyJobStatus.Stopping)
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, DateTimeOffset.UtcNow), CancellationToken.None) == 1)
+                _log.LogInformation("4CSQL job {JobId} stopped", _job.Id);
+            else _log.LogInformation("4CSQL job {JobId} ended early, as its row or the machine's shutdown asked", _job.Id);
+        }
+
+        /// <summary>Drops both temporary databases and deletes the download, whatever happened; a failure is logged by its type.</summary>
+        private async Task CleanUpAsync()
+        {
+            if (_master.Length > 0)
+            {
+                foreach (var cs in new[] { _legacyCs, _checkCs })
+                {
+                    using var pooled = new SqlConnection(cs);
+                    SqlConnection.ClearPool(pooled);
+                }
+                foreach (var name in new[] { LegacyDatabase(_job.Id), CheckDatabase(_job.Id) })
+                {
+                    try
+                    {
+                        await using var c = new SqlConnection(_master);
+                        await c.OpenAsync();
+                        // Our own names (a prefix and the job's id), so they can be written into the statement. A restore that failed half-way
+                        // leaves the database restoring, which takes no ALTER but drops all the same.
+                        await using var drop = new SqlCommand(
+                            $"IF DB_ID(N'{name}') IS NOT NULL BEGIN IF DATABASEPROPERTYEX(N'{name}', 'Status') = 'ONLINE' " +
+                            $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END", c) { CommandTimeout = 300 };
+                        await drop.ExecuteNonQueryAsync();
+                    }
+                    catch (SqlException e)
+                    {
+                        _log.LogWarning("4CSQL job {JobId}: a temporary database couldn't be dropped ({Error})", _job.Id, e.GetType().Name);
+                    }
+                }
+            }
+            try { File.Delete(_workFile); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _log.LogWarning("4CSQL job {JobId}: its download couldn't be deleted ({Error})", _job.Id, e.GetType().Name);
+            }
+        }
+
+        public void Dispose()
+        {
+            _stop.Dispose();
+            _beats.Dispose();
+        }
+    }
+
+    /// <summary>A message on one line: SQL Server's words come over several.</summary>
+    private static string Words(string message) => Regex.Replace(message, @"\s+", " ").Trim();
+}

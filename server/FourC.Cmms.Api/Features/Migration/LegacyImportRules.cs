@@ -73,14 +73,27 @@ public static class LegacyImportRules
     /// When an import queued at <paramref name="now"/> may start: at once, unless its check measured more than the window's large size and
     /// <paramref name="now"/> is outside the window; then when the window next opens. Nothing measured counts as small.
     /// </summary>
-    public static DateTimeOffset NextStart(DateTimeOffset now, long? measuredMb, ImportWindow w)
+    public static DateTimeOffset NextStart(DateTimeOffset now, long? measuredMb, ImportWindow w) =>
+        measuredMb is not { } mb || mb <= w.LargeMb ? now : NextNight(now, w);
+
+    /// <summary>Whether the night window is open at <paramref name="now"/> (always, for a window whose start equals its end).</summary>
+    public static bool InWindow(DateTimeOffset now, ImportWindow w)
     {
-        if (measuredMb is not { } mb || mb <= w.LargeMb || w.Start == w.End) return now;
+        if (w.Start == w.End) return true;
+        var time = TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Sla.Zone(w.TimeZone)).DateTime);
+        return w.Start < w.End ? time >= w.Start && time < w.End : time >= w.Start || time < w.End;
+    }
+
+    /// <summary>
+    /// <paramref name="now"/> while the night window is open, else when it next opens. The scheduler moves a large import that missed its night
+    /// (the queue was busy until the window closed) to the next one with it.
+    /// </summary>
+    public static DateTimeOffset NextNight(DateTimeOffset now, ImportWindow w)
+    {
+        if (InWindow(now, w)) return now;
         var zone = Sla.Zone(w.TimeZone);
         var local = TimeZoneInfo.ConvertTime(now, zone);
         var time = TimeOnly.FromDateTime(local.DateTime);
-        var inside = w.Start < w.End ? time >= w.Start && time < w.End : time >= w.Start || time < w.End;
-        if (inside) return now;
         // Outside: the window opens later today, or (a window within one day, already closed today) tomorrow.
         var day = DateOnly.FromDateTime(local.DateTime);
         if (time >= w.Start) day = day.AddDays(1);

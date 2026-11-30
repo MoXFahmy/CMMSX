@@ -278,6 +278,19 @@ public sealed class DiskBackupStore(IConfiguration config) : IBackupStore
     }
 }
 
+/// <summary>Where the app and the import machine keep uploaded 4CSQL backups (0.29.7).</summary>
+public static class BackupStoreSetup
+{
+    /// <summary>The imports bucket when <c>Import:Bucket</c> is set, else the app's own disk (local development and tests).</summary>
+    public static IServiceCollection AddBackupStore(this IServiceCollection services, IConfiguration config)
+    {
+        if (!string.IsNullOrWhiteSpace(config["Import:Bucket"]))
+            services.AddSingleton<IBackupStore>(sp => new S3BackupStore(sp.GetRequiredService<IConfiguration>()));
+        else services.AddSingleton<IBackupStore, DiskBackupStore>();
+        return services;
+    }
+}
+
 /// <summary>One backup object a client deletion has to remove; <paramref name="UploadId"/> only for an upload still unfinished.</summary>
 public sealed record BackupToRemove(string Key, string? UploadId);
 

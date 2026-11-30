@@ -16,6 +16,8 @@ namespace FourC.Cmms.Api.Features;
 /// too, in case it still runs; whatever it saved stays.</item>
 /// <item>a job being stopped (the console's Stop) has its machine stopped, then is <c>Stopped</c>. A machine that polls for its jobs has no task
 /// to stop: it reads its job's row between batches and stops itself.</item>
+/// <item>a large import (<c>Waiting</c>) starts only inside the night window (spec 6.5): one whose night passed while the queue was busy waits for the
+/// next night (its <c>NotBefore</c> moves to the window's next opening) instead of starting in the day.</item>
 /// <item>when no job is starting, running or stopping, the oldest queued one, or a waiting one whose night has come (<c>NotBefore</c>), becomes
 /// <c>Starting</c> (a conditional update under an application lock, so of two app instances only one starts a machine), its machine is started
 /// and its task kept, and the operator log gets <see cref="StartedAction"/>.</item>
@@ -64,7 +66,7 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         }
     }
 
-    /// <summary>One pass, as of <paramref name="now"/>: watch, stop, start, announce (see the class).</summary>
+    /// <summary>One pass, as of <paramref name="now"/>: watch, stop, postpone, start, announce (see the class).</summary>
     public async Task RunOnceAsync(DateTimeOffset now, CancellationToken ct)
     {
         await _one.WaitAsync(ct);
@@ -75,6 +77,7 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
             await using var db = PlatformDb(sp);
             await WatchAsync(db, now, ct);
             await StopStoppingAsync(db, now, ct);
+            await PostponeMissedNightsAsync(db, now, ct);
             await StartNextAsync(db, now, ct);
             await AnnounceAsync(sp, db, now, ct);
         }
@@ -147,7 +150,20 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         }
     }
 
-    /// <summary>Step 3: the next job's turn, when no other is starting, running or stopping.</summary>
+    /// <summary>Step 3: outside the night window, large imports whose night has passed wait for the next one (whether or not the queue is free now).</summary>
+    private async Task PostponeMissedNightsAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var window = ImportWindow.From(config);
+        if (LegacyImportRules.InWindow(now, window)) return;
+        var next = LegacyImportRules.NextNight(now, window);
+        var missed = await Jobs(db).AsNoTracking().Where(j => j.Status == LegacyJobStatus.Waiting && j.NotBefore <= now).Select(j => j.Id).ToListAsync(ct);
+        foreach (var id in missed)
+            if (await Jobs(db).Where(j => j.Id == id && j.Status == LegacyJobStatus.Waiting && j.NotBefore <= now)
+                    .ExecuteUpdateAsync(s => s.SetProperty(j => j.NotBefore, next), ct) == 1)
+                log.LogInformation("4CSQL job {JobId} missed the night window; it waits for the next one", id);
+    }
+
+    /// <summary>Step 4: the next job's turn, when no other is starting, running or stopping.</summary>
     private async Task StartNextAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         if (await Jobs(db).AnyAsync(j => j.Status == LegacyJobStatus.Starting || j.Status == LegacyJobStatus.Running || j.Status == LegacyJobStatus.Stopping, ct)) return;
@@ -186,7 +202,7 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
         log.LogInformation("4CSQL job {JobId} ({Kind}) started", next.Id, next.Kind);
     }
 
-    /// <summary>Step 4: the ended jobs nobody has been told about.</summary>
+    /// <summary>Step 5: the ended jobs nobody has been told about.</summary>
     private async Task AnnounceAsync(IServiceProvider sp, CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var ended = await Jobs(db).AsNoTracking()

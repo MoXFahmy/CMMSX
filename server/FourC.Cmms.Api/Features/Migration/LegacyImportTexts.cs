@@ -21,6 +21,8 @@ public static class LegacyImportTexts
     public const string TooLong = "This run took longer than 8 hours and was stopped. Whatever was saved stays; run the import again to finish it.";
     public const string MachineSilent = "The import machine stopped answering. Whatever was saved stays; run the import again to finish it.";
     public const string MachineNoStart = "The import machine didn't start. Try again.";
+    /// <summary>{0} = what went wrong, in the error's own words (the console only; the log gets the error's type).</summary>
+    public const string MachineError = "The import machine hit an error: {0}";
     public const string NotInSetup = "This client isn't being set up.";
     public const string WaitForImport = "Wait for the running import to finish first.";
     public const string WrongSize = "The uploaded file isn't the size that was announced, so it was discarded. Upload it again.";

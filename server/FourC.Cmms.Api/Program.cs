@@ -12,6 +12,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
+// The 4CSQL import machine (0.29.7): the same image started with "legacy-import --job <id>" (AWS) or "legacy-import --poll" (docker compose's
+// import profile) runs checks and imports instead of the web server, and never builds the web host.
+if (args is ["legacy-import", ..])
+{
+    Environment.ExitCode = await FourC.Cmms.Api.Features.LegacyImportCommand.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
@@ -81,9 +89,7 @@ switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
 }
 
 // Uploaded 4CSQL backups (0.29.7): the imports bucket when Import:Bucket is set, else the app's own disk (local development and tests).
-if (!string.IsNullOrWhiteSpace(builder.Configuration["Import:Bucket"]))
-    services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore>(sp => new FourC.Cmms.Api.Features.S3BackupStore(sp.GetRequiredService<IConfiguration>()));
-else services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore, FourC.Cmms.Api.Features.DiskBackupStore>();
+FourC.Cmms.Api.Features.BackupStoreSetup.AddBackupStore(services, builder.Configuration);
 // The 4CSQL import machine (0.29.7): a Fargate task per job on AWS (Import:Runner = Ecs); locally the compose import service polls for the
 // jobs the scheduler marks Starting. The scheduler starts one check or import at a time and watches it; a singleton so the console can
 // wake it and tests can run it.
