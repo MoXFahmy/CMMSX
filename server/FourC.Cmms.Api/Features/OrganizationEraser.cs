@@ -170,8 +170,9 @@ public static class OrganizationEraser
     /// <summary>
     /// Removes an organization in small steps (0.29.7, a client deletion): every table's rows in <see cref="OrganizationTables.Discover"/>'s order,
     /// each row placed in the organization exactly as <see cref="OrganizationTables.RowsOf{T}"/> places it, <paramref name="batchSize"/> rows per
-    /// statement in the order of their keys, each statement its own transaction: no lock is held from one statement to the next, and none grows
-    /// into a lock on a whole table. A table whose rows point at rows of the same table (a tree) first has those links set to null, in batches
+    /// statement in no particular order (an ordered TOP would make SQL Server sort what is left of the table, or scan past the space already
+    /// emptied, at every batch; nothing needs the order: tables go in dependency order and a tree's links are cleared first), each statement its
+    /// own transaction: no lock is held from one statement to the next, and none grows into a lock on a whole table. A table whose rows point at rows of the same table (a tree) first has those links set to null, in batches
     /// too, so a batch never removes a parent whose child is still there. <paramref name="deleted"/> hears how many rows each statement removed,
     /// once that statement is saved. Then the organization's row: in one transaction, under its row lock (a request that holds it, an export
     /// being asked for, finishes first; one that comes later finds a deletion under way or the row gone), and only once no table holds a row of
@@ -221,8 +222,9 @@ public static class OrganizationEraser
     private static readonly MethodInfo ClearLinkMethod = typeof(OrganizationEraser).GetMethod(nameof(ClearLinkAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo AnyRowsMethod = typeof(OrganizationEraser).GetMethod(nameof(AnyRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
 
+    /// <summary>Removes up to <paramref name="batchSize"/> of the organization's rows of the table, whichever SQL Server finds first; how many.</summary>
     private static Task<int> DeleteBatchAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, int batchSize, CancellationToken ct) where T : class =>
-        ByKey(OrganizationTables.RowsOf<T>(db, table, tenantId), table).Take(batchSize).ExecuteDeleteAsync(ct);
+        OrganizationTables.RowsOf<T>(db, table, tenantId).Take(batchSize).ExecuteDeleteAsync(ct);
 
     /// <summary>Sets <paramref name="link"/> to null on up to <paramref name="batchSize"/> of the organization's rows that still have it; how many.</summary>
     private static Task<int> ClearLinkAsync<T, TValue>(CmmsDbContext db, IEntityType table, Guid tenantId, IProperty link, int batchSize, CancellationToken ct) where T : class
@@ -231,26 +233,12 @@ public static class OrganizationEraser
         var value = OrganizationTables.Property(e, link);
         var linked = Expression.Lambda<Func<T, bool>>(Expression.NotEqual(value, Expression.Constant(null, typeof(TValue))), e);
         var column = Expression.Lambda<Func<T, TValue>>(value, e);
-        return ByKey(OrganizationTables.RowsOf<T>(db, table, tenantId).Where(linked), table).Take(batchSize)
+        return OrganizationTables.RowsOf<T>(db, table, tenantId).Where(linked).Take(batchSize)
             .ExecuteUpdateAsync(s => s.SetProperty(column, default(TValue)!), ct);
     }
 
     private static Task<bool> AnyRowsAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, CancellationToken ct) where T : class =>
         OrganizationTables.RowsOf<T>(db, table, tenantId).AnyAsync(ct);
-
-    /// <summary>The rows in the order of their key (each column of it in turn), so batches go in a fixed order.</summary>
-    private static IQueryable<T> ByKey<T>(IQueryable<T> rows, IEntityType table)
-    {
-        var first = true;
-        foreach (var key in table.FindPrimaryKey()!.Properties)
-        {
-            var e = Expression.Parameter(typeof(T), "e");
-            rows = rows.Provider.CreateQuery<T>(Expression.Call(typeof(Queryable), first ? nameof(Queryable.OrderBy) : nameof(Queryable.ThenBy), [typeof(T), key.ClrType],
-                rows.Expression, Expression.Quote(Expression.Lambda(OrganizationTables.Property(e, key), e))));
-            first = false;
-        }
-        return rows;
-    }
 
     /// <summary>How many rows the organization has, by table (<see cref="OrganizationTables.NameOf"/>), deleted records included; tables with rows only.</summary>
     public static async Task<Dictionary<string, int>> CountsAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
