@@ -462,7 +462,7 @@ public static class ConsoleClientEndpoints
     // ---------------- Exports ----------------
 
     /// <summary>
-    /// Starts a full export of the client's data (<see cref="OrganizationExports"/>), or returns the one already queued or being built. Any
+    /// Starts a full export of the client's data (<see cref="OrganizationExports"/>), or returns the one already queued or being built (a copy from the last 24 hours holds a new one back: 409). Any
     /// state will do: a suspended client's data is exported before it is deleted. The client's activity log shows CWorks asked; the operator
     /// log names the operator.
     /// </summary>
@@ -472,9 +472,12 @@ public static class ConsoleClientEndpoints
         var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
-        var e = await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, ct,
+        var asked = await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, ct,
             created: export => OperatorLog.Add(db, me.FullName, me.Id, "ExportRequested", id, t.Name, new { exportId = export.Id }));
-        if (e is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound); // deleted a moment ago
+        if (asked.WaitUntil is not null) // the console is English only
+            return Results.Problem(title: asked.Words(t.Settings.TimeZone), statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = OrganizationExports.CooldownCode });
+        if (asked.Export is not { } e) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound); // deleted a moment ago
         return Results.Ok(new { e.Id, e.RequestedAt, e.RequestedBy, e.Status, e.Size, e.ReadyAt, e.ExpiresAt, e.DownloadedAt });
     }
 

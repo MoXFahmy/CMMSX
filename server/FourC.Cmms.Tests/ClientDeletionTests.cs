@@ -528,7 +528,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         using (var scope = fx.Factory!.Services.CreateScope())
         {
             await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(org.Tenant, null, "CWorks", "CWorks"));
-            Assert.Null(await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, CancellationToken.None));
+            Assert.Null((await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, CancellationToken.None)).Export);
         }
         Assert.DoesNotContain(await RowsOfAsync(org.Tenant), kv => kv.Value > 0);
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{org.Tenant}/exports", null)).StatusCode);

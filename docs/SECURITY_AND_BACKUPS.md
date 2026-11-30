@@ -576,6 +576,8 @@ bucket (attachments, logo, imports and its export zips). Its people's sessions e
 | Database copies (RDS automated backups, the daily and monthly snapshots in the London and Ireland vaults, the weekly native `.bak` exports) | About **12 months**: the longest copy is the monthly snapshot. The console counts 365 days (`Operator:DatabaseBackupDays`) and shows the date on the deletion record. A restore from a copy older than the deletion brings the organization back. |
 | London file versions (the bucket keeps old versions) | **90 days**. |
 
+**Export copies.** A client's data export zip is stored in its own folder of the files bucket, so it is replicated to the Ireland copy like every other file, and stays there until the client is deleted and the Ireland purge is run (the purge covers it). To keep that from piling up, each organization can prepare **one copy every 24 hours** (a copy that failed does not count); a new request earlier is refused with a message saying when the next can be asked for.
+
 **Manual: the Ireland file copies.** The recovery bucket in Ireland has Object Lock, and deletions in London are not copied there, so
 the deleted client's files stay in Ireland until the AWS administrator runs `deploy/aws/dr-purge-org.sh <organization-id>` in
 CloudShell. It does a dry run unless given `--yes`, and removes London's old versions too with `--also-london`. Mark the purge

@@ -23,8 +23,12 @@ public static class OrganizationExportEndpoints
         g.MapPost("", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
             if (Limited(http)) return Refused();
-            // Null only when the organization was deleted while this request waited for it.
-            return await OrganizationExports.RequestAsync(db, ctx.UserName ?? "", ct) is { } e
+            var asked = await OrganizationExports.RequestAsync(db, ctx.UserName ?? "", ct);
+            if (asked.WaitUntil is not null)
+                return Results.Problem(title: asked.Words(await OrganizationExports.TimeZoneOfAsync(db, ct)), statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = OrganizationExports.CooldownCode });
+            // No export only when the organization was deleted while this request waited for it.
+            return asked.Export is { } e
                 ? Results.Ok(OrganizationExports.Shape(e))
                 : Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);
         });

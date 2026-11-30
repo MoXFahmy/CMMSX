@@ -207,8 +207,11 @@ tokens, push tokens, API key hashes, or e-mail texts.
 
 - Owners start it from the client's page. The client's own administrators can start it from their settings while the
   organization is Active or Read-only. It is not available to API keys, or to administrators limited to some sites.
-- A background job builds it. **One export runs per organization at a time.**
-- The finished zip is kept privately and can be downloaded for **7 days**.
+- A background job builds it. **One export runs per organization at a time**, and an organization can prepare **one copy every 24
+  hours** (a copy that failed does not count). Asking sooner is refused, in the console and in the client's settings, with
+  "A copy was prepared in the last 24 hours. You can prepare another one after …" and the time.
+- The finished zip is kept privately and can be downloaded for **7 days**. Like every other file it is replicated to the Ireland
+  copy, where it stays until the client is deleted and purged (the purge covers it).
 - Large organizations: the zip is built in the server's temporary disk and then uploaded to S3 in one piece, so the size is
   limited by the temporary disk and by S3's single-upload limit of **5 GB**. If an export fails for size, tell a developer.
 
@@ -252,7 +255,7 @@ bash dr-purge-org.sh <organization-id> --yes                    # deletes the Ir
 bash dr-purge-org.sh <organization-id> --yes --also-london      # and London's old versions now, not at 90 days
 ```
 
-- `<organization-id>` is the client id on the **deletion record** in the console.
+- `<organization-id>` is the **Client id** shown on the deletion record in the console (the card prints the whole command), not the deletion record's own id. If the script finds no file at all for the id, it says so: check that you used the client id.
 - It does a **dry run by default**. Only `--yes` deletes.
 - It **refuses when the organization still has live files in London** (a sign that the organization was not deleted), unless
   `--include-live` is also given. Use that only when the deletion record says some files could not be deleted.

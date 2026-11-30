@@ -213,12 +213,63 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         foreach (var a in await Task.WhenAll(Request(), Request())) Assert.Equal(running.Id, Id(await Ok(a)));
         Assert.Equal(2, await DbAsync(fx, db => Task.FromResult(Count(db))));
 
-        // Once it has finished, the next request starts a new one.
+        // Once it has finished, the next request starts a new one (the first copy is older than the 24 hours between copies).
+        await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.RequestedAt, DateTimeOffset.UtcNow.AddHours(-25))));
         await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == running.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Failed).SetProperty(e => e.Error, "Stopped")));
         var next = Id(await Ok(await Request()));
         Assert.NotEqual(running.Id, next);
         await ReadyAsync(next);
+    }
+
+    /// <summary>The refusal both screens show: 409, the code, and the time the next copy can be prepared (English here).</summary>
+    private static async Task AssertCooldownAsync(HttpResponseMessage r)
+    {
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        var body = JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("export-cooldown", body.GetProperty("code").GetString());
+        Assert.Matches(@"^A copy was prepared in the last 24 hours\. You can prepare another one after \d{1,2} \w{3} \d{4} \d{2}:\d{2}\.$", body.GetProperty("title").GetString());
+    }
+
+    [SkippableFact]
+    public async Task One_copy_every_24_hours_per_organization()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var owner = await SignedInAsync(fx, await OperatorAsync(fx, OperatorRole.Owner));
+        var console = $"/api/operator/clients/{org.Tenant}/exports";
+        Task Backdate(Guid id, int hours) => DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.RequestedAt, DateTimeOffset.UtcNow.AddHours(-hours))));
+
+        var first = Id(await Ok(await org.Admin.PostAsync(Exports, null)));
+        await ReadyAsync(first);
+
+        // Within 24 hours of a copy that didn't fail: refused for the client and for CWorks, and nothing new is queued.
+        await AssertCooldownAsync(await org.Admin.PostAsync(Exports, null));
+        await AssertCooldownAsync(await owner.PostAsync(console, null));
+        await Backdate(first, 23);
+        await AssertCooldownAsync(await org.Admin.PostAsync(Exports, null));
+        Assert.Equal(1, await DbAsync(fx, db => Task.FromResult(db.OrganizationExports.IgnoreQueryFilters().Count(e => e.TenantId == org.Tenant))));
+
+        // Another organization is not held back by this one's copy.
+        var other = await OrgAsync(fx, emailOn: false);
+        await ReadyAsync(Id(await Ok(await other.Admin.PostAsync(Exports, null))));
+
+        // After 24 hours: allowed.
+        await Backdate(first, 25);
+        var second = Id(await Ok(await org.Admin.PostAsync(Exports, null)));
+        Assert.NotEqual(first, second);
+        await ReadyAsync(second);
+
+        // A copy that failed doesn't count, however recent; one that expired unused still does.
+        await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == second)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Failed).SetProperty(e => e.Error, "Stopped")));
+        var third = Id(await Ok(await org.Admin.PostAsync(Exports, null)));
+        Assert.NotEqual(second, third);
+        await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == third)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Expired)));
+        await AssertCooldownAsync(await org.Admin.PostAsync(Exports, null));
     }
 
     [SkippableFact]

@@ -15,6 +15,7 @@ using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
+using FourC.Cmms.Core.Work;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -134,35 +135,68 @@ public static class OrganizationExports
 
     // ---------------- Requesting ----------------
 
+    /// <summary>The refusal when the organization already has a copy from the last 24 hours (the <c>{0}</c> is the time the next one can be asked for).</summary>
+    public const string CooldownText = "A copy was prepared in the last 24 hours. You can prepare another one after {0}.";
+    public const string CooldownCode = "export-cooldown";
+
+    /// <summary>One copy per organization in this time (a failed one doesn't count): copies are kept, and replicated, until the organization is deleted and purged.</summary>
+    public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// What a request for an export came to: the <paramref name="Export"/> (new, or the one already queued or being built), or null with
+    /// <paramref name="WaitUntil"/> set when a copy from the last 24 hours holds a new one back, or null with neither when the organization is gone.
+    /// </summary>
+    public sealed record Requested(OrganizationExport? Export, DateTimeOffset? WaitUntil = null)
+    {
+        /// <summary>The refusal's words, in the current language, with the time in the organization's own time zone.</summary>
+        public string Words(string? timeZone)
+        {
+            var local = TimeZoneInfo.ConvertTime(WaitUntil ?? DateTimeOffset.UtcNow, Sla.Zone(timeZone));
+            var time = $"{Translator.Date(DateOnly.FromDateTime(local.DateTime))} {local.ToString("HH:mm", CultureInfo.InvariantCulture)}";
+            return Translator.T(string.Format(CultureInfo.InvariantCulture, CooldownText, time));
+        }
+    }
+
     /// <summary>
     /// Queues an export of the organization <paramref name="db"/> is bound to, or returns the one already queued or being built (one at a
-    /// time). The organization's row is held while it looks, so two requests at the same moment start one export. A new one goes in the
-    /// organization's activity log, as whoever <paramref name="db"/> acts for; <paramref name="created"/> can add more to the same save.
-    /// Null, with nothing saved, when the organization is gone (deleted while the request waited for its row): nothing goes in under its id.
+    /// time). Otherwise, a new one is refused while the organization has one requested in the last <see cref="Cooldown"/> that did not
+    /// fail (<see cref="Requested.WaitUntil"/>). The organization's row is held while it looks, so two requests at the same moment start one
+    /// export. A new one goes in the organization's activity log, as whoever <paramref name="db"/> acts for; <paramref name="created"/> can
+    /// add more to the same save. A null <see cref="Requested.Export"/> with nothing saved and no wait means the organization is gone
+    /// (deleted while the request waited for its row): nothing goes in under its id.
     /// </summary>
-    public static Task<OrganizationExport?> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
+    public static Task<Requested> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
     {
         var tenantId = db.CurrentTenantId ?? throw new InvalidOperationException("No organization in context.");
         var tracked = db.ChangeTracker.Entries().Select(e => e.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
-        return db.InTransactionAsync<OrganizationExport?>(async tk =>
+        return db.InTransactionAsync<Requested>(async tk =>
         {
             // A retry (after a dropped connection) starts again from what was tracked before: rows added by the attempt that failed would
             // otherwise be inserted alongside the new ones.
             foreach (var entry in db.ChangeTracker.Entries().Where(e => !tracked.Contains(e.Entity)).ToList()) entry.State = EntityState.Detached;
             var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
-            if (held.Count == 0) return null;
+            if (held.Count == 0) return new Requested(null);
             var open = await db.OrganizationExports.Where(e => e.TenantId == tenantId && (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running))
                 .OrderByDescending(e => e.RequestedAt).FirstOrDefaultAsync(tk);
-            if (open is not null) return open;
+            if (open is not null) return new Requested(open);
+            var now = DateTimeOffset.UtcNow;
+            var since = now - Cooldown;
+            var last = await db.OrganizationExports.AsNoTracking().Where(e => e.TenantId == tenantId && e.Status != ExportStatus.Failed && e.RequestedAt > since)
+                .OrderByDescending(e => e.RequestedAt).Select(e => (DateTimeOffset?)e.RequestedAt).FirstOrDefaultAsync(tk);
+            if (last is { } at) return new Requested(null, at + Cooldown);
             var name = requestedBy.Trim();
-            var export = new OrganizationExport { TenantId = tenantId, RequestedAt = DateTimeOffset.UtcNow, RequestedBy = name.Length > 200 ? name[..200] : name };
+            var export = new OrganizationExport { TenantId = tenantId, RequestedAt = now, RequestedBy = name.Length > 200 ? name[..200] : name };
             db.OrganizationExports.Add(export);
             AuditLog.Event(db, "OrganizationExport", export.Id, "ExportRequested");
             created?.Invoke(export);
             await db.SaveChangesAsync(tk);
-            return export;
+            return new Requested(export);
         }, ct);
     }
+
+    /// <summary>The organization's time zone (for showing it a time), UTC when it can't be read.</summary>
+    public static async Task<string?> TimeZoneOfAsync(CmmsDbContext db, CancellationToken ct) =>
+        await db.Tenants.AsNoTracking().Select(t => t.Settings.TimeZone).FirstOrDefaultAsync(ct);
 
     /// <summary>An export as the client's settings page and the API show it.</summary>
     public static object Shape(OrganizationExport e) => new

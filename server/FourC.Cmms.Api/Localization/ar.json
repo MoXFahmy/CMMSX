@@ -1455,6 +1455,7 @@
  "Choose a new password": "اختر كلمة مرور جديدة",
  "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.": "اضغط على الزر لاختيار كلمة مرور جديدة. الرابط صالح لمدة ساعة واحدة ويُستخدم مرة واحدة فقط. إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة؛ وتبقى كلمة المرور كما هي.",
  "Export not found.": "لم يُعثر على التصدير.",
+ "A copy was prepared in the last 24 hours. You can prepare another one after {0}.": "تم تجهيز نسخة خلال آخر 24 ساعة. يمكنك تجهيز نسخة أخرى بعد {0}.",
  "This export has expired. Start a new one to download the data.": "انتهت صلاحية هذا التصدير. ابدأ تصديرًا جديدًا لتنزيل البيانات.",
  "This export isn't ready yet.": "هذا التصدير ليس جاهزًا بعد.",
  "Something went wrong while preparing this export. Start a new one.": "حدث خطأ أثناء إعداد هذا التصدير. ابدأ تصديرًا جديدًا.",
