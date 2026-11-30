@@ -126,11 +126,14 @@ public class ConsoleExcelImportTests(ManualImportFixture fx) : IClassFixture<Man
         await DbAsync(fx, db => db.Tenants.Where(t => t.Id == suspended.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
         ForgetGate(suspended.Tenant);
         foreach (var org in new[] { readOnly, suspended })
-            foreach (var action in new[] { "check", "run" })
             {
+                Assert.Equal(HttpStatusCode.BadRequest, (await console.GetAsync($"{Base(org.Tenant)}/template")).StatusCode);
+                foreach (var action in new[] { "check", "run" })
+                {
                 var r = await PostAsync(console, $"{Base(org.Tenant)}/{action}", Symptoms("NO"));
                 Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
                 Assert.Equal(LegacyImportTexts.NotWritable, JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString());
+                }
             }
         Assert.Empty(await DbAsync(fx, db => db.ImportJobs.IgnoreQueryFilters().Where(j => j.TenantId == readOnly.Tenant || j.TenantId == suspended.Tenant).ToListAsync()));
     }
@@ -146,6 +149,22 @@ public class ConsoleExcelImportTests(ManualImportFixture fx) : IClassFixture<Man
         var history = (await Ok(await org.Admin.GetAsync("/api/import/jobs"))).EnumerateArray().ToList();
         var line = Assert.Single(history, j => Id(j) == id);
         Assert.Equal(("Done", "CWorks (Owner Person)"), (line.GetProperty("status").GetString(), line.GetProperty("userName").GetString()));
+    }
+
+    [SkippableFact]
+    public async Task The_console_reads_only_jobs_it_started()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        await DrainAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var console = await ConsoleAsync();
+        var theirs = Id(await Ok(await org.Admin.PostAsync("/api/import/check", Form(Symptoms("THEIRS")))));
+        var ours = await QueuedAsync(console, org.Tenant, "check", Symptoms("OURS"));
+        await DrainAsync();
+        Assert.Equal(HttpStatusCode.NotFound, (await console.GetAsync($"{Base(org.Tenant)}/jobs/{theirs}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await console.GetAsync($"{Base(org.Tenant)}/jobs/{theirs}/problems")).StatusCode);
+        Assert.Equal("Done", (await Ok(await console.GetAsync($"{Base(org.Tenant)}/jobs/{ours}"))).GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await console.GetAsync($"{Base(org.Tenant)}/jobs/{ours}/problems")).StatusCode);
     }
 
     [SkippableFact]

@@ -33,7 +33,9 @@ public static class ConsoleExcelEndpoints
     private static async Task<IResult> TemplateAsync(Guid id, HttpContext http, CancellationToken ct)
     {
         await using var db = LegacyImportEndpoints.ClientDb(http.RequestServices, id);
-        if (!await ConsoleClientEndpoints.Clients(db).AsNoTracking().AnyAsync(x => x.Id == id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        if (!t.IsActive || t.State >= SubscriptionState.ReadOnly) return OperatorAuth.Problem(LegacyImportTexts.NotWritable);
         using (Translator.Use("en"))
             return Results.File(await ImportWorkbook.TemplateAsync(db, ct), ImportEndpoints.Xlsx, "CMX-import-template.xlsx");
     }
@@ -59,23 +61,23 @@ public static class ConsoleExcelEndpoints
         return Results.Accepted($"/api/operator/clients/{id}/data-import/excel/jobs/{jobId}", new { id = jobId });
     }
 
-    /// <summary>One job of the client, with its result, for any operator.</summary>
+    /// <summary>One job the console started for the client (a job its own people started is not shown here: 404), with its result, for any operator.</summary>
     private static async Task<IResult> JobAsync(Guid id, Guid jobId, HttpContext http, CancellationToken ct)
     {
         await using var db = LegacyImportEndpoints.ClientDb(http.RequestServices, id);
         if (!await ConsoleClientEndpoints.Clients(db).AsNoTracking().AnyAsync(x => x.Id == id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
-        return await db.ImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct) is { } job
+        return await db.ImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId && j.UserId == null, ct) is { } job
             ? Results.Ok(ImportJobs.Shape(job, await ImportJobs.WaitingBehindAsync(db, job, ct), withResult: true))
             : OperatorAuth.Problem(LegacyImportTexts.JobNotFound, StatusCodes.Status404NotFound);
     }
 
-    /// <summary>The rows a finished check or import found problems in, as they were in the file, with the reason beside each; for any operator.</summary>
+    /// <summary>The rows a finished check or import found problems in, as they were in the file, with the reason beside each; for any operator; only for a job the console started (404 otherwise).</summary>
     private static async Task<IResult> ProblemsAsync(Guid id, Guid jobId, HttpContext http, CancellationToken ct)
     {
         var sp = http.RequestServices;
         await using var db = LegacyImportEndpoints.ClientDb(sp, id);
         if (!await ConsoleClientEndpoints.Clients(db).AsNoTracking().AnyAsync(x => x.Id == id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
-        var job = await db.ImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        var job = await db.ImportJobs.AsNoTracking().FirstOrDefaultAsync(j => j.Id == jobId && j.UserId == null, ct);
         return await ImportJobs.ProblemsAsync(job, sp.GetRequiredService<IFileStorage>(),
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>>().Value.SerializerOptions, ImportEndpoints.Xlsx, ct);
     }
