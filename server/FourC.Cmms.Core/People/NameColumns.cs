@@ -45,12 +45,14 @@ public static class NameColumns
         (typeof(AiDiagnosis), nameof(AiDiagnosis.CreatedByName), nameof(AiDiagnosis.CreatedById)),
         (typeof(ApiKey), nameof(ApiKey.CreatedByName), nameof(ApiKey.CreatedById)),
         (typeof(FourC.Cmms.Core.Imports.ImportJob), nameof(FourC.Cmms.Core.Imports.ImportJob.UserName), nameof(FourC.Cmms.Core.Imports.ImportJob.UserId)),
+        // A client administrator's name, or "CWorks" when an operator asked from the console (0.29.4).
+        (typeof(FourC.Cmms.Core.Platform.OrganizationExport), nameof(FourC.Cmms.Core.Platform.OrganizationExport.RequestedBy), null),
     ];
 
     /// <summary>
     /// Columns that look like a name copy but aren't one to replace here: the activity log's own user name (rewritten with
     /// the log), the sign-in's user name (replaced when the account is closed), an outside contractor's person, and the names of
-    /// CWorks operators on the console's own records (0.29.4), which belong to no organization's people.
+    /// CWorks operators on the console's deletion records (0.29.4), which belong to no organization's people.
     /// </summary>
     public static readonly IReadOnlyList<(Type Entity, string Property)> NotPeople =
     [
@@ -58,7 +60,6 @@ public static class NameColumns
         (typeof(AppUser), nameof(AppUser.UserName)),
         (typeof(AppUser), nameof(AppUser.NormalizedUserName)),
         (typeof(WorkOrderContractor), nameof(WorkOrderContractor.PersonName)),
-        (typeof(FourC.Cmms.Core.Platform.OrganizationExport), nameof(FourC.Cmms.Core.Platform.OrganizationExport.RequestedBy)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.DeletedBy)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.IrelandPurgedBy)),
     ];

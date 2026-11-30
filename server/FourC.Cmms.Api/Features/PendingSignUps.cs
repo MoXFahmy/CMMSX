@@ -68,42 +68,21 @@ public static class PendingSignUps
     private delegate Task DeleteLinked(CmmsDbContext db, Guid tenantId, (string Name, Type Type)[] dependent, (string Name, Type Type)[] principal, CancellationToken ct);
 
     /// <summary>
-    /// The tables an organization's rows live in, from the model itself, in an order that deletes rows before the rows they point at:
-    /// every table with a TenantId (people included), and every table without one whose rows hang off them (a person's roles and
-    /// sign-in records, an order's lines, a schedule's assets...). A table whose rows point at rows of the same table (locations,
-    /// assets and cost centres in trees) is deleted in one statement, which the database checks as a whole.
+    /// One delete per table of <see cref="OrganizationTables.Discover"/>, in its order (rows before the rows they point at): a table with a
+    /// TenantId by that column; a table without one through each of its links to a table with a TenantId.
     /// </summary>
     private static List<Delete> Steps(IModel model)
     {
-        var tables = model.GetEntityTypes().Where(t => t.BaseType is null && !t.IsOwned() && t.GetTableName() is not null && t.FindPrimaryKey() is not null).ToList();
-        var owned = tables.Where(t => t.FindProperty(TenantId) is not null).ToHashSet();
-        foreach (var t in owned)
-            if (t.FindProperty(TenantId)!.ClrType != typeof(Guid))
-                throw new InvalidOperationException($"{t.DisplayName()}.TenantId isn't a Guid; unconfirmed sign-ups can't be removed safely.");
-
-        // Tables without a TenantId whose rows point at an organization's rows (directly, or through another such table).
-        var children = new HashSet<IEntityType>();
-        for (var grew = true; grew;)
-        {
-            grew = false;
-            foreach (var t in tables.Where(t => !owned.Contains(t) && !children.Contains(t)))
-                if (t.GetForeignKeys().Any(fk => owned.Contains(fk.PrincipalEntityType.GetRootType()) || children.Contains(fk.PrincipalEntityType.GetRootType())))
-                    grew |= children.Add(t);
-        }
-
         var steps = new List<Delete>();
-        foreach (var t in Ordered(owned.Concat(children).ToHashSet()))
+        foreach (var t in OrganizationTables.Discover(model))
         {
-            if (owned.Contains(t))
+            if (OrganizationTables.HasTenantId(t))
             {
                 steps.Add(DeleteOwnedMethod.MakeGenericMethod(t.ClrType).CreateDelegate<Delete>());
                 continue;
             }
             // Found through each of its links to a table with a TenantId: a row any of them places in the organization goes.
-            var links = t.GetForeignKeys().Where(fk => owned.Contains(fk.PrincipalEntityType.GetRootType())).ToList();
-            if (links.Count == 0)
-                throw new InvalidOperationException($"{t.DisplayName()} only points at tables without a TenantId; unconfirmed sign-ups can't be removed safely.");
-            foreach (var fk in links)
+            foreach (var fk in OrganizationTables.Links(t))
             {
                 var delete = DeleteLinkedMethod.MakeGenericMethod(t.ClrType, fk.PrincipalEntityType.GetRootType().ClrType).CreateDelegate<DeleteLinked>();
                 var dependent = fk.Properties.Select(p => (p.Name, p.ClrType)).ToArray();
@@ -114,29 +93,7 @@ public static class PendingSignUps
         return steps;
     }
 
-    /// <summary>Dependents before the rows they point at: Kahn's sort over the model's foreign keys, by name within a round for a fixed order.</summary>
-    private static List<IEntityType> Ordered(HashSet<IEntityType> nodes)
-    {
-        // pointedAtBy[p]: the tables whose rows point at p's, which go first.
-        var pointedAtBy = nodes.ToDictionary(n => n, _ => new HashSet<IEntityType>());
-        foreach (var d in nodes)
-            foreach (var fk in d.GetForeignKeys())
-                if (fk.PrincipalEntityType.GetRootType() is var p && p != d && nodes.Contains(p))
-                    pointedAtBy[p].Add(d);
-        var order = new List<IEntityType>();
-        var left = nodes.ToHashSet();
-        while (left.Count > 0)
-        {
-            var ready = left.Where(n => !pointedAtBy[n].Overlaps(left)).OrderBy(n => n.Name, StringComparer.Ordinal).ToList();
-            if (ready.Count == 0)
-                throw new InvalidOperationException("These tables point at each other in a loop, so unconfirmed sign-ups can't be removed safely: "
-                    + string.Join(", ", left.Select(n => n.DisplayName()).Order(StringComparer.Ordinal)));
-            foreach (var n in ready) { order.Add(n); left.Remove(n); }
-        }
-        return order;
-    }
-
-    private const string TenantId = "TenantId";
+    private const string TenantId = OrganizationTables.TenantId;
 
     private static readonly MethodInfo DeleteOwnedMethod = typeof(PendingSignUps).GetMethod(nameof(DeleteOwnedAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo DeleteLinkedMethod = typeof(PendingSignUps).GetMethod(nameof(DeleteLinkedAsync), BindingFlags.NonPublic | BindingFlags.Static)!;

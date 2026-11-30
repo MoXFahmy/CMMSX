@@ -32,6 +32,7 @@ public class ApiFixture : IAsyncLifetime
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Import:PollMilliseconds", "200"); // background imports (0.26.0) are picked up at once in tests
+            b.UseSetting("Export:PollMilliseconds", "200"); // and organization exports (0.29.4)
             b.UseSetting("Abuse:Enabled", "false"); // per-address limits (0.29.0) are off in every test but AbuseLimitTests (set before Configure, so it can turn them on)
             b.UseSetting("Auth:RequireEmailConfirmation", "false"); // sign-up waits for an e-mail link (0.29.0) only in SignUpConfirmationTests
             b.UseSetting("Email:AllowedOrganizations", "*"); // sign-up is open in tests; the operator allows every organization (set before Configure, so a fixture can narrow it)

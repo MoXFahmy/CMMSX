@@ -87,6 +87,9 @@ if (builder.Configuration["ForwardedHeaders:ProtoHeaderName"] is { Length: > 0 }
 services.AddHostedService<PmSchedulerService>();
 services.AddSingleton<FourC.Cmms.Api.Features.Import.ImportWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Import.ImportWorker>());
+// Full organization exports (0.29.4): built in the background, one at a time on each server; a singleton so tests can run it.
+services.AddSingleton<OrganizationExportWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<OrganizationExportWorker>());
 
 // E-mail: queued in the database (outbox) and sent by a background job through SES or SMTP. Without a provider and a
 // From address, e-mail is unavailable: nothing is queued and Settings says so.
@@ -215,6 +218,7 @@ api.MapAdminEndpoints();
 api.MapPeopleEndpoints();
 api.MapTeamEndpoints();
 api.MapImportEndpoints();
+api.MapOrganizationExportEndpoints();
 api.MapWorkRequestEndpoints();
 api.MapRequestTypeEndpoints();
 api.MapRequestFeedbackEndpoints();

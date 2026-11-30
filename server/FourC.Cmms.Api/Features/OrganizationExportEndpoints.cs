@@ -1,0 +1,43 @@
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
+using FourC.Cmms.Core.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// Settings › Your data (0.29.4): an organization's administrators start a full export (<see cref="OrganizationExports"/>), follow it and
+/// download it for 7 days. People who may manage settings only, and who see every site (an export holds them all); it works while the
+/// organization is read-only (the subscription gate lets <c>/api/organization-exports</c> through).
+/// </summary>
+public static class OrganizationExportEndpoints
+{
+    public const string OnlyEverySite = "Only people who see every site can export the organization's data.";
+
+    public static void MapOrganizationExportEndpoints(this RouteGroupBuilder api)
+    {
+        var g = api.MapGroup("/organization-exports").WithTags("Organization exports").RequirePermission(Permissions.SettingsManage);
+
+        g.MapPost("", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+            Limited(http) ? Refused() : Results.Ok(OrganizationExports.Shape(await OrganizationExports.RequestAsync(db, ctx.UserName ?? "", ct))));
+
+        g.MapGet("", async (CmmsDbContext db, CancellationToken ct) =>
+            (await db.OrganizationExports.AsNoTracking().OrderByDescending(e => e.RequestedAt).Take(20).ToListAsync(ct)).Select(OrganizationExports.Shape));
+
+        g.MapGet("/{id:guid}/download", async (Guid id, HttpContext http, CmmsDbContext db, IFileStorage storage, CancellationToken ct) =>
+        {
+            if (Limited(http)) return Refused();
+            var download = await OrganizationExports.OpenAsync(db, storage, id, DateTimeOffset.UtcNow, ct);
+            return download.Content is { } content
+                ? Results.File(content, "application/zip", download.FileName)
+                : Results.Problem(title: Translator.T(download.Refusal), statusCode: download.Status);
+        });
+    }
+
+    /// <summary>The person's own access (before the header's site switch) is limited to some sites (or branches of them).</summary>
+    private static bool Limited(HttpContext http) => Access.Of(http) is { Limited: true };
+
+    private static IResult Refused() => Results.Problem(title: Translator.T(OnlyEverySite), statusCode: StatusCodes.Status403Forbidden);
+}

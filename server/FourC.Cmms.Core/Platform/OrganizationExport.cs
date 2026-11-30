@@ -17,4 +17,6 @@ public class OrganizationExport : Entity, ITenantOwned
     public DateTimeOffset? ExpiresAt { get; set; }
     public DateTimeOffset? DownloadedAt { get; set; }
     public string? Error { get; set; }
+    /// <summary>While it is being built: when its server last said it is still working on it (a server that stopped leaves it stale).</summary>
+    public DateTimeOffset? HeartbeatAt { get; set; }
 }

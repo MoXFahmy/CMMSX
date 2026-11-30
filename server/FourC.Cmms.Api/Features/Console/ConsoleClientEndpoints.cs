@@ -4,6 +4,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
@@ -16,8 +17,9 @@ namespace FourC.Cmms.Api.Features;
 /// <summary>
 /// The console's clients (0.29.4), on the console group (<see cref="OperatorAuth.MapConsole"/>): <c>/clients</c> (the list with live seats
 /// and the latest daily usage, a client's page, creating one, its plan, suspending and reactivating, its administrators' links and
-/// sign-out) and <c>/log</c> (the operator log). Owners change things; Support reads, and resends an administrator's link or signs them out.
-/// The console never returns a client's records: only counts, dates, settings, and the administrators' names and e-mail addresses. Every
+/// sign-out, full exports of its data) and <c>/log</c> (the operator log). Owners change things; Support reads, and resends an
+/// administrator's link or signs them out. The console never returns a client's records: only counts, dates, settings, and the
+/// administrators' names and e-mail addresses (an export goes to an Owner as a download, never through the console's pages). Every
 /// action goes in the operator log; what the client should know (plan, dates, state) also goes in its own activity log, as CWorks.
 /// </summary>
 public static class ConsoleClientEndpoints
@@ -52,6 +54,8 @@ public static class ConsoleClientEndpoints
         clients.MapPost("/{id:guid}/reactivate", ReactivateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/resend-invite", ResendInviteAsync);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/sign-out", SignOutAdminAsync);
+        clients.MapPost("/{id:guid}/exports", StartExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapGet("/{id:guid}/exports/{exportId:guid}/download", DownloadExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         console.MapGet("/log", LogAsync);
     }
 
@@ -418,5 +422,35 @@ public static class ConsoleClientEndpoints
         OperatorLog.Add(db, me.FullName, me.Id, "AdminSignedOut", id, tenant.Name, new { userId, fullName = user.FullName });
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { ok = true });
+    }
+
+    // ---------------- Exports ----------------
+
+    /// <summary>
+    /// Starts a full export of the client's data (<see cref="OrganizationExports"/>), or returns the one already queued or being built. Any
+    /// state will do: a suspended client's data is exported before it is deleted. The client's activity log shows CWorks asked; the operator
+    /// log names the operator.
+    /// </summary>
+    private static async Task<IResult> StartExportAsync(Guid id, HttpContext http, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var e = await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, ct,
+            created: export => OperatorLog.Add(db, me.FullName, me.Id, "ExportRequested", id, t.Name, new { exportId = export.Id }));
+        return Results.Ok(new { e.Id, e.RequestedAt, e.RequestedBy, e.Status, e.Size, e.ReadyAt, e.ExpiresAt, e.DownloadedAt });
+    }
+
+    /// <summary>Downloads one of the client's ready exports (refused as <see cref="OrganizationExports.OpenAsync"/> says); both logs record it.</summary>
+    private static async Task<IResult> DownloadExportAsync(Guid id, Guid exportId, HttpContext http, IFileStorage storage, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var download = await OrganizationExports.OpenAsync(db, storage, exportId, DateTimeOffset.UtcNow, ct,
+            downloaded: export => OperatorLog.Add(db, me.FullName, me.Id, "ExportDownloaded", id, t.Name, new { exportId = export.Id }));
+        return download.Content is { } content ? Results.File(content, "application/zip", download.FileName) : OperatorAuth.Problem(download.Refusal!, download.Status);
     }
 }
