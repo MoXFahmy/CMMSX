@@ -406,7 +406,7 @@ public static class LegacyImportEndpoints
     }
 
     /// <summary>A context bound to one organization that acts as CWorks: what it writes to the client's activity log is CWorks'.</summary>
-    private static CmmsDbContext ClientDb(IServiceProvider sp, Guid tenantId) =>
+    internal static CmmsDbContext ClientDb(IServiceProvider sp, Guid tenantId) =>
         new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
 
     /// <summary>

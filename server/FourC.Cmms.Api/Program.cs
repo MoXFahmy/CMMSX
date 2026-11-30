@@ -296,6 +296,7 @@ var console = api.MapConsole();
 console.MapConsoleOperatorEndpoints();
 console.MapConsoleClientEndpoints();
 console.MapLegacyImportEndpoints();
+console.MapConsoleExcelEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

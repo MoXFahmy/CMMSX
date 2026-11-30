@@ -113,8 +113,9 @@ public sealed class ImportWorker(IServiceScopeFactory scopes, IConfiguration con
             await done.ImportJobs.IgnoreQueryFilters().Where(j => j.Id == job.Id).ExecuteUpdateAsync(s => s
                 .SetProperty(j => j.Status, error is null ? ImportJobStatus.Done : ImportJobStatus.Failed).SetProperty(j => j.ResultJson, resultJson)
                 .SetProperty(j => j.Error, error).SetProperty(j => j.FinishedAt, now), CancellationToken.None);
-        // A long one (more than a minute since the upload): the person who started it gets an e-mail; service accounts never do.
-        if (now - job.CreatedAt > TimeSpan.FromMinutes(1))
+        // A long one (more than a minute since the upload): the person who started it gets an e-mail; service accounts never do, nor does
+        // CWorks (the console's imports have no user).
+        if (job.UserId is not null && now - job.CreatedAt > TimeSpan.FromMinutes(1))
         {
             try
             {

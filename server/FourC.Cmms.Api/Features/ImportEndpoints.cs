@@ -40,16 +40,8 @@ public static class ImportEndpoints
         // The rows a finished check or import found problems in, as they were in the file, with the reason beside each.
         g.MapGet("/jobs/{id:guid}/problems", async (Guid id, CmmsDbContext db, ITenantContext ctx, IFileStorage storage,
             Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct) =>
-        {
-            var job = await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct);
-            if (job?.ResultJson is null) return Results.NotFound();
-            if (job.StorageKey is null || await storage.OpenReadAsync(job.StorageKey, ct) is not { } stream)
-                return Results.Problem(title: Translator.T(ImportJobs.FileGone), statusCode: 404);
-            SpreadsheetBook book;
-            await using (stream) book = SpreadsheetReader.Read(stream, job.FileName);
-            var result = System.Text.Json.JsonSerializer.Deserialize<ImportResult>(job.ResultJson, json.Value.SerializerOptions)!;
-            return Results.File(ImportWorkbook.Problems(book, result), Xlsx, "CMX-import-problems.xlsx");
-        }).RequirePermission(Permissions.SettingsManage);
+            await ImportJobs.ProblemsAsync(await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct), storage, json.Value.SerializerOptions, Xlsx, ct))
+            .RequirePermission(Permissions.SettingsManage);
 
         g.MapGet("/template", async (CmmsDbContext db, CancellationToken ct) =>
             Results.File(await ImportWorkbook.TemplateAsync(db, ct), Xlsx, "CMX-import-template.xlsx"))
@@ -60,7 +52,7 @@ public static class ImportEndpoints
             .RequirePermission(Permissions.SettingsManage);
     }
 
-    private const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    internal const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private static async Task<IResult> QueueAsync(HttpRequest req, CmmsDbContext db, ITenantContext ctx, IFileStorage storage, bool save, CancellationToken ct)
     {
