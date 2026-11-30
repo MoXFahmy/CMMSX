@@ -69,7 +69,7 @@ export function ReportsPage() {
 export function ReportViewPage() {
   const { t } = useTranslation();
   const { key = '' } = useParams();
-  const { me, terms } = useAuth();
+  const { me } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
   const [params, setParams] = useSearchParams();
   const { data: catalog } = useQuery({ queryKey: ['reports'], queryFn: () => get<ReportDef[]>('/reports') });
