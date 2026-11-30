@@ -57,8 +57,8 @@ with an asset that isn't at the place you named.
 **Components.** An asset's components are listed under it, indented. Typing a number or name finds a component directly and
 shows its parent ("in …"). A component can be picked like any other asset.
 
-**Long lists.** The asset list shows 30 at a time; press **Show more** for the next 30. With nothing typed the list follows
-the tree: a parent, then its components.
+**Long lists.** The asset list shows 30 at a time; press **Show more** for the next 30. With nothing typed and a site or location chosen,
+the list follows the tree: a parent, then its components. With neither chosen it is in asset-number order.
 
 **What clears, and why.** CMX never changes a box silently: when it empties one, a short note says so.
 

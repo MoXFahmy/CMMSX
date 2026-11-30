@@ -16,7 +16,7 @@ server refuses an asset that isn't at the chosen location. No database change an
   list filters. Pick a site and the locations narrow; pick a location and the assets narrow, including those in the places
   below it; pick an asset and its location and site fill in. Any order works, and people who see one site start with it filled.
 - **Components** are listed under their parent, indented; a typed search shows the parent ("in …"). The asset list shows 30 at a
-  time with **Show more**, in tree order, so a place with hundreds of assets can be browsed.
+  time with **Show more**, in tree order once a site or location is chosen (otherwise by asset number), so a place with hundreds of assets can be browsed.
 - **Nothing clears silently.** Changing the site clears a location or asset that isn't there; changing the location keeps the
   asset only if it is there or below it. A note says what was cleared.
 - **Save check:** "The asset isn't at this location or below it." On create, and on an edit only when the site, location or
@@ -27,7 +27,9 @@ server refuses an asset that isn't at the chosen location. No database change an
   keeps a location that holds it and never narrows to the asset's own place, so its history from before a move still lists.
   Asset lists can be narrowed by site and location, a report that uses only an asset no longer keeps a hidden site, and a
   serial unit's "fitted to" can be narrowed by site and location.
-- **One place line** ("Site › Building › Room · Asset") wherever a record shows where it is.
+- **One place line**, asset first: "Asset · Building › Room". It is used on the work order list rows (the site shows there only
+  when the order has no location) and on the phone's job and scanned-place pages (there with the site: "Asset · Site › Building ›
+  Room"). Other screens are unchanged.
 - People limited to some sites or branches see only their own in these boxes; no new access rules.
 
 ### For technicians
