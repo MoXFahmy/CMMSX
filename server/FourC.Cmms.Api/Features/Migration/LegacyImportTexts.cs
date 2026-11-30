@@ -32,8 +32,8 @@ public static class LegacyImportTexts
     public const string WaitForImport = "Wait for the running import to finish first.";
     /// <summary>A client's delete while one of its checks or imports is waiting or running (a waiting one could wait all day).</summary>
     public const string StopBeforeDelete = "Stop this client's check or import first.";
-    /// <summary>Added to <see cref="MachineNoStart"/> when AWS said why: {0} = its words (ECS's reasons name no client data).</summary>
-    public const string AwsSaid = "AWS said: {0}";
+    /// <summary>Added to <see cref="MachineNoStart"/> when the start says why: {0} = ECS's own words, or the setting that is missing (neither names client data).</summary>
+    public const string NoStartReason = "Reason: {0}";
     public const string WrongSize = "The uploaded file isn't the size that was announced, so it was discarded. Upload it again.";
     public const string UploadIncomplete = "The upload couldn't be finished: a part is missing or changed. Send the file again.";
     public const string BackupNotFound = "This client has no such backup.";

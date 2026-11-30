@@ -92,7 +92,7 @@ public sealed class EcsImportMachine : IImportMachine, IDisposable
     }
 }
 
-/// <summary>The import machine couldn't be started; <see cref="Reason"/> is AWS's own words (they name no client data), for the job's error.</summary>
+/// <summary>The import machine couldn't be started; <see cref="Reason"/> is ECS's own words or the setting that is missing (no client data), for the job's error.</summary>
 public sealed class ImportMachineStartException(string reason, Exception? inner = null)
     : InvalidOperationException($"The import machine didn't start: {reason}", inner)
 {

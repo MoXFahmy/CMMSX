@@ -536,14 +536,14 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
         var now = DateTimeOffset.UtcNow;
         var job = await JobAsync((await OrgAsync(fx, emailOn: false)).Tenant, LegacyJobKind.Check, LegacyJobStatus.Queued);
 
-        // ECS's reason (it names no client data) goes in the job's error beside the usual words.
+        // ECS's reason (it names no client data) goes in the job's error after the usual words.
         Machine.FailStarts = new ImportMachineStartException("RESOURCE:MEMORY");
         try { await Scheduler.RunOnceAsync(now, default); }
         finally { Machine.FailStarts = null; }
 
         var failed = await JobRowAsync(job);
         Assert.Equal(LegacyJobStatus.Failed, failed.Status);
-        Assert.Equal($"{MachineNoStart} AWS said: RESOURCE:MEMORY", failed.Error);
+        Assert.Equal($"{MachineNoStart} Reason: RESOURCE:MEMORY", failed.Error);
         Assert.Equal(now, failed.FinishedAt);
 
         // Any other failure keeps to the usual words: its message could say anything.
