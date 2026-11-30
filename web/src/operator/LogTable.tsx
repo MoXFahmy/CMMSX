@@ -28,7 +28,7 @@ export function LogTable({ entries, showClient = true }: { entries: LogEntry[]; 
               <Table.Td>{actionLabel(e.action)}</Table.Td>
               {showClient && <Table.Td>{e.clientName ?? '—'}</Table.Td>}
               <Table.Td>
-                {changeLines(e.changes).map((l) => <Code key={l} block={false} mr={4} style={{ whiteSpace: 'normal' }}>{l}</Code>)}
+                {changeLines(e.changes).map((l) => <Code key={l} block={false} me={4} style={{ whiteSpace: 'normal' }}>{l}</Code>)}
                 {e.reason && <Text fz="sm" mt={2}>Reason: {e.reason}</Text>}
               </Table.Td>
             </Table.Tr>

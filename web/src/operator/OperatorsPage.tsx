@@ -113,7 +113,7 @@ export function OperatorsPage() {
               <Table.Tbody>
                 {(q.data ?? []).map((o) => (
                   <Table.Tr key={o.id}>
-                    <Table.Td><Text fw={500}>{o.fullName}{o.id === me?.id && <Badge ml={6} size="xs" variant="light">You</Badge>}</Text><Text c="dimmed" fz="xs">{o.email}</Text></Table.Td>
+                    <Table.Td><Text fw={500}>{o.fullName}{o.id === me?.id && <Badge ms={6} size="xs" variant="light">You</Badge>}</Text><Text c="dimmed" fz="xs">{o.email}</Text></Table.Td>
                     <Table.Td>{o.role}</Table.Td>
                     <Table.Td><Text fz="sm" c={o.isActive ? undefined : 'dimmed'}>{operatorStatus(o)}</Text></Table.Td>
                     <Table.Td>{fmtDate(o.createdAt)}</Table.Td>
