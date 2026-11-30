@@ -104,4 +104,10 @@ describe('place rules (0.29.5)', () => {
     expect(initialSite([{ id: 'S1' }, { id: 'S2' }], none)).toBeNull();
     expect(initialSite([], none)).toBeNull();
   });
+
+  it('a site edit keeps an asset it cannot judge', () => {
+    const v: PlaceValue = { siteId: 'S1', locationId: 'B1', assetId: 'A1' };
+    expect(placeChange(v, { kind: 'site', siteId: 'S2' }, ctx({ asset: null })))
+      .toEqual({ value: { siteId: 'S2', locationId: null, assetId: 'A1' }, cleared: ['location'] });
+  });
 });

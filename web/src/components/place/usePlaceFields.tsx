@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { AssetPicker, type AssetOption } from '../AssetPicker';
 import { placeFilter } from '../bilingualSearch';
 import { locationOptions, useHierarchy } from '../LocationPicker';
-import { rememberedAsset } from './assetOptions';
+import { rememberedAsset, siteBoxBehaviour } from './assetOptions';
 import { initialSite, placeChange, type AssetScope, type PlaceAsset, type PlaceEdit, type PlaceMode, type PlaceValue } from './placeChange';
 
 export type PlaceFieldsProps = {
@@ -43,7 +43,7 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
 
   // The asset the rules judge (see rememberedAsset); its place is captured once per asset id.
   const captured = useRef(new Map<string, PlaceAsset>());
-  const remembered: PlaceAsset | null = rememberedAsset(value, picked, p.initialAsset, captured.current);
+  const remembered: PlaceAsset | null = rememberedAsset(value, picked, p.initialAsset, captured.current, mode);
 
   const apply = (edit: PlaceEdit) => {
     const res = placeChange(value, edit, { locations, asset: remembered, mode, assetScope });
@@ -73,7 +73,7 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
   };
 
   const site = fixedSiteId ? null : (
-    <Select label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} clearable={mode === 'filter'}
+    <Select label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} {...siteBoxBehaviour(mode)}
       error={p.errors?.siteId} onChange={(v) => apply({ kind: 'site', siteId: v })} nothingFoundMessage={t('common.noRecords')} />
   );
   const location = !withLocation ? null : (

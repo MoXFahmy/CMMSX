@@ -4,7 +4,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
-import { flattenAssets } from './place/assetOptions';
+import { assetSubLine, flattenAssets } from './place/assetOptions';
 
 /** 0.29.5: the place fields are optional, so an `initial` with only id, number and name stays valid. */
 export type AssetOption = {
@@ -46,13 +46,11 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
     const searching = debounced.trim() !== '';
     const items: { value: string; label: string; depth?: number; sub?: string | null }[] = list.map((o) => ({
       value: o.id, label: `${o.assetNumber} · ${o.name}`, depth: o.depth ?? 0,
-      sub: searching && o.parentNumber
-        ? [t('place.inParent', { number: o.parentNumber }), o.locationPath].filter(Boolean).join(' · ')
-        : o.locationPath ?? null,
+      sub: assetSubLine(o, { searching, withSite: !siteId }, (n) => t('place.inParent', { number: n })),
     }));
     if (hasNextPage) items.push({ value: MORE, label: t('place.showMore') });
     return items;
-  }, [data, initial, hasNextPage, debounced, t]);
+  }, [data, initial, hasNextPage, debounced, siteId, t]);
   return (
     <Select label={label} description={description} data={options} value={value} searchable clearable
       onChange={(id) => {

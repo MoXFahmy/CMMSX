@@ -4,6 +4,19 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.29.6] - 2026-11-30
+
+Three small fixes to the site, location and asset pickers from 0.29.5. No database change and no new settings.
+The client data import moves to 0.29.7.
+
+### For office users
+- **A form's site can't be emptied.** On work orders, requests, PM schedules and the asset form you can change the site but no longer
+  clear it (the filters still can).
+- **Assets show their site.** When no site is chosen, each asset in the list shows "Site › Building › Room" so two assets with the same
+  name at different sites can be told apart. With a site chosen the line is unchanged.
+- **A filter opened from a link waits for the asset's place.** Until CMX knows where the asset is, changing the location keeps the
+  asset instead of judging it, and once its place is known the usual rules apply.
+
 ## [0.29.5] - 2026-11-30
 
 Site, location and asset now work as one linked group wherever they appear together. A site narrows the locations, a location
