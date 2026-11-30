@@ -39,6 +39,7 @@ import { ReportsPage, ReportViewPage } from './pages/reports/ReportsPage';
 import { BudgetsPage } from './pages/reports/BudgetsPage';
 
 import { TechApp } from './tech/TechApp';
+import { OperatorApp } from './operator/OperatorApp';
 import { LabelsPage } from './pages/labels/LabelsPage';
 import { PlanningPage } from './pages/planning/PlanningPage';
 import { AvailabilityPage } from './pages/planning/AvailabilityPage';
@@ -51,6 +52,8 @@ export function App() {
   const location = useLocation();
   // The technician view's start page works without a connection or a sign-in check (the Android app opens here).
   if (location.pathname === '/tech' || location.pathname.startsWith('/tech/')) return <TechApp />;
+  // The CWorks console (0.29.4) has its own sign-in and cookies: never behind the client sign-in check.
+  if (location.pathname === '/operator' || location.pathname.startsWith('/operator/')) return <OperatorApp />;
   // The requester's single-use answer page works with or without a sign-in (0.10.0).
   if (location.pathname.startsWith('/feedback/')) return <Routes><Route path="/feedback/:token" element={<RequestFeedbackPage />} /></Routes>;
   // The e-mailed password pages (0.29.4) work with or without a session, and are never sent through the sign-in redirect.
