@@ -249,7 +249,7 @@ static class WorkImport
         {
             run.Advance(g.Count());
             if (Wo(g.Key) is not { } wo || !costed.Add(wo.Id)) continue;
-            await b.RoomForAsync(g.Count());
+            await b.StartGroupAsync(g.Count(), "Direct costs of one work order");
             foreach (var d in g)
             {
                 var cost = new WorkOrderCost
@@ -262,6 +262,7 @@ static class WorkImport
                 report.Created("Direct cost");
                 await b.ReleaseAsync(cost);
             }
+            await b.EndGroupAsync();
         }
         foreach (var g in w.Tasks.GroupBy(t => K(t.WoNo), ci))
         {

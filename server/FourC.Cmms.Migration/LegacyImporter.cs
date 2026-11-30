@@ -75,7 +75,7 @@ public static class LegacyImporter
         var sw = Stopwatch.StartNew();
         var report = new LegacyReport();
         var run = new ImportProgress(progress, log, ct);
-        var b = new ImportBatcher(db, run, options.BatchSize, ct);
+        var b = new ImportBatcher(db, run, options.BatchSize, ct, report.Warn);
         void Skipped(string message) { report.Warn(message); run.Log($"  ! {message}"); }
 
         run.Start("Reading 4CSQL");

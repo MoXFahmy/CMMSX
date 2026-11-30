@@ -19,24 +19,47 @@ public static class ImportBatch
 /// fills the change tracker. At the end of a stage everything is let go: the next stage loads what it needs, and tracks again (attaches) a
 /// record it got from an earlier stage before it changes it. Each save reports progress and checks for a stop.
 /// </summary>
-internal sealed class ImportBatcher(CmmsDbContext db, ImportProgress run, int size, CancellationToken ct)
+internal sealed class ImportBatcher(CmmsDbContext db, ImportProgress run, int size, CancellationToken ct, Action<string>? warn = null)
 {
     private readonly List<object> _release = [];
     private int _rows;
+    private bool _together;
 
     public int Size { get; } = size >= 1 ? size : throw new ArgumentOutOfRangeException(nameof(size), "The batch size must be at least 1.");
 
     /// <summary>The import's stop.</summary>
     public CancellationToken Token => ct;
 
-    /// <summary>Saves first when <paramref name="rows"/> more wouldn't fit in this batch: a record whose rows should be saved together.</summary>
+    /// <summary>Saves first when <paramref name="rows"/> more wouldn't fit in this batch (the most a record about to be added can bring).</summary>
     public Task RoomForAsync(int rows) => _rows > 0 && _rows + rows > Size ? FlushAsync() : Task.CompletedTask;
+
+    /// <summary>
+    /// Starts a record whose <paramref name="rows"/> rows must be saved in one save, because a re-run takes a record that has any of them
+    /// to have them all (<paramref name="what"/>: a work order's direct costs, a round work order's assets…). They go into a batch with
+    /// room for them. When they are more than a batch holds, they are saved by themselves in one save, bigger than a batch, and the
+    /// report says so (kind and size only). Call <see cref="EndGroupAsync"/> once they are added.
+    /// </summary>
+    public async Task StartGroupAsync(int rows, string what)
+    {
+        await RoomForAsync(rows);
+        if (rows <= Size) return;
+        _together = true;
+        warn?.Invoke($"{what}: {rows} rows, more than one save's {Size}, were saved together.");
+    }
+
+    /// <summary>The end of a group: a group bigger than a batch is saved now, in one save.</summary>
+    public async Task EndGroupAsync()
+    {
+        if (!_together) return;
+        _together = false;
+        await FlushAsync();
+    }
 
     /// <summary><paramref name="rows"/> rows added, changed or removed that stay tracked after their save; saves when the batch is full.</summary>
     public Task KeepAsync(int rows = 1)
     {
         _rows += rows;
-        return _rows >= Size ? FlushAsync() : Task.CompletedTask;
+        return !_together && _rows >= Size ? FlushAsync() : Task.CompletedTask;
     }
 
     /// <summary>A row added or changed that is let go once it is saved; saves when the batch is full.</summary>

@@ -48,7 +48,7 @@ static class StepImport
             var assetIds = RoundImport.CoveredAssets(elements, list.Where(numberById.ContainsKey).Select(id => numberById[id]).ToList())
                 .Where(assetIdByNo.ContainsKey).Select(no => assetIdByNo[no]).ToList();
             if (assetIds.Count == 0) return;
-            await b.RoomForAsync(assetIds.Count);
+            await b.StartGroupAsync(assetIds.Count, "Assets of one round work order");
             covered.Add(wo.Id);
             report.Created("Round work order");
             var seq = 0;
@@ -58,6 +58,7 @@ static class StepImport
                 db.WorkOrderAssets.Add(x);
                 await b.ReleaseAsync(x);
             }
+            await b.EndGroupAsync();
         }
 
         WoInfo? current = null;

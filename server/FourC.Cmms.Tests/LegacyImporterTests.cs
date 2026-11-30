@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FourC.Cmms.Api.Features;
@@ -5,7 +6,9 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Locations;
 using FourC.Cmms.Core.Services;
+using FourC.Cmms.Core.Work;
 using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
@@ -93,6 +96,42 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
     }
 
+    /// <summary>Every statement that isn't a query, with the rows it changed (set-based updates and raw SQL included, which a save interceptor can't see).</summary>
+    private sealed class StatementCounter : DbCommandInterceptor
+    {
+        public List<(string Sql, int Rows)> Statements { get; } = [];
+
+        public override int NonQueryExecuted(DbCommand command, CommandExecutedEventData eventData, int result)
+        {
+            Statements.Add((command.CommandText, result));
+            return base.NonQueryExecuted(command, eventData, result);
+        }
+
+        public override ValueTask<int> NonQueryExecutedAsync(DbCommand command, CommandExecutedEventData eventData, int result, CancellationToken ct = default)
+        {
+            Statements.Add((command.CommandText, result));
+            return base.NonQueryExecutedAsync(command, eventData, result, ct);
+        }
+    }
+
+    /// <summary>Stops the import (cancels <paramref name="stop"/>) right after the first save that added rows of <typeparamref name="T"/> has gone through.</summary>
+    private sealed class StopAfterSaveOf<T>(CancellationTokenSource stop) : SaveChangesInterceptor where T : class
+    {
+        private bool _holds;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            _holds = eventData.Context!.ChangeTracker.Entries<T>().Any(e => e.State == EntityState.Added);
+            return base.SavingChangesAsync(eventData, result, ct);
+        }
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken ct = default)
+        {
+            if (_holds) stop.Cancel();
+            return base.SavedChangesAsync(eventData, result, ct);
+        }
+    }
+
     [SkippableFact]
     public async Task Imports_the_synthetic_database()
     {
@@ -126,6 +165,9 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var raised = await db.WorkOrders.SingleAsync(w => w.Number == "W0101");
         Assert.Equal(raised.Id, request.WorkOrderId);
         Assert.Equal(request.Id, raised.WorkRequestId);
+        // Every imported due date got its due time (the due-time backfill ran for this organization).
+        Assert.All(await db.WorkOrders.Where(w => w.DueDate != null).ToListAsync(), w => Assert.NotNull(w.DueAt));
+        Assert.All(await db.WorkRequests.Where(r => r.RequiredBy != null).ToListAsync(), r => Assert.NotNull(r.DueAt));
     }
 
     [SkippableFact]
@@ -159,7 +201,8 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var scope = fx.Factory!.Services.CreateScope();
         var tenantId = await TenantAsync(Options(scope));
         var saves = new SaveCounter();
-        var counted = new DbContextOptionsBuilder<CmmsDbContext>(Options(scope)).AddInterceptors(saves).Options;
+        var statements = new StatementCounter();
+        var counted = new DbContextOptionsBuilder<CmmsDbContext>(Options(scope)).AddInterceptors(saves, statements).Options;
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
@@ -174,6 +217,85 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // Well over a thousand rows went in, in batches of at most 50 (a lock held per row, never a whole table).
         Assert.True(saves.Rows.Count(n => n > 0) >= 30, $"{saves.Rows.Count(n => n > 0)} saves wrote rows");
         Assert.All(saves.Rows, n => Assert.True(n <= 50, $"a save wrote {n} rows; all saves: {string.Join(", ", saves.Rows)}"));
+        // So did every set-based statement: the due times of 300 work orders and 150 requests, and the brand link of 120 assets, each
+        // took several statements of 50 rows, repeated until all were done.
+        Assert.All(statements.Statements, st => Assert.True(st.Rows <= 50, $"a statement changed {st.Rows} rows: {st.Sql}"));
+        Assert.True(statements.Statements.Count(st => st.Sql.Contains("UPDATE TOP") && st.Sql.Contains("WorkOrders") && st.Rows == 50) >= 2);
+        Assert.True(statements.Statements.Count(st => st.Sql.Contains("UPDATE TOP") && st.Sql.Contains("WorkRequests") && st.Rows == 50) >= 2);
+        Assert.True(statements.Statements.Count(st => st.Sql.Contains("[BrandId]") && st.Rows == 50) >= 2);
+        await using var db = new CmmsDbContext(Options(scope), new FixedTenantContext(tenantId));
+        Assert.Equal(0, await db.WorkOrders.CountAsync(w => w.DueDate != null && w.DueAt == null));
+        Assert.Equal(0, await db.WorkRequests.CountAsync(r => r.RequiredBy != null && r.DueAt == null));
+        // The lists, saved in batches too: one brand for the 120 assets' maker, a model each, every asset linked to both.
+        var acme = await db.Brands.SingleAsync(b => b.Name == "Acme");
+        Assert.Equal(120, await db.BrandModels.CountAsync(m => m.BrandId == acme.Id));
+        Assert.Equal(120, await db.Assets.CountAsync(a => a.BrandId == acme.Id && a.ModelId != null));
+    }
+
+    [SkippableFact]
+    public async Task Due_times_are_filled_in_batches_for_one_organization_only()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var mine = await TenantAsync(options);
+        var other = await TenantAsync(options);
+        var day = new DateOnly(2025, 3, 1);
+        foreach (var tenant in new[] { mine, other })
+        {
+            await using var db = new CmmsDbContext(options, new FixedTenantContext(tenant));
+            var site = new Site { Code = "S1", Name = "Site" };
+            db.Sites.Add(site);
+            for (var i = 0; i < 5; i++) db.WorkOrders.Add(new WorkOrder { Number = $"W{i}", Title = "Due", SiteId = site.Id, DueDate = day.AddDays(i) });
+            for (var i = 0; i < 3; i++) db.WorkRequests.Add(new WorkRequest { Number = $"R{i}", Title = "Due", SiteId = site.Id, RequiredBy = day.AddDays(i) });
+            await db.SaveChangesAsync();
+        }
+
+        var statements = new StatementCounter();
+        await using (var db = new CmmsDbContext(new DbContextOptionsBuilder<CmmsDbContext>(options).AddInterceptors(statements).Options, new FixedTenantContext(mine)))
+            await DueBackfill.RunAsync(db, mine, batch: 2);
+
+        // Statements of at most 2 rows, repeated until the organization's 5 work orders and 3 requests all have their due time.
+        Assert.All(statements.Statements, st => Assert.True(st.Rows <= 2, $"a statement changed {st.Rows} rows"));
+        Assert.True(statements.Statements.Count(st => st.Sql.Contains("WorkOrders")) >= 3);
+        await using var check = new CmmsDbContext(options, new FixedTenantContext(null));
+        var orders = await check.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == mine || w.TenantId == other).ToListAsync();
+        var requests = await check.WorkRequests.IgnoreQueryFilters().Where(r => r.TenantId == mine || r.TenantId == other).ToListAsync();
+        Assert.All(orders.Where(w => w.TenantId == mine), w => Assert.Equal(w.DueDate, DateOnly.FromDateTime(w.DueAt!.Value.UtcDateTime)));
+        Assert.All(requests.Where(r => r.TenantId == mine), r => Assert.Equal(r.RequiredBy, DateOnly.FromDateTime(r.DueAt!.Value.UtcDateTime)));
+        // The other organization's rows are left alone.
+        Assert.Equal(5, orders.Count(w => w.TenantId == other && w.DueAt == null));
+        Assert.Equal(3, requests.Count(r => r.TenantId == other && r.DueAt == null));
+    }
+
+    [SkippableFact]
+    public async Task A_group_bigger_than_a_batch_is_saved_whole_so_a_rerun_finishes_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            // A round work order's assets are one group: a re-run takes a round work order with any of them to have them all. With batches
+            // of 1, its 2 assets are more than a batch, so they are saved in one save; the import is stopped right after it.
+            var stopped = await TenantAsync(options);
+            using var stop = new CancellationTokenSource();
+            var stopping = new DbContextOptionsBuilder<CmmsDbContext>(options).AddInterceptors(new StopAfterSaveOf<WorkOrderAsset>(stop)).Options;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ImportAsync(source, stopping, stopped, batchSize: 1, ct: stop.Token));
+            Assert.Equal(2, (await CountsAsync(options, stopped))["WorkOrderAsset"]);
+
+            // Run again: it ends as one clean run, whose report says which groups were bigger than a batch (kind and size, no record numbers).
+            await ImportAsync(source, options, stopped);
+            var clean = await TenantAsync(options);
+            var report = await ImportAsync(source, options, clean, batchSize: 1);
+            Assert.Equal(3, report.Warnings.Count(w => w == "Assets of one round work order: 2 rows, more than one save's 1, were saved together."));
+            Assert.Equal(await CountsAsync(options, clean), await CountsAsync(options, stopped));
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
     }
 
     [SkippableFact]

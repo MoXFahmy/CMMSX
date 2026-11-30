@@ -58,9 +58,9 @@ static class PmImport
         {
             var code = Trunc(K(c.ChecklistNo), 50)!;
             var isNew = !taskByCode.TryGetValue(code, out var task);
-            // A new task's steps are saved with it.
-            var rows = 1 + (isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count : 0);
-            await b.RoomForAsync(rows);
+            // A new task's steps are saved with it (a re-run adds steps only to a new task).
+            var rows = 1 + (isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count(s => !string.IsNullOrWhiteSpace(s.TaskDesc)) : 0);
+            await b.StartGroupAsync(rows, "A new PM task and its steps");
             if (isNew) { task = new PmTask { Code = code, Name = "" }; db.PmTasks.Add(task); taskByCode[code] = task; report.Created("PM task"); }
             else report.Updated("PM task");
             var (name, rest) = Split(c.CheckListName, code);
@@ -71,9 +71,13 @@ static class PmImport
             {
                 var seq = 0;
                 foreach (var st in list.Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)))
-                { task.Steps.Add(new PmTaskStep { PmTaskId = task.Id, Sequence = ++seq, Description = Trunc(st.TaskDesc!.Trim(), 2000)! }); report.Created("PM step"); }
+                {
+                    var step = new PmTaskStep { PmTaskId = task.Id, Sequence = ++seq, Description = Trunc(st.TaskDesc!.Trim(), 2000)! };
+                    task.Steps.Add(step); db.PmTaskSteps.Add(step); report.Created("PM step"); // added explicitly, as its key is set when it is made
+                }
             }
             await b.KeepAsync(rows);
+            await b.EndGroupAsync();
         }
         await b.FlushAsync();
 
@@ -124,7 +128,8 @@ static class PmImport
             Guid siteId = asset?.SiteId ?? loc!.SiteId;
             return (site.Id == siteId ? site : new Site { Id = siteId, Code = "", Name = "" }, loc?.SiteId == siteId ? loc.Id : asset?.LocationId, asset?.Id);
         }
-        // The most rows one schedule's save can hold: the schedule, its extra-task rules and its round's assets, before and after.
+        // The most rows one schedule's save can hold: the schedule, its extra-task rules and its round's assets, before and after. They are
+        // made together (Apply), so they are saved together.
         int Rows(string code, LPmSchedule p, int assets)
         {
             var s = schedByCode.GetValueOrDefault(code);
@@ -187,7 +192,7 @@ static class PmImport
                 foreach (var part in splits)
                 {
                     var rows = Rows(part.Code, p, part.AssetNos.Count);
-                    await b.RoomForAsync(rows);
+                    await b.StartGroupAsync(rows, "A PM round, its rules and its assets");
                     anyNew |= !schedByCode.ContainsKey(part.Code);
                     var rs = Upsert(part.Code, splits.Count == 1 ? $"pm:{K(p.PMNo)}" : $"pm:{K(p.PMNo)}@{part.SiteCode}");
                     rs.SiteId = assetByNumber[part.AssetNos[0]].SiteId; rs.LocationId = null; rs.AssetId = null;
@@ -202,6 +207,7 @@ static class PmImport
                     Apply(rs, p, task);
                     parts.Add(rs);
                     await b.KeepAsync(rows);
+                    await b.EndGroupAsync();
                 }
                 roundsByPmNo[K(p.PMNo)] = parts;
                 if (anyNew) report.Created("PM round"); else report.Updated("PM round"); // once per legacy multi-asset PM
@@ -212,11 +218,12 @@ static class PmImport
             var place = Place(p.SiteCode, K(p.TypePM) is "2" or "3" ? null : p.AssetNo, p.PhyLocationNo, sectionNo);
             if (place is null) { report.Warn($"PM {p.PMNo}: neither asset '{p.AssetNo}', location '{p.PhyLocationNo}' nor section '{sectionNo}' was found, skipped."); continue; }
             var single = Rows(Trunc(K(p.PMNo), 50)!, p, 0);
-            await b.RoomForAsync(single);
+            await b.StartGroupAsync(single, "A PM schedule and its rules");
             var s = Upsert(Trunc(K(p.PMNo), 50)!, $"pm:{K(p.PMNo)}");
             s.SiteId = place.Value.site.Id; s.LocationId = place.Value.loc; s.AssetId = place.Value.asset;
             Apply(s, p, task);
             await b.KeepAsync(single);
+            await b.EndGroupAsync();
         }
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {

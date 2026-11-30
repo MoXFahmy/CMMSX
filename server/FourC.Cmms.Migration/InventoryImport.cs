@@ -146,6 +146,7 @@ static class InventoryImport
         foreach (var l in m.Levels.Where(l => !string.IsNullOrWhiteSpace(l.stock_no)))
         {
             if (!parts.TryGetValue(K(l.stock_no), out var p)) { report.Warn($"Store level for unknown part '{l.stock_no}' skipped."); continue; }
+            await b.RoomForAsync(2); // the level, and a store made for it
             var lvl = Level(p, StoreFor(l.sub_store_code, null));
             lvl.MinLevel = Math.Max(0, Num(l.min_level)); lvl.ReorderLevel = Math.Max(0, Num(l.re_order_level)); lvl.MaxLevel = Math.Max(0, Num(l.max_level)); lvl.ReorderQuantity = Math.Max(0, Num(l.reorder_qty));
             lvl.LegacyRef = $"level:{K(l.stock_no)}:{K(l.sub_store_code)}";
@@ -156,6 +157,7 @@ static class InventoryImport
         foreach (var s in m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo) && !withLevels.Contains(K(s.StockNo))))
         {
             var p = parts[Trunc(K(s.StockNo), 100)!];
+            await b.RoomForAsync(2);
             var lvl = Level(p, StoreFor(null, s.SiteCode));
             lvl.MinLevel = Math.Max(0, Num(s.MinLevel)); lvl.MaxLevel = Math.Max(lvl.MinLevel, Num(s.MaxLevel)); lvl.ReorderLevel = lvl.MinLevel;
             lvl.Bin ??= Trunc(Clean(s.Location), 50);
@@ -209,9 +211,11 @@ static class InventoryImport
             foreach (var d in lines.GetValueOrDefault(K(r.pr_no)) ?? [])
             {
                 n++;
+                await b.RoomForAsync(2); // the line, and a store made for it
                 var part = Clean(d.part_no) is { } pn && parts.TryGetValue(pn, out var pp) ? pp : null;
                 var line = o.Lines.FirstOrDefault(l => l.LineNumber == n && db.Entry(l).State != EntityState.Added);
-                if (line is null) { line = new PurchaseOrderLine { Description = "" }; o.Lines.Add(line); report.Created("PO line"); }
+                // Added explicitly: its key is set when it is made, so found only through an order already saved it would pass for a saved row.
+                if (line is null) { line = new PurchaseOrderLine { Description = "" }; o.Lines.Add(line); db.PurchaseOrderLines.Add(line); report.Created("PO line"); }
                 var disc = Math.Clamp(d.disc ?? 0, 0, 100);
                 line.LineNumber = n; line.PartId = part?.Id; line.Description = Trunc(Clean(d.part_desc) ?? part?.Name ?? Clean(d.part_no) ?? "Item", 500)!;
                 line.UnitOfMeasure = Trunc(Clean(d.uom) ?? part?.UnitOfMeasure, 30); line.Quantity = Math.Max(0, d.qty ?? 0); line.UnitPrice = Math.Max(0, d.unit_price ?? 0);
@@ -242,6 +246,7 @@ static class InventoryImport
         Guid? Wo(string? no) => Clean(no) is { } n && woByNo.TryGetValue(n, out var id) ? id : null;
         foreach (var r in m.Receipts)
         {
+            await b.RoomForAsync(2); // a ledger row may make a store and a stock level
             Post($"rcv:{r.ReceiveID}", r.Stockcode, r.Transfer is not null and not 0 ? StockTransactionType.TransferIn : StockTransactionType.Receipt, Num(r.QtyRec), Num(r.Price1, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 var po = Clean(r.PONo) is { } pn && poByLegacyNo.TryGetValue(pn, out var o) ? o : null;
@@ -254,6 +259,7 @@ static class InventoryImport
         }
         foreach (var r in m.Issues)
         {
+            await b.RoomForAsync(2);
             Post($"iss:{r.IssueID}", r.StockNo, r.Transfer is not null and not 0 ? StockTransactionType.TransferOut : StockTransactionType.Issue, -Num(r.QtyIssue), Num(r.Price3, 4), r.DateIssue, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.WorkOrderId = r.Transfer is not null and not 0 ? null : Wo(r.WONo); t.Reference = Trunc(Clean(r.IWTNo), 100); t.BatchNumber = Trunc(Clean(r.BatchNo), 100);
@@ -264,6 +270,7 @@ static class InventoryImport
         }
         foreach (var r in m.Returns)
         {
+            await b.RoomForAsync(2);
             Post($"ret:{r.ReturnID}", r.StockNo, StockTransactionType.Return, Num(r.Qty), Num(r.RetPrice, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.WorkOrderId = Wo(r.WONo); t.Reference = Trunc(Clean(r.IWTNo), 100); t.BatchNumber = Trunc(Clean(r.BatchNo), 100); t.Notes = Trunc(Clean(r.Comment), 1000);
@@ -273,6 +280,7 @@ static class InventoryImport
         }
         foreach (var r in m.Adjustments)
         {
+            await b.RoomForAsync(2);
             Post($"adj:{r.AdjustmentID}", r.StockNo, StockTransactionType.Adjustment, Math.Round(r.QtyAdj ?? 0, 3), Num(r.Price4, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.BatchNumber = Trunc(Clean(r.BatchNo), 100); t.Notes = Trunc(Clean(r.Comment) ?? "Adjustment", 1000); t.CreatedByName = Trunc(Clean(r.Person), 200) ?? t.CreatedByName;
@@ -285,6 +293,7 @@ static class InventoryImport
         {
             var part = parts[Trunc(K(s.StockNo), 100)!];
             if (withHistory.Contains(part.Id)) continue;
+            await b.RoomForAsync(2);
             var store = levels.Values.FirstOrDefault(l => l.PartId == part.Id) is { } l ? stores.Values.First(x => x.Id == l.StoreId) : StoreFor(null, s.SiteCode);
             Post($"open:{K(s.StockNo)}", s.StockNo, StockTransactionType.Adjustment, Num(s.StockBalance), part.AverageCost, DateTime.UtcNow, store.Code, s.SiteCode, t => t.Notes = "Opening balance from 4CSQL");
             await b.KeepAsync(Made());
