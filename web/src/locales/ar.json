@@ -3716,6 +3716,7 @@
     "clearedLocation": "أُزيل {{location}} لأنه ليس في {{site}} المختار.",
     "clearedAsset": "أُزيل {{asset}} لأنه ليس في {{location}} المختار.",
     "showMore": "عرض المزيد",
-    "inParent": "ضمن {{number}}"
+    "inParent": "ضمن {{number}}",
+    "clearedAssetBySite": "أُزيل {{asset}} لأنه ليس في {{site}} المختار."
   }
 }

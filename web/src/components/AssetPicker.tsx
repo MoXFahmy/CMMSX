@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Select, Text } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
+import { flattenAssets } from './place/assetOptions';
 
 /** 0.29.5: the place fields are optional, so an `initial` with only id, number and name stays valid. */
 export type AssetOption = {
@@ -35,21 +36,27 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
     // A full page means there may be more.
     getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),
   });
-  const loaded = useMemo(() => (data?.pages ?? []).flat(), [data]);
+  const loaded = useMemo(() => flattenAssets(data?.pages ?? []), [data]);
+  // "Show more" keeps the list open: Mantine closes it on every submit, so it is reopened from here.
+  const [open, setOpen] = useState(false);
+  const keepOpen = useRef(false);
   const options = useMemo(() => {
-    const list = [...loaded];
-    if (initial && !list.some((o) => o.id === initial.id)) list.unshift(initial);
+    const list = flattenAssets(data?.pages ?? [], initial);
+    // A search hit comes back flat, so its parent is the only context besides the place.
+    const searching = debounced.trim() !== '';
     const items: { value: string; label: string; depth?: number; sub?: string | null }[] = list.map((o) => ({
       value: o.id, label: `${o.assetNumber} · ${o.name}`, depth: o.depth ?? 0,
-      sub: o.locationPath ?? (o.parentNumber ? t('place.inParent', { number: o.parentNumber }) : null),
+      sub: searching && o.parentNumber
+        ? [t('place.inParent', { number: o.parentNumber }), o.locationPath].filter(Boolean).join(' · ')
+        : o.locationPath ?? null,
     }));
     if (hasNextPage) items.push({ value: MORE, label: t('place.showMore') });
     return items;
-  }, [loaded, initial, hasNextPage, t]);
+  }, [data, initial, hasNextPage, debounced, t]);
   return (
     <Select label={label} description={description} data={options} value={value} searchable clearable
       onChange={(id) => {
-        if (id === MORE) { void fetchNextPage(); return; } // never stored as the value
+        if (id === MORE) { keepOpen.current = true; void fetchNextPage(); return; } // never stored as the value
         onChange(id);
         onPick?.(id ? [...loaded, ...(initial ? [initial] : [])].find((o) => o.id === id) ?? null : null);
       }}
@@ -62,6 +69,8 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
           </div>
         );
       }}
+      dropdownOpened={open} onDropdownOpen={() => setOpen(true)}
+      onDropdownClose={() => { if (keepOpen.current) { keepOpen.current = false; return; } setOpen(false); }}
       searchValue={search} onSearchChange={setSearch} filter={({ options: o }) => o} error={error} nothingFoundMessage="—"
       comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
   );

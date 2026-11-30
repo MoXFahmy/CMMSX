@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { AssetPicker, type AssetOption } from '../AssetPicker';
 import { placeFilter } from '../bilingualSearch';
 import { locationOptions, useHierarchy } from '../LocationPicker';
+import { rememberedAsset } from './assetOptions';
 import { initialSite, placeChange, type AssetScope, type PlaceAsset, type PlaceEdit, type PlaceMode, type PlaceValue } from './placeChange';
 
 export type PlaceFieldsProps = {
@@ -29,7 +30,7 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
   const value: PlaceValue = fixedSiteId ? { ...p.value, siteId: fixedSiteId } : p.value;
   const locations = useMemo(() => data?.locations ?? [], [data]);
   const [picked, setPicked] = useState<AssetOption | null>(null);
-  const [note, setNote] = useState<('location' | 'asset')[]>([]);
+  const [note, setNote] = useState<('location' | 'asset' | 'assetBySite')[]>([]);
 
   // Single-site start: form mode only, once, while the value's site is still empty.
   const started = useRef(false);
@@ -40,21 +41,15 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
     if (only) onChange({ ...p.value, siteId: only });
   }, [data, mode, fixedSiteId, p.value, onChange]);
 
-  // The asset the rules judge: always present while an asset is chosen (placeChange keeps one it cannot judge).
-  const remembered: PlaceAsset | null = useMemo(() => {
-    if (!value.assetId) return null;
-    const src = picked?.id === value.assetId ? picked : p.initialAsset?.id === value.assetId ? p.initialAsset : null;
-    return {
-      id: value.assetId,
-      siteId: src?.siteId ?? value.siteId ?? '',
-      locationId: src && src.locationId !== undefined ? src.locationId : value.locationId,
-    };
-  }, [value.assetId, value.siteId, value.locationId, picked, p.initialAsset]);
+  // The asset the rules judge (see rememberedAsset); its place is captured once per asset id.
+  const captured = useRef(new Map<string, PlaceAsset>());
+  const remembered: PlaceAsset | null = rememberedAsset(value, picked, p.initialAsset, captured.current);
 
   const apply = (edit: PlaceEdit) => {
     const res = placeChange(value, edit, { locations, asset: remembered, mode, assetScope });
     onChange(res.value);
-    setNote(res.cleared);
+    // A site edit that empties the asset says "site"; a location edit says "location".
+    setNote(res.cleared.map((c) => (c === 'asset' && edit.kind === 'site' ? 'assetBySite' : c)));
     if (res.value.assetId === null) { setPicked(null); if (value.assetId) p.onAssetPicked?.(null); }
   };
 
@@ -69,9 +64,11 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
 
   const siteWord = terms.site.toLowerCase();
   const locWord = terms.location.toLowerCase();
-  const noteFor = (f: 'location' | 'asset') => !note.includes(f) ? undefined
-    : f === 'location' ? t('place.clearedLocation', { location: terms.location, site: siteWord })
-      : t('place.clearedAsset', { asset: terms.asset, location: locWord });
+  const noteFor = (f: 'location' | 'asset') => {
+    if (f === 'location') return note.includes('location') ? t('place.clearedLocation', { location: terms.location, site: siteWord }) : undefined;
+    if (note.includes('assetBySite')) return t('place.clearedAssetBySite', { asset: terms.asset, site: siteWord });
+    return note.includes('asset') ? t('place.clearedAsset', { asset: terms.asset, location: locWord }) : undefined;
+  };
 
   const site = fixedSiteId ? null : (
     <Select label={terms.site} data={siteOptions} value={value.siteId} searchable required={required} clearable={mode === 'filter'}
@@ -84,7 +81,7 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
       comboboxProps={{ width: 'max-content', position: 'bottom-start' }} maxDropdownHeight={320} />
   );
   const asset = !withAsset ? null : (
-    <AssetPicker label={p.assetLabel ?? terms.asset} value={value.assetId} excludeId={p.excludeAssetId} initial={p.initialAsset}
+    <AssetPicker label={p.assetLabel ?? terms.asset} value={value.assetId} excludeId={p.excludeAssetId} initial={p.initialAsset && p.initialAsset.id === value.assetId ? p.initialAsset : null}
       siteId={value.siteId} locationId={assetScope === 'location' ? value.locationId : undefined}
       description={p.errors?.assetId ? undefined : noteFor('asset') ?? p.assetDescription} error={p.errors?.assetId}
       onChange={() => { /* the edit is applied in onPick, with the asset's place */ }}
