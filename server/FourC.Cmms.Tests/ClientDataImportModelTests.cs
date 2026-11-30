@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features;
+using Microsoft.Extensions.Configuration;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Imports;
@@ -75,5 +76,19 @@ public class ClientDataImportModelTests(ApiFixture fx) : IClassFixture<ApiFixtur
         var names = await DbAsync(fx, db => Task.FromResult(OrganizationTables.Discover(db.Model).Select(OrganizationTables.NameOf).ToList()));
         Assert.Contains("LegacyBackup", names);
         Assert.Contains("LegacyImportJob", names);
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("45", 45)]
+    [InlineData("0", 30)]
+    public async Task Startup_migration_gets_a_long_command_timeout(string? setting, int minutes)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(setting is null ? [] : new Dictionary<string, string?> { ["Database:MigrationTimeoutMinutes"] = setting }).Build();
+        var options = new DbContextOptionsBuilder<CmmsDbContext>().UseSqlServer("Server=.;Database=x").Options;
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(null));
+        Assert.Equal(TimeSpan.FromMinutes(minutes), FourC.Cmms.Core.Services.DatabaseSettings.UseMigrationTimeout(db, config));
+        Assert.Equal((int)TimeSpan.FromMinutes(minutes).TotalSeconds, db.Database.GetCommandTimeout());
     }
 }

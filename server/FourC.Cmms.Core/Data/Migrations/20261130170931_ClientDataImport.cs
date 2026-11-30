@@ -131,11 +131,12 @@ namespace FourC.Cmms.Core.Data.Migrations
         private static void Compress(MigrationBuilder migrationBuilder, string compression)
         {
             if (migrationBuilder.ActiveProvider != "Microsoft.EntityFrameworkCore.SqlServer") return;
+            // One rebuild per table: with a clustered index, ALTER INDEX ALL rebuilds it and every other index; a heap needs ALTER TABLE as well.
             foreach (var table in Tables)
-            {
-                migrationBuilder.Sql($"ALTER TABLE [{table}] REBUILD WITH (DATA_COMPRESSION = {compression})");
-                migrationBuilder.Sql($"ALTER INDEX ALL ON [{table}] REBUILD WITH (DATA_COMPRESSION = {compression})");
-            }
+                migrationBuilder.Sql(
+                    $"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'[{table}]') AND type = 1) " +
+                    $"ALTER TABLE [{table}] REBUILD WITH (DATA_COMPRESSION = {compression}); " +
+                    $"ALTER INDEX ALL ON [{table}] REBUILD WITH (DATA_COMPRESSION = {compression});");
         }
 
         /// <inheritdoc />
