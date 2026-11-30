@@ -9,8 +9,8 @@ namespace FourC.Cmms.Api.Features;
 
 /// <summary>
 /// Refuses changes from an organization whose subscription has ended and is in its read-only days (0.29.4): people can still view,
-/// export, sign out and manage their own sign-ins, but nothing else is saved. Suspended organizations never reach here (their
-/// sessions end and nobody signs in); a request without an organization (anonymous, the operator console) is not gated. Nor is anything
+/// export, print labels, sign out and manage their own sign-ins, but nothing else is saved. A suspended organization's sessions end and
+/// nobody signs in, but a request that still arrives with a sign-in (or an API key) is refused all the same (403, signing out excepted); a request without an organization (anonymous, the operator console) is not gated. Nor is anything
 /// under <c>/api/operator</c>: the console is nobody's organization, even when the browser also sends a client's cookie (CWorks staff
 /// looking at a client in the same browser), and it signs its operators in with a scheme of its own.
 /// </summary>
@@ -31,10 +31,11 @@ public static class SubscriptionGate
     /// <summary>Forgets what is cached about an organization's state, so a change takes effect at once.</summary>
     public static void Invalidate(IMemoryCache cache, Guid tenantId) => cache.Remove(Key(tenantId));
 
-    /// <summary>Paths a read-only organization may still change: sign-in and password, its exports, and phones and sign-ins.</summary>
+    /// <summary>Paths a read-only organization may still change: sign-in and password, its exports, label printing (it renders, it saves nothing), and phones and sign-ins.</summary>
     public static bool Allowed(PathString path)
     {
-        if (path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/organization-exports") || path.StartsWithSegments("/api/devices")) return true;
+        if (path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/organization-exports") || path.StartsWithSegments("/api/labels")
+            || path.StartsWithSegments("/api/devices")) return true;
         var parts = (path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
         return parts.Length >= 4 && parts[0].Equals("api", StringComparison.OrdinalIgnoreCase) && parts[1].Equals("users", StringComparison.OrdinalIgnoreCase)
                && parts[3].Equals("devices", StringComparison.OrdinalIgnoreCase);
@@ -42,18 +43,30 @@ public static class SubscriptionGate
 
     private static bool Changes(string method) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method);
 
-    /// <summary>After sign-in and the key rules, before permissions: a read-only organization's change is refused with 423.</summary>
+    /// <summary>
+    /// After sign-in and the key rules, before permissions: a read-only organization's change is refused with 423, and a suspended one's
+    /// (or one due for deletion) with 403 and the code <see cref="EndedCode"/>.
+    /// </summary>
     public static IApplicationBuilder UseSubscriptionGate(this IApplicationBuilder app) => app.Use(async (http, next) =>
     {
-        if (Changes(http.Request.Method) && !Allowed(http.Request.Path) && !http.Request.Path.StartsWithSegments("/api/operator")
+        if (Changes(http.Request.Method) && !http.Request.Path.StartsWithSegments("/api/operator")
             && http.User.Identity?.IsAuthenticated == true
             && Guid.TryParse(http.User.FindFirstValue(ClaimNames.TenantId), out var tenantId)
-            && await StandingAsync(http, tenantId) is { State: SubscriptionState.ReadOnly })
+            && await StandingAsync(http, tenantId) is { } standing)
         {
-            http.Response.StatusCode = StatusCodes.Status423Locked;
-            http.Response.Headers["X-Subscription"] = "read-only";
-            await http.Response.WriteAsJsonAsync(new { title = Translator.T(ReadOnlyRefusal), status = 423, code = ReadOnlyCode }, options: null, contentType: "application/problem+json");
-            return;
+            if (standing.State == SubscriptionState.ReadOnly && !Allowed(http.Request.Path))
+            {
+                http.Response.StatusCode = StatusCodes.Status423Locked;
+                http.Response.Headers["X-Subscription"] = "read-only";
+                await http.Response.WriteAsJsonAsync(new { title = Translator.T(ReadOnlyRefusal), status = 423, code = ReadOnlyCode }, options: null, contentType: "application/problem+json");
+                return;
+            }
+            if (standing.State >= SubscriptionState.Suspended && !http.Request.Path.StartsWithSegments("/api/auth"))
+            {
+                http.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await http.Response.WriteAsJsonAsync(new { title = Translator.T(EndedRefusal), status = 403, code = EndedCode }, options: null, contentType: "application/problem+json");
+                return;
+            }
         }
         await next();
     });

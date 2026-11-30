@@ -57,6 +57,42 @@ public class SubscriptionGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Read_only_still_prints_labels()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var asset = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site))));
+        Assert.Equal(SubscriptionState.ReadOnly, await MoveAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-2)));
+
+        // Labels are made from what is stored; nothing is saved, so the read-only organization can still print them.
+        var labels = await Ok(await org.Admin.PostAsJsonAsync("/api/labels", new { type = "asset", ids = new[] { asset } }));
+
+        Assert.Equal(asset, Id(Assert.Single(labels.EnumerateArray())));
+        Assert.Equal((HttpStatusCode)423, (await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site, "New"))).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task A_suspended_organization_refuses_changes_whatever_session_is_left()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var asset = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site))));
+        // The state is set directly (without ending sessions): the gate itself must stop a request that still arrives with a valid sign-in.
+        await DbAsync(fx, async db => { (await db.Tenants.FirstAsync(t => t.Id == org.Tenant)).State = SubscriptionState.Suspended; await db.SaveChangesAsync(); return 0; });
+        SubscriptionGate.Invalidate(fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), org.Tenant);
+
+        var refused = await org.Admin.PutAsJsonAsync($"/api/assets/{asset}", Asset(org.Site, "Renamed"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var body = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("subscription-ended", body.GetProperty("code").GetString());
+        Assert.Equal("This organization's CMX subscription has ended. Contact CWorks.", body.GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site, "New"))).StatusCode);
+        // Signing out is still allowed.
+        Assert.Equal(HttpStatusCode.OK, (await org.Admin.PostAsync("/api/auth/logout", null)).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Renewal_lifts_the_refusal_at_once()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

@@ -18,6 +18,8 @@ public class SubscriptionGatePathTests
     [InlineData("/api/organization-exports", true)]
     [InlineData("/api/organization-exports/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/download", true)]
     [InlineData("/api/organization-exportsx", false)]
+    [InlineData("/api/labels", true)]
+    [InlineData("/api/labelsx", false)]
     [InlineData("/api/assets", false)]
     public void Allowed_paths(string path, bool allowed) => Assert.Equal(allowed, SubscriptionGate.Allowed(new PathString(path)));
 }
