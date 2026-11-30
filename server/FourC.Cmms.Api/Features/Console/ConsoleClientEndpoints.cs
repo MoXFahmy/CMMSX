@@ -341,18 +341,22 @@ public static class ConsoleClientEndpoints
     // ---------------- Suspending and reactivating ----------------
 
     /// <summary>
-    /// Saves a change to a client read a moment ago. False when the client has been deleted since (its row is gone, so the save found nothing
-    /// to change); any other failure goes on to fail the request.
+    /// Saves a change to a client read a moment ago, under its row lock. False, with nothing saved, when the client has been deleted since (its
+    /// row is gone) or its deletion has started since (0.29.7: its row stays while its rows go, and nothing may change it, least of all bring it
+    /// back): the deletion's claim and this save take the same row lock, so one of them waits for the other. Any other failure fails the request.
     /// </summary>
     internal static async Task<bool> SavedAsync(CmmsDbContext db, Guid clientId, CancellationToken ct)
     {
-        try { await db.SaveChangesAsync(ct); return true; }
-        catch (DbUpdateException)
+        var saved = await db.InTransactionAsync(async tk =>
         {
-            db.ChangeTracker.Clear();
-            if (await db.Tenants.AsNoTracking().AnyAsync(x => x.Id == clientId, ct)) throw;
-            return false;
-        }
+            var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {clientId}").ToListAsync(tk);
+            // A statement of its own, after the lock, so it sees a deletion started while this request waited for the row.
+            if (held.Count == 0 || await db.ClientDeletions.AnyAsync(d => d.ClientId == clientId, tk)) return false;
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, tk); // accepted once committed: a retry saves the same changes again
+            return true;
+        }, ct);
+        if (saved) db.ChangeTracker.AcceptAllChanges();
+        return saved;
     }
 
     private static string? ReasonProblem(string? reason) =>
@@ -539,8 +543,9 @@ public static class ConsoleClientEndpoints
         {
             ClientId = id, ClientName = t.Name, Slug = t.Slug, ClientCreatedAt = t.CreatedAt, DeletedAt = now, DeletedBy = me.FullName,
             Counts = "{}", ExportId = exportId, SkippedExportReason = exportId is null ? reason : null,
+            // Counted from today for now; ClientDeletionWorker moves both on to the day the deletion completes, in this time zone.
             DatabaseCopiesGoneBy = today.AddDays(config.GetValue("Operator:DatabaseBackupDays", DefaultDatabaseBackupDays)),
-            LondonFileVersionsGoneBy = today.AddDays(LondonFileVersionDays),
+            LondonFileVersionsGoneBy = today.AddDays(LondonFileVersionDays), TimeZone = t.Settings.TimeZone,
         };
         await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == id), ct);
         var (manual, endsOn) = (t.SuspendedManually, t.EndsOn);

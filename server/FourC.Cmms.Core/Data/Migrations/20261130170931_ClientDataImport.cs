@@ -49,6 +49,13 @@ namespace FourC.Cmms.Core.Data.Migrations
                 type: "nvarchar(max)",
                 nullable: true);
 
+            migrationBuilder.AddColumn<string>(
+                name: "TimeZone",
+                table: "ClientDeletions",
+                type: "nvarchar(100)",
+                maxLength: 100,
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "LegacyBackups",
                 columns: table => new
@@ -178,6 +185,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
             migrationBuilder.DropColumn(
                 name: "FileKeys",
+                table: "ClientDeletions");
+
+            migrationBuilder.DropColumn(
+                name: "TimeZone",
                 table: "ClientDeletions");
         }
     }

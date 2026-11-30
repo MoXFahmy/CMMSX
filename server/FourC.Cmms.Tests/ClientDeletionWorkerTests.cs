@@ -131,6 +131,42 @@ public class ClientDeletionWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture
     }
 
     [SkippableFact]
+    public async Task The_dates_count_from_the_day_the_delete_completes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        const string zone = "Pacific/Kiritimati"; // UTC+14: its day is seldom UTC's
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await DbAsync(fx, async db =>
+        {
+            var t = await db.Tenants.FirstAsync(x => x.Id == org.Tenant);
+            t.Settings.TimeZone = zone;
+            return await db.SaveChangesAsync();
+        });
+        await SuspendAsync(owner, org.Tenant);
+        var id = await StartedAsync(await DeleteAsync(owner, org.Tenant));
+
+        // When asked for, the record counts from the organization's today and keeps its time zone (its row goes before the record completes).
+        var asked = await RecordAsync(id);
+        Assert.Equal(zone, asked.TimeZone);
+        var askedDay = SubscriptionRules.Today(zone, asked.DeletedAt);
+        Assert.Equal(askedDay.AddDays(365), asked.DatabaseCopiesGoneBy);
+        Assert.Equal(askedDay.AddDays(90), asked.LondonFileVersionsGoneBy);
+
+        // Asked for three days ago (the record as the console wrote it then), and only finished now: the copies age out from today.
+        await DbAsync(fx, db => db.ClientDeletions.Where(x => x.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(x => x.DeletedAt, asked.DeletedAt.AddDays(-3))
+            .SetProperty(x => x.DatabaseCopiesGoneBy, asked.DatabaseCopiesGoneBy.AddDays(-3))
+            .SetProperty(x => x.LondonFileVersionsGoneBy, asked.LondonFileVersionsGoneBy.AddDays(-3))));
+        Assert.Equal(1, await Worker.RunOnceAsync(CancellationToken.None));
+        var d = await RecordAsync(id);
+        var completedDay = SubscriptionRules.Today(zone, d.CompletedAt!.Value);
+        Assert.Equal(completedDay.AddDays(365), d.DatabaseCopiesGoneBy);
+        Assert.Equal(completedDay.AddDays(90), d.LondonFileVersionsGoneBy);
+        Assert.Equal(asked.DeletedAt.AddDays(-3), d.DeletedAt); // when it was asked for stays
+    }
+
+    [SkippableFact]
     public async Task An_interrupted_delete_resumes()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

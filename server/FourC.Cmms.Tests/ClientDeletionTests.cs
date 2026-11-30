@@ -507,6 +507,58 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
     /// <summary>The claim (<c>UPDATE … SET [t].[IsActive] = @p FROM [Tenants]</c>): the one write that holds the organization's row before its rows go.</summary>
     private const string ClaimMarker = "].[IsActive] = @";
 
+    /// <summary>The row lock the console's saves of a client take before saving (<see cref="ConsoleClientEndpoints.SavedAsync"/>).</summary>
+    private const string SaveLockMarker = "FROM [Tenants] WITH (UPDLOCK, ROWLOCK)";
+
+    [SkippableFact]
+    public async Task A_change_saved_after_the_delete_started_changes_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var worker = fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>();
+        Func<Task> before = () => Task.CompletedTask;
+        var touch = new TouchOnce(() => before());
+        var racing = await OwnerOnHostAsync(touch);
+
+        // A reactivation (or a plan change) that read the client before its deletion started, and saves after the claim committed: 404, and
+        // the client stays suspended and switched off while its rows go (its people can't sign in, its keys don't work).
+        async Task RacedAsync(Func<Guid, Task<HttpResponseMessage>> change, string action)
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            await SuspendAsync(owner, org.Tenant);
+            var was = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == org.Tenant));
+            before = async () => await StartedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over"));
+            touch.Arm(SaveLockMarker);
+            var r = await change(org.Tenant);
+            Assert.True(touch.Fired, "the save was never seen");
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+            Assert.Equal(ConsoleClientEndpoints.ClientNotFound, await Title(r));
+            var t = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == org.Tenant));
+            Assert.Equal((false, SubscriptionState.Suspended, true, was.EndsOn, was.Kind), (t.IsActive, t.State, t.SuspendedManually, t.EndsOn, t.Kind));
+            Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == action);
+            Assert.Equal(1, await worker.RunOnceAsync(CancellationToken.None));
+            Assert.False(await TenantExistsAsync(org.Tenant));
+        }
+        await RacedAsync(id => racing.PostAsJsonAsync($"/api/operator/clients/{id}/reactivate", new { reason = "Paid", noEnd = true }), "ClientReactivated");
+        await RacedAsync(id => racing.PutAsJsonAsync($"/api/operator/clients/{id}/plan", new { kind = "Paid", endsOn = Today.AddDays(90) }), "PlanChanged");
+
+        // Whatever else might write a client's dates or suspension while it is being deleted, the subscription cycle never brings it back.
+        var late = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, late.Tenant);
+        await StartedAsync(await DeleteAsync(owner, late.Tenant, Name, "Contract over"));
+        // Dates that would make it Active again: no suspension, no end.
+        await DbAsync(fx, db => db.Tenants.Where(x => x.Id == late.Tenant)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SuspendedManually, false).SetProperty(x => x.Kind, PlanKind.Paid).SetProperty(x => x.EndsOn, (DateOnly?)null)));
+        var lines = (await LogAsync(late.Tenant)).Count;
+        using (var scope = fx.Factory!.Services.CreateScope())
+            Assert.Equal(SubscriptionState.Suspended,
+                await Subscriptions.ApplyAsync(scope.ServiceProvider, late.Tenant, DateTimeOffset.UtcNow, "CMX", null, CancellationToken.None));
+        var lateRow = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == late.Tenant));
+        Assert.Equal((false, SubscriptionState.Suspended), (lateRow.IsActive, lateRow.State));
+        Assert.Equal(lines, (await LogAsync(late.Tenant)).Count);
+        Assert.Equal(1, await worker.RunOnceAsync(CancellationToken.None));
+    }
+
     [SkippableFact]
     public async Task A_delete_that_loses_a_race_changes_nothing()
     {

@@ -75,7 +75,8 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await DbAsync(fx, db => OrganizationEraser.EraseAsync(db, id, _ => Task.FromResult(true), CancellationToken.None));
         });
         var racing = await OwnerOnHostAsync(touch);
-        const string Save = "UPDATE [Tenants]"; // the tracked save: the client's row and the operator log
+        // The save (the client's row and the operator log) takes the client's row lock first (0.29.7); the client goes just before that.
+        const string Save = "FROM [Tenants] WITH (UPDLOCK, ROWLOCK)";
 
         async Task<Guid> OrgToDeleteAsync(Action<Tenant>? prepare = null)
         {

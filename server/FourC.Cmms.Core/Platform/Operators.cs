@@ -83,4 +83,9 @@ public class ClientDeletion : Entity
     /// time the files are removed). Cleared when the deletion completes: a key can hold an uploaded file's name.
     /// </summary>
     public string? FileKeys { get; set; }
+    /// <summary>
+    /// 0.29.7: the organization's time zone when the deletion started (its row is gone by the time the deletion completes), so the dates the
+    /// copies are gone by can be counted from the day it completed.
+    /// </summary>
+    public string? TimeZone { get; set; }
 }

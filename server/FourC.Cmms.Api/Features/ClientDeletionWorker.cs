@@ -16,8 +16,8 @@ namespace FourC.Cmms.Api.Features;
 /// <item>removes the organization's rows in batches of <see cref="BatchSize"/>, then its row (<see cref="OrganizationEraser.EraseInBatchesAsync"/>),
 /// adding each batch to the record's <c>RowsDeleted</c>;</item>
 /// <item>removes its files, from the list taken when the deletion started (a file the storage refuses is counted, never an error);</item>
-/// <item>completes the record (the date, the files not deleted, the file list cleared) together with the operator log line
-/// <c>ClientDeleted</c>, once whatever happens.</item>
+/// <item>completes the record (the date; the days its copies are gone by, counted from that date; the files not deleted; the file list
+/// cleared) together with the operator log line <c>ClientDeleted</c>, once whatever happens.</item>
 /// </list>
 /// Every step can run again, so a deletion a restart interrupted is finished by the next run, from where it stopped. It runs when the server
 /// starts, every <c>Deletion:PollMilliseconds</c> (a minute by default) and at once when a deletion starts on this server (<see cref="Wake"/>).
@@ -113,11 +113,17 @@ public sealed class ClientDeletionWorker(IServiceScopeFactory scopes, IConfigura
         var opened = await db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == d.ClientId && e.Action == StartedAction)
             .OrderByDescending(e => e.At).Select(e => new { e.OperatorId, e.Reason }).FirstOrDefaultAsync(ct);
         var now = DateTimeOffset.UtcNow;
+        // The copies age out counting from the day the data actually went, not the day the deletion was asked for: both dates move on by the
+        // whole days between the two, in the organization's own time zone (as the console counted them at the start).
+        var zone = d.TimeZone ?? "UTC";
+        var later = Math.Max(0, SubscriptionRules.Today(zone, now).DayNumber - SubscriptionRules.Today(zone, d.DeletedAt).DayNumber);
         var done = await db.InTransactionAsync(async tk =>
         {
             db.ChangeTracker.Clear(); // a retry starts from nothing: the log line isn't added twice
             if (await db.ClientDeletions.Where(x => x.Id == id && x.CompletedAt == null).ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.CompletedAt, now)
+                    .SetProperty(x => x.DatabaseCopiesGoneBy, d.DatabaseCopiesGoneBy.AddDays(later))
+                    .SetProperty(x => x.LondonFileVersionsGoneBy, d.LondonFileVersionsGoneBy.AddDays(later))
                     .SetProperty(x => x.FilesNotDeleted, failed)
                     .SetProperty(x => x.FileKeys, (string?)null)
                     // Every counted row is gone, including a batch a restart cut off between its save and its count.

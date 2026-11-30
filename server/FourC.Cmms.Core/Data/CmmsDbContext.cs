@@ -455,6 +455,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.DeletedBy).HasMaxLength(200);
             e.Property(x => x.SkippedExportReason).HasMaxLength(500);
             e.Property(x => x.IrelandPurgedBy).HasMaxLength(200);
+            e.Property(x => x.TimeZone).HasMaxLength(100);
             e.HasIndex(x => x.ClientId);
         });
 
