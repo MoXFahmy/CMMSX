@@ -1,7 +1,7 @@
 import type { AssetOption } from '../AssetPicker';
 import type { PlaceAsset, PlaceValue } from './placeChange';
 
-/** Pages joined into one list without repeats: an asset can shift across an offset boundary between loads, and the picker rejects duplicates. `initial` goes first when no page has it. */
+/** Pages joined into one list without repeats: an asset can shift across an offset boundary between loads, and the picker rejects duplicates. `initial` goes first, and a page's copy of the same asset is dropped. */
 export function flattenAssets(pages: AssetOption[][], initial?: AssetOption | null): AssetOption[] {
   const seen = new Set<string>();
   const out: AssetOption[] = [];
@@ -21,8 +21,11 @@ export function flattenAssets(pages: AssetOption[][], initial?: AssetOption | nu
 export function rememberedAsset(value: PlaceValue, picked: AssetOption | null, initial: AssetOption | null | undefined, captured: Map<string, PlaceAsset>): PlaceAsset | null {
   const id = value.assetId;
   if (!id) return null;
-  const src = picked?.id === id ? picked : initial?.id === id ? initial : null;
-  if (src && src.siteId !== undefined && src.locationId !== undefined) return { id, siteId: src.siteId, locationId: src.locationId };
+  const sources = [picked, initial].filter((o): o is AssetOption => !!o && o.id === id);
+  // A source that knows its place wins over anything captured earlier from the value.
+  const knows = sources.find((o) => o.siteId !== undefined && o.locationId !== undefined);
+  if (knows) return { id, siteId: knows.siteId!, locationId: knows.locationId! };
+  const src = sources[0] ?? null;
   let known = captured.get(id);
   if (!known) {
     known = { id, siteId: src?.siteId ?? value.siteId ?? '', locationId: src?.locationId !== undefined ? src.locationId : value.locationId };

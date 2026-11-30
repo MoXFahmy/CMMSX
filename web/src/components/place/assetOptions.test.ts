@@ -22,6 +22,16 @@ describe('rememberedAsset', () => {
     expect(rememberedAsset(val('1'), null, a('1'), cap)).toEqual({ id: '1', siteId: 's1', locationId: 'l1' });
     expect(rememberedAsset(val('1', 's1', 'parent'), null, a('1'), cap)).toEqual({ id: '1', siteId: 's1', locationId: 'l1' });
   });
+  it('an initial that knows its place beats a captured fallback', () => {
+    const cap = new Map();
+    // First seen without a place (filter from the URL): captured from the value.
+    expect(rememberedAsset(val('1', null, 'up'), null, a('1'), cap)).toEqual({ id: '1', siteId: '', locationId: 'up' });
+    // The full asset arrives later: its own place wins, even a place-less one.
+    expect(rememberedAsset(val('1', null, 'up'), null, a('1', { siteId: 's1', locationId: null }), cap)).toEqual({ id: '1', siteId: 's1', locationId: null });
+  });
+  it('a picked asset without a place does not hide an initial that has one', () => {
+    expect(rememberedAsset(val('1'), a('1'), a('1', { siteId: 's2', locationId: 'r' }), new Map())).toEqual({ id: '1', siteId: 's2', locationId: 'r' });
+  });
   it('synthesises one with an empty site when nothing is known', () => {
     expect(rememberedAsset(val('9', null, null), null, null, new Map())).toEqual({ id: '9', siteId: '', locationId: null });
   });

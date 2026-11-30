@@ -14,7 +14,7 @@ import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconAlertTriangle, IconBox, IconChartBar, IconCoin, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
-import type { ReportColumnType, ReportDef, ReportResult } from '@/api/types';
+import type { AssetDetail, ReportColumnType, ReportDef, ReportResult } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -97,12 +97,12 @@ export function ReportViewPage() {
     components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined };
   const needsAsset = !!assetParam && !q.assetId;
   const { data: centres } = useCostCentres();
-  const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${q.assetId}`), enabled: !!q.assetId });
+  const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<AssetDetail>(`/assets/${q.assetId}`), enabled: !!q.assetId });
   // 0.29.5: site and asset stay linked (picking an asset fills the site); a report shows only the boxes it takes.
   const place = usePlaceFields({
     mode: 'filter', withLocation: false, assetLabel: t('wo.asset'), value: reportPlaceValue(has('siteId'), p('siteId') || null, q.assetId ?? null),
     onChange: (v) => set(reportPlacePatch(has('siteId'), v)),
-    initialAsset: chosenAsset && q.assetId ? { id: q.assetId, assetNumber: chosenAsset.assetNumber, name: chosenAsset.name } : null,
+    initialAsset: chosenAsset && q.assetId ? { id: q.assetId, assetNumber: chosenAsset.assetNumber, name: chosenAsset.name, siteId: chosenAsset.siteId, locationId: chosenAsset.locationId ?? null } : null,
   });
   const { data, isFetching, error } = useQuery({ queryKey: ['report', key, q], queryFn: () => get<ReportResult>(`/reports/${key}`, q), enabled: !!def && !needsAsset, placeholderData: (prev) => (prev?.key === key ? prev : undefined) });
   const NONE: DataTableSortStatus<Record<string, unknown>> = { columnAccessor: '__none', direction: 'asc' };

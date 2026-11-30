@@ -25,7 +25,10 @@ public static class Places
         if (now.LocationId is { } loc && !await db.Locations.AnyAsync(l => l.Id == loc && l.SiteId == now.SiteId, ct))
             v.Add("locationId", "Location must belong to the selected site.");
         if (now.AssetId is { } asset && !await db.Assets.AnyAsync(a => a.Id == asset && a.SiteId == now.SiteId, ct))
+        {
             v.Add("assetId", "Asset must belong to the selected site.");
+            return; // one message per field: the location rule below would only repeat it
+        }
         if (before is not null && before == now) return;
         if (now.AssetId is not { } assetId || now.LocationId is not { } locationId) return;
         var assetPlace = await db.Assets.Where(a => a.Id == assetId).Select(a => new { a.LocationId, Path = a.Location != null ? a.Location.Path : null }).FirstOrDefaultAsync(ct);

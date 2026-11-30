@@ -8,6 +8,7 @@ import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDateTime, fmtQty } from '@/components/utils';
 import { useTech } from './useTech';
 import { placeText } from '@/components/place/placeText';
+import { requestPlace } from './requestPlace';
 
 const PRIORITIES: WorkPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -73,7 +74,7 @@ export function PlacePage() {
       <ReadingModal meter={meters.find((m) => m.id === meter)} onClose={() => setMeter(null)}
         onSave={(p) => void add({ type: 'reading.add', payload: { meterId: meter, ...p } })} />
       <RequestModal opened={requestOpen} onClose={() => setRequestOpen(false)} withAsset={!!asset}
-        onSave={(p) => void add({ type: 'request.create', payload: { ...p, siteId, assetId: asset?.id ?? null, locationId: location?.id ?? null } })} />
+        onSave={(p) => void add({ type: 'request.create', payload: { ...p, ...requestPlace({ kind, siteId, assetId: asset?.id ?? null, locationId: location?.id ?? null }) } })} />
     </Stack>
   );
 }

@@ -46,12 +46,12 @@ export function WorkRequestsPage() {
   const tab = p('tab') || wrDefaultTab(can);
   const openId = p('open') || null;
   const { data: h } = useHierarchy();
-  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
+  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<AssetDetail>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
   // 0.29.5: site, location and asset stay linked; one URL update for all three.
   const place = usePlaceFields({
     mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
     onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }),
-    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null,
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name, siteId: filterAsset.siteId, locationId: filterAsset.locationId ?? null } : null,
   });
   const listQuery = apiQuery('work-requests', lp.params, can);
   const { data, isFetching } = useQuery({

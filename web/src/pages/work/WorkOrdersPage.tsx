@@ -10,7 +10,7 @@ import { SlaText } from '@/components/SlaBadge';
 import { DataTable } from 'mantine-datatable';
 import { IconAdjustmentsHorizontal, IconFilterOff, IconFlag, IconPlus, IconSearch, IconUserPlus, IconCoin, IconArrowsExchange } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
-import { HOLD_REASONS, type HoldReason, type Lookup, type Paged, type WorkOrderListItem, type WorkOrderStatus, type WorkPriority } from '@/api/types';
+import { HOLD_REASONS, type AssetDetail, type HoldReason, type Lookup, type Paged, type WorkOrderListItem, type WorkOrderStatus, type WorkPriority } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { teamOptions, useTeams } from '@/components/teams';
@@ -70,7 +70,7 @@ export function WorkOrdersPage() {
   // Chips and options read the reader's name (0.28.0-2); the filter values stay ids.
   const codeName = (list: Lookup[] | undefined) => ([v]: string[]) => (v === 'none' ? t('codes.notRecorded') : lookupName(list, v));
   const codeFilter = (list: Lookup[] | undefined) => codeFilterOptions(list, t('codes.notRecorded'));
-  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
+  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<AssetDetail>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
   const count = (s: WorkOrderStatus[] | null) => (summary?.byStatus ?? []).filter((x) => !s || s.includes(x.status)).reduce((a, b) => a + b.count, 0);
   const filtersActive = ['search', 'siteId', 'priority', 'type', 'tradeId', ...EXTRA_FILTERS].some((k) => p(k));
   const tradeOpts = useMemo(() => (trades ?? []).map((x) => ({ value: x.id, label: x.name })), [trades]);
@@ -82,7 +82,7 @@ export function WorkOrdersPage() {
   const place = usePlaceFields({
     mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
     onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId, ...(v.siteId !== (p('siteId') || null) ? { assigneeId: null } : {}) }),
-    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null,
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name, siteId: filterAsset.siteId, locationId: filterAsset.locationId ?? null } : null,
   });
   const { data: employees } = useEmployees(p('siteId') || null);
   const empOpts = useMemo(() => (employees ?? []).map((e) => ({ value: e.id, label: e.fullName })), [employees]);
@@ -95,7 +95,7 @@ export function WorkOrdersPage() {
       // The asset rides on the second line (the asset column is hidden by default), so the export keeps it with the title.
       export: [{ key: 'title' }, { key: 'assetNumber', title: terms.asset }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
       render: (w) => <Stack gap={0} style={{ minWidth: 0 }}><Group gap={4} wrap="nowrap"><Text fz="sm" fw={500} lineClamp={1}>{w.title}</Text><StoppedBadge show={w.onlyWhenStopped} size="xs" /></Group>
-        <Text fz="xs" c="dimmed" lineClamp={1}>{placeText(w, { withSite: false })}
+        <Text fz="xs" c="dimmed" lineClamp={1}>{w.assetNumber && <CodeText>{w.assetNumber}</CodeText>}{(() => { const rest = placeText({ ...w, assetNumber: null }, { withSite: false }); return w.assetNumber && rest ? ` · ${rest}` : rest; })()}
           {` · ${t(`workType.${w.type}`)}`}{w.tradeName && ` · ${w.tradeName}`}{w.cancelReasonName && ` · ${w.cancelReasonName}`}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true,
       export: [{ key: 'status' }, { key: 'holdReason', title: t('wo.holdReason') }],

@@ -53,6 +53,17 @@ public class PlaceRulesTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Asset_at_another_site_with_a_location_gets_one_message_on_the_asset()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var t = await TreeAsync(fx);
+        var body = await Bad(await t.Admin.PostAsJsonAsync("/api/work-orders", Wo(t, t.B1, t.AssetS2)));
+        var messages = System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("errors").GetProperty("assetId");
+        Assert.Equal(1, messages.GetArrayLength());
+        Assert.Equal("Asset must belong to the selected site.", messages[0].GetString());
+    }
+
+    [SkippableFact]
     public async Task Work_order_asset_below_the_location_is_accepted()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

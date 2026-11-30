@@ -49,7 +49,9 @@ export function usePlaceFields(p: PlaceFieldsProps): { site: React.ReactNode; lo
     const res = placeChange(value, edit, { locations, asset: remembered, mode, assetScope });
     onChange(res.value);
     // A site edit that empties the asset says "site"; a location edit says "location".
-    setNote(res.cleared.map((c) => (c === 'asset' && edit.kind === 'site' ? 'assetBySite' : c)));
+    // Emptying a filter's site (no site chosen) clears nothing worth a note.
+    if (edit.kind === 'site' && !edit.siteId) setNote([]);
+    else setNote(res.cleared.map((c) => (c === 'asset' && edit.kind === 'site' ? 'assetBySite' : c)));
     if (res.value.assetId === null) { setPicked(null); if (value.assetId) p.onAssetPicked?.(null); }
   };
 

@@ -11,7 +11,7 @@ import { DataTable } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconCalendarPlus, IconGauge, IconPlus, IconSearch } from '@tabler/icons-react';
 import { ApiError, get, post, put } from '@/api/client';
-import type { ForecastItem, MeterItem, MeterReadingItem, Paged, PmRunResult, PmScheduleListItem, PmTaskListItem } from '@/api/types';
+import type { AssetDetail, ForecastItem, MeterItem, MeterReadingItem, Paged, PmRunResult, PmScheduleListItem, PmTaskListItem } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { AssetPicker } from '@/components/AssetPicker';
@@ -61,12 +61,12 @@ function SchedulesTab() {
   const lp = useListParams<PmScheduleListItem>({ sort: 'nextDueDate', dir: 'asc' });
   const { p, set } = lp;
   const { data: h } = useHierarchy();
-  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
+  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<AssetDetail>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
   // 0.29.5: site, location and asset stay linked; one URL update for all three.
   const place = usePlaceFields({
     mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
     onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }),
-    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null,
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name, siteId: filterAsset.siteId, locationId: filterAsset.locationId ?? null } : null,
   });
   const listQuery = apiQuery('pm-schedules', lp.params, can);
   const { data, isFetching } = useQuery({

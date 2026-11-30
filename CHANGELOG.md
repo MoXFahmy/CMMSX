@@ -28,8 +28,8 @@ server refuses an asset that isn't at the chosen location. No database change an
   Asset lists can be narrowed by site and location, a report that uses only an asset no longer keeps a hidden site, and a
   serial unit's "fitted to" can be narrowed by site and location.
 - **One place line**, asset first: "Asset · Building › Room". It is used on the work order list rows (the site shows there only
-  when the order has no location) and on the phone's job and scanned-place pages (there with the site: "Asset · Site › Building ›
-  Room"). Other screens are unchanged.
+  when the order has no location) and on the phone's job and scanned-place pages (there the site, building and room show
+  as "Site › Building › Room" under the asset, which is shown separately above). Other screens are unchanged.
 - People limited to some sites or branches see only their own in these boxes; no new access rules.
 
 ### For technicians

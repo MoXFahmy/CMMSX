@@ -67,7 +67,7 @@ the list follows the tree: a parent, then its components. With neither chosen it
 | The site | A location or asset that isn't at the new site is cleared, with a note ("… cleared: it isn't at the chosen site"). Ones that are there stay. |
 | The location | The asset stays if it is at the new location or below it. Otherwise it is cleared, with a note. |
 
-**List filters** follow the same tree, with two differences:
+**List filters** follow the same tree, with three differences:
 
 - Picking an asset sets the site and keeps the chosen location if it holds the asset. It never narrows the location to the
   asset's own place, so the asset's history from before it was moved still lists.

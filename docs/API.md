@@ -70,7 +70,7 @@ These answer 403 "API keys can't do this.". A read-only key answers 403 "This ke
 
 | Answer | Meaning |
 | --- | --- |
-| 400 | The request is wrong; `errors` lists each field's problem. |
+| 400 | The request is wrong; `errors` lists each field's problem. When a location and an asset are both sent (POST and PUT work orders, POST work requests, PM schedules), `assetId` answers "The asset isn't at this location or below it." if the asset sits elsewhere. |
 | 401 "The API key isn't valid." | The key is missing, wrong, revoked or expired, or its account or organization is inactive. |
 | 403 | The account's roles don't allow it, or keys can't do it. |
 | 404 | No such record, or outside the account's sites. |
