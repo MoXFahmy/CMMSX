@@ -76,6 +76,9 @@ jobs:
       - name: Test the security check
         # Canned tool output only (no Docker, no network); jq is on the runner.
         run: bash scripts/test-security-check.sh
+      - name: Test the recovery purge script
+        # A stand-in for the AWS CLI only (no AWS, no network); jq is on the runner. The shellcheck line covers it (scripts/*.sh).
+        run: bash scripts/test-dr-purge-org.sh
   security:
     timeout-minutes: 20
     # Known-vulnerable packages (NuGet, npm) and leaked secrets; scripts/security-check.sh explains the rules and the allowlist.

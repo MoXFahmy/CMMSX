@@ -194,14 +194,15 @@ public static class OrganizationEraser
 
     /// <summary>
     /// Removes the organization's files once its rows are gone, a few at a time: only those under its own folders (its id without dashes, or
-    /// with them, as imports name theirs), so a record pointing into another organization's files can't remove them. Never throws: a file the
+    /// with them, as imports name theirs), and never a key with a <c>..</c> segment or a backslash, so a record pointing into another
+    /// organization's files (directly, or by climbing out of its own folder) can't remove them. Never throws: a file the
     /// storage refuses is logged by the organization's id and the exception's type (never the key, which can hold an uploaded file's name) and
     /// counted. How many couldn't be removed.
     /// </summary>
     public static async Task<int> DeleteFilesAsync(IFileStorage storage, Guid tenantId, IReadOnlyCollection<string> keys, ILogger log)
     {
         string[] folders = [$"{tenantId:N}/", $"{tenantId:D}/"];
-        var own = keys.Where(k => folders.Any(f => k.StartsWith(f, StringComparison.Ordinal))).ToList();
+        var own = keys.Where(k => folders.Any(f => k.StartsWith(f, StringComparison.Ordinal)) && !k.Contains('\\') && !k.Split('/').Contains("..")).ToList();
         if (own.Count < keys.Count)
             log.LogWarning("Organization {TenantId}: {Count} file keys outside its folders were left alone", tenantId, keys.Count - own.Count);
         var failed = 0;

@@ -38,6 +38,9 @@ public static class ConsoleClientEndpoints
     public const string ExportFirst = "Export the data first, or tick “Delete without an export” and give a reason.";
     public const string DeletionNotFound = "Deletion record not found.";
     public const string AlreadyPurged = "The Ireland file copies are already marked as purged.";
+    /// <summary>The longest reason an operator can give (the operator log's and the deletion record's column).</summary>
+    public const int MaxReasonLength = 500;
+    public const string ReasonTooLong = "Keep the reason to 500 characters.";
     /// <summary>How recent an export must be for a client to be deleted without giving a reason.</summary>
     public static readonly TimeSpan ExportRecentFor = TimeSpan.FromDays(30);
     /// <summary>How long the London files bucket keeps a deleted file's old versions (infra/aws/cmms.yml, NoncurrentDays).</summary>
@@ -331,7 +334,7 @@ public static class ConsoleClientEndpoints
     // ---------------- Suspending and reactivating ----------------
 
     private static string? ReasonProblem(string? reason) =>
-        Clean(reason) is not { } r ? "Give a reason." : r.Length > 500 ? "Keep the reason to 500 characters." : null;
+        Clean(reason) is not { } r ? "Give a reason." : r.Length > MaxReasonLength ? ReasonTooLong : null;
 
     /// <summary>
     /// Suspends the client now, with a reason, until someone reactivates it (new dates don't lift it): from the organization's today, or
@@ -456,6 +459,7 @@ public static class ConsoleClientEndpoints
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var e = await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, ct,
             created: export => OperatorLog.Add(db, me.FullName, me.Id, "ExportRequested", id, t.Name, new { exportId = export.Id }));
+        if (e is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound); // deleted a moment ago
         return Results.Ok(new { e.Id, e.RequestedAt, e.RequestedBy, e.Status, e.Size, e.ReadyAt, e.ExpiresAt, e.DownloadedAt });
     }
 
@@ -479,11 +483,12 @@ public static class ConsoleClientEndpoints
     /// Deletes a suspended client (or one due for deletion) for good, once the Owner has typed its name (trimmed, any letter case) and either an
     /// export finished in the last <see cref="ExportRecentFor"/> exists or a reason for deleting without one is given. What it had is counted and
     /// its files listed first; its sessions are ended again (suspension ended them already); then every row it has goes in one transaction
-    /// (<see cref="OrganizationEraser"/>), whose claim checks under the organization's row lock that it is still suspended or due for deletion, and
-    /// which saves the deletion record and the operator log entry with it. Its files are removed after the commit (its export zips with them, as
-    /// intended): a file the storage refuses is counted on the record, never an error. The record keeps the name, short name, created date and
-    /// counts, never a record of the client's, and says when the database copies and London's file versions are gone. Ireland's copies wait for
-    /// the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
+    /// (<see cref="OrganizationEraser"/>), whose claim checks under the organization's row lock that it is still suspended or due for deletion
+    /// and still as it was read (its manual suspension and Ends on: a reactivation in flight makes it a 409; a delete that got there first, a
+    /// 404), and which saves the deletion record and the operator log entry (with any reason given) with it. Its files are removed after the
+    /// commit (its export zips with them, as intended): a file the storage refuses is counted on the record, never an error. The record keeps
+    /// the name, short name, created date and counts, never a record of the client's, and says when the database copies and London's file
+    /// versions are gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
     /// </summary>
     private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http, IFileStorage storage,
         IMemoryCache cache, IConfiguration config, ILoggerFactory logs, CancellationToken ct)
@@ -495,7 +500,7 @@ public static class ConsoleClientEndpoints
         if (t.State is not (SubscriptionState.Suspended or SubscriptionState.DueForDeletion)) return OperatorAuth.Problem(DeleteOnlyStopped);
         if (!string.Equals(req?.ConfirmName?.Trim(), t.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return OperatorAuth.Problem(DeleteNameMismatch);
         var reason = Clean(req?.SkipExportReason);
-        if (reason?.Length > 500) return OperatorAuth.Problem("Keep the reason to 500 characters.");
+        if (reason?.Length > MaxReasonLength) return OperatorAuth.Problem(ReasonTooLong);
         var recent = now - ExportRecentFor;
         var exportId = await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.TenantId == id && e.ReadyAt != null && e.ReadyAt >= recent)
             .OrderByDescending(e => e.ReadyAt).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
@@ -513,19 +518,27 @@ public static class ConsoleClientEndpoints
             LondonFileVersionsGoneBy = today.AddDays(LondonFileVersionDays),
         };
         await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == id), ct);
+        // The claim: still stopped, and still as it was read (a reactivation saves SuspendedManually and Ends on before the state follows).
+        var (manual, endsOn) = (t.SuspendedManually, t.EndsOn);
         var erased = await OrganizationEraser.EraseAsync(db, id,
-            claim: async tk => await db.Tenants.Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion))
+            claim: async tk => await db.Tenants
+                .Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion)
+                    && x.SuspendedManually == manual && x.EndsOn == endsOn)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) == 1,
             ct,
             finish: tk =>
             {
                 db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
                 db.ClientDeletions.Add(deletion);
-                OperatorLog.Add(db, me.FullName, me.Id, "ClientDeleted", id, t.Name, new { deletionId = deletion.Id, exportId }, deletion.SkippedExportReason);
+                OperatorLog.Add(db, me.FullName, me.Id, "ClientDeleted", id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
                 return db.SaveChangesAsync(tk);
             });
-        // Not erased: its state changed meanwhile, unless a retry after a lost reply found its own deletion already done.
-        if (!erased && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct)) return OperatorAuth.Problem(DeleteOnlyStopped, StatusCodes.Status409Conflict);
+        // Not erased: deleted by someone else meanwhile (404), or changed meanwhile (409); unless a retry after a lost reply found its own
+        // deletion already done.
+        if (!erased && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct))
+            return await db.Tenants.AnyAsync(x => x.Id == id, ct)
+                ? OperatorAuth.Problem(DeleteOnlyStopped, StatusCodes.Status409Conflict)
+                : OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         SubscriptionGate.Invalidate(cache, id);
 
         // The rows are gone for good from here on: the files follow, whatever the request does now, and nothing below fails the deletion.

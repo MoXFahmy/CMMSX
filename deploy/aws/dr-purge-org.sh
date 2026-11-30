@@ -9,14 +9,18 @@
 # London keeps old versions for 90 days and then removes them itself; --also-london removes them now.
 #
 # Only for an organization already deleted in the console: its id is the client id shown on the deletion record (with or
-# without dashes). Run it in AWS CloudShell with your own administrator credentials (it needs cloudformation:DescribeStacks,
+# without dashes). A live client's id has the same shape, so the script always looks in London too (read only): a deleted
+# organization has no live files there. If it finds any, it says so and refuses --yes, unless --include-live is also given,
+# which is only for a deletion record that says some files couldn't be deleted.
+# Run it in AWS CloudShell with your own administrator credentials (it needs cloudformation:DescribeStacks,
 # s3:ListBucketVersions, s3:DeleteObjectVersion and s3:BypassGovernanceRetention). The app never runs it.
 #
 #   bash dr-purge-org.sh <organization-id>                         # dry run: counts what it would delete, deletes nothing
 #   bash dr-purge-org.sh <organization-id> --yes                   # deletes the Ireland copies
 #   bash dr-purge-org.sh <organization-id> --yes --also-london     # and London's old versions too
+#   ... --include-live                                             # even though London still has live files
 #
-# Optional settings (environment variables), for --also-london:
+# Optional settings (environment variables), for the London bucket:
 #   APP_STACK=cmms-app      the app's stack (default: cmms-app)
 #   REGION=eu-west-2        the app's region (default: CloudShell's current region)
 #
@@ -24,17 +28,19 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: bash dr-purge-org.sh <organization-id> [--yes] [--also-london]" >&2
+  echo "Usage: bash dr-purge-org.sh <organization-id> [--yes] [--also-london] [--include-live]" >&2
   exit 2
 }
 
 ORG=""
 YES=no
 LONDON=no
+INCLUDE_LIVE=no
 for arg in "$@"; do
   case "$arg" in
     --yes) YES=yes ;;
     --also-london) LONDON=yes ;;
+    --include-live) INCLUDE_LIVE=yes ;;
     -*) usage ;;
     *)
       if [ -n "$ORG" ]; then usage; fi
@@ -85,23 +91,24 @@ DR_ARN=$(stack_output "$DR_STACK" "$DR_REGION" FilesCopyBucketArn)
 DR_BUCKET=${DR_ARN##*:} # arn:aws:s3:::name (a bucket name has no colon)
 check_bucket "$DR_BUCKET" "Ireland files bucket"
 
-if [ "$LONDON" = yes ]; then
-  APP_STACK="${APP_STACK:-cmms-app}"
-  REGION="${REGION:-${AWS_REGION:-$(aws configure get region 2>/dev/null || true)}}"
-  if [ -z "$REGION" ]; then
-    echo "Choose the app's region, e.g.:  REGION=eu-west-2 bash dr-purge-org.sh $DASHED --also-london" >&2
-    exit 2
-  fi
-  LONDON_BUCKET=$(stack_output "$APP_STACK" "$REGION" FilesBucketName)
-  check_bucket "$LONDON_BUCKET" "London files bucket"
+# London is always read (only listed, unless --also-london): a live organization still has live files there.
+APP_STACK="${APP_STACK:-cmms-app}"
+REGION="${REGION:-${AWS_REGION:-$(aws configure get region 2>/dev/null || true)}}"
+if [ -z "$REGION" ]; then
+  echo "Choose the app's region, e.g.:  REGION=eu-west-2 bash dr-purge-org.sh $DASHED" >&2
+  exit 2
 fi
+LONDON_BUCKET=$(stack_output "$APP_STACK" "$REGION" FilesBucketName)
+check_bucket "$LONDON_BUCKET" "London files bucket"
 
 TOTAL=0
+LIVE=0
 
-# survey BUCKET REGION NAME: lists every version and delete marker under each folder into $WORK/NAME-<n>.jsonl (one
-# {"Key", "VersionId"} per line, only keys inside that folder) and prints the counts.
+# survey BUCKET REGION NAME PURGE(yes|no) LIVE(yes|no): lists every version and delete marker under each folder into
+# $WORK/NAME-<n>.jsonl (one {"Key", "VersionId"} per line, only keys inside that folder) and prints the counts. PURGE adds them
+# to what --yes deletes; LIVE also counts the current versions that aren't delete markers (files still in use).
 survey() {
-  local bucket=$1 region=$2 name=$3 i prefix raw list versions markers
+  local bucket=$1 region=$2 name=$3 purge=$4 count_live=$5 i prefix raw list versions markers live
   for i in "${!PREFIXES[@]}"; do
     prefix=${PREFIXES[$i]}
     raw="$WORK/$name-$i.json"
@@ -110,10 +117,17 @@ survey() {
     jq -c --arg p "$prefix" '((.Versions // []) + (.DeleteMarkers // []))[] | select(.Key | startswith($p)) | {Key, VersionId}' "$raw" >"$list"
     versions=$(jq --arg p "$prefix" '[(.Versions // [])[] | select(.Key | startswith($p))] | length' "$raw")
     markers=$(jq --arg p "$prefix" '[(.DeleteMarkers // [])[] | select(.Key | startswith($p))] | length' "$raw")
+    live=$(jq --arg p "$prefix" '[(.Versions // [])[] | select(.IsLatest == true and (.Key | startswith($p)))] | length' "$raw")
     versions=${versions:-0}
     markers=${markers:-0}
-    printf '  %-38s %6d versions, %6d delete markers\n' "$prefix" "$versions" "$markers"
-    TOTAL=$((TOTAL + versions + markers))
+    live=${live:-0}
+    if [ "$count_live" = yes ]; then
+      printf '  %-38s %6d versions (%d live), %6d delete markers\n' "$prefix" "$versions" "$live" "$markers"
+      LIVE=$((LIVE + live))
+    else
+      printf '  %-38s %6d versions, %6d delete markers\n' "$prefix" "$versions" "$markers"
+    fi
+    if [ "$purge" = yes ]; then TOTAL=$((TOTAL + versions + markers)); fi
   done
 }
 
@@ -149,13 +163,21 @@ purge() {
 echo "Organization: $DASHED"
 echo
 echo "Ireland files bucket $DR_BUCKET ($DR_REGION, stack $DR_STACK):"
-survey "$DR_BUCKET" "$DR_REGION" ireland
+survey "$DR_BUCKET" "$DR_REGION" ireland yes no
 if [ "$LONDON" = yes ]; then
-  echo "London files bucket $LONDON_BUCKET ($REGION, stack $APP_STACK):"
-  survey "$LONDON_BUCKET" "$REGION" london
+  echo "London files bucket $LONDON_BUCKET ($REGION, stack $APP_STACK), deleted too:"
+else
+  echo "London files bucket $LONDON_BUCKET ($REGION, stack $APP_STACK), read only:"
 fi
+survey "$LONDON_BUCKET" "$REGION" london "$LONDON" yes
+echo "Live files in London: $LIVE"
 echo
 
+if [ "$LIVE" -gt 0 ]; then
+  echo "$LIVE files are still live in London, so this organization may not have been deleted."
+  echo "Check its deletion record in the console. Only if it says files couldn't be deleted, add --include-live."
+  echo
+fi
 if [ "$TOTAL" -eq 0 ]; then
   echo "Nothing to delete: no versions or delete markers under these folders."
   exit 0
@@ -163,6 +185,10 @@ fi
 if [ "$YES" != yes ]; then
   echo "Dry run: nothing was deleted. To delete these $TOTAL versions and delete markers for good, run again with --yes."
   exit 0
+fi
+if [ "$LIVE" -gt 0 ] && [ "$INCLUDE_LIVE" != yes ]; then
+  echo "Refused: London still has live files for this organization, and --include-live wasn't given. Nothing was deleted." >&2
+  exit 1
 fi
 
 echo "Deleting $TOTAL versions and delete markers for good (Ireland: bypassing the governance retention)..."

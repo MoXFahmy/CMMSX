@@ -21,7 +21,13 @@ public static class OrganizationExportEndpoints
         var g = api.MapGroup("/organization-exports").WithTags("Organization exports").RequirePermission(Permissions.SettingsManage);
 
         g.MapPost("", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
-            Limited(http) ? Refused() : Results.Ok(OrganizationExports.Shape(await OrganizationExports.RequestAsync(db, ctx.UserName ?? "", ct))));
+        {
+            if (Limited(http)) return Refused();
+            // Null only when the organization was deleted while this request waited for it.
+            return await OrganizationExports.RequestAsync(db, ctx.UserName ?? "", ct) is { } e
+                ? Results.Ok(OrganizationExports.Shape(e))
+                : Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);
+        });
 
         g.MapGet("", async (CmmsDbContext db, CancellationToken ct) =>
             (await db.OrganizationExports.AsNoTracking().OrderByDescending(e => e.RequestedAt).Take(20).ToListAsync(ct)).Select(OrganizationExports.Shape));

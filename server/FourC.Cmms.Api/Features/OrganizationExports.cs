@@ -131,17 +131,19 @@ public static class OrganizationExports
     /// Queues an export of the organization <paramref name="db"/> is bound to, or returns the one already queued or being built (one at a
     /// time). The organization's row is held while it looks, so two requests at the same moment start one export. A new one goes in the
     /// organization's activity log, as whoever <paramref name="db"/> acts for; <paramref name="created"/> can add more to the same save.
+    /// Null, with nothing saved, when the organization is gone (deleted while the request waited for its row): nothing goes in under its id.
     /// </summary>
-    public static Task<OrganizationExport> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
+    public static Task<OrganizationExport?> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
     {
         var tenantId = db.CurrentTenantId ?? throw new InvalidOperationException("No organization in context.");
         var tracked = db.ChangeTracker.Entries().Select(e => e.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
-        return db.InTransactionAsync(async tk =>
+        return db.InTransactionAsync<OrganizationExport?>(async tk =>
         {
             // A retry (after a dropped connection) starts again from what was tracked before: rows added by the attempt that failed would
             // otherwise be inserted alongside the new ones.
             foreach (var entry in db.ChangeTracker.Entries().Where(e => !tracked.Contains(e.Entity)).ToList()) entry.State = EntityState.Detached;
-            await db.Database.ExecuteSqlAsync($"SELECT [Id] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}", tk);
+            var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
+            if (held.Count == 0) return null;
             var open = await db.OrganizationExports.Where(e => e.TenantId == tenantId && (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running))
                 .OrderByDescending(e => e.RequestedAt).FirstOrDefaultAsync(tk);
             if (open is not null) return open;
