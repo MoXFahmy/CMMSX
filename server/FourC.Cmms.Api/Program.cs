@@ -272,6 +272,7 @@ api.MapPrintLayoutEndpoints();
 var console = api.MapConsole();
 console.MapConsoleOperatorEndpoints();
 console.MapConsoleClientEndpoints();
+console.MapLegacyImportEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

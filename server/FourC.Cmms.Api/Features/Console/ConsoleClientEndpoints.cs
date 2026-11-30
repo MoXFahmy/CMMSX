@@ -94,7 +94,7 @@ public static class ConsoleClientEndpoints
         var sp = http.RequestServices;
         await using var platform = OperatorAuth.PlatformDb(sp);
         var tenants = await platform.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Name)
-            .Select(t => new { t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn, t.OfficeUserLimit, t.TechnicianLimit }).ToListAsync(ct);
+            .Select(t => new { t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn, t.OfficeUserLimit, t.TechnicianLimit, Setup = t.SetupSince != null }).ToListAsync(ct);
         var lastSignIns = await platform.Users.AsNoTracking().People().GroupBy(u => u.TenantId)
             .Select(g => new { TenantId = g.Key, At = g.Max(u => u.LastLoginAt) }).ToDictionaryAsync(x => x.TenantId, x => x.At, ct);
         var rows = new List<object>(tenants.Count);
@@ -105,7 +105,7 @@ public static class ConsoleClientEndpoints
             var day = await db.UsageDays.AsNoTracking().OrderByDescending(u => u.Day).FirstOrDefaultAsync(ct);
             rows.Add(new
             {
-                t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn,
+                t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn, t.Setup,
                 seats.Office, OfficeLimit = t.OfficeUserLimit, seats.Technicians, TechnicianLimit = t.TechnicianLimit, seats.Requesters,
                 OverLimit = (t.OfficeUserLimit is { } office && seats.Office > office) || (t.TechnicianLimit is { } technicians && seats.Technicians > technicians),
                 ActivePeople30 = day?.ActivePeople30, LastSignInAt = lastSignIns.GetValueOrDefault(t.Id), StorageBytes = day?.StorageBytes,
@@ -136,7 +136,7 @@ public static class ConsoleClientEndpoints
         var log = await LogRowsAsync(db, id, PageLogEntries, ct);
         return Results.Ok(new
         {
-            t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt,
+            t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt, t.SetupSince, t.WentLiveAt,
             ReadOnlyUntil = t.Kind == PlanKind.Internal ? null : SubscriptionRules.ReadOnlyUntil(t.EndsOn), DeletionDueOn = SubscriptionRules.DeletionDueOn(t.SuspendedOn),
             OfficeLimit = t.OfficeUserLimit, TechnicianLimit = t.TechnicianLimit, Usage = usage, Admins = admins, History = history, Exports = exports, Log = log,
         });
@@ -337,7 +337,7 @@ public static class ConsoleClientEndpoints
     /// Saves a change to a client read a moment ago. False when the client has been deleted since (its row is gone, so the save found nothing
     /// to change); any other failure goes on to fail the request.
     /// </summary>
-    private static async Task<bool> SavedAsync(CmmsDbContext db, Guid clientId, CancellationToken ct)
+    internal static async Task<bool> SavedAsync(CmmsDbContext db, Guid clientId, CancellationToken ct)
     {
         try { await db.SaveChangesAsync(ct); return true; }
         catch (DbUpdateException)

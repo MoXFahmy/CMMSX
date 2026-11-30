@@ -1475,5 +1475,6 @@
  "Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links).": "كلمات المرور، وأختام تسجيل الدخول، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول).",
  "Records deleted in CMX are included too, marked as deleted.": "وتُضمَّن أيضًا السجلات المحذوفة في CMX، مع الإشارة إلى أنها محذوفة.",
  "The asset isn't at this location or below it.": "الأصل ليس في هذا المكان ولا فيما تحته.",
- "The parent asset must be at the same site.": "يجب أن يكون الأصل الأعلى في الموقع نفسه."
+ "The parent asset must be at the same site.": "يجب أن يكون الأصل الأعلى في الموقع نفسه.",
+ "CWorks is moving your data from 4CSQL, so nothing can be changed yet.": "تنقل CWorks بياناتك من 4CSQL، لذلك لا يمكن تغيير أي شيء بعد."
 }

@@ -1,0 +1,26 @@
+namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// The console's words for 4CSQL imports (0.29.7). English only: the console is English. Texts with {0} and {1} take their values
+/// through <see cref="string.Format(string, object[])"/>. Kept in one place so the endpoints, the import machine and the tests agree.
+/// </summary>
+public static class LegacyImportTexts
+{
+    public const string ChooseBackup = "Choose a SQL Server backup (.bak) of up to 15 GB.";
+    public const string CheckFirst = "Check this backup first.";
+    public const string NotWritable = "This client is read-only or suspended, so nothing can be imported.";
+    public const string AlreadyLive = "This client is live, so 4CSQL imports are closed.";
+    public const string HasWorkData = "This client already holds work data, so a 4CSQL import can't start here. Use a new organization.";
+    /// <summary>{0} = the GB the import needs, {1} = the GB left under the limit; one decimal each.</summary>
+    public const string NoRoom = "This import needs about {0} GB; the database has {1} GB left under its limit.";
+    public const string AlreadyQueued = "A check or import is already waiting or running for this client.";
+    public const string NotABackup = "This file isn't a SQL Server backup.";
+    public const string Not4Csql = "This backup doesn't look like a 4CSQL database.";
+    /// <summary>{0} = what SQL Server said.</summary>
+    public const string RestoreFailed = "SQL Server couldn't open this backup: {0}";
+    public const string TooLong = "This run took longer than 8 hours and was stopped. Whatever was saved stays; run the import again to finish it.";
+    public const string MachineSilent = "The import machine stopped answering. Whatever was saved stays; run the import again to finish it.";
+    public const string MachineNoStart = "The import machine didn't start. Try again.";
+    public const string NotInSetup = "This client isn't being set up.";
+    public const string WaitForImport = "Wait for the running import to finish first.";
+}

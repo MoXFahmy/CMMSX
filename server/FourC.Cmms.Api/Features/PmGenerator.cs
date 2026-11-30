@@ -412,23 +412,15 @@ public static class PmGenerator
     /// </summary>
     public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> SkipMissedAsync(CmmsDbContext db, DateOnly today, CancellationToken ct)
     {
-        var late = await db.PmSchedules.Include(s => s.Assets).Include(s => s.Calendars)
-            .Where(s => s.IsActive && s.Basis == PmBasis.Scheduled && s.NextDueDate != null && s.NextDueDate < today
-                && (s.Type != PmScheduleType.Meter || s.TimeBased || s.Calendars.Any()))
-            .AsSplitQuery().ToListAsync(ct);
         var moved = new List<(Guid ScheduleId, string Code, int Skipped)>();
-        foreach (var s in late)
+        foreach (var s in await LateSchedulesAsync(db, today, ct))
         {
             var calendars = await PmEndpoints.CalendarsAsync(db, s.Calendars.Select(c => c.ScheduleCalendarId), ct);
             var spread = PmTriggers.Spreads(s);
             var skipped = 0;
             while (s.NextDueDate is { } due && due < today && skipped < MaxSkipSteps)
             {
-                // The same step the generator takes for a skipped occurrence: not a generation, so "every Nth" tasks are not lost.
-                if (spread && s.CycleStart is null) { s.CycleStart = due; s.SpreadIndex = 0; }
-                s.LastDueDate = due;
-                if (spread) AdvanceSpread(s, countPeriod: false);
-                else s.NextDueDate = PmTriggers.Next(s, due, calendars);
+                StepSkipped(s, due, calendars, spread);
                 skipped++;
             }
             AuditLog.Event(db, "PmSchedule", s.Id, "MissedOccurrencesSkipped", new { skipped = new { to = skipped } });
@@ -436,6 +428,59 @@ public static class PmGenerator
         }
         if (moved.Count > 0) await db.SaveChangesAsync(ct);
         return moved;
+    }
+
+    /// <summary>
+    /// Moves each late schedule on to its <b>last</b> occurrence on or before <paramref name="today"/> and no further (Go live, 0.29.7): the
+    /// occurrences before it are skipped, as <see cref="SkipMissedAsync"/> skips them, and that one stays due, so the next run makes a single work
+    /// order for the schedule rather than one for each occurrence missed during setup. Same set and same stepping as <see cref="SkipMissedAsync"/>.
+    /// Saves, and writes one activity-log entry for each schedule moved (a schedule already on its last occurrence is not touched). Safe to repeat.
+    /// </summary>
+    public static async Task<IReadOnlyList<(Guid ScheduleId, string Code, int Skipped)>> LeaveOneDueAsync(CmmsDbContext db, DateOnly today, CancellationToken ct)
+    {
+        var moved = new List<(Guid ScheduleId, string Code, int Skipped)>();
+        foreach (var s in await LateSchedulesAsync(db, today, ct))
+        {
+            var calendars = await PmEndpoints.CalendarsAsync(db, s.Calendars.Select(c => c.ScheduleCalendarId), ct);
+            var spread = PmTriggers.Spreads(s);
+            var skipped = 0;
+            while (s.NextDueDate is { } due && due < today && skipped < MaxSkipSteps)
+            {
+                var before = (s.CycleStart, s.SpreadIndex, s.LastDueDate, s.NextDueDate);
+                StepSkipped(s, due, calendars, spread);
+                // The step would pass today (or run out of dates): this occurrence is the one to leave due, so take the step back.
+                if (s.NextDueDate is not { } next || next > today)
+                {
+                    (s.CycleStart, s.SpreadIndex, s.LastDueDate, s.NextDueDate) = before;
+                    break;
+                }
+                skipped++;
+            }
+            if (skipped == 0) continue;
+            AuditLog.Event(db, "PmSchedule", s.Id, "MissedOccurrencesSkipped", new { skipped = new { to = skipped } });
+            moved.Add((s.Id, s.Code, skipped));
+        }
+        if (moved.Count > 0) await db.SaveChangesAsync(ct);
+        return moved;
+    }
+
+    /// <summary>The date-based schedules that are late: the set the generator runs by date. Actual-basis and pure meter schedules are not in it.</summary>
+    private static Task<List<PmSchedule>> LateSchedulesAsync(CmmsDbContext db, DateOnly today, CancellationToken ct) =>
+        db.PmSchedules.Include(s => s.Assets).Include(s => s.Calendars)
+            .Where(s => s.IsActive && s.Basis == PmBasis.Scheduled && s.NextDueDate != null && s.NextDueDate < today
+                && (s.Type != PmScheduleType.Meter || s.TimeBased || s.Calendars.Any()))
+            .AsSplitQuery().ToListAsync(ct);
+
+    /// <summary>
+    /// One step past the occurrence due on <paramref name="due"/>, exactly as the generator takes it for a skipped occurrence: not a
+    /// generation, so "every Nth" tasks are not lost (a spread schedule's block moves on, other schedules take their next date; the last due date follows).
+    /// </summary>
+    private static void StepSkipped(PmSchedule s, DateOnly due, IReadOnlyList<ScheduleCalendar> calendars, bool spread)
+    {
+        if (spread && s.CycleStart is null) { s.CycleStart = due; s.SpreadIndex = 0; }
+        s.LastDueDate = due;
+        if (spread) AdvanceSpread(s, countPeriod: false);
+        else s.NextDueDate = PmTriggers.Next(s, due, calendars);
     }
 }
 
