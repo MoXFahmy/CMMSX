@@ -56,9 +56,10 @@ becomes Paid, with no limits and no end date, so nothing changes for it until CW
 - **Read-only from the end date:** a banner says "Your CMX subscription ended on 1 Mar. You can view and export your data until
   15 Mar. Contact CWorks to renew." Everyone can still sign in, look, print and export; changes are refused. Automatic jobs
   that change data (preventive-maintenance work orders, reminders, contract renewals, imports) pause.
-- **Export your own data** from your settings while the subscription is active or read-only.
+- **Export your own data** from your settings while the subscription is active or read-only. One copy can be prepared every 24 hours.
 - **After a pause,** preventive-maintenance schedules restart from today instead of creating a work order for every missed
   occurrence; the activity log says how many were skipped.
+- Printing labels still works while read-only. Once suspended, every change is refused, even from a session or key that is still open.
 - When a subscription is suspended, sign-in says "This organization's CMX subscription has ended. Contact CWorks."
 
 ### For technicians

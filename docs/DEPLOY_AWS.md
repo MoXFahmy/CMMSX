@@ -105,7 +105,10 @@ Open **Actions → Deploy to AWS → Run workflow**, choose branch `main`, then 
 
 ## 4. First sign-in
 
-1. Sign-up is closed (see below), so organizations are created from the client console: use the setup link e-mailed to
+1. Sign-up is closed (see below), so organizations are created from the client console. **While Amazon SES is in the sandbox,
+   mail only reaches verified addresses**: verify the first operator's address in SES first (and, later, every new client
+   administrator's address until production access is granted), or the setup link and the invitations fail
+   ([Sending e-mail](#sending-e-mail)). Then use the setup link e-mailed to
    `CMMS_OPERATOR_BOOTSTRAP_EMAIL` ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)), open `/operator`, and create the organization
    there. Its first administrator gets an invitation e-mail. (With `CMMS_ALLOW_REGISTRATION` = `true`, **Create an
    organization** on the sign-in page still works.)
@@ -135,7 +138,7 @@ Repository variables read by the deployment workflow:
 | `CMMS_DB_INSTANCE_CLASS` | `db.t3.micro` | Database size, e.g. `db.t3.small` for more memory. Changing it restarts the database (a few minutes); data is kept. |
 | `CMMS_MAIL_DOMAIN` | empty | Domain notification e-mails are sent from, e.g. `example.com` (see *Sending e-mail* below) |
 | `CMMS_MAIL_FROM_ADDRESS` | empty | Address they are sent from, on that domain, e.g. `notifications@example.com` |
-| `CMMS_MAIL_ALLOWED_ORGS` | empty | Organizations allowed to send e-mail while sign-up is open: short names, comma-separated (`*` = all) |
+| `CMMS_MAIL_ALLOWED_ORGS` | empty | Organizations allowed to send e-mail while sign-up is open: short names, comma-separated (`*` = all). With sign-up closed (the default), leave it empty or set `*`: a list would stop ordinary notification e-mails for console-created clients (invitations, resets and reminders are system e-mails and still go out) |
 | `CMMS_DOMAIN` | empty | The app's own web address, e.g. `cmms.example.com` (see *Own domain* below) |
 | `CMMS_DOMAIN_CERTIFICATE_ARN` | empty | ARN of the ACM certificate for `CMMS_DOMAIN`, requested in **us-east-1** |
 | `CMMS_PUSH_SECRET_ARN` | empty | ARN of the Secrets Manager secret holding the Firebase key, for push notifications to the Android app (see *Push notifications* below) |
@@ -249,8 +252,9 @@ accounts may only send to addresses verified one by one (the SES *sandbox*) unti
 6. **Decide which organizations may send.** While sign-up is open (`CMMS_ALLOW_REGISTRATION` is `true`), anyone could
    create an organization and send mail from your domain, so e-mail works only for organizations listed in
    `CMMS_MAIL_ALLOWED_ORGS` (their short names, shown on **Settings → Notifications** when not yet allowed), then
-   deploy again. With sign-up closed, every organization may send and the variable can stay empty. `*` allows every
-   organization; use it only with sign-up closed.
+   deploy again. With sign-up closed (the default), **clear the variable or set it to `*`**: a list of names would leave the
+   organizations created in the console without ordinary notification e-mails (invitations, password resets and subscription
+   reminders are system e-mails and still go out). `*` allows every organization; use it only with sign-up closed.
 7. In CMX, each organization's administrator opens **Settings → Notifications**, sends a test e-mail and switches
    e-mail on. Every organization starts with e-mail **off**.
 

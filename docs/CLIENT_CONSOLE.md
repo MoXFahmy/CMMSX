@@ -34,8 +34,12 @@ No operator exists on a new install, so the first one is named by a deploy setti
    address of the first operator (for example `you@example.com`).
 2. E-mail must be switched on for the app (see *Sending e-mail* in [DEPLOY_AWS.md](DEPLOY_AWS.md)). Without it, nothing is
    sent and the app writes a warning to its log.
-3. Run the deploy workflow.
-4. When the new version starts, CMX makes that address an **Owner** and e-mails it a setup link. **The link works for 24
+3. **While Amazon SES is in the sandbox, mail only reaches verified addresses.** Verify the first operator's address in SES
+   (**SES → Identities → Create identity → Email address**, then open the link SES sends) before the deploy. The same applies to
+   every new client administrator's address until AWS grants production access: console invitations to an unverified address
+   fail.
+4. Run the deploy workflow.
+5. When the new version starts, CMX makes that address an **Owner** and e-mails it a setup link. **The link works for 24
    hours.** Open it, choose a password, scan the QR code with an authenticator app, type the first code, and save the 10 recovery
    codes it shows (they are shown once).
 
@@ -292,6 +296,14 @@ Repository variables read by the deploy workflow ([DEPLOY_AWS.md](DEPLOY_AWS.md)
 The deploy summary says only whether each of the three console variables is set, never its value.
 
 ## After the first deploy
+
+Release checklist (do these before the first client):
+
+- **SES sandbox:** until AWS grants production access, verify the first operator's address and every new client
+  administrator's address in SES, or the invitations fail ([DEPLOY_AWS.md](DEPLOY_AWS.md#sending-e-mail)).
+- **Ordinary e-mail for console-created clients:** with sign-up closed (the default), clear `CMMS_MAIL_ALLOWED_ORGS` or set it
+  to `*`. Otherwise the clients you create get no ordinary notification e-mails. Invitations, password resets and subscription
+  reminders are system e-mails and still go out.
 
 1. **Try the console on a throwaway client.** Create a client, press **Delete** on it after suspending it, and confirm that
    deleting works from start to finish **through CloudFront and the web firewall**. The delete request carries a body, and a
