@@ -39,7 +39,14 @@ No operator exists on a new install, so the first one is named by a deploy setti
    hours.** Open it, choose a password, scan the QR code with an authenticator app, type the first code, and save the 10 recovery
    codes it shows (they are shown once).
 
-The new operator's name is the part of the address before the `@`. It can be changed later in the console.
+The new operator's name is the part of the address before the `@`. The console cannot change a name later. If it must change,
+ask the AWS administrator to update it in the database:
+
+```sql
+UPDATE Operators SET FullName = 'New Name' WHERE NormalizedEmail = 'OWNER@EXAMPLE.COM';
+```
+
+Write the address in capital letters, as shown.
 
 Good to know:
 
