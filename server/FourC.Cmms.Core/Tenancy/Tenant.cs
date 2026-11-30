@@ -34,6 +34,11 @@ public class Tenant : Entity
     public DateOnly? SuspendedOn { get; set; }
     /// <summary>The last reminder threshold (30, 14 or 7 days) e-mailed for the current Ends on.</summary>
     public int? ReminderSent { get; set; }
+
+    /// <summary>0.29.7: set while CWorks moves the organization's data from 4CSQL (it can look around, nothing can be changed); null otherwise.</summary>
+    public DateTimeOffset? SetupSince { get; set; }
+    /// <summary>When the organization went live after its setup; null if it never had a setup stage.</summary>
+    public DateTimeOffset? WentLiveAt { get; set; }
 }
 
 /// <summary>Per-tenant configuration stored as JSON. Replaces the legacy keyvalue / relable / tblFeatures tables.</summary>

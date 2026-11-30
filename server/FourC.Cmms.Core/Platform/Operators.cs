@@ -74,4 +74,8 @@ public class ClientDeletion : Entity
     public int FilesNotDeleted { get; set; }
     public DateTimeOffset? IrelandPurgedAt { get; set; }
     public string? IrelandPurgedBy { get; set; }
+    /// <summary>0.29.7: when the background deletion finished; null while it runs. Records from before it are complete.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
+    public long RowsTotal { get; set; }
+    public long RowsDeleted { get; set; }
 }
