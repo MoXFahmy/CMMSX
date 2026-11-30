@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
 import { OperatorApiError, errorText, operatorApi } from './api';
 import {
-  CLIENTS_KEY, clientKey, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText, tomorrowText,
+  CLIENTS_KEY, clientKey, endsOnWarning, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText, tomorrowText,
   type ClientAdmin, type ClientDetail, type ClientExport, type PlanValues,
 } from './clients';
 import { DeleteClientModal } from './DeleteClientModal';
@@ -58,11 +58,17 @@ function PlanCard({ client, owner, onSaved }: { client: ClientDetail; owner: boo
   const [plan, setPlan] = useState<PlanValues>(planFrom(client));
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const start = () => { setPlan(planFrom(client)); setError(null); setEditing(true); };
+  const [warning, setWarning] = useState<string | null>(null);
+  const persist = async () => { await operatorApi(`/clients/${client.id}/plan`, { method: 'PUT', json: planBody(plan) }); await onSaved(); done('Plan saved.'); setEditing(false); };
   const save = async () => {
     const problem = planProblem(plan);
     if (problem) { setError(problem); return; }
-    setBusy(true); setError(null);
-    try { await operatorApi(`/clients/${client.id}/plan`, { method: 'PUT', json: planBody(plan) }); await onSaved(); done('Plan saved.'); setEditing(false); }
+    setError(null);
+    // An Ends on of today or earlier takes effect at once: ask first.
+    const ask = endsOnWarning(client, plan, todayText());
+    if (ask) { setWarning(ask); return; }
+    setBusy(true);
+    try { await persist(); }
     catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return (
@@ -73,6 +79,7 @@ function PlanCard({ client, owner, onSaved }: { client: ClientDetail; owner: boo
           <PlanForm value={plan} onChange={setPlan} />
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(false)} disabled={busy}>Cancel</Button><Button loading={busy} onClick={save}>Save plan</Button></Group>
+          <ConfirmModal opened={warning != null} onClose={() => setWarning(null)} title="Save this plan?" confirmLabel="Save anyway" color="orange" onConfirm={persist}>{warning}</ConfirmModal>
         </Stack>
       ) : (
         <SimpleGrid cols={{ base: 2, sm: 3 }}>

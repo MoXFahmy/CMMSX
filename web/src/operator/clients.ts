@@ -100,6 +100,26 @@ export function sortClients(rows: ClientRow[], key: SortKey, dir: 'asc' | 'desc'
 /** Reactivating needs a new end date, or "No end", when Ends on is today or earlier (the server refuses otherwise). Dates are yyyy-MM-dd. */
 export const needsNewEnd = (endsOn: string | null, today: string): boolean => endsOn != null && endsOn <= today;
 
+/**
+ * What saving this plan would do at once when its Ends on is today or earlier (and differs from the saved one), as a question to ask before
+ * saving; null when nothing changes that way. Within 14 days of the date the client becomes read-only (nobody is signed out); after that
+ * it is suspended and every session ends. A manual suspension holds whatever the dates say, and an internal client is never stopped by them.
+ */
+export function endsOnWarning(client: Pick<ClientDetail, 'name' | 'endsOn' | 'suspendedManually'>, plan: Pick<PlanValues, 'kind' | 'endsOn'>, today: string): string | null {
+  if (!plan.endsOn || plan.endsOn > today || plan.endsOn === (client.endsOn ?? '') || client.suspendedManually || plan.kind === 'Internal') return null;
+  const days = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${plan.endsOn}T00:00:00Z`)) / 86_400_000);
+  return days >= 14
+    ? `This suspends ${client.name} now and signs everyone out. Save anyway?`
+    : `This makes ${client.name} read-only now: people can view and export, but nothing can be changed. Save anyway?`;
+}
+
+/** Whether the export a deletion relies on was downloaded: when, or that it never was and has expired, or until when it can still be. */
+export function exportReliance(e: Pick<ClientExport, 'status' | 'downloadedAt' | 'expiresAt'>, now = Date.now()): string {
+  if (e.downloadedAt) return `Downloaded on ${fmtDate(e.downloadedAt)}`;
+  const gone = e.status === 'Expired' || (e.expiresAt != null && Date.parse(e.expiresAt) <= now);
+  return gone ? 'Not downloaded — the file has expired' : `Not downloaded yet, available until ${fmtDate(e.expiresAt)}`;
+}
+
 /** The command the AWS administrator runs for a deleted client's Ireland file copies: it takes the client (organization) id, never the deletion record's own id. */
 export const purgeCommand = (clientId: string): string => `deploy/aws/dr-purge-org.sh ${clientId}`;
 

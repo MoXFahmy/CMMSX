@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { OperatorApiError, errorText, operatorApi } from './api';
-import { CLIENTS_KEY, DELETIONS_KEY, clientKey, fmtDateTime, isGatewayTimeout, type ClientDetail, type ClientExport, type DeletionRecord } from './clients';
+import { CLIENTS_KEY, DELETIONS_KEY, clientKey, exportReliance, fmtDateTime, isGatewayTimeout, type ClientDetail, type ClientExport, type DeletionRecord } from './clients';
 import { DeletionCard } from './DeletionsPage';
 import { REASON_MAX } from './ui';
 
@@ -79,7 +79,7 @@ export function DeleteClientModal({ client, opened, onClose, onDeleted }: { clie
           Every record and file of this client is removed, its exports included. Download its export first: it goes with the client.
         </Alert>
         {recent ? (
-          <Text size="sm">Export ready {fmtDateTime(recent.readyAt)}: the deletion relies on it.</Text>
+          <Text size="sm">Export ready {fmtDateTime(recent.readyAt)}: the deletion relies on it. {exportReliance(recent)}.</Text>
         ) : (
           <Text size="sm" c="red">{EXPORT_FIRST}</Text>
         )}

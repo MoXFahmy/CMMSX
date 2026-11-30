@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  actionLabel, filterClients, formatBytes, isGatewayTimeout, needsNewEnd, planBody, planProblem, purgeCommand, copyText, seatCell, sortClients, stateChip, stateLabel, stateTone, tomorrowText,
-  type PlanValues,
+  actionLabel, endsOnWarning, exportReliance, filterClients, formatBytes, isGatewayTimeout, needsNewEnd, planBody, planProblem, purgeCommand, copyText, seatCell, sortClients, stateChip, stateLabel, stateTone, tomorrowText,
+  type PlanValues, emptyPlan,
   type ClientRow, type ClientState,
 } from './clients';
 import { OperatorApiError } from './api';
@@ -107,6 +107,33 @@ describe('reactivating and deleting', () => {
       vi.stubGlobal('navigator', {});
       expect(await copyText('cmd')).toBe(false);
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('asks before an Ends on that is today or earlier takes effect, and says what it does', () => {
+    const c = { name: 'Acme Ltd', endsOn: '2027-03-01', suspendedManually: false, kind: 'Paid' as const };
+    const plan = (endsOn: string): PlanValues => ({ ...emptyPlan(), endsOn });
+    // Today or up to 13 days ago: read-only now (nobody is signed out).
+    expect(endsOnWarning(c, plan('2026-03-10'), '2026-03-10')).toBe('This makes Acme Ltd read-only now: people can view and export, but nothing can be changed. Save anyway?');
+    expect(endsOnWarning(c, plan('2026-02-25'), '2026-03-10')).toMatch(/read-only now/);
+    // 14 days or more ago: suspended now, everyone signed out.
+    expect(endsOnWarning(c, plan('2026-02-24'), '2026-03-10')).toBe('This suspends Acme Ltd now and signs everyone out. Save anyway?');
+    // A future date, no end, or the value already saved: nothing to ask.
+    expect(endsOnWarning(c, plan('2026-03-11'), '2026-03-10')).toBeNull();
+    expect(endsOnWarning(c, plan(''), '2026-03-10')).toBeNull();
+    expect(endsOnWarning({ ...c, endsOn: '2026-03-01' }, plan('2026-03-01'), '2026-03-10')).toBeNull();
+    // A manual suspension holds whatever the dates say, and an internal client is never stopped by dates.
+    expect(endsOnWarning({ ...c, suspendedManually: true }, plan('2026-03-10'), '2026-03-10')).toBeNull();
+    expect(endsOnWarning(c, { ...plan('2026-03-10'), kind: 'Internal' }, '2026-03-10')).toBeNull();
+  });
+
+  it('says whether the export a deletion relies on was downloaded', () => {
+    const now = Date.parse('2026-03-10T00:00:00Z');
+    const e = (over: object) => ({ id: 'e', requestedAt: '2026-03-01T00:00:00Z', requestedBy: 'CWorks', status: 'Ready' as const, size: 10, readyAt: '2026-03-01T00:30:00Z', expiresAt: '2026-03-08T00:30:00Z', downloadedAt: null, ...over });
+    expect(exportReliance(e({ downloadedAt: '2026-03-02T09:00:00Z' }), now)).toBe('Downloaded on 2 Mar 2026');
+    expect(exportReliance(e({ downloadedAt: '2026-03-02T09:00:00Z', status: 'Expired' }), now)).toBe('Downloaded on 2 Mar 2026');
+    expect(exportReliance(e({ status: 'Expired' }), now)).toBe('Not downloaded — the file has expired');
+    expect(exportReliance(e({}), now)).toBe('Not downloaded — the file has expired'); // Ready, but past its date
+    expect(exportReliance(e({ expiresAt: '2026-03-12T00:30:00Z' }), now)).toBe('Not downloaded yet, available until 12 Mar 2026');
   });
 
   it('writes the Ireland purge command with the client id', () => {
