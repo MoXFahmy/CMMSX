@@ -24,7 +24,7 @@ public class Tenant : Entity
     /// <summary>Technicians the plan includes; null = no limit.</summary>
     public int? TechnicianLimit { get; set; }
     public DateOnly? StartsOn { get; set; }
-    /// <summary>The last day of the subscription; null = no end.</summary>
+    /// <summary>The first day the organization is read-only (the subscription's "Ends on"); null = no end.</summary>
     public DateOnly? EndsOn { get; set; }
     public string? PlanNotes { get; set; }
     public SubscriptionState State { get; set; } = SubscriptionState.Active;

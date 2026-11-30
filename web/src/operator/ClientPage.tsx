@@ -196,7 +196,7 @@ export function ClientPage() {
           <Alert color={c.state === 'EndingSoon' ? 'yellow' : c.state === 'ReadOnly' ? 'orange' : 'red'} title={chip.label}>
             {c.suspendedManually && <div>Suspended by hand: new dates won't lift it. Press Reactivate to bring it back.</div>}
             {c.state === 'EndingSoon' && <div>Ends on {fmtDate(c.endsOn)}.</div>}
-            {c.state === 'ReadOnly' && <div>Read-only since {fmtDate(c.endsOn)}; it is suspended after {fmtDate(c.readOnlyUntil)}.</div>}
+            {c.state === 'ReadOnly' && <div>Read-only since {fmtDate(c.endsOn)}; it is suspended on {fmtDate(c.readOnlyUntil)}.</div>}
             {stopped && <div>Nobody can sign in. {c.deletionDueOn ? `Due for deletion on ${fmtDate(c.deletionDueOn)}.` : ''}</div>}
             {c.stateChangedAt && <div>State changed {fmtDateTime(c.stateChangedAt)}.</div>}
           </Alert>

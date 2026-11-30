@@ -76,7 +76,7 @@ public static class EmailTemplates
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",
         [("Organization", org), ("Ends on", Translator.Date(endsOn))],
-        "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.", null, "");
+        $"From {Translator.Date(endsOn)} you can only view and export your data, for 14 days. After that, nobody can sign in. Contact CWorks to renew.", null, "");
 
     /// <summary>CWorks' copy of a subscription reminder (0.29.4): always English, and it names the organization.</summary>
     public static EmailContent SubscriptionReminderCopy(string org, DateOnly endsOn, int days) => Layout("CMX",

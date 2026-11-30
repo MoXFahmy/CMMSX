@@ -53,7 +53,7 @@ becomes Paid, with no limits and no end date, so nothing changes for it until CW
   office users. Ask CWorks to add more." Nobody is ever removed because of a limit. **Settings → Users** shows "4 of 5 office
   users · 12 of 15 technicians · 31 requesters".
 - **Reminder e-mails** before the subscription ends, in the organization's language.
-- **Read-only after the end date:** a banner says "Your CMX subscription ended on 1 Mar. You can view and export your data until
+- **Read-only from the end date:** a banner says "Your CMX subscription ended on 1 Mar. You can view and export your data until
   15 Mar. Contact CWorks to renew." Everyone can still sign in, look, print and export; changes are refused. Automatic jobs
   that change data (preventive-maintenance work orders, reminders, contract renewals, imports) pause.
 - **Export your own data** from your settings while the subscription is active or read-only.

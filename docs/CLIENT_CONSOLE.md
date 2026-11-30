@@ -135,7 +135,7 @@ Every organization has a **plan**:
 |---|---|
 | **Kind** | **Trial**, **Paid**, or **Internal** (CWorks' own organizations: never reminded, never suspended automatically). |
 | **Office users limit**, **Technicians limit** | Whole numbers. Empty means unlimited. |
-| **Starts on**, **Ends on** | Dates in the organization's own time zone. Ends on empty means no end. A trial needs an end date. |
+| **Starts on**, **Ends on** | Dates in the organization's own time zone. **Ends on is the first day the organization is read-only**; it is suspended 14 days after that. Empty means no end. A trial needs an end date. |
 | **Notes** | Free text for CWorks, such as a contract number. |
 
 A person's type comes from what their roles let them do, not from the role's name (clients make their own roles):

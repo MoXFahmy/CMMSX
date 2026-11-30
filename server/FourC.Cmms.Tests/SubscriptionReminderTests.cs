@@ -70,6 +70,14 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
         Assert.DoesNotContain("ينتهي اشتراكك في CMX خلال", ar.Html);
         Assert.Contains("عدد الأيام المتبقية على انتهاء اشتراكك في CMX: 30", ar.Text);
         Assert.All(mine, m => Assert.Contains("Change your e-mail settings", m.Text));
+        // Read-only starts ON Ends on (not after it): the body says from that date people can only view and export, for 14 days.
+        Assert.All(mine, m =>
+        {
+            Assert.Matches(@"From \d{1,2} \w{3} \d{4} you can only view and export your data, for 14 days\. After that, nobody can sign in\.", m.Text);
+            Assert.DoesNotContain("After that date", m.Text);
+        });
+        Assert.Contains("يمكنك عرض بياناتك وتصديرها فقط، لمدة 14 يومًا", ar.Text);
+        Assert.DoesNotContain("بعد هذا التاريخ", ar.Text);
         Assert.Empty(fx.Emails.To(tech.Email));
         Assert.Equal(30, (await DbAsync(fx, db => db.Tenants.AsNoTracking().FirstAsync(t => t.Id == org.Tenant))).ReminderSent);
 

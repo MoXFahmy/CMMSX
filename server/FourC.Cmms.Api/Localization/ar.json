@@ -1442,7 +1442,7 @@
  "Your CMX subscription ends on {0}": "ينتهي اشتراكك في CMX في {0}",
  "Your CMX subscription ends in {0} days": "عدد الأيام المتبقية على انتهاء اشتراكك في CMX: {0}",
  "Ends on": "ينتهي في",
- "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.": "بعد هذا التاريخ يمكنك عرض بياناتك وتصديرها لمدة 14 يومًا، ثم لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد.",
+ "From {0} you can only view and export your data, for 14 days. After that, nobody can sign in. Contact CWorks to renew.": "اعتبارًا من {0} يمكنك عرض بياناتك وتصديرها فقط، لمدة 14 يومًا. بعد ذلك لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد.",
  "An invited person chooses their own password. Leave the password empty.": "الشخص المدعو يختار كلمة المرور بنفسه. اترك كلمة المرور فارغة.",
  "Set an initial password or send an invitation.": "عيّن كلمة مرور أولية أو أرسل دعوة.",
  "An invitation can only be sent to an active person.": "لا يمكن إرسال الدعوة إلا لشخص نشط.",
