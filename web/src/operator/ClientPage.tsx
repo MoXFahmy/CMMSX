@@ -10,6 +10,7 @@ import {
   CLIENTS_KEY, clientKey, endsOnWarning, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText, tomorrowText,
   type ClientAdmin, type ClientDetail, type ClientExport, type PlanValues,
 } from './clients';
+import { DataImport } from './DataImportSection';
 import { DeleteClientModal } from './DeleteClientModal';
 import { History } from './History';
 import { LogTable } from './LogTable';
@@ -190,7 +191,7 @@ export function ClientPage() {
   const u = c.usage;
   return (
     <>
-      <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<StatusChip tone={chip.tone} label={chip.label} size="md" />}
+      <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}</Group>}
         actions={owner && (
           <>
             {!stopped && !c.suspendedManually && <Button color="red" variant="light" onClick={suspend.open}>Suspend</Button>}
@@ -228,6 +229,7 @@ export function ClientPage() {
         </SimpleGrid>
         <Card withBorder p="md"><Text fw={600} mb="sm">Last 12 months</Text><History months={c.history} /></Card>
         <Admins client={c} onChanged={refresh} />
+        <DataImport clientId={c.id} clientName={c.name} owner={owner} onChanged={refresh} />
         <Exports client={c} owner={owner} onChanged={refresh} />
         <Card withBorder p="md"><Text fw={600} mb="sm">Operator log for this client</Text><LogTable entries={c.log} showClient={false} /></Card>
       </Stack>

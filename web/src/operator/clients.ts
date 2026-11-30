@@ -4,13 +4,15 @@ import { OperatorApiError } from './api';
 /** The shapes of the console's client endpoints (ConsoleClientEndpoints.cs). Enums are their names; dates are yyyy-MM-dd; times are ISO. */
 export type PlanKind = 'Trial' | 'Paid' | 'Internal';
 export type ClientState = 'Active' | 'EndingSoon' | 'ReadOnly' | 'Suspended' | 'DueForDeletion';
-export type ClientFilter = 'all' | 'ending' | 'over' | 'readOnly' | 'suspended' | 'trials';
+export type ClientFilter = 'all' | 'ending' | 'over' | 'readOnly' | 'suspended' | 'trials' | 'setup';
 
 export type ClientRow = {
   id: string; name: string; slug: string; kind: PlanKind; state: ClientState; endsOn: string | null;
   office: number; officeLimit: number | null; technicians: number; technicianLimit: number | null; requesters: number; overLimit: boolean;
   activePeople30: number | null; lastSignInAt: string | null; storageBytes: number | null; workOrders30: number | null;
   aiActionsMonth: number | null; aiCostMonth: number | null; usageDay: string | null;
+  /** Being set up: moved from 4CSQL and not yet live (0.29.7). */
+  setup: boolean;
 };
 
 export type UsageFigures = {
@@ -25,7 +27,7 @@ export type LogEntry = { id: string; at: string; operatorName: string; action: s
 
 export type ClientDetail = {
   id: string; name: string; slug: string; kind: PlanKind; state: ClientState; startsOn: string | null; endsOn: string | null; notes: string | null;
-  defaultLanguage: string; suspendedManually: boolean; stateChangedAt: string | null; readOnlyUntil: string | null; deletionDueOn: string | null;
+  defaultLanguage: string; suspendedManually: boolean; stateChangedAt: string | null; setupSince: string | null; wentLiveAt: string | null; readOnlyUntil: string | null; deletionDueOn: string | null;
   officeLimit: number | null; technicianLimit: number | null; usage: UsageFigures; admins: ClientAdmin[]; history: HistoryMonth[]; exports: ClientExport[]; log: LogEntry[];
 };
 
@@ -33,6 +35,8 @@ export type DeletionRecord = {
   id: string; clientId: string; clientName: string; slug: string; clientCreatedAt: string; deletedAt: string; deletedBy: string; counts: Record<string, number>;
   exportId: string | null; skippedExportReason: string | null; databaseCopiesGoneBy: string; londonFileVersionsGoneBy: string; filesNotDeleted: number;
   irelandPurgedAt: string | null; irelandPurgedBy: string | null;
+  /** The deletion runs in the background (0.29.7): no completedAt until it has removed every record; rowsDeleted of rowsTotal says how far. */
+  completedAt: string | null; rowsTotal: number; rowsDeleted: number;
 };
 
 export const CLIENTS_KEY = ['operator', 'clients'];
@@ -51,7 +55,7 @@ export const stateChip = (s: ClientState) => ({ label: stateLabel(s), tone: stat
 
 export const FILTERS: { value: ClientFilter; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'ending', label: 'Ending soon' }, { value: 'over', label: 'Over limit' },
-  { value: 'readOnly', label: 'Read-only' }, { value: 'suspended', label: 'Suspended' }, { value: 'trials', label: 'Trials' },
+  { value: 'readOnly', label: 'Read-only' }, { value: 'suspended', label: 'Suspended' }, { value: 'trials', label: 'Trials' }, { value: 'setup', label: 'Being set up' },
 ];
 
 export function filterClients(rows: ClientRow[], filter: ClientFilter): ClientRow[] {
@@ -61,6 +65,7 @@ export function filterClients(rows: ClientRow[], filter: ClientFilter): ClientRo
     case 'readOnly': return rows.filter((r) => r.state === 'ReadOnly');
     case 'suspended': return rows.filter((r) => r.state === 'Suspended' || r.state === 'DueForDeletion');
     case 'trials': return rows.filter((r) => r.kind === 'Trial');
+    case 'setup': return rows.filter((r) => r.setup);
     default: return rows;
   }
 }

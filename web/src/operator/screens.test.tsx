@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
-import { DeletionCard } from './DeletionsPage';
+import { DeletionCard, deletionProgress } from './DeletionsPage';
+import { DataImportBody } from './DataImportSection';
+import type { DataImportView, LegacyJob } from './dataImport';
 import { DELETE_TIMED_OUT, EXPORT_FIRST, canDelete, recentExport } from './DeleteClientModal';
 import { barHeights } from './History';
 import { changeLines } from './LogTable';
@@ -11,7 +13,7 @@ import type { ClientExport, DeletionRecord } from './clients';
 const record = (over: Partial<DeletionRecord> = {}): DeletionRecord => ({
   id: '0198-abcd', clientId: '0193f1c2-7d4e-7a8b-9c0d-1e2f3a4b5c6d', clientName: 'Acme Ltd', slug: 'acme', clientCreatedAt: '2025-01-01T00:00:00Z', deletedAt: '2026-03-01T10:00:00Z', deletedBy: 'Sam',
   counts: { assets: 12, workOrders: 0 }, exportId: 'e1', skippedExportReason: null, databaseCopiesGoneBy: '2027-03-01', londonFileVersionsGoneBy: '2026-05-30',
-  filesNotDeleted: 0, irelandPurgedAt: null, irelandPurgedBy: null, ...over,
+  filesNotDeleted: 0, irelandPurgedAt: null, irelandPurgedBy: null, completedAt: '2026-03-01T10:05:00Z', rowsTotal: 120, rowsDeleted: 120, ...over,
 });
 const exp = (over: Partial<ClientExport>): ClientExport => ({ id: 'e', requestedAt: '2026-03-01T00:00:00Z', requestedBy: 'CWorks', status: 'Ready', size: 10, readyAt: '2026-03-01T00:30:00Z', expiresAt: null, downloadedAt: null, ...over });
 
@@ -92,5 +94,91 @@ describe('small pieces', () => {
     expect(downloadPath('c', 'e')).toBe('/api/operator/clients/c/exports/e/download');
     expect(exportBusy(exp({ status: 'Running' }))).toBe(true);
     expect(exportBusy(exp({ status: 'Ready' }))).toBe(false);
+  });
+});
+
+
+describe('a deletion still running (0.29.7)', () => {
+  const running = record({ completedAt: null, rowsTotal: 1200, rowsDeleted: 300 });
+  it('says how far it is until it completes', () => {
+    expect(deletionProgress(running)).toBe('Deleting… 300 of 1,200 records');
+    expect(deletionProgress(record())).toBeNull();
+  });
+  it('shows the progress, and no purge command or Mark as purged yet', () => {
+    const html = renderHtml(<DeletionCard record={running} canMark />);
+    expect(html).toContain('Deleting… 300 of 1,200 records');
+    expect(html).not.toContain('dr-purge-org.sh');
+    expect(html).not.toContain('Mark as purged');
+  });
+  it('shows a completed deletion as before', () => {
+    const html = renderHtml(<DeletionCard record={record()} canMark />);
+    expect(html).not.toContain('Deleting…');
+    expect(html).toContain('dr-purge-org.sh');
+  });
+});
+
+describe('the Data import section (0.29.7)', () => {
+  const check: LegacyJob = {
+    id: 'j0', kind: 'Check', status: 'Done', backupId: 'b1', startedBy: 'Mohamed', createdAt: '2026-12-01T07:00:00Z', notBefore: null, startedAt: '2026-12-01T07:16:00Z', heartbeatAt: null,
+    finishedAt: '2026-12-01T07:40:00Z', stage: null, step: 0, steps: 9, done: 0, total: 0, measuredMb: 512, error: null, warnings: 41,
+  };
+  const view = (over: Partial<DataImportView> = {}): DataImportView => ({
+    setupSince: '2026-12-01T07:00:00Z', wentLiveAt: null,
+    backup: { id: 'b1', fileName: 'MEG.bak', bytes: 2.6 * 1024 ** 3, status: 'Ready', uploadedBy: 'Mohamed', startedAt: '2026-12-01T07:00:00Z', readyAt: '2026-12-01T07:12:00Z' },
+    lastCheck: check, jobs: [check], databaseMb: 1229, limitMb: 9216, nightStart: '22:00', nightEnd: '06:00', nightTimeZone: 'Africa/Cairo', largeMb: 200, importBlocker: null, ...over,
+  });
+  const render = (v: DataImportView, owner: boolean) => renderHtml(<DataImportBody clientId="c1" clientName="MEG Engineering" view={v} owner={owner} onChanged={async () => {}} />);
+
+  it('shows the backup, check, Import, Excel, history and Go live to an Owner', () => {
+    const html = render(view(), true);
+    expect(html).toContain('Data import');
+    expect(html).toContain('MEG.bak · 2.6 GB');
+    expect(html).toContain('Passed 1 Dec 2026, 09:40 · 41 warnings · adds about 0.5 GB (database: 1.2 of 9 GB)');
+    expect(html).toContain('Upload another');
+    expect(html).toContain('Remove now');
+    expect(html).toContain('Check again');
+    expect(html).toContain('Import into MEG Engineering');
+    expect(html).toContain('Download template');
+    expect(html).toContain('Check a workbook');
+    expect(html).toContain('Import a workbook');
+    expect(html).toContain('History');
+    expect(html).toContain('4CSQL check');
+    expect(html).toContain('Report');
+    expect(html).toContain('Go live');
+    expect(html).toContain('Being set up since');
+  });
+
+  it('gives Support the section, the progress and the reports, and none of the buttons', () => {
+    const html = render(view(), false);
+    expect(html).toContain('MEG.bak · 2.6 GB');
+    expect(html).toContain('History');
+    expect(html).toContain('Report');
+    for (const word of ['Upload', 'Remove now', 'Check again', 'Import into', 'Download template', 'Check a workbook', 'Import a workbook', 'Go live', 'Stop']) expect(html).not.toContain(word);
+  });
+
+  it('disables Import with the server\'s reason beside it', () => {
+    const html = render(view({ importBlocker: 'This client is live, so 4CSQL imports are closed.' }), true);
+    expect(html).toContain('This client is live, so 4CSQL imports are closed.');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[^])*Import into MEG Engineering/);
+  });
+
+  it('shows a running job with its progress and a Stop button, and holds Go live back', () => {
+    const running: LegacyJob = { ...check, id: 'j2', kind: 'Import', status: 'Running', stage: 'Importing work orders', step: 5, done: 120000, total: 290225, finishedAt: null, startedAt: '2026-12-01T20:00:00Z', warnings: null };
+    const html = render(view({ jobs: [running, check], importBlocker: 'A check or import is already waiting or running for this client.' }), true);
+    expect(html).toContain('Importing work orders · 120,000 of 290,225 · started 22:00');
+    expect(html).toContain('Stop');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[^])*Go live/);
+  });
+
+  it('has no Go live for a client that is not being set up, and says when it went live', () => {
+    const html = render(view({ setupSince: null, wentLiveAt: '2026-12-05T10:00:00Z' }), true);
+    expect(html).not.toContain('Go live</');
+    expect(html).toContain('Went live');
+  });
+
+  it('asks for a backup when there is none', () => {
+    const html = render(view({ backup: null, lastCheck: null, jobs: [], importBlocker: 'Choose a SQL Server backup (.bak) of up to 15 GB.' }), true);
+    expect(html).toContain('Upload backup');
+    expect(html).toContain('Choose a SQL Server backup (.bak) of up to 15 GB.');
   });
 });
