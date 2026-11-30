@@ -12,7 +12,7 @@ import { get, post } from '@/api/client';
 import type { Lookup } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
-import { useHierarchy } from '@/components/LocationPicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { priorityColors } from '@/components/WorkBadges';
 import { SlaText } from '@/components/SlaBadge';
 import { notifyError } from '@/components/utils';
@@ -40,6 +40,7 @@ export function PlanningPage() {
   const siteId = params.get('siteId');
   const tradeId = params.get('tradeId');
   const teamId = params.get('teamId');
+  const locationId = params.get('locationId');
   const stoppedOnly = params.get('stopped') === '1';
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -47,12 +48,16 @@ export function PlanningPage() {
     setParams(next, { replace: true });
   };
 
-  const { data: h } = useHierarchy();
+  // 0.29.5: site and location stay linked (the contractor board is site-only).
+  const place = usePlaceFields({
+    mode: 'filter', withAsset: false, value: { siteId, locationId, assetId: null },
+    onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId }),
+  });
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
   const { data: teams } = useTeams(siteId);
   const { data, refetch, isFetching } = useQuery({
-    queryKey: ['planning-board', fromIso, toIso, siteId, tradeId, teamId, stoppedOnly], placeholderData: (prev) => prev,
-    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined }),
+    queryKey: ['planning-board', fromIso, toIso, siteId, locationId, tradeId, teamId, stoppedOnly], placeholderData: (prev) => prev,
+    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, locationId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined }),
     enabled: view !== 'contractor',
   });
   const canEdit = can(P.woEdit);
@@ -105,7 +110,7 @@ export function PlanningPage() {
     <>
       <PageHeader title={t('planning.title')} subtitle={t('planning.subtitle')} />
       <Card mb="sm" p="sm">
-        <Group gap="sm" wrap="wrap">
+        <Group gap="sm" wrap="wrap" align="flex-end">
           <SegmentedControl size="xs" value={view} onChange={(v) => set({ view: v === 'person' ? null : v })}
             data={[{ value: 'person', label: t('planning.byPerson') }, { value: 'asset', label: t('planning.byAsset', { asset: terms.asset }) },
               { value: 'contractor', label: t('planning.byContractor') }]} />
@@ -117,8 +122,8 @@ export function PlanningPage() {
             <ActionIcon variant="default" onClick={() => shift(1)} aria-label={t('planning.next')}><IconChevronRight size={16} className="mirror-rtl" /></ActionIcon>
           </Group>
           <Text fw={600} fz="sm">{span === 'month' ? from.format('MMMM YYYY') : `${from.format('D MMM')} – ${to.format('D MMM YYYY')}`}</Text>
-          <Select size="xs" w={180} placeholder={terms.site} clearable searchable data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
-            value={siteId} onChange={(v) => set({ siteId: v })} />
+          <Box w={180}>{place.site}</Box>
+          {view !== 'contractor' && <Box w={220}>{place.location}</Box>}
           {view !== 'contractor' && <><Select size="xs" w={160} placeholder={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))}
             value={tradeId} onChange={(v) => set({ tradeId: v })} />
           {(teams?.length ?? 0) > 0 && (

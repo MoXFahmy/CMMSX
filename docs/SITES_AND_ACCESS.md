@@ -34,6 +34,68 @@ dashboard, the alert bell, e-mails and the technician app. A record outside it a
 - Changes apply at once: the person doesn't need to sign in again.
 - Background work (PM generation, e-mail sending) is never limited.
 
+## Picking a site, location and asset
+
+From 0.29.5, every screen that asks for a site, a location and an asset together treats them as one linked group: work
+orders, requests, PM schedules, the asset form, the list filters, the planning board and reports. You can no longer end up
+with an asset that isn't at the place you named.
+
+**The three rules**
+
+1. **A site narrows the locations.** Pick a site and the location box lists only that site's places.
+2. **A location narrows the assets.** Pick a location and the asset box lists the assets there, including those in the
+   places below it (pick a building and you get the assets in its rooms too). Each asset shows its place, for example
+   "Building A › Room 3".
+3. **An asset fills its location and site.** Pick an asset and CMX fills in where it is, so you see it at once.
+
+**Any order works.** Start from whichever box you know:
+
+- A location fills its site. Before a site is chosen, the location box searches all your sites and shows "Site › Building › Room".
+- An asset fills its site and location.
+- People who see only one site, or who set the site switch to one site, start with the site already filled in.
+
+**Components.** An asset's components are listed under it, indented. Typing a number or name finds a component directly and
+shows its parent ("in …"). A component can be picked like any other asset.
+
+**Long lists.** The asset list shows 30 at a time; press **Show more** for the next 30. With nothing typed and a site or location chosen,
+the list follows the tree: a parent, then its components. With neither chosen it is in asset-number order.
+
+**What clears, and why.** CMX never changes a box silently: when it empties one, a short note says so.
+
+| You change | What happens |
+|---|---|
+| The site | A location or asset that isn't at the new site is cleared, with a note ("… cleared: it isn't at the chosen site"). Ones that are there stay. |
+| The location | The asset stays if it is at the new location or below it. Otherwise it is cleared, with a note. |
+
+**List filters** follow the same tree, with three differences:
+
+- Picking an asset sets the site and keeps the chosen location if it holds the asset. It never narrows the location to the
+  asset's own place, so the asset's history from before it was moved still lists.
+- The asset filter on work orders and PM schedules includes components at every level, not just one level down.
+- Requests, PM schedules and the planning board can now be filtered by location (and, for requests and PM schedules, by
+  asset) as well as by site. Reports narrow the asset box by the site. A report that uses only an asset keeps no site
+  behind the scenes.
+
+**Other boxes**
+
+- **Asset form, parent box:** lists only assets at the same site. Picking a parent fills an empty location.
+- **Serial unit "fitted to"** (part's page): site and location boxes let you narrow the asset list.
+- **PM rounds:** the rounds editor narrows by the location when the schedule has one.
+
+**The save check.** When you save, CMX checks that the asset is at the location or below it. If not, the asset field says
+"The asset isn't at this location or below it." It applies to work orders, requests, PM schedules and the phone's offline
+requests (when they sync). A parent asset must be at the same site as its component: "The parent asset must be at the same
+site."
+
+- The check runs on **create**, and on an **edit only when the site, location or asset changes**. Changing a title,
+  status, notes or labour on an old record still saves, even if it was made before this rule.
+- Approving an old request whose asset has since moved still works.
+- Background PM generation and the import are not affected.
+- Old records are not rewritten.
+
+**Limited people.** Nothing new: the boxes offer only the sites and branches the person may see (see above), and they still
+give a location or an asset as before. An asset alone is enough, and it now fills its location for them.
+
 ## The site switch and the dashboard
 
 People who see more than one site get a **site switch** in the header: *All sites*, or one site at a time. The choice

@@ -79,7 +79,7 @@ public static class PlanningBoardEndpoints
     {
         var g = api.MapGroup("/planning").WithTags("Planning board");
 
-        g.MapGet("/board", async (DateOnly from, DateOnly to, Guid? siteId, Guid? tradeId, Guid? teamId, bool? onlyWhenStopped, CmmsDbContext db, ITenantContext ctx,
+        g.MapGet("/board", async (DateOnly from, DateOnly to, Guid? siteId, Guid? locationId, Guid? tradeId, Guid? teamId, bool? onlyWhenStopped, CmmsDbContext db, ITenantContext ctx,
             PermissionService perms, CancellationToken ct) =>
         {
             if (to < from || to.DayNumber - from.DayNumber >= MaxDays) throw new DomainException("Choose a range of up to six weeks.");
@@ -104,6 +104,11 @@ public static class PlanningBoardEndpoints
 
             var q = db.WorkOrders.AsNoTracking().Where(w => w.Status == WorkOrderStatus.Open || w.Status == WorkOrderStatus.InProgress || w.Status == WorkOrderStatus.OnHold);
             if (siteId is { } site) q = q.Where(w => w.SiteId == site);
+            if (locationId is { } loc)
+            {
+                var path = await LocationEndpoints.PathOrNoneAsync(db, loc, ct);
+                q = q.Where(w => w.LocationId != null && db.Locations.Any(l => l.Id == w.LocationId && l.Path.StartsWith(path)));
+            }
             if (onlyWhenStopped == true) q = q.Where(w => w.OnlyWhenStopped);
             if (tradeId is { } trade)
             {
@@ -144,7 +149,7 @@ public static class PlanningBoardEndpoints
             }).ToList();
 
             var pms = (await perms.GetAsync(ctx.UserId!.Value)).Contains(Permissions.PmView)
-                ? (await PmEndpoints.ForecastAsync(db, from, to, siteId, ct)).Where(x => x.Date >= from && x.Date <= to).ToList()
+                ? (await PmEndpoints.ForecastAsync(db, from, to, siteId, ct, locationId: locationId)).Where(x => x.Date >= from && x.Date <= to).ToList()
                 : [];
             return Results.Ok(new
             {

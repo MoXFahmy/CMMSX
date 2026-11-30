@@ -340,6 +340,10 @@ public static class LocationEndpoints
         l.Latitude = i.Latitude; l.Longitude = i.Longitude; l.IsActive = i.IsActive;
     }
 
+    /// <summary>The chosen place's path, for "at this place or below" filters (0.29.5); an unknown or hidden place gives a path nothing matches.</summary>
+    internal static async Task<string> PathOrNoneAsync(CmmsDbContext db, Guid locationId, CancellationToken ct) =>
+        await db.Locations.Where(l => l.Id == locationId).Select(l => l.Path).FirstOrDefaultAsync(ct) ?? "/none/";
+
     public static IEnumerable<Guid> PathIds(string path) =>
         path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(s => Guid.TryParseExact(s, "N", out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty);
 

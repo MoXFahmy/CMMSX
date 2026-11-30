@@ -7,7 +7,8 @@ import { IconEdit, IconPlus, IconTrash, IconUsersGroup, IconX } from '@tabler/ic
 import { del, get, post, put } from '@/api/client';
 import type { AssetGroupDetail, AssetGroupItem } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
+import type { PlaceValue } from '@/components/place/placeChange';
 import { confirmDelete } from '@/components/confirm';
 import { useHierarchy } from '@/components/LocationPicker';
 import { useAssetGroups } from '@/components/ReferencePickers';
@@ -92,21 +93,22 @@ function MembersModal({ group, editable, onClose }: { group: AssetGroupItem; edi
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data, refetch } = useQuery({ queryKey: ['asset-group', group.id], queryFn: () => get<AssetGroupDetail>(`/asset-groups/${group.id}`) });
-  const [asset, setAsset] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceValue>({ siteId: null, locationId: null, assetId: null }); // narrows the add box
   const change = async (add: string[], remove: string[]) => {
     try {
       await post(`/asset-groups/${group.id}/members`, { add, remove });
-      setAsset(null);
       await refetch(); await qc.invalidateQueries({ queryKey: ['asset-groups'] }); await qc.invalidateQueries({ queryKey: ['assets'] });
     } catch (e) { notifyError(e); }
   };
   return (
     <Modal opened onClose={onClose} size="lg" title={`${group.code} · ${group.name}`}>
       <Stack>
-        {editable && <Group align="flex-end" wrap="nowrap">
-          <div style={{ flex: 1 }}><AssetPicker label={t('assetGroups.addAsset')} value={asset} onChange={setAsset} siteId={group.siteId ?? undefined} /></div>
-          <Button disabled={!asset} onClick={() => asset && change([asset], [])}>{t('common.add')}</Button>
-        </Group>}
+        {editable && <PlacePicker mode="filter" cols={3} value={place} onChange={setPlace} fixedSiteId={group.siteId ?? undefined} assetLabel={t('assetGroups.addAsset')}
+          onAssetPicked={(o) => {
+            if (!o) return;
+            if (!(data?.members ?? []).some((m) => m.id === o.id)) void change([o.id], []);
+            setPlace((v) => ({ ...v, assetId: null })); // keep site and location so several can be added from one place
+          }} />}
         <Table striped>
           <Table.Tbody>
             {(data?.members ?? []).length === 0 && <Table.Tr><Table.Td><Text fz="sm" c="dimmed">{t('assetGroups.noMembers')}</Text></Table.Td></Table.Tr>}

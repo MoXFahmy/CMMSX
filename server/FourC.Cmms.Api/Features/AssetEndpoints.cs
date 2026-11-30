@@ -87,16 +87,41 @@ public static class AssetEndpoints
         g.MapGet("/", ([AsParameters] AssetFilter f, CmmsDbContext db, CancellationToken ct) =>
             ListAsync(db, f, f.Page ?? 1, f.PageSize ?? 25, ct)).RequirePermission(Permissions.AssetsView);
 
-        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? excludeId, Guid? siteId, CancellationToken ct) =>
+        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? excludeId, Guid? siteId, Guid? locationId, int? offset, int? limit, CancellationToken ct) =>
         {
             var q = db.Assets.AsNoTracking();
+            var searched = search.Clean() is not null;
             // Pickers find spare units by number or serial (0.24.0); an empty search lists the machines.
             if (search.Clean() is { } s) q = q.Where(a => a.AssetNumber.Contains(s) || a.Name.Contains(s) || a.NameAr!.Contains(s) || a.SerialNumber!.Contains(s));
             else q = q.Where(NotSpareUnit);
             if (excludeId is not null) q = q.Where(a => a.Id != excludeId);
             if (siteId is not null) q = q.Where(a => a.SiteId == siteId);
+            // A location holds the places below it (0.29.5); a search stays inside it.
+            if (locationId is { } loc) q = await AtOrBelowAsync(db, q, loc, ct);
+            var skip = Math.Max(offset ?? 0, 0);
+            var take = Math.Clamp(limit ?? 30, 1, 100);
+            // With a site or location chosen and nothing typed, the list is the tree: components under their parent.
+            var tree = !searched && (siteId is not null || locationId is not null);
+            List<(Guid Id, int Depth)> page;
+            if (tree)
+            {
+                var all = (await q.Select(a => new { a.Id, a.AssetNumber, a.ParentAssetId }).ToListAsync(ct)).Select(a => (a.Id, a.AssetNumber, a.ParentAssetId)).ToList();
+                page = AssetTree.Order(all).Skip(skip).Take(take).Select(x => (x.Id, x.Depth)).ToList();
+            }
+            else page = (await q.OrderBy(a => a.AssetNumber).Skip(skip).Take(take).Select(a => a.Id).ToListAsync(ct)).Select(id => (id, 0)).ToList();
+            var ids = page.Select(p => p.Id).ToList();
             var ar = Bilingual.Arabic;
-            return await q.OrderBy(a => a.AssetNumber).Take(30).Select(a => new { a.Id, a.AssetNumber, Name = ar && a.NameAr != null ? a.NameAr : a.Name, a.SiteId, a.LocationId }).ToListAsync(ct);
+            var rows = (await db.Assets.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new
+            {
+                a.Id, a.AssetNumber, Name = ar && a.NameAr != null ? a.NameAr : a.Name, a.SiteId, SiteName = a.Site!.Name,
+                a.LocationId, Path = a.Location!.Path, a.ParentAssetId, ParentNumber = a.ParentAsset!.AssetNumber,
+            }).ToListAsync(ct)).ToDictionary(r => r.Id);
+            var names = await LocationEndpoints.ResolvePathNamesAsync(db, rows.Values.Select(r => r.Path), ct);
+            return page.Where(p => rows.ContainsKey(p.Id)).Select(p =>
+            {
+                var r = rows[p.Id];
+                return new AssetLookupItem(r.Id, r.AssetNumber, r.Name, r.SiteId, r.SiteName, r.LocationId, r.Path is null ? null : names(r.Path), r.ParentAssetId, r.ParentNumber, p.Depth);
+            }).ToList();
         }).RequirePermission(Permissions.AssetsView);
 
         g.MapGet("/export", ([AsParameters] AssetFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
@@ -110,14 +135,7 @@ public static class AssetEndpoints
             var root = await db.Assets.AsNoTracking().Where(x => x.Id == id)
                 .Select(x => new { x.Id, Own = x.DowntimeCostPerHour, FromCategory = x.Category == null ? null : x.Category.DowntimeCostPerHour }).FirstOrDefaultAsync(ct);
             if (root is null) return Results.NotFound();
-            var ids = new HashSet<Guid> { id };
-            if (components == true)
-            {
-                var children = (await db.Assets.AsNoTracking().Where(x => x.ParentAssetId != null).Select(x => new { x.Id, Parent = x.ParentAssetId!.Value }).ToListAsync(ct))
-                    .ToLookup(x => x.Parent, x => x.Id);
-                var queue = new Queue<Guid>(ids);
-                while (queue.Count > 0) foreach (var c in children[queue.Dequeue()]) if (ids.Add(c)) queue.Enqueue(c);
-            }
+            var ids = components == true ? await AssetTree.WithComponentsAsync(db, id, ct) : new HashSet<Guid> { id };
             var assets = await db.Assets.AsNoTracking().Where(x => ids.Contains(x.Id))
                 .Select(x => new { x.Id, x.RunsHoursPerDay, x.RunsOn, Cost = x.DowntimeCostPerHour ?? (x.Category == null ? null : x.Category.DowntimeCostPerHour) }).ToListAsync(ct);
             var lines = await ReportEndpoints.CostLinesAsync(db, db.WorkOrders.AsNoTracking().Where(w => w.AssetId != null && ids.Contains(w.AssetId.Value)), null, null, ct);
@@ -331,6 +349,10 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.AssetsEdit);
     }
 
+    /// <summary>A row of the asset picker: where it is, and which asset it is a component of (<paramref name="Depth"/>: how far down the tree).</summary>
+    public sealed record AssetLookupItem(Guid Id, string AssetNumber, string Name, Guid SiteId, string SiteName, Guid? LocationId, string? LocationPath,
+        Guid? ParentAssetId, string? ParentNumber, int Depth);
+
     public sealed record AssetListItem(Guid Id, string AssetNumber, string Name, Guid? CategoryId, string? CategoryName, string? CategoryColor,
         Guid SiteId, string SiteName, Guid? LocationId, string? LocationName, string? LocationPath, Guid? ParentAssetId, string? ParentAssetNumber,
         AssetStatus Status, Criticality Criticality, string? Manufacturer, string? Model, string? SerialNumber, DateOnly? CommissionedOn,
@@ -355,6 +377,13 @@ public static class AssetEndpoints
         a.Location.Path, a.ParentAssetId, a.ParentAsset!.AssetNumber, a.Status, a.Criticality, a.Manufacturer, a.Model, a.SerialNumber,
         a.CommissionedOn, a.WarrantyExpiresOn, a.CustomFields, a.UpdatedAt ?? a.CreatedAt, null);
 
+    /// <summary>The assets at a location or at any place below it (an unknown or hidden location matches nothing).</summary>
+    internal static async Task<IQueryable<Asset>> AtOrBelowAsync(CmmsDbContext db, IQueryable<Asset> q, Guid locationId, CancellationToken ct)
+    {
+        var path = await db.Locations.Where(l => l.Id == locationId).Select(l => l.Path).FirstOrDefaultAsync(ct) ?? "/none/";
+        return q.Where(a => a.LocationId != null && db.Locations.Any(l => l.Id == a.LocationId && l.Path.StartsWith(path)));
+    }
+
     private static async Task<IQueryable<Asset>> FilterAsync(CmmsDbContext db, AssetFilter f, CancellationToken ct)
     {
         var q = db.Assets.AsNoTracking();
@@ -365,11 +394,7 @@ public static class AssetEndpoints
         if (f.SiteId is not null) q = q.Where(a => a.SiteId == f.SiteId);
         if (f.LocationId is not null)
         {
-            if (f.IncludeSubLocations != false)
-            {
-                var path = await db.Locations.Where(l => l.Id == f.LocationId).Select(l => l.Path).FirstOrDefaultAsync(ct) ?? "/none/";
-                q = q.Where(a => a.LocationId != null && db.Locations.Any(l => l.Id == a.LocationId && l.Path.StartsWith(path)));
-            }
+            if (f.IncludeSubLocations != false) q = await AtOrBelowAsync(db, q, f.LocationId.Value, ct);
             else q = q.Where(a => a.LocationId == f.LocationId);
         }
         if (f.CategoryId is not null) q = q.Where(a => a.CategoryId == f.CategoryId);
@@ -465,8 +490,7 @@ public static class AssetEndpoints
             v.Add("assetNumber", numberClash);
         if (!await db.Sites.AnyAsync(s => s.Id == i.SiteId, ct)) v.Add("siteId", "Choose a site.");
         Access.RequireLocation(db, v, i.LocationId);
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct))
-            v.Add("locationId", "Location must belong to the selected site.");
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, null), null, ct);
         if (i.CategoryId is not null && !await db.AssetCategories.AnyAsync(c => c.Id == i.CategoryId, ct)) v.Add("categoryId", "Category not found.");
         if (i.ManagesCostCentre == true || id is null)
             await CostCentreQueries.CheckAsync(db, v, i.CostCentreId, id is { } cid ? await db.Assets.Where(x => x.Id == cid).Select(x => x.CostCentreId).FirstOrDefaultAsync(ct) : null, ct);
@@ -474,6 +498,13 @@ public static class AssetEndpoints
         {
             var current = id is { } existing ? await db.Assets.AsNoTracking().Where(a => a.Id == existing).Select(a => new { a.BrandId, a.ModelId }).FirstOrDefaultAsync(ct) : null;
             await BrandEndpoints.CheckAsync(db, v, i.BrandId, i.ModelId, current?.BrandId, current?.ModelId, ct);
+        }
+        if (i.ParentAssetId is { } parentId && parentId != id)
+        {
+            // A parent at another site (0.29.5): checked on create and when the parent or the site changes, so older assets still save.
+            var stored = id is { } aid ? await db.Assets.Where(a => a.Id == aid).Select(a => new { a.ParentAssetId, a.SiteId }).FirstOrDefaultAsync(ct) : null;
+            if ((stored is null || stored.ParentAssetId != parentId || stored.SiteId != i.SiteId)
+                && await db.Assets.AnyAsync(a => a.Id == parentId && a.SiteId != i.SiteId, ct)) v.Add("parentAssetId", Places.ParentElsewhere);
         }
         if (i.ParentAssetId is not null && i.ParentAssetId != id) // its own parent: AssetRules says so
         {

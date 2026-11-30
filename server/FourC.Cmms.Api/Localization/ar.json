@@ -1473,5 +1473,7 @@
  "{0} attached files couldn't be found, so they aren't included.": "تعذّر العثور على {0} من الملفات المرفقة، لذلك لم تُضمَّن.",
  "Left out on purpose": "ما تُرك عمدًا",
  "Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links).": "كلمات المرور، وأختام تسجيل الدخول، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول).",
- "Records deleted in CMX are included too, marked as deleted.": "وتُضمَّن أيضًا السجلات المحذوفة في CMX، مع الإشارة إلى أنها محذوفة."
+ "Records deleted in CMX are included too, marked as deleted.": "وتُضمَّن أيضًا السجلات المحذوفة في CMX، مع الإشارة إلى أنها محذوفة.",
+ "The asset isn't at this location or below it.": "الأصل ليس في هذا المكان ولا فيما تحته.",
+ "The parent asset must be at the same site.": "يجب أن يكون الأصل الأعلى في الموقع نفسه."
 }

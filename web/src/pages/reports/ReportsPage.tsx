@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
-import { Anchor, Badge, Button, Card, Center, Group, Loader, NumberInput, Select, SimpleGrid, Stack, Switch, Text, TextInput, ThemeIcon, Title, Alert, useDirection } from '@mantine/core';
+import { Anchor, Badge, Box, Button, Card, Center, Group, Loader, NumberInput, Select, SimpleGrid, Stack, Switch, Text, TextInput, ThemeIcon, Title, Alert, useDirection } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { BarChart, DonutChart } from '@mantine/charts';
 import { useChartAxes } from '@/components/chartDirection';
@@ -14,11 +14,12 @@ import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconAlertTriangle, IconBox, IconChartBar, IconCoin, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
-import type { ReportColumnType, ReportDef, ReportResult } from '@/api/types';
+import type { AssetDetail, ReportColumnType, ReportDef, ReportResult } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
+import { reportPlacePatch, reportPlaceValue } from './reportPlace';
 import { CostCentrePicker, useCostCentres } from '@/components/CostCentrePicker';
 import { PrintHeader } from '@/components/PrintHeader';
 import { printFilters } from './printFilters';
@@ -69,7 +70,7 @@ export function ReportsPage() {
 export function ReportViewPage() {
   const { t } = useTranslation();
   const { key = '' } = useParams();
-  const { me, terms } = useAuth();
+  const { me } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
   const [params, setParams] = useSearchParams();
   const { data: catalog } = useQuery({ queryKey: ['reports'], queryFn: () => get<ReportDef[]>('/reports') });
@@ -91,12 +92,18 @@ export function ReportViewPage() {
   const costCentreParam = def?.params.find((x) => x.type === 'costCentre');
   const groupParam2 = def?.params.find((x) => x.type === 'assetGroup');
   const { data: assetGroups } = useAssetGroups(!!groupParam2);
-  const q = { from: has('range') ? from : undefined, to: has('range') ? to : undefined, siteId: p('siteId') || undefined, groupBy: p('groupBy') || (groupParam?.default as string | undefined), days: p('days') || (daysParam?.default as number | undefined),
+  const q = { from: has('range') ? from : undefined, to: has('range') ? to : undefined, siteId: has('siteId') ? p('siteId') || undefined : undefined, groupBy: p('groupBy') || (groupParam?.default as string | undefined), days: p('days') || (daysParam?.default as number | undefined),
     assetId: assetParam ? p('assetId') || undefined : undefined, year: yearParam ? p('year') || String(dayjs().year()) : undefined,
     components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined };
   const needsAsset = !!assetParam && !q.assetId;
   const { data: centres } = useCostCentres();
-  const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${q.assetId}`), enabled: !!q.assetId });
+  const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<AssetDetail>(`/assets/${q.assetId}`), enabled: !!q.assetId });
+  // 0.29.5: site and asset stay linked (picking an asset fills the site); a report shows only the boxes it takes.
+  const place = usePlaceFields({
+    mode: 'filter', withLocation: false, assetLabel: t('wo.asset'), value: reportPlaceValue(has('siteId'), p('siteId') || null, q.assetId ?? null),
+    onChange: (v) => set(reportPlacePatch(has('siteId'), v)),
+    initialAsset: chosenAsset && q.assetId ? { id: q.assetId, assetNumber: chosenAsset.assetNumber, name: chosenAsset.name, siteId: chosenAsset.siteId, locationId: chosenAsset.locationId ?? null } : null,
+  });
   const { data, isFetching, error } = useQuery({ queryKey: ['report', key, q], queryFn: () => get<ReportResult>(`/reports/${key}`, q), enabled: !!def && !needsAsset, placeholderData: (prev) => (prev?.key === key ? prev : undefined) });
   const NONE: DataTableSortStatus<Record<string, unknown>> = { columnAccessor: '__none', direction: 'asc' };
   const [sort, setSort] = useState<DataTableSortStatus<Record<string, unknown>>>(NONE);
@@ -158,14 +165,13 @@ export function ReportViewPage() {
               <DatePickerInput type="range" label={t('rep.dates')} w={260} valueFormat="DD MMM YYYY" value={[from || null, to || null]}
                 onChange={([a, b]) => { if (a && b) set({ preset: null, from: dayjs(a).format('YYYY-MM-DD'), to: dayjs(b).format('YYYY-MM-DD') }); }} />
             </>}
-            {has('siteId') && <Select label={terms.site} placeholder={t('common.all')} w={200} clearable data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v })} />}
+            {has('siteId') && <Box w={200}>{place.site}</Box>}
             {groupParam2 && <Select label={t('assetGroups.one')} placeholder={t('common.all')} w={220} clearable searchable
               data={groupData(assetGroups, null, q.assetGroupId ?? null)} value={q.assetGroupId ?? null} onChange={(v) => set({ assetGroupId: v })} />}
             {costCentreParam && <CostCentrePicker w={240} placeholder={t('common.all')} value={q.costCentreId ?? null} onChange={(v) => set({ costCentreId: v })}
               title={t('costCentres.withChildren')} />}
             {groupParam && <Select label={t('rep.groupBy')} w={180} allowDeselect={false} data={groupParam.options ?? []} value={q.groupBy ?? null} onChange={(v) => { setSort(NONE); set({ groupBy: v }); }} />}
-            {assetParam && <AssetPicker label={t('wo.asset')} value={q.assetId ?? null} onChange={(v) => set({ assetId: v })}
-              initial={chosenAsset && q.assetId ? { id: q.assetId, assetNumber: chosenAsset.assetNumber, name: chosenAsset.name } : null} />}
+            {assetParam && place.asset}
             {boolParam && <Switch label={t('rep.withComponents')} checked={q.components === 'true'} onChange={(e) => set({ components: e.currentTarget.checked ? 'true' : null })} mb={8} />}
             {yearParam && <NumberInput label={t('rep.year')} w={120} min={2000} max={2100} value={Number(q.year)} onChange={(v) => set({ year: v ? String(v) : null })} />}
             {daysParam && <NumberInput label={t('rep.idleDays')} w={140} min={1} max={3650} value={Number(q.days)} onChange={(v) => set({ days: v ? String(v) : null })} />}

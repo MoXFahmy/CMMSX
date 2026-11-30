@@ -19,7 +19,7 @@ import type { AssetDetail, AssetListItem, CustomField, Transfer } from '@/api/ty
 import { P, useAuth } from '@/auth/AuthContext';
 import { CriticalityBadge, StatusBadge } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
-import { LocationPicker } from '@/components/LocationPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
 import { Attachments } from '@/components/Attachments';
 import { AuditTimeline } from '@/components/AuditTimeline';
 import { confirmDelete } from '@/components/confirm';
@@ -291,8 +291,9 @@ function TransferModal({ opened, onClose, asset }: { opened: boolean; onClose: (
     <Modal opened={opened} onClose={onClose} title={t('assets.transferTitle', { name: asset.assetNumber })} size="lg">
       <form onSubmit={submit}>
         <Stack>
-          <LocationPicker siteId={form.values.siteId} locationId={form.values.locationId} onChange={(s, l) => form.setValues({ siteId: s, locationId: l })}
-            siteError={form.errors.siteId} locationError={form.errors.locationId} />
+          <PlacePicker mode="form" withAsset={false} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: null }}
+            onChange={(pv) => form.setValues({ siteId: pv.siteId, locationId: pv.locationId })}
+            errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId }} />
           <Textarea label={t('assets.transferReason')} autosize minRows={2} {...form.getInputProps('reason')} />
           {asset.childCount > 0 && <Checkbox label={t('assets.includeChildren', { count: asset.childCount })} {...form.getInputProps('includeChildren', { type: 'checkbox' })} />}
           <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('assets.transfer')}</Button></Group>

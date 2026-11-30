@@ -10,8 +10,7 @@ import { get, post, put } from '@/api/client';
 import { DAY_NAMES, WARRANTY_TYPES, type AssetDetail, type Category, type CustomField, type DayName } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
-import { LocationPicker } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
 import { handleFormError, notifySuccess, toIsoDate } from '@/components/utils';
 import { listDefault, listItems } from '@/components/listLabels';
 import { BrandModelPicker, useAssetGroups } from '@/components/ReferencePickers';
@@ -156,11 +155,11 @@ export function AssetFormPage() {
               <DateInput label={t('units.endOfLife')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('endOfLifeOn')} />
             </Section>}
             {!isUnit && <Section title={t('assets.placement')}>
-              <LocationPicker siteId={form.values.siteId} locationId={form.values.locationId} siteError={err('siteId')} locationError={err('locationId')}
-                onChange={(s, l) => form.setValues({ siteId: s, locationId: l })} />
-              <AssetPicker label={t('assets.parent')} description={t('assets.parentHint')} value={form.values.parentAssetId} excludeId={id}
-                onChange={(v) => form.setFieldValue('parentAssetId', v)} error={err('parentAssetId')}
-                initial={asset?.parentAsset ?? (parent ? { id: parent.id, assetNumber: parent.assetNumber, name: parent.name } : null)} />
+              <PlacePicker mode="form" assetScope="site" assetLabel={t('assets.parent')} assetDescription={t('assets.parentHint')} excludeAssetId={id}
+                value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.parentAssetId }}
+                onChange={(pv) => form.setValues({ siteId: pv.siteId, locationId: pv.locationId, parentAssetId: pv.assetId })}
+                errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('parentAssetId') }}
+                initialAsset={asset?.parentAsset ?? (parent ? { id: parent.id, assetNumber: parent.assetNumber, name: parent.name } : null)} />
               <CostCentrePicker value={form.values.costCentreId} onChange={(v) => form.setFieldValue('costCentreId', v)} siteId={form.values.siteId}
                 description={t('costCentres.assetHint')} error={err('costCentreId')} />
             </Section>}

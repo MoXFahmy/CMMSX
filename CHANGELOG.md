@@ -4,6 +4,42 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.29.5] - 2026-11-30
+
+Site, location and asset now work as one linked group wherever they appear together. A site narrows the locations, a location
+narrows the assets (including those in the places below it), and an asset fills in its location and site, in any order. The
+server refuses an asset that isn't at the chosen location. No database change and no new settings. Full guide:
+[docs/SITES_AND_ACCESS.md](docs/SITES_AND_ACCESS.md).
+
+### For office users
+- **One shared picker** on the work order form, the request form, PM schedules (all four targets), the asset form and the
+  list filters. Pick a site and the locations narrow; pick a location and the assets narrow, including those in the places
+  below it; pick an asset and its location and site fill in. Any order works, and people who see one site start with it filled.
+- **Components** are listed under their parent, indented; a typed search shows the parent ("in …"). The asset list shows 30 at a
+  time with **Show more**, in tree order once a site or location is chosen (otherwise by asset number), so a place with hundreds of assets can be browsed.
+- **Nothing clears silently.** Changing the site clears a location or asset that isn't there; changing the location keeps the
+  asset only if it is there or below it. A note says what was cleared.
+- **Save check:** "The asset isn't at this location or below it." On create, and on an edit only when the site, location or
+  asset changes. Older records keep saving, and approving an old request whose asset has moved still works. A parent asset must
+  be at the same site: "The parent asset must be at the same site." Picking a parent fills an empty location.
+- **Filters:** requests, PM schedules and the planning board can be filtered by location; requests and PM schedules by asset
+  too. The asset filter on work orders and PM schedules now includes components at every level. Picking an asset in a filter
+  keeps a location that holds it and never narrows to the asset's own place, so its history from before a move still lists.
+  Asset lists can be narrowed by site and location, a report that uses only an asset no longer keeps a hidden site, and a
+  serial unit's "fitted to" can be narrowed by site and location.
+- **One place line**, asset first: "Asset · Building › Room". It is used on the work order list rows (the site shows there only
+  when the order has no location) and on the phone's job and scanned-place pages (there the site, building and room show
+  as "Site › Building › Room" under the asset, which is shown separately above). Other screens are unchanged.
+- People limited to some sites or branches see only their own in these boxes; no new access rules.
+
+### For technicians
+- A job, and a place you scan or open, shows its **site** with the location path.
+- A request raised offline goes through the same place check when it syncs.
+
+### For CWorks
+- **No database change and no new settings.** Background PM generation and the import don't run the new check.
+- The client data import moves to 0.29.6.
+
 ## [0.29.4] - 2026-11-30
 
 The client console. CMX can now be run as a subscription service: CWorks staff create each client's organization, set how many

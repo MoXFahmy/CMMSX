@@ -7,7 +7,8 @@ import { IconDots, IconPlus, IconTags } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import type { PartDetail, UnitList, UnitOutcome, UnitRow, UnitState } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
+import type { PlaceValue } from '@/components/place/placeChange';
 import { useStores } from '@/components/PartPicker';
 import { SerialsBox, serialsError } from '@/components/SerialsBox';
 import { fmtDate, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
@@ -131,14 +132,14 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
   const qc = useQueryClient();
   const { data: stores } = useStores();
   const [storeId, setStoreId] = useState<string | null>(part.levels.length === 1 ? part.levels[0].storeId : null);
-  const [assetId, setAssetId] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceValue>({ siteId: null, locationId: null, assetId: null }); // the machine is chosen by place; assetId is the machine
   const [serial, setSerial] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
     try {
-      await post(`/parts/${part.id}/units/${kind}`, kind === 'found' ? { storeId, serial, note: note || null } : { assetId, serial, note: note || null });
+      await post(`/parts/${part.id}/units/${kind}`, kind === 'found' ? { storeId, serial, note: note || null } : { assetId: place.assetId, serial, note: note || null });
       notifySuccess(t('common.saved'));
       await refreshUnits(qc);
       onClose();
@@ -150,12 +151,12 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
         <Text fz="sm" c="dimmed">{t(kind === 'found' ? 'units.registerFoundHint' : 'units.registerFittedHint')}</Text>
         {kind === 'found'
           ? <Select label={t('inv.store')} required data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} searchable />
-          : <AssetPicker label={t('units.fittedTo')} value={assetId} onChange={setAssetId} />}
+          : <PlacePicker mode="filter" cols={1} value={place} onChange={setPlace} assetLabel={t('units.fittedTo')} />}
         <TextInput label={t('units.serial')} required value={serial} onChange={(e) => setSerial(e.currentTarget.value)} />
         <TextInput label={t('common.notes')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button loading={busy} onClick={submit} disabled={!serial.trim() || (kind === 'found' ? !storeId : !assetId)}>{t('units.register')}</Button>
+          <Button loading={busy} onClick={submit} disabled={!serial.trim() || (kind === 'found' ? !storeId : !place.assetId)}>{t('units.register')}</Button>
         </Group>
       </Stack>
     </Modal>

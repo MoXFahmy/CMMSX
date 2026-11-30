@@ -71,6 +71,8 @@ public static class PmEndpoints
         public string? Search { get; set; }
         public Guid? SiteId { get; set; }
         public Guid? AssetId { get; set; }
+        /// <summary>Schedules whose own place, or whose asset's place, is this place or below it (0.29.5).</summary>
+        public Guid? LocationId { get; set; }
         public PmScheduleType? Type { get; set; }
         public bool? ActiveOnly { get; set; }
         public int? DueWithinDays { get; set; }
@@ -91,8 +93,19 @@ public static class PmEndpoints
             var q = db.PmSchedules.AsNoTracking();
         if (f.Search.Clean() is { } s) q = q.Where(x => x.Code.Contains(s) || x.Name.Contains(s) || x.NameAr!.Contains(s) || x.Asset!.AssetNumber.Contains(s));
         if (f.SiteId is not null) q = q.Where(x => x.SiteId == f.SiteId);
-        if (f.AssetId is not null) q = q.Where(x => x.AssetId == f.AssetId || (x.Asset != null && x.Asset.ParentAssetId == f.AssetId) || x.Assets.Any(a => a.AssetId == f.AssetId)
-            || (x.AssetGroupId != null && db.AssetGroupMembers.Any(m => m.AssetGroupId == x.AssetGroupId && m.AssetId == f.AssetId))); // and PMs on its groups (0.21.0)
+        if (f.LocationId is { } loc)
+        {
+            var path = await LocationEndpoints.PathOrNoneAsync(db, loc, ct);
+            q = q.Where(x => (x.LocationId != null && db.Locations.Any(l => l.Id == x.LocationId && l.Path.StartsWith(path)))
+                || (x.Asset != null && x.Asset.LocationId != null && db.Locations.Any(l => l.Id == x.Asset.LocationId && l.Path.StartsWith(path))));
+        }
+        if (f.AssetId is { } assetId)
+        {
+            // The asset and its components at every level (0.29.5), the rounds they are in, and PMs on the asset's own groups (0.21.0).
+            var family = await AssetTree.WithComponentsAsync(db, assetId, ct);
+            q = q.Where(x => (x.AssetId != null && family.Contains(x.AssetId.Value)) || x.Assets.Any(a => family.Contains(a.AssetId))
+                || (x.AssetGroupId != null && db.AssetGroupMembers.Any(m => m.AssetGroupId == x.AssetGroupId && m.AssetId == assetId)));
+        }
         if (f.Type is not null) q = q.Where(x => x.Type == f.Type);
         if (f.ActiveOnly == true) q = q.Where(x => x.IsActive);
         if (f.DueWithinDays is { } d) { var until = Today.AddDays(d); q = q.Where(x => x.IsActive && x.NextDueDate != null && x.NextDueDate <= until); }
@@ -823,8 +836,9 @@ public static class PmEndpoints
             if (i.Type == PmScheduleType.Meter) v.Add("assetIds", "Meter schedules cannot cover several assets.");
             if (i.AssetId is not null) v.Add("assetId", "Choose either one asset or several assets.");
         }
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct)) v.Add("locationId", "Location must belong to the selected site.");
-        if (i.AssetId is not null && !await db.Assets.AnyAsync(a => a.Id == i.AssetId && a.SiteId == i.SiteId, ct)) v.Add("assetId", "Asset must belong to the selected site.");
+        // An edit is compared with the place the schedule has: one from before the rule saves while its place is unchanged.
+        var stored = id is { } pid ? await db.PmSchedules.Where(x => x.Id == pid).Select(x => new Places.Place(x.SiteId, x.LocationId, x.AssetId)).FirstOrDefaultAsync(ct) : null;
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, i.AssetId), stored, ct);
         var taskIds = new[] { (Guid?)i.PmTaskId, i.LowerTaskId, i.UpperTaskId }.OfType<Guid>().Concat((i.ExtraTasks ?? []).Select(e => e.PmTaskId))
             .Concat((i.AssetTemplates ?? []).Select(a => a.PmTaskId).OfType<Guid>()).Distinct().ToList();
         if ((i.AssetTemplates ?? []).Any(a => !round.Contains(a.AssetId))) v.Add("assetTemplates", "Give templates only to assets on the list.");
@@ -1047,10 +1061,16 @@ public static class PmEndpoints
     }
 
     /// <param name="perSchedule">At most this many occurrences per PM; <paramref name="total"/>: at most this many rows, earliest first (0.14.0: the annual plan asks for all).</param>
-    internal static async Task<List<ForecastRow>> ForecastAsync(CmmsDbContext db, DateOnly from, DateOnly to, Guid? siteId, CancellationToken ct, int perSchedule = 400, int total = 5000)
+    internal static async Task<List<ForecastRow>> ForecastAsync(CmmsDbContext db, DateOnly from, DateOnly to, Guid? siteId, CancellationToken ct, int perSchedule = 400, int total = 5000, Guid? locationId = null)
     {
         var q = db.PmSchedules.AsNoTracking().Include(x => x.ExtraTasks).Include(x => x.Assets).Where(x => x.IsActive && x.NextDueDate != null && x.NextDueDate <= to);
         if (siteId is not null) q = q.Where(x => x.SiteId == siteId);
+        if (locationId is { } loc)
+        {
+            var path = await LocationEndpoints.PathOrNoneAsync(db, loc, ct);
+            q = q.Where(x => (x.LocationId != null && db.Locations.Any(l => l.Id == x.LocationId && l.Path.StartsWith(path)))
+                || (x.Asset != null && x.Asset.LocationId != null && db.Locations.Any(l => l.Id == x.Asset.LocationId && l.Path.StartsWith(path))));
+        }
         var list = await q.Select(x => new { S = x, AssetNumber = x.Asset!.AssetNumber, TaskName = Bilingual.Arabic && x.PmTask!.NameAr != null ? x.PmTask.NameAr : x.PmTask!.Name, SiteName = x.Site!.Name }).ToListAsync(ct);
         var taskNames = await db.PmTasks.AsNoTracking().ToDictionaryAsync(x => x.Id, x => Bilingual.Pick(x.Name, x.NameAr), ct);
         // Estimated cost per visit, worked out once per schedule and task (not per forecast row).

@@ -81,6 +81,18 @@ public class TechTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Places_include_site_names()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var p = await Ok(await o.C.GetAsync("/api/tech/places"));
+        var sites = p.GetProperty("sites").EnumerateArray().ToList();
+        var site = Assert.Single(sites);
+        Assert.Equal(o.SiteA, Id(site));
+        Assert.Equal("Site A", site.GetProperty("name").GetString());
+    }
+
+    [SkippableFact]
     public async Task Places_cover_my_sites_and_answer_304_when_unchanged()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -318,6 +330,34 @@ public class TechTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var requests = await Ok(await o.C.GetAsync("/api/work-requests?pageSize=50"));
         var r = requests.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("title").GetString() == "Oil leak under compressor");
         Assert.Equal(asset, r.GetProperty("assetId").GetGuid());
+    }
+
+    [SkippableFact]
+    public async Task Phone_request_from_a_scanned_asset_that_moved_since_the_scan_is_accepted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        async Task<Guid> Loc(string code) => Id(await Ok(await o.C.PostAsJsonAsync("/api/locations", new { siteId = o.SiteA, code, name = code, type = "Building", criticality = "Medium", isActive = true })));
+        var one = await Loc("L1");
+        var two = await Loc("L2");
+        var asset = Id(await Ok(await o.C.PostAsJsonAsync("/api/assets", new { name = "Pump", siteId = o.SiteA, locationId = one, status = "Active", criticality = "High", warrantyType = "None" })));
+        await Ok(await o.C.PostAsJsonAsync($"/api/assets/{asset}/transfer", new { siteId = o.SiteA, locationId = two, reason = "moved" }));
+        // The phone scanned the asset while it was in L1 and sends no location: the server fills it from the asset.
+        Assert.Equal("done", Status(await SendAsync(o.C, Guid.NewGuid(), DateTimeOffset.UtcNow, "request.create", null,
+            new { title = "Leak", priority = "High", assetId = asset, siteId = o.SiteA, locationId = (Guid?)null })));
+    }
+
+    [SkippableFact]
+    public async Task Phone_request_with_an_asset_outside_its_location_is_rejected()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        async Task<Guid> Loc(string code) => Id(await Ok(await o.C.PostAsJsonAsync("/api/locations", new { siteId = o.SiteA, code, name = code, type = "Building", criticality = "Medium", isActive = true })));
+        var one = await Loc("L1");
+        var two = await Loc("L2");
+        var asset = Id(await Ok(await o.C.PostAsJsonAsync("/api/assets", new { name = "Pump", siteId = o.SiteA, locationId = one, status = "Active", criticality = "High", warrantyType = "None" })));
+        Assert.Equal("rejected", Status(await SendAsync(o.C, Guid.NewGuid(), DateTimeOffset.UtcNow, "request.create", null,
+            new { title = "Leak", priority = "High", assetId = asset, siteId = o.SiteA, locationId = two })));
     }
 
     [SkippableFact]

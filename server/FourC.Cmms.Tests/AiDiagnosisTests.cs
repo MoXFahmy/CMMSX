@@ -63,6 +63,10 @@ public class AiDiagnosisTests(ApiFixture fx) : IClassFixture<ApiFixture>
         return (w.Id, w.Number);
     });
 
+    /// <summary>Moves the asset into a place first, so a work order can be created there (0.29.5: the asset must be at the work order's location).</summary>
+    private static async Task PutAssetAtAsync(Loop.Org org, Guid asset, Guid location) =>
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/assets/{asset}/transfer", new { siteId = org.Site, locationId = location, reason = "moved" }));
+
     private static DateTimeOffset Day(int d) => new(2026, 3, d, 10, 0, 0, TimeSpan.Zero);
 
     private static object Diagnosis(params object[] actions) => new
@@ -318,6 +322,7 @@ public class AiDiagnosisTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.False(await Hidden(whole.Client));
         Assert.True(await Hidden(site.Client));
         // The branch person can't see the job at all (it has no location); a visible one shows the same rule.
+        await PutAssetAtAsync(p.Org, p.A, p.Org.Location);
         var inBranch = Id(await Ok(await p.Org.Admin.PostAsJsonAsync("/api/work-orders", new
         {
             title = "In the hall", type = "Corrective", priority = "High", siteId = p.Org.Site, locationId = p.Org.Location, assetId = p.A,
@@ -355,6 +360,7 @@ public class AiDiagnosisTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var p = await PlantAsync();
         var b2 = Id(await Ok(await p.Org.Admin.PostAsJsonAsync("/api/locations", new { siteId = p.Org.Site, code = "L2", name = "Annex", type = "Building", criticality = "Medium", isActive = true })));
+        await PutAssetAtAsync(p.Org, p.A, p.Org.Location);
         var wo = Id(await Ok(await p.Org.Admin.PostAsJsonAsync("/api/work-orders", new
         {
             title = "In the hall", type = "Corrective", priority = "High", siteId = p.Org.Site, locationId = p.Org.Location, assetId = p.A,

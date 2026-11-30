@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StoppedBadge } from '@/components/AccessWindowsEditor';
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Drawer, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Box, Button, Card, Checkbox, Drawer, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Table, Tabs, Text, TextInput, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
@@ -11,11 +11,12 @@ import { DataTable } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconCalendarPlus, IconGauge, IconPlus, IconSearch } from '@tabler/icons-react';
 import { ApiError, get, post, put } from '@/api/client';
-import type { ForecastItem, MeterItem, MeterReadingItem, Paged, PmRunResult, PmScheduleListItem, PmTaskListItem } from '@/api/types';
+import type { AssetDetail, ForecastItem, MeterItem, MeterReadingItem, Paged, PmRunResult, PmScheduleListItem, PmTaskListItem } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { AssetPicker } from '@/components/AssetPicker';
 import { useHierarchy } from '@/components/LocationPicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { generateNow } from './generateNow';
 import { CalendarsTab } from './CalendarsTab';
 import { MeasurementPointsTab } from './MeasurementPointsTab';
@@ -60,6 +61,13 @@ function SchedulesTab() {
   const lp = useListParams<PmScheduleListItem>({ sort: 'nextDueDate', dir: 'asc' });
   const { p, set } = lp;
   const { data: h } = useHierarchy();
+  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<AssetDetail>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
+  // 0.29.5: site, location and asset stay linked; one URL update for all three.
+  const place = usePlaceFields({
+    mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
+    onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }),
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name, siteId: filterAsset.siteId, locationId: filterAsset.locationId ?? null } : null,
+  });
   const listQuery = apiQuery('pm-schedules', lp.params, can);
   const { data, isFetching } = useQuery({
     queryKey: ['pm-schedules', listQuery, lp.page, lp.pageSize], placeholderData: (prev) => prev,
@@ -85,6 +93,8 @@ function SchedulesTab() {
   const chips: FilterDef[] = [
     { keys: ['search'], label: t('common.search') },
     { keys: ['siteId'], label: terms.site, format: ([v]) => h?.sites.find((x) => x.id === v)?.name ?? '…' },
+    { keys: ['locationId'], label: terms.location, format: ([v]) => h?.locations.find((l) => l.id === v)?.name ?? '…' },
+    { keys: ['assetId'], label: terms.asset, format: () => (filterAsset ? `${filterAsset.assetNumber} ${filterAsset.name}` : '…') },
     { keys: ['showInactive'], label: t('pm.showing'), format: () => t('pm.activeAndPaused') },
   ];
   const canManage = can(P.pmManage);
@@ -100,9 +110,11 @@ function SchedulesTab() {
   return (
     <>
       <Card p="sm" mb="md">
-        <Group gap="xs" wrap="wrap">
+        <Group gap="xs" align="flex-end" wrap="wrap">
           <TextInput placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
-          <Select placeholder={terms.site} data={(h?.sites ?? []).map((x) => ({ value: x.id, label: x.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v })} clearable w={{ base: '100%', xs: 200 }} />
+          <Box w={{ base: '100%', xs: 200 }}>{place.site}</Box>
+          <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
+          <Box w={{ base: '100%', xs: 220 }}>{place.asset}</Box>
           <Switch label={t('pm.active')} checked={p('showInactive') !== 'true'} onChange={(e) => set({ showInactive: e.currentTarget.checked ? null : 'true' })} />
           <Group gap={6} ms="auto">
             <ListTools list="pm-schedules" lp={lp} cols={cols} exportPath="/pm-schedules/export" exportQuery={listQuery} total={data?.total} />

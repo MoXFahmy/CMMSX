@@ -318,7 +318,7 @@ public static class WorkOrderEndpoints
             // send is a choice.
             if (input.ManagesTeam != true && input.TeamId is null && w.TeamId is { } keep)
                 input = input with { TeamId = await db.Teams.AllSites().AnyAsync(t => t.Id == keep && (t.SiteId == null || t.SiteId == input.SiteId), ct) ? keep : null };
-            var v = await ValidateAsync(input, db, ct, w.TeamId);
+            var v = await ValidateAsync(input, db, ct, w.TeamId, new Places.Place(w.SiteId, w.LocationId, w.AssetId));
             var teamBefore = w.TeamId;
             // The symptom (0.14.0): pages from before it don't send it, so it changes only when the page says it manages it.
             if (input.ManagesSymptom == true && await Codes.CheckAsync(db.Symptoms, input.SymptomId, w.SymptomId, Codes.UnknownSymptom, ct) is { } symptom) v.Add("symptomId", symptom);
@@ -777,10 +777,15 @@ public static class WorkOrderEndpoints
         if (f.SiteId is not null) q = q.Where(w => w.SiteId == f.SiteId);
         if (f.LocationId is not null)
         {
-            var path = await db.Locations.Where(l => l.Id == f.LocationId).Select(l => l.Path).FirstOrDefaultAsync(ct) ?? "/none/";
+            var path = await LocationEndpoints.PathOrNoneAsync(db, f.LocationId.Value, ct);
             q = q.Where(w => w.LocationId != null && db.Locations.Any(l => l.Id == w.LocationId && l.Path.StartsWith(path)));
         }
-        if (f.AssetId is not null) q = q.Where(w => w.AssetId == f.AssetId || (w.Asset != null && w.Asset.ParentAssetId == f.AssetId) || w.Assets.Any(a => a.AssetId == f.AssetId));
+        if (f.AssetId is { } assetId)
+        {
+            // The asset and its components at every level (0.29.5), and the rounds they are in.
+            var family = await AssetTree.WithComponentsAsync(db, assetId, ct);
+            q = q.Where(w => (w.AssetId != null && family.Contains(w.AssetId.Value)) || w.Assets.Any(a => family.Contains(a.AssetId)));
+        }
         if (f.AssetGroupId is { } grp) { var members = AssetGroupEndpoints.Members(db, grp); q = q.Where(w => (w.AssetId != null && members.Contains(w.AssetId.Value)) || w.Assets.Any(a => members.Contains(a.AssetId))); }
         if (f.TradeId is not null) q = q.Where(w => w.TradeId == f.TradeId);
         if (f.TeamId is not null) q = q.Where(w => w.TeamId == f.TeamId);
@@ -866,7 +871,8 @@ public static class WorkOrderEndpoints
     }
 
     /// <param name="currentTeamId">The team the work already has (it may have been made inactive since).</param>
-    public static async Task<Validator> ValidateAsync(WorkOrderInput i, CmmsDbContext db, CancellationToken ct, Guid? currentTeamId = null)
+    /// <param name="before">The place the work already has (an edit, or approving a request): "asset at the location or below" is checked only when it changed.</param>
+    public static async Task<Validator> ValidateAsync(WorkOrderInput i, CmmsDbContext db, CancellationToken ct, Guid? currentTeamId = null, Places.Place? before = null)
     {
         // The due time's day in the organization's time zone (01:00 in Cairo is still the same local day).
         var dueDay = i.DueAt is { } da ? Sla.LocalDay(da, Sla.Zone((await SlaQueries.SettingsAsync(db, ct)).TimeZone)) : i.DueDate;
@@ -877,8 +883,7 @@ public static class WorkOrderEndpoints
             .When(i.PlannedStart is { } ps && dueDay is { } dd && dd < ps, "dueDate", "Due date cannot be before the planned start.");
         if (!await db.Sites.AnyAsync(s => s.Id == i.SiteId, ct)) v.Add("siteId", "Choose a site.");
         Access.RequireLocation(db, v, i.LocationId, i.AssetId);
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct)) v.Add("locationId", "Location must belong to the selected site.");
-        if (i.AssetId is not null && !await db.Assets.AnyAsync(a => a.Id == i.AssetId && a.SiteId == i.SiteId, ct)) v.Add("assetId", "Asset must belong to the selected site.");
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, i.AssetId), before, ct);
         if (i.TradeId is not null && !await db.Trades.AnyAsync(t => t.Id == i.TradeId, ct)) v.Add("tradeId", "Unknown trade.");
         await TeamEndpoints.CheckForWorkAsync(db, v, i.TeamId, i.SiteId, currentTeamId, ct);
         if (AccessWindows.Problem(i.AccessWindows) is { } windows) v.Add("accessWindows", windows);

@@ -86,10 +86,10 @@ export function apiQuery(list: ListKey, params: URLSearchParams, can: Can): ApiQ
     case 'work-requests': {
       const tab = p('tab') || wrDefaultTab(can);
       const t = WR_TABS.find((x) => x.key === tab);
-      return clean({ search: p('search'), siteId: p('siteId'), status: t?.status, late: t?.late ? 'true' : '', ...sorted });
+      return clean({ search: p('search'), siteId: p('siteId'), locationId: p('locationId'), assetId: p('assetId'), status: t?.status, late: t?.late ? 'true' : '', ...sorted });
     }
     case 'pm-schedules':
-      return clean({ search: p('search'), siteId: p('siteId'), activeOnly: p('showInactive') !== 'true', ...sorted });
+      return clean({ search: p('search'), siteId: p('siteId'), locationId: p('locationId'), assetId: p('assetId'), activeOnly: p('showInactive') !== 'true', ...sorted });
     case 'parts':
       return clean({
         search: p('search'), groupId: p('groupId'), storeId: p('storeId'), belowReorder: p('low'), critical: p('critical'), activeOnly: p('inactive') ? '' : 'true', ...sorted,

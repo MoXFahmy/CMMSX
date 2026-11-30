@@ -36,6 +36,8 @@ public static class WorkRequestEndpoints
         public string? Status { get; set; }
         public Guid? SiteId { get; set; }
         public Guid? AssetId { get; set; }
+        /// <summary>Requests at this place or below it (0.29.5).</summary>
+        public Guid? LocationId { get; set; }
         public Guid? RequestTypeId { get; set; }
         public bool? Mine { get; set; }
         /// <summary>Still waiting for a decision after the response or completion deadline.</summary>
@@ -61,7 +63,16 @@ public static class WorkRequestEndpoints
         var statuses = (f.Status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Enum.TryParse<WorkRequestStatus>(x, true, out var e) ? (WorkRequestStatus?)e : null).OfType<WorkRequestStatus>().ToList();
         if (statuses.Count > 0) q = q.Where(r => statuses.Contains(r.Status));
         if (f.SiteId is not null) q = q.Where(r => r.SiteId == f.SiteId);
-        if (f.AssetId is not null) q = q.Where(r => r.AssetId == f.AssetId);
+        if (f.LocationId is { } loc)
+        {
+            var path = await LocationEndpoints.PathOrNoneAsync(db, loc, ct);
+            q = q.Where(r => r.LocationId != null && db.Locations.Any(l => l.Id == r.LocationId && l.Path.StartsWith(path)));
+        }
+        if (f.AssetId is { } assetId)
+        {
+            var family = await AssetTree.WithComponentsAsync(db, assetId, ct);
+            q = q.Where(r => r.AssetId != null && family.Contains(r.AssetId.Value));
+        }
         if (f.RequestTypeId is not null) q = q.Where(r => r.RequestTypeId == f.RequestTypeId);
         var now = DateTimeOffset.UtcNow;
         if (f.Late == true) q = SlaQueries.LateRequests(q, now);
@@ -246,7 +257,8 @@ public static class WorkRequestEndpoints
         var (dueAt, fromTarget) = Deadlines.OnApprove(r, priority, input.DueAt, input.DueDate, settings);
         var woInput = new WorkOrderEndpoints.WorkOrderInput(r.Title, r.Description, input.Type ?? r.Type, priority, r.SiteId, r.LocationId, r.AssetId,
             input.TradeId, input.AssigneeIds, null, null, null, null, DueAt: dueAt, TeamId: input.TeamId, CostCentreId: r.CostCentreId);
-        var v = await WorkOrderEndpoints.ValidateAsync(woInput, db, ct);
+        // Compared with the request's own place: a request whose asset moved since it was raised can still be approved.
+        var v = await WorkOrderEndpoints.ValidateAsync(woInput, db, ct, before: new Places.Place(r.SiteId, r.LocationId, r.AssetId));
         if (!v.IsValid) return (v, null);
         // The request's stop (if it said the asset is down) carries over: completing the work order ends it.
         var created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
@@ -343,8 +355,7 @@ public static class WorkRequestEndpoints
             .When(!Enum.IsDefined(i.Priority), "priority", "Choose a priority.").When(!Enum.IsDefined(i.Type), "type", "Choose a type.");
         if (!await db.Sites.AnyAsync(s => s.Id == i.SiteId, ct)) v.Add("siteId", "Choose a site.");
         Access.RequireLocation(db, v, i.LocationId, i.AssetId);
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct)) v.Add("locationId", "Location must belong to the selected site.");
-        if (i.AssetId is not null && !await db.Assets.AnyAsync(a => a.Id == i.AssetId && a.SiteId == i.SiteId, ct)) v.Add("assetId", "Asset must belong to the selected site.");
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, i.AssetId), null, ct);
         if (i.RequestTypeId is { } typeId && !await db.RequestTypes.AnyAsync(t => t.Id == typeId && t.IsActive, ct)) v.Add("requestTypeId", "Choose a request type.");
         if (await Codes.CheckAsync(db.Symptoms, i.SymptomId, null, Codes.UnknownSymptom, ct, anyState: fromPhone) is { } symptom) v.Add("symptomId", symptom);
         if (AccessWindows.Problem(i.AccessWindows) is { } windows) v.Add("accessWindows", windows);
