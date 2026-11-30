@@ -294,20 +294,45 @@ too) in `infra/aws/cmms.yml`; a setting on only one of them applies to that one 
 |---|---|---|
 | `Import__Runner` | app | `Ecs` (start a task per job). Anything else means the local polling service. |
 | `Import__Bucket` | app, machine | The imports bucket's name. |
-| `Import__Cluster`, `Import__TaskDefinition`, `Import__Subnets`, `Import__SecurityGroup` | app | Where `RunTask` starts the machine. |
+| `Import__Cluster`, `Import__TaskDefinition`, `Import__Subnets`, `Import__SecurityGroup` | app | Where `RunTask` starts the machine. `Import__TaskDefinition` is the task definition's exact revision (its ARN), so during a later deploy the app still on the old version starts the machine of its own version, never a newer one against its older database. |
 | `Storage__Region` | app, machine | The stack's region (the bucket's). |
 | `Import__MachineSql`, `Import__MachineSqlPassword` | machine | The task's own SQL Server, and its password from the secret. |
 | `Import__WorkDir`, `Import__SqlWorkDir` | machine | `/backup`, where the importer writes the backup and where SQL Server reads it. |
 | `Import:DatabaseLimitMb` | app, machine | `9216`. The most data an import may take the database to ([SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297)). |
 | `Import:NightStart`, `Import:NightEnd`, `Import:NightTimeZone`, `Import:LargeImportMb` | app, machine | `22:00`, `06:00`, `Africa/Cairo`, `200`: when large imports run. |
 | `Import:MaxRunHours` | app | `8`. |
-| `Database:MigrationTimeoutMinutes` | app | `30`. How long one command of the startup migration may run. The page compression of the eight history tables (below) runs there; today's tables are small, so it takes seconds, but a very large table would need more. |
+| `Database:MigrationTimeoutMinutes` | app | `30`. How long one command of the startup migration may run. The page compression of the eight history tables (below) runs there. On AWS the 300-second health-check grace period stops a slow start long before this (below), so this matters for a slow local start. |
 | `Deletion:AutoRun`, `Deletion:PollMilliseconds` | app | `true`, `60000`. The background client deletion ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)). Tests set `AutoRun` to false. |
 
 The same release rebuilds eight history tables with **page compression** in its one database migration (`ClientDataImport`,
-applied when the new version starts; it also adds the setup stage's and the import jobs' columns and tables). All eight rebuilds
-run in one transaction, each briefly locking its table. See
+applied when the new version starts; it also adds the setup stage's and the import jobs' columns and tables). See
 [SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297).
+
+### Before deploying 0.29.7: size the eight tables
+
+SQL Server Express rebuilds a table offline, and all eight rebuilds run in the migration's one transaction, so each table stays
+locked until the whole migration commits. **The app pauses for the migration's length**: during the rolling deploy the old
+version, still answering, cannot read or write those tables either (their locks block even reads). On today's data that is
+seconds. The limit is not the 30-minute command timeout: the service gives a new task **300 seconds**
+(`HealthCheckGracePeriodSeconds` in `infra/aws/cmms.yml`) to answer its health check, and the app answers only after the
+migration. A migration still running then is stopped by ECS, rolled back, and the deploy fails.
+
+1. **The quick bound.** In CloudWatch, *Logs Insights* on `/ecs/cmms-app`, run
+   `fields @timestamp, @message | filter @message like /DatabaseSize/ | sort @timestamp desc | limit 1`. That figure (`mb=`) is the
+   whole database's data. **Under about 1,000 MB, the eight tables are smaller still: deploy at any time.**
+2. **Over that, size the eight tables.** The database takes connections only from inside the stack's network, so a developer runs
+   this from there:
+   ```sql
+   EXEC sp_spaceused N'dbo.WorkOrders';             EXEC sp_spaceused N'dbo.AuditEntries';
+   EXEC sp_spaceused N'dbo.WorkOrderStatusChanges'; EXEC sp_spaceused N'dbo.WorkOrderTasks';
+   EXEC sp_spaceused N'dbo.WorkOrderLabor';         EXEC sp_spaceused N'dbo.WorkOrderAssets';
+   EXEC sp_spaceused N'dbo.WorkRequests';           EXEC sp_spaceused N'dbo.StockTransactions';
+   ```
+   and adds up the `data` and `index_size` columns.
+3. **If they total more than about 1 GB, plan a quiet hour**: a time nobody works (a weekday evening before 22:00 Cairo time, so
+   no large 4CSQL import starts; in the console, no check or import waiting or running), tell the clients CMX pauses for a few
+   minutes, and ask a developer first whether the 300-second grace period has to be raised for that deploy. Then start the deploy
+   at that hour.
 
 ### First deploy of 0.29.7: the checklist
 

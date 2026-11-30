@@ -245,7 +245,11 @@ Data import                                              Being set up since 1 De
 - One check or import runs at a time across all clients; the next waits. While one runs the line shows the stage and progress
   and an Owner can press **Stop**. A run is stopped after 8 hours. If it fails or is stopped, whatever was saved stays and
   running the import again finishes it.
-- The Owner who started it gets an e-mail when it ends (English, like the rest of the console), usually within a minute.
+- The Owner who started it gets an e-mail when it ends (English, like the rest of the console), usually within a minute, and also
+  when the client is deleted before then (the deletion announces it first; the link then opens the Deletions list). A failure's
+  reason is on the client's page and in the operator log, never in the e-mail: it can be SQL Server's own words, naming a record.
+  When the import machine doesn't start, the reason ECS gave (or the setting that is missing) follows "The import machine didn't
+  start. Try again." as "Reason: …".
 
 **The night window.** An import whose check measured more than **200 MB** waits for the night, **22:00–06:00 Cairo time**, and starts
 by itself; the page says when, and an Owner can stop it before then. Smaller imports run at once. One that has started when the
@@ -317,12 +321,15 @@ Only an **Owner** can delete, and only when the client is **Suspended** or **Due
 straight away, and from then on the console treats the client as gone: its page and its actions answer "not found". The
 **Deletions** list shows it as **Deleting… 300 of 1,200 records** (progress, counted in rows). A worker removes the organization's
 rows in batches of 2,000, table by table, then every file (attachments, logo, imports, its export zips and its 4CSQL backup)
-in London, then the organization itself, and last writes the deletion record and the operator log line `ClientDeleted`. A
-very large client, such as MEG's rehearsal trial, therefore does not hold up anyone else. If the app restarts part-way, the next
-start finishes the deletion from where it stopped. The deletion cannot be undone.
+in London, then the organization itself, and last writes the deletion record and the operator log line `ClientDeleted`. Other
+clients keep working meanwhile: on the Mac a MEG-size trial (2.3 million rows) went in 2 min 35 s, and another client's saves
+during it took 14 ms at the median, but a few waited 1–4 seconds while the trial's work orders were being removed, so delete a
+large client when few people are working. If the app restarts part-way, the next start finishes the deletion from where it
+stopped. The deletion cannot be undone.
 
-The delete is **refused while a 4CSQL check or import of the client is waiting or running** ("Wait for the running import to
-finish first."): stop it or wait for it to end.
+The delete is **refused while a 4CSQL check or import of the client is waiting or running** ("Stop this client's check or import
+first."): stop it, or wait for it to end. A check or import that ended moments before the delete is still announced (operator log
+line and e-mail) before the client's rows go.
 
 **What stays:**
 

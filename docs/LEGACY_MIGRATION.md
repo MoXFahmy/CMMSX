@@ -25,9 +25,10 @@ operator log.
 1. **Rehearsal.** Create the client as a **Trial** (New client, an end date). Upload an early backup, check it and import it.
    The trial is now *being set up* (below). Invite the client's people and let them look through their data. If they want to
    try working in it too, press Go live on the trial. Afterwards suspend the trial and delete it with **Delete without an
-   export**, reason "rehearsal". The delete runs in the background in small steps, so
-   nobody else waits for it (KandilGlass's trial, about 146,000 rows, took 12 seconds on the Mac;
-   [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)).
+   export**, reason "rehearsal". The delete runs in the background in small steps (KandilGlass's trial, about 146,000 rows, took
+   12 seconds on the Mac; a MEG-size trial, about 2.3 million rows, 2 min 35 s). Other clients keep working meanwhile, but while a
+   MEG-size trial's work orders are being removed a save can wait up to a few seconds, so delete a large trial when few people are
+   working ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)).
 2. **Switch-over day.** The client stops using 4CSQL and sends a fresh backup. Upload it to the client's real organization (new,
    empty) and check it. A small import runs at once; a large one runs that night. A corrected backup can be checked and imported
    again while the organization is still being set up. When the client is happy, press **Go live**.
@@ -55,7 +56,7 @@ There are no "top-up" imports into an organization people already work in.
       A refusal reads "This import needs about 0.5 GB; the database has 0.3 GB left under its limit."
 4. **Watch.** The line shows the stage and the count ("Importing work orders · 120,000 of 290,225 · started 22:00"), with
    **Stop**. The Owner who started a check or import gets an e-mail when it finishes, fails or is stopped, about a minute after
-   it ends. The report stays on the page. For an import it is also shown to the client's administrators, in Settings › Import
+   it ends (sooner if the client is deleted first). A failure's reason is on the client's page, not in the e-mail. The report stays on the page. For an import it is also shown to the client's administrators, in Settings › Import
    ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#data-import)).
 
 **One check or import runs at a time, across all clients.** A second waits ("Waiting for another import to finish").
@@ -272,7 +273,14 @@ pessimistic. The times are the job's own, from start to finish.
   during the MEG import took 0.79 s (95 % under 0.51 s; 29 ms with nothing running), and none failed. Once, during the MEG check's
   restore, a save took 1.25 s: on the Mac the restore shares one SQL Server with everything else, which is not so on AWS.
 - **Memory:** the import machine peaked at 2.2 GB of its 4 GB, SQL Server at 2.6 GB.
-- **Deleting a trial:** KandilGlass's, 145,674 rows, finished 12.4 seconds after the delete was accepted.
+- **Deleting a trial:** KandilGlass's, 145,674 rows, finished 12.4 seconds after the delete was accepted. A MEG-size trial
+  (MEG imported again, then deleted: 2,272,568 rows in 47 tables, the biggest 583,974 work order assets, 535,206 status changes,
+  367,127 tasks, 324,755 labour lines and 290,225 work orders) finished **2 min 35 s** after the delete was accepted (about 14,700
+  rows a second, as fast as KandilGlass's, so the time grows with the size and no faster). The delete request itself answered in
+  1.8 s. Meanwhile another organization saved a work order every 2 seconds: 77 saves, none failed, median 14 ms, 95 % under 0.58 s,
+  three over a second (1.3 s, 2.9 s and **4.0 s**). The slow ones came while the trial's work orders themselves were being removed:
+  both organizations' rows share pages in two work-order indexes (by asset and by number), and a save waited for a batch's page
+  locks (no lock grew to a whole table). Before and after the delete the same saves took at most 0.16 s.
 - **PM schedules at Go live:** none of these three had a schedule that fell due during setup (every active date-based schedule
   imported with a due date in the future), so Go live moved 0. The rule is covered by tests.
 - Times on AWS (2 vCPU, 8 GB machine; the live database as the target) are recorded here after the first-deploy checklist in
@@ -291,6 +299,9 @@ MEG's 46 warnings were: 20 × "Part N: 4CSQL balance … but its transactions ad
   before cut-over (e.g. open part 1202678 in 4CSQL: its history adds up to 102).
 - *This backup file holds N backups; the newest (taken …) was used.* — the file had several backups; check that the newest is the
   one the client meant.
+- *This backup file holds N backups; the newest full backup (taken …) was used. Differential or log backups after it in the file
+  were not applied (M): send a full backup taken after the last change.* — only full backups are restored, so the changes in the
+  later backups are missing. Ask the client for a fresh full backup and check it again.
 - *Legacy query skipped, treated as empty: …* — an optional table or column is missing in this 4CSQL version, or a
   query failed (a timeout would show here too). Check it is expected.
 

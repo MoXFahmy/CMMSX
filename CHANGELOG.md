@@ -16,7 +16,8 @@ version starts (below). No new repository variables, and no `setup.sh` re-run. F
 - **Data import** on each client's page. An Owner uploads a `.bak` of up to 15 GB (the browser sends it straight to S3 in parts; it
   is kept 7 days and never copied to Ireland), runs a **check** (writes nothing to the client; a report of counts, warnings and the
   room it takes) and then an **import**. A stage and progress show while it runs, with **Stop**. The Owner who started it gets an
-  e-mail when it ends. Support sees the section and the reports and can change nothing. The client list shows **Being set up**.
+  e-mail when it ends, even when the client is deleted moments later (a failure's reason is on the client's page, not in the
+  e-mail). Support sees the section and the reports and can change nothing. The client list shows **Being set up**.
 - **Rehearse, then switch.** Import an early backup into a trial for the client to look through, delete the trial, then on
   switch-over day import a fresh backup into the real organization.
 - **The setup stage and Go live.** From its first 4CSQL import until an Owner presses **Go live**, the client's people can look,
@@ -28,12 +29,16 @@ version starts (below). No new repository variables, and no `setup.sh` re-run. F
 - **A stopped or failed import is finished by running it again**, and ends as if it had run once. "Delete and start again" is
   gone. Records deleted in 4CSQL between two backups stay. **Do not re-import into an organization imported by the old
   command-line tool**: its status history and tasks would be added again (the console refuses it; the command line does not).
-- **A `.bak` holding several backups** restores the newest full one, and the report says so.
+- **A `.bak` holding several backups** restores the newest full one, and the report says so; it also says when differential or log
+  backups after it in the file were not applied, and asks for a full backup taken after the last change.
 - **Excel workbooks from the console:** download the template, check a workbook, import a workbook, with the problems workbook.
 - **Deleting a client no longer runs in one request.** It answers at once and finishes in the background in small steps
   (**Deleting… 300 of 1,200 records** in the Deletions list), then writes the usual deletion record. A restart resumes it. A client
   being deleted is treated as gone from the first moment, and the delete is refused while a 4CSQL check or import is waiting or
-  running. A MEG-size trial deletes without holding anyone up (KandilGlass's, 145,674 rows, took 12 seconds on the Mac).
+  running ("Stop this client's check or import first."). Measured on the Mac: a MEG-size trial, **2,272,568 rows, deleted in 2 min
+  35 s** (KandilGlass's 145,674 rows in 12 s) while another client saved a work order every 2 seconds. None of those saves failed
+  and half took under 14 ms, but 3 of 77 took over a second, the slowest **4.0 s**, while the trial's own work orders were being
+  removed (the two clients' rows share pages in two work-order indexes). Delete a large trial when few people are working.
 - **Measured on the Mac with the three real backups:** check and import of EGA 77 s and 67 s, KandilGlass 64 s and 65 s, MEG 11 min
   51 s and 11 min 46 s. The check measured MEG at **978 MB**, so plan with about **1 GB per MEG-size client**, not the 0.5 GB the
   design hoped for. Another client saving a work order every 2 seconds waited at most 0.79 s during the MEG import (29 ms
@@ -67,9 +72,13 @@ version starts (below). No new repository variables, and no `setup.sh` re-run. F
   `Deletion:PollMilliseconds` (60000) and `Database:MigrationTimeoutMinutes` (30).
 - **The one migration, `ClientDataImport`:** adds the setup stage and go-live dates to organizations, the backup and job tables, the
   deletion progress columns, and rebuilds eight history tables (work orders, activity log, status changes, work order tasks,
-  labour, work order assets, work requests, stock transactions) with **page compression**. All eight run in one transaction at the
-  new version's start, each locking its table briefly (seconds on today's data); the startup migration may now run a command for
-  30 minutes. A later migration that rebuilds one of these tables must keep the compression (a test checks).
+  labour, work order assets, work requests, stock transactions) with **page compression**. SQL Server Express rebuilds offline and
+  all eight run in one transaction at the new version's start, so each table stays locked until the whole migration commits: **the
+  app pauses for the migration's length**, for reading too, including the old version still answering during the rolling deploy
+  (seconds on today's data). On AWS the limit that matters is the service's **300-second** health-check grace period, not the
+  30-minute command timeout (`Database:MigrationTimeoutMinutes`): **before deploying, size the eight tables**
+  ([DEPLOY_AWS.md](docs/DEPLOY_AWS.md#before-deploying-0297-size-the-eight-tables)) and, above about 1 GB, deploy in a quiet hour
+  after a word with a developer. A later migration that rebuilds one of these tables must keep the compression (a test checks).
 - **Room in the database:** an import is refused when the data would pass `Import:DatabaseLimitMb` (9 GB), next to the 10 GB Express
   cap and the 7 GB alarm. Plan the move to a paid SQL Server edition: about 8 MEG-size clients fit on top of today's data
   ([docs/SECURITY_AND_BACKUPS.md](docs/SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297)).
@@ -78,13 +87,14 @@ version starts (below). No new repository variables, and no `setup.sh` re-run. F
   0.29.0 log rule (SQL Server's startup lines may include the task's private IP), check the time from Starting to Running against
   the 15-minute limit, confirm the import reaches "Restoring the backup" (the `/backup` volume's ownership), check the 60 GB disk,
   and read the database size before and after.
+- The app starts the import machine by its task definition's exact revision, so during a later deploy an app still on the old
+  version never starts a newer machine against its older database. When the machine doesn't start, the job's error carries
+  the reason ECS gave (or the setting that is missing).
 - **Do not delete clients during a deploy.** An older server running mid-deploy would leave the deletion open and the new server
   would complete it too, writing `ClientDeleted` to the operator log twice.
 - CI mounts a folder into its SQL Server container so the import machine's restore tests run there.
 
 ### Good to know
-- If a client is deleted within a minute of its import ending, the end is not announced (no operator log line, no e-mail). The
-  report is gone with the client. This is a known gap.
 - After an import, the check line still shows what the check measured against a database that now holds that data, so checking and
   importing the same backup into a second client counts it twice. That is the safe side.
 - The screens learn that an import has started within 30 seconds, so a first refused change can come that long after it starts.

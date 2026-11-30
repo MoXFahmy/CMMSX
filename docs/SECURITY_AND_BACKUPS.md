@@ -624,9 +624,11 @@ and it should always stay under 10 GB with room for the other clients' growth an
 
 **Page compression (0.29.7).** The migration `ClientDataImport` rebuilds the eight biggest history tables, and every index on
 them, with page compression: `WorkOrders`, `AuditEntries`, `WorkOrderStatusChanges`, `WorkOrderTasks`, `WorkOrderLabor`,
-`WorkOrderAssets`, `WorkRequests` and `StockTransactions`. Express can only rebuild offline, so each table is locked for the
-moment it takes (seconds on today's data; all eight run in one transaction at the new version's start, with a 30-minute command
-timeout, `Database:MigrationTimeoutMinutes`). **A later migration that rebuilds one of these tables must keep the compression**:
+`WorkOrderAssets`, `WorkRequests` and `StockTransactions`. Express can only rebuild offline, and all eight run in one transaction
+at the new version's start, so each table stays locked until the whole migration commits: **the app pauses for the migration's
+length**, for reading too (seconds on today's data). On AWS the new version must answer its health check within the service's
+300-second grace period, so that, not the 30-minute command timeout (`Database:MigrationTimeoutMinutes`), is the real limit; size
+the eight tables before deploying ([DEPLOY_AWS.md](DEPLOY_AWS.md#before-deploying-0297-size-the-eight-tables)). **A later migration that rebuilds one of these tables must keep the compression**:
 a rebuild that forgets it would quietly make the table big again. A test (`Big_tables_are_page_compressed`) fails when one of the
 eight is not `PAGE` compressed, so a developer sees it in CI. The 4CSQL importer also writes **one activity-log line per import**
 instead of one per record.
