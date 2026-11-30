@@ -67,6 +67,10 @@ the list follows the tree: a parent, then its components. With neither chosen it
 | The site | A location or asset that isn't at the new site is cleared, with a note ("… cleared: it isn't at the chosen site"). Ones that are there stay. |
 | The location | The asset stays if it is at the new location or below it. Otherwise it is cleared, with a note. |
 
+**From 0.29.6.** In forms the site can be changed but not emptied (filters can still clear it). When no site is chosen, each
+asset in the list shows its site ("Site › Building › Room"). A filter opened from a link doesn't judge the asset until CMX
+knows where it is, so changing the location first never drops it by mistake.
+
 **List filters** follow the same tree, with three differences:
 
 - Picking an asset sets the site and keeps the chosen location if it holds the asset. It never narrows the location to the
