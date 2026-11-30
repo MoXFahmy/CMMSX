@@ -360,6 +360,10 @@ public static class AuditEndpoints
                 .OrderByDescending(a => a.Timestamp).Take(200).ToListAsync(ct);
             var lines = await db.AuditEntries.AsNoTracking().Where(a => a.ParentType == entityType && a.ParentId == entityId)
                 .OrderByDescending(a => a.Timestamp).Take(300).ToListAsync(ct);
+            // A record from 4CSQL with no history of its own (0.29.7: an import writes no line per record): "Imported from 4CSQL".
+            if (own.Count == 0 && lines.Count == 0 && await ActivityEndpoints.ImportedAtAsync(db, entityType, entityId, ct) is { } importedAt)
+                return Results.Ok(new[] { new { Id = Guid.Empty, Action = FourC.Cmms.Migration.LegacyImporter.ImportedAction, Changes = (string?)null,
+                    UserName = ActivityEndpoints.ImportedBy, Timestamp = importedAt, EntityType = entityType, EntityId = entityId, Source = "Import", ChangeId = Guid.Empty } });
             return Results.Ok(own.Concat(lines).OrderByDescending(a => a.Timestamp)
                 .Select(a => new { a.Id, a.Action, Changes = StoredText.Changes(a.Changes), a.UserName, a.Timestamp, a.EntityType, a.EntityId, a.Source, a.ChangeId }));
         }).WithTags("Audit").RequireAuthorization();

@@ -1392,8 +1392,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
                 written.ChangeId = ChangeNumber;
                 written.Source = tenant.Source;
             }
-            else if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && AuditScope.IsRecorded(entry.Metadata.ClrType)
-                     && BuildAudit(entry, now) is { } audit)
+            // A context that doesn't record changes (the 4CSQL importer, 0.29.7) builds no entry per record; hand-written ones still save.
+            else if (tenant.RecordsChanges && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
+                     && AuditScope.IsRecorded(entry.Metadata.ClrType) && BuildAudit(entry, now) is { } audit)
                 audits.Add(audit);
         }
         AuditEntries.AddRange(audits.Where(x => x.Action != "None"));

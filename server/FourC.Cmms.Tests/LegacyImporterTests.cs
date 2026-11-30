@@ -1,4 +1,7 @@
+using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Api.Features;
+using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
@@ -7,6 +10,7 @@ using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Tests.Loop;
 
@@ -15,29 +19,38 @@ namespace FourC.Cmms.Tests;
 /// <summary>The 4CSQL importer as a library (0.29.7), run against the synthetic 4CSQL database.</summary>
 public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
+    private const string AdminPassword = "Passw0rd!x";
+    private static string Sql => Environment.GetEnvironmentVariable("CMMS_TEST_SQL")!;
+
     /// <summary>The app's options for the test database (scoped: the test keeps <paramref name="scope"/> open while it uses them).</summary>
     private static DbContextOptions<CmmsDbContext> Options(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>();
 
     /// <summary>A new, empty organization to import into, made the way the command line's --create-tenant makes one.</summary>
-    private static async Task<Guid> TenantAsync(DbContextOptions<CmmsDbContext> options)
+    private static async Task<Guid> TenantAsync(DbContextOptions<CmmsDbContext> options, string? adminEmail = null)
     {
         var tenantId = Guid.CreateVersion7();
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
-        await TenantProvisioning.CreateAsync(db, new PasswordHasher<AppUser>(), tenantId, "Synthetic Co", "Admin", Addr("admin"), "Passw0rd!x", seedCategories: false);
+        await TenantProvisioning.CreateAsync(db, new PasswordHasher<AppUser>(), tenantId, "Synthetic Co", "Admin", adminEmail ?? Addr("admin"), AdminPassword, seedCategories: false);
         return tenantId;
+    }
+
+    /// <summary>One import of the 4CSQL database at <paramref name="source"/> into <paramref name="tenantId"/>.</summary>
+    private static async Task<LegacyReport> ImportAsync(string source, DbContextOptions<CmmsDbContext> options, Guid tenantId, int batchSize = ImportBatch.Size,
+        IProgress<LegacyProgress>? progress = null, CancellationToken ct = default)
+    {
+        await using var legacy = new SqlConnection(source);
+        await legacy.OpenAsync(ct);
+        return await LegacyImporter.RunAsync(legacy, options, tenantId, new LegacyImportOptions("Test import", batchSize), progress, ct);
     }
 
     /// <summary>Builds the synthetic database, imports it into a new organization and drops it again.</summary>
     private static async Task<(Guid Tenant, LegacyReport Report)> ImportAsync(DbContextOptions<CmmsDbContext> options, IProgress<LegacyProgress>? progress = null)
     {
         var tenantId = await TenantAsync(options);
-        var source = await Synthetic4Csql.CreateAsync(Environment.GetEnvironmentVariable("CMMS_TEST_SQL")!);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            await using var legacy = new SqlConnection(source);
-            await legacy.OpenAsync();
-            var report = await LegacyImporter.RunAsync(legacy, options, tenantId, new LegacyImportOptions("Test import"), progress, CancellationToken.None);
-            return (tenantId, report);
+            return (tenantId, await ImportAsync(source, options, tenantId, progress: progress));
         }
         finally
         {
@@ -45,11 +58,39 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
     }
 
+    /// <summary>The organization's rows, by table (deleted records included).</summary>
+    private static async Task<Dictionary<string, int>> CountsAsync(DbContextOptions<CmmsDbContext> options, Guid tenantId)
+    {
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        return await OrganizationEraser.CountsAsync(db, tenantId, CancellationToken.None);
+    }
+
     /// <summary>Reports on the calling thread, in order (<see cref="Progress{T}"/> posts to the thread pool).</summary>
     private sealed class Recorder : IProgress<LegacyProgress>
     {
         public List<LegacyProgress> Seen { get; } = [];
         public void Report(LegacyProgress value) => Seen.Add(value);
+    }
+
+    /// <summary>Stops the import (as the console's Stop does) once <paramref name="stage"/> has saved its first batch.</summary>
+    private sealed class StopIn(string stage, CancellationTokenSource stop) : IProgress<LegacyProgress>
+    {
+        public void Report(LegacyProgress value)
+        {
+            if (value.Stage == stage && value.Done > 0) stop.Cancel();
+        }
+    }
+
+    /// <summary>The rows each save writes: entries added, changed or removed when it starts.</summary>
+    private sealed class SaveCounter : SaveChangesInterceptor
+    {
+        public List<int> Rows { get; } = [];
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            Rows.Add(eventData.Context!.ChangeTracker.Entries().Count(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted));
+            return base.SavingChangesAsync(eventData, result, ct);
+        }
     }
 
     [SkippableFact]
@@ -76,6 +117,8 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(asset.Id, wo.AssetId);
         Assert.Equal(l1.Id, wo.LocationId);
         Assert.NotEqual(asset.LocationId, wo.LocationId);
+        // A002's parent is A001 (4CSQL's sibling table).
+        Assert.Equal((await db.Assets.SingleAsync(a => a.AssetNumber == "A001")).Id, asset.ParentAssetId);
         // Arabic text comes across intact.
         Assert.Equal("مضخة مياه رئيسية", (await db.Assets.SingleAsync(a => a.AssetNumber == "A003")).Name);
         // A request raised into a work order is linked both ways.
@@ -109,6 +152,165 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains(progress.Seen, p => p.Stage == "Work orders" && p.Done == 300);
     }
 
+    [SkippableFact]
+    public async Task Every_save_writes_at_most_the_batch_size()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var tenantId = await TenantAsync(Options(scope));
+        var saves = new SaveCounter();
+        var counted = new DbContextOptionsBuilder<CmmsDbContext>(Options(scope)).AddInterceptors(saves).Options;
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            var report = await ImportAsync(source, counted, tenantId, batchSize: 50);
+            Assert.Equal(300, report.Counts["Work order"].Created);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+
+        // Well over a thousand rows went in, in batches of at most 50 (a lock held per row, never a whole table).
+        Assert.True(saves.Rows.Count(n => n > 0) >= 30, $"{saves.Rows.Count(n => n > 0)} saves wrote rows");
+        Assert.All(saves.Rows, n => Assert.True(n <= 50, $"a save wrote {n} rows; all saves: {string.Join(", ", saves.Rows)}"));
+    }
+
+    [SkippableFact]
+    public async Task Rerun_after_a_stop_matches_a_clean_run()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            // Stopped part-way through the work orders' details, after their first batch was saved.
+            var stopped = await TenantAsync(options);
+            using var stop = new CancellationTokenSource();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                ImportAsync(source, options, stopped, batchSize: 50, progress: new StopIn("Work order details", stop), ct: stop.Token));
+            // What was saved stays: every work order, and some of their details but not all.
+            var partial = await CountsAsync(options, stopped);
+            Assert.Equal(300, partial["WorkOrder"]);
+            Assert.InRange(partial.GetValueOrDefault("WorkOrderAssignee"), 1, 99);
+            Assert.False(partial.ContainsKey("WorkOrderLabor"));
+
+            // Run again into the same organization: it ends exactly as one clean run into another.
+            await ImportAsync(source, options, stopped, batchSize: 50);
+            var clean = await TenantAsync(options);
+            await ImportAsync(source, options, clean);
+
+            Assert.Equal(await CountsAsync(options, clean), await CountsAsync(options, stopped));
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Rerun_with_the_same_backup_adds_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            var tenantId = await TenantAsync(options);
+            var first = await ImportAsync(source, options, tenantId);
+            var before = await CountsAsync(options, tenantId);
+            var again = await ImportAsync(source, options, tenantId);
+            var after = await CountsAsync(options, tenantId);
+
+            // The second run added only its own activity line.
+            Assert.Equal(before["AuditEntry"] + 1, after["AuditEntry"]);
+            Assert.Equal(before.Where(t => t.Key != "AuditEntry"), after.Where(t => t.Key != "AuditEntry"));
+            // Its report counts updates only: the details that were already there are neither created nor updated.
+            Assert.All(again.Counts, c => Assert.True(c.Value.Created == 0, $"{c.Key}: {c.Value.Created} created"));
+            Assert.Equal(first.Counts["Work order"].Created, again.Counts["Work order"].Updated);
+            Assert.DoesNotContain("Labour entry", again.Counts.Keys);
+            Assert.DoesNotContain("Assignee", again.Counts.Keys);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+    }
+
+    [SkippableFact]
+    public async Task One_activity_line_per_import()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var tenantId = await TenantAsync(options);
+        var started = DateTimeOffset.UtcNow;
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            await ImportAsync(source, options, tenantId);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+
+        // The entries the import wrote (the organization's own set-up wrote some before it, as a job).
+        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+        var line = Assert.Single(await db.AuditEntries.Where(a => a.Source == "Import" || a.Timestamp >= started).ToListAsync());
+        Assert.Equal(("ImportedFrom4CSQL", "Organization", tenantId, "Test import"), (line.Action, line.EntityType, line.EntityId, line.UserName));
+        using var changes = JsonDocument.Parse(line.Changes!);
+        Assert.Equal(120, changes.RootElement.GetProperty("counts").GetProperty("Asset").GetProperty("created").GetInt32());
+        Assert.Equal("Test import", changes.RootElement.GetProperty("by").GetString());
+        Assert.True(changes.RootElement.GetProperty("minutes").GetDouble() >= 0);
+    }
+
+    [SkippableFact]
+    public async Task A_record_with_no_history_shows_imported_from_4csql()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var email = Addr("admin");
+        var tenantId = await TenantAsync(options, email);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            await ImportAsync(source, options, tenantId);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+        var admin = fx.Client();
+        await Ok(await admin.PostAsJsonAsync("/api/auth/login", new { email, password = AdminPassword, rememberMe = false }));
+        var asset = await DbAsync(fx, db => db.Assets.IgnoreQueryFilters().Where(a => a.TenantId == tenantId && a.AssetNumber == "A005")
+            .Select(a => new { a.Id, a.CreatedAt }).SingleAsync());
+
+        // The activity log filtered to the asset, and the asset's History tab: one line, "Imported from 4CSQL", when it was created.
+        var row = Assert.Single((await Ok(await admin.GetAsync($"/api/activity?entityType=Asset&entityId={asset.Id}"))).GetProperty("items").EnumerateArray());
+        Assert.Equal(("ImportedFrom4CSQL", "Import", "4CSQL"), (row.GetProperty("action").GetString(), row.GetProperty("source").GetString(), row.GetProperty("userName").GetString()));
+        Assert.Equal(asset.CreatedAt, row.GetProperty("timestamp").GetDateTimeOffset());
+        Assert.Equal(asset.Id, row.GetProperty("entityId").GetGuid());
+        var history = Assert.Single((await Ok(await admin.GetAsync($"/api/audit?entityType=Asset&entityId={asset.Id}"))).EnumerateArray());
+        Assert.Equal(("ImportedFrom4CSQL", "Import", "4CSQL"), (history.GetProperty("action").GetString(), history.GetProperty("source").GetString(), history.GetProperty("userName").GetString()));
+        Assert.Equal(asset.CreatedAt, history.GetProperty("timestamp").GetDateTimeOffset());
+        // Other filters that the line doesn't match leave the page empty.
+        Assert.Empty((await Ok(await admin.GetAsync($"/api/activity?entityType=Asset&entityId={asset.Id}&source=Web"))).GetProperty("items").EnumerateArray());
+
+        // Once the asset has history of its own, that is what shows.
+        await DbAsync(fx, async db =>
+        {
+            db.AuditEntries.Add(new AuditEntry { TenantId = tenantId, EntityType = "Asset", EntityId = asset.Id, Action = "Updated", Timestamp = DateTimeOffset.UtcNow, Source = "Web", ChangeId = Guid.CreateVersion7() });
+            return await db.SaveChangesAsync();
+        });
+        var own = Assert.Single((await Ok(await admin.GetAsync($"/api/activity?entityType=Asset&entityId={asset.Id}"))).GetProperty("items").EnumerateArray());
+        Assert.Equal("Updated", own.GetProperty("action").GetString());
+        Assert.Equal("Updated", Assert.Single((await Ok(await admin.GetAsync($"/api/audit?entityType=Asset&entityId={asset.Id}"))).EnumerateArray()).GetProperty("action").GetString());
+    }
+
     [Fact]
     public void Report_round_trips_through_json()
     {
@@ -127,5 +329,8 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(report.Warnings, back.Warnings);
         Assert.Equal("6.108.1.1", back.LegacyVersion);
         Assert.Equal(12.5, back.Seconds);
+        // Kinds are ordered the same on every machine, whatever its culture (ordinal), before and after the trip.
+        Assert.Same(StringComparer.Ordinal, report.Counts.Comparer);
+        Assert.Same(StringComparer.Ordinal, back.Counts.Comparer);
     }
 }

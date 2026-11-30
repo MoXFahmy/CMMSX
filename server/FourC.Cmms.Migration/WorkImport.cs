@@ -1,5 +1,4 @@
 using FourC.Cmms.Core.Assets;
-using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Locations;
 using FourC.Cmms.Core.People;
@@ -9,13 +8,17 @@ using Microsoft.EntityFrameworkCore;
 namespace FourC.Cmms.Migration;
 
 /// <summary>Imports trades, failure codes, employees, work requests and work orders (with assignees, labour,
-/// direct costs, job tasks, notes and status history). Idempotent by LegacyRef / record number.
+/// direct costs, job tasks, notes and status history). Idempotent by LegacyRef / record number; a work order's details by their 4CSQL keys.
 /// Runs in the "People and requests" stage, and starts "Work orders" and "Work order details".</summary>
 static class WorkImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run,
+    /// <summary>The author of a work order's 4CSQL notes (one comment per work order): a work order with a comment of theirs has its notes.</summary>
+    private const string NotesAuthor = "4CSQL notes";
+
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run, ImportBatcher b,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber)
     {
+        var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
         static string K(string? s) => (s ?? "").Trim();
         static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
@@ -26,7 +29,7 @@ static class WorkImport
         run.Expect(w.Employees.Count + w.Requests.Count);
 
         // ---------- Trades & failure codes ----------
-        var trades = await db.Trades.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && !t.IsDeleted).ToListAsync();
+        var trades = await db.Trades.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && !t.IsDeleted).ToListAsync(ct);
         var tradeById = new Dictionary<int, Trade>();
         foreach (var (id, name) in w.Trades)
         {
@@ -41,8 +44,9 @@ static class WorkImport
             else report.Updated("Trade");
             t.LegacyRef = $"trade:{id}";
             tradeById[id] = t;
+            await b.KeepAsync();
         }
-        var codes = await db.FailureCodes.IgnoreQueryFilters().Where(f => f.TenantId == tenantId && !f.IsDeleted).ToListAsync();
+        var codes = await db.FailureCodes.IgnoreQueryFilters().Where(f => f.TenantId == tenantId && !f.IsDeleted).ToListAsync(ct);
         var failureByCode = new Dictionary<string, FailureCode>(ci);
         foreach (var f in codes) failureByCode.TryAdd(f.Code, f);
         foreach (var f in w.FailureCodes.Where(f => !string.IsNullOrWhiteSpace(f.FailureCauseCode)))
@@ -52,11 +56,12 @@ static class WorkImport
             else report.Updated("Failure code");
             fc.Name = Trunc(string.IsNullOrWhiteSpace(f.FailureCauseDescription) ? code : f.FailureCauseDescription.Trim(), 200)!;
             fc.IsActive = f.IsActive ?? true; fc.LegacyRef = $"failure:{code}";
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Employees (workforce records; logins are not migrated) ----------
-        var emps = await db.Employees.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && !e.IsDeleted).ToListAsync();
+        var emps = await db.Employees.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && !e.IsDeleted).ToListAsync(ct);
         var empByNo = new Dictionary<string, Employee>(ci);
         foreach (var e in emps) empByNo.TryAdd(e.Code, e);
         foreach (var e in w.Employees)
@@ -76,8 +81,9 @@ static class WorkImport
             emp.TradeIds = e.WorkTrade is { } wt && tradeById.TryGetValue(wt, out var tr) ? [tr.Id] : [];
             emp.SiteIds = e.Central == 1 || string.IsNullOrWhiteSpace(e.SiteCode) ? [] : [siteFor(e.SiteCode).Id];
             emp.IsContractor = e.IsInternal == false;
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
         string? EmpName(string? no) => string.IsNullOrWhiteSpace(no) ? null : empByNo.TryGetValue(K(no), out var e) ? e.FullName : K(no);
 
         // ---------- Lookup mapping by description (works for customer-specific additions too) ----------
@@ -128,26 +134,15 @@ static class WorkImport
             return (site, locId, assetId);
         }
 
-        // A MEG-sized database (290,000 work orders, a million child rows) must not sit in the change tracker:
-        // save in batches and stop tracking what has been saved (and the audit entries saving produced).
-        var saved = new List<object>();
-        async Task FlushAsync(bool force = false)
-        {
-            if (!force && saved.Count < 5000) return;
-            await db.SaveChangesAsync();
-            foreach (var x in saved) db.Entry(x).State = EntityState.Detached;
-            foreach (var a in db.ChangeTracker.Entries<AuditEntry>().ToList()) a.State = EntityState.Detached;
-            saved.Clear();
-            run.Batch();
-        }
-        void Track(object entity) { if (db.Entry(entity).State == EntityState.Detached) db.Attach(entity); } // saved and released above
+        // A MEG-sized database (290,000 work orders, a million child rows) must not sit in the change tracker: the records already
+        // there are read untracked and tracked again only when changed, and every batch is let go once saved (ImportBatcher).
 
         // ---------- Work requests ----------
         // Before the work orders. A request raised into a work order is linked to it once the work orders are saved (below).
-        var existing = await db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToDictionaryAsync(x => x.Number, ci);
+        var existing = await db.WorkOrders.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToDictionaryAsync(x => x.Number, ci, ct);
         var woNumbers = new HashSet<string>(existing.Keys, ci);
         foreach (var r in w.WorkOrders.Where(r => !string.IsNullOrWhiteSpace(r.WorkorderNo))) woNumbers.Add(Trunc(K(r.WorkorderNo), 50)!);
-        var requests = await db.WorkRequests.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToDictionaryAsync(x => x.Number, ci);
+        var requests = await db.WorkRequests.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToDictionaryAsync(x => x.Number, ci, ct);
         var raised = new List<(WorkRequest Request, string WorkOrderNo)>();
         foreach (var r in w.Requests)
         {
@@ -155,7 +150,7 @@ static class WorkImport
             if (string.IsNullOrWhiteSpace(r.RequestNo)) continue;
             var number = Trunc(K(r.RequestNo), 50)!;
             if (!requests.TryGetValue(number, out var wr)) { wr = new WorkRequest { Number = number, Title = "" }; db.WorkRequests.Add(wr); requests[number] = wr; report.Created("Work request"); }
-            else report.Updated("Work request");
+            else { b.Track(wr); report.Updated("Work request"); }
             var (title, desc) = Split(r.ProblemDesc, number);
             var (site, loc, asset) = Place(r.SiteCode, r.LocationNo, r.AssetNo);
             var linked = !string.IsNullOrWhiteSpace(r.WorkorderNo) && woNumbers.Contains(K(r.WorkorderNo)) ? K(r.WorkorderNo) : null;
@@ -168,23 +163,21 @@ static class WorkImport
             wr.DueAt = null; wr.DueFromTarget = false; // re-imported: DueBackfill gives the (new) due date its due time after the import
             wr.RequesterName = Trunc((r.requestby?.Trim() is { Length: > 0 } rb ? rb : null) ?? EmpName(r.EmployeeNo), 200);
             wr.RequesterPhone = Trunc(r.telno?.Trim() is { Length: > 0 } tel ? tel : null, 50);
-            saved.Add(wr);
-            await FlushAsync();
+            await b.ReleaseAsync(wr);
         }
-        await FlushAsync(force: true);
+        await b.EndAsync();
 
         // ---------- Work orders ----------
         run.Start("Work orders", w.WorkOrders.Count);
         var woByNo = new Dictionary<string, WorkOrder>(existing, ci);
-        var created = new HashSet<Guid>();
         var n = 0;
         foreach (var r in w.WorkOrders)
         {
             run.Advance();
             if (string.IsNullOrWhiteSpace(r.WorkorderNo)) continue;
             var number = Trunc(K(r.WorkorderNo), 50)!;
-            if (!woByNo.TryGetValue(number, out var wo)) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; created.Add(wo.Id); report.Created("Work order"); }
-            else report.Updated("Work order");
+            if (!woByNo.TryGetValue(number, out var wo)) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; report.Created("Work order"); }
+            else { b.Track(wo); report.Updated("Work order"); }
             var (title, desc) = Split(r.ProblemDescription, number);
             var (site, loc, asset) = Place(r.SiteCode, r.LocationNo, r.AssetNo);
             var (status, hold) = MapStatus(r.WorkStatus);
@@ -204,26 +197,39 @@ static class WorkImport
             wo.PreventionNotes = Trunc(r.PreventionTaken?.Trim(), 8000) is { Length: > 0 } pt ? pt : null;
             wo.AssetWasDown = r.DownTime is > 0; wo.DowntimeHours = r.DownTime is > 0 and < 100000 ? Dec(r.DownTime) : null;
             wo.RequestedBy = Trunc((r.requestby?.Trim() is { Length: > 0 } rb ? rb : null) ?? EmpName(r.RequestorNo) ?? EmpName(r.EmployeeNo), 200);
-            saved.Add(wo);
             if (++n % 10000 == 0) run.Log($"  … {n} work orders");
-            await FlushAsync();
+            await b.ReleaseAsync(wo);
         }
-        await FlushAsync(force: true);
+        await b.EndAsync();
 
-        // Children are only added for work orders created in this run (re-runs refresh headers without duplicating history).
+        // ---------- Work order details ----------
+        // Each detail a work order from 4CSQL doesn't have yet, found by its 4CSQL key (0.29.7): a run stopped part-way and run again ends
+        // as one clean run would, and a run with the same backup adds nothing. A detail already there is neither created nor updated.
         run.Start("Work order details", w.Assignments.Count + w.Labor.Count + w.Direct.Count + w.Tasks.Count + w.WorkOrders.Count + w.StatusAudit.Count + raised.Count);
-        WorkOrder? NewWo(string? no) => !string.IsNullOrWhiteSpace(no) && woByNo.TryGetValue(K(no), out var x) && created.Contains(x.Id) ? x : null;
-        var assigned = new HashSet<(Guid, Guid)>();
-        foreach (var a in w.Assignments)
+        WorkOrder? Wo(string? no) => !string.IsNullOrWhiteSpace(no) && woByNo.TryGetValue(K(no), out var x) && x.LegacyRef is not null ? x : null;
+        async Task<HashSet<string>> KeysAsync(IQueryable<string> keys) => (await keys.ToListAsync(ct)).ToHashSet(ci);
+        var assigned = (await (from a in db.WorkOrderAssignees.IgnoreQueryFilters() join o in db.WorkOrders.IgnoreQueryFilters() on a.WorkOrderId equals o.Id
+                               where o.TenantId == tenantId select new { a.WorkOrderId, a.EmployeeId }).ToListAsync(ct)).Select(a => (a.WorkOrderId, a.EmployeeId)).ToHashSet();
+        var labourKeys = await KeysAsync(db.WorkOrderLabor.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.LegacyRef != null).Select(x => x.LegacyRef!));
+        var taskKeys = await KeysAsync(db.WorkOrderTasks.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.LegacyRef != null && x.LegacyRef.StartsWith("jobtask:")).Select(x => x.LegacyRef!));
+        var statusKeys = await KeysAsync(db.WorkOrderStatusChanges.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.LegacyRef != null).Select(x => x.LegacyRef!));
+        var noted = (await db.WorkOrderComments.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.UserName == NotesAuthor).Select(x => x.WorkOrderId).ToListAsync(ct)).ToHashSet();
+        var costed = (await db.WorkOrderCosts.IgnoreQueryFilters().Where(x => x.TenantId == tenantId).Select(x => x.WorkOrderId).Distinct().ToListAsync(ct)).ToHashSet();
+
+        foreach (var a in w.Assignments) // an assignee is the work order and the employee
         {
             run.Advance();
-            if (NewWo(a.WorkorderNo) is { } wo && empByNo.TryGetValue(K(a.EmployeeNo), out var e) && assigned.Add((wo.Id, e.Id)))
-            { var x = new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = e.Id }; db.WorkOrderAssignees.Add(x); saved.Add(x); report.Created("Assignee"); await FlushAsync(); }
+            if (Wo(a.WorkorderNo) is { } wo && empByNo.TryGetValue(K(a.EmployeeNo), out var e) && assigned.Add((wo.Id, e.Id)))
+            {
+                var x = new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = e.Id };
+                db.WorkOrderAssignees.Add(x); report.Created("Assignee");
+                await b.ReleaseAsync(x);
+            }
         }
         foreach (var l in w.Labor)
         {
             run.Advance();
-            if (NewWo(l.WorkorderNo) is not { } wo || !empByNo.TryGetValue(K(l.EmployeeNo), out var e)) continue;
+            if (Wo(l.WorkorderNo) is not { } wo || !empByNo.TryGetValue(K(l.EmployeeNo), out var e) || !labourKeys.Add($"labor:{l.WorkorderLaborID}")) continue;
             var overtime = Dec(l.OverTime1) + Dec(l.OverTime2) + Dec(l.OverTime3) + Dec(l.OverTime4);
             var normal = l.SalaryHours is > 0 ? Dec(l.SalaryHours) : Math.Max(Dec(l.TotHour) - overtime, 0);
             var total = normal + overtime;
@@ -234,75 +240,86 @@ static class WorkImport
                 Hours = normal, OvertimeHours = overtime, Rate = rate, OvertimeRate = rate, Notes = Trunc(l.Comment?.Trim(), 2000) is { Length: > 0 } c ? c : null,
                 CreatedAt = Utc(l.LogDate) ?? Utc(l.StartDate) ?? DateTimeOffset.UtcNow, LegacyRef = $"labor:{l.WorkorderLaborID}",
             };
-            db.WorkOrderLabor.Add(labor); saved.Add(labor);
+            db.WorkOrderLabor.Add(labor);
             report.Created("Labour entry");
-            await FlushAsync();
+            await b.ReleaseAsync(labor);
         }
-        foreach (var d in w.Direct)
+        // A work order's direct costs have no key a cost can keep, so they come across together, in one save: a work order with a cost has them.
+        foreach (var g in w.Direct.GroupBy(d => K(d.WONo), ci))
         {
-            run.Advance();
-            if (NewWo(d.WONo) is not { } wo) continue;
-            var cost = new WorkOrderCost
+            run.Advance(g.Count());
+            if (Wo(g.Key) is not { } wo || !costed.Add(wo.Id)) continue;
+            await b.RoomForAsync(g.Count());
+            foreach (var d in g)
             {
-                TenantId = tenantId, WorkOrderId = wo.Id, Description = Trunc(string.IsNullOrWhiteSpace(d.StockDesc) ? "Direct issue" : d.StockDesc.Trim(), 500)!,
-                Quantity = d.Qty is > 0 ? (decimal)d.Qty.Value : 1, UnitCost = Math.Max(Dec(d.Price), 0), Vendor = Trunc(d.supplier?.Trim(), 200),
-                Reference = Trunc(new[] { d.PRNo, d.invoicenumber }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim(), 100), CreatedAt = Utc(d.Date) ?? DateTimeOffset.UtcNow,
-            };
-            db.WorkOrderCosts.Add(cost); saved.Add(cost);
-            report.Created("Direct cost");
-            await FlushAsync();
+                var cost = new WorkOrderCost
+                {
+                    TenantId = tenantId, WorkOrderId = wo.Id, Description = Trunc(string.IsNullOrWhiteSpace(d.StockDesc) ? "Direct issue" : d.StockDesc.Trim(), 500)!,
+                    Quantity = d.Qty is > 0 ? (decimal)d.Qty.Value : 1, UnitCost = Math.Max(Dec(d.Price), 0), Vendor = Trunc(d.supplier?.Trim(), 200),
+                    Reference = Trunc(new[] { d.PRNo, d.invoicenumber }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim(), 100), CreatedAt = Utc(d.Date) ?? DateTimeOffset.UtcNow,
+                };
+                db.WorkOrderCosts.Add(cost);
+                report.Created("Direct cost");
+                await b.ReleaseAsync(cost);
+            }
         }
         foreach (var g in w.Tasks.GroupBy(t => K(t.WoNo), ci))
         {
             run.Advance(g.Count());
-            if (NewWo(g.Key) is not { } wo) continue;
+            if (Wo(g.Key) is not { } wo) continue;
             var seq = 0;
             foreach (var t in g.OrderBy(t => t.SeqId).ThenBy(t => t.AutoId).Where(t => !string.IsNullOrWhiteSpace(t.Details)))
             {
-                var task = new WorkOrderTask { TenantId = tenantId, WorkOrderId = wo.Id, Sequence = ++seq, Description = Trunc(t.Details!.Trim(), 1000)!,
-                    IsDone = wo.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed };
-                db.WorkOrderTasks.Add(task); saved.Add(task);
+                seq++; // its place in the work order's list, whether or not it is already there
+                var key = $"jobtask:{t.AutoId}";
+                if (!taskKeys.Add(key)) continue;
+                var task = new WorkOrderTask { TenantId = tenantId, WorkOrderId = wo.Id, Sequence = seq, Description = Trunc(t.Details!.Trim(), 1000)!,
+                    IsDone = wo.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed, LegacyRef = key };
+                db.WorkOrderTasks.Add(task);
                 report.Created("Task");
-                await FlushAsync();
+                await b.ReleaseAsync(task);
             }
         }
-        foreach (var r in w.WorkOrders)
+        foreach (var r in w.WorkOrders) // one comment per work order, by the notes' author
         {
             run.Advance();
-            if (NewWo(r.WorkorderNo) is { } wo && !string.IsNullOrWhiteSpace(r.Notes))
+            if (Wo(r.WorkorderNo) is { } wo && !string.IsNullOrWhiteSpace(r.Notes) && noted.Add(wo.Id))
             {
-                var c = new WorkOrderComment { TenantId = tenantId, WorkOrderId = wo.Id, Body = r.Notes.Trim(), UserName = "4CSQL notes", CreatedAt = wo.CreatedAt };
-                db.WorkOrderComments.Add(c); saved.Add(c);
-                await FlushAsync();
+                var c = new WorkOrderComment { TenantId = tenantId, WorkOrderId = wo.Id, Body = r.Notes.Trim(), UserName = NotesAuthor, CreatedAt = wo.CreatedAt };
+                db.WorkOrderComments.Add(c);
+                await b.ReleaseAsync(c);
             }
         }
         foreach (var g in w.StatusAudit.GroupBy(s => K(s.WONo), ci))
         {
             run.Advance(g.Count());
-            if (NewWo(g.Key) is not { } wo) continue;
+            if (Wo(g.Key) is not { } wo) continue;
             WorkOrderStatus? prev = null;
             foreach (var s in g.OrderBy(s => s.DT).ThenBy(s => s.ID))
             {
                 var (st, hr) = MapStatus(s.WOStatus);
                 if (prev == st) continue;
-                var change = new WorkOrderStatusChange { TenantId = tenantId, WorkOrderId = wo.Id, FromStatus = prev, ToStatus = st, HoldReason = hr,
-                    ChangedAt = Utc(s.DT) ?? wo.CreatedAt, ChangedByName = EmpName(s.EmpNo), LegacyRef = $"status:{s.ID}" };
-                db.WorkOrderStatusChanges.Add(change); saved.Add(change);
-                prev = st; report.Created("Status change");
-                await FlushAsync();
+                var from = prev;
+                prev = st; // the history as a whole decides each change's "from", whether or not the change is already there
+                var key = $"woaudit:{s.ID}";
+                if (!statusKeys.Add(key)) continue;
+                var change = new WorkOrderStatusChange { TenantId = tenantId, WorkOrderId = wo.Id, FromStatus = from, ToStatus = st, HoldReason = hr,
+                    ChangedAt = Utc(s.DT) ?? wo.CreatedAt, ChangedByName = EmpName(s.EmpNo), LegacyRef = key };
+                db.WorkOrderStatusChanges.Add(change);
+                report.Created("Status change");
+                await b.ReleaseAsync(change);
             }
         }
-        await FlushAsync(force: true);
+        await b.FlushAsync();
 
         // ---------- Requests raised into work orders: both exist now, so link them both ways ----------
         foreach (var (wr, no) in raised)
         {
             run.Advance();
             var wo = woByNo[no];
-            if (wr.WorkOrderId != wo.Id) { Track(wr); wr.WorkOrderId = wo.Id; saved.Add(wr); }
-            if (wo.WorkRequestId is null) { Track(wo); wo.WorkRequestId = wr.Id; saved.Add(wo); } // the first request that raised it
-            await FlushAsync();
+            if (wr.WorkOrderId != wo.Id) { b.Track(wr); wr.WorkOrderId = wo.Id; await b.ReleaseAsync(wr); }
+            if (wo.WorkRequestId is null) { b.Track(wo); wo.WorkRequestId = wr.Id; await b.ReleaseAsync(wo); } // the first request that raised it
         }
-        await FlushAsync(force: true);
+        await b.EndAsync();
     }
 }

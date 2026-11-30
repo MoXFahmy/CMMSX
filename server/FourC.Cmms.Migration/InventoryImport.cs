@@ -11,12 +11,18 @@ namespace FourC.Cmms.Migration;
 /// Imports the 4CSQL materials and purchasing modules: suppliers, sub-stores, attribute groups, stock codes with store levels and
 /// alternates, purchase requisitions/orders with their lines, and the receive / issue / return / adjustment ledger (transfers included).
 /// Re-runnable: everything is matched on its legacy key, and ledger rows that were already imported are skipped.
+/// The "Parts and stock" stage: it saves in batches (0.29.7) and lets go of everything at its end.
 /// </summary>
 static class InventoryImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, LegacyReport report, ImportProgress run, Func<string?, Site> siteFor, string baseCurrency)
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, LegacyReport report, ImportProgress run, ImportBatcher b,
+        Func<string?, Site> siteFor, string baseCurrency)
     {
+        var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
+        // Stores and stock levels made on the way, where a record needs one (StoreFor, Level): counted into the batch after that record.
+        var made = 0;
+        int Made() { var n = made; made = 0; return n; }
         static string K(string? s) => (s ?? "").Trim();
         static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
         static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
@@ -25,7 +31,7 @@ static class InventoryImport
         static DateTimeOffset At(DateTime? d) => d is { Year: > 1900 } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : DateTimeOffset.UtcNow;
 
         // ---------- Suppliers ----------
-        var suppliers = (await db.Suppliers.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync()).GroupBy(x => x.Code, ci).ToDictionary(g => g.Key, g => g.First(), ci);
+        var suppliers = (await db.Suppliers.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync(ct)).GroupBy(x => x.Code, ci).ToDictionary(g => g.Key, g => g.First(), ci);
         foreach (var s in m.Suppliers.Where(s => !string.IsNullOrWhiteSpace(s.SupplierNo)))
         {
             var code = Trunc(K(s.SupplierNo), 50)!;
@@ -36,17 +42,19 @@ static class InventoryImport
             x.Address = Trunc(string.Join("\n", new[] { s.Address, s.StateOrProvince, s.PostalCode }.Select(Clean).Where(v => v != null)), 1000) is { Length: > 0 } a ? a : null;
             x.Notes = Trunc(string.Join("\n", new[] { Clean(s.Services) is { } sv ? $"Services: {sv}" : null, Clean(s.AccountNo) is { } ac ? $"Account no.: {ac}" : null, Clean(s.FaxNumber) is { } fx ? $"Fax: {fx}" : null }.Where(v => v != null)), 4000) is { Length: > 0 } n ? n : null;
             x.IsActive = s.Active is null || s.Active != 0; x.LegacyRef = $"supplier:{code}";
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Stores (sub-stores) ----------
-        var stores = (await db.Stores.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync()).GroupBy(x => x.Code, ci).ToDictionary(g => g.Key, g => g.First(), ci);
+        var stores = (await db.Stores.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync(ct)).GroupBy(x => x.Code, ci).ToDictionary(g => g.Key, g => g.First(), ci);
         foreach (var s in m.Stores.Where(s => !string.IsNullOrWhiteSpace(s.SubStoreCode)))
         {
             var code = Trunc(K(s.SubStoreCode), 50)!;
             if (!stores.TryGetValue(code, out var x)) { x = new Store { TenantId = tenantId, Code = code, Name = "" }; db.Stores.Add(x); stores[code] = x; report.Created("Store"); }
             else report.Updated("Store");
             x.Name = Trunc(Clean(s.SubStoreDesc) ?? code, 200)!; x.SiteId = siteFor(s.SiteCode).Id; x.LegacyRef = $"store:{code}";
+            await b.KeepAsync();
         }
         var defaultStoreCode = m.Stores.Where(s => s.isDefault is not null and not 0).Select(s => K(s.SubStoreCode)).FirstOrDefault() ?? m.Stores.Select(s => K(s.SubStoreCode)).FirstOrDefault();
         Store StoreFor(string? code, string? siteCode)
@@ -56,15 +64,16 @@ static class InventoryImport
             {   // referenced by the ledger but missing from the sub-store list
                 s = new Store { TenantId = tenantId, Code = Trunc(K(code), 50)!, Name = K(code), SiteId = siteFor(siteCode).Id, LegacyRef = $"store:{K(code)}" };
                 db.Stores.Add(s); stores[s.Code] = s; report.Created("Store"); report.Warn($"Store '{code}' is used by transactions but not defined in 4CSQL; created it.");
+                made++;
                 return s;
             }
             if (defaultStoreCode is not null && stores.TryGetValue(defaultStoreCode, out var d)) return d;
             return StoreFor("MAIN", siteCode);
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Part groups (attribute groups) ----------
-        var groups = (await db.PartGroups.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync()).GroupBy(x => x.Name, ci).ToDictionary(g => g.Key, g => g.First(), ci);
+        var groups = (await db.PartGroups.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync(ct)).GroupBy(x => x.Name, ci).ToDictionary(g => g.Key, g => g.First(), ci);
         var groupCodes = groups.Values.Select(g => g.Code).ToHashSet(ci);
         foreach (var name in m.Parts.Select(p => Clean(p.AttrGroup)).Where(n => n != null).Distinct(ci))
         {
@@ -73,10 +82,11 @@ static class InventoryImport
             for (var i = 2; groupCodes.Contains(code); i++) code = $"{Trunc(code, 17)}{i}";
             var g = new PartGroup { TenantId = tenantId, Code = code, Name = Trunc(name, 200)! };
             db.PartGroups.Add(g); groups[name] = g; groupCodes.Add(code); report.Created("Part group");
+            await b.KeepAsync();
         }
 
         // ---------- Parts (stock codes) ----------
-        var parts = (await db.Parts.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync()).GroupBy(x => x.PartNumber, ci).ToDictionary(g => g.Key, g => g.First(), ci);
+        var parts = (await db.Parts.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted).ToListAsync(ct)).GroupBy(x => x.PartNumber, ci).ToDictionary(g => g.Key, g => g.First(), ci);
         var preferred = m.PartSuppliers.GroupBy(x => K(x.Part), ci).ToDictionary(g => g.Key, g => K(g.First().Supplier), ci);
         foreach (var s in m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo)))
         {
@@ -94,37 +104,43 @@ static class InventoryImport
             p.Notes = Trunc(string.Join("\n", new[] { Clean(s.Notes), Clean(s.SAPNo) is { } sap ? $"SAP no.: {sap}" : null }.Where(v => v != null)), 4000) is { Length: > 0 } n ? n : null;
             p.IsActive = Clean(s.Status) is not { } st || st.StartsWith('A') || st.StartsWith('a'); // 4CSQL: 'A' = active
             p.LegacyRef = $"stock:{no}";
+            await b.KeepAsync();
         }
         foreach (var grp in m.Alternates.GroupBy(a => K(a.Part), ci))
             if (parts.TryGetValue(grp.Key, out var p))
+            {
                 p.AlternatePartIds = p.AlternatePartIds.Union(grp.Select(a => parts.GetValueOrDefault(K(a.Alternate))?.Id).OfType<Guid>().Where(id => id != p.Id)).ToList();
-        await db.SaveChangesAsync();
+                await b.KeepAsync();
+            }
+        await b.FlushAsync();
 
         // ---------- Supplier catalogue (0.18.0) ----------
         // Every part–supplier pair 4CSQL lists, and each part's own supplier. 4CSQL keeps no prices or packs there: a pack of 1 in the part's
         // unit, no price, the company's currency (else the organization's), the part's lead time. Re-imports add only missing rows.
         var catalogueCurrency = baseCurrency.Trim().ToUpperInvariant();
-        var haveRows = (await db.SupplierParts.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && !r.IsDeleted).Select(r => new { r.PartId, r.SupplierId }).ToListAsync())
+        var haveRows = (await db.SupplierParts.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && !r.IsDeleted).Select(r => new { r.PartId, r.SupplierId }).ToListAsync(ct))
             .Select(r => (r.PartId, r.SupplierId)).ToHashSet();
         var pairs = m.PartSuppliers.Select(x => (Part: parts.GetValueOrDefault(K(x.Part)), Supplier: suppliers.GetValueOrDefault(K(x.Supplier))))
             .Concat(parts.Values.Where(p => p.PreferredSupplierId is not null).Select(p => (Part: (Part?)p, Supplier: suppliers.Values.FirstOrDefault(v => v.Id == p.PreferredSupplierId))));
         foreach (var (part, supplier) in pairs)
         {
             if (part is null || supplier is null || !haveRows.Add((part.Id, supplier.Id))) continue;
-            db.SupplierParts.Add(new SupplierPart
+            var row = new SupplierPart
             {
                 TenantId = tenantId, PartId = part.Id, SupplierId = supplier.Id, PackName = part.UnitOfMeasure, PackSize = 1, MinPacks = 1, LeadTimeDays = part.LeadTimeDays,
                 Currency = string.IsNullOrWhiteSpace(supplier.Currency) ? catalogueCurrency : supplier.Currency.Trim().ToUpperInvariant(),
-            });
+            };
+            db.SupplierParts.Add(row);
             report.Created("Catalogue row");
+            await b.ReleaseAsync(row);
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Store levels ----------
-        var levels = (await db.StockLevels.IgnoreQueryFilters().Where(l => l.TenantId == tenantId).ToListAsync()).ToDictionary(l => (l.PartId, l.StoreId));
+        var levels = (await db.StockLevels.IgnoreQueryFilters().Where(l => l.TenantId == tenantId).ToListAsync(ct)).ToDictionary(l => (l.PartId, l.StoreId));
         StockLevel Level(Part p, Store s)
         {
-            if (!levels.TryGetValue((p.Id, s.Id), out var l)) { l = new StockLevel { TenantId = tenantId, PartId = p.Id, StoreId = s.Id }; db.StockLevels.Add(l); levels[(p.Id, s.Id)] = l; report.Created("Stock level"); }
+            if (!levels.TryGetValue((p.Id, s.Id), out var l)) { l = new StockLevel { TenantId = tenantId, PartId = p.Id, StoreId = s.Id }; db.StockLevels.Add(l); levels[(p.Id, s.Id)] = l; report.Created("Stock level"); made++; }
             return l;
         }
         foreach (var l in m.Levels.Where(l => !string.IsNullOrWhiteSpace(l.stock_no)))
@@ -133,6 +149,7 @@ static class InventoryImport
             var lvl = Level(p, StoreFor(l.sub_store_code, null));
             lvl.MinLevel = Math.Max(0, Num(l.min_level)); lvl.ReorderLevel = Math.Max(0, Num(l.re_order_level)); lvl.MaxLevel = Math.Max(0, Num(l.max_level)); lvl.ReorderQuantity = Math.Max(0, Num(l.reorder_qty));
             lvl.LegacyRef = $"level:{K(l.stock_no)}:{K(l.sub_store_code)}";
+            await b.KeepAsync(1 + Made());
         }
         // Parts without store levels get one in the default store, from the part-level min/max (older 4CSQL versions).
         var withLevels = m.Levels.Select(l => K(l.stock_no)).ToHashSet(ci);
@@ -142,13 +159,14 @@ static class InventoryImport
             var lvl = Level(p, StoreFor(null, s.SiteCode));
             lvl.MinLevel = Math.Max(0, Num(s.MinLevel)); lvl.MaxLevel = Math.Max(lvl.MinLevel, Num(s.MaxLevel)); lvl.ReorderLevel = lvl.MinLevel;
             lvl.Bin ??= Trunc(Clean(s.Location), 50);
+            await b.KeepAsync(1 + Made());
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Purchase orders (purchase requisitions) ----------
-        var wos = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == tenantId && !w.IsDeleted).Select(w => new { w.Id, w.Number }).ToListAsync();
+        var wos = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == tenantId && !w.IsDeleted).Select(w => new { w.Id, w.Number }).ToListAsync(ct);
         var woByNo = wos.GroupBy(w => w.Number, ci).ToDictionary(g => g.Key, g => g.First().Id, ci);
-        var pos = (await db.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).Where(o => o.TenantId == tenantId && !o.IsDeleted).ToListAsync());
+        var pos = (await db.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).Where(o => o.TenantId == tenantId && !o.IsDeleted).ToListAsync(ct));
         var poByRef = pos.Where(o => o.LegacyRef != null).GroupBy(o => o.LegacyRef!, ci).ToDictionary(g => g.Key, g => g.First(), ci);
         var poNumbers = pos.Select(o => o.Number).ToHashSet(ci);
         var poByLegacyNo = new Dictionary<string, PurchaseOrder>(ci);
@@ -186,6 +204,7 @@ static class InventoryImport
             if (Clean(r.po_no) is { } legacyPo) poByLegacyNo.TryAdd(legacyPo, o);
             poByLegacyNo.TryAdd(K(r.pr_no), o);
             var lump = Num(r.LumpDiscount);
+            await b.KeepAsync(1 + Made());
             var n = 0;
             foreach (var d in lines.GetValueOrDefault(K(r.pr_no)) ?? [])
             {
@@ -200,12 +219,13 @@ static class InventoryImport
                 line.QuantityReceived = Math.Max(0, d.received_qty ?? 0);
                 line.StoreId = part is null ? null : StoreFor(d.SubStoreCode, r.sitecode).Id;
                 line.WorkOrderId = Clean(d.wo_no) is { } wn && woByNo.TryGetValue(wn, out var wid) ? wid : null;
+                await b.KeepAsync(1 + Made());
             }
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Stock ledger ----------
-        var done = (await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).Select(t => t.LegacyRef!).ToListAsync()).ToHashSet(ci);
+        var done = (await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).Select(t => t.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
         var pending = new List<StockTransaction>();
         void Post(string key, string? stockNo, StockTransactionType type, decimal qty, decimal cost, DateTime? date, string? storeCode, string? siteCode, Action<StockTransaction>? more = null)
         {
@@ -221,6 +241,7 @@ static class InventoryImport
         }
         Guid? Wo(string? no) => Clean(no) is { } n && woByNo.TryGetValue(n, out var id) ? id : null;
         foreach (var r in m.Receipts)
+        {
             Post($"rcv:{r.ReceiveID}", r.Stockcode, r.Transfer is not null and not 0 ? StockTransactionType.TransferIn : StockTransactionType.Receipt, Num(r.QtyRec), Num(r.Price1, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 var po = Clean(r.PONo) is { } pn && poByLegacyNo.TryGetValue(pn, out var o) ? o : null;
@@ -229,52 +250,73 @@ static class InventoryImport
                 t.Reference = Trunc(Clean(r.MRNNo) ?? Clean(r.PONo), 100); t.BatchNumber = Trunc(Clean(r.BatchNo), 100); t.ExpiryDate = Day(r.BatchExpiryDate);
                 t.Notes = Trunc(string.Join(" · ", new[] { Clean(r.Comments), r.Transfer is not null and not 0 && Clean(r.FromSubStore) is { } f ? $"from {f}" : null }.Where(x => x != null)), 1000) is { Length: > 0 } nn ? nn : null;
             });
+            await b.KeepAsync(Made());
+        }
         foreach (var r in m.Issues)
+        {
             Post($"iss:{r.IssueID}", r.StockNo, r.Transfer is not null and not 0 ? StockTransactionType.TransferOut : StockTransactionType.Issue, -Num(r.QtyIssue), Num(r.Price3, 4), r.DateIssue, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.WorkOrderId = r.Transfer is not null and not 0 ? null : Wo(r.WONo); t.Reference = Trunc(Clean(r.IWTNo), 100); t.BatchNumber = Trunc(Clean(r.BatchNo), 100);
                 t.Notes = Trunc(string.Join(" · ", new[] { Clean(r.Comments), t.WorkOrderId is null && Clean(r.WONo) is { } wn ? $"WO {wn}" : null, r.Transfer is not null and not 0 && Clean(r.ToSubStoreCode) is { } to ? $"to {to}" : null }.Where(x => x != null)), 1000) is { Length: > 0 } nn ? nn : null;
                 t.CreatedByName = Trunc(Clean(r.CreatedByEmpNo), 200) ?? t.CreatedByName;
             });
+            await b.KeepAsync(Made());
+        }
         foreach (var r in m.Returns)
+        {
             Post($"ret:{r.ReturnID}", r.StockNo, StockTransactionType.Return, Num(r.Qty), Num(r.RetPrice, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.WorkOrderId = Wo(r.WONo); t.Reference = Trunc(Clean(r.IWTNo), 100); t.BatchNumber = Trunc(Clean(r.BatchNo), 100); t.Notes = Trunc(Clean(r.Comment), 1000);
                 t.CreatedByName = Trunc(Clean(r.Person), 200) ?? t.CreatedByName;
             });
+            await b.KeepAsync(Made());
+        }
         foreach (var r in m.Adjustments)
+        {
             Post($"adj:{r.AdjustmentID}", r.StockNo, StockTransactionType.Adjustment, Math.Round(r.QtyAdj ?? 0, 3), Num(r.Price4, 4), r.Date, r.SubStoreCode, r.SiteCode, t =>
             {
                 t.BatchNumber = Trunc(Clean(r.BatchNo), 100); t.Notes = Trunc(Clean(r.Comment) ?? "Adjustment", 1000); t.CreatedByName = Trunc(Clean(r.Person), 200) ?? t.CreatedByName;
             });
+            await b.KeepAsync(Made());
+        }
         // Parts with a legacy balance but no history (purged ledgers) get an opening balance so stock on hand matches 4CSQL.
-        var withHistory = pending.Select(t => t.PartId).Concat(await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId).Select(t => t.PartId).Distinct().ToListAsync()).ToHashSet();
+        var withHistory = pending.Select(t => t.PartId).Concat(await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId).Select(t => t.PartId).Distinct().ToListAsync(ct)).ToHashSet();
         foreach (var s in m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo) && Num(s.StockBalance) != 0))
         {
             var part = parts[Trunc(K(s.StockNo), 100)!];
             if (withHistory.Contains(part.Id)) continue;
             var store = levels.Values.FirstOrDefault(l => l.PartId == part.Id) is { } l ? stores.Values.First(x => x.Id == l.StoreId) : StoreFor(null, s.SiteCode);
             Post($"open:{K(s.StockNo)}", s.StockNo, StockTransactionType.Adjustment, Num(s.StockBalance), part.AverageCost, DateTime.UtcNow, store.Code, s.SiteCode, t => t.Notes = "Opening balance from 4CSQL");
+            await b.KeepAsync(Made());
         }
+        await b.FlushAsync(); // the stores and levels the ledger needs, before its rows
         run.Expect(pending.Count); // the stage's rows: the ledger rows to save
-        foreach (var chunk in pending.OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).Chunk(5000))
+        foreach (var t in pending.OrderBy(t => t.Date).ThenBy(t => t.CreatedAt))
         {
-            db.StockTransactions.AddRange(chunk);
-            await db.SaveChangesAsync();
-            foreach (var t in chunk) db.Entry(t).State = EntityState.Detached;
-            run.Advance(chunk.Length);
-            run.Batch();
+            db.StockTransactions.Add(t);
+            run.Advance();
+            await b.ReleaseAsync(t);
         }
+        await b.FlushAsync();
 
         // ---------- Balances and costs ----------
         var balances = await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId).GroupBy(t => new { t.PartId, t.StoreId })
-            .Select(g => new { g.Key.PartId, g.Key.StoreId, Qty = g.Sum(t => t.Quantity) }).ToListAsync();
-        foreach (var b in balances)
-            if (levels.TryGetValue((b.PartId, b.StoreId), out var l)) l.QuantityOnHand = b.Qty;
+            .Select(g => new { g.Key.PartId, g.Key.StoreId, Qty = g.Sum(t => t.Quantity) }).ToListAsync(ct);
+        foreach (var balance in balances)
+            if (levels.TryGetValue((balance.PartId, balance.StoreId), out var l) && l.QuantityOnHand != balance.Qty)
+            {
+                l.QuantityOnHand = balance.Qty;
+                await b.KeepAsync();
+            }
         var lastPrice = await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.Type == StockTransactionType.Receipt && t.UnitCost > 0)
-            .GroupBy(t => t.PartId).Select(g => new { g.Key, Price = g.OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt).Select(t => t.UnitCost).First() }).ToListAsync();
-        foreach (var lp in lastPrice) if (parts.Values.FirstOrDefault(p => p.Id == lp.Key) is { } p) p.LastPurchasePrice = lp.Price;
-        await db.SaveChangesAsync();
+            .GroupBy(t => t.PartId).Select(g => new { g.Key, Price = g.OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt).Select(t => t.UnitCost).First() }).ToListAsync(ct);
+        foreach (var lp in lastPrice)
+            if (parts.Values.FirstOrDefault(p => p.Id == lp.Key) is { } p && p.LastPurchasePrice != lp.Price)
+            {
+                p.LastPurchasePrice = lp.Price;
+                await b.KeepAsync();
+            }
+        await b.EndAsync();
         var totals = balances.GroupBy(b => b.PartId).ToDictionary(g => g.Key, g => g.Sum(b => b.Qty));
         var mismatched = m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo)).Select(s => (s.StockNo, Legacy: Num(s.StockBalance), Now: totals.GetValueOrDefault(parts[Trunc(K(s.StockNo), 100)!].Id)))
             .Where(x => Math.Abs(x.Legacy - x.Now) > 0.001m).ToList();

@@ -56,11 +56,16 @@ public interface ITenantContext
     string Source => "Web";
     /// <summary>The change number everything this request or run saves shares; empty = one per database context.</summary>
     Guid ChangeId => Guid.Empty;
+    /// <summary>
+    /// Whether saving writes a change entry for every record it touches (0.25.0). False for the 4CSQL importer (0.29.7), which writes
+    /// one line for the whole run instead. Entries written by hand (<c>AuditLog</c>) are saved either way.
+    /// </summary>
+    bool RecordsChanges => true;
 }
 
 /// <summary>A tenant context set in code: background jobs ("Job", the default), tools, and a few anonymous web pages.</summary>
 public sealed class FixedTenantContext(Guid? tenantId, Guid? userId = null, string? userName = null, string source = "Job",
-    IReadOnlyList<Guid>? siteIds = null, IReadOnlyList<string>? branchPaths = null) : ITenantContext
+    IReadOnlyList<Guid>? siteIds = null, IReadOnlyList<string>? branchPaths = null, bool recordsChanges = true) : ITenantContext
 {
     public Guid? TenantId { get; } = tenantId;
     public Guid? UserId { get; } = userId;
@@ -70,6 +75,7 @@ public sealed class FixedTenantContext(Guid? tenantId, Guid? userId = null, stri
     public IReadOnlyList<Guid>? SiteIds { get; } = siteIds;
     public IReadOnlyList<string>? BranchPaths { get; } = branchPaths;
     public Guid ChangeId { get; } = Guid.CreateVersion7();
+    public bool RecordsChanges { get; } = recordsChanges;
 }
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);

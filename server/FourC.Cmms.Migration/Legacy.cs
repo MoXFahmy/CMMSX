@@ -217,38 +217,38 @@ public sealed class LegacyMaterials
 /// </summary>
 public static class Legacy
 {
-    public static async Task<string?> VersionAsync(SqlConnection c, Action<string>? skipped = null) =>
-        await Try(() => c.QueryFirstOrDefaultAsync<string>("SELECT TOP 1 version FROM patchinfo ORDER BY id DESC"), skipped);
+    public static async Task<string?> VersionAsync(SqlConnection c, Action<string>? skipped = null, CancellationToken ct = default) =>
+        await Try(() => c.QueryFirstOrDefaultAsync<string>(Cmd("SELECT TOP 1 version FROM patchinfo ORDER BY id DESC", ct)), skipped, ct);
 
-    public static async Task<LegacyData> LoadAsync(SqlConnection c, Action<string>? skipped = null)
+    public static async Task<LegacyData> LoadAsync(SqlConnection c, Action<string>? skipped = null, CancellationToken ct = default)
     {
         var d = new LegacyData
         {
             // SELECT * keeps the importer tolerant of schema differences between 4CSQL versions.
-            Sites = (await c.QueryAsync<LSite>("SELECT * FROM site")).ToList(),
-            Departments = (await Try(() => c.QueryAsync<LDepartment>("SELECT * FROM department"), skipped) ?? []).ToList(),
-            Locations = (await c.QueryAsync<LLocation>("SELECT * FROM location")).ToList(),
-            Categories = (await c.QueryAsync<LCategory>("SELECT * FROM assetcategories")).ToList(),
-            Statuses = (await c.QueryAsync<LStatus>("SELECT AssetStatusID, CAST(AssetStatusDesc AS nvarchar(200)) AS AssetStatusDesc FROM assetstatus")).ToList(),
-            Warranty = (await Try(() => c.QueryAsync<LWarranty>("SELECT * FROM warrantycontract"), skipped) ?? []).ToList(),
-            Assets = (await c.QueryAsync<LAsset>("SELECT * FROM assets", commandTimeout: 600)).ToList(),
-            Siblings = (await Try(() => c.QueryAsync<LSibling>("SELECT AssetNo, Sibling FROM sibling"), skipped) ?? []).ToList(),
-            Transfers = (await Try(() => c.QueryAsync<LTransfer>("SELECT * FROM assetstransfer"), skipped) ?? []).ToList(),
+            Sites = (await Must(() => c.QueryAsync<LSite>(Cmd("SELECT * FROM site", ct)), ct)).ToList(),
+            Departments = (await Try(() => c.QueryAsync<LDepartment>(Cmd("SELECT * FROM department", ct)), skipped, ct) ?? []).ToList(),
+            Locations = (await Must(() => c.QueryAsync<LLocation>(Cmd("SELECT * FROM location", ct)), ct)).ToList(),
+            Categories = (await Must(() => c.QueryAsync<LCategory>(Cmd("SELECT * FROM assetcategories", ct)), ct)).ToList(),
+            Statuses = (await Must(() => c.QueryAsync<LStatus>(Cmd("SELECT AssetStatusID, CAST(AssetStatusDesc AS nvarchar(200)) AS AssetStatusDesc FROM assetstatus", ct)), ct)).ToList(),
+            Warranty = (await Try(() => c.QueryAsync<LWarranty>(Cmd("SELECT * FROM warrantycontract", ct)), skipped, ct) ?? []).ToList(),
+            Assets = (await Must(() => c.QueryAsync<LAsset>(Cmd("SELECT * FROM assets", ct, 600)), ct)).ToList(),
+            Siblings = (await Try(() => c.QueryAsync<LSibling>(Cmd("SELECT AssetNo, Sibling FROM sibling", ct)), skipped, ct) ?? []).ToList(),
+            Transfers = (await Try(() => c.QueryAsync<LTransfer>(Cmd("SELECT * FROM assetstransfer", ct)), skipped, ct) ?? []).ToList(),
         };
-        var relabels = await Try(() => c.QueryAsync<(string, string)>("SELECT OriginalText, ModifiedText FROM relable"), skipped) ?? [];
+        var relabels = await Try(() => c.QueryAsync<(string, string)>(Cmd("SELECT OriginalText, ModifiedText FROM relable", ct)), skipped, ct) ?? [];
         d.Relabels = relabels.Where(r => !string.IsNullOrWhiteSpace(r.Item1)).ToList();
         // Legacy "Additional Info N" captions on the asset screen are Label6..Label25 (N = 1..20).
-        var captions = await Try(() => c.QueryAsync<(string, string)>(
-            "SELECT ObjectName, CAST(L1 AS nvarchar(400)) FROM ObjectCaptions WHERE FormName = 'CurrAssetForm' AND ObjectName LIKE 'Label%'"), skipped) ?? [];
+        var captions = await Try(() => c.QueryAsync<(string, string)>(Cmd(
+            "SELECT ObjectName, CAST(L1 AS nvarchar(400)) FROM ObjectCaptions WHERE FormName = 'CurrAssetForm' AND ObjectName LIKE 'Label%'", ct)), skipped, ct) ?? [];
         foreach (var (name, text) in captions)
             if (int.TryParse(name[5..], out var label) && label is >= 6 and <= 25 && !string.IsNullOrWhiteSpace(text) && !text.StartsWith("Additional Info", StringComparison.OrdinalIgnoreCase))
                 d.NameplateCaptions[label - 5] = text.Trim();
         return d;
     }
 
-    public static async Task<LegacyWork> LoadWorkAsync(SqlConnection c, Action<string>? skipped = null)
+    public static async Task<LegacyWork> LoadWorkAsync(SqlConnection c, Action<string>? skipped = null, CancellationToken ct = default)
     {
-        async Task<Dictionary<int, string>> Map(string sql) => (await Try(() => c.QueryAsync<LIdName>(sql), skipped) ?? []).Where(x => x.Name != null).ToDictionary(x => x.Id, x => x.Name!.Trim());
+        async Task<Dictionary<int, string>> Map(string sql) => (await Try(() => c.QueryAsync<LIdName>(Cmd(sql, ct)), skipped, ct) ?? []).Where(x => x.Name != null).ToDictionary(x => x.Id, x => x.Name!.Trim());
         return new LegacyWork
         {
             WorkTypes = await Map("SELECT WorkTypeID AS Id, CAST(WorkTypeDescription AS nvarchar(200)) AS Name FROM worktype"),
@@ -256,36 +256,36 @@ public static class Legacy
             Statuses = await Map("SELECT WorkStatusID AS Id, CAST(WorkStatus AS nvarchar(200)) AS Name FROM workstatus"),
             RequestStatuses = await Map("SELECT Statusid AS Id, CAST(Description AS nvarchar(200)) AS Name FROM workrequeststatus"),
             Trades = await Map("SELECT WorkTradeID AS Id, CAST(WorkTrade AS nvarchar(200)) AS Name FROM worktrade"),
-            FailureCodes = (await Try(() => c.QueryAsync<LFailure>("SELECT * FROM failurecause"), skipped) ?? []).ToList(),
-            Employees = (await Try(() => c.QueryAsync<LEmployee>("SELECT * FROM employees"), skipped) ?? []).ToList(),
-            Requests = (await Try(() => c.QueryAsync<LRequest>("SELECT * FROM worequest", commandTimeout: 600), skipped) ?? []).ToList(),
-            WorkOrders = (await Try(() => c.QueryAsync<LWorkOrder>("SELECT * FROM workorders", commandTimeout: 600), skipped) ?? []).ToList(),
-            Assignments = (await Try(() => c.QueryAsync<LAssign>("SELECT EmployeeNo, WorkorderNo FROM assigntoworkorder"), skipped) ?? []).ToList(),
-            Labor = (await Try(() => c.QueryAsync<LLabor>("SELECT * FROM workorderlabor", commandTimeout: 600), skipped) ?? []).ToList(),
-            Direct = (await Try(() => c.QueryAsync<LDirect>("SELECT * FROM direct"), skipped) ?? []).ToList(),
-            StatusAudit = (await Try(() => c.QueryAsync<LStatusAudit>("SELECT ID, WONo, WOStatus, DT, EmpNo FROM WOStatusAudit", commandTimeout: 600), skipped) ?? []).ToList(),
-            Tasks = (await Try(() => c.QueryAsync<LJobTask>("SELECT * FROM jobtask"), skipped) ?? []).ToList(),
-            Checklists = (await Try(() => c.QueryAsync<LChecklist>("SELECT ChecklistNo, CAST(CheckListName AS nvarchar(max)) AS CheckListName, EstimatedLaborHours, CAST(Tasks AS nvarchar(max)) AS Tasks, CAST(Active AS int) AS Active FROM pmchecklist"), skipped) ?? []).ToList(),
-            ChecklistSteps = (await Try(() => c.QueryAsync<LChecklistStep>("SELECT ElementId, ChecklistNo, SeqNo, TaskDesc FROM checklistelements"), skipped) ?? []).ToList(),
-            ChecklistParts = (await Try(() => c.QueryAsync<LChecklistPart>("SELECT ChecklistNo, PartNo, CAST(Qty AS float) AS Qty FROM checklistInv"), skipped) ?? []).ToList(),
-            PmSchedules = (await Try(() => c.QueryAsync<LPmSchedule>("SELECT PMNo, CAST(PMName AS nvarchar(max)) AS PMName, AssetNo, PhyLocationNo, ChecklistNo, PeriodDays, FreqUnits, Frequency, StartDate, TargetStartDate, NextDate, CAST(TypePMgen AS nvarchar(10)) AS TypePMgen, CAST(TypePM AS nvarchar(10)) AS TypePM, PMCounter, PMActive, PMWOTrade, WeekofMonth, DayofWeek, SiteCode, workpriority FROM pmschedule"), skipped) ?? []).ToList(),
+            FailureCodes = (await Try(() => c.QueryAsync<LFailure>(Cmd("SELECT * FROM failurecause", ct)), skipped, ct) ?? []).ToList(),
+            Employees = (await Try(() => c.QueryAsync<LEmployee>(Cmd("SELECT * FROM employees", ct)), skipped, ct) ?? []).ToList(),
+            Requests = (await Try(() => c.QueryAsync<LRequest>(Cmd("SELECT * FROM worequest", ct, 600)), skipped, ct) ?? []).ToList(),
+            WorkOrders = (await Try(() => c.QueryAsync<LWorkOrder>(Cmd("SELECT * FROM workorders", ct, 600)), skipped, ct) ?? []).ToList(),
+            Assignments = (await Try(() => c.QueryAsync<LAssign>(Cmd("SELECT EmployeeNo, WorkorderNo FROM assigntoworkorder", ct)), skipped, ct) ?? []).ToList(),
+            Labor = (await Try(() => c.QueryAsync<LLabor>(Cmd("SELECT * FROM workorderlabor", ct, 600)), skipped, ct) ?? []).ToList(),
+            Direct = (await Try(() => c.QueryAsync<LDirect>(Cmd("SELECT * FROM direct", ct)), skipped, ct) ?? []).ToList(),
+            StatusAudit = (await Try(() => c.QueryAsync<LStatusAudit>(Cmd("SELECT ID, WONo, WOStatus, DT, EmpNo FROM WOStatusAudit", ct, 600)), skipped, ct) ?? []).ToList(),
+            Tasks = (await Try(() => c.QueryAsync<LJobTask>(Cmd("SELECT * FROM jobtask", ct)), skipped, ct) ?? []).ToList(),
+            Checklists = (await Try(() => c.QueryAsync<LChecklist>(Cmd("SELECT ChecklistNo, CAST(CheckListName AS nvarchar(max)) AS CheckListName, EstimatedLaborHours, CAST(Tasks AS nvarchar(max)) AS Tasks, CAST(Active AS int) AS Active FROM pmchecklist", ct)), skipped, ct) ?? []).ToList(),
+            ChecklistSteps = (await Try(() => c.QueryAsync<LChecklistStep>(Cmd("SELECT ElementId, ChecklistNo, SeqNo, TaskDesc FROM checklistelements", ct)), skipped, ct) ?? []).ToList(),
+            ChecklistParts = (await Try(() => c.QueryAsync<LChecklistPart>(Cmd("SELECT ChecklistNo, PartNo, CAST(Qty AS float) AS Qty FROM checklistInv", ct)), skipped, ct) ?? []).ToList(),
+            PmSchedules = (await Try(() => c.QueryAsync<LPmSchedule>(Cmd("SELECT PMNo, CAST(PMName AS nvarchar(max)) AS PMName, AssetNo, PhyLocationNo, ChecklistNo, PeriodDays, FreqUnits, Frequency, StartDate, TargetStartDate, NextDate, CAST(TypePMgen AS nvarchar(10)) AS TypePMgen, CAST(TypePM AS nvarchar(10)) AS TypePM, PMCounter, PMActive, PMWOTrade, WeekofMonth, DayofWeek, SiteCode, workpriority FROM pmschedule", ct)), skipped, ct) ?? []).ToList(),
             // Read separately so that a 4CSQL version without SectionNo still loads its PM schedules.
-            PmSections = ((await Try(() => c.QueryAsync<LIdText>("SELECT PMNo AS Id, SectionNo AS Text FROM pmschedule WHERE LTRIM(ISNULL(SectionNo, '')) <> ''"), skipped)) ?? [])
+            PmSections = ((await Try(() => c.QueryAsync<LIdText>(Cmd("SELECT PMNo AS Id, SectionNo AS Text FROM pmschedule WHERE LTRIM(ISNULL(SectionNo, '')) <> ''", ct)), skipped, ct)) ?? [])
                 .Where(x => !string.IsNullOrWhiteSpace(x.Id)).GroupBy(x => x.Id!.Trim(), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First().Text!.Trim(), StringComparer.OrdinalIgnoreCase),
-            MultiAssetPmNos = ((await Try(() => c.QueryAsync<string>("SELECT PMNo FROM pmschedule WHERE IsMultipleAsset = 1"), skipped)) ?? [])
+            MultiAssetPmNos = ((await Try(() => c.QueryAsync<string>(Cmd("SELECT PMNo FROM pmschedule WHERE IsMultipleAsset = 1", ct)), skipped, ct)) ?? [])
                 .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase),
-            PmScheduleAssets = (await Try(() => c.QueryAsync<LPmScheduleAsset>("SELECT PMNo, SeqNo, AssetNo FROM PMScheduleAssets"), skipped) ?? []).ToList(),
-            MultiplePm = (await Try(() => c.QueryAsync<LMultiplePm>("SELECT MPMNo, MTaskNo, MTaskSeq FROM multiplepm"), skipped) ?? []).ToList(),
-            Meters = (await Try(() => c.QueryAsync<LPmMeter>("SELECT MeterNo, CAST(MeterDescription AS nvarchar(max)) AS MeterDescription, AssetNo, MeterType, Lowerlimit, UpperLimit, LastPMreading, PMLowTaskNo, PMUppTaskNo, PMIncTaskNo, Units, IncFreq, IncPMDue, FreqUnits, Frequency, NextDate, PMCounter, PMActive, PMWOTrade, TimeBased, PMType, SiteCode, max_daily_reading FROM pmmeters"), skipped) ?? []).ToList(),
-            Readings = (await Try(() => c.QueryAsync<LReading>("SELECT ReadingID, Date, MeterNo, Reading FROM readings", commandTimeout: 600), skipped) ?? []).ToList(),
+            PmScheduleAssets = (await Try(() => c.QueryAsync<LPmScheduleAsset>(Cmd("SELECT PMNo, SeqNo, AssetNo FROM PMScheduleAssets", ct)), skipped, ct) ?? []).ToList(),
+            MultiplePm = (await Try(() => c.QueryAsync<LMultiplePm>(Cmd("SELECT MPMNo, MTaskNo, MTaskSeq FROM multiplepm", ct)), skipped, ct) ?? []).ToList(),
+            Meters = (await Try(() => c.QueryAsync<LPmMeter>(Cmd("SELECT MeterNo, CAST(MeterDescription AS nvarchar(max)) AS MeterDescription, AssetNo, MeterType, Lowerlimit, UpperLimit, LastPMreading, PMLowTaskNo, PMUppTaskNo, PMIncTaskNo, Units, IncFreq, IncPMDue, FreqUnits, Frequency, NextDate, PMCounter, PMActive, PMWOTrade, TimeBased, PMType, SiteCode, max_daily_reading FROM pmmeters", ct)), skipped, ct) ?? []).ToList(),
+            Readings = (await Try(() => c.QueryAsync<LReading>(Cmd("SELECT ReadingID, Date, MeterNo, Reading FROM readings", ct, 600)), skipped, ct) ?? []).ToList(),
         };
     }
 
-    public static async Task<LegacyMaterials> LoadMaterialsAsync(SqlConnection c, Action<string>? skipped = null)
+    public static async Task<LegacyMaterials> LoadMaterialsAsync(SqlConnection c, Action<string>? skipped = null, CancellationToken ct = default)
     {
-        async Task<Dictionary<int, string>> Map(string sql) => (await Try(() => c.QueryAsync<LIdName>(sql), skipped) ?? []).Where(x => x.Name != null).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().Name!.Trim());
-        async Task<List<T>> All<T>(string sql) => (await Try(() => c.QueryAsync<T>(sql, commandTimeout: 900), skipped) ?? []).ToList();
+        async Task<Dictionary<int, string>> Map(string sql) => (await Try(() => c.QueryAsync<LIdName>(Cmd(sql, ct)), skipped, ct) ?? []).Where(x => x.Name != null).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().Name!.Trim());
+        async Task<List<T>> All<T>(string sql) => (await Try(() => c.QueryAsync<T>(Cmd(sql, ct, 900)), skipped, ct) ?? []).ToList();
         return new LegacyMaterials
         {
             Stores = await All<LSubStore>("SELECT SubStoreCode, SubStoreDesc, SiteCode, CAST(isDefault AS int) AS isDefault FROM substore"),
@@ -306,22 +306,37 @@ public static class Legacy
         };
     }
 
-    /// <summary>Streams PM step rows ordered by work order (MEG has 3.7 million), so they never sit in memory at once.</summary>
-    public static async Task<bool> HasStepsAsync(SqlConnection c) =>
-        await c.ExecuteScalarAsync<int>("SELECT CASE WHEN OBJECT_ID('workorderelements') IS NULL OR COL_LENGTH('workorderelements', 'assetno') IS NULL THEN 0 ELSE 1 END") == 1;
+    /// <summary>Whether this 4CSQL version records PM steps per work order (<c>workorderelements</c> with its asset column).</summary>
+    public static async Task<bool> HasStepsAsync(SqlConnection c, CancellationToken ct = default) =>
+        await Must(() => c.ExecuteScalarAsync<int>(Cmd("SELECT CASE WHEN OBJECT_ID('workorderelements') IS NULL OR COL_LENGTH('workorderelements', 'assetno') IS NULL THEN 0 ELSE 1 END", ct)), ct) == 1;
 
     /// <summary>How many PM step rows there are (the importer's progress total).</summary>
-    public static async Task<long> CountStepsAsync(SqlConnection c) =>
-        await c.ExecuteScalarAsync<long>("SELECT COUNT_BIG(*) FROM workorderelements", commandTimeout: 600);
+    public static async Task<long> CountStepsAsync(SqlConnection c, CancellationToken ct = default) =>
+        await Must(() => c.ExecuteScalarAsync<long>(Cmd("SELECT COUNT_BIG(*) FROM workorderelements", ct, 600)), ct);
 
+    /// <summary>
+    /// Streams PM step rows ordered by work order (MEG has 3.7 million), so they never sit in memory at once. A stop given with
+    /// <c>WithCancellation</c> ends the read.
+    /// </summary>
     public static IAsyncEnumerable<LStep> StreamStepsAsync(SqlConnection c) =>
         c.QueryUnbufferedAsync<LStep>("SELECT Woelementid, SeqNo, CAST(TaskDesc AS nvarchar(max)) AS TaskDesc, WorkorderNo, CAST(Remarks AS nvarchar(max)) AS Remarks, " +
             "assetno, CAST(readings AS nvarchar(max)) AS readings, CAST(findings AS nvarchar(max)) AS findings, AssetSeqNo FROM workorderelements ORDER BY WorkorderNo, AssetSeqNo, SeqNo, Woelementid",
             commandTimeout: 3600);
 
-    private static async Task<T?> Try<T>(Func<Task<T>> f, Action<string>? skipped)
+    /// <summary>A query that carries the import's stop (0.29.7), so a stop ends a long read at once.</summary>
+    private static CommandDefinition Cmd(string sql, CancellationToken ct, int? timeout = null) => new(sql, commandTimeout: timeout, cancellationToken: ct);
+
+    /// <summary>A query the import can't do without. A stop while it runs surfaces as a stop, not as a failed query.</summary>
+    private static async Task<T> Must<T>(Func<Task<T>> f, CancellationToken ct)
     {
         try { return await f(); }
+        catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+    }
+
+    private static async Task<T?> Try<T>(Func<Task<T>> f, Action<string>? skipped, CancellationToken ct)
+    {
+        try { return await f(); }
+        catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); } // a stop is never "skipped"
         catch (SqlException ex)
         {
             // Optional tables and columns differ between 4CSQL versions, but a timeout or other failure must not pass silently.

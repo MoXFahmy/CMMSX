@@ -9,7 +9,14 @@ public sealed record LegacyCount(int Created, int Updated);
 /// </summary>
 public sealed class LegacyReport
 {
-    public SortedDictionary<string, LegacyCount> Counts { get; init; } = new();
+    private readonly SortedDictionary<string, LegacyCount> _counts = new(StringComparer.Ordinal);
+
+    /// <summary>The counts by kind, in ordinal order (the same on every machine, whatever its culture; kept when read back from JSON).</summary>
+    public SortedDictionary<string, LegacyCount> Counts
+    {
+        get => _counts;
+        init => _counts = new SortedDictionary<string, LegacyCount>(value, StringComparer.Ordinal);
+    }
     public List<string> Warnings { get; init; } = [];
     /// <summary>The 4CSQL version (its <c>patchinfo</c> table); null when the database doesn't say.</summary>
     public string? LegacyVersion { get; set; }

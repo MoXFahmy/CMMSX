@@ -7,6 +7,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Work;
+using FourC.Cmms.Migration;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
@@ -24,6 +25,8 @@ public static class ActivityEndpoints
         public Guid? UserId { get; set; }
         public string? Source { get; set; }
         public string? EntityType { get; set; }
+        /// <summary>One record (with <see cref="EntityType"/>): its own entries and its lines' (0.29.7).</summary>
+        public Guid? EntityId { get; set; }
         public string? Action { get; set; }
         public Guid? ChangeId { get; set; }
         public string? Search { get; set; }
@@ -74,6 +77,7 @@ public static class ActivityEndpoints
         if (f.UserId is { } user) q = q.Where(a => a.UserId == user);
         if (f.Source.Clean() is { } source) q = q.Where(a => a.Source == source);
         if (f.EntityType.Clean() is { } type) q = q.Where(a => a.EntityType == type || a.ParentType == type);
+        if (f.EntityId is { } record) q = q.Where(a => a.EntityId == record || a.ParentId == record);
         if (f.Action.Clean() is { } action) q = q.Where(a => a.Action == action);
         if (f.ChangeId is { } change) q = q.Where(a => a.ChangeId == change);
         if (f.Search.Clean() is { } s)
@@ -88,6 +92,17 @@ public static class ActivityEndpoints
         // Entries of a site's records only when the person can see the record; organization-wide entries (settings, users, parts…) stay.
         if (db.CurrentSiteIds is not null) q = q.Where(ActivitySites.Visible(db));
         var paged = await q.OrderByDescending(a => a.Timestamp).ThenByDescending(a => a.Id).ToPagedAsync(page, pageSize, ct, maxPageSize);
+        // One record from 4CSQL with no history of its own (0.29.7: an import writes no line per record) shows "Imported from 4CSQL",
+        // when nothing but the record is asked for (or only what that line matches).
+        if (paged.Total == 0 && paged.Page == 1 && f.EntityType.Clean() is { } recordType && f.EntityId is { } recordId
+            && f.From is null && f.To is null && f.UserId is null && f.ChangeId is null && f.Search.Clean() is null
+            && f.Source.Clean() is null or "Import" && f.Action.Clean() is null or LegacyImporter.ImportedAction
+            && await ImportedAtAsync(db, recordType, recordId, ct) is { } importedAt)
+        {
+            var importedLabel = (await ActivityLabels.ResolveAsync(db, [(recordType, recordId)], ct)).GetValueOrDefault((recordType, recordId)) ?? recordType;
+            return new PagedResult<ActivityRow>([new ActivityRow(Guid.Empty, importedAt, null, ImportedBy, "Import", Guid.Empty, recordType, recordId, null, null, importedLabel,
+                LegacyImporter.ImportedAction, null)], 1, paged.Page, paged.PageSize);
+        }
         var labels = await ActivityLabels.ResolveAsync(db, paged.Items.Select(a => (a.ParentType ?? a.EntityType, a.ParentId ?? a.EntityId)), ct);
         return new PagedResult<ActivityRow>(paged.Items.Select(a =>
         {
@@ -98,6 +113,24 @@ public static class ActivityEndpoints
                 StoredText.Changes(a.Changes));
         }).ToList(), paged.Total, paged.Page, paged.PageSize);
     }
+
+    /// <summary>Who the "Imported from 4CSQL" line of a record with no history names.</summary>
+    public const string ImportedBy = "4CSQL";
+
+    /// <summary>
+    /// When <paramref name="entityType"/> <paramref name="id"/> is a record the reader can see (its own filters decide) that came from 4CSQL
+    /// (it has a <see cref="TenantEntity.LegacyRef"/>), the time it was created; else null.
+    /// </summary>
+    public static async Task<DateTimeOffset?> ImportedAtAsync(CmmsDbContext db, string entityType, Guid id, CancellationToken ct)
+    {
+        var type = db.Model.GetEntityTypes().Select(t => t.ClrType).FirstOrDefault(t => t.Name == entityType && typeof(TenantEntity).IsAssignableFrom(t));
+        return type is null ? null : await (Task<DateTimeOffset?>)ImportedAtMethod.MakeGenericMethod(type).Invoke(null, [db, id, ct])!;
+    }
+
+    private static readonly MethodInfo ImportedAtMethod = typeof(ActivityEndpoints).GetMethod(nameof(ImportedAt), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static Task<DateTimeOffset?> ImportedAt<T>(CmmsDbContext db, Guid id, CancellationToken ct) where T : TenantEntity =>
+        db.Set<T>().AsNoTracking().Where(x => x.Id == id && x.LegacyRef != null).Select(x => (DateTimeOffset?)x.CreatedAt).FirstOrDefaultAsync(ct);
 
     /// <summary>The first moment of <paramref name="day"/> in <paramref name="zone"/>.</summary>
     internal static DateTimeOffset DayStart(DateOnly day, TimeZoneInfo zone)
