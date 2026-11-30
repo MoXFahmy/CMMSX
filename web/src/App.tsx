@@ -57,8 +57,9 @@ export function App() {
   // The requester's single-use answer page works with or without a sign-in (0.10.0).
   if (location.pathname.startsWith('/feedback/')) return <Routes><Route path="/feedback/:token" element={<RequestFeedbackPage />} /></Routes>;
   // The e-mailed password pages (0.29.4) work with or without a session, and are never sent through the sign-in redirect.
-  if (location.pathname === '/set-password') return <Routes><Route path="/set-password" element={<SetPasswordPage />} /></Routes>;
-  if (location.pathname === '/forgot-password') return <Routes><Route path="/forgot-password" element={<ForgotPasswordPage />} /></Routes>;
+  const path = location.pathname.replace(/\/+$/, '');
+  if (path === '/set-password') return <Routes><Route path="/set-password" element={<SetPasswordPage />} /></Routes>;
+  if (path === '/forgot-password') return <Routes><Route path="/forgot-password" element={<ForgotPasswordPage />} /></Routes>;
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!me) {
     return (

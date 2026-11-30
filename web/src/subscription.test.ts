@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { subscriptionBanner } from './subscription';
+import i18n from '@/i18n';
+import { bannerDate, subscriptionBanner } from './subscription';
 
 const day = (iso: string) => ({ '2027-03-01': '1 Mar', '2027-03-15': '15 Mar' }[iso] ?? iso);
 
@@ -23,5 +24,13 @@ describe('subscriptionBanner (0.29.4)', () => {
     expect(text).toContain('{{endsOn}}');
     expect(text).toContain('{{until}}');
     expect((en as { subscription: { readOnlyBanner: string } }).subscription.readOnlyBanner).toContain('{{until}}');
+  });
+
+  it('writes the banner dates with Latin digits in Arabic too, like the rest of the app', async () => {
+    const before = i18n.language;
+    await i18n.changeLanguage('ar');
+    try { expect(bannerDate('2027-03-01')).toMatch(/^1 /); expect(bannerDate('2027-03-15')).not.toMatch(/[\u0660-\u0669]/); }
+    finally { await i18n.changeLanguage(before); }
+    expect(bannerDate('2027-03-01')).toBe('1 Mar');
   });
 });

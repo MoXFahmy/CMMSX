@@ -80,11 +80,15 @@ export function formatBytes(n: number | null | undefined): string {
 
 export type SortKey = 'name' | 'kind' | 'state' | 'endsOn' | 'office' | 'technicians' | 'requesters' | 'activePeople30' | 'lastSignInAt' | 'storageBytes' | 'workOrders30' | 'aiActionsMonth';
 
-/** A sorted copy; names without regard to case, figures as numbers, dates as text (they sort as written); missing figures last either way. */
+/** How serious each state is, for sorting the State column: Active first, due for deletion last. */
+const SEVERITY: Record<ClientState, number> = { Active: 0, EndingSoon: 1, ReadOnly: 2, Suspended: 3, DueForDeletion: 4 };
+
+/** A sorted copy; names without regard to case, figures as numbers, dates as text (they sort as written), states by severity; missing figures last either way. */
 export function sortClients(rows: ClientRow[], key: SortKey, dir: 'asc' | 'desc'): ClientRow[] {
   const sign = dir === 'asc' ? 1 : -1;
+  const value = (r: ClientRow) => (key === 'state' ? (SEVERITY[r.state] ?? null) : r[key] as string | number | null);
   return [...rows].sort((a, b) => {
-    const x = a[key] as string | number | null; const y = b[key] as string | number | null;
+    const x = value(a); const y = value(b);
     if (x == null && y == null) return 0;
     if (x == null) return 1;
     if (y == null) return -1;
@@ -103,7 +107,15 @@ export const purgeCommand = (deletionId: string): string => `deploy/aws/dr-purge
 export const isGatewayTimeout = (e: unknown): boolean => e instanceof OperatorApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
 
 /** Today as yyyy-MM-dd in the browser's calendar. */
-export const todayText = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const todayText = (d = new Date()): string => { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/** The day after `now` as yyyy-MM-dd: the earliest new end date, because today already counts as passed. */
+export const tomorrowText = (now = new Date()): string => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); return todayText(d); };
+
+/** Copies to the clipboard; false when the browser has none or refuses (an insecure page, a denied permission), so the caller can fall back. */
+export async function copyText(text: string): Promise<boolean> {
+  try { if (!navigator.clipboard?.writeText) return false; await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}
 
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const DATE_TIME = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });

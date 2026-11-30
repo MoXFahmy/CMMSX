@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
 import { OperatorApiError, errorText, operatorApi } from './api';
 import {
-  CLIENTS_KEY, clientKey, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText,
+  CLIENTS_KEY, clientKey, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText, tomorrowText,
   type ClientAdmin, type ClientDetail, type ClientExport, type PlanValues,
 } from './clients';
 import { DeleteClientModal } from './DeleteClientModal';
@@ -43,7 +43,7 @@ function ReactivateModal({ client, opened, onClose, onDone }: { client: ClientDe
     <Modal opened={opened} onClose={busy ? () => {} : onClose} title={`Reactivate ${client.name}`}>
       <Stack>
         <Text size="sm">{passed ? `Ends on (${fmtDate(client.endsOn)}) has passed, so choose a new end date, or No end.` : 'The client comes back as soon as you confirm. You can also set a new end date.'}</Text>
-        <TextInput type="date" label="New end date" required={passed} disabled={noEnd} value={endsOn} onChange={(e) => setEndsOn(e.currentTarget.value)} min={todayText()} />
+        <TextInput type="date" label="New end date" required={passed} disabled={noEnd} value={endsOn} onChange={(e) => setEndsOn(e.currentTarget.value)} min={tomorrowText()} />
         <Checkbox label="No end" checked={noEnd} onChange={(e) => setNoEnd(e.currentTarget.checked)} />
         <TextInput label="Reason" required maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
         {error && <Alert color="red" role="alert">{error}</Alert>}
@@ -165,15 +165,18 @@ export function ClientPage() {
   const me = useOperator();
   const owner = me?.role === 'Owner';
   const qc = useQueryClient();
+  // Once the client is deleted the page stops asking for it (it would answer 404), so the deletion record stays on screen until "Done".
+  const [deleted, setDeleted] = useState(false);
   const q = useQuery({
+    enabled: !deleted,
     queryKey: clientKey(id), queryFn: () => operatorApi<ClientDetail>(`/clients/${id}`), retry: (n, e) => !(e instanceof OperatorApiError && e.status === 404) && n < 2,
-    refetchInterval: (query) => (query.state.data?.exports.some(exportBusy) ? 5000 : false),
+    refetchInterval: (query) => (!deleted && query.state.data?.exports.some(exportBusy) ? 5000 : false),
   });
   const [suspending, suspend] = useDisclosure(); const [reactivating, reactivate] = useDisclosure(); const [deleting, del] = useDisclosure();
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: clientKey(id) }), qc.invalidateQueries({ queryKey: CLIENTS_KEY }), qc.invalidateQueries({ queryKey: logKey() })]);
 
   if (q.isLoading) return <Loader size="sm" />;
-  if (q.isError || !q.data) return <Alert color="red">{errorText(q.error)}</Alert>;
+  if (!q.data || (q.isError && !deleted)) return <Alert color="red">{errorText(q.error)}</Alert>;
   const c = q.data;
   const chip = stateChip(c.state);
   const stopped = c.state === 'Suspended' || c.state === 'DueForDeletion';
@@ -228,7 +231,7 @@ export function ClientPage() {
             Everyone at {c.name} is signed out at once and can't sign in until you reactivate it. Its data is kept; deletion falls due 90 days from today.
           </ConfirmModal>
           <ReactivateModal client={c} opened={reactivating} onClose={reactivate.close} onDone={refresh} />
-          {stopped && <DeleteClientModal client={c} opened={deleting} onClose={del.close} />}
+          {stopped && <DeleteClientModal client={c} opened={deleting} onClose={del.close} onDeleted={() => { setDeleted(true); void qc.cancelQueries({ queryKey: clientKey(id) }); }} />}
         </>
       )}
     </>

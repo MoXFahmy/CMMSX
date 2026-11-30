@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  actionLabel, filterClients, formatBytes, isGatewayTimeout, needsNewEnd, planBody, planProblem, purgeCommand, seatCell, sortClients, stateChip, stateLabel, stateTone,
+  actionLabel, filterClients, formatBytes, isGatewayTimeout, needsNewEnd, planBody, planProblem, purgeCommand, copyText, seatCell, sortClients, stateChip, stateLabel, stateTone, tomorrowText,
   type PlanValues,
   type ClientRow, type ClientState,
 } from './clients';
@@ -73,6 +73,12 @@ describe('sorting the list', () => {
   it('sorts names without regard to case', () => expect(order('name', 'asc')).toEqual(['b', 'a', 'c']));
   it('sorts numbers, either way', () => { expect(order('office', 'asc')).toEqual(['c', 'a', 'b']); expect(order('office', 'desc')).toEqual(['b', 'a', 'c']); });
   it('puts missing figures last whichever way', () => { expect(order('storageBytes', 'asc')).toEqual(['c', 'b', 'a']); expect(order('storageBytes', 'desc')).toEqual(['b', 'c', 'a']); });
+  it('sorts the State column by severity, not alphabetically', () => {
+    const states: ClientState[] = ['Suspended', 'Active', 'DueForDeletion', 'ReadOnly', 'EndingSoon'];
+    const byState = states.map((state) => row({ id: state, state }));
+    expect(sortClients(byState, 'state', 'asc').map((r) => r.id)).toEqual(['Active', 'EndingSoon', 'ReadOnly', 'Suspended', 'DueForDeletion']);
+    expect(sortClients(byState, 'state', 'desc').map((r) => r.id)).toEqual(['DueForDeletion', 'Suspended', 'ReadOnly', 'EndingSoon', 'Active']);
+  });
   it('does not change the rows it was given', () => { const before = rows.map((r) => r.id); sortClients(rows, 'name', 'desc'); expect(rows.map((r) => r.id)).toEqual(before); });
 });
 
@@ -82,6 +88,24 @@ describe('reactivating and deleting', () => {
     expect(needsNewEnd('2026-03-02', '2026-03-02')).toBe(true);
     expect(needsNewEnd('2026-03-03', '2026-03-02')).toBe(false);
     expect(needsNewEnd(null, '2026-03-02')).toBe(false);
+  });
+
+  it('offers tomorrow as the earliest new end date, since today counts as passed', () => {
+    expect(tomorrowText(new Date(2026, 2, 2))).toBe('2026-03-03');
+    expect(tomorrowText(new Date(2026, 1, 28))).toBe('2026-03-01');
+    expect(tomorrowText(new Date(2026, 11, 31))).toBe('2027-01-01');
+  });
+
+  it('copies text when the clipboard allows it, and says false when it is missing or refuses', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+    expect(await copyText('cmd')).toBe(true);
+    expect(write).toHaveBeenCalledWith('cmd');
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    expect(await copyText('cmd')).toBe(false);
+    vi.stubGlobal('navigator', {});
+    expect(await copyText('cmd')).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('writes the Ireland purge command with the real deletion id', () => {

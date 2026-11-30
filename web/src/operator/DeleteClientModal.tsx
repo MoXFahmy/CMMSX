@@ -26,7 +26,7 @@ export function canDelete(client: Pick<ClientDetail, 'name'>, typed: string, has
 }
 
 /** Deletes a stopped client for good: the name typed, an export (or the tick and a reason); afterwards the deletion record and its purge command. */
-export function DeleteClientModal({ client, opened, onClose }: { client: ClientDetail; opened: boolean; onClose: () => void }) {
+export function DeleteClientModal({ client, opened, onClose, onDeleted }: { client: ClientDetail; opened: boolean; onClose: () => void; onDeleted?: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const recent = recentExport(client.exports);
@@ -48,6 +48,7 @@ export function DeleteClientModal({ client, opened, onClose }: { client: ClientD
     try {
       const res = await operatorApi<{ deletionId: string }>(`/clients/${client.id}`, { method: 'DELETE', json: { confirmName: typed.trim(), skipExportReason: skip ? reason.trim() : null } });
       setDeletionId(res.deletionId);
+      onDeleted?.(); // the page stops asking for the client, which is gone
       await qc.invalidateQueries({ queryKey: CLIENTS_KEY });
       await qc.invalidateQueries({ queryKey: DELETIONS_KEY });
     } catch (e) {

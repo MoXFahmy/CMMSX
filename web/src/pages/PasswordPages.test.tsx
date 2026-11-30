@@ -66,7 +66,7 @@ describe('forgot-password page (0.29.4)', () => {
     expect(post).toHaveBeenCalledWith('/auth/forgot-password', { email: 'ali@example.com' });
   });
 
-  it('shows the same confirmation whether or not the address has an account', () => {
+  it('confirmation page words it as "if" the address has an account, never claiming one exists', () => {
     const html = renderHtml(<ForgotDone email="nobody@example.com" />);
     expect(html).toContain('If nobody@example.com has an account, we sent a link to choose a new password.');
     expect(html).toContain('valid for 1 hour');

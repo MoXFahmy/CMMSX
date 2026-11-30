@@ -1,22 +1,32 @@
-import { Alert, Anchor, Button, Card, CopyButton, Group, Loader, Stack, Text, Code, Tooltip } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Loader, Stack, Text, Code } from '@mantine/core';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { operatorApi, errorText } from './api';
-import { DELETIONS_KEY, fmtDate, fmtDateTime, logKey, purgeCommand, type DeletionRecord } from './clients';
-import { ConfirmModal, done, failed, useOperator } from './ui';
+import { DELETIONS_KEY, copyText, fmtDate, fmtDateTime, logKey, purgeCommand, type DeletionRecord } from './clients';
+import { ConfirmModal, done, useOperator } from './ui';
 
-/** The command line, with a Copy button. */
+/** The command line, with a Copy button. Without a clipboard (or when it refuses) the command is selected instead, with how to copy it. */
 export function CommandLine({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const text = useRef<HTMLElement>(null);
+  const copy = async () => {
+    if (await copyText(command)) { setSelected(false); setCopied(true); setTimeout(() => setCopied(false), 2000); return; }
+    const range = document.createRange();
+    if (text.current) { range.selectNodeContents(text.current); const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range); }
+    setSelected(true);
+  };
   return (
-    <Group gap="xs" wrap="nowrap" align="center">
-      <Code block={false} fz="sm" style={{ overflowWrap: 'anywhere' }}>{command}</Code>
-      <CopyButton value={command}>
-        {({ copied, copy }) => <Tooltip label={copied ? 'Copied' : 'Copy'} withArrow><Button size="compact-xs" variant="default" onClick={copy} aria-label="Copy the command" leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}>{copied ? 'Copied' : 'Copy'}</Button></Tooltip>}
-      </CopyButton>
-    </Group>
+    <Stack gap={2}>
+      <Group gap="xs" wrap="nowrap" align="center">
+        <Code ref={text} block={false} fz="sm" style={{ overflowWrap: 'anywhere' }}>{command}</Code>
+        <Button size="compact-xs" variant="default" onClick={() => void copy()} aria-label="Copy the command" leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}>{copied ? 'Copied' : 'Copy'}</Button>
+      </Group>
+      {selected && <Text fz="xs" c="dimmed" role="status">Press Ctrl+C (⌘C on a Mac) to copy</Text>}
+    </Stack>
   );
 }
 
@@ -54,8 +64,7 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
       </Stack>
       <ConfirmModal opened={confirming} onClose={() => setConfirming(false)} title="Mark Ireland file copies as purged" confirmLabel="Mark as purged" color="blue"
         onConfirm={async () => {
-          try { await operatorApi(`/deletions/${record.id}/ireland-purged`, { method: 'POST', json: {} }); }
-          catch (e) { failed(e); throw e; }
+          await operatorApi(`/deletions/${record.id}/ireland-purged`, { method: 'POST', json: {} }); // a refusal is shown once, inline, by the modal
           await Promise.all([qc.invalidateQueries({ queryKey: DELETIONS_KEY }), qc.invalidateQueries({ queryKey: logKey() })]);
           done('Marked as purged.');
         }}>

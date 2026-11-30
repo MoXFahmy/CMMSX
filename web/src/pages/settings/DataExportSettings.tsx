@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IconDownload } from '@tabler/icons-react';
 import { DataTable } from 'mantine-datatable';
 import { useTranslation } from 'react-i18next';
-import { ApiError, apiBlob, get, post } from '@/api/client';
+import { ApiError, get, post } from '@/api/client';
 import { StatusChip } from '@/components/StatusChip';
 import type { Tone } from '@/components/tones';
 import { fmtBytes, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
@@ -21,12 +21,6 @@ const serverWords = (e: unknown): unknown => {
   const title = e instanceof ApiError ? (e.body as { title?: string } | undefined)?.title : undefined;
   return title ? new Error(title) : e;
 };
-
-function saveBlob(blob: Blob, name: string) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}
 
 /**
  * Settings › Your data (0.29.4): a full copy of the organization's records and files, for the people who manage settings. It is built in
@@ -47,13 +41,6 @@ export function DataExportSettings() {
     onSuccess: async () => { notifySuccess(t('yourData.started')); await qc.invalidateQueries({ queryKey: ['organization-exports'] }); },
     onError: (e) => notifyError(serverWords(e)),
   });
-  const download = async (x: OrgExport) => {
-    try { saveBlob(await apiBlob(`/organization-exports/${x.id}/download`), `CMX-data-${x.requestedAt.slice(0, 10)}.zip`); await qc.invalidateQueries({ queryKey: ['organization-exports'] }); }
-    catch (e) {
-      if (e instanceof ApiError && e.status === 410) { notifyError(new Error(t('yourData.expired'))); await qc.invalidateQueries({ queryKey: ['organization-exports'] }); }
-      else notifyError(serverWords(e));
-    }
-  };
   return (
     <Card p={0}>
       <Stack p="md" gap="xs">
@@ -70,7 +57,8 @@ export function DataExportSettings() {
         { accessor: 'size', title: t('yourData.size'), render: (x) => (x.size ? fmtBytes(x.size) : '—') },
         { accessor: 'expiresAt', title: t('yourData.until'), render: (x) => (x.status === 'Ready' ? fmtDateTime(x.expiresAt) : '—') },
         { accessor: 'actions', title: '', width: 130, render: (x) => (x.status === 'Ready'
-          ? <Anchor component="button" type="button" fz="sm" onClick={() => void download(x)}><Group gap={4} wrap="nowrap"><IconDownload size={14} />{t('yourData.download')}</Group></Anchor>
+          ? <Anchor href={`/api/organization-exports/${x.id}/download`} download={`CMX-data-${x.requestedAt.slice(0, 10)}.zip`} fz="sm"><Group gap={4} wrap="nowrap"><IconDownload size={14} />{t('yourData.download')}</Group></Anchor>
+          : x.status === 'Expired' ? <Text fz="xs" c="dimmed">{t('yourData.expired')}</Text>
           : x.status === 'Failed' && x.error ? <Text fz="xs" c="red">{x.error}</Text> : null) },
       ]} />
     </Card>
