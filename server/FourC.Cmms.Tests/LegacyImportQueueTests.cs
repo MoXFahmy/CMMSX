@@ -511,12 +511,17 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
         await Scheduler.RunOnceAsync(now.AddMinutes(1), default);
         Assert.Single(await RowsAsync(fx, op.Email));
 
-        // A check that failed says why.
-        await JobAsync(client, LegacyJobKind.Check, LegacyJobStatus.Failed, j => { j.OperatorId = op.Id; j.Error = MachineSilent; j.FinishedAt = now; });
+        // A check that failed points to the client's page for the reason: the error is SQL Server's own words, which can name a client's record.
+        var error = string.Format(MachineError, "Violation of PRIMARY KEY constraint. The duplicate key value is (qzrecord).");
+        await JobAsync(client, LegacyJobKind.Check, LegacyJobStatus.Failed, j => { j.OperatorId = op.Id; j.Error = error; j.FinishedAt = now; });
         await Scheduler.RunOnceAsync(now.AddMinutes(2), default);
         var failed = Assert.Single(await RowsAsync(fx, op.Email), m => m.Id != mail.Id);
         Assert.Equal("4CSQL check failed: Loop Co", failed.Subject);
-        Assert.Contains(MachineSilent, failed.TextBody);
+        Assert.Contains("The reason is on the client's page in the console.", failed.TextBody);
+        Assert.DoesNotContain("qzrecord", failed.TextBody);
+        Assert.DoesNotContain("qzrecord", failed.HtmlBody);
+        // The console's operator log still has it, for CWorks.
+        Assert.Contains(await LogAsync(client), e => e.Action == LegacyImportScheduler.EndedAction && e.Changes!.Contains("qzrecord"));
     }
 
     // ---------------- Who may do what ----------------
@@ -581,6 +586,42 @@ public class LegacyImportQueueTests(LegacyImportFixture fx) : IClassFixture<Lega
         // Once it has ended, the client can be deleted.
         await SetAsync(job, LegacyJobStatus.Stopped);
         Assert.Equal(HttpStatusCode.Accepted, (await owner.SendAsync(Delete())).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Deleting_a_client_right_after_its_import_ended_still_announces_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        await QuietAsync();
+        var op = await OperatorAsync(fx, OperatorRole.Owner);
+        var owner = await SignedInAsync(fx, op);
+        var org = await OrgAsync(fx, emailOn: false);
+        var now = DateTimeOffset.UtcNow;
+        // The import ended a moment ago; the scheduler hasn't announced it yet (it looks once a minute).
+        var done = await JobAsync(org.Tenant, LegacyJobKind.Import, LegacyJobStatus.Done, j =>
+        {
+            j.OperatorId = op.Id; j.StartedAt = now.AddMinutes(-52); j.FinishedAt = now; j.ReportJson = Report;
+        });
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Rehearsal over" }));
+        var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/operator/clients/{org.Tenant}") { Content = JsonContent.Create(new { confirmName = Name, skipExportReason = "rehearsal" }) };
+        Assert.Equal(HttpStatusCode.Accepted, (await owner.SendAsync(delete)).StatusCode);
+
+        // The deletion announces it before the job's row goes with the client.
+        Assert.Equal(1, await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None));
+        Assert.False(await DbAsync(fx, db => db.LegacyImportJobs.IgnoreQueryFilters().AnyAsync(j => j.Id == done)));
+        var line = Assert.Single(await LogAsync(org.Tenant), e => e.Action == LegacyImportScheduler.EndedAction);
+        Assert.Contains("\"status\":\"Done\"", line.Changes);
+        Assert.Equal((Name, "Owner Person"), (line.ClientName, line.OperatorName));
+        var mail = Assert.Single(await RowsAsync(fx, op.Email));
+        Assert.Equal("4CSQL import finished: Loop Co", mail.Subject);
+        // The client's page is gone: the link opens the deletions instead.
+        Assert.Contains("https://cmms.test/operator/deletions", mail.TextBody);
+        Assert.DoesNotContain($"/operator/clients/{org.Tenant}", mail.TextBody);
+
+        // The scheduler's next pass adds nothing: once only.
+        await Scheduler.RunOnceAsync(now.AddMinutes(1), default);
+        Assert.Single(await LogAsync(org.Tenant), e => e.Action == LegacyImportScheduler.EndedAction);
+        Assert.Single(await RowsAsync(fx, op.Email));
     }
 
     [SkippableFact]

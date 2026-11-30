@@ -94,9 +94,10 @@ public static class EmailTemplates
 
     /// <summary>
     /// A 4CSQL check or import has ended (0.29.7): to the Owner who started it, a platform e-mail, always English. A check that finished passed; a
-    /// failure says why; an import stopped half-way keeps what it saved.
+    /// failure points to the client's page for the reason (never quoted here: it can be SQL Server's own words, naming a client's record); an
+    /// import stopped half-way keeps what it saved. For a client deleted since (<paramref name="clientDeleted"/>), the link opens the Deletions list.
     /// </summary>
-    public static EmailContent LegacyJobEnded(string client, LegacyJobKind kind, LegacyJobStatus status, string? error, string link)
+    public static EmailContent LegacyJobEnded(string client, LegacyJobKind kind, LegacyJobStatus status, string link, bool clientDeleted = false)
     {
         var what = kind == LegacyJobKind.Check ? "check" : "import";
         var (outcome, heading, paragraph) = status switch
@@ -107,8 +108,11 @@ public static class EmailTemplates
                 "Its report is on the client's page. The client stays in setup until you press Go live."),
             LegacyJobStatus.Stopped => ("stopped", $"The 4CSQL {what} for {client} was stopped",
                 kind == LegacyJobKind.Import ? "Whatever was saved stays; run the import again to finish it." : null),
-            _ => ("failed", $"The 4CSQL {what} for {client} didn't finish", error),
+            _ => ("failed", $"The 4CSQL {what} for {client} didn't finish", "The reason is on the client's page in the console."),
         };
+        if (clientDeleted)
+            return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)],
+                $"The client has been deleted since, with its report. The console's operator log records how the {what} ended.", link, "Open the deletions", platform: true);
         return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", platform: true);
     }
 

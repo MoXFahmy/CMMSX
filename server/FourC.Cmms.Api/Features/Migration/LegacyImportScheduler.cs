@@ -203,18 +203,35 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
     }
 
     /// <summary>Step 5: the ended jobs nobody has been told about.</summary>
-    private async Task AnnounceAsync(IServiceProvider sp, CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
+    private Task AnnounceAsync(IServiceProvider sp, CmmsDbContext db, DateTimeOffset now, CancellationToken ct) =>
+        AnnounceEndedAsync(sp, db, config, log, now, tenantId: null, clientName: null, ct);
+
+    /// <summary>
+    /// Announces the checks and imports that have ended (done, failed or stopped) and not been announced: every client's, or only
+    /// <paramref name="tenantId"/>'s. Each gets the operator log line <see cref="EndedAction"/> and an e-mail to the Owner who started it, together
+    /// and once (<c>NotifiedAt</c>, set conditionally, so two callers announcing the same job add nothing). The scheduler does it at each pass;
+    /// <see cref="ClientDeletionWorker"/> does it for the client it is deleting before the client's rows go, so a job that ended less than a pass
+    /// before the delete is still announced. The client is named by its row (still there until its deletion ends), else its deletion record, else
+    /// <paramref name="clientName"/>; for a client being deleted the e-mail links to the Deletions list (its page is gone). How many this call announced.
+    /// </summary>
+    public static async Task<int> AnnounceEndedAsync(IServiceProvider sp, CmmsDbContext db, IConfiguration settings, ILogger logger, DateTimeOffset now,
+        Guid? tenantId, string? clientName, CancellationToken ct)
     {
         var ended = await Jobs(db).AsNoTracking()
             .Where(j => (j.Status == LegacyJobStatus.Done || j.Status == LegacyJobStatus.Failed || j.Status == LegacyJobStatus.Stopped) && j.NotifiedAt == null)
+            .Where(j => tenantId == null || j.TenantId == tenantId)
             .OrderBy(j => j.FinishedAt).ThenBy(j => j.Id)
             .Select(j => new { j.Id, j.TenantId, j.Kind, j.Status, j.Error, j.StartedBy, j.OperatorId }).ToListAsync(ct);
-        if (ended.Count == 0) return;
+        if (ended.Count == 0) return 0;
         var outbox = sp.GetRequiredService<EmailOutbox>();
-        var site = config["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : "";
+        var site = settings["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : "";
+        var announcedCount = 0;
         foreach (var j in ended)
         {
-            var client = await db.Tenants.AsNoTracking().Where(t => t.Id == j.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct) ?? "";
+            var deletion = await db.ClientDeletions.AsNoTracking().Where(d => d.ClientId == j.TenantId).Select(d => d.ClientName).FirstOrDefaultAsync(ct);
+            var client = await db.Tenants.AsNoTracking().Where(t => t.Id == j.TenantId).Select(t => t.Name).FirstOrDefaultAsync(ct)
+                ?? deletion ?? (j.TenantId == tenantId ? clientName : null) ?? "";
+            var link = deletion is not null ? $"{site}/operator/deletions" : $"{site}/operator/clients/{j.TenantId}";
             var to = j.OperatorId is { } operatorId
                 ? await db.Operators.AsNoTracking().Where(o => o.Id == operatorId && o.IsActive).Select(o => new { o.Email, o.FullName }).FirstOrDefaultAsync(ct)
                 : null;
@@ -222,9 +239,9 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
             if (to is not null)
             {
                 using (Translator.Use(Languages.English)) // the console is English only
-                    mail = EmailTemplates.LegacyJobEnded(client, j.Kind, j.Status, j.Error, $"{site}/operator/clients/{j.TenantId}");
+                    mail = EmailTemplates.LegacyJobEnded(client, j.Kind, j.Status, link, clientDeleted: deletion is not null);
             }
-            // The line and the e-mail together, once: a second server announcing the same job adds nothing.
+            // The line and the e-mail together, once: a second server (or the deletion worker) announcing the same job adds nothing.
             var announced = await db.InTransactionAsync(async tk =>
             {
                 db.ChangeTracker.Clear();
@@ -235,7 +252,10 @@ public sealed class LegacyImportScheduler(IServiceScopeFactory scopes, IImportMa
                 await db.SaveChangesAsync(tk);
                 return true;
             }, ct);
-            if (announced) log.LogInformation("4CSQL job {JobId} ({Kind}) ended: {Status}", j.Id, j.Kind, j.Status);
+            if (!announced) continue;
+            announcedCount++;
+            logger.LogInformation("4CSQL job {JobId} ({Kind}) ended: {Status}", j.Id, j.Kind, j.Status);
         }
+        return announcedCount;
     }
 }

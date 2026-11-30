@@ -13,6 +13,8 @@ namespace FourC.Cmms.Api.Features;
 /// Finishes client deletions in the background (0.29.7). The console's Delete saves a <see cref="ClientDeletion"/> without <c>CompletedAt</c>
 /// and answers at once; for each such record, oldest first and one at a time on this server, this worker:
 /// <list type="number">
+/// <item>announces any 4CSQL check or import of the client that has ended and not been announced yet (<see cref="LegacyImportScheduler.AnnounceEndedAsync"/>),
+/// before its row goes with the rest;</item>
 /// <item>removes the organization's rows in batches of <see cref="BatchSize"/>, then its row (<see cref="OrganizationEraser.EraseInBatchesAsync"/>),
 /// adding each batch to the record's <c>RowsDeleted</c>;</item>
 /// <item>removes its files, from the list taken when the deletion started (a file the storage refuses is counted, never an error), then its
@@ -97,6 +99,12 @@ public sealed class ClientDeletionWorker(IServiceScopeFactory scopes, IConfigura
         var d = await db.ClientDeletions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.CompletedAt == null, ct);
         if (d is null) return false;
         var started = Stopwatch.GetTimestamp();
+
+        // 0. A 4CSQL check or import of the client that ended moments before the delete, and that the import scheduler (once a minute) hasn't
+        // announced yet, is announced now, while its row is still there: its operator log line and its Owner's e-mail. The delete is refused
+        // while one is waiting or running, so none ends after this. Once only, with the scheduler too (NotifiedAt).
+        await using (var announcing = PlatformDb(sp))
+            await LegacyImportScheduler.AnnounceEndedAsync(sp, announcing, config, log, DateTimeOffset.UtcNow, d.ClientId, d.ClientName, ct);
 
         // 1. The rows, a batch at a time, then the organization's row; the record counts them as they go (for the Deletions list).
         await OrganizationEraser.EraseInBatchesAsync(db, d.ClientId, BatchSize,
