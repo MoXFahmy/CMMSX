@@ -1,6 +1,6 @@
 # CMX 0.30.0: client security controls (design)
 
-**Status: draft for the owner's approval (30 Nov 2026).** Nothing is built yet. The roadmap card is in the private artifact "Maximo Parity
+**Approved by the owner on 30 Nov 2026 ("Approve design").** Nothing is built yet. The roadmap card is in the private artifact "Maximo Parity
 Roadmap" (`v: "0.30.0"`). Marked **(my call)** = a choice made while writing this document, for the owner to check.
 
 ## 1. Why
