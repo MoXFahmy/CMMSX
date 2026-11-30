@@ -451,6 +451,8 @@ public static class ConsoleClientEndpoints
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var download = await OrganizationExports.OpenAsync(db, storage, exportId, DateTimeOffset.UtcNow, ct,
             downloaded: export => OperatorLog.Add(db, me.FullName, me.Id, "ExportDownloaded", id, t.Name, new { exportId = export.Id }));
-        return download.Content is { } content ? Results.File(content, "application/zip", download.FileName) : OperatorAuth.Problem(download.Refusal!, download.Status);
+        if (download.Content is not { } content) return OperatorAuth.Problem(download.Refusal!, download.Status);
+        http.Response.Headers.CacheControl = "no-store"; // a full copy of the client's data: never kept by a browser or proxy
+        return Results.File(content, "application/zip", download.FileName);
     }
 }

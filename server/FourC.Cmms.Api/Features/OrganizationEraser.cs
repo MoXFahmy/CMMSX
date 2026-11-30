@@ -53,9 +53,9 @@ public static class OrganizationTables
         table.GetForeignKeys().Where(fk => HasTenantId(fk.PrincipalEntityType.GetRootType())).ToList();
 
     /// <summary>
-    /// The organization's rows of one of <see cref="Discover"/>'s tables, as the context's filters show them (a context bound to the
-    /// organization leaves out deleted records): by TenantId, or, for a table without one, the rows any of its links places in the
-    /// organization, each row once.
+    /// Every row the organization has in one of <see cref="Discover"/>'s tables, deleted records included (past the filters, so the
+    /// TenantId alone places a row): by TenantId, or, for a table without one, the rows any of its links places in the organization (through
+    /// that table's rows, deleted ones included), each row once.
     /// </summary>
     public static IQueryable<T> RowsOf<T>(CmmsDbContext db, IEntityType table, Guid tenantId) where T : class
     {
@@ -78,13 +78,13 @@ public static class OrganizationTables
             var any = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [parentType], parents.Expression, Expression.Quote(Expression.Lambda(match!, p)));
             anyLink = anyLink is null ? any : Expression.OrElse(anyLink, any);
         }
-        return db.Set<T>().Where(Expression.Lambda<Func<T, bool>>(anyLink!, c));
+        return db.Set<T>().IgnoreQueryFilters().Where(Expression.Lambda<Func<T, bool>>(anyLink!, c));
     }
 
     private static readonly MethodInfo OwnedRowsMethod = typeof(OrganizationTables).GetMethod(nameof(OwnedRows), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     private static IQueryable<T> OwnedRows<T>(CmmsDbContext db, Guid tenantId) where T : class =>
-        db.Set<T>().Where(e => EF.Property<Guid>(e, TenantId) == tenantId);
+        db.Set<T>().IgnoreQueryFilters().Where(e => EF.Property<Guid>(e, TenantId) == tenantId);
 
     private static MethodCallExpression Property(ParameterExpression e, IProperty property) =>
         Expression.Call(typeof(EF), nameof(EF.Property), [property.ClrType], e, Expression.Constant(property.Name));

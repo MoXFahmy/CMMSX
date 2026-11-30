@@ -1,13 +1,14 @@
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
 /// Builds queued organization exports (0.29.4), one at a time on this server, through <see cref="OrganizationExports.BuildAsync"/>. Every
-/// <c>Export:PollMilliseconds</c> (5 seconds by default) it fails exports left behind by a server that stopped, then claims and builds the
-/// queued ones, oldest first. Off when <c>Export:AutoRun</c> is false. A singleton, like the import worker.
+/// <c>Export:PollMilliseconds</c> (5 seconds by default) it fails exports left behind by a server that stopped (and removes the files they
+/// left), then claims and builds the queued ones, oldest first. Off when <c>Export:AutoRun</c> is false. A singleton, like the import worker.
 /// </summary>
 public sealed class OrganizationExportWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<OrganizationExportWorker> log) : BackgroundService
 {
@@ -20,8 +21,11 @@ public sealed class OrganizationExportWorker(IServiceScopeFactory scopes, IConfi
         while (!stop.IsCancellationRequested)
         {
             try { while (await RunNextAsync(stop)) { } }
-            // The type only: a database failure's message can carry the server's address.
-            catch (Exception ex) when (ex is not OperationCanceledException) { log.LogError("Organization export worker run failed ({Error})", ex.GetType().Name); }
+            // The type and the stack trace only: a database failure's message can carry the server's address.
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogError("Organization export worker run failed ({Error}) {StackTrace}", ex.GetType().Name, ex.StackTrace);
+            }
             try { await Task.Delay(poll, stop); } catch (OperationCanceledException) { return; }
         }
     }
@@ -36,7 +40,8 @@ public sealed class OrganizationExportWorker(IServiceScopeFactory scopes, IConfi
             Guid? id;
             await using (var root = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null)))
             {
-                await OrganizationExports.FailStaleAsync(root, DateTimeOffset.UtcNow, ct);
+                if (await OrganizationExports.FailStaleAsync(root, DateTimeOffset.UtcNow, ct) > 0)
+                    await OrganizationExports.SweepAsync(root, scope.ServiceProvider.GetRequiredService<IFileStorage>(), log, ct);
                 id = await OrganizationExports.ClaimNextAsync(root, DateTimeOffset.UtcNow, ct);
             }
             if (id is not { } exportId) return false;

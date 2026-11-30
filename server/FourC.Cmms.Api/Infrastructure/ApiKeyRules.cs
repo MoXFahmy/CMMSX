@@ -13,8 +13,8 @@ public static class ApiKeyRules
     public const string NotWithKeys = "API keys can't do this.";
     public const string TooMany = "Too many requests with this key. Try again in {0} seconds.";
 
-    /// <summary>Areas no key reaches, whatever its account's roles.</summary>
-    private static readonly string[] Closed = ["/api/auth", "/api/tech", "/api/api-keys", "/api/service-accounts", "/api/settings/security", "/api/anonymise"];
+    /// <summary>Areas no key reaches, whatever its account's roles (0.29.4: nor a full copy of the organization's data).</summary>
+    private static readonly string[] Closed = ["/api/auth", "/api/tech", "/api/api-keys", "/api/service-accounts", "/api/settings/security", "/api/anonymise", "/api/organization-exports"];
 
     /// <summary>Areas a key may read but not change: people and roles.</summary>
     private static readonly string[] ReadOnlyAreas = ["/api/users", "/api/roles"];

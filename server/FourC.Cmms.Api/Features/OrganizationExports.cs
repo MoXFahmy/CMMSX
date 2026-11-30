@@ -25,11 +25,13 @@ namespace FourC.Cmms.Api.Features;
 /// <summary>
 /// A full copy of one organization's data (0.29.4), for its administrators (also while read-only) and CWorks owners (also while suspended,
 /// and before a client is deleted): one zip with a read-me, <c>data/Organization.json</c>, one JSON file per kind of record (every table of
-/// <see cref="OrganizationTables.Discover"/>) and every attached file and the logo under <c>files/</c>. A background worker builds it
-/// (<see cref="OrganizationExportWorker"/>), one export per organization at a time; it is kept privately under the organization's own files
-/// (<c>{tenant}/exports/{id}.zip</c>, so purging an organization's files covers it) and can be downloaded for <see cref="LinkLife"/>.
-/// Secrets never go in: password hashes, sign-in stamps, devices' sign-ins and push tokens, password links, token hashes, API key hashes,
-/// the texts of e-mails (they can hold sign-in links), Identity's stored tokens and the exports themselves.
+/// <see cref="OrganizationTables.Discover"/>, deleted records included: it is a full copy) and every attached file and the logo under
+/// <c>files/</c>. A background worker builds it (<see cref="OrganizationExportWorker"/>), one export per organization at a time; it is kept
+/// privately under the organization's own files (<c>{tenant}/exports/{id}.zip</c>, so purging an organization's files covers it) and can be
+/// downloaded for <see cref="LinkLife"/>. Its <see cref="OrganizationExport.StorageKey"/> is recorded before anything is written, so a file
+/// left behind by a build that failed or stopped is still found and removed (<see cref="SweepAsync"/>). Secrets never go in: password
+/// hashes, sign-in stamps, devices' sign-ins and push tokens, password links, token hashes, API key hashes, the texts of e-mails (they can
+/// hold sign-in links), Identity's stored tokens and the exports themselves.
 /// </summary>
 public static class OrganizationExports
 {
@@ -39,7 +41,8 @@ public static class OrganizationExports
     /// <summary>A running export whose heartbeat is older than this was left behind by a server that stopped.</summary>
     public static readonly TimeSpan Stale = TimeSpan.FromMinutes(2);
 
-    private static readonly TimeSpan BeatEvery = TimeSpan.FromSeconds(15);
+    /// <summary>How often a build says it is still working (<c>Export:HeartbeatMilliseconds</c>, 15 seconds by default).</summary>
+    private static TimeSpan BeatEvery(IConfiguration config) => TimeSpan.FromMilliseconds(Math.Max(10, config.GetValue("Export:HeartbeatMilliseconds", 15_000)));
 
     /// <summary>Who asked, as the client sees it, when CWorks asked from the console (the operator's own name is in the operator log).</summary>
     public const string CWorks = "CWorks";
@@ -135,8 +138,12 @@ public static class OrganizationExports
     public static Task<OrganizationExport> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
     {
         var tenantId = db.CurrentTenantId ?? throw new InvalidOperationException("No organization in context.");
+        var tracked = db.ChangeTracker.Entries().Select(e => e.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
         return db.InTransactionAsync(async tk =>
         {
+            // A retry (after a dropped connection) starts again from what was tracked before: rows added by the attempt that failed would
+            // otherwise be inserted alongside the new ones.
+            foreach (var entry in db.ChangeTracker.Entries().Where(e => !tracked.Contains(e.Entity)).ToList()) entry.State = EntityState.Detached;
             await db.Database.ExecuteSqlAsync($"SELECT [Id] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}", tk);
             var open = await db.OrganizationExports.Where(e => e.TenantId == tenantId && (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running))
                 .OrderByDescending(e => e.RequestedAt).FirstOrDefaultAsync(tk);
@@ -183,9 +190,11 @@ public static class OrganizationExports
     }
 
     /// <summary>
-    /// Builds a claimed (running) export: the zip in a temporary file, then into the file storage, then the export is Ready for
-    /// <see cref="LinkLife"/>. A failure marks it Failed with a short message (no details: they can carry the database's address) and is
-    /// logged by the export's id and the exception's type only. One marked failed meanwhile, or whose organization was deleted, keeps no file.
+    /// Builds a claimed (running) export: its file's place is recorded, the zip is written to a temporary file and then into the file storage,
+    /// and the export is Ready for <see cref="LinkLife"/>. A failure leaves it Failed with a short message (no details: they can carry the
+    /// database's address) and its file removed; failures are logged by the export's id, the exception's type and its stack trace. A heartbeat
+    /// that fails now and then doesn't stop the build. Whatever a crash leaves (a Running export, a recorded file) is finished by
+    /// <see cref="FailStaleAsync"/> and <see cref="SweepAsync"/>.
     /// </summary>
     public static async Task BuildAsync(IServiceProvider sp, Guid exportId, CancellationToken ct)
     {
@@ -193,72 +202,167 @@ public static class OrganizationExports
         var storage = sp.GetRequiredService<IFileStorage>();
         var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(OrganizationExports));
         OrganizationExport? export;
-        await using (var root = new CmmsDbContext(options, new FixedTenantContext(null)))
+        await using (var root = Root(options))
             export = await root.OrganizationExports.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(e => e.Id == exportId, ct);
         if (export is not { Status: ExportStatus.Running }) return;
 
         var key = KeyOf(export.TenantId, export.Id);
         using var beating = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var heartbeat = BeatAsync(options, export.Id, beating.Token);
+        var heartbeat = BeatAsync(options, export.Id, BeatEvery(sp.GetRequiredService<IConfiguration>()), log, beating.Token);
         long size = 0;
         string? error = null;
-        try { size = await WriteAsync(options, storage, export, key, ct); }
+        try
+        {
+            // Where its file goes, recorded before anything is written there.
+            await using (var db = Root(options))
+                if (await Running(db, export.Id).ExecuteUpdateAsync(s => s.SetProperty(e => e.StorageKey, key), ct) == 0) return; // no longer running
+            size = await WriteAsync(options, storage, export, key, log, ct);
+        }
         catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            log.LogError("Organization export {ExportId} failed ({Error})", export.Id, e.GetType().Name);
+            LogFailure(log, LogLevel.Error, "failed", export.Id, e);
             error = BrokeText;
         }
         finally
         {
             await beating.CancelAsync();
-            try { await heartbeat; } catch (OperationCanceledException) { }
+            try { await heartbeat; }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { LogFailure(log, LogLevel.Warning, "its heartbeat stopped", export.Id, e); } // a backstop: BeatAsync keeps its own failures
         }
-
-        var now = DateTimeOffset.UtcNow;
-        int marked;
-        await using (var done = new CmmsDbContext(options, new FixedTenantContext(null)))
-        {
-            var mine = done.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == export.Id && e.Status == ExportStatus.Running);
-            marked = error is null
-                ? await mine.ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Ready).SetProperty(e => e.StorageKey, key).SetProperty(e => e.Size, size)
-                    .SetProperty(e => e.ReadyAt, now).SetProperty(e => e.ExpiresAt, now + LinkLife).SetProperty(e => e.Error, (string?)null), CancellationToken.None)
-                : await mine.ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Failed).SetProperty(e => e.Error, error), CancellationToken.None);
-        }
-        // A failed build may have left part of a file; a finished one nobody is waiting for any more is no one's.
-        if (error is not null || marked == 0) await DeleteFileAsync(storage, key, log, export.Id);
+        await EndAsync(options, storage, log, export.Id, key, size, error);
     }
 
-    /// <summary>Tells other servers this export is still being built, every 15 seconds.</summary>
-    private static async Task BeatAsync(DbContextOptions<CmmsDbContext> options, Guid exportId, CancellationToken ct)
+    private static CmmsDbContext Root(DbContextOptions<CmmsDbContext> options) => new(options, new FixedTenantContext(null));
+
+    private static IQueryable<OrganizationExport> Running(CmmsDbContext root, Guid id) =>
+        root.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id && e.Status == ExportStatus.Running);
+
+    /// <summary>
+    /// The end of a build: Ready, or Failed with its file removed first (so a failed export is never seen still holding a copy of the data).
+    /// When Ready can't be written, the export's state is read back: a retried update whose first try did land left it Ready, and its file
+    /// stays; one no longer running (failed meanwhile, or its organization deleted) loses its file; one whose state can't be read is left for
+    /// <see cref="FailStaleAsync"/> and <see cref="SweepAsync"/>. A step that fails is logged and the rest still runs.
+    /// </summary>
+    private static async Task EndAsync(DbContextOptions<CmmsDbContext> options, IFileStorage storage, ILogger log, Guid id, string key, long size, string? error)
     {
-        using var timer = new PeriodicTimer(BeatEvery);
+        if (error is null)
+        {
+            try
+            {
+                var now = DateTimeOffset.UtcNow;
+                await using var db = Root(options);
+                if (await Running(db, id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Ready).SetProperty(e => e.Size, size)
+                        .SetProperty(e => e.ReadyAt, now).SetProperty(e => e.ExpiresAt, now + LinkLife).SetProperty(e => e.Error, (string?)null), CancellationToken.None) == 1)
+                    return;
+            }
+            catch (Exception e) { LogFailure(log, LogLevel.Error, "couldn't be marked ready", id, e); }
+            var (read, status) = await StatusAsync(options, id, log);
+            if (!read || status == ExportStatus.Ready) return;
+            error = BrokeText;
+        }
+        var deleted = await DeleteFileAsync(storage, key, log, id);
+        var left = deleted ? null : key;
+        try
+        {
+            await using var db = Root(options);
+            await Running(db, id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Failed).SetProperty(e => e.Error, error)
+                .SetProperty(e => e.StorageKey, left), CancellationToken.None);
+        }
+        catch (Exception e) { LogFailure(log, LogLevel.Error, "couldn't be marked failed", id, e); }
+        if (deleted) await ForgetFileAsync(options, id, key, log); // also when it was failed meanwhile with its file still recorded
+    }
+
+    /// <summary>The export's state now (null when it is gone with its organization); not read when the database can't be reached.</summary>
+    private static async Task<(bool Read, ExportStatus? Status)> StatusAsync(DbContextOptions<CmmsDbContext> options, Guid id, ILogger log)
+    {
+        try
+        {
+            await using var db = Root(options);
+            var status = await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id).Select(e => (ExportStatus?)e.Status).FirstOrDefaultAsync(CancellationToken.None);
+            return (true, status);
+        }
+        catch (Exception e)
+        {
+            LogFailure(log, LogLevel.Error, "its state couldn't be read", id, e);
+            return (false, null);
+        }
+    }
+
+    /// <summary>Its file is gone: the export no longer records it (a ready one keeps it).</summary>
+    private static async Task ForgetFileAsync(DbContextOptions<CmmsDbContext> options, Guid id, string key, ILogger log)
+    {
+        try
+        {
+            await using var db = Root(options);
+            await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id && e.Status != ExportStatus.Ready && e.StorageKey == key)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.StorageKey, (string?)null), CancellationToken.None);
+        }
+        catch (Exception e) { LogFailure(log, LogLevel.Warning, "couldn't forget its removed file", id, e); }
+    }
+
+    /// <summary>
+    /// Tells other servers this export is still being built, every <c>Export:HeartbeatMilliseconds</c>. A beat that fails (a passing database
+    /// hiccup) is logged and the next one tries again; only the build's end stops it.
+    /// </summary>
+    private static async Task BeatAsync(DbContextOptions<CmmsDbContext> options, Guid exportId, TimeSpan every, ILogger log, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(every);
         while (await timer.WaitForNextTickAsync(ct))
         {
-            await using var db = new CmmsDbContext(options, new FixedTenantContext(null));
-            await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == exportId && e.Status == ExportStatus.Running)
-                .ExecuteUpdateAsync(s => s.SetProperty(e => e.HeartbeatAt, DateTimeOffset.UtcNow), ct);
+            try
+            {
+                await using var db = Root(options);
+                await Running(db, exportId).ExecuteUpdateAsync(s => s.SetProperty(e => e.HeartbeatAt, DateTimeOffset.UtcNow), ct);
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                LogFailure(log, LogLevel.Warning, "a heartbeat failed", exportId, e);
+            }
         }
     }
 
     /// <summary>
-    /// Writes the zip to a temporary file (deleted when closed, whatever happens) and saves it to the file storage; its size. The data is read
-    /// by a context bound to the organization, so its filters scope every table, through a connection that doesn't retry: a retrying one
-    /// holds a whole query's rows in memory, where this streams each table.
+    /// Failed exports that still record a file (a build that stopped part-way, or whose clean-up failed): each file is removed, then no longer
+    /// recorded. One that can't be removed is logged and tried again next time. How many were cleared.
     /// </summary>
-    private static async Task<long> WriteAsync(DbContextOptions<CmmsDbContext> options, IFileStorage storage, OrganizationExport export, string key, CancellationToken ct)
+    public static async Task<int> SweepAsync(CmmsDbContext root, IFileStorage storage, ILogger log, CancellationToken ct)
+    {
+        var left = await root.OrganizationExports.IgnoreQueryFilters().AsNoTracking().Where(e => e.Status == ExportStatus.Failed && e.StorageKey != null)
+            .Select(e => new { e.Id, e.StorageKey }).ToListAsync(ct);
+        var cleared = 0;
+        foreach (var e in left)
+        {
+            if (!await DeleteFileAsync(storage, e.StorageKey!, log, e.Id)) continue;
+            cleared += await root.OrganizationExports.IgnoreQueryFilters().Where(x => x.Id == e.Id && x.Status == ExportStatus.Failed && x.StorageKey == e.StorageKey)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.StorageKey, (string?)null), ct);
+        }
+        return cleared;
+    }
+
+    /// <summary>Logs a failure by the export's id, the exception's type and its stack trace; never the message, which can carry data or addresses.</summary>
+    internal static void LogFailure(ILogger log, LogLevel level, string what, Guid exportId, Exception e) =>
+        log.Log(level, "Organization export {ExportId}: {What} ({Error}) {StackTrace}", exportId, what, e.GetType().Name, e.StackTrace);
+
+    /// <summary>
+    /// Writes the zip to a temporary file (deleted when closed, whatever happens) and saves it to the file storage; its size. The data is read
+    /// by a context bound to the organization, every row pinned to it by TenantId (or through a row that is), deleted ones included, through a
+    /// connection that doesn't retry: a retrying one holds a whole query's rows in memory, where this streams each table.
+    /// </summary>
+    private static async Task<long> WriteAsync(DbContextOptions<CmmsDbContext> options, IFileStorage storage, OrganizationExport export, string key, ILogger log, CancellationToken ct)
     {
         var path = Path.Combine(Path.GetTempPath(), $"cmx-export-{export.Id:N}.zip");
         await using var file = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
         var streaming = new DbContextOptionsBuilder<CmmsDbContext>(options).UseSqlServer(sql => sql.ExecutionStrategy(d => new NonRetryingExecutionStrategy(d))).Options;
         await using (var db = new CmmsDbContext(streaming, new FixedTenantContext(export.TenantId, null, CWorks, "Export")))
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
-            await WriteZipAsync(db, storage, export, zip, ct);
+            await WriteZipAsync(db, storage, export, zip, log, ct);
         file.Position = 0;
         await storage.SaveAsync(key, file, ct);
         return file.Length;
     }
 
-    private static async Task WriteZipAsync(CmmsDbContext db, IFileStorage storage, OrganizationExport export, ZipArchive zip, CancellationToken ct)
+    private static async Task WriteZipAsync(CmmsDbContext db, IFileStorage storage, OrganizationExport export, ZipArchive zip, ILogger log, CancellationToken ct)
     {
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == export.TenantId, ct);
         await using (var s = zip.CreateEntry("data/Organization.json", CompressionLevel.Optimal).Open())
@@ -272,11 +376,14 @@ public static class OrganizationExports
             counts.Add((table.FileName, rows));
         }
 
-        // The files: every attachment's, and the logo.
-        var keys = await db.Attachments.AsNoTracking().Where(a => a.TenantId == export.TenantId).Select(a => a.StorageKey).Distinct().ToListAsync(ct);
+        // The files: every attachment's (whatever its record), and the logo; only from the organization's own folder.
+        var keys = await db.Attachments.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == export.TenantId).Select(a => a.StorageKey).Distinct().ToListAsync(ct);
         if (tenant.Settings.LogoVersion is not null) keys.Add(Logos.Key(tenant.Id));
+        var folder = $"{export.TenantId:N}/";
+        var outside = keys.Count(k => !k.StartsWith(folder, StringComparison.Ordinal));
+        if (outside > 0) log.LogWarning("Organization export {ExportId}: {Count} file keys outside the organization's folder were left out", export.Id, outside);
         var (files, missing) = (0, 0);
-        foreach (var fileKey in keys.Order(StringComparer.Ordinal))
+        foreach (var fileKey in keys.Where(k => k.StartsWith(folder, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var name = EntryName(fileKey);
             await using var content = name is null ? null : await storage.OpenReadAsync(fileKey, ct);
@@ -351,6 +458,7 @@ public static class OrganizationExports
             .AppendLine(Translator.T("What's inside"))
             .AppendLine($"data/Organization.json: {Translator.T("the organization's name, short name, settings, plan and dates")}")
             .AppendLine($"data/*.json: {Translator.T("one file for each kind of record, with every record of that kind; records refer to each other by their ids")}")
+            .AppendLine(Translator.T("Records deleted in CMX are included too, marked as deleted."))
             .AppendLine($"files/: {Translator.T("every attached file and the logo; an attachment record's storage key is its file's path in this folder")}")
             .AppendLine()
             .AppendLine(Translator.T("Records"));
@@ -359,14 +467,23 @@ public static class OrganizationExports
         if (missing > 0) text.AppendLine(Translator.T($"{missing} attached files couldn't be found, so they aren't included."));
         return text.AppendLine()
             .AppendLine(Translator.T("Left out on purpose"))
-            .AppendLine(Translator.T("Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links). Deleted records aren't included either."))
+            .AppendLine(Translator.T("Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links)."))
             .ToString();
     }
 
-    private static async Task DeleteFileAsync(IFileStorage storage, string key, ILogger log, Guid exportId)
+    /// <summary>Removes an export's file (one that isn't there counts as removed); false, logged, when the storage refused.</summary>
+    private static async Task<bool> DeleteFileAsync(IFileStorage storage, string key, ILogger log, Guid exportId)
     {
-        try { await storage.DeleteAsync(key, CancellationToken.None); }
-        catch (Exception e) { log.LogWarning("Couldn't remove the file of organization export {ExportId} ({Error})", exportId, e.GetType().Name); }
+        try
+        {
+            await storage.DeleteAsync(key, CancellationToken.None);
+            return true;
+        }
+        catch (Exception e)
+        {
+            LogFailure(log, LogLevel.Warning, "its file couldn't be removed", exportId, e);
+            return false;
+        }
     }
 
     // ---------------- Downloading and expiring ----------------
@@ -399,26 +516,23 @@ public static class OrganizationExports
     }
 
     /// <summary>
-    /// Daily: every organization's ready exports past their <see cref="LinkLife"/> lose their file and become Expired. A file that can't be
-    /// deleted is logged by the export's id and tried again the next day; the others carry on.
+    /// Daily: every organization's ready exports past their <see cref="LinkLife"/> lose their file and become Expired, and files failed exports
+    /// left behind are swept (<see cref="SweepAsync"/>). A file that can't be deleted is logged by the export's id and tried again the next day;
+    /// the others carry on.
     /// </summary>
     public static async Task ExpireAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)
     {
         var storage = sp.GetRequiredService<IFileStorage>();
         var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(OrganizationExports));
-        await using var root = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
+        await using var root = Root(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>());
         var due = await root.OrganizationExports.IgnoreQueryFilters().AsNoTracking().Where(e => e.Status == ExportStatus.Ready && e.ExpiresAt <= now)
             .Select(e => new { e.Id, e.StorageKey }).ToListAsync(ct);
         foreach (var e in due)
         {
-            try { if (e.StorageKey is not null) await storage.DeleteAsync(e.StorageKey, ct); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogWarning("Couldn't remove the file of expired organization export {ExportId} ({Error})", e.Id, ex.GetType().Name);
-                continue;
-            }
+            if (e.StorageKey is not null && !await DeleteFileAsync(storage, e.StorageKey, log, e.Id)) continue;
             await root.OrganizationExports.IgnoreQueryFilters().Where(x => x.Id == e.Id && x.Status == ExportStatus.Ready)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ExportStatus.Expired).SetProperty(x => x.StorageKey, (string?)null), ct);
         }
+        await SweepAsync(root, storage, log, ct);
     }
 }

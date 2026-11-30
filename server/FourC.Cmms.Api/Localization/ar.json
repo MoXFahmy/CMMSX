@@ -1471,5 +1471,6 @@
  "Files: {0}": "الملفات: {0}",
  "{0} attached files couldn't be found, so they aren't included.": "تعذّر العثور على {0} من الملفات المرفقة، لذلك لم تُضمَّن.",
  "Left out on purpose": "ما تُرك عمدًا",
- "Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links). Deleted records aren't included either.": "كلمات المرور، وأختام تسجيل الدخول، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول). ولا تُضمَّن السجلات المحذوفة أيضًا."
+ "Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links).": "كلمات المرور، وأختام تسجيل الدخول، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول).",
+ "Records deleted in CMX are included too, marked as deleted.": "وتُضمَّن أيضًا السجلات المحذوفة في CMX، مع الإشارة إلى أنها محذوفة."
 }

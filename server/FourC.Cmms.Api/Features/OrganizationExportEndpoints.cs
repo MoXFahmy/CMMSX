@@ -9,8 +9,8 @@ namespace FourC.Cmms.Api.Features;
 
 /// <summary>
 /// Settings › Your data (0.29.4): an organization's administrators start a full export (<see cref="OrganizationExports"/>), follow it and
-/// download it for 7 days. People who may manage settings only, and who see every site (an export holds them all); it works while the
-/// organization is read-only (the subscription gate lets <c>/api/organization-exports</c> through).
+/// download it for 7 days. People who may manage settings only, and who see every site (an export holds them all); never with an API key
+/// (<see cref="ApiKeyRules"/>). It works while the organization is read-only (the subscription gate lets <c>/api/organization-exports</c> through).
 /// </summary>
 public static class OrganizationExportEndpoints
 {
@@ -30,9 +30,9 @@ public static class OrganizationExportEndpoints
         {
             if (Limited(http)) return Refused();
             var download = await OrganizationExports.OpenAsync(db, storage, id, DateTimeOffset.UtcNow, ct);
-            return download.Content is { } content
-                ? Results.File(content, "application/zip", download.FileName)
-                : Results.Problem(title: Translator.T(download.Refusal), statusCode: download.Status);
+            if (download.Content is not { } content) return Results.Problem(title: Translator.T(download.Refusal), statusCode: download.Status);
+            http.Response.Headers.CacheControl = "no-store"; // a full copy of the data: never kept by a browser or proxy
+            return Results.File(content, "application/zip", download.FileName);
         });
     }
 

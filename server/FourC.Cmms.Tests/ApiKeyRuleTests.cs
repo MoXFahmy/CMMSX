@@ -66,6 +66,8 @@ public class ApiKeyRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     [InlineData("GET", "/api/tech/bundle", true)]
     [InlineData("GET", "/api/api-keys", true)]
     [InlineData("GET", "/api/settings/security", true)]
+    [InlineData("POST", "/api/organization-exports", true)]
+    [InlineData("GET", "/api/organization-exports/5b0c2b1e-7a0e-4a52-9a49-0b2f4b4a0b1c/download", true)]
     [InlineData("GET", "/api/settings", false)]
     [InlineData("GET", "/api/assets", false)]
     [InlineData("POST", "/api/work-requests", false)]
