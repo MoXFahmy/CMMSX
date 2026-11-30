@@ -10,7 +10,8 @@ import { get, post, put } from '@/api/client';
 import type { ContractDetail, ExpectedPer, Lookup, SupplierLookup } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
+import type { PlaceValue } from '@/components/place/placeChange';
 import { useHierarchy } from '@/components/LocationPicker';
 import { handleFormError, notifySuccess, toIsoDate } from '@/components/utils';
 import { formKey } from '@/components/formInit';
@@ -41,7 +42,7 @@ export function ContractFormPage() {
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
   const { data: people } = useQuery({ queryKey: ['users-lookup'], queryFn: () => get<{ id: string; fullName: string }[]>('/users/lookup'), retry: false });
   const { data: h } = useHierarchy();
-  const [picking, setPicking] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceValue>({ siteId: null, locationId: null, assetId: null }); // narrows the add box; the asset part is cleared after each add
   const form = useForm<Values>({ initialValues: blank });
   useEffect(() => {
     if (!existing) return;
@@ -117,15 +118,12 @@ export function ContractFormPage() {
 
           <Card><Stack>
             <Title order={5}>{t('contracts.coveredAssets')}</Title>
-            <Group align="flex-end">
-              <div style={{ flex: 1 }}>
-                <AssetPicker label={t('contracts.addAsset')} value={picking} siteId={form.values.siteId} onChange={setPicking}
-                  onPick={(o) => {
-                    if (o && !form.values.assets.some((a) => a.assetId === o.id)) form.insertListItem('assets', { assetId: o.id, label: `${o.assetNumber} · ${o.name}`, yearlyCost: '' });
-                    setPicking(null);
-                  }} />
-              </div>
-            </Group>
+            <PlacePicker mode="filter" cols={3} value={place} onChange={setPlace} fixedSiteId={form.values.siteId ?? undefined} assetLabel={t('contracts.addAsset')}
+              onAssetPicked={(o) => {
+                if (!o) return;
+                if (!form.values.assets.some((a) => a.assetId === o.id)) form.insertListItem('assets', { assetId: o.id, label: `${o.assetNumber} · ${o.name}`, yearlyCost: '' });
+                setPlace((v) => ({ ...v, assetId: null })); // keep site and location so several can be added from one place
+              }} />
             {form.errors.assets && <Text fz="sm" c="red">{form.errors.assets}</Text>}
             {form.values.assets.length === 0 ? <Text fz="sm" c="dimmed">{t('contracts.noAssets')}</Text> : (
               <Table>

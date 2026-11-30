@@ -132,6 +132,10 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
   const { data: stores } = useStores();
   const [storeId, setStoreId] = useState<string | null>(part.levels.length === 1 ? part.levels[0].storeId : null);
   const [assetId, setAssetId] = useState<string | null>(null);
+  // The unit belongs to the site of the store(s) holding this part: narrow the machine box to it when that is one site.
+  const holding = new Set(part.levels.map((l) => l.storeId));
+  const sites = new Set((stores ?? []).filter((s) => holding.has(s.id)).map((s) => s.siteId));
+  const storeSiteId = sites.size === 1 ? [...sites][0] : null;
   const [serial, setSerial] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -150,7 +154,7 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
         <Text fz="sm" c="dimmed">{t(kind === 'found' ? 'units.registerFoundHint' : 'units.registerFittedHint')}</Text>
         {kind === 'found'
           ? <Select label={t('inv.store')} required data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} searchable />
-          : <AssetPicker label={t('units.fittedTo')} value={assetId} onChange={setAssetId} />}
+          : <AssetPicker label={t('units.fittedTo')} value={assetId} onChange={setAssetId} siteId={storeSiteId} />}
         <TextInput label={t('units.serial')} required value={serial} onChange={(e) => setSerial(e.currentTarget.value)} />
         <TextInput label={t('common.notes')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         <Group justify="flex-end">

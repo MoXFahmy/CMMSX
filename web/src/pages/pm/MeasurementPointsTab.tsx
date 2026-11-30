@@ -114,7 +114,7 @@ export function MeasurementPointsTab() {
           <Stack gap={4}>
             <Text fz="sm" fw={500}>{t('points.assets')}</Text>
             <Text fz="xs" c="dimmed">{t('points.assetsHint')}</Text>
-            <AssetListEditor value={v.assets} onChange={(x) => form.setFieldValue('assets', x)} siteId={null} error={form.errors.assetIds} />
+            <AssetListEditor value={v.assets} onChange={(x) => form.setFieldValue('assets', x)} siteId={null} narrow error={form.errors.assetIds} />
           </Stack>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           {editing && editing.usedBy.length > 0 && (
