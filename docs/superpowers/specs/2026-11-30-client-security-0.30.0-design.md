@@ -25,6 +25,8 @@ of their data; CWorks can hand a client a deletion certificate and point anyone 
 | D5 | How two-step is built | **Approach A**: reuse the 0.29.4 console pattern (section 5). |
 | D6 | Release shape | **One release, one branch, built in two halves**: sign-in first, then governance. |
 | D7 | SCIM | **Left out** until company sign-in (SSO) comes back. Proposed in the first message; the owner did not object. |
+| D9 | Trust page under an unattended release | **Ships hidden until the owner approves the text.** `/trust` says it is coming soon and nothing links to it while `Trust:Published` (GitHub variable `CMMS_TRUST_PAGE_PUBLISHED`) is off; on the owner's OK the variable is set and the app redeployed. `/trust/verify` works either way. |
+| D10 | Security contact | **Empty for now.** `security.txt` stays off (404) and the trust page says to contact CWorks until `CMMS_SECURITY_CONTACT` is set. |
 | D8 | Who allowed networks cover | **Office users, on every device** (web and Android app). Technicians and requesters sign in from anywhere. Decided after the builder check found that an app exemption could be faked. |
 
 ## 3. Goals, non-goals, anti-goals

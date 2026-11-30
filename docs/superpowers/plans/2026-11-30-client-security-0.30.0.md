@@ -24,7 +24,8 @@ to it. Read it before any task.
   `H=/Users/mohamedfahmy/Projects/cmx-helpers`. Server tests: `WT=$WT $H/cmx-test "FullyQualifiedName~<TestClass>"`. Migrations:
   `WT=$WT $H/cmx-ef <Name>`. Web tests: `cd $WT/web && npx vitest run <file>`. Run one SQL-backed command at a time (the `cmmsx-sql-1`
   container runs out of memory); if tests stall, drop only leftover `CmmsTest_%` databases.
-- Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never merge, push or release; the owner decides.
+- Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Merging, releasing, pushing and deploying happen only in
+  Task 24 (the controller session, under the owner's 30 Nov go-ahead for 0.30.0); implementer subagents never merge, push or release.
 - Never print, log or commit the database password, the signing key, `Security:MasterKey`, tokens, TOTP secrets, recovery codes or
   visitors' IP addresses. Logs carry ids only (no e-mail addresses, no names).
 - Keep the owner's e-mail and personal data out of code, docs, tests and logs (the local Google Drive path contains it: refer to the Drive
@@ -703,12 +704,16 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - Create: `web/src/pages/trust/TrustPage.tsx`, `web/src/pages/trust/VerifyPage.tsx`, `web/src/pages/trust/trust.ts` (+ test)
 - Modify: `web/src/App.tsx` (public routes `/trust` and `/trust/verify` before the sign-in check, like `/feedback/`),
   `web/src/pages/AuthPages.tsx` (footer link), `Features/TrustEndpoints.cs` (`/api/trust/info`, `/.well-known/security.txt`),
-  `infra/aws/cmms.yml` (parameter `SecurityContact` → env `Trust__SecurityContact`), `.github/workflows/deploy-aws.yml`
-  (`CMMS_SECURITY_CONTACT` passed through; the summary says only set or not set), locales
+  `infra/aws/cmms.yml` (parameters `SecurityContact` → env `Trust__SecurityContact` and `TrustPagePublished` → env `Trust__Published`),
+  `.github/workflows/deploy-aws.yml` (`CMMS_SECURITY_CONTACT` and `CMMS_TRUST_PAGE_PUBLISHED` passed through; the summary says only set or
+  not set), locales
 - Test: `server/FourC.Cmms.Tests/TrustTests.cs`, `web/src/pages/trust/trust.test.ts`
 
 **Interfaces (Produces):**
-- `GET /api/trust/info` (anonymous) → `{ securityContact: string | null }`.
+- `GET /api/trust/info` (anonymous) → `{ published: bool, securityContact: string | null }`. `published` comes from `Trust:Published`
+  (env `Trust__Published` from the GitHub variable `CMMS_TRUST_PAGE_PUBLISHED`, default false, D9). While false, `/trust` shows only "This
+  page is coming soon" (both languages) and the sign-in footer and security-page links are hidden; `/trust/verify` works either way. With no
+  contact (D10), the page says to contact CWorks.
 - `GET /.well-known/security.txt` → `text/plain` with `Contact: mailto:<contact>`, `Expires: <now + 365 days, ISO 8601 UTC>`,
   `Preferred-Languages: en, ar`, `Canonical: <App:PublicUrl>/.well-known/security.txt`, `Policy: <App:PublicUrl>/trust`; 404 when no contact
   is set.
@@ -716,7 +721,8 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   encryption, backup layers and how long each is kept, recovery targets); check each against it while writing.
 
 - [ ] **Step 1: Write the failing tests:** `Security_txt_lists_contact_and_expiry`; `Security_txt_404_without_contact`;
-  `Trust_info_is_anonymous`. Web `trust.test.ts`: every `trust.*` key exists in both locales; `sections()` returns the eight §7.5 sections in
+  `Trust_info_is_anonymous`; `Trust_page_unpublished_by_default` (`published == false`). Web: `trustView(info)` returns `'coming-soon'`
+  when unpublished and `'page'` when published; the footer link is hidden when unpublished. Web `trust.test.ts`: every `trust.*` key exists in both locales; `sections()` returns the eight §7.5 sections in
   order.
 - [ ] **Step 2:** Run `FullyQualifiedName~TrustTests` and the web test. Expected: FAIL.
 - [ ] **Step 3:** Draft the English and Arabic text from the stack's facts; implement the pages (verify page: a code box, then a result card)
@@ -777,13 +783,34 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - [ ] **Step 3:** Record visual fixes as rulings; fix them with tests where logic changed; re-run the affected tests; commit
   `fix(0.30.0): visual check fixes`.
 
-### Task 23: Rebase onto 0.29.7 (after it is merged, and only with the owner's go-ahead)
+### Task 23: Rebase onto 0.29.7
 
-- [ ] **Step 1:** `git rebase main` in `$WT` once local main contains the merged 0.29.7.
+The owner's go-ahead (30 Nov): start right after 0.29.7, complete every task automatically, then push and deploy. The build starts once 0.29.7
+is merged into local main, so the rebase normally runs **before Task 0** (only docs are on the branch then) and again here only if main moved
+during the build.
+
+- [ ] **Step 1:** `git rebase main` in `$WT` whenever local main has commits this branch lacks.
 - [ ] **Step 2:** On a model-snapshot conflict: drop this branch's migration and its snapshot changes, take main's snapshot, re-run
   `WT=$WT $H/cmx-ef ClientSecurity030`, re-add Task 4's `UPDATE` statement, and check the migration only adds.
 - [ ] **Step 3:** Measure 0.25.0-1 (activity-log rows written per 1,000 imported records) with 0.29.7's import on a restored 4CSQL database
   in the local stack; record the numbers as a ruling.
 - [ ] **Step 4:** Run the full gate again; expected as in Task 22 Step 1.
-- [ ] **Step 5:** Commit any conflict fixes as `chore(0.30.0): rebase onto 0.29.7`; report to the owner and stop. Merging,
-  `release.sh 0.30.0` and the push wait for the owner's OK.
+- [ ] **Step 5:** Commit any conflict fixes as `chore(0.30.0): rebase onto 0.29.7`.
+
+### Task 24: Release and deploy (owner's go-ahead of 30 Nov, for 0.30.0 only)
+
+- [ ] **Step 1:** Wait until 0.29.7 is live (tag `v0.29.7` exists locally and `https://cmx.cworks.com.eg` reports release 0.29.7). Never
+  release 0.29.7 from this session.
+- [ ] **Step 2:** Merge `feature/security-0.30.0` into local main with `--no-ff`; check the merged tree equals the gated branch head; run
+  `RELEASE_DRIVE_DIR="<Drive 01 CMMS/1000 CMX/00 Development>" scripts/release.sh 0.30.0`; expected: the release commit, the APK and notes in
+  Drive `00 Development/Releases/v0.30.0`.
+- [ ] **Step 3:** Before pushing, apply any one-time AWS prerequisites the build recorded (R2 bootstrap, if it applies) in the signed-in AWS
+  console; read what each changes first and stop if it would change anything beyond what the rulings name.
+- [ ] **Step 4:** Fast-forward `~/Documents/GitHub/CMMSX` from `~/Projects/CMMSX` main and push with GitHub Desktop. Watch CI and the
+  "Deploy to AWS" run in the signed-in GitHub tab until both finish; on a failure, diagnose, fix on main with a test, re-run the gate's
+  relevant parts and push again.
+- [ ] **Step 5:** Confirm `https://cmx.cworks.com.eg` reports release 0.30.0, fetch the tag `v0.30.0` into both copies, then apply
+  `infra/aws/dr.yml` through `deploy/aws/setup.sh` in AWS CloudShell (read the change set first: only the export-copy lifecycle rule and, if
+  recorded, the secret replica may change).
+- [ ] **Step 6:** Sign-in smoke test on the live site with a throwaway test organization is the owner's (no passwords are entered by
+  Claude); report what is live, what is hidden (trust page, D9) and what still waits for the owner (trust text approval, security contact).
