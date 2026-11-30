@@ -5,7 +5,8 @@
  * Rules: oldest first; a change the server took is removed; one it refused stays as "failed" with the reason until the
  * technician retries or discards it; a network or server error stops the loop and backs off (a change the server fails on
  * 5 times is set aside as failed, so it can't hold up the rest); a signed-out or "someone else is signed in" answer stops
- * the loop and touches nothing; only the signed-in user's changes are ever sent.
+ * the loop and touches nothing; only the signed-in user's changes are ever sent. A read-only subscription (0.29.4) stops the loop the
+ * same way: the changes stay waiting, with their tries, and go out after renewal.
  */
 
 export type QueuedChange = {
@@ -44,13 +45,16 @@ export type SendResult =
   | { kind: 'retry'; serverError?: boolean; timedOut?: boolean }
   | { kind: 'signedOut'; revoked: boolean; passwordExpired?: boolean }
   /** The change was made by someone other than who is signed in now: keep it for its owner. */
-  | { kind: 'otherUser' };
+  | { kind: 'otherUser' }
+  /** The organization's subscription is read-only (0.29.4): the server refuses every change until it is renewed. Keep it, as it is. */
+  | { kind: 'paused' };
 
 /**
  * stoppedBy: 'retry' = a send just failed (no signal); 'serverError' = the server failed (there is signal); 'backoff' = only
- * waiting for the next try; 'signedOut' = sign in again; 'otherUser' = someone else is signed in now.
+ * waiting for the next try; 'signedOut' = sign in again; 'otherUser' = someone else is signed in now; 'paused' = the subscription is
+ * read-only, so the changes wait on the phone until it is renewed.
  */
-export type DrainResult = { sent: number; failed: number; stoppedBy?: 'retry' | 'serverError' | 'backoff' | 'signedOut' | 'otherUser' };
+export type DrainResult = { sent: number; failed: number; stoppedBy?: 'retry' | 'serverError' | 'backoff' | 'signedOut' | 'otherUser' | 'paused' };
 
 /** A change the server fails on this many times in a row is set aside as failed (Retry or Discard on the Sync page). */
 export const SERVER_TRIES = 5;
@@ -111,6 +115,8 @@ export async function drain(
         return { sent, failed, stoppedBy: r.serverError ? 'serverError' : 'retry' };
       case 'signedOut':
       case 'otherUser':
+      case 'paused':
+        // Nothing is lost or counted against the change: it goes back as it was, and nothing after it is sent.
         await store.put({ ...c, state: 'waiting' });
         return { sent, failed, stoppedBy: r.kind };
     }

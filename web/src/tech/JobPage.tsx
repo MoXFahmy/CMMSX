@@ -23,6 +23,7 @@ import { alreadySigned, needsLabour, safetyOpen, staleCompletions, stepProblems 
 import { Checklist } from './Checklist';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
 import { useTech } from './useTech';
+import { PausedNotice } from './PausedNotice';
 import { JobParts } from './StockPages';
 import { JobActions, StopCard } from './JobExtras';
 import type { TechJob } from './types';
@@ -73,6 +74,7 @@ export function JobPage() {
 
   return (
     <Stack gap="sm" className="tech-job" pb={jobPageBottom}>
+      <PausedNotice />
       <Group gap={4} wrap="nowrap" ms={-8}>
         <ActionIcon size={48} variant="subtle" color="gray" aria-label={t('tech.backToJobs')} onClick={() => navigate('/tech')}><IconChevronLeft size={22} className="mirror-rtl" /></ActionIcon>
         <div style={{ minWidth: 0 }}>

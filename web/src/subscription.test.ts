@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import en from '@/locales/en.json';
+import ar from '@/locales/ar.json';
+import { subscriptionBanner } from './subscription';
+
+const day = (iso: string) => ({ '2027-03-01': '1 Mar', '2027-03-15': '15 Mar' }[iso] ?? iso);
+
+describe('subscriptionBanner (0.29.4)', () => {
+  it('a read-only organization sees when the subscription ended and until when the data can be viewed and exported', () => {
+    expect(subscriptionBanner({ state: 'ReadOnly', endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' }, day))
+      .toBe('Your CMX subscription ended on 1 Mar. You can view and export your data until 15 Mar. Contact CWorks to renew.');
+  });
+
+  it('shows nothing in any other state, or before the profile has loaded', () => {
+    for (const state of ['Active', 'EndingSoon', 'Suspended', 'DueForDeletion']) {
+      expect(subscriptionBanner({ state, endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' }, day)).toBeNull();
+    }
+    expect(subscriptionBanner(undefined, day)).toBeNull();
+  });
+
+  it('has the sentence in Arabic with both dates', () => {
+    const text = (ar as { subscription: { readOnlyBanner: string } }).subscription.readOnlyBanner;
+    expect(text).toContain('{{endsOn}}');
+    expect(text).toContain('{{until}}');
+    expect((en as { subscription: { readOnlyBanner: string } }).subscription.readOnlyBanner).toContain('{{until}}');
+  });
+});

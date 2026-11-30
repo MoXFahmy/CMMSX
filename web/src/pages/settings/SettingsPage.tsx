@@ -16,7 +16,7 @@ import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChecklistsCard } from '@/pages/assets/AssetChecklists';
 import { DataTable } from 'mantine-datatable';
-import { IconDevices, IconEdit, IconKey, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
+import { IconDevices, IconEdit, IconKey, IconMailForward, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
 import { DevicesModal } from '@/components/DevicesModal';
 import { AnonymiseModal } from '@/components/AnonymiseModal';
 import { TargetsEditor, timeZones } from './TargetsEditor';
@@ -47,6 +47,9 @@ import { fromNow, handleFormError, notifyError, notifySuccess } from '@/componen
 import { listItems } from '@/components/listLabels';
 import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
+import { StatusChip } from '@/components/StatusChip';
+import { DataExportSettings } from './DataExportSettings';
+import { seatsLine, type Seats } from './seats';
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -79,6 +82,7 @@ export function SettingsPage() {
     { value: 'security', label: t('security.title'), show: can(P.settingsManage) },
     { value: 'activity', label: t('activity.title'), show: can(P.settingsManage) },
     { value: 'storage', label: t('storage.title'), show: can(P.settingsManage) },
+    { value: 'your-data', label: t('yourData.title'), show: can(P.settingsManage) },
     { value: 'print-layouts', label: t('print.title'), show: can(P.settingsManage) },
     { value: 'import', label: t('settings.import'), show: can(P.settingsManage) },
     { value: 'ai-usage', label: t('ai.usageTab'), show: can(P.settingsManage) },
@@ -106,6 +110,7 @@ export function SettingsPage() {
         <Tabs.Panel value="security"><SecuritySettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="activity"><ActivityLog /></Tabs.Panel>
         <Tabs.Panel value="storage"><StorageSettings /></Tabs.Panel>
+        <Tabs.Panel value="your-data"><DataExportSettings /></Tabs.Panel>
         <Tabs.Panel value="print-layouts"><PrintLayoutsSettings /></Tabs.Panel>
         <Tabs.Panel value="import"><ImportSettings /></Tabs.Panel>
         <Tabs.Panel value="ai-usage"><AiUsageSettings /></Tabs.Panel>
@@ -379,6 +384,8 @@ function UserSettings() {
   const navigate = useNavigate();
   const { data, isFetching } = useQuery({ queryKey: ['users'], queryFn: () => get<User[]>('/users') });
   const { data: roles } = useQuery({ queryKey: ['roles'], queryFn: () => get<Role[]>('/roles') });
+  // The plan's limits (0.29.4); saving a person refreshes it with the list (same key prefix).
+  const { data: seats } = useQuery({ queryKey: ['users', 'seats'], queryFn: () => get<Seats>('/users/seats') });
   // Every site and place the editor may see, whatever site the header switch is on.
   const { data: h } = useQuery({ queryKey: ['hierarchy', 'all-sites'], queryFn: () => getAllSites<Hierarchy>('/locations/hierarchy'), staleTime: 60_000 });
   const { terms } = useAuth();
@@ -389,19 +396,20 @@ function UserSettings() {
   const [pwUser, setPwUser] = useState<User | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [devicesUser, setDevicesUser] = useState<User | null>(null);
-  const blank = { fullName: '', email: '', jobTitle: '', phone: '', isActive: true, roleIds: [] as string[], password: '', purchaseApprovalLimit: '' as number | '',
+  const blank = { fullName: '', email: '', jobTitle: '', phone: '', isActive: true, roleIds: [] as string[], password: '', invite: true, purchaseApprovalLimit: '' as number | '',
     siteIds: [] as string[], locationIds: [] as string[] };
   const form = useForm({ initialValues: blank });
   const pwForm = useForm({ initialValues: { password: '' } });
   const open = (u: User | null) => {
     setEditing(u);
-    form.setValues(u ? { fullName: u.fullName, email: u.email, jobTitle: u.jobTitle ?? '', phone: u.phone ?? '', isActive: u.isActive, roleIds: u.roles.map((r) => r.roleId), password: '',
+    form.setValues(u ? { fullName: u.fullName, email: u.email, jobTitle: u.jobTitle ?? '', phone: u.phone ?? '', isActive: u.isActive, roleIds: u.roles.map((r) => r.roleId), password: '', invite: false,
       purchaseApprovalLimit: u.purchaseApprovalLimit ?? '', siteIds: u.siteIds ?? [], locationIds: u.locationIds ?? [] } : blank);
     form.clearErrors(); m.open();
   };
   const save = async (v: typeof blank) => {
     const body = { ...v, purchaseApprovalLimit: v.purchaseApprovalLimit === '' ? null : v.purchaseApprovalLimit };
-    try { if (editing) await put(`/users/${editing.id}`, { ...body, password: null }); else await post('/users', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['users'] }); m.close(); }
+    // An invitation has no password: the person chooses theirs from the e-mailed link (0.29.4).
+    try { if (editing) await put(`/users/${editing.id}`, { ...body, password: null, invite: false }); else await post('/users', { ...body, password: v.invite ? null : v.password }); notifySuccess(!editing && v.invite ? t('settings.invitationSent') : t('common.saved')); await qc.invalidateQueries({ queryKey: ['users'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   };
   const submit = form.onSubmit(async (v) => {
@@ -418,6 +426,9 @@ function UserSettings() {
     }
     await save(v);
   });
+  const resendInvite = async (u: User) => {
+    try { await post(`/users/${u.id}/invite`); notifySuccess(t('settings.inviteSent')); } catch (e) { notifyError(e); }
+  };
   const submitPw = pwForm.onSubmit(async (v) => {
     try { await post(`/users/${pwUser!.id}/password`, v); notifySuccess(t('settings.passwordReset')); setPwUser(null); pwForm.reset(); } catch (e) { handleFormError(pwForm, e); }
   });
@@ -429,6 +440,7 @@ function UserSettings() {
           <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newUser')}</Button>
         </Group>
       </Group>
+      {seats && <Text fz="sm" c="dimmed" px="md" pb="xs" data-testid="seats-line">{seatsLine(seats, t)}</Text>}
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} columns={[
         { accessor: 'fullName', title: t('common.name'), render: (u) => <Stack gap={0}><Text fz="sm" fw={500}>{u.fullName}</Text>
           {u.isServiceAccount ? <Badge size="xs" variant="light" color="violet" w="fit-content">{t('serviceAccounts.badge')}</Badge> : <Text fz="xs" c="dimmed">{u.email}</Text>}</Stack> },
@@ -440,8 +452,8 @@ function UserSettings() {
           : <Text fz="sm" c="dimmed">{t('access.allSites', { sites: terms.sites.toLowerCase() })}</Text>) },
         { accessor: 'lastLoginAt', title: t('settings.lastLogin'), render: (u) => (u.lastLoginAt ? fromNow(u.lastLoginAt) : t('settings.never')) },
         { accessor: 'isActive', title: t('common.status'), render: (u) => (u.anonymisedAt ? <Badge color="dark" variant="light">{t('anonymise.badge')}</Badge>
-          : <ActiveChip active={!!u.isActive} />) },
-        { accessor: 'actions', title: '', width: 150, render: (u) => (u.anonymisedAt ? null : u.isServiceAccount ? (
+          : u.invited && u.isActive ? <StatusChip tone="waiting" label={t('settings.invited')} /> : <ActiveChip active={!!u.isActive} />) },
+        { accessor: 'actions', title: '', width: 180, render: (u) => (u.anonymisedAt ? null : u.isServiceAccount ? (
           // 0.26.0: a service account is edited in its own dialog; its keys are under API keys; deleting it revokes them.
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => setServiceAccount(u)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>
@@ -454,6 +466,7 @@ function UserSettings() {
         ) : (
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => open(u)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>
+            {u.invited && u.isActive && <ActionIcon variant="subtle" color="gray" onClick={() => void resendInvite(u)} aria-label={t('settings.resendInvite')} title={t('settings.resendInvite')}><IconMailForward size={16} /></ActionIcon>}
             <ActionIcon variant="subtle" color="gray" onClick={() => setPwUser(u)} aria-label={t('settings.resetPassword')}><IconKey size={16} /></ActionIcon>
             <ActionIcon variant="subtle" color="gray" onClick={() => setDevicesUser(u)} aria-label={t('devices.title')}><IconDevices size={16} /></ActionIcon>
             {/* 0.25.0: an inactive sign-in (with or without an employee record) can be anonymised. */}
@@ -479,7 +492,8 @@ function UserSettings() {
             // A place deleted since it was given still shows, so it can be taken off.
             data={[...placeOptions, ...form.values.locationIds.filter((id) => h && !placeOptions.some((o) => o.value === id)).map((id) => ({ value: id, label: (editing?.deletedLocationIds ?? []).includes(id) ? t('access.deletedPlace') : t('access.hiddenPlace') }))]}
             {...form.getInputProps('locationIds')} />
-          {!editing && <PasswordInput label={t('settings.initialPassword')} required {...form.getInputProps('password')} />}
+          {!editing && <Switch label={t('settings.inviteSwitch')} description={t('settings.inviteHint')} {...form.getInputProps('invite', { type: 'checkbox' })} />}
+          {!editing && !form.values.invite && <PasswordInput label={t('settings.initialPassword')} required {...form.getInputProps('password')} />}
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>

@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import type { Subscription } from '@/subscription';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
 
@@ -49,11 +50,11 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
 const title = async (res: Response) => { try { return ((await res.json()) as { title?: string }).title ?? `Request failed (${res.status})`; } catch { return `Request failed (${res.status})`; } };
 
 /** Who is signed in (throws Offline or SignedOut). */
-export async function fetchMe(): Promise<{ userId: string; employeeId?: string | null; fullName: string }> {
+export async function fetchMe(): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription }> {
   const res = await call('/auth/me', undefined, QUICK_MS);
   if (!res.ok) throw new Error(await title(res));
-  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null };
-  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName };
+  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription };
+  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription };
 }
 
 /** My jobs, or null when the phone's copy (etag) is still current. */
@@ -105,6 +106,8 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
         body: JSON.stringify({ clientId: c.clientId, at: c.at, type: c.type, workOrderId: c.workOrderId, payload: c.payload, userId: c.userId }),
       }, SEND_MS);
     }
+    // The subscription is read-only (0.29.4): not this change's fault. Keep it; it is sent after renewal.
+    if (res.status === 423 && res.headers.get('X-Subscription') === 'read-only') return { kind: 'paused' };
     if (res.status === 409) {
       const a = (await res.clone().json().catch(() => ({}))) as { code?: string };
       if (a.code === 'otherUser') return { kind: 'otherUser' };

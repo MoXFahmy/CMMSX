@@ -3,8 +3,10 @@
  * whoever made it. On the first contact with the server after an offline start, and on every sign-in, the phone checks
  * who is really signed in: if it is someone else, the previous person's copy is wiped (their queue stays, for them).
  */
+import type { Subscription } from '@/subscription';
+
 export type IdentityDeps = {
-  fetchMe(): Promise<{ userId: string; fullName: string; employeeId?: string | null }>;
+  fetchMe(): Promise<{ userId: string; fullName: string; employeeId?: string | null; subscription?: Subscription }>;
   getMeta<T>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;
   wipeCopy(userId: string): Promise<void>;

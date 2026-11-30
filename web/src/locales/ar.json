@@ -133,7 +133,22 @@
     "saveAndSignIn": "حفظ وتسجيل الدخول",
     "otherSessionTitle": "أنت مسجّل الدخول على جهاز آخر",
     "otherSession": "أنت مسجّل الدخول على {{device}} (آخر استخدام {{when}}). هل تسجّل الدخول هنا وتنهي تلك الجلسة؟",
-    "signInHere": "سجّل الدخول هنا"
+    "signInHere": "سجّل الدخول هنا",
+    "forgotLink": "نسيت كلمة المرور؟",
+    "forgotTitle": "نسيت كلمة المرور؟",
+    "forgotSubtitle": "أدخل بريدك الإلكتروني وسنرسل لك رابطًا لاختيار كلمة مرور جديدة.",
+    "sendResetLink": "إرسال الرابط",
+    "forgotDone": "إذا كان لدى {{email}} حساب، فقد أرسلنا رابطًا لاختيار كلمة مرور جديدة.",
+    "forgotDoneHint": "الرابط صالح لمدة ساعة واحدة. قد يستغرق وصوله بضع دقائق، فتحقق من البريد غير المرغوب فيه أيضًا.",
+    "backToSignIn": "العودة إلى تسجيل الدخول",
+    "checkingLink": "جارٍ التحقق من الرابط…",
+    "linkInvalidHelp": "اطلب من مسؤول النظام دعوتك مرة أخرى، أو استخدم «نسيت كلمة المرور؟» في صفحة تسجيل الدخول.",
+    "setPasswordWelcome": "أهلاً، {{name}}",
+    "setPasswordInvite": "دعتك {{organization}} إلى CMX. اختر كلمة مرور لتبدأ.",
+    "setPasswordReset": "اختر كلمة مرور جديدة لـ {{email}}.",
+    "passwordRuleMin": "{{min}} أحرف أو أكثر، مع حروف كبيرة وصغيرة ورقم",
+    "savePassword": "حفظ كلمة المرور",
+    "passwordSaved": "تم حفظ كلمة المرور. سجّل الدخول بها."
   },
   "status": {
     "Active": "نشط",
@@ -516,7 +531,13 @@
     "prPrefix": "بادئة طلب الشراء",
     "purchasingTab": "المشتريات",
     "restartYearly": "إعادة الترقيم كل سنة",
-    "restartYearlyHint": "تحمل أوامر العمل والطلبات وأوامر الشراء وطلبات الشراء ومجموعات العمل والعقود السنة في رقمها (WO-2027-00001) وتبدأ من 1 كل سنة. أرقام الأصول تستمر كما هي."
+    "restartYearlyHint": "تحمل أوامر العمل والطلبات وأوامر الشراء وطلبات الشراء ومجموعات العمل والعقود السنة في رقمها (WO-2027-00001) وتبدأ من 1 كل سنة. أرقام الأصول تستمر كما هي.",
+    "inviteSwitch": "إرسال دعوة",
+    "inviteHint": "يصلهم بريد إلكتروني برابط لاختيار كلمة المرور بأنفسهم. أوقف هذا الخيار لكتابة كلمة مرور أولى بنفسك، للأشخاص الذين ليس لديهم بريد إلكتروني.",
+    "invited": "مدعو",
+    "resendInvite": "إرسال الرابط مرة أخرى",
+    "inviteSent": "تم إرسال الرابط.",
+    "invitationSent": "تم الحفظ. أرسلنا الدعوة بالبريد الإلكتروني."
   },
   "wo": {
     "title": "أوامر العمل",
@@ -3474,7 +3495,12 @@
       "PasswordResetRequested": "طلب إعادة تعيين كلمة المرور",
       "PasswordSet": "اختيار كلمة المرور",
       "PasswordReset": "إعادة تعيين كلمة المرور",
-      "Anonymised": "إزالة الهوية"
+      "Anonymised": "إزالة الهوية",
+      "PlanChanged": "تغيير الخطة",
+      "SubscriptionStateChanged": "تغيير حالة الاشتراك",
+      "MissedOccurrencesSkipped": "تخطي مرات الصيانة الفائتة",
+      "ExportRequested": "طلب تصدير البيانات",
+      "ExportDownloaded": "تنزيل تصدير البيانات"
     },
     "types": {
       "WorkOrder": "أمر عمل",
@@ -3517,7 +3543,8 @@
       "ContractAsset": "أصل مشمول",
       "StockLevel": "مستوى المخزون",
       "StockCountLine": "بند جرد",
-      "UserRole": "دور"
+      "UserRole": "دور",
+      "OrganizationExport": "تصدير البيانات"
     }
   },
   "storage": {
@@ -3627,5 +3654,61 @@
     "safetyAr": "ملاحظات السلامة (عربي)",
     "stepAr": "الخطوة (عربي)",
     "descriptionAr": "الوصف (عربي)"
+  },
+  "subscription": {
+    "readOnlyBanner": "انتهى اشتراكك في CMX في {{endsOn}}. يمكنك عرض بياناتك وتصديرها حتى {{until}}. تواصل مع CWorks للتجديد.",
+    "paused": "انتهى اشتراك مؤسستك في CMX. هذه التغييرات محفوظة على الهاتف وستُرسل عند تجديد الاشتراك."
+  },
+  "seats": {
+    "officeOf_zero": "{{used}} من {{count}} مستخدم مكتبي",
+    "officeOf_one": "{{used}} من مستخدم مكتبي واحد",
+    "officeOf_two": "{{used}} من مستخدمين مكتبيين",
+    "officeOf_few": "{{used}} من {{count}} مستخدمين مكتبيين",
+    "officeOf_many": "{{used}} من {{count}} مستخدمًا مكتبيًا",
+    "officeOf_other": "{{used}} من {{count}} مستخدم مكتبي",
+    "office_zero": "لا يوجد مستخدمون مكتبيون",
+    "office_one": "مستخدم مكتبي واحد",
+    "office_two": "مستخدمان مكتبيان",
+    "office_few": "{{count}} مستخدمين مكتبيين",
+    "office_many": "{{count}} مستخدمًا مكتبيًا",
+    "office_other": "{{count}} مستخدم مكتبي",
+    "technicianOf_zero": "{{used}} من {{count}} فني",
+    "technicianOf_one": "{{used}} من فني واحد",
+    "technicianOf_two": "{{used}} من فنيين",
+    "technicianOf_few": "{{used}} من {{count}} فنيين",
+    "technicianOf_many": "{{used}} من {{count}} فنيًا",
+    "technicianOf_other": "{{used}} من {{count}} فني",
+    "technician_zero": "لا يوجد فنيون",
+    "technician_one": "فني واحد",
+    "technician_two": "فنيان",
+    "technician_few": "{{count}} فنيين",
+    "technician_many": "{{count}} فنيًا",
+    "technician_other": "{{count}} فني",
+    "requester_zero": "لا يوجد مقدمو طلبات",
+    "requester_one": "مقدم طلب واحد",
+    "requester_two": "مقدما طلبات",
+    "requester_few": "{{count}} مقدمي طلبات",
+    "requester_many": "{{count}} مقدم طلب",
+    "requester_other": "{{count}} مقدم طلب"
+  },
+  "yourData": {
+    "title": "بياناتك",
+    "intro": "احصل على نسخة من كل ما تحتفظ به مؤسستك في CMX: ملف مقروء لكل نوع من السجلات، إضافةً إلى ملفاتك. تُجهَّز النسخة في الخلفية ويمكن تنزيلها لمدة 7 أيام.",
+    "prepare": "تجهيز نسخة",
+    "started": "بدأنا تجهيز نسختك. يمكنك مغادرة هذه الصفحة؛ ستظهر هنا عندما تصبح جاهزة.",
+    "requestedAt": "تاريخ الطلب",
+    "requestedBy": "طلبها",
+    "size": "الحجم",
+    "until": "التنزيل حتى",
+    "download": "تنزيل",
+    "none": "لا توجد نسخ بعد.",
+    "expired": "انتهت صلاحية هذه النسخة. جهّز نسخة جديدة.",
+    "status": {
+      "Queued": "في انتظار البدء",
+      "Running": "قيد التجهيز",
+      "Ready": "جاهزة",
+      "Failed": "فشلت",
+      "Expired": "منتهية"
+    }
   }
 }

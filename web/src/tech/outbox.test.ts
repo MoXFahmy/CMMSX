@@ -26,6 +26,24 @@ const answers = (map: Record<string, SendResult>) => {
 };
 
 describe('drain', () => {
+  it('keeps changes waiting while the subscription is paused (read-only)', async () => {
+    const store = memoryStore([change('a', 1, 'u1', { tries: 2 }), change('b', 2), change('c', 3)]);
+    const { sent, send } = answers({ a: { kind: 'paused' } });
+    const r = await drain(store, 'u1', send, () => 1_000);
+    // Nothing after the paused change is sent, and the change is kept as it was: waiting, same tries, no wait, not failed.
+    expect(sent).toEqual(['a']);
+    expect(r).toEqual({ sent: 0, failed: 0, stoppedBy: 'paused' });
+    expect(store.items.get('a')).toMatchObject({ state: 'waiting', tries: 2 });
+    expect(store.items.get('a')?.nextTryAt).toBeUndefined();
+    expect([...store.items.values()].map((c) => c.state)).toEqual(['waiting', 'waiting', 'waiting']);
+    // After renewal the next drain sends them all, oldest first.
+    const after = answers({});
+    const again = await drain(store, 'u1', after.send, () => 2_000);
+    expect(after.sent).toEqual(['a', 'b', 'c']);
+    expect(again).toEqual({ sent: 3, failed: 0 });
+    expect(store.items.size).toBe(0);
+  });
+
   it('sends oldest first and removes what the server took', async () => {
     const store = memoryStore([change('b', 2), change('a', 1), change('c', 3)]);
     const { sent, send } = answers({});

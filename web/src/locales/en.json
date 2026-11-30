@@ -133,7 +133,22 @@
     "saveAndSignIn": "Save and sign in",
     "otherSessionTitle": "You're signed in on another device",
     "otherSession": "You're signed in on {{device}} (last used {{when}}). Sign in here and end that session?",
-    "signInHere": "Sign in here"
+    "signInHere": "Sign in here",
+    "forgotLink": "Forgot password?",
+    "forgotTitle": "Forgot your password?",
+    "forgotSubtitle": "Enter your e-mail and we'll send you a link to choose a new one.",
+    "sendResetLink": "Send the link",
+    "forgotDone": "If {{email}} has an account, we sent a link to choose a new password.",
+    "forgotDoneHint": "The link is valid for 1 hour. It may take a few minutes to arrive; check your spam folder too.",
+    "backToSignIn": "Back to sign in",
+    "checkingLink": "Checking your link…",
+    "linkInvalidHelp": "Ask your administrator to invite you again, or use \"Forgot password?\" on the sign-in page.",
+    "setPasswordWelcome": "Welcome, {{name}}",
+    "setPasswordInvite": "{{organization}} invited you to CMX. Choose a password to start.",
+    "setPasswordReset": "Choose a new password for {{email}}.",
+    "passwordRuleMin": "{{min}}+ characters with upper, lower case and a digit",
+    "savePassword": "Save password",
+    "passwordSaved": "Your password is saved. Sign in with it."
   },
   "status": {
     "Active": "Active",
@@ -432,7 +447,13 @@
     "prPrefix": "Purchase request prefix",
     "purchasingTab": "Purchasing",
     "restartYearly": "Restart numbers each year",
-    "restartYearlyHint": "Work orders, requests, orders, purchase requests, work groups and contracts get the year in their number (WO-2027-00001) and start again at 1 each year. Asset numbers keep running."
+    "restartYearlyHint": "Work orders, requests, orders, purchase requests, work groups and contracts get the year in their number (WO-2027-00001) and start again at 1 each year. Asset numbers keep running.",
+    "inviteSwitch": "Send an invitation",
+    "inviteHint": "They get an e-mail with a link to choose their own password. Switch this off to type a first password yourself, for people without e-mail.",
+    "invited": "Invited",
+    "resendInvite": "Send the link again",
+    "inviteSent": "We sent the link.",
+    "invitationSent": "Saved. We e-mailed the invitation."
   },
   "audit": {
     "Created": "created this record",
@@ -3310,7 +3331,12 @@
       "PasswordResetRequested": "Password reset requested",
       "PasswordSet": "Password chosen",
       "PasswordReset": "Password reset",
-      "Anonymised": "Anonymised"
+      "Anonymised": "Anonymised",
+      "PlanChanged": "Plan changed",
+      "SubscriptionStateChanged": "Subscription status changed",
+      "MissedOccurrencesSkipped": "Missed occurrences skipped",
+      "ExportRequested": "Data export requested",
+      "ExportDownloaded": "Data export downloaded"
     },
     "types": {
       "WorkOrder": "Work order",
@@ -3353,7 +3379,8 @@
       "ContractAsset": "Covered asset",
       "StockLevel": "Stock level",
       "StockCountLine": "Count line",
-      "UserRole": "Role"
+      "UserRole": "Role",
+      "OrganizationExport": "Data export"
     }
   },
   "storage": {
@@ -3455,5 +3482,41 @@
     "safetyAr": "Safety notes (Arabic)",
     "stepAr": "Step (Arabic)",
     "descriptionAr": "Description (Arabic)"
+  },
+  "subscription": {
+    "readOnlyBanner": "Your CMX subscription ended on {{endsOn}}. You can view and export your data until {{until}}. Contact CWorks to renew.",
+    "paused": "Your organization's CMX subscription has ended. These changes are kept on the phone and will be sent when it is renewed."
+  },
+  "seats": {
+    "officeOf_one": "{{used}} of {{count}} office user",
+    "officeOf_other": "{{used}} of {{count}} office users",
+    "office_one": "{{count}} office user",
+    "office_other": "{{count}} office users",
+    "technicianOf_one": "{{used}} of {{count}} technician",
+    "technicianOf_other": "{{used}} of {{count}} technicians",
+    "technician_one": "{{count}} technician",
+    "technician_other": "{{count}} technicians",
+    "requester_one": "{{count}} requester",
+    "requester_other": "{{count}} requesters"
+  },
+  "yourData": {
+    "title": "Your data",
+    "intro": "Get a copy of everything your organization keeps in CMX: one readable file for each kind of record, and your files. It is prepared in the background and can be downloaded for 7 days.",
+    "prepare": "Prepare a copy",
+    "started": "We started preparing your copy. You can leave this page; it is listed here when it is ready.",
+    "requestedAt": "Requested",
+    "requestedBy": "Requested by",
+    "size": "Size",
+    "until": "Download until",
+    "download": "Download",
+    "none": "No copies yet.",
+    "expired": "This copy has expired. Prepare a new one.",
+    "status": {
+      "Queued": "Waiting to start",
+      "Running": "Preparing",
+      "Ready": "Ready",
+      "Failed": "Failed",
+      "Expired": "Expired"
+    }
   }
 }

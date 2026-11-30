@@ -91,6 +91,23 @@ describe('api', () => {
     expect(await sendChange(change())).toEqual({ kind: 'otherUser' });
   });
 
+  it('a change refused because the subscription is read-only is paused, not failed (0.29.4)', async () => {
+    const readOnly = { status: 423, headers: { 'X-Subscription': 'read-only' } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ title: 'Read-only', status: 423, code: 'subscription-read-only' }), readOnly));
+    expect(await sendChange(change())).toEqual({ kind: 'paused' });
+    // A photo upload is the same.
+    expect(await sendChange(change({ fileKey: 'f1', payload: { kind: 'photo' } }), new Blob(['x']))).toEqual({ kind: 'paused' });
+    // A 423 without the header is somebody else's refusal (a locked record, say): shown as the refusal it is.
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ title: 'Locked.' }), { status: 423 }));
+    expect(await sendChange(change())).toEqual({ kind: 'rejected', message: 'Locked.' });
+  });
+
+  it('who is signed in also carries the subscription, for the read-only banner (0.29.4)', async () => {
+    const subscription = { state: 'ReadOnly', endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user: { id: 'u1', fullName: 'Ann' }, employeeId: 'e1', subscription }), { status: 200 }));
+    expect(await fetchMe()).toEqual({ userId: 'u1', employeeId: 'e1', fullName: 'Ann', subscription });
+  });
+
   it('a server error is told apart from no signal', async () => {
     vi.stubGlobal('fetch', async () => new Response('', { status: 500 }));
     expect(await sendChange(change())).toEqual({ kind: 'retry', serverError: true });

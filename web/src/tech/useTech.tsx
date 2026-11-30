@@ -10,6 +10,7 @@ import { keepData } from './persist';
 import i18n from '@/i18n';
 import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
+import type { Subscription } from '@/subscription';
 
 /** starting → ready; or why the technician view can't show jobs. */
 export type Phase = 'starting' | 'ready' | 'signedOut' | 'passwordExpired' | 'revoked' | 'locked' | 'noCopy';
@@ -29,6 +30,10 @@ type TechState = {
   /** Changes the server took that the phone's copy doesn't show yet (shown on top of it like waiting ones). */
   sent: SentChange[];
   lastRefresh?: number; notes: Note[]; busy: boolean;
+  /** The organization's subscription as the server last said (0.29.4); unknown until it has been reached. */
+  subscription?: Subscription;
+  /** The last send was refused because the subscription is read-only: the waiting changes are kept for after renewal. */
+  paused: boolean;
   /** Why the last refresh failed, when it wasn't just missing signal ('server': the server failed). */
   problem?: string;
   refresh(): Promise<void>; drainNow(now?: boolean): Promise<void>;
@@ -61,6 +66,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const [sentRaw, setSent] = useState<SentChange[]>([]);
   const [problem, setProblem] = useState<string>();
   const [fetchedAt, setFetchedAt] = useState<number>();
+  const [subscription, setSubscription] = useState<Subscription>();
+  const [paused, setPaused] = useState(false);
   const draining = useRef(false);
   const user = useRef<string | undefined>(undefined);
   /** Whether the server has confirmed who is signed in since the view opened (not yet after an offline start). */
@@ -84,6 +91,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
     setPhase('signedOut');
   }, [revoked]);
 
+  /** What the server says about the subscription is kept, so the banner shows on an offline start too. */
+  const rememberSubscription = useCallback((s: Subscription | undefined) => { setSubscription(s); void setMeta('subscription', s); }, []);
+
   const contact = useCallback(async () => { setOnline(true); await setMeta('lastContactAt', Date.now()); }, []);
 
   /**
@@ -95,6 +105,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
     try {
       const { me } = await confirmUser(identity);
       confirmed.current = true;
+      rememberSubscription(me.subscription);
       if (!me.employeeId) { window.location.replace('/'); return false; }
       if (me.userId !== user.current) {
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
@@ -109,7 +120,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       else if (e instanceof SignedOut) await ended(e);
       return false;
     }
-  }, [contact, ended, reloadQueue]);
+  }, [contact, ended, reloadQueue, rememberSubscription]);
 
   const refresh = useCallback(async () => {
     if (!(await ensureUser())) return;
@@ -158,6 +169,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (r.stoppedBy === 'serverError') await contact(); // there is signal; the server failed
       if (r.stoppedBy === 'signedOut' && last?.kind === 'signedOut') await ended(last);
       if (r.stoppedBy === 'otherUser') confirmed.current = false; // someone else signed in meanwhile: check again next time
+      if (r.stoppedBy === 'paused') { setPaused(true); await contact(); } // there is signal; the changes wait for the renewal
+      else if (r.sent > 0) setPaused(false);
     } finally {
       draining.current = false;
       await reloadQueue();
@@ -173,6 +186,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
         // Records who is signed in before anything else (wiping someone else's copy), even if this goes on to the full app.
         const { me } = await confirmUser(identity);
         confirmed.current = true;
+        rememberSubscription(me.subscription);
         if (!me.employeeId || localStorage.getItem(MODE_KEY) === 'full') { window.location.replace('/'); return; }
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
         await contact();
@@ -189,6 +203,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
         user.current = id; setUserId(id); setFullName(await getMeta<string>('fullName') ?? undefined);
         if (e instanceof SignedOut) { await revoked(); return; }
         setOnline(false);
+        setSubscription((await getMeta<Subscription>('subscription')) ?? undefined);
         if (!id) { setPhase('noCopy'); return; }
         await reloadQueue();
         if (Date.now() - ((await getMeta<number>('lastContactAt')) ?? 0) > LOCK_AFTER_MS) { setPhase('locked'); return; }
@@ -246,9 +261,12 @@ export function TechProvider({ children }: { children: ReactNode }) {
     return true;
   }, []);
 
+  // Nothing waiting, nothing paused.
+  useEffect(() => { if (queue.length === 0) setPaused(false); }, [queue.length]);
+
   const sent = useMemo(() => stillShown(sentRaw, fetchedAt), [sentRaw, fetchedAt]);
-  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, refresh, drainNow, add, retry, discard, signOut }),
-    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, refresh, drainNow, add, retry, discard, signOut]);
+  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, paused, refresh, drainNow, add, retry, discard, signOut }),
+    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, paused, refresh, drainNow, add, retry, discard, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

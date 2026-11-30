@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { SOURCES, changeSummary, fileKind, parseChanges } from './activity';
+import { ACTIONS, SOURCES, changeSummary, fileKind, parseChanges } from './activity';
 
 const t = ((key: string, o?: Record<string, unknown>) => (key === 'activity.more' ? `+${o?.count} more` : key)) as never;
 
@@ -37,6 +37,16 @@ describe('activity log helpers (0.25.0)', () => {
     for (const source of SOURCES) {
       expect((en.activity.sources as Record<string, string>)[source]).toBeTruthy();
       expect((ar.activity.sources as Record<string, string>)[source]).toBeTruthy();
+    }
+  });
+});
+
+describe('activity actions (0.29.4)', () => {
+  it('every action the server writes has a label in both languages', () => {
+    for (const a of ['PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset']) {
+      expect(ACTIONS).toContain(a);
+      expect((en as { activity: { actions: Record<string, string> } }).activity.actions[a]).toBeTruthy();
+      expect((ar as { activity: { actions: Record<string, string> } }).activity.actions[a]).toBeTruthy();
     }
   });
 });

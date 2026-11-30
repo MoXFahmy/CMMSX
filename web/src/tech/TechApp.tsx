@@ -19,6 +19,8 @@ import { TECH_NAV_HEIGHT, syncStrip } from './jobLayout';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
 import { JobPage } from './JobPage';
+import { PausedNotice } from './PausedNotice';
+import { SubscriptionBanner } from '@/components/SubscriptionBanner';
 import { DayPage } from './DayPage';
 import { PlacePage } from './PlacePage';
 import { ScanPage } from './ScanPage';
@@ -98,7 +100,7 @@ export function TechApp() {
 }
 
 function TechShell() {
-  const { phase } = useTech();
+  const { phase, subscription } = useTech();
   const locked = useLock(phase === 'ready');
   usePush(phase === 'ready');
   if (phase !== 'ready') return <PhaseScreen phase={phase} />;
@@ -110,6 +112,7 @@ function TechShell() {
         <SyncStrip />
       </div>
       <Box p="sm" maw={720} mx="auto">
+        <SubscriptionBanner subscription={subscription} mb="sm" />
         <Routes>
           <Route path="/tech" element={<MyJobsPage />} />
           <Route path="/tech/jobs/:id" element={<JobPage />} />
@@ -301,6 +304,7 @@ function SyncPage() {
   });
   return (
     <Stack gap="sm">
+      <PausedNotice />
       <BiometricSetting />
       <Card withBorder p="sm">
         <Group justify="space-between">

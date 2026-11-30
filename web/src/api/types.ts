@@ -77,6 +77,8 @@ export type Me = {
   access?: { limited: boolean; branches: boolean; sites: { id: string; code: string; name: string; isActive: boolean }[]; siteId?: string | null };
   /** The home page cards of all the person's roles and the menu items they hide (0.22.0). */
   home?: { cards: HomeCard[]; hiddenModules: string[] };
+  /** The organization's subscription (0.29.4); the app shows a banner while it is read-only. */
+  subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null };
 };
 
 export type Site = {
@@ -165,6 +167,8 @@ export type User = {
   siteIds?: string[]; locationIds?: string[]; /** Places given to the person that no longer exist (the server says; the editor may not see every place). */ deletedLocationIds?: string[];
   /** When this sign-in was anonymised (0.25.0); it stays closed. */
   anonymisedAt?: string | null;
+  /** Invited, and has not chosen a password yet (0.29.4). */
+  invited?: boolean;
   /** A service account (0.26.0): an account for a system, which API keys act as. */
   isServiceAccount?: boolean;
 };

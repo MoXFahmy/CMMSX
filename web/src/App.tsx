@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-rou
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './components/AppLayout';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
+import { ForgotPasswordPage, SetPasswordPage } from './pages/PasswordPages';
 import { HomePage } from './pages/home/HomePage';
 import { LocationsPage } from './pages/locations/LocationsPage';
 import { AssetsPage } from './pages/assets/AssetsPage';
@@ -52,6 +53,9 @@ export function App() {
   if (location.pathname === '/tech' || location.pathname.startsWith('/tech/')) return <TechApp />;
   // The requester's single-use answer page works with or without a sign-in (0.10.0).
   if (location.pathname.startsWith('/feedback/')) return <Routes><Route path="/feedback/:token" element={<RequestFeedbackPage />} /></Routes>;
+  // The e-mailed password pages (0.29.4) work with or without a session, and are never sent through the sign-in redirect.
+  if (location.pathname === '/set-password') return <Routes><Route path="/set-password" element={<SetPasswordPage />} /></Routes>;
+  if (location.pathname === '/forgot-password') return <Routes><Route path="/forgot-password" element={<ForgotPasswordPage />} /></Routes>;
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!me) {
     return (

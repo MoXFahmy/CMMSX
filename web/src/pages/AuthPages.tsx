@@ -9,7 +9,7 @@ import { ApiError, get, post } from '@/api/client';
 import { appVersionLabel, fromNow, handleFormError, notifyError } from '@/components/utils';
 import { PASSWORD_EXPIRED_FLAG, signInStep } from './auth/signIn';
 
-function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+export function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const { t } = useTranslation();
   return (
     <Center mih="100vh" p="md" style={{ background: 'var(--cmx-canvas)' }}>
@@ -137,7 +137,12 @@ export function LoginPage() {
   const [other, setOther] = useState<{ creds: Credentials; device: string; lastSeenAt?: string } | null>(null);
   // 0.29.0: the organization's e-mail isn't confirmed yet; no navigation, just a way to ask for the link again.
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
-  const form = useForm({ initialValues: { email: '', password: '', rememberMe: true } });
+  // The e-mail from the page where a password was just chosen (0.29.4).
+  const [startParams] = useSearchParams();
+  const presetEmail = startParams.get('email') ?? '';
+  // 0.29.4: the organization's subscription has ended; the server's message, not "no permission".
+  const [ended, setEnded] = useState<string | null>(null);
+  const form = useForm({ initialValues: { email: presetEmail, password: '', rememberMe: true } });
   const renewForm = useForm({
     initialValues: { newPassword: '', repeat: '' },
     validate: { repeat: (v, all) => (v === all.newPassword ? null : t('auth.passwordsDiffer')) },
@@ -152,6 +157,7 @@ export function LoginPage() {
     const body = (e.body ?? {}) as { title?: string; device?: string; lastSeenAt?: string };
     if (step === 'renew') { setRenew({ creds, message: body.title ?? e.message }); return true; }
     if (step === 'unconfirmed') { setUnconfirmed(body.title ?? e.message); return true; }
+    if (step === 'ended') { setEnded(body.title ?? e.message); return true; }
     if (step === 'other-session') { setOther({ creds, device: body.device ?? '', lastSeenAt: body.lastSeenAt }); return true; }
     return false;
   };
@@ -159,6 +165,7 @@ export function LoginPage() {
   const signIn = async (creds: Credentials, endOtherSessions = false) => {
     setBusy(true);
     setUnconfirmed(null);
+    setEnded(null);
     try { await post('/auth/login', { ...creds, technician, endOtherSessions }); await after(); }
     catch (e) { if (!next(e, creds)) notifyError(e); }
     finally { setBusy(false); }
@@ -215,9 +222,12 @@ export function LoginPage() {
       <form onSubmit={submit}>
         <Stack>
           {unconfirmed && <Stack gap="xs"><Alert color="yellow" variant="light">{t('auth.unconfirmed')}</Alert><ResendLink email={form.values.email} /></Stack>}
+          {ended && <Alert color="red" variant="light">{ended}</Alert>}
+          {presetEmail && <Alert color="teal" variant="light">{t('auth.passwordSaved')}</Alert>}
           {expired && <Alert color="yellow" variant="light">{t('auth.passwordExpiredNotice')}</Alert>}
           <TextInput label={t('auth.email')} type="email" autoComplete="username" required {...form.getInputProps('email')} />
           <PasswordInput label={t('auth.password')} autoComplete="current-password" required {...form.getInputProps('password')} />
+          <Anchor component={Link} to="/forgot-password" fz="sm" ta="end">{t('auth.forgotLink')}</Anchor>
           <Checkbox label={t('auth.rememberMe')} {...form.getInputProps('rememberMe', { type: 'checkbox' })} />
           <Button type="submit" loading={busy} fullWidth>{t('auth.signIn')}</Button>
           {registrationOpen && <Text fz="sm" ta="center">{t('auth.noAccount')} <Anchor component={Link} to="/register">{t('auth.createOrg')}</Anchor></Text>}
