@@ -447,6 +447,9 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
             await DbAsync(fx, db => { db.OrganizationExports.Add(e); return db.SaveChangesAsync(); });
             return e;
         }
+        Assert.False(OrganizationExports.IsOwnFile(org.Tenant, $"{org.Tenant:N}/exports/../../x"));
+        Assert.False(OrganizationExports.IsOwnFile(org.Tenant, $"{org.Tenant:N}/exports/..\\x"));
+        Assert.True(OrganizationExports.IsOwnFile(org.Tenant, OrganizationExports.KeyOf(org.Tenant, Guid.NewGuid())));
         var failed = await WithKeyAsync(ExportStatus.Failed, null);
         var ready = await WithKeyAsync(ExportStatus.Ready, DateTimeOffset.UtcNow.AddDays(-1));
         var skipped = new CountingLogs("left alone");

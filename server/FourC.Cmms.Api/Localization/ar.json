@@ -1440,7 +1440,7 @@
  "Your CMX subscription has ended, so nothing can be changed. You can still view and export your data.": "انتهى اشتراكك في CMX، لذلك لا يمكن تغيير أي شيء. ما زال بإمكانك عرض بياناتك وتصديرها.",
  "This organization's CMX subscription has ended. Contact CWorks.": "انتهى اشتراك هذه المنشأة في CMX. تواصل مع CWorks.",
  "Your CMX subscription ends on {0}": "ينتهي اشتراكك في CMX في {0}",
- "Your CMX subscription ends in {0} days": "اشتراكك في CMX ينتهي بعد {0} يوم",
+ "Your CMX subscription ends in {0} days": "عدد الأيام المتبقية على انتهاء اشتراكك في CMX: {0}",
  "Ends on": "ينتهي في",
  "After that date you can view and export your data for 14 days, then nobody can sign in. Contact CWorks to renew.": "بعد هذا التاريخ يمكنك عرض بياناتك وتصديرها لمدة 14 يومًا، ثم لن يتمكن أحد من تسجيل الدخول. تواصل مع CWorks للتجديد.",
  "An invited person chooses their own password. Leave the password empty.": "الشخص المدعو يختار كلمة المرور بنفسه. اترك كلمة المرور فارغة.",

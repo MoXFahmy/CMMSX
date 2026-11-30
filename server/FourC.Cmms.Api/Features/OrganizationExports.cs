@@ -60,7 +60,8 @@ public static class OrganizationExports
     /// Whether <paramref name="key"/> is inside the organization's own exports folder. Clean-up only ever removes such files: a recorded key
     /// that points anywhere else (another organization's, an attachment) is never touched.
     /// </summary>
-    internal static bool IsOwnFile(Guid tenantId, string key) => key.StartsWith($"{tenantId:N}/exports/", StringComparison.Ordinal);
+    public static bool IsOwnFile(Guid tenantId, string key) =>
+        key.StartsWith($"{tenantId:N}/exports/", StringComparison.Ordinal) && !key.Contains('\\') && !key.Split('/').Contains("..");
 
     // ---------------- What goes in ----------------
 

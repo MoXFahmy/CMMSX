@@ -28,7 +28,7 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
         {
             // Keep going while there's a backlog, with a short pause between batches so the mail service isn't hammered.
             try { await SendBacklogAsync(() => RunOnceAsync(ct: stop), BatchSize, () => Task.Delay(TimeSpan.FromSeconds(Math.Max(0, o.BacklogPauseSeconds)), stop)); }
-            catch (Exception ex) when (!stop.IsCancellationRequested) { log.LogError(ex, "E-mail sender run failed"); } // only shutdown ends the loop
+            catch (Exception ex) when (!stop.IsCancellationRequested) { log.LogError("E-mail sender run failed ({Error}) {StackTrace}", ex.GetType().Name, ex.StackTrace); } // only shutdown ends the loop
             try { await Task.Delay(interval, stop); } catch (OperationCanceledException) { return; }
         }
     }
