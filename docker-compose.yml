@@ -24,6 +24,8 @@ services:
     environment:
       ConnectionStrings__Cmms: "Server=sql,1433;Database=Cmms;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
       App__PublicUrl: "http://localhost:${APP_PORT:-8080}"
+      # Sign-up is closed by default since 0.29.4; open here so you can try the app on your own computer.
+      Auth__AllowRegistration: "true"
       Email__Provider: Smtp
       Email__From: noreply@cmms.local
       Email__Smtp__Host: mailpit

@@ -32,7 +32,7 @@ jobs:
     env:
       RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
-      ALLOW_REGISTRATION: ${{ vars.CMMS_ALLOW_REGISTRATION || 'true' }}
+      ALLOW_REGISTRATION: ${{ vars.CMMS_ALLOW_REGISTRATION || 'false' }}
       DATABASE_SKU: ${{ vars.CMMS_DATABASE_SKU || 'S1' }}
     steps:
       - uses: actions/checkout@v4

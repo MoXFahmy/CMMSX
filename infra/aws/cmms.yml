@@ -17,8 +17,10 @@ Parameters:
   AllowRegistration:
     Type: String
     AllowedValues: ["true", "false"]
-    Default: "true"
-    Description: Let visitors create new organizations from the sign-in page.
+    Default: "false"
+    Description: >-
+      Let visitors create new organizations from the sign-in page. Closed by default since 0.29.4: CWorks creates every
+      organization from the client console.
   DbInstanceClass:
     Type: String
     Default: db.t3.micro
@@ -43,6 +45,26 @@ Parameters:
     Description: >-
       Organizations (short names, comma-separated, or * for all) allowed to send e-mail. While sign-up is open, only
       these can; empty with sign-up closed means every organization.
+
+  OperatorBootstrapEmail:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+$"
+    Description: >-
+      Client console (0.29.4): address of the first operator. On start, while no operator has finished setup, the app
+      e-mails this address a setup link (valid 24 hours). Needs e-mail on. Leave empty once operators exist.
+  OperatorNotifyEmail:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+$"
+    Description: >-
+      Client console (0.29.4): address that gets a copy of each client's 7-day subscription reminder. Leave empty for no copy.
+  OperatorAllowedNetworks:
+    Type: String
+    Default: ""
+    Description: >-
+      Client console (0.29.4): public networks (CIDR, comma-separated) allowed to reach the operator API; everyone else
+      gets 404. Public ranges only, never private or VPC ranges. Leave empty to allow any address.
 
   Domain:
     Type: String
@@ -138,6 +160,9 @@ Conditions:
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref DomainCertificateArn, ""]]]
   HasMailDomain: !Not [!Equals [!Ref MailDomain, ""]]
   HasMailFrom: !Not [!Equals [!Ref MailFromAddress, ""]]
+  HasOperatorBootstrapEmail: !Not [!Equals [!Ref OperatorBootstrapEmail, ""]]
+  HasOperatorNotifyEmail: !Not [!Equals [!Ref OperatorNotifyEmail, ""]]
+  HasOperatorAllowedNetworks: !Not [!Equals [!Ref OperatorAllowedNetworks, ""]]
   HasPush: !Not [!Equals [!Ref PushSecretArn, ""]]
   HasAi: !Not [!Equals [!Ref AnthropicSecretArn, ""]]
   CopyByReplication: !Equals [!Ref IrelandDatabaseCopy, replication]
@@ -778,6 +803,10 @@ Resources:
             - !If [HasMailFrom, { Name: Email__From, Value: !Ref MailFromAddress }, !Ref AWS::NoValue]
             - !If [HasMailFrom, { Name: Email__Region, Value: !Ref AWS::Region }, !Ref AWS::NoValue]
             - !If [HasMailFrom, { Name: Email__AllowedOrganizations, Value: !Ref MailAllowedOrganizations }, !Ref AWS::NoValue]
+            # Client console (0.29.4): each is left out when empty.
+            - !If [HasOperatorBootstrapEmail, { Name: Operator__BootstrapEmail, Value: !Ref OperatorBootstrapEmail }, !Ref AWS::NoValue]
+            - !If [HasOperatorNotifyEmail, { Name: Operator__NotifyEmail, Value: !Ref OperatorNotifyEmail }, !Ref AWS::NoValue]
+            - !If [HasOperatorAllowedNetworks, { Name: Operator__AllowedNetworks, Value: !Ref OperatorAllowedNetworks }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
           Secrets:

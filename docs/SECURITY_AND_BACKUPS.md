@@ -23,6 +23,7 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 | I need to delete a locked backup | [Lifting the lock](#6-lifting-the-lock) |
 | First deploy of 0.29.0 | [After the first deploy](#8-one-time-steps-after-the-first-deploy) |
 | Every three months | [The quarterly rehearsal](#9-the-quarterly-rehearsal) |
+| A client was deleted from the console | [Deleting a client](#11-deleting-a-client-0294) |
 
 ## 1. What protects CMX
 
@@ -559,3 +560,43 @@ The checklist behind a release of 0.29.0. Detail is in [DEPLOY_AWS.md](DEPLOY_AW
 6. After a day or two, if no real users were caught, set **`CMMS_WAF_MODE` to `block`** and re-run.
 7. Once **SES has production access**, set `CMMS_REQUIRE_EMAIL_CONFIRMATION` to `true` and re-run.
 8. Put the first rehearsal on the calendar, three months out.
+
+## 11. Deleting a client (0.29.4)
+
+A CWorks owner can delete a suspended client from the console ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#delete-a-client)). This is what
+that does to the layers above.
+
+**Erased at once (London):** every record of the organization in the live database, and every file of its folders in the files
+bucket (attachments, logo, imports and its export zips). Its people's sessions end. This cannot be undone from the app.
+
+**Expires on its own:**
+
+| Where | Until it is gone |
+|---|---|
+| Database copies (RDS automated backups, the daily and monthly snapshots in the London and Ireland vaults, the weekly native `.bak` exports) | About **12 months**: the longest copy is the monthly snapshot. The console counts 365 days (`Operator:DatabaseBackupDays`) and shows the date on the deletion record. A restore from a copy older than the deletion brings the organization back. |
+| London file versions (the bucket keeps old versions) | **90 days**. |
+
+**Manual: the Ireland file copies.** The recovery bucket in Ireland has Object Lock, and deletions in London are not copied there, so
+the deleted client's files stay in Ireland until the AWS administrator runs `deploy/aws/dr-purge-org.sh <organization-id>` in
+CloudShell. It does a dry run unless given `--yes`, and removes London's old versions too with `--also-london`. Mark the purge
+done on the deletion record afterwards. Do the first real run as a dry run on a throwaway organization. Details in
+[CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#the-ireland-purge).
+
+**What is kept:** the deletion record (name, dates, counts, who deleted it, no client records) and the operator log, which can
+mention the full names of client administrators.
+
+## 12. The client console and the app share an origin
+
+The console (`/operator`) and the client app are served from one address. The same-origin check on changes (a request that did not
+come from the app's own pages is refused) blocks **other websites**, not script running inside the app itself. That protection
+rests on the content security policy's `script-src 'self'` and on the app serving **no active content that users upload** from its
+own origin (uploads download with a stricter policy and never run as pages). Do not loosen the policy or serve user files inline.
+
+### Known hardening still to do
+
+- Recovery-code hashes are plain SHA-256, without a salt. The codes are long and random, so guessing is not practical, but a
+  salted slow hash is better.
+- The data-protection key ring is stored unencrypted in the same database. Someone with a copy of the database can therefore
+  read the operators' authenticator secrets. Keep database copies and exports under the controls above.
+- Client invitation and password-reset e-mails keep their links in the stored e-mail bodies until the e-mail records are cleaned
+  up. The links are single use and expire (7 days and 1 hour), but they are readable by anyone who can read the database.

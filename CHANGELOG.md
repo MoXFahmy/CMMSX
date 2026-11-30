@@ -4,6 +4,69 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.29.4] - 2026-11-30
+
+The client console. CMX can now be run as a subscription service: CWorks staff create each client's organization, set how many
+people the client pays for, watch usage, and end access cleanly when a subscription ends. Clients get e-mailed invitations and
+"Forgot password". **Public sign-up is closed.** One database change, safe on live data: every organization that exists now
+becomes Paid, with no limits and no end date, so nothing changes for it until CWorks sets a plan. Full guide:
+[docs/CLIENT_CONSOLE.md](docs/CLIENT_CONSOLE.md).
+
+### For CWorks
+- **Sign-up is closed by default** on AWS and Azure, in the templates and in both deploy workflows. The sign-in page no longer
+  offers "Create an organization". If a deployment relied on the old default, set `CMMS_ALLOW_REGISTRATION` to `true` to keep it
+  open. CWorks creates every organization, trials included.
+- **The console** is at `/operator`, for CWorks staff only. Sign-in needs a password of 12 to 128 characters and a 6-digit code
+  from an authenticator app, with 10 one-time recovery codes. Five wrong tries lock the account for 15 minutes. A session lasts 8
+  hours and ends after 30 minutes idle.
+- **First operator:** set the GitHub variable `CMMS_OPERATOR_BOOTSTRAP_EMAIL` and deploy. That address gets a setup link, valid
+  24 hours. Two more optional variables: `CMMS_OPERATOR_NOTIFY_EMAIL` (a copy of each client's 7-day reminder) and
+  `CMMS_OPERATOR_ALLOWED_NETWORKS` (public address ranges the console's API answers to; everyone else gets 404). The deploy
+  summary says only whether each is set.
+- **Roles:** Owners do everything. Support sees clients and usage, resends an administrator's invitation and signs an
+  administrator out everywhere. An Owner can reset another operator's sign-in after a lost phone.
+- **Clients:** create an organization with its plan (Trial, Paid or Internal), office-user and technician limits, start and end
+  dates, notes, and the first administrator, who is invited by e-mail. See each client's usage (people by type, last 30 days,
+  last sign-in, storage, work orders, AI use, 12-month history) and an operator log of every console action. Changes a client
+  should know about also show in the client's own activity log as "CWorks".
+- **The cycle runs itself:** reminders 30, 14 and 7 days before the end; read-only for 14 days; then suspended (every session on
+  every device ends); 90 days later the client is listed as due for deletion. Owners can suspend and reactivate at any time. A
+  manual suspension holds until someone presses Reactivate.
+- **Export** a client's data: a zip with every record (soft-deleted ones too), the files and a read-me, but no secrets. Downloadable
+  for 7 days.
+- **Delete** a suspended client, typing its name, after an export from the last 30 days (or a reason for none). Records and files
+  go at once. A deletion record keeps the name, dates and counts. Database copies expire after about 12 months, London file
+  versions after 90 days. Ireland's copies are removed by the AWS administrator with `deploy/aws/dr-purge-org.sh`; a dry run is
+  the default. See [docs/SECURITY_AND_BACKUPS.md](docs/SECURITY_AND_BACKUPS.md).
+- **After deploying,** try deleting a throwaway client through CloudFront and the web firewall, since the delete request carries
+  a body.
+- Known hardening still to do, listed in the security guide: recovery-code hashes are unsalted, the data-protection keys sit
+  unencrypted in the database, and invitation and reset e-mails keep their links in stored e-mail bodies.
+
+### For client administrators
+- **Invite people by e-mail.** Add a person with a name, e-mail and roles, without a password; they get a link (7 days) to choose
+  one. Until then they show as "Invited". The old way, typing a first password, stays for people without e-mail.
+- **Forgot password** on the sign-in page, in the web and phone apps. The link works for 1 hour and ends the person's other
+  sessions. The answer is the same whether or not the address exists.
+- **Limits by type:** office users (anything beyond the technician and viewer roles), technicians (the default Technician and
+  Viewer roles' abilities) and requesters (free, unlimited). Adding a person over the limit is refused with "Your plan includes 5
+  office users. Ask CWorks to add more." Nobody is ever removed because of a limit. **Settings → Users** shows "4 of 5 office
+  users · 12 of 15 technicians · 31 requesters".
+- **Reminder e-mails** before the subscription ends, in the organization's language.
+- **Read-only after the end date:** a banner says "Your CMX subscription ended on 1 Mar. You can view and export your data until
+  15 Mar. Contact CWorks to renew." Everyone can still sign in, look, print and export; changes are refused. Automatic jobs
+  that change data (preventive-maintenance work orders, reminders, contract renewals, imports) pause.
+- **Export your own data** from your settings while the subscription is active or read-only.
+- **After a pause,** preventive-maintenance schedules restart from today instead of creating a work order for every missed
+  occurrence; the activity log says how many were skipped.
+- When a subscription is suspended, sign-in says "This organization's CMX subscription has ended. Contact CWorks."
+
+### For technicians
+- **"Forgot password"** on the phone's sign-in screen.
+- **Read-only banner on the phone** with the same message. Changes made while the subscription is read-only stay queued on the
+  phone, marked waiting rather than failed, and are sent after CWorks renews it. Nothing is lost.
+- All new messages are in English and Arabic.
+
 ## [0.29.3] - 2026-11-29
 
 The "Control Room" look, approved by the owner on 28 November. A new look for the whole web app and the technician phone app, in

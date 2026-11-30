@@ -100,6 +100,7 @@ SA_PASSWORD='YourStr0ng!Pass' docker compose up -d sql
 
 # 2. API (applies migrations on start) — http://127.0.0.1:5080
 export ConnectionStrings__Cmms="Server=localhost,1433;Database=Cmms;User Id=sa;Password=YourStr0ng!Pass;TrustServerCertificate=True"
+export Auth__AllowRegistration=true   # sign-up is closed by default since 0.29.4
 dotnet run --project server/FourC.Cmms.Api --urls http://127.0.0.1:5080
 
 # 3. Web (hot reload, proxies /api) — http://localhost:5173

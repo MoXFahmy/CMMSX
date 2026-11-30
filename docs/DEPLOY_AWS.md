@@ -105,17 +105,21 @@ Open **Actions → Deploy to AWS → Run workflow**, choose branch `main`, then 
 
 ## 4. First sign-in
 
-1. Open the address and choose **Create an organization**. You become its administrator.
+1. Sign-up is closed (see below), so organizations are created from the client console: use the setup link e-mailed to
+   `CMMS_OPERATOR_BOOTSTRAP_EMAIL` ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)), open `/operator`, and create the organization
+   there. Its first administrator gets an invitation e-mail. (With `CMMS_ALLOW_REGISTRATION` = `true`, **Create an
+   organization** on the sign-in page still works.)
 2. To explore with data, use **Load sample data** on the dashboard (or under **Settings → Organization**). It adds
    three sites, about 230 assets and a year of work orders, PM, stock and purchasing history. Do this in a new, empty
    organization so the demo records don't mix with your own. On the smallest database it can take up to a minute.
 3. Invite colleagues from **Settings → Users**.
 
-### Close public sign-up
+### Public sign-up is closed
 
-By default anyone who has the address can create their own organization. That is useful while partners and customers
-try the system, but once you have your organizations you can switch it off. Add the repository variable
-`CMMS_ALLOW_REGISTRATION` = `false`, then run the workflow again.
+Since 0.29.4, nobody can create an organization from the sign-in page: CWorks creates every organization from the client
+console ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)). Set the repository variable `CMMS_OPERATOR_BOOTSTRAP_EMAIL` to your own address
+before the deploy to get the first operator's setup link. To open sign-up again (for example for a demo), set
+`CMMS_ALLOW_REGISTRATION` = `true` and run the workflow again.
 
 ## Settings
 
@@ -124,7 +128,10 @@ Repository variables read by the deployment workflow:
 | Variable | Default | Meaning |
 |---|---|---|
 | `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` | — | From step 1. The workflow is skipped while these are missing. |
-| `CMMS_ALLOW_REGISTRATION` | `true` | Let visitors create new organizations |
+| `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create new organizations. Closed by default since 0.29.4. |
+| `CMMS_OPERATOR_BOOTSTRAP_EMAIL` | empty | Address of the first client-console operator; needs e-mail on (see [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)) |
+| `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's 7-day subscription reminder |
+| `CMMS_OPERATOR_ALLOWED_NETWORKS` | empty | Public address ranges (CIDR, comma-separated) allowed to reach the console's API; empty = any address |
 | `CMMS_DB_INSTANCE_CLASS` | `db.t3.micro` | Database size, e.g. `db.t3.small` for more memory. Changing it restarts the database (a few minutes); data is kept. |
 | `CMMS_MAIL_DOMAIN` | empty | Domain notification e-mails are sent from, e.g. `example.com` (see *Sending e-mail* below) |
 | `CMMS_MAIL_FROM_ADDRESS` | empty | Address they are sent from, on that domain, e.g. `notifications@example.com` |

@@ -74,12 +74,12 @@ the web address.
    organization so the demo records don't mix with your own.
 3. Invite colleagues from **Settings → Users**.
 
-### Close public sign-up
+### Public sign-up is closed
 
-By default anyone who has the address can create their own organization. That is useful while partners and customers
-try the system, but once you have your organizations you can switch it off. Add the repository variable
-`CMMS_ALLOW_REGISTRATION` = `false`, then run the workflow again. The sign-in page then no longer offers
-"Create an organization".
+Since 0.29.4, nobody can create an organization from the sign-in page, so a new deployment starts with no organization. To open
+sign-up (the only way to create the first organization on Azure, which has no client console setup of its own), add the repository
+variable `CMMS_ALLOW_REGISTRATION` = `true`, run the workflow again, create your organization, then remove the variable and run
+the workflow again.
 
 ## Settings
 
@@ -89,7 +89,7 @@ Repository variables read by the deployment workflow:
 |---|---|---|
 | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | — | Azure sign-in created in step 1. The workflow is skipped while these are missing. |
 | `AZURE_RESOURCE_GROUP` | — | Where everything is deployed |
-| `CMMS_ALLOW_REGISTRATION` | `true` | Let visitors create new organizations |
+| `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create new organizations. Closed by default since 0.29.4. |
 | `CMMS_DATABASE_SKU` | `S1` | Database size: `Basic`, `S0`, `S1`, `S2`, `S3`. Changing it causes no data loss and almost no downtime. |
 
 ## Day-to-day operations

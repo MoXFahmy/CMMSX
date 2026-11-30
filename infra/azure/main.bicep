@@ -18,8 +18,8 @@ param image string = ''
 @allowed(['Basic', 'S0', 'S1', 'S2', 'S3'])
 param databaseSku string = 'S1'
 
-@description('Let visitors create new organizations from the sign-in page.')
-param allowRegistration bool = true
+@description('Let visitors create new organizations from the sign-in page. Closed by default since 0.29.4: CWorks creates every organization.')
+param allowRegistration bool = false
 
 @description('Tags applied to every resource.')
 param tags object = { application: '4c-cmms' }

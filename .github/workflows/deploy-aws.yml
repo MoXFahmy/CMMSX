@@ -47,12 +47,17 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       STACK: cmms-app
       COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
-      ALLOW_REGISTRATION: ${{ vars.CMMS_ALLOW_REGISTRATION || 'true' }}
+      # Public sign-up is closed by default since 0.29.4; CWorks creates every organization from the client console.
+      ALLOW_REGISTRATION: ${{ vars.CMMS_ALLOW_REGISTRATION || 'false' }}
       DB_INSTANCE_CLASS: ${{ vars.CMMS_DB_INSTANCE_CLASS || 'db.t3.micro' }}
       # E-mail (optional): the sending domain and address. Empty keeps e-mail off. See docs/DEPLOY_AWS.md.
       MAIL_DOMAIN: ${{ vars.CMMS_MAIL_DOMAIN }}
       MAIL_FROM_ADDRESS: ${{ vars.CMMS_MAIL_FROM_ADDRESS }}
       MAIL_ALLOWED_ORGS: ${{ vars.CMMS_MAIL_ALLOWED_ORGS }}
+      # Client console (0.29.4), all optional: the first operator's address, a copy of 7-day reminders, allowed networks. See docs/CLIENT_CONSOLE.md.
+      OPERATOR_BOOTSTRAP_EMAIL: ${{ vars.CMMS_OPERATOR_BOOTSTRAP_EMAIL }}
+      OPERATOR_NOTIFY_EMAIL: ${{ vars.CMMS_OPERATOR_NOTIFY_EMAIL }}
+      OPERATOR_ALLOWED_NETWORKS: ${{ vars.CMMS_OPERATOR_ALLOWED_NETWORKS }}
       DOMAIN: ${{ vars.CMMS_DOMAIN }}
       DOMAIN_CERTIFICATE_ARN: ${{ vars.CMMS_DOMAIN_CERTIFICATE_ARN }}
       # Push notifications (optional): ARN of the Secrets Manager secret holding the Firebase key. See docs/DEPLOY_AWS.md.
@@ -406,6 +411,9 @@ jobs:
               MailDomain="$MAIL_DOMAIN" \
               MailFromAddress="$MAIL_FROM_ADDRESS" \
               MailAllowedOrganizations="$MAIL_ALLOWED_ORGS" \
+              OperatorBootstrapEmail="$OPERATOR_BOOTSTRAP_EMAIL" \
+              OperatorNotifyEmail="$OPERATOR_NOTIFY_EMAIL" \
+              OperatorAllowedNetworks="$OPERATOR_ALLOWED_NETWORKS" \
               Domain="$DOMAIN" \
               DomainCertificateArn="$DOMAIN_CERTIFICATE_ARN" \
               PushSecretArn="$PUSH_SECRET_ARN" \
@@ -454,6 +462,8 @@ jobs:
             echo "CloudFront address: \`${{ steps.deploy.outputs.cloudfront }}\`${DOMAIN:+ (own address: \`$DOMAIN\`)} · e-mail: ${MAIL_FROM_ADDRESS:-off}"
             echo ""
             echo "Web firewall: \`$WAF_MODE\` · e-mail confirmation on sign-up: \`$REQUIRE_EMAIL_CONFIRMATION\` · alarm address: \`$([ -n "$ALERT_EMAIL" ] && echo set || echo not set)\`"
+            echo ""
+            echo "Client console: first operator address \`$([ -n "$OPERATOR_BOOTSTRAP_EMAIL" ] && echo set || echo not set)\` · copy of 7-day reminders \`$([ -n "$OPERATOR_NOTIFY_EMAIL" ] && echo set || echo not set)\` · allowed networks \`$([ -n "$OPERATOR_ALLOWED_NETWORKS" ] && echo set || echo not set)\`"
             if [ "$WAF_MODE" = count ]; then
               echo ""
               echo "The web firewall is only counting. After a day or two with no real users caught, set CMMS_WAF_MODE to block and re-run."
