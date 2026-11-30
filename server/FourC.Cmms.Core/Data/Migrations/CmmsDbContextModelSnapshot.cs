@@ -3621,6 +3621,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("BackupKeys")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTimeOffset>("ClientCreatedAt")
                         .HasColumnType("datetimeoffset");
 

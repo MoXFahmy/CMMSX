@@ -80,6 +80,11 @@ switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
     default: services.AddSingleton<IFileStorage, LocalFileStorage>(); break;
 }
 
+// Uploaded 4CSQL backups (0.29.7): the imports bucket when Import:Bucket is set, else the app's own disk (local development and tests).
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Import:Bucket"]))
+    services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore>(sp => new FourC.Cmms.Api.Features.S3BackupStore(sp.GetRequiredService<IConfiguration>()));
+else services.AddSingleton<FourC.Cmms.Api.Features.IBackupStore, FourC.Cmms.Api.Features.DiskBackupStore>();
+
 // Behind a proxy that reports the original scheme in its own header (CloudFront: CloudFront-Forwarded-Proto),
 // read it so HTTPS requests are recognised and sign-in cookies are marked Secure.
 if (builder.Configuration["ForwardedHeaders:ProtoHeaderName"] is { Length: > 0 } protoHeader)

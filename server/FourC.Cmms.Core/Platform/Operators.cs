@@ -84,6 +84,12 @@ public class ClientDeletion : Entity
     /// </summary>
     public string? FileKeys { get; set; }
     /// <summary>
+    /// 0.29.7: the organization's 4CSQL backups still held when the deletion started, as a JSON list of <c>{ key, uploadId }</c> (the id only for an
+    /// upload still unfinished), removed through the backup store after the files. Kept apart from <see cref="FileKeys"/>: the backups aren't in the
+    /// file storage. Cleared when the deletion completes.
+    /// </summary>
+    public string? BackupKeys { get; set; }
+    /// <summary>
     /// 0.29.7: the organization's time zone when the deletion started (its row is gone by the time the deletion completes), so the dates the
     /// copies are gone by can be counted from the day it completed.
     /// </summary>

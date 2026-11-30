@@ -566,6 +566,7 @@ public static class ConsoleClientEndpoints
             deletion.Counts = JsonSerializer.Serialize(counts);
             deletion.RowsTotal = counts.Values.Sum(n => (long)n);
             deletion.FileKeys = JsonSerializer.Serialize(await OrganizationEraser.StorageKeysAsync(db, id, tk));
+            deletion.BackupKeys = JsonSerializer.Serialize(await ClientBackups.ToRemoveAsync(db, id, tk), JsonSerializerOptions.Web);
             db.ClientDeletions.Add(deletion);
             OperatorLog.Add(db, me.FullName, me.Id, ClientDeletionWorker.StartedAction, id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
             await db.SaveChangesAsync(tk);

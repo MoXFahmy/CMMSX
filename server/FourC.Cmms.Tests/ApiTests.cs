@@ -46,6 +46,7 @@ public class ApiFixture : IAsyncLifetime
             Configure(b);
             b.UseSetting("ConnectionStrings:Cmms", cs);
             b.UseSetting("Storage:Path", Path.Combine(Path.GetTempPath(), _db));
+            b.UseSetting("Import:LocalDir", Path.Combine(Path.GetTempPath(), _db, "imports")); // uploaded 4CSQL backups (0.29.7) when no imports bucket is set
             // E-mail is "set up" (so it gets queued); tests send the queue themselves with EmailSenderService.RunOnceAsync.
             b.UseSetting("Email:Provider", "Smtp");
             b.UseSetting("Email:From", "noreply@cmms.test");

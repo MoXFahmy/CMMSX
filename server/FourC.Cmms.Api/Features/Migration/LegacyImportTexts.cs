@@ -23,4 +23,7 @@ public static class LegacyImportTexts
     public const string MachineNoStart = "The import machine didn't start. Try again.";
     public const string NotInSetup = "This client isn't being set up.";
     public const string WaitForImport = "Wait for the running import to finish first.";
+    public const string WrongSize = "The uploaded file isn't the size that was announced, so it was discarded. Upload it again.";
+    public const string UploadIncomplete = "The upload couldn't be finished: a part is missing or changed. Send the file again.";
+    public const string BackupNotFound = "This client has no such backup.";
 }

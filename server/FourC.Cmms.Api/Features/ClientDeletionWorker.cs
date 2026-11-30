@@ -15,7 +15,8 @@ namespace FourC.Cmms.Api.Features;
 /// <list type="number">
 /// <item>removes the organization's rows in batches of <see cref="BatchSize"/>, then its row (<see cref="OrganizationEraser.EraseInBatchesAsync"/>),
 /// adding each batch to the record's <c>RowsDeleted</c>;</item>
-/// <item>removes its files, from the list taken when the deletion started (a file the storage refuses is counted, never an error);</item>
+/// <item>removes its files, from the list taken when the deletion started (a file the storage refuses is counted, never an error), then its
+/// 4CSQL backups the same way, through <see cref="IBackupStore"/> (unfinished uploads ended first);</item>
 /// <item>completes the record (the date; the days its copies are gone by, counted from that date; the files not deleted; the file list
 /// cleared) together with the operator log line <c>ClientDeleted</c>, once whatever happens.</item>
 /// </list>
@@ -106,8 +107,9 @@ public sealed class ClientDeletionWorker(IServiceScopeFactory scopes, IConfigura
         var keys = d.FileKeys is null ? [] : JsonSerializer.Deserialize<List<string>>(d.FileKeys) ?? [];
         var failed = await OrganizationEraser.DeleteFilesAsync(sp.GetRequiredService<IFileStorage>(), d.ClientId, keys, log);
 
-        // The client's 4CSQL backups (IBackupStore, 0.29.7 Task 6) are removed here, between the files and the completion. Until that store
-        // exists nothing removes them (the imports bucket empties itself after 7 days).
+        // The client's 4CSQL backups, from the list taken when the deletion started: unfinished uploads are ended and the objects deleted,
+        // through the backup store (the imports bucket, or the disk). One the store refuses is counted with the files.
+        failed += await ClientBackups.RemoveAsync(sp.GetRequiredService<IBackupStore>(), d.ClientId, d.BackupKeys, log, ct);
 
         // 3. The record and the operator log line, together and once: a second server finishing the same deletion completes nothing.
         var opened = await db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == d.ClientId && e.Action == StartedAction)
@@ -126,6 +128,7 @@ public sealed class ClientDeletionWorker(IServiceScopeFactory scopes, IConfigura
                     .SetProperty(x => x.LondonFileVersionsGoneBy, d.LondonFileVersionsGoneBy.AddDays(later))
                     .SetProperty(x => x.FilesNotDeleted, failed)
                     .SetProperty(x => x.FileKeys, (string?)null)
+                    .SetProperty(x => x.BackupKeys, (string?)null)
                     // Every counted row is gone, including a batch a restart cut off between its save and its count.
                     .SetProperty(x => x.RowsDeleted, x => x.RowsTotal), tk) == 0)
                 return false;
