@@ -1,6 +1,13 @@
 /** Raised when the console's session is gone (a 401 from any console call). The client app's own `cmms:unauthorized` is never used here. */
 export const OPERATOR_SIGNED_OUT = 'cmx:operator-signed-out';
 
+/**
+ * The server's own titles that the pages route on. Source: ConsoleOperatorEndpoints.cs, `SignInAgain` (the pending sign-in step expired or
+ * was refused) and `BadLink` (the setup link is expired or used; also the failure title of /auth/setup/confirm). Keep them in step.
+ */
+export const SIGN_IN_TIMED_OUT = 'Your sign-in timed out. Enter your e-mail and password again.';
+export const SETUP_LINK_DEAD = 'This link has expired or was already used.';
+
 /** Shown when a request gets no answer. */
 export const NO_CONNECTION = 'No connection. Check your signal and try again.';
 

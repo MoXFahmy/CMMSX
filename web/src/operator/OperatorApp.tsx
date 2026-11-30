@@ -2,12 +2,11 @@ import { Center, Loader, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useParams } from 'react-router';
-import { OperatorApiError, OPERATOR_SIGNED_OUT, operatorApi, type OperatorMe } from './api';
+import { OPERATOR_SIGNED_OUT } from './api';
+import { ME_KEY, fetchMe, meStaleTime } from './session';
 import { SetupPage } from './SetupPage';
 import { Shell } from './Shell';
 import { SignInPage } from './SignInPage';
-
-const ME = ['operator', 'me'];
 
 /** Placeholder until the screens of the console arrive. */
 function Soon({ title, children }: { title: string; children?: string }) {
@@ -23,13 +22,13 @@ function ClientPage() {
 function Signed() {
   const qc = useQueryClient();
   const me = useQuery({
-    queryKey: ME,
-    queryFn: () => operatorApi<OperatorMe>('/auth/me').catch((e) => { if (e instanceof OperatorApiError && e.status === 401) return null; throw e; }),
-    staleTime: 60_000,
+    queryKey: ME_KEY,
+    queryFn: fetchMe,
+    staleTime: (q) => meStaleTime(q.state.data),
     retry: false,
   });
   useEffect(() => {
-    const out = () => qc.setQueryData(ME, null);
+    const out = () => qc.setQueryData(ME_KEY, null);
     window.addEventListener(OPERATOR_SIGNED_OUT, out);
     return () => window.removeEventListener(OPERATOR_SIGNED_OUT, out);
   }, [qc]);
@@ -39,7 +38,7 @@ function Signed() {
   const owner = me.data.role === 'Owner';
   return (
     <Routes>
-      <Route element={<Shell me={me.data} onSignedOut={() => qc.setQueryData(ME, null)} />}>
+      <Route element={<Shell me={me.data} onSignedOut={() => qc.setQueryData(ME_KEY, null)} />}>
         <Route index element={<Soon title="Clients" />} />
         <Route path="clients/:id" element={<ClientPage />} />
         <Route path="deletions" element={<Soon title="Deletions" />} />

@@ -2,7 +2,7 @@ import { Alert, Button, Checkbox, Code, Group, Loader, PasswordInput, SimpleGrid
 import QRCode from 'qrcode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { errorText, operatorApi } from './api';
+import { SETUP_LINK_DEAD, errorText, operatorApi } from './api';
 import { OperatorFrame } from './OperatorFrame';
 
 const MIN = 12;
@@ -27,7 +27,7 @@ export function PasswordStep({ email, fullName, busy, error, onSubmit }: { email
       <form onSubmit={submit}>
         <Stack>
           <Text fz="sm" c="dimmed">{email}</Text>
-          <PasswordInput label="New password" autoComplete="new-password" required data-autofocus description={`${MIN} to ${MAX} characters.`}
+          <PasswordInput label="New password" autoComplete="new-password" required autoFocus description={`${MIN} to ${MAX} characters.`}
             value={password} onChange={(e) => setPassword(e.currentTarget.value)} error={(touched && problem) || error || undefined} />
           <PasswordInput label="Repeat password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.currentTarget.value)} />
           <Button type="submit" loading={busy} fullWidth>Continue</Button>
@@ -48,7 +48,7 @@ export function ScanStep({ qr, secret, busy, error, onSubmit }: { qr: string | n
           <Group justify="center">{qr ? <img src={qr} width={200} height={200} alt="QR code for your authenticator app" /> : <Loader size="sm" />}</Group>
           <Text fz="sm" c="dimmed">Can't scan? Enter this key in your app instead:</Text>
           <Code block fz="sm" style={{ wordBreak: 'break-all' }}>{secret}</Code>
-          <TextInput label="Authenticator code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" required data-autofocus
+          <TextInput label="Authenticator code" autoComplete="one-time-code" inputMode="numeric" maxLength={6} pattern="[0-9]{6}" required autoFocus
             value={code} onChange={(e) => setCode(e.currentTarget.value.replace(/\D/g, ''))} />
           <Button type="submit" loading={busy} fullWidth>Confirm</Button>
         </Stack>
@@ -90,7 +90,7 @@ export function SetupPage() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!token) { setStage({ name: 'invalid', message: 'This link has expired or was already used.' }); return; }
+    if (!token) { setStage({ name: 'invalid', message: SETUP_LINK_DEAD }); return; }
     let live = true;
     operatorApi<{ email: string; fullName: string }>('/auth/setup/check', { method: 'POST', json: { token } })
       .then((r) => { if (live) { setWho(r); setStage({ name: 'password' }); } })
@@ -117,7 +117,7 @@ export function SetupPage() {
       setStage({ name: 'codes', codes: r.recoveryCodes });
     } catch (e) {
       const message = errorText(e);
-      if (/expired or was already used/i.test(message)) setStage({ name: 'invalid', message }); else setError(message);
+      if (message === SETUP_LINK_DEAD) setStage({ name: 'invalid', message }); else setError(message);
     } finally { setBusy(false); }
   };
 

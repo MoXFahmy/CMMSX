@@ -2,7 +2,9 @@ import { ActionIcon, AppShell, Burger, Group, NavLink, ScrollArea, Text, Tooltip
 import { useDisclosure } from '@mantine/hooks';
 import { IconBuildingStore, IconHistory, IconLogout, IconTrash, IconUsers } from '@tabler/icons-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { operatorApi, type OperatorMe, type OperatorRole } from './api';
+import { notifications } from '@mantine/notifications';
+import { errorText, operatorApi, type OperatorMe, type OperatorRole } from './api';
+import { signOutEnded } from './session';
 
 type Item = { label: string; to: string; icon: typeof IconUsers; owner?: boolean };
 
@@ -24,7 +26,11 @@ export function Shell({ me, onSignedOut }: { me: OperatorMe; onSignedOut: () => 
   // The most specific item wins; a client's page belongs to Clients.
   const isActive = (to: string) => (to === '/operator' ? pathname === '/operator' || pathname.startsWith('/operator/clients/') : pathname.startsWith(to));
   const signOut = async () => {
-    try { await operatorApi('/auth/sign-out', { method: 'POST', json: {} }); } catch { /* the session may be gone already */ }
+    try { await operatorApi('/auth/sign-out', { method: 'POST', json: {} }); }
+    catch (e) {
+      // Still signed in (no signal, or the server failed): say so rather than showing a signed-out console that isn't.
+      if (!signOutEnded(e)) { notifications.show({ color: 'red', title: "You're still signed in", message: `Sign out didn't go through. ${errorText(e)}` }); return; }
+    }
     onSignedOut();
     navigate('/operator/sign-in', { replace: true });
   };
