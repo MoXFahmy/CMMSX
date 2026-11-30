@@ -88,6 +88,9 @@ The phone keeps a copy of the parts and stock of the stores at your sites, refre
   (read-only; write them on the web). Its due date comes from the group.
 - **Work template documents (0.12.0):** a job made from a work template lists the template's manuals and procedures
   under its files; they open when the phone is online and are not kept for offline use.
+- **The site on jobs and places (0.29.5):** a job, and a place you scan or open, now shows its site as well as the location
+  path (for example "Cairo plant › Building A › Room 3"). A request raised offline goes through the same place check as on
+  the web when it syncs: if the asset isn't at the location, the office sees the same message.
 - **New work order** (under *My jobs*, and at the bottom of a job), for people who may create work orders: what needs doing, priority, and the
   asset or location. It is assigned to you and works offline.
 
