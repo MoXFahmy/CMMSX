@@ -40,9 +40,9 @@ function ReportModal({ clientId, jobId, onClose }: { clientId: string; jobId: st
           {report ? (
             <>
               <Table verticalSpacing={4} fz="sm">
-                <Table.Thead><Table.Tr><Table.Th>Kind</Table.Th><Table.Th ta="right">Created</Table.Th><Table.Th ta="right">Updated</Table.Th></Table.Tr></Table.Thead>
+                <Table.Thead><Table.Tr><Table.Th>Kind</Table.Th><Table.Th ta="end">Created</Table.Th><Table.Th ta="end">Updated</Table.Th></Table.Tr></Table.Thead>
                 <Table.Tbody>
-                  {countRows(report.counts).map((r) => <Table.Tr key={r.kind}><Table.Td>{r.kind}</Table.Td><Table.Td ta="right">{r.created.toLocaleString('en-US')}</Table.Td><Table.Td ta="right">{r.updated.toLocaleString('en-US')}</Table.Td></Table.Tr>)}
+                  {countRows(report.counts).map((r) => <Table.Tr key={r.kind}><Table.Td>{r.kind}</Table.Td><Table.Td ta="end">{r.created.toLocaleString('en-US')}</Table.Td><Table.Td ta="end">{r.updated.toLocaleString('en-US')}</Table.Td></Table.Tr>)}
                 </Table.Tbody>
               </Table>
               <Text fz="sm">4CSQL version: {report.legacyVersion ?? 'not stated'} · took {duration(report.seconds)} · measured {mbText(job.measuredMb)}</Text>
@@ -170,7 +170,7 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
           {upload && (
             <Group gap="sm" wrap="nowrap" role="status">
               <Progress value={upload.progress * 100} style={{ flex: 1 }} aria-label={`Uploading ${upload.name}`} />
-              <Text fz="xs" w={44} ta="right">{Math.round(upload.progress * 100)}%</Text>
+              <Text fz="xs" w={44} ta="end">{Math.round(upload.progress * 100)}%</Text>
               <Button size="compact-xs" variant="default" onClick={() => cancel.current?.abort()}>Cancel</Button>
             </Group>
           )}
@@ -185,14 +185,14 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
             </Group>
           )}
           {owner && (
-            <Group gap="sm" wrap="wrap" align="center" ml={{ sm: 72 }}>
+            <Group gap="sm" wrap="wrap" align="center" ms={{ sm: 72 }}>
               <Button size="compact-md" loading={busy === 'import'} disabled={!!blocker || !can} onClick={() => void act('import', () => operatorApi(dataImportPath(clientId, '/import'), { method: 'POST', json: {} }), 'The import is queued.')}>Import into {clientName}</Button>
               {blocker ? <Text fz="sm" c="dimmed" role="status">{blocker}</Text>
                 : largeCheck ? <Text fz="sm" c="dimmed" role="status">Large import: waits for the night window, {view.nightStart}–{view.nightEnd} ({tz.replace('_', ' ')}).</Text> : null}
             </Group>
           )}
           {open && (
-            <Group gap="xs" wrap="nowrap" role="status" ml={{ sm: 72 }}>
+            <Group gap="xs" wrap="nowrap" role="status" ms={{ sm: 72 }}>
               <Loader size={12} />
               <Text fz="sm" style={{ flex: 1 }}>{kindWord(open)}: {jobLine(open, new Date(), tz)}</Text>
               {owner && open.status !== 'Stopping' && <Button size="compact-xs" color="red" variant="light" onClick={() => setStopping(open)}>Stop</Button>}
