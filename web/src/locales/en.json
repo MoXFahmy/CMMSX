@@ -3519,5 +3519,11 @@
       "Failed": "Failed",
       "Expired": "Expired"
     }
+  },
+  "place": {
+    "clearedLocation": "{{location}} cleared: it isn't at the chosen {{site}}.",
+    "clearedAsset": "{{asset}} cleared: it isn't at the chosen {{location}}.",
+    "showMore": "Show more",
+    "inParent": "in {{number}}"
   }
 }

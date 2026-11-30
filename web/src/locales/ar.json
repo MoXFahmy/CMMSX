@@ -3711,5 +3711,11 @@
       "Failed": "فشلت",
       "Expired": "منتهية"
     }
+  },
+  "place": {
+    "clearedLocation": "أُزيل {{location}} لأنه ليس في {{site}} المختار.",
+    "clearedAsset": "أُزيل {{asset}} لأنه ليس في {{location}} المختار.",
+    "showMore": "عرض المزيد",
+    "inParent": "ضمن {{number}}"
   }
 }

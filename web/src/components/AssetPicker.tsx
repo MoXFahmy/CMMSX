@@ -1,30 +1,68 @@
 import { useMemo, useState } from 'react';
-import { Select } from '@mantine/core';
+import { Select, Text } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 
-export type AssetOption = { id: string; assetNumber: string; name: string };
+/** 0.29.5: the place fields are optional, so an `initial` with only id, number and name stays valid. */
+export type AssetOption = {
+  id: string; assetNumber: string; name: string;
+  siteId?: string; siteName?: string; locationId?: string | null; locationPath?: string | null;
+  parentAssetId?: string | null; parentNumber?: string | null; depth?: number;
+};
 type Option = AssetOption;
 
-export function AssetPicker({ value, onChange, onPick, label, description, excludeId, siteId, initial, error }: {
+const PAGE = 30;
+const MORE = '__more';
+
+export function AssetPicker({ value, onChange, onPick, label, description, excludeId, siteId, locationId, initial, error }: {
   value: string | null; onChange: (v: string | null) => void; label: string; description?: string; excludeId?: string; initial?: Option | null; error?: React.ReactNode;
-  /** Also receives the chosen asset's number and name (null when cleared). */
+  /** Also receives the chosen asset's number, name and place (null when cleared). */
   onPick?: (o: Option | null) => void;
   /** Only offer assets of this site. */
   siteId?: string | null;
+  /** Only offer assets at this location and below it. */
+  locationId?: string | null;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search, 250);
-  const { data } = useQuery({ queryKey: ['asset-lookup', debounced, excludeId, siteId ?? null], queryFn: () => get<Option[]>('/assets/lookup', { search: debounced, excludeId, siteId: siteId ?? undefined }) });
+  const { data, fetchNextPage, hasNextPage } = useInfiniteQuery({
+    queryKey: ['asset-lookup', debounced, excludeId, siteId ?? null, locationId ?? null],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => get<Option[]>('/assets/lookup', { search: debounced, excludeId, siteId: siteId ?? undefined, locationId: locationId ?? undefined, offset: pageParam, limit: PAGE }),
+    // A full page means there may be more.
+    getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),
+  });
+  const loaded = useMemo(() => (data?.pages ?? []).flat(), [data]);
   const options = useMemo(() => {
-    const list = [...(data ?? [])];
+    const list = [...loaded];
     if (initial && !list.some((o) => o.id === initial.id)) list.unshift(initial);
-    return list.map((o) => ({ value: o.id, label: `${o.assetNumber} · ${o.name}` }));
-  }, [data, initial]);
+    const items: { value: string; label: string; depth?: number; sub?: string | null }[] = list.map((o) => ({
+      value: o.id, label: `${o.assetNumber} · ${o.name}`, depth: o.depth ?? 0,
+      sub: o.locationPath ?? (o.parentNumber ? t('place.inParent', { number: o.parentNumber }) : null),
+    }));
+    if (hasNextPage) items.push({ value: MORE, label: t('place.showMore') });
+    return items;
+  }, [loaded, initial, hasNextPage, t]);
   return (
     <Select label={label} description={description} data={options} value={value} searchable clearable
-      onChange={(id) => { onChange(id); onPick?.(id ? [...(data ?? []), ...(initial ? [initial] : [])].find((o) => o.id === id) ?? null : null); }}
-      searchValue={search} onSearchChange={setSearch} filter={({ options: o }) => o} error={error} nothingFoundMessage="—" />
+      onChange={(id) => {
+        if (id === MORE) { void fetchNextPage(); return; } // never stored as the value
+        onChange(id);
+        onPick?.(id ? [...loaded, ...(initial ? [initial] : [])].find((o) => o.id === id) ?? null : null);
+      }}
+      renderOption={({ option }) => {
+        const o = option as typeof options[number];
+        return (
+          <div style={{ paddingInlineStart: (o.depth ?? 0) * 12 }}>
+            <Text size="sm" fw={o.value === MORE ? 600 : undefined}>{o.label}</Text>
+            {o.sub && <Text size="xs" c="dimmed">{o.sub}</Text>}
+          </div>
+        );
+      }}
+      searchValue={search} onSearchChange={setSearch} filter={({ options: o }) => o} error={error} nothingFoundMessage="—"
+      comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
   );
 }
