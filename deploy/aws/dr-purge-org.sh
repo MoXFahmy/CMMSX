@@ -20,9 +20,10 @@
 #   bash dr-purge-org.sh <organization-id> --yes --also-london     # and London's old versions too
 #   ... --include-live                                             # even though London still has live files
 #
-# Optional settings (environment variables), for the London bucket:
-#   APP_STACK=cmms-app      the app's stack (default: cmms-app)
-#   REGION=eu-west-2        the app's region (default: CloudShell's current region)
+# Optional settings (environment variables):
+#   APP_STACK=cmms-app      the app's stack, for the London bucket (default: cmms-app)
+#   LONDON_REGION=eu-west-2 where the app's stack lives (default: eu-west-2, whatever region CloudShell is open in)
+#   DR_REGION=eu-west-1     where the recovery stack cmms-dr lives (default: eu-west-1)
 #
 # Afterwards, mark the Ireland purge as done on the deletion record in the console.
 set -euo pipefail
@@ -71,10 +72,13 @@ fi
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
-# stack_output STACK REGION OUTPUT: one output of a CloudFormation stack.
+# stack_output STACK REGION OUTPUT: one output of a CloudFormation stack. When the stack can't be read, says which region it looked in.
 stack_output() {
-  aws cloudformation describe-stacks --region "$2" --stack-name "$1" \
-    --query "Stacks[0].Outputs[?OutputKey=='$3'].OutputValue | [0]" --output text
+  if ! aws cloudformation describe-stacks --region "$2" --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$3'].OutputValue | [0]" --output text; then
+    echo "Couldn't read stack $1 in region $2. If it lives in another region, set LONDON_REGION (the app) or DR_REGION (the recovery stack) and run again." >&2
+    exit 1
+  fi
 }
 
 # check_bucket NAME WHAT: stops unless NAME is a bucket name.
@@ -86,19 +90,16 @@ check_bucket() {
 }
 
 DR_STACK=cmms-dr
-DR_REGION=eu-west-1
+DR_REGION="${DR_REGION:-eu-west-1}"
 DR_ARN=$(stack_output "$DR_STACK" "$DR_REGION" FilesCopyBucketArn)
 DR_BUCKET=${DR_ARN##*:} # arn:aws:s3:::name (a bucket name has no colon)
 check_bucket "$DR_BUCKET" "Ireland files bucket"
 
 # London is always read (only listed, unless --also-london): a live organization still has live files there.
+# The region is London's unless told otherwise: the one CloudShell happens to be open in (AWS_REGION) says nothing about where the app is.
 APP_STACK="${APP_STACK:-cmms-app}"
-REGION="${REGION:-${AWS_REGION:-$(aws configure get region 2>/dev/null || true)}}"
-if [ -z "$REGION" ]; then
-  echo "Choose the app's region, e.g.:  REGION=eu-west-2 bash dr-purge-org.sh $DASHED" >&2
-  exit 2
-fi
-LONDON_BUCKET=$(stack_output "$APP_STACK" "$REGION" FilesBucketName)
+LONDON_REGION="${LONDON_REGION:-eu-west-2}"
+LONDON_BUCKET=$(stack_output "$APP_STACK" "$LONDON_REGION" FilesBucketName)
 check_bucket "$LONDON_BUCKET" "London files bucket"
 
 TOTAL=0
@@ -165,11 +166,11 @@ echo
 echo "Ireland files bucket $DR_BUCKET ($DR_REGION, stack $DR_STACK):"
 survey "$DR_BUCKET" "$DR_REGION" ireland yes no
 if [ "$LONDON" = yes ]; then
-  echo "London files bucket $LONDON_BUCKET ($REGION, stack $APP_STACK), deleted too:"
+  echo "London files bucket $LONDON_BUCKET ($LONDON_REGION, stack $APP_STACK), deleted too:"
 else
-  echo "London files bucket $LONDON_BUCKET ($REGION, stack $APP_STACK), read only:"
+  echo "London files bucket $LONDON_BUCKET ($LONDON_REGION, stack $APP_STACK), read only:"
 fi
-survey "$LONDON_BUCKET" "$REGION" london "$LONDON" yes
+survey "$LONDON_BUCKET" "$LONDON_REGION" london "$LONDON" yes
 echo "Live files in London: $LIVE"
 echo
 
@@ -194,7 +195,7 @@ fi
 echo "Deleting $TOTAL versions and delete markers for good (Ireland: bypassing the governance retention)..."
 purge "$DR_BUCKET" "$DR_REGION" ireland yes
 if [ "$LONDON" = yes ]; then
-  purge "$LONDON_BUCKET" "$REGION" london no # London has no Object Lock
+  purge "$LONDON_BUCKET" "$LONDON_REGION" london no # London has no Object Lock
 fi
 if [ "$FAILED" -gt 0 ]; then
   echo "$FAILED could not be deleted (listed above). Fix the cause and run the script again; what is already gone stays gone." >&2

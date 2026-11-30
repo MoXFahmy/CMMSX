@@ -11,7 +11,8 @@ PLAIN=0193f1c27d4e7a8b9c0d1e2f3a4b5c6d
 IRELAND=dr-files-test
 LONDON=london-files-test
 
-# The stand-in: stack outputs, the region, listings from $STUB_DIR/<bucket>/<folder>.json, and each delete-objects request kept as
+# The stand-in: stack outputs (a stack is found only in its own region: cmms-dr in $STUB_DR_REGION, cmms-app in $STUB_LONDON_REGION,
+# otherwise the lookup fails as the real CLI's does), listings from $STUB_DIR/<bucket>/<folder>.json, and each delete-objects request kept as
 # $STUB_DIR/batch-<n>-<bucket>.json. Anything else fails loudly.
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/aws" <<'STUB'
@@ -21,12 +22,13 @@ echo "$*" >>"$STUB_DIR/calls"
 arg() { local want=$1; shift; while [ $# -gt 1 ]; do if [ "$1" = "$want" ]; then echo "$2"; return; fi; shift; done; }
 case "$1 $2" in
   "cloudformation describe-stacks")
+    region=$(arg --region "$@")
     case "$(arg --stack-name "$@")" in
-      cmms-dr) echo "arn:aws:s3:::dr-files-test" ;;
-      cmms-app) echo "london-files-test" ;;
+      cmms-dr) if [ "$region" = "${STUB_DR_REGION:-eu-west-1}" ]; then echo "arn:aws:s3:::dr-files-test"; else echo "Stack does not exist" >&2; exit 254; fi ;;
+      cmms-app) if [ "$region" = "${STUB_LONDON_REGION:-eu-west-2}" ]; then echo "london-files-test"; else echo "Stack does not exist" >&2; exit 254; fi ;;
       *) echo None ;;
     esac ;;
-  "configure get") echo eu-west-2 ;;
+  "configure get") echo eu-west-1 ;; # the region CloudShell was opened in: never the app's
   "s3api list-object-versions")
     bucket=$(arg --bucket "$@"); prefix=$(arg --prefix "$@")
     if [ -f "$STUB_DIR/$bucket/${prefix%/}.json" ]; then cat "$STUB_DIR/$bucket/${prefix%/}.json"
@@ -58,10 +60,11 @@ listing() {
 run() {
   local case=$1; shift
   mkdir -p "$tmp/$case"; rm -f "$tmp/$case"/calls "$tmp/$case"/batch-*
-  env -u REGION -u AWS_REGION -u APP_STACK STUB_DIR="$tmp/$case" PATH="$tmp/bin:$PATH" \
+  env -u REGION -u AWS_REGION -u APP_STACK -u LONDON_REGION -u DR_REGION ${RUN_ENV[@]+"${RUN_ENV[@]}"} STUB_DIR="$tmp/$case" PATH="$tmp/bin:$PATH" \
     bash deploy/aws/dr-purge-org.sh "$@" >"$tmp/out" 2>&1; code=$?
   dir="$tmp/$case"
 }
+RUN_ENV=() # extra environment for the next run, as NAME=value words
 expect() { # expect <description> <exit code wanted> [text the output must contain]
   if [ "$code" -eq "$2" ] && { [ -z "${3:-}" ] || grep -qF -- "$3" "$tmp/out"; }; then echo "ok   $1"
   else echo "FAIL $1 (exit $code, wanted $2${3:+, output containing: $3})"; sed 's/^/     | /' "$tmp/out"; failures=$((failures + 1)); fi
@@ -147,6 +150,34 @@ run live "$ORG" --yes --include-live
 expect "--include-live deletes the Ireland copies" 0 "50 deleted from $IRELAND"
 check "--include-live batches stay inside the folders" batches_inside
 check "--include-live alone leaves London alone" test -z "$(batches "$LONDON")"
+
+# CloudShell opened in Ireland sets AWS_REGION=eu-west-1: London is still looked up in eu-west-2, and Ireland in eu-west-1.
+RUN_ENV=(AWS_REGION=eu-west-1 AWS_DEFAULT_REGION=eu-west-1)
+run deleted "$ORG"
+expect "a CloudShell opened in Ireland still finds London (eu-west-2) and Ireland" 0 "Dry run: nothing was deleted"
+check "London is looked up in eu-west-2, whatever AWS_REGION says" grep -qF "(eu-west-2, stack cmms-app)" "$tmp/out"
+check "Ireland is looked up in eu-west-1" grep -qF "(eu-west-1, stack cmms-dr)" "$tmp/out"
+check "the app's stack is asked in eu-west-2" grep -qF -- "--region eu-west-2 --stack-name cmms-app" "$dir/calls"
+
+# Both regions can be overridden.
+RUN_ENV=(LONDON_REGION=eu-west-3 DR_REGION=eu-central-1 STUB_LONDON_REGION=eu-west-3 STUB_DR_REGION=eu-central-1)
+run deleted "$ORG"
+expect "LONDON_REGION and DR_REGION override the defaults" 0 "Dry run: nothing was deleted"
+check "the overridden London region is used" grep -qF "(eu-west-3, stack cmms-app)" "$tmp/out"
+check "the overridden Ireland region is used" grep -qF "(eu-central-1, stack cmms-dr)" "$tmp/out"
+
+# A stack that isn't where the script looked: a clear hint naming the region, and nothing is listed or deleted.
+RUN_ENV=(STUB_LONDON_REGION=eu-west-3)
+run deleted "$ORG" --yes
+expect "a London stack elsewhere says which region it tried" 1 "Couldn't read stack cmms-app in region eu-west-2"
+check "that hint names LONDON_REGION" grep -qF "LONDON_REGION" "$tmp/out"
+check "a failed London lookup sends no delete" none "delete-objects"
+RUN_ENV=(STUB_DR_REGION=eu-central-1)
+run deleted "$ORG" --yes
+expect "an Ireland stack elsewhere says which region it tried" 1 "Couldn't read stack cmms-dr in region eu-west-1"
+check "that hint names DR_REGION" grep -qF "DR_REGION" "$tmp/out"
+check "a failed Ireland lookup sends no delete" none "delete-objects"
+RUN_ENV=()
 
 if [ "$failures" -gt 0 ]; then echo "$failures FAILED"; exit 1; fi
 echo "all passed"
