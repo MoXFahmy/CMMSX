@@ -1,6 +1,8 @@
+using FourC.Cmms.Migration;
+
 namespace FourC.Cmms.Tests;
 
-/// <summary>Mapping rules for 4CSQL multi-asset PMs and PM step results (RoundImport.cs is linked into this project).</summary>
+/// <summary>Mapping rules for 4CSQL multi-asset PMs and PM step results (RoundImport.cs, in FourC.Cmms.Migration).</summary>
 public class RoundImportTests
 {
     [Fact]

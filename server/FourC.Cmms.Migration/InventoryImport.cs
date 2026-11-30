@@ -5,6 +5,8 @@ using FourC.Cmms.Core.Purchasing;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
+namespace FourC.Cmms.Migration;
+
 /// <summary>
 /// Imports the 4CSQL materials and purchasing modules: suppliers, sub-stores, attribute groups, stock codes with store levels and
 /// alternates, purchase requisitions/orders with their lines, and the receive / issue / return / adjustment ledger (transfers included).
@@ -12,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 static class InventoryImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, Report report, Func<string?, Site> siteFor, string baseCurrency)
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, LegacyReport report, ImportProgress run, Func<string?, Site> siteFor, string baseCurrency)
     {
         var ci = StringComparer.OrdinalIgnoreCase;
         static string K(string? s) => (s ?? "").Trim();
@@ -254,11 +256,14 @@ static class InventoryImport
             var store = levels.Values.FirstOrDefault(l => l.PartId == part.Id) is { } l ? stores.Values.First(x => x.Id == l.StoreId) : StoreFor(null, s.SiteCode);
             Post($"open:{K(s.StockNo)}", s.StockNo, StockTransactionType.Adjustment, Num(s.StockBalance), part.AverageCost, DateTime.UtcNow, store.Code, s.SiteCode, t => t.Notes = "Opening balance from 4CSQL");
         }
+        run.Expect(pending.Count); // the stage's rows: the ledger rows to save
         foreach (var chunk in pending.OrderBy(t => t.Date).ThenBy(t => t.CreatedAt).Chunk(5000))
         {
             db.StockTransactions.AddRange(chunk);
             await db.SaveChangesAsync();
             foreach (var t in chunk) db.Entry(t).State = EntityState.Detached;
+            run.Advance(chunk.Length);
+            run.Batch();
         }
 
         // ---------- Balances and costs ----------

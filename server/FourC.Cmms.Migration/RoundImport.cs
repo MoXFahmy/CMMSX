@@ -1,4 +1,6 @@
-/// <summary>Pure mapping rules for 4CSQL multi-asset PMs ("rounds") and PM step results. No dependencies: linked into the test project.</summary>
+namespace FourC.Cmms.Migration;
+
+/// <summary>Pure mapping rules for 4CSQL multi-asset PMs ("rounds") and PM step results. No dependencies: the tests call them directly.</summary>
 public static class RoundImport
 {
     private static readonly StringComparer Ci = StringComparer.OrdinalIgnoreCase;

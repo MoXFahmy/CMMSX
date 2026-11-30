@@ -1,4 +1,6 @@
-/// <summary>Pure rules for 4CSQL PM parts lists (<c>checklistInv</c>). No dependencies: linked into the test project.</summary>
+namespace FourC.Cmms.Migration;
+
+/// <summary>Pure rules for 4CSQL PM parts lists (<c>checklistInv</c>). No dependencies: the tests call them directly.</summary>
 public static class PmPartsRules
 {
     /// <summary>

@@ -5,10 +5,12 @@ using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
+namespace FourC.Cmms.Migration;
+
 /// <summary>Imports PM tasks (checklists), time and meter schedules, multiple-PM rules, meters, readings and links PM work orders.</summary>
 static class PmImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, Report report,
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber,
         Func<string?, string?, Location?> section)
     {

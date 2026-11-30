@@ -2,10 +2,12 @@ using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Pm;
 using Microsoft.EntityFrameworkCore;
 
+namespace FourC.Cmms.Migration;
+
 /// <summary>Imports 4CSQL PM parts lists (<c>checklistInv</c>) as PM task parts. Runs after the inventory import, which creates the parts.</summary>
 internal static class PmPartsImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, Report report)
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report)
     {
         var ci = StringComparer.OrdinalIgnoreCase;
         var rows = w.ChecklistParts.Select(r => (r.ChecklistNo, r.PartNo, r.Qty)).ToList();

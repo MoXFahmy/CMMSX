@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FourC.Cmms.Core\FourC.Cmms.Core.csproj" />
+    <!-- The 4CSQL importer (0.29.7): the import machine runs the app's image. -->
+    <ProjectReference Include="..\FourC.Cmms.Migration\FourC.Cmms.Migration.csproj" />
   </ItemGroup>
 
   <ItemGroup>

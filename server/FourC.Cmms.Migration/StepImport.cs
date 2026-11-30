@@ -4,6 +4,8 @@ using FourC.Cmms.Core.Work;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
+namespace FourC.Cmms.Migration;
+
 /// <summary>
 /// Imports PM checklist steps recorded on work orders (legacy workorderelements) and which assets each round work order
 /// covered. Steps are copied when they hold a reading, finding or remark, and for work orders still open (so they can be
@@ -14,9 +16,11 @@ static class StepImport
     private const int BatchSize = 5000;
     private sealed record WoInfo(Guid Id, string Number, WorkOrderStatus Status, Guid? PmScheduleId);
 
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, SqlConnection legacy, Report report, IReadOnlyDictionary<string, Asset> assetByNumber)
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, SqlConnection legacy, LegacyReport report, ImportProgress run,
+        IReadOnlyDictionary<string, Asset> assetByNumber)
     {
         if (!await Legacy.HasStepsAsync(legacy)) return;
+        run.Expect(await Legacy.CountStepsAsync(legacy));
         var ci = StringComparer.OrdinalIgnoreCase;
         static string K(string? s) => (s ?? "").Trim();
         static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
@@ -41,6 +45,7 @@ static class StepImport
             await db.SaveChangesAsync();
             foreach (var x in batch) db.Entry(x).State = EntityState.Detached;
             batch.Clear();
+            run.Batch();
         }
 
         // Which assets a round work order covered: those its steps were recorded for, else the schedule's list.
@@ -64,6 +69,7 @@ static class StepImport
         var imported = 0;
         await foreach (var r in Legacy.StreamStepsAsync(legacy))
         {
+            run.Advance();
             var no = K(r.WorkorderNo);
             if (!ci.Equals(no, currentNo))
             {
@@ -94,7 +100,7 @@ static class StepImport
                 IsDone = current.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed,
             };
             db.WorkOrderTasks.Add(step); batch.Add(step); report.Created("Step result");
-            if (++imported % 50_000 == 0) Console.WriteLine($"  … {imported} step results");
+            if (++imported % 50_000 == 0) run.Log($"  … {imported} step results");
             if (batch.Count >= BatchSize) await FlushAsync();
         }
         if (current is not null) Cover(current);
