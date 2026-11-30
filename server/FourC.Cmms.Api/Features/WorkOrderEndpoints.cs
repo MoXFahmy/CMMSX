@@ -777,10 +777,15 @@ public static class WorkOrderEndpoints
         if (f.SiteId is not null) q = q.Where(w => w.SiteId == f.SiteId);
         if (f.LocationId is not null)
         {
-            var path = await db.Locations.Where(l => l.Id == f.LocationId).Select(l => l.Path).FirstOrDefaultAsync(ct) ?? "/none/";
+            var path = await LocationEndpoints.PathOrNoneAsync(db, f.LocationId.Value, ct);
             q = q.Where(w => w.LocationId != null && db.Locations.Any(l => l.Id == w.LocationId && l.Path.StartsWith(path)));
         }
-        if (f.AssetId is not null) q = q.Where(w => w.AssetId == f.AssetId || (w.Asset != null && w.Asset.ParentAssetId == f.AssetId) || w.Assets.Any(a => a.AssetId == f.AssetId));
+        if (f.AssetId is { } assetId)
+        {
+            // The asset and its components at every level (0.29.5), and the rounds they are in.
+            var family = await AssetTree.WithComponentsAsync(db, assetId, ct);
+            q = q.Where(w => (w.AssetId != null && family.Contains(w.AssetId.Value)) || w.Assets.Any(a => family.Contains(a.AssetId)));
+        }
         if (f.AssetGroupId is { } grp) { var members = AssetGroupEndpoints.Members(db, grp); q = q.Where(w => (w.AssetId != null && members.Contains(w.AssetId.Value)) || w.Assets.Any(a => members.Contains(a.AssetId))); }
         if (f.TradeId is not null) q = q.Where(w => w.TradeId == f.TradeId);
         if (f.TeamId is not null) q = q.Where(w => w.TeamId == f.TeamId);

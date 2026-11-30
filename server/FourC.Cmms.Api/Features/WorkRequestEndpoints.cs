@@ -36,6 +36,8 @@ public static class WorkRequestEndpoints
         public string? Status { get; set; }
         public Guid? SiteId { get; set; }
         public Guid? AssetId { get; set; }
+        /// <summary>Requests at this place or below it (0.29.5).</summary>
+        public Guid? LocationId { get; set; }
         public Guid? RequestTypeId { get; set; }
         public bool? Mine { get; set; }
         /// <summary>Still waiting for a decision after the response or completion deadline.</summary>
@@ -61,7 +63,16 @@ public static class WorkRequestEndpoints
         var statuses = (f.Status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => Enum.TryParse<WorkRequestStatus>(x, true, out var e) ? (WorkRequestStatus?)e : null).OfType<WorkRequestStatus>().ToList();
         if (statuses.Count > 0) q = q.Where(r => statuses.Contains(r.Status));
         if (f.SiteId is not null) q = q.Where(r => r.SiteId == f.SiteId);
-        if (f.AssetId is not null) q = q.Where(r => r.AssetId == f.AssetId);
+        if (f.LocationId is { } loc)
+        {
+            var path = await LocationEndpoints.PathOrNoneAsync(db, loc, ct);
+            q = q.Where(r => r.LocationId != null && db.Locations.Any(l => l.Id == r.LocationId && l.Path.StartsWith(path)));
+        }
+        if (f.AssetId is { } assetId)
+        {
+            var family = await AssetTree.WithComponentsAsync(db, assetId, ct);
+            q = q.Where(r => r.AssetId != null && family.Contains(r.AssetId.Value));
+        }
         if (f.RequestTypeId is not null) q = q.Where(r => r.RequestTypeId == f.RequestTypeId);
         var now = DateTimeOffset.UtcNow;
         if (f.Late == true) q = SlaQueries.LateRequests(q, now);
