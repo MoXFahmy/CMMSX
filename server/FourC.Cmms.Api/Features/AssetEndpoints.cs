@@ -465,8 +465,7 @@ public static class AssetEndpoints
             v.Add("assetNumber", numberClash);
         if (!await db.Sites.AnyAsync(s => s.Id == i.SiteId, ct)) v.Add("siteId", "Choose a site.");
         Access.RequireLocation(db, v, i.LocationId);
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct))
-            v.Add("locationId", "Location must belong to the selected site.");
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, null), null, ct);
         if (i.CategoryId is not null && !await db.AssetCategories.AnyAsync(c => c.Id == i.CategoryId, ct)) v.Add("categoryId", "Category not found.");
         if (i.ManagesCostCentre == true || id is null)
             await CostCentreQueries.CheckAsync(db, v, i.CostCentreId, id is { } cid ? await db.Assets.Where(x => x.Id == cid).Select(x => x.CostCentreId).FirstOrDefaultAsync(ct) : null, ct);
@@ -474,6 +473,13 @@ public static class AssetEndpoints
         {
             var current = id is { } existing ? await db.Assets.AsNoTracking().Where(a => a.Id == existing).Select(a => new { a.BrandId, a.ModelId }).FirstOrDefaultAsync(ct) : null;
             await BrandEndpoints.CheckAsync(db, v, i.BrandId, i.ModelId, current?.BrandId, current?.ModelId, ct);
+        }
+        if (i.ParentAssetId is { } parentId && parentId != id)
+        {
+            // A parent at another site (0.29.5): checked on create and when the parent or the site changes, so older assets still save.
+            var stored = id is { } aid ? await db.Assets.Where(a => a.Id == aid).Select(a => new { a.ParentAssetId, a.SiteId }).FirstOrDefaultAsync(ct) : null;
+            if ((stored is null || stored.ParentAssetId != parentId || stored.SiteId != i.SiteId)
+                && await db.Assets.AnyAsync(a => a.Id == parentId && a.SiteId != i.SiteId, ct)) v.Add("parentAssetId", Places.ParentElsewhere);
         }
         if (i.ParentAssetId is not null && i.ParentAssetId != id) // its own parent: AssetRules says so
         {

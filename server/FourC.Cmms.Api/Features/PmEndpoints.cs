@@ -823,8 +823,9 @@ public static class PmEndpoints
             if (i.Type == PmScheduleType.Meter) v.Add("assetIds", "Meter schedules cannot cover several assets.");
             if (i.AssetId is not null) v.Add("assetId", "Choose either one asset or several assets.");
         }
-        if (i.LocationId is not null && !await db.Locations.AnyAsync(l => l.Id == i.LocationId && l.SiteId == i.SiteId, ct)) v.Add("locationId", "Location must belong to the selected site.");
-        if (i.AssetId is not null && !await db.Assets.AnyAsync(a => a.Id == i.AssetId && a.SiteId == i.SiteId, ct)) v.Add("assetId", "Asset must belong to the selected site.");
+        // An edit is compared with the place the schedule has: one from before the rule saves while its place is unchanged.
+        var stored = id is { } pid ? await db.PmSchedules.Where(x => x.Id == pid).Select(x => new Places.Place(x.SiteId, x.LocationId, x.AssetId)).FirstOrDefaultAsync(ct) : null;
+        await Places.CheckAsync(db, v, new Places.Place(i.SiteId, i.LocationId, i.AssetId), stored, ct);
         var taskIds = new[] { (Guid?)i.PmTaskId, i.LowerTaskId, i.UpperTaskId }.OfType<Guid>().Concat((i.ExtraTasks ?? []).Select(e => e.PmTaskId))
             .Concat((i.AssetTemplates ?? []).Select(a => a.PmTaskId).OfType<Guid>()).Distinct().ToList();
         if ((i.AssetTemplates ?? []).Any(a => !round.Contains(a.AssetId))) v.Add("assetTemplates", "Give templates only to assets on the list.");

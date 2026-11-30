@@ -321,6 +321,19 @@ public class TechTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Phone_request_with_an_asset_outside_its_location_is_rejected()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        async Task<Guid> Loc(string code) => Id(await Ok(await o.C.PostAsJsonAsync("/api/locations", new { siteId = o.SiteA, code, name = code, type = "Building", criticality = "Medium", isActive = true })));
+        var one = await Loc("L1");
+        var two = await Loc("L2");
+        var asset = Id(await Ok(await o.C.PostAsJsonAsync("/api/assets", new { name = "Pump", siteId = o.SiteA, locationId = one, status = "Active", criticality = "High", warrantyType = "None" })));
+        Assert.Equal("rejected", Status(await SendAsync(o.C, Guid.NewGuid(), DateTimeOffset.UtcNow, "request.create", null,
+            new { title = "Leak", priority = "High", assetId = asset, siteId = o.SiteA, locationId = two })));
+    }
+
+    [SkippableFact]
     public async Task Photos_and_signatures_attach_once_and_bad_files_are_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
