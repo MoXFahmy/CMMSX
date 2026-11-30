@@ -4,6 +4,7 @@ import ar from '@/locales/ar.json';
 import i18n from '@/i18n';
 import { bannerDate, subscriptionBanner } from './subscription';
 
+const sub = (state: string, setup = false) => ({ state, endsOn: '2027-03-01', readOnlyUntil: '2027-03-15', setup });
 const day = (iso: string) => ({ '2027-03-01': '1 Mar', '2027-03-15': '15 Mar' }[iso] ?? iso);
 
 describe('subscriptionBanner (0.29.4)', () => {
@@ -17,6 +18,22 @@ describe('subscriptionBanner (0.29.4)', () => {
       expect(subscriptionBanner({ state, endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' }, day)).toBeNull();
     }
     expect(subscriptionBanner(undefined, day)).toBeNull();
+  });
+
+  it('setup banner shows during setup', () => {
+    expect(subscriptionBanner(sub('Active', true), day)).toBe('CWorks is moving your data from 4CSQL. You can look around; changes open when CWorks finishes.');
+    expect(subscriptionBanner(sub('EndingSoon', true), day)).toContain('moving your data from 4CSQL');
+    expect(subscriptionBanner(sub('Active', false), day)).toBeNull();
+    expect(subscriptionBanner({ state: 'Active', endsOn: null, readOnlyUntil: null }, day)).toBeNull();
+  });
+
+  it('read-only banner wins over setup', () => {
+    expect(subscriptionBanner(sub('ReadOnly', true), day)).toBe('Your CMX subscription ended on 1 Mar. You can view and export your data until 15 Mar. Contact CWorks to renew.');
+  });
+
+  it('has the setup sentence in both languages', () => {
+    expect((ar as { subscription: { setupBanner: string } }).subscription.setupBanner)
+      .toBe('تنقل CWorks بياناتك من 4CSQL. يمكنك الاطلاع على كل شيء، وستُتاح التعديلات عندما تنتهي CWorks.');
   });
 
   it('has the sentence in Arabic with both dates', () => {

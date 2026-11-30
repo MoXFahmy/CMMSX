@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Accordion, Alert, Badge, Button, Card, FileInput, Group, List, Progress, Stack, Table, Text, Title } from '@mantine/core';
+import { Accordion, Alert, Badge, Button, Card, FileInput, Group, List, Modal, Progress, ScrollArea, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DataTable } from 'mantine-datatable';
 import { IconAlertTriangle, IconCheck, IconDownload, IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { api, apiBlob, get } from '@/api/client';
-import type { ImportJob, ImportResult, RowResult, SheetResult } from '@/api/types';
+import type { ImportJob, ImportResult, LegacyImport, RowResult, SheetResult } from '@/api/types';
 import { fmtDateTime, fromNow, notifyError } from '@/components/utils';
 import { anyActive, canImport, fileKey, jobLabel, refreshesAll, totals, type Checked } from './importView';
 
@@ -20,6 +20,77 @@ function saveBlob(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** At most this many of a 4CSQL import's warnings are listed; the rest are counted. */
+const WARNINGS_SHOWN = 200;
+const LEGACY_COLOR: Record<LegacyImport['status'], string> = { Done: 'teal', Failed: 'red', Stopped: 'gray' };
+
+/** The warnings of a 4CSQL import to list (the first 200) and how many more there were. */
+export function legacyWarnings(job: Pick<LegacyImport, 'warnings' | 'warningCount'>): { shown: string[]; more: number } {
+  const shown = job.warnings.slice(0, WARNINGS_SHOWN);
+  return { shown, more: Math.max(0, Math.max(job.warningCount, job.warnings.length) - shown.length) };
+}
+
+/** What one 4CSQL import moved, and what it warned about. */
+export function LegacyReportView({ job }: { job: LegacyImport }) {
+  const { t } = useTranslation();
+  const kinds = Object.entries(job.counts);
+  const { shown, more } = legacyWarnings(job);
+  return (
+    <Stack gap="md">
+      <div>
+        <Text fw={600} mb={4}>{t('import.legacy.counts')}</Text>
+        {kinds.length === 0 ? <Text fz="sm" c="dimmed">{t('import.legacy.noCounts')}</Text> : (
+          <Table striped withTableBorder>
+            <Table.Thead><Table.Tr><Table.Th>{t('import.legacy.kind')}</Table.Th><Table.Th ta="end">{t('import.legacy.created')}</Table.Th><Table.Th ta="end">{t('import.legacy.updated')}</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>
+              {kinds.map(([kind, c]) => (
+                <Table.Tr key={kind}><Table.Td>{kind}</Table.Td><Table.Td ta="end">{c.created.toLocaleString('en-US')}</Table.Td><Table.Td ta="end">{c.updated.toLocaleString('en-US')}</Table.Td></Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </div>
+      <div>
+        <Text fw={600} mb={4}>{t('import.legacy.warnings')}</Text>
+        {shown.length === 0 ? <Text fz="sm" c="dimmed">{t('import.legacy.noWarnings')}</Text> : (
+          <ScrollArea.Autosize mah={280}>
+            <List size="sm" spacing={2}>{shown.map((w, i) => <List.Item key={i}>{w}</List.Item>)}</List>
+          </ScrollArea.Autosize>
+        )}
+        {more > 0 && <Text fz="sm" c="dimmed" mt="xs">{t('import.legacy.moreWarnings', { count: more.toLocaleString('en-US') })}</Text>}
+      </div>
+    </Stack>
+  );
+}
+
+/** "Moved from 4CSQL" (0.29.7): the imports CWorks ran into this organization, each with its report. Nothing is shown when there were none. */
+export function LegacyImportsList({ items }: { items: LegacyImport[] | undefined }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState<LegacyImport | null>(null);
+  if (!items || items.length === 0) return null;
+  return (
+    <Card withBorder p={0}>
+      <Title order={5} p="md">{t('import.legacy.title')}</Title>
+      <Table>
+        <Table.Thead><Table.Tr><Table.Th>{t('import.legacy.when')}</Table.Th><Table.Th>{t('import.legacy.by')}</Table.Th><Table.Th>{t('import.legacy.status')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+        <Table.Tbody>
+          {items.map((j) => (
+            <Table.Tr key={j.id}>
+              <Table.Td><Text fz="sm" title={fmtDateTime(j.startedAt)}>{fmtDateTime(j.startedAt)}</Text></Table.Td>
+              <Table.Td><Text fz="sm">{j.startedBy}</Text></Table.Td>
+              <Table.Td><Badge variant="light" color={LEGACY_COLOR[j.status]}>{t(`import.legacy.statuses.${j.status}`)}</Badge></Table.Td>
+              <Table.Td ta="end"><Button size="xs" variant="default" onClick={() => setOpen(j)}>{t('import.legacy.report')}</Button></Table.Td>
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+      <Modal opened={open !== null} onClose={() => setOpen(null)} size="lg" title={open ? `${t('import.legacy.title')} · ${fmtDateTime(open.startedAt)}` : ''}>
+        {open && <LegacyReportView job={open} />}
+      </Modal>
+    </Card>
+  );
 }
 
 /** "2 min" — how long a finished job took. */
@@ -48,6 +119,7 @@ export function ImportSettings() {
   const { data: history, isFetching: historyLoading } = useQuery({
     queryKey: ['import-jobs'], queryFn: () => get<ImportJob[]>('/import/jobs'), refetchInterval: (q) => (anyActive(q.state.data) ? 3000 : false),
   });
+  const { data: legacy } = useQuery({ queryKey: ['import-legacy'], queryFn: () => get<LegacyImport[]>('/import/legacy') });
   // The job this page saw waiting or running: only its finish refreshes every screen.
   const watched = useRef<string | null>(null);
   useEffect(() => { if (job && (job.status === 'Queued' || job.status === 'Running')) watched.current = job.id; }, [job?.id, job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -163,6 +235,7 @@ export function ImportSettings() {
           </Group>
         </Card>
       )}
+      <LegacyImportsList items={legacy} />
       <Card withBorder p={0}>
         <Title order={5} p="md">{t('import.history')}</Title>
         <DataTable minHeight={120} fetching={historyLoading} records={history ?? []} noRecordsText={t('import.noHistory')}

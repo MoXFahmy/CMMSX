@@ -4,6 +4,8 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Migration;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
@@ -43,6 +45,25 @@ public static class ImportEndpoints
             await ImportJobs.ProblemsAsync(await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct), storage, json.Value.SerializerOptions, Xlsx, ct))
             .RequirePermission(Permissions.SettingsManage);
 
+        // The 4CSQL imports CWorks ran into this organization (0.29.7, spec 6.11): the ones that ended, newest first, with their report. Checks
+        // are CWorks' own business and are never listed. The tenant filter keeps it to this organization.
+        g.MapGet("/legacy", async (CmmsDbContext db, CancellationToken ct) =>
+        {
+            var ended = new[] { LegacyJobStatus.Done, LegacyJobStatus.Failed, LegacyJobStatus.Stopped };
+            var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Import && ended.Contains(j.Status))
+                .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(LegacyShown).ToListAsync(ct);
+            return jobs.Select(j =>
+            {
+                var report = ReadReport(j.ReportJson);
+                return new
+                {
+                    j.Id, Status = j.Status.ToString(), StartedBy = $"CWorks ({j.StartedBy})", StartedAt = j.StartedAt ?? j.CreatedAt, j.FinishedAt,
+                    Counts = report?.Counts ?? new SortedDictionary<string, LegacyCount>(), Warnings = (report?.Warnings ?? []).Take(LegacyWarningsShown).ToList(),
+                    WarningCount = report?.Warnings.Count ?? 0,
+                };
+            });
+        }).RequirePermission(Permissions.SettingsManage);
+
         g.MapGet("/template", async (CmmsDbContext db, CancellationToken ct) =>
             Results.File(await ImportWorkbook.TemplateAsync(db, ct), Xlsx, "CMX-import-template.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
@@ -50,6 +71,17 @@ public static class ImportEndpoints
         g.MapGet("/current", async (CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
             Results.File(await ImportWorkbook.CurrentAsync(db, ctx, ct), Xlsx, $"CMX-data-{DateTime.UtcNow:yyyy-MM-dd}.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
+    }
+
+    private const int LegacyShown = 50;
+    private const int LegacyWarningsShown = 200;
+    private static readonly System.Text.Json.JsonSerializerOptions ReportOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    private static LegacyReport? ReadReport(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<LegacyReport>(json, ReportOptions); }
+        catch (System.Text.Json.JsonException) { return null; }
     }
 
     internal const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

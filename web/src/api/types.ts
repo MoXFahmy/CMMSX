@@ -78,7 +78,7 @@ export type Me = {
   /** The home page cards of all the person's roles and the menu items they hide (0.22.0). */
   home?: { cards: HomeCard[]; hiddenModules: string[] };
   /** The organization's subscription (0.29.4); the app shows a banner while it is read-only. */
-  subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null };
+  subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null; setup?: boolean };
 };
 
 export type Site = {
@@ -538,6 +538,11 @@ export type RowResult = { row: number; key: string; outcome: ImportOutcome; chan
 export type SheetResult = { sheet: string; new: number; changed: number; unchanged: number; problems: number; rows: RowResult[]; ignoredColumns: string[] };
 export type ImportResult = { saved: boolean; sheets: SheetResult[]; newLookups: string[]; notes: string[]; stopped: string | null };
 /** A check or import running in the background (0.26.0). `result` comes with one job, not in the history list. */
+/** A 4CSQL import CWorks ran into this organization (0.29.7), as `/import/legacy` lists it; only a first slice of the warnings comes with it. */
+export type LegacyImport = {
+  id: string; status: 'Done' | 'Failed' | 'Stopped'; startedBy: string; startedAt: string; finishedAt: string | null;
+  counts: Record<string, { created: number; updated: number }>; warnings: string[]; warningCount: number;
+};
 export type ImportJob = {
   id: string; save: boolean; status: 'Queued' | 'Running' | 'Done' | 'Failed'; fileName: string; userName?: string | null;
   createdAt: string; startedAt?: string | null; finishedAt?: string | null; sheet?: string | null; rowsDone: number; rowsTotal: number;
