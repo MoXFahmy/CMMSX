@@ -59,12 +59,25 @@ public class ClientSeesImportsTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Legacy_imports_are_not_shown_to_a_site_limited_administrator()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await AddAsync(org.Tenant, LegacyJobKind.Import, LegacyJobStatus.Done, "Sam Support", DateTimeOffset.UtcNow, Report(2, "Asset A-7 at another site"));
+        var limited = await UserAsync(fx, org.Admin, "Administrator", [org.Site]);
+
+        Assert.Single((await Ok(await org.Admin.GetAsync("/api/import/legacy"))).EnumerateArray());
+        Assert.Empty((await Ok(await limited.Client.GetAsync("/api/import/legacy"))).EnumerateArray());
+    }
+
+    [SkippableFact]
     public async Task Legacy_imports_need_the_settings_permission()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        var anonymous = fx.Factory!.CreateClient();
+        var tech = await UserAsync(fx, org.Admin, "Technician");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/import/legacy")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fx.Factory!.CreateClient().GetAsync("/api/import/legacy")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await tech.Client.GetAsync("/api/import/legacy")).StatusCode);
     }
 }

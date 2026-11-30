@@ -49,6 +49,9 @@ public static class ImportEndpoints
         // are CWorks' own business and are never listed. The tenant filter keeps it to this organization.
         g.MapGet("/legacy", async (CmmsDbContext db, CancellationToken ct) =>
         {
+            // 4CSQL imports are CWorks' and cover every site (their report names records from all of them): a person limited to some sites
+            // has none of their own, like ImportJobs.Visible's rule, so sees none.
+            if (db.CurrentSiteIds is not null) return [];
             var ended = new[] { LegacyJobStatus.Done, LegacyJobStatus.Failed, LegacyJobStatus.Stopped };
             var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Import && ended.Contains(j.Status))
                 .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(LegacyShown).ToListAsync(ct);
