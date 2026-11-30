@@ -97,15 +97,16 @@ describe('reactivating and deleting', () => {
   });
 
   it('copies text when the clipboard allows it, and says false when it is missing or refuses', async () => {
-    const write = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal('navigator', { clipboard: { writeText: write } });
-    expect(await copyText('cmd')).toBe(true);
-    expect(write).toHaveBeenCalledWith('cmd');
-    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
-    expect(await copyText('cmd')).toBe(false);
-    vi.stubGlobal('navigator', {});
-    expect(await copyText('cmd')).toBe(false);
-    vi.unstubAllGlobals();
+    try {
+      const write = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText: write } });
+      expect(await copyText('cmd')).toBe(true);
+      expect(write).toHaveBeenCalledWith('cmd');
+      vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+      expect(await copyText('cmd')).toBe(false);
+      vi.stubGlobal('navigator', {});
+      expect(await copyText('cmd')).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('writes the Ireland purge command with the real deletion id', () => {

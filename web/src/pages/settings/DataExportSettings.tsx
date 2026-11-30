@@ -1,9 +1,10 @@
-import { Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IconDownload } from '@tabler/icons-react';
 import { DataTable } from 'mantine-datatable';
 import { useTranslation } from 'react-i18next';
 import { ApiError, get, post } from '@/api/client';
+import { useAuth } from '@/auth/AuthContext';
 import { StatusChip } from '@/components/StatusChip';
 import type { Tone } from '@/components/tones';
 import { fmtBytes, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
@@ -29,6 +30,8 @@ const serverWords = (e: unknown): unknown => {
 export function DataExportSettings() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  // The server refuses a copy to people limited to some sites (403); they are told so here instead of meeting a failed download.
+  const limited = useAuth().me?.access?.limited === true;
   const { data, isFetching } = useQuery({
     queryKey: ['organization-exports'],
     queryFn: () => get<OrgExport[]>('/organization-exports'),
@@ -46,9 +49,10 @@ export function DataExportSettings() {
       <Stack p="md" gap="xs">
         <Group justify="space-between" align="flex-start" wrap="wrap">
           <Title order={5}>{t('yourData.title')}</Title>
-          <Button size="xs" loading={prepare.isPending} disabled={open} onClick={() => prepare.mutate()}>{t('yourData.prepare')}</Button>
+          {!limited && <Button size="xs" loading={prepare.isPending} disabled={open} onClick={() => prepare.mutate()}>{t('yourData.prepare')}</Button>}
         </Group>
         <Text fz="sm" c="dimmed">{t('yourData.intro')}</Text>
+        {limited && <Alert color="yellow" variant="light">{t('yourData.limited')}</Alert>}
       </Stack>
       <DataTable minHeight={120} fetching={isFetching} records={data ?? []} noRecordsText={t('yourData.none')} columns={[
         { accessor: 'requestedAt', title: t('yourData.requestedAt'), render: (x) => fmtDateTime(x.requestedAt) },
@@ -56,7 +60,7 @@ export function DataExportSettings() {
         { accessor: 'status', title: t('common.status'), render: (x) => <StatusChip tone={TONE[x.status]} label={t(`yourData.status.${x.status}`)} /> },
         { accessor: 'size', title: t('yourData.size'), render: (x) => (x.size ? fmtBytes(x.size) : '—') },
         { accessor: 'expiresAt', title: t('yourData.until'), render: (x) => (x.status === 'Ready' ? fmtDateTime(x.expiresAt) : '—') },
-        { accessor: 'actions', title: '', width: 130, render: (x) => (x.status === 'Ready'
+        { accessor: 'actions', title: '', width: 190, render: (x) => (limited ? null : x.status === 'Ready'
           ? <Anchor href={`/api/organization-exports/${x.id}/download`} download={`CMX-data-${x.requestedAt.slice(0, 10)}.zip`} fz="sm"><Group gap={4} wrap="nowrap"><IconDownload size={14} />{t('yourData.download')}</Group></Anchor>
           : x.status === 'Expired' ? <Text fz="xs" c="dimmed">{t('yourData.expired')}</Text>
           : x.status === 'Failed' && x.error ? <Text fz="xs" c="red">{x.error}</Text> : null) },

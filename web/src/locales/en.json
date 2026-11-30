@@ -3511,6 +3511,7 @@
     "download": "Download",
     "none": "No copies yet.",
     "expired": "This copy has expired. Prepare a new one.",
+    "limited": "Only people who see every site can export the organization's data.",
     "status": {
       "Queued": "Waiting to start",
       "Running": "Preparing",

@@ -7,6 +7,7 @@ import { enqueue, getMeta, idbOutboxStore, loadBundle, loadPlaces, loadStock, qu
 import type { TechBundle, TechPlaces, TechStock } from './types';
 import { registerTechWorker } from './worker';
 import { keepData } from './persist';
+import { stillPaused } from './pause';
 import i18n from '@/i18n';
 import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
@@ -94,8 +95,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
   /** What the server says about the subscription is kept, so the banner shows on an offline start too. */
   const rememberSubscription = useCallback((s: Subscription | undefined) => { setSubscription(s); void setMeta('subscription', s); }, []);
 
-  /** The server answered: the phone is online, and a pause for a read-only subscription ends (the next send finds out whether it still applies). */
-  const contact = useCallback(async () => { setOnline(true); setPaused(false); await setMeta('lastContactAt', Date.now()); }, []);
+  /** The server answered: the phone is online. */
+  const contact = useCallback(async () => { setOnline(true); await setMeta('lastContactAt', Date.now()); }, []);
 
   /**
    * Before anything is sent or fetched: is the person whose copy this is still the one signed in? After an offline start
@@ -145,7 +146,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       const st = await fetchStock(savedStock?.etag);
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
-      try { rememberSubscription((await fetchMe()).subscription); } catch { /* keep what the phone knew */ }
+      try { const s = (await fetchMe()).subscription; rememberSubscription(s); if (!stillPaused(s)) setPaused(false); } catch { /* keep what the phone knew */ }
       await contact();
       setLastRefresh(Date.now());
       setProblem(undefined);
@@ -172,7 +173,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (r.stoppedBy === 'serverError') await contact(); // there is signal; the server failed
       if (r.stoppedBy === 'signedOut' && last?.kind === 'signedOut') await ended(last);
       if (r.stoppedBy === 'otherUser') confirmed.current = false; // someone else signed in meanwhile: check again next time
-      if (r.stoppedBy === 'paused') { await contact(); setPaused(true); } // there is signal; the changes wait for the renewal
+      if (r.stoppedBy === 'paused') { setPaused(true); await contact(); } // there is signal; the changes wait for the renewal
       else if (r.sent > 0) setPaused(false);
     } finally {
       draining.current = false;

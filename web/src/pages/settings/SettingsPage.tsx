@@ -471,7 +471,7 @@ function UserSettings() {
         ) : (
           <Group gap={4} justify="flex-end" wrap="nowrap">
             <ActionIcon variant="subtle" onClick={() => open(u)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>
-            {u.invited && u.isActive && <ActionIcon variant="subtle" color="gray" loading={inviting.includes(u.id)} disabled={inviting.includes(u.id)} onClick={() => void resendInvite(u)} aria-label={t('settings.resendInvite')} title={t('settings.resendInvite')}><IconMailForward size={16} /></ActionIcon>}
+            {u.invited && u.isActive && <ActionIcon variant="subtle" color="gray" loading={inviting.includes(u.id)} onClick={() => void resendInvite(u)} aria-label={t('settings.resendInvite')} title={t('settings.resendInvite')}><IconMailForward size={16} /></ActionIcon>}
             <ActionIcon variant="subtle" color="gray" onClick={() => setPwUser(u)} aria-label={t('settings.resetPassword')}><IconKey size={16} /></ActionIcon>
             <ActionIcon variant="subtle" color="gray" onClick={() => setDevicesUser(u)} aria-label={t('devices.title')}><IconDevices size={16} /></ActionIcon>
             {/* 0.25.0: an inactive sign-in (with or without an employee record) can be anonymised. */}

@@ -1,7 +1,7 @@
 import { Alert, Anchor, Button, Card, Group, Loader, Stack, Text, Code } from '@mantine/core';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { operatorApi, errorText } from './api';
@@ -13,8 +13,10 @@ export function CommandLine({ command }: { command: string }) {
   const [copied, setCopied] = useState(false);
   const [selected, setSelected] = useState(false);
   const text = useRef<HTMLElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
-    if (await copyText(command)) { setSelected(false); setCopied(true); setTimeout(() => setCopied(false), 2000); return; }
+    if (await copyText(command)) { setSelected(false); setCopied(true); clearTimeout(timer.current); timer.current = setTimeout(() => setCopied(false), 2000); return; }
     const range = document.createRange();
     if (text.current) { range.selectNodeContents(text.current); const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(range); }
     setSelected(true);

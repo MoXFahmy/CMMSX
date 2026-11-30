@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { OperatorApiError, errorText, operatorApi } from './api';
-import { CLIENTS_KEY, DELETIONS_KEY, fmtDateTime, isGatewayTimeout, type ClientDetail, type ClientExport, type DeletionRecord } from './clients';
+import { CLIENTS_KEY, DELETIONS_KEY, clientKey, fmtDateTime, isGatewayTimeout, type ClientDetail, type ClientExport, type DeletionRecord } from './clients';
 import { DeletionCard } from './DeletionsPage';
 import { REASON_MAX } from './ui';
 
@@ -42,7 +42,8 @@ export function DeleteClientModal({ client, opened, onClose, onDeleted }: { clie
   const record = useQuery({ queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions'), enabled: deletionId != null });
   const made = record.data?.find((d) => d.id === deletionId);
 
-  const finish = () => { onClose(); if (deletionId) navigate('/operator/deletions', { replace: true }); };
+  // On Done the deleted client's detail leaves the cache too (not before: this modal is drawn from it), so it can't flash if the page is opened again.
+  const finish = () => { onClose(); if (deletionId) { navigate('/operator/deletions', { replace: true }); qc.removeQueries({ queryKey: clientKey(client.id) }); } };
   const run = async () => {
     setBusy(true); setError(null);
     try {
