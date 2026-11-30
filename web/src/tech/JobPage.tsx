@@ -31,6 +31,7 @@ import type { AiReportResult } from '@/components/aiReport';
 import { aiChanges, aiEnabled, defaultTicks, partStore } from './aiFill';
 import { dictate, speechAvailable } from './speech';
 import { fillReport } from './api';
+import { placeText } from '@/components/place/placeText';
 
 /** One job: checklist, hours, photos, comments, and start / hold / complete — all of it works without signal. */
 export function JobPage() {
@@ -42,6 +43,7 @@ export function JobPage() {
   // Sent changes first (they are older), then those still waiting.
   const canIssue = bundle?.can?.issueStock ?? true;
   const job = useMemo(() => (base ? withQueued(base, [...sent, ...queue], { canIssue, points: bundle?.points }) : undefined), [base, sent, queue, canIssue, bundle?.points]);
+  const siteName = places?.sites?.find((s) => s.id === job?.siteId)?.name;
   const [hoursOpen, setHoursOpen] = useState(false);
   const [holdOpen, setHoldOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
@@ -100,7 +102,7 @@ export function JobPage() {
                 <StatusChip tone={assetDown ? 'stopped' : 'running'} label={t(assetDown ? 'tech.assetDown' : 'tech.assetRunning')} />
               </Group>
             )}
-            {job.location?.path && <Text fz={12} c="var(--cmx-label)">{job.location.path}</Text>}
+            {(job.location?.path || siteName) && <Text fz={12} c="var(--cmx-label)">{placeText({ siteName, locationPath: job.location?.path }, { withSite: true })}</Text>}
             {job.teamName && <Text fz="xs" c="dimmed">{t('tech.team', { team: job.teamName })}</Text>}
             <JobCodes job={job} />
             {job.group && <Text fz="xs" c="dimmed">{t('tech.inGroup', { number: job.group.number })}</Text>}

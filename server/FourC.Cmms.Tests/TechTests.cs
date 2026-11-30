@@ -81,6 +81,18 @@ public class TechTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Places_include_site_names()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var p = await Ok(await o.C.GetAsync("/api/tech/places"));
+        var sites = p.GetProperty("sites").EnumerateArray().ToList();
+        var site = Assert.Single(sites);
+        Assert.Equal(o.SiteA, Id(site));
+        Assert.Equal("Site A", site.GetProperty("name").GetString());
+    }
+
+    [SkippableFact]
     public async Task Places_cover_my_sites_and_answer_304_when_unchanged()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

@@ -292,8 +292,10 @@ public static partial class TechEndpoints
             var names = locs.ToDictionary(l => l.Id, l => l.Name);
             var meters = await db.Meters.AsNoTracking().Where(m => m.IsActive && m.Asset!.Status != AssetStatus.Disposed && (sites.Count == 0 || sites.Contains(m.Asset.SiteId)))
                 .Select(m => new { m.Id, m.AssetId, m.Name, m.Unit, m.CurrentReading, m.LastReadAt }).ToListAsync(ct);
+            var siteList = await db.Sites.AsNoTracking().Where(s => sites.Count == 0 || sites.Contains(s.Id)).OrderBy(s => s.Name).Select(s => new { s.Id, s.Name }).ToListAsync(ct);
             var body = new
             {
+                Sites = siteList,
                 Assets = assets,
                 Locations = locs.OrderBy(l => l.Path).Select(l => new { l.Id, l.Name, l.OtherName, Path = PathText(l.Path, names), l.SiteId, l.NotesToTechnician }),
                 Meters = meters,

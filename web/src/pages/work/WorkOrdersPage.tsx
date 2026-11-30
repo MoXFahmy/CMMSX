@@ -28,6 +28,7 @@ import { codeFilterOptions, lookupName } from '@/components/codes';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
+import { placeText } from '@/components/place/placeText';
 import { WorkOrderSidePanel } from './WorkOrderSidePanel';
 import { rowClickOpensPanel, rowDensity, setRowDensity, type RowDensity } from './sidePanel';
 
@@ -94,7 +95,7 @@ export function WorkOrdersPage() {
       // The asset rides on the second line (the asset column is hidden by default), so the export keeps it with the title.
       export: [{ key: 'title' }, { key: 'assetNumber', title: terms.asset }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
       render: (w) => <Stack gap={0} style={{ minWidth: 0 }}><Group gap={4} wrap="nowrap"><Text fz="sm" fw={500} lineClamp={1}>{w.title}</Text><StoppedBadge show={w.onlyWhenStopped} size="xs" /></Group>
-        <Text fz="xs" c="dimmed" lineClamp={1}>{w.assetId ? <><CodeText>{w.assetNumber}</CodeText>{w.assetName && ` · ${w.assetName}`}</> : (w.locationPath ?? w.siteName)}
+        <Text fz="xs" c="dimmed" lineClamp={1}>{placeText(w, { withSite: false })}
           {` · ${t(`workType.${w.type}`)}`}{w.tradeName && ` · ${w.tradeName}`}{w.cancelReasonName && ` · ${w.cancelReasonName}`}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true,
       export: [{ key: 'status' }, { key: 'holdReason', title: t('wo.holdReason') }],

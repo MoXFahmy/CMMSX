@@ -7,6 +7,7 @@ import type { WorkPriority } from '@/api/types';
 import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDateTime, fmtQty } from '@/components/utils';
 import { useTech } from './useTech';
+import { placeText } from '@/components/place/placeText';
 
 const PRIORITIES: WorkPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -34,6 +35,7 @@ export function PlacePage() {
     : j.location?.id === id);
   const meters = asset ? (places?.meters ?? []).filter((m) => m.assetId === asset.id) : [];
   const siteId = asset?.siteId ?? location!.siteId;
+  const siteName = places?.sites?.find((s) => s.id === siteId)?.name;
 
   return (
     <Stack gap="sm">
@@ -41,7 +43,7 @@ export function PlacePage() {
       <Card withBorder p="sm">
         <Text fz="xs" c="dimmed">{asset ? asset.assetNumber : t('tech.location')}</Text>
         <Title order={4}>{asset ? asset.name : location!.name}</Title>
-        {location?.path && <Text fz="xs" c="dimmed">{location.path}</Text>}
+        {(location?.path || siteName) && <Text fz="xs" c="dimmed">{placeText({ siteName, locationPath: location?.path }, { withSite: true })}</Text>}
       </Card>
       {(asset?.notesToTechnician || location?.notesToTechnician) && (
         <Alert color="yellow" title={t('tech.notesToTech')}>{[asset?.notesToTechnician, location?.notesToTechnician].filter(Boolean).join('\n\n')}</Alert>

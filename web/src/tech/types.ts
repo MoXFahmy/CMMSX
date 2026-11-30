@@ -98,6 +98,8 @@ export type TechBundle = {
 
 /** The assets, locations and meters of my sites (GET /api/tech/places), for scanning offline. */
 export type TechPlaces = {
+  /** 0.29.5: the names of my sites (an older cached copy lacks it). */
+  sites?: { id: string; name: string }[];
   /** 0.28.0: name in the phone's language; otherName the other language's (for searching), when there is one. */
   assets: { id: string; assetNumber: string; name: string; otherName?: string | null; barcode?: string | null; siteId: string; locationId?: string | null; notesToTechnician?: string | null }[];
   locations: { id: string; name: string; otherName?: string | null; path?: string | null; siteId: string; notesToTechnician?: string | null }[];
