@@ -24,8 +24,8 @@ import { FeedbackPanel, RequestComments } from './RequestLoop';
 import { P, useAuth } from '@/auth/AuthContext';
 import { apiQuery, WR_TABS, wrDefaultTab } from '@/components/list/apiQueries';
 import { PageHeader } from '@/components/PageHeader';
-import { LocationPicker, useHierarchy } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { useHierarchy } from '@/components/LocationPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
 import { EmployeePicker } from '@/components/EmployeePicker';
 import { Attachments } from '@/components/Attachments';
 import { AssetCheck } from '@/components/AssetCheck';
@@ -167,10 +167,9 @@ export function RequestFormModal({ opened, onClose, assetId, place }: { opened: 
         )}
         <TextInput label={t('wr.whatsWrong')} required data-autofocus {...form.getInputProps('title')} />
         <Textarea label={t('wr.details')} autosize minRows={3} {...form.getInputProps('description')} />
-        <LocationPicker siteId={form.values.siteId} locationId={form.values.locationId} siteError={form.errors.siteId} locationError={form.errors.locationId}
-          onChange={(s, l) => form.setValues({ siteId: s, locationId: l, assetId: s === form.values.siteId ? form.values.assetId : null })} />
-        <AssetPicker label={t('wo.asset')} value={form.values.assetId} onChange={(v) => form.setFieldValue('assetId', v)} error={form.errors.assetId}
-          initial={asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null} />
+        <PlacePicker mode="form" value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
+          onChange={(pv) => form.setValues(pv)} errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId, assetId: form.errors.assetId }}
+          assetLabel={t('wo.asset')} initialAsset={asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null} />
         <AssetCheck assetId={form.values.assetId} />
         <CostCentrePicker value={form.values.costCentreId} onChange={(v) => form.setFieldValue('costCentreId', v)} siteId={form.values.siteId}
           description={t('costCentres.overrideHint')} error={form.errors.costCentreId} />

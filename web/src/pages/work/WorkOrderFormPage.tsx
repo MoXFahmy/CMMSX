@@ -13,8 +13,7 @@ import { get, post, put } from '@/api/client';
 import { type AssetDetail, type Lookup, type PmTaskDetail, type PmTaskListItem, type WorkOrderDetail } from '@/api/types';
 import type { AccessWindow } from '@/api/types';
 import { PageHeader } from '@/components/PageHeader';
-import { LocationPicker } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
 import { ContractSelect } from '@/components/ContractSelect';
 import { CodeSelect } from '@/components/CodeSelect';
 import { EmployeePicker } from '@/components/EmployeePicker';
@@ -171,10 +170,9 @@ export function WorkOrderFormPage() {
             </Stack></Card>
             <Card><Stack gap="sm">
               <Title order={5}>{t('assets.placement')}</Title>
-              <LocationPicker siteId={form.values.siteId} locationId={form.values.locationId} siteError={err('siteId')} locationError={err('locationId')}
-                onChange={(s, l) => form.setValues({ siteId: s, locationId: l, assetId: s === form.values.siteId ? form.values.assetId : null })} />
-              <AssetPicker label={t('wo.asset')} value={form.values.assetId} error={err('assetId')} onChange={(v) => form.setFieldValue('assetId', v)}
-                initial={wo?.asset ?? source?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
+              <PlacePicker mode="form" value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
+                onChange={(pv) => form.setValues(pv)} errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('assetId') }}
+                assetLabel={t('wo.asset')} initialAsset={wo?.asset ?? source?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
               <AssetCheck assetId={form.values.assetId} excludeWorkOrderId={id} />
               <CodeSelect path="/symptoms" label={t('codes.symptom')} value={form.values.symptomId} onChange={(v) => form.setFieldValue('symptomId', v)}
                 current={wo?.symptom ?? source?.symptom ?? null} error={err('symptomId')} />

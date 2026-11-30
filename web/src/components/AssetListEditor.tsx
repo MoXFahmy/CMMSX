@@ -7,7 +7,7 @@ import { AssetPicker, type AssetOption } from '@/components/AssetPicker';
 export type AssetRef = AssetOption;
 
 /** Ordered list of assets for a PM round: add with the asset picker, reorder, remove. */
-export function AssetListEditor({ value, onChange, siteId, error }: { value: AssetRef[]; onChange: (next: AssetRef[]) => void; siteId: string | null; error?: React.ReactNode }) {
+export function AssetListEditor({ value, onChange, siteId, locationId, error }: { value: AssetRef[]; onChange: (next: AssetRef[]) => void; siteId: string | null; locationId?: string | null; error?: React.ReactNode }) {
   const { t } = useTranslation();
   const [pickerKey, setPickerKey] = useState(0); // remount to clear the picker after each add
   const move = (i: number, by: number) => {
@@ -27,7 +27,7 @@ export function AssetListEditor({ value, onChange, siteId, error }: { value: Ass
           <ActionIcon variant="subtle" color="red" size="sm" aria-label={t('common.delete')} onClick={() => onChange(value.filter((x) => x.id !== a.id))}><IconX size={14} /></ActionIcon>
         </Group>
       ))}
-      <AssetPicker key={pickerKey} label={t('pm.addAsset')} value={null} onChange={() => {}} error={error} siteId={siteId}
+      <AssetPicker key={pickerKey} label={t('pm.addAsset')} value={null} onChange={() => {}} error={error} siteId={siteId} locationId={locationId ?? undefined}
         onPick={(o) => { if (o && !value.some((x) => x.id === o.id)) onChange([...value, o]); setPickerKey((k) => k + 1); }} />
     </Stack>
   );

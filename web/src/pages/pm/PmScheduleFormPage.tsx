@@ -12,8 +12,7 @@ import { del, get, post, put } from '@/api/client';
 import { type AssetGroupDetail, DAY_NAMES, FREQ_UNITS, PM_TYPES, type AssetDetail, type Lookup, type MeterItem, type PmScheduleDetail, type PmTaskListItem } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
-import { LocationPicker } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { PlacePicker } from '@/components/place/PlacePicker';
 import { AssetListEditor, type AssetRef } from '@/components/AssetListEditor';
 import { EmployeePicker } from '@/components/EmployeePicker';
 import { teamOptions, useTeams } from '@/components/teams';
@@ -203,9 +202,11 @@ export function PmScheduleFormPage() {
                 <SegmentedControl size="xs" value={v.target} onChange={(x) => form.setValues({ target: x as Target, type: x === 'several' && v.type === 'Meter' ? 'FixedInterval' : v.type, meterId: x === 'asset' ? v.meterId : null })}
                   data={[{ value: 'asset', label: t('pm.targetAsset') }, { value: 'location', label: t('pm.targetLocation') }, { value: 'several', label: t('pm.targetSeveral') }, { value: 'group', label: t('assetGroups.one') }]} />
               </Group>
-              <LocationPicker siteId={v.siteId} locationId={v.locationId} siteError={err('siteId')} locationError={err('locationId')} onChange={(si, l) => form.setValues({ siteId: si, locationId: l, assetId: si === v.siteId ? v.assetId : null, roundAssets: si === v.siteId ? v.roundAssets : [] })} />
-              {v.target === 'asset' && <AssetPicker label={t('wo.asset')} value={v.assetId} onChange={(x) => form.setValues({ assetId: x, meterId: null })} error={err('assetId')} initial={s?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />}
-              {v.target === 'several' && <AssetListEditor value={v.roundAssets} siteId={v.siteId} onChange={(x) => form.setFieldValue('roundAssets', x)} error={err('assetIds') ?? err('assetId')} />}
+              <PlacePicker mode="form" withAsset={v.target === 'asset'} value={{ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }}
+                onChange={(pv) => form.setValues({ ...pv, ...(pv.siteId !== v.siteId ? { roundAssets: [] } : {}), ...(pv.assetId !== v.assetId ? { meterId: null } : {}) })}
+                errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: v.target === 'asset' ? err('assetId') : undefined }} assetLabel={t('wo.asset')}
+                initialAsset={s?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
+              {v.target === 'several' && <AssetListEditor value={v.roundAssets} siteId={v.siteId} locationId={v.locationId} onChange={(x) => form.setFieldValue('roundAssets', x)} error={err('assetIds') ?? err('assetId')} />}
               {v.target === 'location' && err('assetId') && <Text c="red" fz="sm">{err('assetId')}</Text>}
               {v.target === 'group' && <GroupTarget form={form} siteId={v.siteId} saved={s?.assetGroupId === v.assetGroupId ? s?.groupAssets : undefined} error={err('assetGroupId')}
                 locked={editing && (s?.generationCount ?? 0) > 0} />}
