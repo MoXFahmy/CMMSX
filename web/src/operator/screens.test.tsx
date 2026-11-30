@@ -182,3 +182,17 @@ describe('the Data import section (0.29.7)', () => {
     expect(html).toContain('Choose a SQL Server backup (.bak) of up to 15 GB.');
   });
 });
+
+describe('file pickers (0.29.7)', () => {
+  it('clears every FileButton as soon as its file is read, so the same file can be picked again', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./DataImportSection.tsx', import.meta.url), 'utf8');
+    const pickers = src.match(/<FileButton\b.*?accept=/g) ?? [];
+    expect(pickers).toHaveLength(3);
+    for (const tag of pickers) {
+      const ref = tag.match(/resetRef=\{(\w+)\}/)?.[1];
+      expect(ref, tag).toBeTruthy();
+      expect(tag).toContain(`${ref}.current?.()`);
+    }
+  });
+});

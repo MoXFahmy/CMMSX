@@ -104,6 +104,10 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
   const ready = view.backup?.status === 'Ready';
   const [upload, setUpload] = useState<{ name: string; progress: number } | null>(null);
   const cancel = useRef<AbortController | null>(null);
+  // Chrome fires no change when the same file is picked again, so each picker is cleared as soon as its file is read (a retry with the same file works).
+  const resetBak = useRef<() => void>(null);
+  const resetCheck = useRef<() => void>(null);
+  const resetImport = useRef<() => void>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [report, setReport] = useState<string | null>(null);
   const [stopping, setStopping] = useState<LegacyJob | null>(null);
@@ -158,7 +162,7 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
             <Text fz="sm" style={{ flex: 1, minWidth: 220, overflowWrap: 'anywhere' }}>{view.backup ? backupLine(view.backup, tz) : 'No backup uploaded.'}</Text>
             {owner && (
               <Group gap="xs">
-                <FileButton onChange={(f) => void send(f)} accept=".bak">{(props) => <Button {...props} size="compact-sm" variant="default" disabled={!can}>{view.backup ? 'Upload another' : 'Upload backup'}</Button>}</FileButton>
+                <FileButton resetRef={resetBak} onChange={(f) => { resetBak.current?.(); void send(f); }} accept=".bak">{(props) => <Button {...props} size="compact-sm" variant="default" disabled={!can}>{view.backup ? 'Upload another' : 'Upload backup'}</Button>}</FileButton>
                 {view.backup && <Button size="compact-sm" variant="default" color="red" disabled={!can} onClick={() => setRemoving(true)}>Remove now</Button>}
               </Group>
             )}
@@ -201,8 +205,8 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
             <Text fw={600} fz="sm">Excel workbook</Text>
             <Group gap="xs" wrap="wrap">
               <Button component="a" href={`/api/operator/clients/${clientId}/data-import/excel/template`} download size="compact-sm" variant="default">Download template</Button>
-              <FileButton onChange={(f) => { if (f) void act('excel-check', () => sendWorkbook(f, false)); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default" loading={busy === 'excel-check'}>Check a workbook</Button>}</FileButton>
-              <FileButton onChange={(f) => setWorkbook(f)} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default">Import a workbook</Button>}</FileButton>
+              <FileButton resetRef={resetCheck} onChange={(f) => { resetCheck.current?.(); if (f) void act('excel-check', () => sendWorkbook(f, false)); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default" loading={busy === 'excel-check'}>Check a workbook</Button>}</FileButton>
+              <FileButton resetRef={resetImport} onChange={(f) => { resetImport.current?.(); setWorkbook(f); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default">Import a workbook</Button>}</FileButton>
             </Group>
             {excelJob && <ExcelRun clientId={clientId} jobId={excelJob} />}
           </Stack>
