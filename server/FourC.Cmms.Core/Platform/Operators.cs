@@ -78,4 +78,9 @@ public class ClientDeletion : Entity
     public DateTimeOffset? CompletedAt { get; set; }
     public long RowsTotal { get; set; }
     public long RowsDeleted { get; set; }
+    /// <summary>
+    /// 0.29.7: where the organization kept its files, as a JSON list, read when the deletion started (the rows that name them are gone by the
+    /// time the files are removed). Cleared when the deletion completes: a key can hold an uploaded file's name.
+    /// </summary>
+    public string? FileKeys { get; set; }
 }

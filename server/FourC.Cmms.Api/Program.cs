@@ -90,6 +90,10 @@ services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Im
 // Full organization exports (0.29.4): built in the background, one at a time on each server; a singleton so tests can run it.
 services.AddSingleton<OrganizationExportWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<OrganizationExportWorker>());
+// Client deletions (0.29.7): the console starts one, this worker removes the rows in small batches and resumes after a restart; a
+// singleton so the console can wake it and tests can run it.
+services.AddSingleton<ClientDeletionWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<ClientDeletionWorker>());
 
 // E-mail: queued in the database (outbox) and sent by a background job through SES or SMTP. Without a provider and a
 // From address, e-mail is unavailable: nothing is queued and Settings says so.

@@ -3653,6 +3653,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("ExportId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("FileKeys")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("FilesNotDeleted")
                         .HasColumnType("int");
 

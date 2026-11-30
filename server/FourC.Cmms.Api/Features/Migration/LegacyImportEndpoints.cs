@@ -39,7 +39,7 @@ public static class LegacyImportEndpoints
         var sp = http.RequestServices;
         var now = DateTimeOffset.UtcNow;
         await using var db = ClientDb(sp, id);
-        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await ConsoleClientEndpoints.Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct); // not one being deleted
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (t.SetupSince is not { } since) return OperatorAuth.Problem(LegacyImportTexts.NotInSetup);
         if (await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct)) return OperatorAuth.Problem(LegacyImportTexts.WaitForImport);

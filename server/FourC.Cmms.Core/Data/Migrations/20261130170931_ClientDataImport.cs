@@ -43,6 +43,12 @@ namespace FourC.Cmms.Core.Data.Migrations
                 nullable: false,
                 defaultValue: 0L);
 
+            migrationBuilder.AddColumn<string>(
+                name: "FileKeys",
+                table: "ClientDeletions",
+                type: "nvarchar(max)",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "LegacyBackups",
                 columns: table => new
@@ -168,6 +174,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
             migrationBuilder.DropColumn(
                 name: "RowsTotal",
+                table: "ClientDeletions");
+
+            migrationBuilder.DropColumn(
+                name: "FileKeys",
                 table: "ClientDeletions");
         }
     }

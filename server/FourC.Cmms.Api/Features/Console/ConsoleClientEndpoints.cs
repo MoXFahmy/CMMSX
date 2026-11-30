@@ -83,17 +83,24 @@ public static class ConsoleClientEndpoints
     private static CmmsDbContext ClientDb(IServiceProvider sp, Guid tenantId) =>
         new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
 
+    /// <summary>
+    /// The organizations the console works on: all but those whose deletion has started (0.29.7). A client is gone from the console the moment
+    /// its deletion starts, though its rows go in the background: it isn't listed, and it can't be opened, changed, reactivated, exported or
+    /// deleted again (404, as once it is gone). The Deletions list shows it.
+    /// </summary>
+    public static IQueryable<Tenant> Clients(CmmsDbContext db) => db.Tenants.Where(t => !db.ClientDeletions.Any(d => d.ClientId == t.Id));
+
     // ---------------- Reading ----------------
 
     /// <summary>
-    /// Every client (unconfirmed sign-ups aside), by name: seats counted now against the limits, the latest sign-in, and the rest from the
-    /// latest daily usage row (<c>usageDay</c> says which day; null figures before the first).
+    /// Every client (unconfirmed sign-ups and clients being deleted aside), by name: seats counted now against the limits, the latest sign-in,
+    /// and the rest from the latest daily usage row (<c>usageDay</c> says which day; null figures before the first).
     /// </summary>
     private static async Task<IResult> ListAsync(HttpContext http, CancellationToken ct)
     {
         var sp = http.RequestServices;
         await using var platform = OperatorAuth.PlatformDb(sp);
-        var tenants = await platform.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Name)
+        var tenants = await Clients(platform).AsNoTracking().Where(t => t.SignUpPendingSince == null).OrderBy(t => t.Name)
             .Select(t => new { t.Id, t.Name, t.Slug, t.Kind, t.State, t.EndsOn, t.OfficeUserLimit, t.TechnicianLimit, Setup = t.SetupSince != null }).ToListAsync(ct);
         var lastSignIns = await platform.Users.AsNoTracking().People().GroupBy(u => u.TenantId)
             .Select(g => new { TenantId = g.Key, At = g.Max(u => u.LastLoginAt) }).ToDictionaryAsync(x => x.TenantId, x => x.At, ct);
@@ -124,7 +131,7 @@ public static class ConsoleClientEndpoints
         var sp = http.RequestServices;
         var now = DateTimeOffset.UtcNow;
         await using var db = ClientDb(sp, id);
-        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var usage = await ClientUsage.MeasureAsync(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), id, now, ct);
         var adminIds = await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct);
@@ -301,7 +308,7 @@ public static class ConsoleClientEndpoints
         var sp = http.RequestServices;
         var now = DateTimeOffset.UtcNow;
         await using var db = ClientDb(sp, id);
-        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var kind = req.Kind!.Value;
@@ -362,7 +369,7 @@ public static class ConsoleClientEndpoints
         var sp = http.RequestServices;
         var now = DateTimeOffset.UtcNow;
         await using var db = ClientDb(sp, id);
-        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         if (t.SuspendedManually) return OperatorAuth.Problem("This client is already suspended.");
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
@@ -386,7 +393,7 @@ public static class ConsoleClientEndpoints
         var sp = http.RequestServices;
         var now = DateTimeOffset.UtcNow;
         await using var db = ClientDb(sp, id);
-        var t = await db.Tenants.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         if (!t.SuspendedManually && t.State < SubscriptionState.ReadOnly) return OperatorAuth.Problem("This client isn't suspended or read-only.");
         var endsOn = req.NoEnd ? null : req.EndsOn ?? t.EndsOn;
@@ -425,7 +432,7 @@ public static class ConsoleClientEndpoints
     private static async Task<IResult> ResendInviteAsync(Guid id, Guid userId, HttpContext http, EmailOutbox outbox, CancellationToken ct)
     {
         await using var db = ClientDb(http.RequestServices, id);
-        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == id, ct);
+        var tenant = await Clients(db).FirstOrDefaultAsync(t => t.Id == id, ct);
         if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
         if (!outbox.Available) return OperatorAuth.Problem(NoEmail);
@@ -445,7 +452,7 @@ public static class ConsoleClientEndpoints
     private static async Task<IResult> SignOutAdminAsync(Guid id, Guid userId, HttpContext http, IMemoryCache cache, CancellationToken ct)
     {
         await using var db = ClientDb(http.RequestServices, id);
-        var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        var tenant = await Clients(db).AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
         if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
@@ -469,7 +476,7 @@ public static class ConsoleClientEndpoints
     private static async Task<IResult> StartExportAsync(Guid id, HttpContext http, CancellationToken ct)
     {
         await using var db = ClientDb(http.RequestServices, id);
-        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var asked = await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, ct,
@@ -485,7 +492,7 @@ public static class ConsoleClientEndpoints
     private static async Task<IResult> DownloadExportAsync(Guid id, Guid exportId, HttpContext http, IFileStorage storage, CancellationToken ct)
     {
         await using var db = ClientDb(http.RequestServices, id);
-        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var download = await OrganizationExports.OpenAsync(db, storage, exportId, DateTimeOffset.UtcNow, ct,
@@ -498,22 +505,24 @@ public static class ConsoleClientEndpoints
     // ---------------- Deleting ----------------
 
     /// <summary>
-    /// Deletes a suspended client (or one due for deletion) for good, once the Owner has typed its name (trimmed, any letter case) and either an
-    /// export finished in the last <see cref="ExportRecentFor"/> exists or a reason for deleting without one is given. What it had is counted and
-    /// its files listed first; its sessions are ended again (suspension ended them already); then every row it has goes in one transaction
-    /// (<see cref="OrganizationEraser"/>), whose claim checks under the organization's row lock that it is still suspended or due for deletion
-    /// and still as it was read (its manual suspension and Ends on: a reactivation in flight makes it a 409; a delete that got there first, a
-    /// 404), and which saves the deletion record and the operator log entry (with any reason given) with it. Its files are removed after the
-    /// commit (its export zips with them, as intended): a file the storage refuses is counted on the record, never an error. The record keeps
-    /// the name, short name, created date and counts, never a record of the client's, and says when the database copies and London's file
-    /// versions are gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
+    /// Starts deleting a suspended client (or one due for deletion) for good, once the Owner has typed its name (trimmed, any letter case) and
+    /// either an export finished in the last <see cref="ExportRecentFor"/> exists or a reason for deleting without one is given. Its sessions are
+    /// ended again (suspension ended them already). Then, in one transaction: the claim, which checks under the organization's row lock that it is
+    /// still suspended or due for deletion and still as it was read (its manual suspension and Ends on: a reactivation in flight makes it a 409)
+    /// and that no deletion of it has started (a delete that got there first, finished or not, makes it a 404); what it has, counted, and where its
+    /// files are, listed; and the deletion record (not completed yet) with the operator log entry <c>ClientDeletionStarted</c> (with any reason
+    /// given). It answers 202 with the record's id at once: <see cref="ClientDeletionWorker"/> removes the rows in small batches, then the files
+    /// (its export zips with them, as intended; a file the storage refuses is counted on the record, never an error), then completes the record
+    /// and writes <c>ClientDeleted</c>. From the start the console treats the client as gone (<see cref="Clients"/>). The record keeps the name,
+    /// short name, created date and counts, never a record of the client's, and says when the database copies and London's file versions are
+    /// gone. Ireland's copies wait for the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
     /// </summary>
-    private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http, IFileStorage storage,
-        IMemoryCache cache, IConfiguration config, ILoggerFactory logs, CancellationToken ct)
+    private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http,
+        ClientDeletionWorker worker, IMemoryCache cache, IConfiguration config, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        var t = await Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         if (t.State is not (SubscriptionState.Suspended or SubscriptionState.DueForDeletion)) return OperatorAuth.Problem(DeleteOnlyStopped);
         if (!string.Equals(req?.ConfirmName?.Trim(), t.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return OperatorAuth.Problem(DeleteNameMismatch);
@@ -525,63 +534,66 @@ public static class ConsoleClientEndpoints
         if (exportId is null && reason is null) return OperatorAuth.Problem(ExportFirst);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
 
-        var counts = await OrganizationEraser.CountsAsync(db, id, ct);
-        var keys = await OrganizationEraser.StorageKeysAsync(db, id, ct);
         var today = SubscriptionRules.Today(t.Settings.TimeZone, now);
         var deletion = new ClientDeletion
         {
             ClientId = id, ClientName = t.Name, Slug = t.Slug, ClientCreatedAt = t.CreatedAt, DeletedAt = now, DeletedBy = me.FullName,
-            Counts = JsonSerializer.Serialize(counts), ExportId = exportId, SkippedExportReason = exportId is null ? reason : null,
+            Counts = "{}", ExportId = exportId, SkippedExportReason = exportId is null ? reason : null,
             DatabaseCopiesGoneBy = today.AddDays(config.GetValue("Operator:DatabaseBackupDays", DefaultDatabaseBackupDays)),
             LondonFileVersionsGoneBy = today.AddDays(LondonFileVersionDays),
         };
         await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == id), ct);
-        // The claim: still stopped, and still as it was read (a reactivation saves SuspendedManually and Ends on before the state follows).
         var (manual, endsOn) = (t.SuspendedManually, t.EndsOn);
-        var erased = await OrganizationEraser.EraseAsync(db, id,
-            claim: async tk => await db.Tenants
-                .Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion)
-                    && x.SuspendedManually == manual && x.EndsOn == endsOn)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) == 1,
-            ct,
-            finish: tk =>
-            {
-                db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
-                db.ClientDeletions.Add(deletion);
-                OperatorLog.Add(db, me.FullName, me.Id, "ClientDeleted", id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
-                return db.SaveChangesAsync(tk);
-            });
-        // Not erased: deleted by someone else meanwhile (404), or changed meanwhile (409); unless a retry after a lost reply found its own
-        // deletion already done.
-        if (!erased && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct))
-            return await db.Tenants.AnyAsync(x => x.Id == id, ct)
+        var started = await db.InTransactionAsync(async tk =>
+        {
+            db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
+            // The claim: still stopped, and still as it was read (a reactivation saves SuspendedManually and Ends on before the state follows).
+            if (await db.Tenants
+                    .Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion)
+                        && x.SuspendedManually == manual && x.EndsOn == endsOn)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) != 1)
+                return false;
+            // Holding the row now, in a statement of its own (so it sees a deletion another request saved while this one waited): none yet.
+            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == id, tk)) return false;
+            // What there is to delete, read under the row lock: an export asked for before this point is counted and its file listed; one asked
+            // for after it is refused (OrganizationExports.RequestAsync).
+            var counts = await OrganizationEraser.CountsAsync(db, id, tk);
+            deletion.Counts = JsonSerializer.Serialize(counts);
+            deletion.RowsTotal = counts.Values.Sum(n => (long)n);
+            deletion.FileKeys = JsonSerializer.Serialize(await OrganizationEraser.StorageKeysAsync(db, id, tk));
+            db.ClientDeletions.Add(deletion);
+            OperatorLog.Add(db, me.FullName, me.Id, ClientDeletionWorker.StartedAction, id, t.Name, new { deletionId = deletion.Id, exportId }, reason);
+            await db.SaveChangesAsync(tk);
+            return true;
+        }, ct);
+        // Not started: changed meanwhile (409), or deleted or being deleted by someone else (404); unless a retry after a lost reply found its
+        // own deletion already saved.
+        if (!started && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct))
+            return await Clients(db).AnyAsync(x => x.Id == id, ct)
                 ? OperatorAuth.Problem(DeleteOnlyStopped, StatusCodes.Status409Conflict)
                 : OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         SubscriptionGate.Invalidate(cache, id);
-
-        // The rows are gone for good from here on: the files follow, whatever the request does now, and nothing below fails the deletion.
-        var log = logs.CreateLogger(nameof(ConsoleClientEndpoints));
-        var failed = await OrganizationEraser.DeleteFilesAsync(storage, id, keys, log);
-        if (failed > 0)
-        {
-            try { await db.ClientDeletions.Where(d => d.Id == deletion.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.FilesNotDeleted, failed), CancellationToken.None); }
-            catch (Exception e)
-            {
-                log.LogError("Client deletion {DeletionId}: {Count} files weren't deleted and the record couldn't say so ({Error})", deletion.Id, failed, e.GetType().Name);
-            }
-        }
-        return Results.Ok(new { deletionId = deletion.Id });
+        worker.Wake();
+        return Results.Accepted(value: new { deletionId = deletion.Id });
     }
 
-    /// <summary>Every deletion record, newest first, for any operator: names, dates, counts and where the copies stand, never a client's records.</summary>
+    /// <summary>
+    /// Every deletion record, newest first, for any operator: names, dates, counts and where the copies stand, never a client's records (nor the
+    /// file list a running deletion works from). One still running has no <c>completedAt</c>; <c>rowsDeleted</c> of <c>rowsTotal</c> says how far it is.
+    /// </summary>
     private static async Task<IResult> DeletionsAsync(HttpContext http, CancellationToken ct)
     {
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        var rows = await db.ClientDeletions.AsNoTracking().OrderByDescending(d => d.DeletedAt).ToListAsync(ct);
+        var rows = await db.ClientDeletions.AsNoTracking().OrderByDescending(d => d.DeletedAt).Select(d => new
+        {
+            d.Id, d.ClientId, d.ClientName, d.Slug, d.ClientCreatedAt, d.DeletedAt, d.DeletedBy, d.Counts, d.ExportId, d.SkippedExportReason,
+            d.DatabaseCopiesGoneBy, d.LondonFileVersionsGoneBy, d.FilesNotDeleted, d.IrelandPurgedAt, d.IrelandPurgedBy, d.CompletedAt, d.RowsTotal, d.RowsDeleted,
+        }).ToListAsync(ct);
         return Results.Ok(rows.Select(d => new
         {
             d.Id, d.ClientId, d.ClientName, d.Slug, d.ClientCreatedAt, d.DeletedAt, d.DeletedBy, Counts = JsonSerializer.Deserialize<JsonElement>(d.Counts),
             d.ExportId, d.SkippedExportReason, d.DatabaseCopiesGoneBy, d.LondonFileVersionsGoneBy, d.FilesNotDeleted, d.IrelandPurgedAt, d.IrelandPurgedBy,
+            d.CompletedAt, d.RowsTotal, d.RowsDeleted,
         }));
     }
 

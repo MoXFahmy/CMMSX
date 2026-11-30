@@ -162,8 +162,9 @@ public static class OrganizationExports
     /// time). Otherwise, a new one is refused while the organization has one requested in the last <see cref="Cooldown"/> that did not
     /// fail (<see cref="Requested.WaitUntil"/>). The organization's row is held while it looks, so two requests at the same moment start one
     /// export. A new one goes in the organization's activity log, as whoever <paramref name="db"/> acts for; <paramref name="created"/> can
-    /// add more to the same save. A null <see cref="Requested.Export"/> with nothing saved and no wait means the organization is gone
-    /// (deleted while the request waited for its row): nothing goes in under its id.
+    /// add more to the same save. A null <see cref="Requested.Export"/> with nothing saved and no wait means the organization is gone, or its
+    /// deletion has started (0.29.7: its row stays while its rows go in the background), perhaps while the request waited for its row:
+    /// nothing goes in under its id.
     /// </summary>
     public static Task<Requested> RequestAsync(CmmsDbContext db, string requestedBy, CancellationToken ct, Action<OrganizationExport>? created = null)
     {
@@ -176,6 +177,8 @@ public static class OrganizationExports
             foreach (var entry in db.ChangeTracker.Entries().Where(e => !tracked.Contains(e.Entity)).ToList()) entry.State = EntityState.Detached;
             var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
             if (held.Count == 0) return new Requested(null);
+            // A statement of its own, after the lock, so it sees a deletion started while this request waited for the row.
+            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, tk)) return new Requested(null);
             var open = await db.OrganizationExports.Where(e => e.TenantId == tenantId && (e.Status == ExportStatus.Queued || e.Status == ExportStatus.Running))
                 .OrderByDescending(e => e.RequestedAt).FirstOrDefaultAsync(tk);
             if (open is not null) return new Requested(open);

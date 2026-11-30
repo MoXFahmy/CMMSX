@@ -39,6 +39,7 @@ public class ApiFixture : IAsyncLifetime
             b.UseSetting("Auth:RequireEmailConfirmation", "false"); // sign-up waits for an e-mail link (0.29.0) only in SignUpConfirmationTests
             b.UseSetting("Email:AllowedOrganizations", "*"); // sign-up is open in tests; the operator allows every organization (set before Configure, so a fixture can narrow it)
             b.UseSetting("Platform:JobsAutoRun", "false"); // the platform jobs (0.29.0: unconfirmed sign-ups, backups) run only when a test calls them
+            b.UseSetting("Deletion:AutoRun", "false"); // client deletions (0.29.7) finish when a test runs ClientDeletionWorker.RunOnceAsync
             // Public sign-up has been closed by default since 0.29.4 (CWorks creates every organization); the tests create theirs through it,
             // so it is open here (set before Configure, so a fixture can close it again).
             if (OpenSignUp) b.UseSetting("Auth:AllowRegistration", "true");
