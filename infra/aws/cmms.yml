@@ -815,6 +815,9 @@ Resources:
                 Action: [s3:PutObject, s3:GetObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
                 Resource: !Sub "${ImportsBucket.Arn}/*"
               - Effect: Allow
+                Action: s3:ListBucket # a backup the bucket already expired reads as "not found" rather than "access denied"
+                Resource: !GetAtt ImportsBucket.Arn
+              - Effect: Allow
                 Action: ecs:RunTask
                 Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${AWS::StackName}-import:*"
                 Condition:
@@ -863,6 +866,9 @@ Resources:
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub "${ImportsBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket # lets a backup the bucket already expired read as "not found" rather than "access denied"
+                Resource: !GetAtt ImportsBucket.Arn
 
   # The login of the machine's own SQL Server (the sa account, in the machine's sidecar only). No quotes or backslashes.
   ImportMachineSqlSecret:
@@ -989,8 +995,8 @@ Resources:
             Command: [CMD-SHELL, '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1']
             Interval: 10
             Timeout: 5
-            Retries: 12
-            StartPeriod: 30
+            Retries: 10 # ECS accepts 1-10; with the start period, about 160 s before the container counts as unhealthy
+            StartPeriod: 60
           LogConfiguration:
             LogDriver: awslogs
             Options:

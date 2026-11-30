@@ -68,6 +68,12 @@ public class ImportMachineTemplateTests
         Assert.Contains("{ Name: MSSQL_MEMORY_LIMIT_MB, Value: \"3072\" }", t);
         Assert.Contains("{ Name: MSSQL_SA_PASSWORD, ValueFrom: !Sub \"${ImportMachineSqlSecret}:password::\" }", t);
         Assert.Contains("/opt/mssql-tools18/bin/sqlcmd -C", t);
+        // ECS's limits: retries 1-10, interval 5-300, timeout 2-60, start period 0-300 (cfn-lint doesn't check them).
+        int Num(string k) => int.Parse(Regex.Match(t, $@"{k}: (\d+)").Groups[1].Value);
+        Assert.InRange(Num("Retries"), 1, 10);
+        Assert.InRange(Num("Interval"), 5, 300);
+        Assert.InRange(Num("Timeout"), 2, 60);
+        Assert.InRange(Num("StartPeriod"), 0, 300);
         Assert.Contains("ContainerPath: /backup", t);
         Assert.Contains("Image: !Ref ImageUri", t);
         Assert.Contains("ContainerName: sql", t);
@@ -100,10 +106,12 @@ public class ImportMachineTemplateTests
         Assert.Contains("PermissionsBoundary: !Ref BoundaryPolicyArn", r);
         Assert.Contains("Action: s3:GetObject", r);
         Assert.Contains("Resource: !Sub \"${ImportsBucket.Arn}/*\"", r);
+        // ListBucket on the bucket itself, so a backup that expired reads as 404 rather than 403 (ruling R27).
+        Assert.Matches(@"Action: s3:ListBucket.*\n\s+Resource: !GetAtt ImportsBucket\.Arn\n", r);
         // The machine never deletes (ruling R25): nothing but that one read.
         Assert.DoesNotContain("DeleteObject", r);
         Assert.DoesNotContain("PutObject", r);
-        Assert.Single(Regex.Matches(r, @"Action: (?!sts:)"));
+        Assert.Equal(2, Regex.Matches(r, @"Action: (?!sts:)").Count);
         Assert.Contains("TaskRoleArn: !GetAtt ImportTaskRole.Arn", Block("ImportTaskDefinition"));
     }
 
@@ -126,6 +134,7 @@ public class ImportMachineTemplateTests
         foreach (var a in new[] { "s3:PutObject", "s3:GetObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts" })
             Assert.Contains(a, r[r.IndexOf("PolicyName: legacy-import", StringComparison.Ordinal)..]);
         // RunTask: that task definition family on this cluster; StopTask/DescribeTasks: this cluster's tasks.
+        Assert.Matches(@"Action: s3:ListBucket.*\n\s+Resource: !GetAtt ImportsBucket\.Arn\n", r);
         Assert.Contains("ecs:RunTask", r);
         Assert.Contains("task-definition/${AWS::StackName}-import:*", r);
         Assert.Contains("ecs:cluster: !GetAtt Cluster.Arn", r);
