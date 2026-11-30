@@ -32,7 +32,9 @@ public class ApiFixture : IAsyncLifetime
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting("Import:PollMilliseconds", "200"); // background imports (0.26.0) are picked up at once in tests
-            b.UseSetting("Export:PollMilliseconds", "200"); // and organization exports (0.29.4)
+            b.UseSetting("Export:PollMilliseconds", "200"); // and organization exports (0.29.4), in the fixtures that turn the worker on
+            // The export worker polls every 200 ms, so it is off unless a fixture needs a real build (a poller in every host starved the shared SQL server).
+            b.UseSetting("Export:AutoRun", ExportWorker ? "true" : "false");
             b.UseSetting("Abuse:Enabled", "false"); // per-address limits (0.29.0) are off in every test but AbuseLimitTests (set before Configure, so it can turn them on)
             b.UseSetting("Auth:RequireEmailConfirmation", "false"); // sign-up waits for an e-mail link (0.29.0) only in SignUpConfirmationTests
             b.UseSetting("Email:AllowedOrganizations", "*"); // sign-up is open in tests; the operator allows every organization (set before Configure, so a fixture can narrow it)
@@ -99,6 +101,9 @@ public class ApiFixture : IAsyncLifetime
 
     /// <summary>Whether sign-up is open here; a fixture that tests the default (closed) returns false and the setting is never given.</summary>
     protected virtual bool OpenSignUp => true;
+
+    /// <summary>Whether the background export worker runs here; only the classes that wait for a real export build turn it on.</summary>
+    protected virtual bool ExportWorker => false;
 
     /// <summary>Settings a test class needs on top of these (its own fixture type derives from this one).</summary>
     protected virtual void Configure(IWebHostBuilder b) { }

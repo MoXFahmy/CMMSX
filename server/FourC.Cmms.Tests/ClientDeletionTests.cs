@@ -26,6 +26,7 @@ namespace FourC.Cmms.Tests;
 /// <summary>The file storage of these tests: the usual local one, whose deletes can be made to fail for some keys.</summary>
 public sealed class ClientDeletionFixture : ApiFixture
 {
+    protected override bool ExportWorker => true; // its tests wait for real export builds
     /// <summary>Deleting a key that contains this fails (null: every delete works).</summary>
     public string? FailDeletesContaining { get; set; }
 

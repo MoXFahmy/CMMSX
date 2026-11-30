@@ -24,6 +24,7 @@ namespace FourC.Cmms.Tests;
 /// <summary>Builds beat every 20 ms here, so a heartbeat that fails shows up within any build.</summary>
 public sealed class OrganizationExportFixture : ApiFixture
 {
+    protected override bool ExportWorker => true;
     protected override void Configure(IWebHostBuilder b) => b.UseSetting("Export:HeartbeatMilliseconds", "20");
 }
 
