@@ -12,6 +12,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
@@ -66,9 +67,15 @@ public static class OrganizationExports
 
     // ---------------- What goes in ----------------
 
-    /// <summary>Tables left out whole: password history and links, devices' sign-ins, the exports, and Identity's stored tokens.</summary>
+    /// <summary>
+    /// Tables left out whole: password history and links, devices' sign-ins, the exports, Identity's stored tokens, and (0.29.7) CWorks' own
+    /// records of moving the client's data from 4CSQL: its checks and imports (a check's report never reaches the client; the rows carry operator
+    /// ids, the machine's task, raw errors) and its uploaded backups (storage keys, upload ids). A deletion still removes them: they stay in
+    /// <see cref="OrganizationTables.Discover"/>.
+    /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
-        [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>)];
+        [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
+            typeof(LegacyImportJob), typeof(LegacyBackup)];
 
     /// <summary>Columns left out of every table.</summary>
     private static readonly HashSet<string> SecretNames = new(StringComparer.Ordinal)
@@ -531,6 +538,7 @@ public static class OrganizationExports
         return text.AppendLine()
             .AppendLine(Translator.T("Left out on purpose"))
             .AppendLine(Translator.T("Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links)."))
+            .AppendLine(Translator.T("CWorks' own records of moving your data from 4CSQL: its checks, its imports and the backups it uploaded."))
             .ToString();
     }
 
