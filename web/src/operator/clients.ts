@@ -1,0 +1,147 @@
+import type { Tone } from '@/components/tones';
+import { OperatorApiError } from './api';
+
+/** The shapes of the console's client endpoints (ConsoleClientEndpoints.cs). Enums are their names; dates are yyyy-MM-dd; times are ISO. */
+export type PlanKind = 'Trial' | 'Paid' | 'Internal';
+export type ClientState = 'Active' | 'EndingSoon' | 'ReadOnly' | 'Suspended' | 'DueForDeletion';
+export type ClientFilter = 'all' | 'ending' | 'over' | 'readOnly' | 'suspended' | 'trials';
+
+export type ClientRow = {
+  id: string; name: string; slug: string; kind: PlanKind; state: ClientState; endsOn: string | null;
+  office: number; officeLimit: number | null; technicians: number; technicianLimit: number | null; requesters: number; overLimit: boolean;
+  activePeople30: number | null; lastSignInAt: string | null; storageBytes: number | null; workOrders30: number | null;
+  aiActionsMonth: number | null; aiCostMonth: number | null; usageDay: string | null;
+};
+
+export type UsageFigures = {
+  office: number; technicians: number; requesters: number; activePeople30: number; lastSignInAt: string | null; storageBytes: number;
+  workOrders30: number; aiActionsMonth: number; aiCostMonth: number; devices: number;
+};
+export type ClientAdmin = { id: string; fullName: string; email: string; invited: boolean; lastSignInAt: string | null };
+export type HistoryMonth = { month: string; users: number | null; workOrders: number };
+export type ExportStatus = 'Queued' | 'Running' | 'Ready' | 'Failed' | 'Expired';
+export type ClientExport = { id: string; requestedAt: string; requestedBy: string; status: ExportStatus; size: number | null; readyAt: string | null; expiresAt: string | null; downloadedAt: string | null };
+export type LogEntry = { id: string; at: string; operatorName: string; action: string; clientId: string | null; clientName: string | null; changes: unknown; reason: string | null };
+
+export type ClientDetail = {
+  id: string; name: string; slug: string; kind: PlanKind; state: ClientState; startsOn: string | null; endsOn: string | null; notes: string | null;
+  defaultLanguage: string; suspendedManually: boolean; stateChangedAt: string | null; readOnlyUntil: string | null; deletionDueOn: string | null;
+  officeLimit: number | null; technicianLimit: number | null; usage: UsageFigures; admins: ClientAdmin[]; history: HistoryMonth[]; exports: ClientExport[]; log: LogEntry[];
+};
+
+export type DeletionRecord = {
+  id: string; clientId: string; clientName: string; slug: string; clientCreatedAt: string; deletedAt: string; deletedBy: string; counts: Record<string, number>;
+  exportId: string | null; skippedExportReason: string | null; databaseCopiesGoneBy: string; londonFileVersionsGoneBy: string; filesNotDeleted: number;
+  irelandPurgedAt: string | null; irelandPurgedBy: string | null;
+};
+
+export const CLIENTS_KEY = ['operator', 'clients'];
+export const clientKey = (id: string) => ['operator', 'client', id];
+export const DELETIONS_KEY = ['operator', 'deletions'];
+export const OPERATORS_KEY = ['operator', 'operators'];
+export const logKey = (clientId?: string) => ['operator', 'log', clientId ?? 'all'];
+
+const LABELS: Record<ClientState, string> = { Active: 'Active', EndingSoon: 'Ending soon', ReadOnly: 'Read-only', Suspended: 'Suspended', DueForDeletion: 'Due for deletion' };
+const TONES: Record<ClientState, Tone> = { Active: 'done', EndingSoon: 'caution', ReadOnly: 'warning', Suspended: 'stopped', DueForDeletion: 'stopped' };
+
+export const stateLabel = (s: ClientState): string => LABELS[s] ?? s;
+/** The Control Room status tone: Active green, Ending soon yellow, Read-only orange, Suspended and Due for deletion red. */
+export const stateTone = (s: ClientState): Tone => TONES[s] ?? 'neutral';
+export const stateChip = (s: ClientState) => ({ label: stateLabel(s), tone: stateTone(s) });
+
+export const FILTERS: { value: ClientFilter; label: string }[] = [
+  { value: 'all', label: 'All' }, { value: 'ending', label: 'Ending soon' }, { value: 'over', label: 'Over limit' },
+  { value: 'readOnly', label: 'Read-only' }, { value: 'suspended', label: 'Suspended' }, { value: 'trials', label: 'Trials' },
+];
+
+export function filterClients(rows: ClientRow[], filter: ClientFilter): ClientRow[] {
+  switch (filter) {
+    case 'ending': return rows.filter((r) => r.state === 'EndingSoon');
+    case 'over': return rows.filter((r) => r.overLimit);
+    case 'readOnly': return rows.filter((r) => r.state === 'ReadOnly');
+    case 'suspended': return rows.filter((r) => r.state === 'Suspended' || r.state === 'DueForDeletion');
+    case 'trials': return rows.filter((r) => r.kind === 'Trial');
+    default: return rows;
+  }
+}
+
+/** "4 / 5" with a limit, "4" without one. */
+export const seatCell = (used: number, limit: number | null): string => (limit == null ? `${used}` : `${used} / ${limit}`);
+
+const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
+/** A size in the largest unit that keeps it under 1,024, to one decimal when that matters ("1.5 KB", "5 MB"); "—" for none. */
+export function formatBytes(n: number | null | undefined): string {
+  if (n == null) return '—';
+  let v = n; let u = 0;
+  while (v >= 1024 && u < UNITS.length - 1) { v /= 1024; u++; }
+  const text = u === 0 ? `${v}` : `${Math.round(v * 10) / 10}`;
+  return `${text} ${UNITS[u]}`;
+}
+
+export type SortKey = 'name' | 'kind' | 'state' | 'endsOn' | 'office' | 'technicians' | 'requesters' | 'activePeople30' | 'lastSignInAt' | 'storageBytes' | 'workOrders30' | 'aiActionsMonth';
+
+/** A sorted copy; names without regard to case, figures as numbers, dates as text (they sort as written); missing figures last either way. */
+export function sortClients(rows: ClientRow[], key: SortKey, dir: 'asc' | 'desc'): ClientRow[] {
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const x = a[key] as string | number | null; const y = b[key] as string | number | null;
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    const c = typeof x === 'string' && typeof y === 'string' ? x.localeCompare(y, undefined, { sensitivity: 'base' }) : x < y ? -1 : x > y ? 1 : 0;
+    return c * sign;
+  });
+}
+
+/** Reactivating needs a new end date, or "No end", when Ends on is today or earlier (the server refuses otherwise). Dates are yyyy-MM-dd. */
+export const needsNewEnd = (endsOn: string | null, today: string): boolean => endsOn != null && endsOn <= today;
+
+/** The command the AWS administrator runs for a deleted client's Ireland file copies. */
+export const purgeCommand = (deletionId: string): string => `deploy/aws/dr-purge-org.sh ${deletionId}`;
+
+/** A delete that got no proper answer (the load balancer gave up, or the connection dropped): it may still have gone through. */
+export const isGatewayTimeout = (e: unknown): boolean => e instanceof OperatorApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);
+
+/** Today as yyyy-MM-dd in the browser's calendar. */
+export const todayText = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const DATE_TIME = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** "1 Mar 2026" from yyyy-MM-dd or an ISO time; "—" for none. */
+export const fmtDate = (v: string | null | undefined): string => {
+  if (!v) return '—';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : new Date(v);
+  return Number.isNaN(d.getTime()) ? v : DATE.format(d);
+};
+export const fmtDateTime = (v: string | null | undefined): string => {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : DATE_TIME.format(d);
+};
+
+/** The operator log's action names in words ("ClientSuspended" → "Client suspended"). */
+export const actionLabel = (a: string): string => a.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ ([A-Z])/g, (m) => m.toLowerCase());
+
+/** The plan form's values as typed: empty text or empty number for "none". */
+export type PlanValues = { kind: PlanKind; officeUserLimit: number | ''; technicianLimit: number | ''; startsOn: string; endsOn: string; notes: string };
+
+export const emptyPlan = (): PlanValues => ({ kind: 'Paid', officeUserLimit: '', technicianLimit: '', startsOn: '', endsOn: '', notes: '' });
+export const planFrom = (c: Pick<ClientDetail, 'kind' | 'officeLimit' | 'technicianLimit' | 'startsOn' | 'endsOn' | 'notes'>): PlanValues => ({
+  kind: c.kind, officeUserLimit: c.officeLimit ?? '', technicianLimit: c.technicianLimit ?? '', startsOn: c.startsOn ?? '', endsOn: c.endsOn ?? '', notes: c.notes ?? '',
+});
+
+/** The body the plan endpoints take: empty means none. */
+export const planBody = (v: PlanValues) => ({
+  kind: v.kind, officeUserLimit: v.officeUserLimit === '' ? null : v.officeUserLimit, technicianLimit: v.technicianLimit === '' ? null : v.technicianLimit,
+  startsOn: v.startsOn || null, endsOn: v.endsOn || null, notes: v.notes.trim() || null,
+});
+
+/** What the server would refuse in a plan (ConsoleClientEndpoints.PlanProblem), so the form says so first; null when fine. */
+export function planProblem(v: PlanValues): string | null {
+  if (v.officeUserLimit !== '' && v.officeUserLimit < 1) return 'The office users limit is at least 1 (empty for no limit).';
+  if (v.technicianLimit !== '' && v.technicianLimit < 0) return "The technicians limit can't be negative (empty for no limit).";
+  if (v.startsOn && v.endsOn && v.endsOn < v.startsOn) return "Ends on can't be before Starts on.";
+  if (v.kind === 'Trial' && !v.endsOn) return 'A trial needs an end date.';
+  if (v.notes.trim().length > 2000) return 'Keep the notes to 2,000 characters.';
+  return null;
+}

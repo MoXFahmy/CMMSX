@@ -1,22 +1,17 @@
-import { Center, Loader, Text, Title } from '@mantine/core';
+import { Center, Loader, Text } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { OPERATOR_SIGNED_OUT } from './api';
+import { ClientPage } from './ClientPage';
+import { ClientsPage } from './ClientsPage';
+import { DeletionsPage } from './DeletionsPage';
+import { LogPage } from './LogPage';
+import { OperatorsPage } from './OperatorsPage';
 import { ME_KEY, fetchMe, meStaleTime } from './session';
 import { SetupPage } from './SetupPage';
 import { Shell } from './Shell';
 import { SignInPage } from './SignInPage';
-
-/** Placeholder until the screens of the console arrive. */
-function Soon({ title, children }: { title: string; children?: string }) {
-  return <><Title order={2} mb="xs">{title}</Title><Text c="dimmed">{children ?? 'Coming up.'}</Text></>;
-}
-
-function ClientPage() {
-  const { id } = useParams();
-  return <Soon title="Client">{`Client ${id ?? ''}`}</Soon>;
-}
 
 /** The console's pages behind a session: anyone without one goes to the sign-in page. */
 function Signed() {
@@ -39,11 +34,11 @@ function Signed() {
   return (
     <Routes>
       <Route element={<Shell me={me.data} onSignedOut={() => qc.setQueryData(ME_KEY, null)} />}>
-        <Route index element={<Soon title="Clients" />} />
+        <Route index element={<ClientsPage />} />
         <Route path="clients/:id" element={<ClientPage />} />
-        <Route path="deletions" element={<Soon title="Deletions" />} />
-        <Route path="operators" element={owner ? <Soon title="Operators" /> : <Navigate to="/operator" replace />} />
-        <Route path="log" element={<Soon title="Log" />} />
+        <Route path="deletions" element={<DeletionsPage />} />
+        <Route path="operators" element={owner ? <OperatorsPage /> : <Navigate to="/operator" replace />} />
+        <Route path="log" element={<LogPage />} />
         <Route path="*" element={<Navigate to="/operator" replace />} />
       </Route>
     </Routes>

@@ -1,0 +1,83 @@
+import { Alert, Anchor, Button, Card, CopyButton, Group, Loader, Stack, Text, Code, Tooltip } from '@mantine/core';
+import { IconCheck, IconCopy } from '@tabler/icons-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { PageHeader } from '@/components/PageHeader';
+import { operatorApi, errorText } from './api';
+import { DELETIONS_KEY, fmtDate, fmtDateTime, logKey, purgeCommand, type DeletionRecord } from './clients';
+import { ConfirmModal, done, failed, useOperator } from './ui';
+
+/** The command line, with a Copy button. */
+export function CommandLine({ command }: { command: string }) {
+  return (
+    <Group gap="xs" wrap="nowrap" align="center">
+      <Code block={false} fz="sm" style={{ overflowWrap: 'anywhere' }}>{command}</Code>
+      <CopyButton value={command}>
+        {({ copied, copy }) => <Tooltip label={copied ? 'Copied' : 'Copy'} withArrow><Button size="compact-xs" variant="default" onClick={copy} aria-label="Copy the command" leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}>{copied ? 'Copied' : 'Copy'}</Button></Tooltip>}
+      </CopyButton>
+    </Group>
+  );
+}
+
+/** What a deleted client left: the dates its copies are gone by, and where the Ireland file copies stand (with the command to purge them). */
+export function DeletionCard({ record, canMark }: { record: DeletionRecord; canMark: boolean }) {
+  const qc = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const purged = record.irelandPurgedAt != null;
+  const counts = Object.entries(record.counts ?? {}).filter(([, n]) => n > 0);
+  return (
+    <Card withBorder p="md">
+      <Stack gap={6}>
+        <Group justify="space-between" align="flex-start" wrap="wrap">
+          <div>
+            <Text fw={600} fz="lg">{record.clientName}</Text>
+            <Text c="dimmed" fz="sm">{record.slug} · created {fmtDate(record.clientCreatedAt)} · deleted {fmtDateTime(record.deletedAt)} by {record.deletedBy}</Text>
+          </div>
+          {canMark && !purged && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
+        </Group>
+        <Text fz="sm">Database copies gone by <b>{fmtDate(record.databaseCopiesGoneBy)}</b> · London file versions gone by <b>{fmtDate(record.londonFileVersionsGoneBy)}</b></Text>
+        {record.filesNotDeleted > 0 && <Alert color="orange" p="xs">{record.filesNotDeleted} {record.filesNotDeleted === 1 ? 'file was' : 'files were'} not deleted from storage.</Alert>}
+        {purged ? (
+          <Text fz="sm">Ireland file copies: purged {fmtDateTime(record.irelandPurgedAt)}{record.irelandPurgedBy ? ` by ${record.irelandPurgedBy}` : ''}.</Text>
+        ) : (
+          <Stack gap={4}>
+            <Text fz="sm">Ireland file copies: waiting for purge — run:</Text>
+            <CommandLine command={purgeCommand(record.id)} />
+            <Text c="dimmed" fz="xs">Start with a dry run (the script lists what it would remove and changes nothing); adding <Code>--yes</Code> deletes. {canMark ? 'Then press “Mark as purged”.' : 'Then an Owner marks it as done.'}</Text>
+          </Stack>
+        )}
+        <Text fz="sm" c="dimmed">
+          {record.exportId ? 'Deleted after an export.' : `Deleted without an export: ${record.skippedExportReason ?? 'no reason recorded'}`}
+          {counts.length > 0 && ` Removed: ${counts.map(([k, n]) => `${n} ${k}`).join(', ')}.`}
+        </Text>
+      </Stack>
+      <ConfirmModal opened={confirming} onClose={() => setConfirming(false)} title="Mark Ireland file copies as purged" confirmLabel="Mark as purged" color="blue"
+        onConfirm={async () => {
+          try { await operatorApi(`/deletions/${record.id}/ireland-purged`, { method: 'POST', json: {} }); }
+          catch (e) { failed(e); throw e; }
+          await Promise.all([qc.invalidateQueries({ queryKey: DELETIONS_KEY }), qc.invalidateQueries({ queryKey: logKey() })]);
+          done('Marked as purged.');
+        }}>
+        Only press this once the AWS administrator has run the purge for {record.clientName} (without the dry run). This records today's date and your name.
+      </ConfirmModal>
+    </Card>
+  );
+}
+
+/** The records deleted clients leave, newest first. */
+export function DeletionsPage() {
+  const me = useOperator();
+  const q = useQuery({ queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions') });
+  return (
+    <>
+      <PageHeader title="Deletions" subtitle="What each deleted client left behind, and the Ireland file copies still to purge." />
+      {q.isLoading ? <Loader size="sm" /> : q.isError ? <Alert color="red">{errorText(q.error)}</Alert> : (
+        <Stack>
+          {(q.data ?? []).length === 0 && <Text c="dimmed">No client has been deleted. <Anchor component={Link} to="/operator">Back to Clients</Anchor></Text>}
+          {(q.data ?? []).map((r) => <DeletionCard key={r.id} record={r} canMark={me?.role === 'Owner'} />)}
+        </Stack>
+      )}
+    </>
+  );
+}
