@@ -18,6 +18,8 @@ public static class LegacyImportTexts
     public const string Not4Csql = "This backup doesn't look like a 4CSQL database.";
     /// <summary>{0} = what SQL Server said.</summary>
     public const string RestoreFailed = "SQL Server couldn't open this backup: {0}";
+    /// <summary>A report warning: {0} = how many backups the file holds, {1} = when the restored one was taken (yyyy-MM-dd HH:mm, SQL Server's clock).</summary>
+    public const string SeveralBackups = "This backup file holds {0} backups; the newest (taken {1}) was used.";
     public const string TooLong = "This run took longer than 8 hours and was stopped. Whatever was saved stays; run the import again to finish it.";
     public const string MachineSilent = "The import machine stopped answering. Whatever was saved stays; run the import again to finish it.";
     public const string MachineNoStart = "The import machine didn't start. Try again.";

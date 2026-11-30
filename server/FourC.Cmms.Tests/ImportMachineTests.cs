@@ -7,7 +7,12 @@ using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.SqlClient;
+using System.Data.Common;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Api.Features.LegacyImportTexts;
@@ -35,20 +40,51 @@ public sealed class ImportMachineFixture : ApiFixture
     /// <summary>A backup can be restored here: SQL Server and the tests share a folder.</summary>
     public bool CanRestore => Enabled && SharedDir is not null && SqlDir is not null;
 
+    /// <summary>Fails the machine's live connection on demand, as a database that is down does.</summary>
+    public LiveOutage Outage { get; } = new();
+
     protected override void Configure(IWebHostBuilder b)
     {
         b.UseSetting("Import:MachineSql", Sql);
         b.UseSetting("Import:WorkDir", WorkDir);
         b.UseSetting("Import:SqlWorkDir", SqlDir ?? WorkDir);
+        b.UseSetting("Import:HeartbeatSeconds", "1"); // the tests watch beats happen while a job runs
+        b.ConfigureTestServices(s => s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage));
     }
 
-    private Task<byte[]>? _synthetic, _empty;
+    private Task<byte[]>? _synthetic, _empty, _twoSets;
 
     /// <summary>A SQL Server backup of the synthetic 4CSQL database (made once for the class).</summary>
     public Task<byte[]> SyntheticBackupAsync() => _synthetic ??= SyntheticAsync();
 
     /// <summary>A SQL Server backup of an empty database: a real backup, but not of 4CSQL.</summary>
     public Task<byte[]> EmptyBackupAsync() => _empty ??= EmptyAsync();
+
+    /// <summary>
+    /// One file holding two backups of the synthetic database, as SQL Server Management Studio's default "append to the existing backup set" leaves
+    /// it: the first as built, the second (newer) with one more asset, A999.
+    /// </summary>
+    public Task<byte[]> TwoBackupsAsync() => _twoSets ??= TwoSetsAsync();
+
+    private static async Task<byte[]> TwoSetsAsync()
+    {
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            return await BackupBytesAsync(new SqlConnectionStringBuilder(source).InitialCatalog, async append =>
+            {
+                await using (var db = new SqlConnection(source))
+                {
+                    await db.OpenAsync();
+                    await using var add = new SqlCommand(
+                        "SELECT * INTO #a FROM assets WHERE AssetNumber = N'A001'; UPDATE #a SET AssetNumber = N'A999'; INSERT INTO assets SELECT * FROM #a;", db);
+                    await add.ExecuteNonQueryAsync();
+                }
+                await append();
+            });
+        }
+        finally { await Synthetic4Csql.DropAsync(source); }
+    }
 
     private static async Task<byte[]> SyntheticAsync()
     {
@@ -79,20 +115,24 @@ public sealed class ImportMachineFixture : ApiFixture
     /// SQL Server backs the database up into the shared folder and hands the file's bytes back (OPENROWSET reads it as SQL Server, so the runner
     /// needs no right to SQL Server's files); the file is then removed.
     /// </summary>
-    private static async Task<byte[]> BackupBytesAsync(string database)
+    /// <param name="then">Runs after the first backup, with a way to append another backup of the database to the same file.</param>
+    private static async Task<byte[]> BackupBytesAsync(string database, Func<Func<Task>, Task>? then = null)
     {
         var file = $"{database}.bak";
         var sqlPath = $"{SqlDir!.TrimEnd('/')}/{file}";
         await using var c = new SqlConnection(Master);
         await c.OpenAsync();
+        async Task BackupAsync(string with)
+        {
+            await using var backup = new SqlCommand($"BACKUP DATABASE @db TO DISK = @disk WITH COPY_ONLY, {with}", c) { CommandTimeout = 300 };
+            backup.Parameters.AddWithValue("@db", database);
+            backup.Parameters.AddWithValue("@disk", sqlPath);
+            await backup.ExecuteNonQueryAsync();
+        }
         try
         {
-            await using (var backup = new SqlCommand("BACKUP DATABASE @db TO DISK = @disk WITH COPY_ONLY, INIT, FORMAT", c) { CommandTimeout = 300 })
-            {
-                backup.Parameters.AddWithValue("@db", database);
-                backup.Parameters.AddWithValue("@disk", sqlPath);
-                await backup.ExecuteNonQueryAsync();
-            }
+            await BackupAsync("INIT, FORMAT");
+            if (then is not null) await then(() => BackupAsync("NOINIT"));
             await using var read = new SqlCommand($"SELECT BulkColumn FROM OPENROWSET(BULK N'{sqlPath.Replace("'", "''")}', SINGLE_BLOB) AS b", c) { CommandTimeout = 300 };
             return (byte[])(await read.ExecuteScalarAsync())!;
         }
@@ -102,6 +142,57 @@ public sealed class ImportMachineFixture : ApiFixture
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+    }
+}
+
+/// <summary>
+/// The machine's live connection failing as a database that is down does: once <see cref="Arm"/>ed, the next reads and writes throw what EF's
+/// retrying strategy throws when its retries run out (<see cref="RetryLimitExceededException"/>).
+/// </summary>
+public sealed class LiveOutage : DbCommandInterceptor
+{
+    private int _reads, _writes, _failed;
+
+    public int Failed => Volatile.Read(ref _failed);
+
+    /// <summary>The next <paramref name="reads"/> queries and <paramref name="writes"/> other statements fail.</summary>
+    public void Arm(int reads, int writes)
+    {
+        Volatile.Write(ref _reads, reads);
+        Volatile.Write(ref _writes, writes);
+    }
+
+    private void Fail(ref int left)
+    {
+        if (Interlocked.Decrement(ref left) < 0) return;
+        Interlocked.Increment(ref _failed);
+        throw new RetryLimitExceededException("The live database is down (a test).", new TimeoutException());
+    }
+
+    public override InterceptionResult<DbDataReader> ReaderExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+    {
+        Fail(ref _reads);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData,
+        InterceptionResult<DbDataReader> result, CancellationToken ct = default)
+    {
+        Fail(ref _reads);
+        return ValueTask.FromResult(result);
+    }
+
+    public override InterceptionResult<int> NonQueryExecuting(DbCommand command, CommandEventData eventData, InterceptionResult<int> result)
+    {
+        Fail(ref _writes);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
+        CancellationToken ct = default)
+    {
+        Fail(ref _writes);
+        return ValueTask.FromResult(result);
     }
 }
 
@@ -420,6 +511,7 @@ public class ImportMachineTests(ImportMachineFixture fx) : IClassFixture<ImportM
         Assert.Equal(120, report.Counts["Asset"].Created);
         Assert.Equal(300, report.Counts["Work order"].Created);
         Assert.Equal("6.108.1.1", report.LegacyVersion);
+        Assert.DoesNotContain(report.Warnings, w => w.StartsWith("This backup file holds", StringComparison.Ordinal));
         // Nothing reached the live database but the job's own row.
         Assert.Equal(before, await LiveAsync());
         Assert.Equal((0, 0, 0), await ClientRowsAsync(client));
@@ -540,5 +632,62 @@ public class ImportMachineTests(ImportMachineFixture fx) : IClassFixture<ImportM
         Assert.True(downloaded);
         Assert.Equal(0, await DatabasesAsync(legacy, check));
         Assert.False(File.Exists(WorkFile(job)));
+    }
+
+    [SkippableFact]
+    public async Task A_file_with_several_backups_restores_the_newest()
+    {
+        Skip.IfNot(fx.Enabled, NeedsSql);
+        Skip.IfNot(fx.CanRestore, NeedsShared);
+        var client = (await OrgAsync(fx, emailOn: false)).Tenant;
+        var job = await JobAsync(client, await BackupAsync(client, await fx.TwoBackupsAsync()), LegacyJobKind.Check);
+
+        await RunAsync(job);
+
+        var row = await RowAsync(job);
+        Assert.True(row.Status == LegacyJobStatus.Done, $"{row.Status}: {row.Error}");
+        var report = JsonSerializer.Deserialize<LegacyReport>(row.ReportJson!)!;
+        // The second, newer backup (with A999), not the first in the file.
+        Assert.Equal(121, report.Counts["Asset"].Created);
+        // The report says so first, with when that backup was taken.
+        Assert.Matches(new Regex(@"^This backup file holds 2 backups; the newest \(taken \d{4}-\d{2}-\d{2} \d{2}:\d{2}\) was used\.$"), report.Warnings[0]);
+    }
+
+    [SkippableFact]
+    public async Task A_live_database_outage_doesnt_end_a_check()
+    {
+        Skip.IfNot(fx.Enabled, NeedsSql);
+        Skip.IfNot(fx.CanRestore, NeedsShared);
+        var client = (await OrgAsync(fx, emailOn: false)).Tenant;
+        var job = await JobAsync(client, await BackupAsync(client, await fx.SyntheticBackupAsync()), LegacyJobKind.Check);
+        var failedBefore = fx.Outage.Failed;
+        var armed = false;
+        DateTimeOffset over = default;
+        DateTimeOffset? beatAfter = null;
+
+        await RunAsync(job, p =>
+        {
+            if (p.Stage == "Assets" && !armed)
+            {
+                // The live database goes away while the importer works on the machine's own SQL Server: two beats (one a second here) fail while the
+                // importer waits, then the machine's read of its row.
+                armed = true;
+                fx.Outage.Arm(reads: 1, writes: 2);
+                Thread.Sleep(2500);
+            }
+            else if (p.Stage == "Lists" && beatAfter is null)
+            {
+                // It's back: the machine still beats (only its beats write the row while the importer waits here).
+                over = DateTimeOffset.UtcNow;
+                Thread.Sleep(2500);
+                beatAfter = RowAsync(job).GetAwaiter().GetResult().HeartbeatAt;
+            }
+        });
+
+        Assert.Equal(3, fx.Outage.Failed - failedBefore);
+        var row = await RowAsync(job);
+        Assert.True(row.Status == LegacyJobStatus.Done, $"{row.Status}: {row.Error}");
+        Assert.Equal(120, JsonSerializer.Deserialize<LegacyReport>(row.ReportJson!)!.Counts["Asset"].Created);
+        Assert.True(beatAfter > over, $"last beat {beatAfter:O}, outage over at {over:O}");
     }
 }

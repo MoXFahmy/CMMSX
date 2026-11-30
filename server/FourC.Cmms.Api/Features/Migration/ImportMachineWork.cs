@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -12,6 +13,7 @@ using FourC.Cmms.Migration;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -21,12 +23,14 @@ namespace FourC.Cmms.Api.Features;
 /// polls for jobs (<see cref="LegacyImportCommand"/>). It reports through the job's row in the live database, in this order:
 /// <list type="number">
 /// <item>It claims the job: only a <c>Starting</c> job becomes <c>Running</c> (a conditional update), so a job the scheduler has already
-/// stopped or failed, or another machine took, is left alone. From then on it beats every 30 s (<see cref="HeartbeatEvery"/>), writing where it
-/// is (stage, step, rows done of the stage's total).</item>
+/// stopped or failed, or another machine took, is left alone. From then on it beats every 30 s (<see cref="HeartbeatEvery"/>, or
+/// <c>Import:HeartbeatSeconds</c>), writing where it is (stage, step, rows done of the stage's total). A beat that fails is logged and the next one
+/// tried, so an outage of the live database doesn't end a run that doesn't need it.</item>
 /// <item>An import checks the rules again first (<see cref="LegacyImportRules.CanImport"/>): a client can be suspended, deleted or set live while
 /// its large import waits for the night. A refusal fails the job with the rule's words and nothing is written.</item>
 /// <item>It downloads the backup to <c>Import:WorkDir</c>, checks that it is a SQL Server backup (it starts with <c>TAPE</c>), restores it on
-/// <c>Import:MachineSql</c> as <see cref="LegacyDatabase"/> (SQL Server reads it from <c>Import:SqlWorkDir</c>, the same folder as SQL Server
+/// <c>Import:MachineSql</c> as <see cref="LegacyDatabase"/> (the newest full backup when the file holds several; SQL Server reads it from
+/// <c>Import:SqlWorkDir</c>, the same folder as SQL Server
 /// sees it) and checks that it is 4CSQL (it has <c>workorders</c> and <c>assets</c>).</item>
 /// <item>A <b>check</b> imports into an empty CMX database on the machine's SQL Server (<see cref="CheckDatabase"/>, migrated, with an organization
 /// of the client's name) and measures the room the import takes there: the pages in use after it less those before
@@ -47,8 +51,14 @@ public static class ImportMachineWork
     public const string RestoreStage = "Restoring the backup";
     public const string PrepareStage = "Preparing the check";
 
-    /// <summary>How often the machine writes where it is (the scheduler fails a job silent for 10 minutes).</summary>
+    /// <summary>How often the machine writes where it is (the scheduler fails a job silent for 10 minutes), unless <c>Import:HeartbeatSeconds</c> says.</summary>
     public static readonly TimeSpan HeartbeatEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// EF interceptors registered under this key (keyed services) are added to the machine's connection to the live database. Nothing registers any
+    /// in the app; the tests make that connection fail there.
+    /// </summary>
+    public const string LiveInterceptorsKey = "import-machine-live";
 
     /// <summary>The restored 4CSQL database of one job, on the machine's SQL Server.</summary>
     public static string LegacyDatabase(Guid jobId) => $"Legacy_{jobId:N}";
@@ -86,7 +96,7 @@ public static class ImportMachineWork
     {
         var config = sp.GetRequiredService<IConfiguration>();
         var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ImportMachineWork).FullName!);
-        var live = LiveOptions(config);
+        var live = LiveOptions(config, sp.GetKeyedServices<IInterceptor>(LiveInterceptorsKey));
         var now = DateTimeOffset.UtcNow;
         LegacyImportJob job;
         await using (var db = Root(live))
@@ -110,9 +120,13 @@ public static class ImportMachineWork
     /// The live database, as the app reaches it (<see cref="DatabaseConnection.Build"/>), with the command line's longer command timeout: the
     /// importer's set-based statements can take longer than a web request's.
     /// </summary>
-    internal static DbContextOptions<CmmsDbContext> LiveOptions(IConfiguration config) =>
-        new DbContextOptionsBuilder<CmmsDbContext>().UseSqlServer(DatabaseConnection.Build(config),
-            sql => sql.EnableRetryOnFailure(3).UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery).CommandTimeout(300)).Options;
+    internal static DbContextOptions<CmmsDbContext> LiveOptions(IConfiguration config, IEnumerable<IInterceptor>? interceptors = null)
+    {
+        var options = new DbContextOptionsBuilder<CmmsDbContext>().UseSqlServer(DatabaseConnection.Build(config),
+            sql => sql.EnableRetryOnFailure(3).UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery).CommandTimeout(300));
+        if (interceptors?.ToList() is { Count: > 0 } added) options.AddInterceptors(added);
+        return options.Options;
+    }
 
     /// <summary>A context bound to no organization, for the job rows (every query names its job).</summary>
     internal static CmmsDbContext Root(DbContextOptions<CmmsDbContext> options) => new(options, new FixedTenantContext(null, source: "Import"));
@@ -143,6 +157,8 @@ public static class ImportMachineWork
         private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
         private LegacyProgress _at = new(DownloadStage, 0, LegacyImporter.Stages.Count, 0, 0);
         private string? _logged;
+        /// <summary>For the report, when the backup file held several backups: which one was restored.</summary>
+        private string? _restoreNote;
 
         public MachineRun(LegacyImportJob job, IConfiguration config, IBackupStore store, DbContextOptions<CmmsDbContext> live, ILogger log,
             Action<LegacyProgress>? observe, CancellationToken ct)
@@ -238,17 +254,46 @@ public static class ImportMachineWork
             if (LegacyImportRules.CanImport(facts) is { } refusal) throw new Refusal("refused by the import rules", refusal);
         }
 
-        /// <summary>RESTORE FILELISTONLY, then RESTORE DATABASE with every file moved to the server's own folders. Any error is SQL Server's words.</summary>
+        /// <summary>
+        /// RESTORE HEADERONLY (which backup in the file), RESTORE FILELISTONLY, then RESTORE DATABASE with every file moved to the server's own folders.
+        /// Any error is SQL Server's words.
+        /// </summary>
         private async Task RestoreAsync()
         {
             try
             {
                 await using var c = new SqlConnection(_master);
                 await c.OpenAsync(Token);
+                // One file can hold several backups (SQL Server Management Studio appends to an existing file by default): the newest full database
+                // backup in it is the one restored, and the report says so. Without a full one, the first is tried and SQL Server says what's wrong.
+                int sets = 0, newest = 0;
+                DateTime? taken = null;
+                await using (var head = new SqlCommand("RESTORE HEADERONLY FROM DISK = @disk", c) { CommandTimeout = 0 })
+                {
+                    head.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
+                    await using var r = await head.ExecuteReaderAsync(Token);
+                    int type = r.GetOrdinal("BackupType"), position = r.GetOrdinal("Position"), finished = r.GetOrdinal("BackupFinishDate");
+                    while (await r.ReadAsync(Token))
+                    {
+                        sets++;
+                        var at = Convert.ToInt32(r.GetValue(position));
+                        if (Convert.ToInt32(r.GetValue(type)) != 1 || at <= newest) continue; // 1: a full database backup
+                        newest = at;
+                        taken = r.IsDBNull(finished) ? null : r.GetDateTime(finished);
+                    }
+                }
+                var file = newest > 0 ? newest : 1;
+                if (sets > 1 && newest > 0)
+                {
+                    _restoreNote = string.Format(CultureInfo.InvariantCulture, LegacyImportTexts.SeveralBackups, sets,
+                        taken?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "unknown");
+                    _log.LogInformation("4CSQL job {JobId}: the backup file holds {Sets} backups; number {File} is restored", _job.Id, sets, file);
+                }
                 var files = new List<(string Logical, string Type, long FileId)>();
-                await using (var list = new SqlCommand("RESTORE FILELISTONLY FROM DISK = @disk", c) { CommandTimeout = 0 })
+                await using (var list = new SqlCommand("RESTORE FILELISTONLY FROM DISK = @disk WITH FILE = @file", c) { CommandTimeout = 0 })
                 {
                     list.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
+                    list.Parameters.Add(new SqlParameter("@file", SqlDbType.Int) { Value = file });
                     await using var r = await list.ExecuteReaderAsync(Token);
                     int name = r.GetOrdinal("LogicalName"), type = r.GetOrdinal("Type"), id = r.GetOrdinal("FileId");
                     while (await r.ReadAsync(Token)) files.Add((r.GetString(name), r.GetString(type).Trim(), Convert.ToInt64(r.GetValue(id))));
@@ -263,10 +308,11 @@ public static class ImportMachineWork
                     logDir = Folder(r.IsDBNull(1) ? r.GetString(0) : r.GetString(1));
                 }
                 var db = LegacyDatabase(_job.Id);
-                var sql = new StringBuilder("RESTORE DATABASE @db FROM DISK = @disk WITH RECOVERY");
+                var sql = new StringBuilder("RESTORE DATABASE @db FROM DISK = @disk WITH FILE = @file, RECOVERY");
                 await using var restore = new SqlCommand { Connection = c, CommandTimeout = 0 };
                 restore.Parameters.Add(new SqlParameter("@db", SqlDbType.NVarChar, 128) { Value = db });
                 restore.Parameters.Add(new SqlParameter("@disk", SqlDbType.NVarChar, 4000) { Value = _sqlFile });
+                restore.Parameters.Add(new SqlParameter("@file", SqlDbType.Int) { Value = file });
                 for (var i = 0; i < files.Count; i++)
                 {
                     var (logical, type, fileId) = files[i];
@@ -354,7 +400,8 @@ public static class ImportMachineWork
 
         /// <summary>
         /// Whether the job's row still says Running. Called on the importer's own thread between its batches, so it waits for the answer (one
-        /// lookup by key). A database that can't be reached counts as running: the beats and the scheduler's watch decide then.
+        /// lookup by key). A live database that can't be reached counts as running, whatever the error (an outage longer than the retries is EF's
+        /// <c>RetryLimitExceededException</c>): a check never needs it but for its row, so the beats and the scheduler's watch decide then.
         /// </summary>
         private bool StillRunning()
         {
@@ -363,7 +410,7 @@ public static class ImportMachineWork
                 using var db = Root(_live);
                 return Jobs(db).Where(j => j.Id == _job.Id).Select(j => j.Status).FirstOrDefault() == LegacyJobStatus.Running;
             }
-            catch (Exception e) when (e is SqlException or InvalidOperationException or TimeoutException)
+            catch (Exception e)
             {
                 _log.LogWarning("4CSQL job {JobId}: its row couldn't be read ({Error})", _job.Id, e.GetType().Name);
                 return true;
@@ -382,19 +429,24 @@ public static class ImportMachineWork
             Token.ThrowIfCancellationRequested();
         }
 
-        /// <summary>Beats until the run ends. Never throws: the run's end and its clean-up don't wait on a beat that went wrong.</summary>
+        /// <summary>Beats until the run ends, whatever a beat meets. Never throws: the run's end and its clean-up don't wait on a beat that went wrong.</summary>
         private async Task BeatEveryAsync()
         {
-            using var timer = new PeriodicTimer(HeartbeatEvery);
+            var every = _config.GetValue("Import:HeartbeatSeconds", HeartbeatEvery.TotalSeconds) is var seconds and > 0 ? TimeSpan.FromSeconds(seconds) : HeartbeatEvery;
+            using var timer = new PeriodicTimer(every);
             try
             {
-                while (await timer.WaitForNextTickAsync(_beats.Token)) await BeatAsync(_beats.Token);
+                while (await timer.WaitForNextTickAsync(_beats.Token))
+                {
+                    // A beat that fails is logged and the next one tried: an outage of the live database doesn't end the beats.
+                    try { await BeatAsync(_beats.Token); }
+                    catch (Exception e) when (!_beats.IsCancellationRequested)
+                    {
+                        _log.LogWarning("4CSQL job {JobId}: a heartbeat failed ({Error})", _job.Id, e.GetType().Name);
+                    }
+                }
             }
             catch (Exception) when (_beats.IsCancellationRequested) { } // a beat cut short as the run ended (SqlClient may say so with a SqlException)
-            catch (Exception e)
-            {
-                _log.LogError("4CSQL job {JobId}: its heartbeat stopped ({Error})", _job.Id, e.GetType().Name);
-            }
         }
 
         /// <summary>The heartbeat: where the job is, written while it is running; a row that isn't running any more stops the machine.</summary>
@@ -411,8 +463,9 @@ public static class ImportMachineWork
                             .SetProperty(j => j.Step, at.Step).SetProperty(j => j.Steps, at.Steps).SetProperty(j => j.Done, at.Done).SetProperty(j => j.Total, at.Total), ct) == 0)
                     await _stop.CancelAsync();
             }
-            catch (Exception e) when (!ct.IsCancellationRequested && e is SqlException or InvalidOperationException or TimeoutException or DbUpdateException)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
+                // Any error, an outage longer than the retries included (RetryLimitExceededException): the next beat tries again.
                 _log.LogWarning("4CSQL job {JobId}: its heartbeat couldn't be written ({Error})", _job.Id, e.GetType().Name);
             }
         }
@@ -422,6 +475,7 @@ public static class ImportMachineWork
         {
             LegacyProgress at;
             lock (_gate) at = _at;
+            if (_restoreNote is { } note) report.Warnings.Insert(0, note); // first: it says which backup the rest is about
             var json = JsonSerializer.Serialize(report);
             var now = DateTimeOffset.UtcNow;
             await using var db = Root(_live);
