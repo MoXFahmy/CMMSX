@@ -170,6 +170,18 @@ describe('the Data import section (0.29.7)', () => {
     expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[^])*Go live/);
   });
 
+  it('holds the Excel workbook back while a 4CSQL check or import is waiting or running', () => {
+    const disabled = (label: string) => new RegExp(`<button[^>]*disabled[^>]*>(?:(?!<\\/button>)[^])*${label}`);
+    const queued: LegacyJob = { ...check, id: 'j3', kind: 'Import', status: 'Queued', startedAt: null, finishedAt: null, warnings: null };
+    const busy = render(view({ jobs: [queued, check] }), true);
+    expect(busy).toMatch(disabled('Check a workbook'));
+    expect(busy).toMatch(disabled('Import a workbook'));
+    // With nothing open, both work.
+    const idle = render(view(), true);
+    expect(idle).not.toMatch(disabled('Check a workbook'));
+    expect(idle).not.toMatch(disabled('Import a workbook'));
+  });
+
   it('has no Go live for a client that is not being set up, and says when it went live', () => {
     const html = render(view({ setupSince: null, wentLiveAt: '2026-12-05T10:00:00Z' }), true);
     expect(html).not.toContain('Go live</');

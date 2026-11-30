@@ -141,6 +141,7 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
   };
 
   const uploading = upload != null;
+  // Nothing new starts while a 4CSQL check or import is waiting or running, or a backup is uploading: neither the backup's buttons nor the workbook's.
   const can = owner && !open && !uploading;
   const largeCheck = (view.lastCheck?.measuredMb ?? 0) > view.largeMb;
 
@@ -205,8 +206,8 @@ export function DataImportBody({ clientId, clientName, view, owner, onChanged }:
             <Text fw={600} fz="sm">Excel workbook</Text>
             <Group gap="xs" wrap="wrap">
               <Button component="a" href={`/api/operator/clients/${clientId}/data-import/excel/template`} download size="compact-sm" variant="default">Download template</Button>
-              <FileButton resetRef={resetCheck} onChange={(f) => { resetCheck.current?.(); if (f) void act('excel-check', () => sendWorkbook(f, false)); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default" loading={busy === 'excel-check'}>Check a workbook</Button>}</FileButton>
-              <FileButton resetRef={resetImport} onChange={(f) => { resetImport.current?.(); setWorkbook(f); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default">Import a workbook</Button>}</FileButton>
+              <FileButton resetRef={resetCheck} onChange={(f) => { resetCheck.current?.(); if (f) void act('excel-check', () => sendWorkbook(f, false)); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default" loading={busy === 'excel-check'} disabled={!can}>Check a workbook</Button>}</FileButton>
+              <FileButton resetRef={resetImport} onChange={(f) => { resetImport.current?.(); setWorkbook(f); }} accept=".xlsx">{(props) => <Button {...props} size="compact-sm" variant="default" disabled={!can}>Import a workbook</Button>}</FileButton>
             </Group>
             {excelJob && <ExcelRun clientId={clientId} jobId={excelJob} />}
           </Stack>
