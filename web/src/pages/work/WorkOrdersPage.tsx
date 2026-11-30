@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Anchor, Badge, Button, Card, Collapse, Flex, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip } from '@mantine/core';
+import { Anchor, Badge, Box, Button, Card, Collapse, Flex, Group, Menu, Modal, MultiSelect, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, ActionIcon, Tooltip } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useDisclosure, useHotkeys, useViewportSize } from '@mantine/hooks';
 import dayjs from 'dayjs';
@@ -14,8 +14,8 @@ import { HOLD_REASONS, type HoldReason, type Lookup, type Paged, type WorkOrderL
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { teamOptions, useTeams } from '@/components/teams';
-import { locationOptions, useHierarchy } from '@/components/LocationPicker';
-import { AssetPicker } from '@/components/AssetPicker';
+import { useHierarchy } from '@/components/LocationPicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { EmployeePicker, useEmployees } from '@/components/EmployeePicker';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, notifyError } from '@/components/utils';
@@ -77,7 +77,12 @@ export function WorkOrdersPage() {
   const extraCount = [p('locationId'), p('assetId'), p('assetGroupId'), p('assigneeId'), p('teamId'), p('createdFrom') || p('createdTo'), p('dueFrom') || p('dueTo'), p('source')].filter(Boolean).length; // "completed since" shows as a chip only
   const [moreOpen, more] = useDisclosure(extraCount > 0);
   const { data: groups } = useAssetGroups();
-  const locOpts = useMemo(() => locationOptions(h?.locations ?? [], p('siteId') || null), [h, lp.params]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 0.29.5: site, location and asset stay linked (a location fills its site, an asset fills its site); one URL update for all three.
+  const place = usePlaceFields({
+    mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
+    onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId, ...(v.siteId !== (p('siteId') || null) ? { assigneeId: null } : {}) }),
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null,
+  });
   const { data: employees } = useEmployees(p('siteId') || null);
   const empOpts = useMemo(() => (employees ?? []).map((e) => ({ value: e.id, label: e.fullName })), [employees]);
   const sources: Record<string, string> = { pm: t('wo.sourcePm'), request: t('wo.sourceRequest'), direct: t('wo.sourceDirect') };
@@ -204,14 +209,14 @@ export function WorkOrdersPage() {
         </Tabs.List>
       </Tabs>
       <Card p="sm" mb="sm">
-        <Group gap="xs" align="center" wrap="wrap">
+        <Group gap="xs" align="flex-end" wrap="wrap">
           <TextInput placeholder={t('wo.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
           <SegmentedControl value={view} onChange={(v) => set({ view: v === 'everyone' ? null : v })} data={[
             { value: 'everyone', label: t('wo.all') }, { value: 'mine', label: t('wo.mine') }, { value: 'unassigned', label: t('wo.unassigned') },
             { value: 'overdue', label: `${t('sla.lateFilter')}${summary?.overdue ? ` (${summary.overdue})` : ''}` },
             { value: 'dueSoon', label: t('sla.dueSoonFilter') }, { value: 'responseLate', label: t('sla.notStartedFilter') },
           ]} />
-          <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v, locationId: null, assetId: null, assigneeId: null })} clearable searchable w={{ base: '100%', xs: 180 }} />
+          <Box w={{ base: '100%', xs: 180 }}>{place.site}</Box>
           <MultiSelect placeholder={p('priority') ? undefined : t('priority.label')} data={listItems('priority', t, null, true)}
             value={p('priority') ? p('priority').split(',') : []} onChange={(v) => set({ priority: v.join(',') || null })} clearable w={{ base: '100%', xs: 170 }} />
           <MultiSelect placeholder={p('type') ? undefined : t('workType.label')} data={listItems('workType', t, null, true)}
@@ -228,10 +233,8 @@ export function WorkOrdersPage() {
         </Group>
         <Collapse in={moreOpen}>
           <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} mt="sm" spacing="xs">
-            <Select label={terms.location} placeholder={p('siteId') ? t('common.all') : t('wo.pickSiteFirst')} disabled={!p('siteId')} data={locOpts}
-              value={p('locationId') || null} onChange={(v) => set({ locationId: v })} clearable searchable comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
-            <AssetPicker label={terms.asset} siteId={p('siteId') || null} value={p('assetId') || null} onChange={(v) => set({ assetId: v })}
-              initial={filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null} />
+            {place.location}
+            {place.asset}
             <Select label={t('assetGroups.one')} placeholder={t('common.all')} data={groupData(groups, null, p('assetGroupId') || null)} value={p('assetGroupId') || null}
               onChange={(v) => set({ assetGroupId: v })} clearable searchable />
             <Select label={t('wo.filterAssignee')} placeholder={t('common.all')} data={empOpts} value={p('assigneeId') || null} onChange={(v) => set({ assigneeId: v })} clearable searchable />

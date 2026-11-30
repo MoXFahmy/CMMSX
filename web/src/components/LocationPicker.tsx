@@ -1,11 +1,6 @@
-import { useMemo } from 'react';
-import { Select, SimpleGrid } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 import type { Hierarchy, HierarchyLocation } from '@/api/types';
-import { useAuth } from '@/auth/AuthContext';
-import { placeFilter } from './bilingualSearch';
 
 export function useHierarchy() {
   return useQuery({ queryKey: ['hierarchy'], queryFn: () => get<Hierarchy>('/locations/hierarchy'), staleTime: 60_000 });
@@ -33,36 +28,4 @@ export function locationOptions(locations: HierarchyLocation[], siteId: string |
   };
   walk(null, []);
   return out;
-}
-
-type Props = {
-  siteId: string | null;
-  locationId: string | null;
-  onChange: (siteId: string | null, locationId: string | null) => void;
-  siteError?: React.ReactNode;
-  locationError?: React.ReactNode;
-  locationLabel?: string;
-  excludeSubtreeOf?: string;
-  required?: boolean;
-  cols?: number;
-};
-
-export function LocationPicker({ siteId, locationId, onChange, siteError, locationError, locationLabel, excludeSubtreeOf, required = true, cols = 2 }: Props) {
-  const { t } = useTranslation();
-  const { terms } = useAuth();
-  const { data } = useHierarchy();
-  const siteOptions = useMemo(() => (data?.sites ?? []).map((s) => ({ value: s.id, label: `${s.name} (${s.code})` })), [data]);
-  const locOptions = useMemo(() => locationOptions(data?.locations ?? [], siteId, excludeSubtreeOf), [data, siteId, excludeSubtreeOf]);
-  // Searching finds a place by its other-language name too (0.29.2; the leaf name only, not the whole path).
-  const locFilter = useMemo(() => placeFilter(new Map(locOptions.map((o) => [o.value, o.otherName]))), [locOptions]);
-  const locData = useMemo(() => locOptions.map(({ value, label }) => ({ value, label })), [locOptions]);
-  return (
-    <SimpleGrid cols={{ base: 1, sm: cols }}>
-      <Select label={terms.site} data={siteOptions} value={siteId} searchable required={required} error={siteError}
-        onChange={(v) => onChange(v, null)} nothingFoundMessage={t('common.noRecords')} />
-      <Select label={locationLabel ?? terms.location} data={locData} value={locationId} searchable clearable disabled={!siteId} filter={locFilter}
-        onChange={(v) => onChange(siteId, v)} error={locationError} nothingFoundMessage={t('common.noRecords')}
-        comboboxProps={{ width: 'max-content', position: 'bottom-start' }} maxDropdownHeight={320} />
-    </SimpleGrid>
-  );
 }

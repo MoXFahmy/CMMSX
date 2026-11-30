@@ -1,6 +1,6 @@
 import { DiagnosisPanel } from '@/components/DiagnosisPanel';
 import { useEffect } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Drawer, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Box, Button, Card, Checkbox, Drawer, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput, DateTimePicker } from '@mantine/dates';
 import dayjs from 'dayjs';
 import { SlaText } from '@/components/SlaBadge';
@@ -26,6 +26,7 @@ import { apiQuery, WR_TABS, wrDefaultTab } from '@/components/list/apiQueries';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
 import { PlacePicker } from '@/components/place/PlacePicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { EmployeePicker } from '@/components/EmployeePicker';
 import { Attachments } from '@/components/Attachments';
 import { AssetCheck } from '@/components/AssetCheck';
@@ -45,6 +46,13 @@ export function WorkRequestsPage() {
   const tab = p('tab') || wrDefaultTab(can);
   const openId = p('open') || null;
   const { data: h } = useHierarchy();
+  const { data: filterAsset } = useQuery({ queryKey: ['asset', p('assetId')], queryFn: () => get<{ assetNumber: string; name: string }>(`/assets/${p('assetId')}`), enabled: !!p('assetId') });
+  // 0.29.5: site, location and asset stay linked; one URL update for all three.
+  const place = usePlaceFields({
+    mode: 'filter', value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: p('assetId') || null },
+    onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId, assetId: v.assetId }),
+    initialAsset: filterAsset && p('assetId') ? { id: p('assetId'), assetNumber: filterAsset.assetNumber, name: filterAsset.name } : null,
+  });
   const listQuery = apiQuery('work-requests', lp.params, can);
   const { data, isFetching } = useQuery({
     queryKey: ['work-requests', listQuery, lp.page, lp.pageSize], placeholderData: (prev) => prev,
@@ -85,6 +93,8 @@ export function WorkRequestsPage() {
   const chips: FilterDef[] = [
     { keys: ['search'], label: t('common.search') },
     { keys: ['siteId'], label: terms.site, format: ([v]) => h?.sites.find((s) => s.id === v)?.name ?? '…' },
+    { keys: ['locationId'], label: terms.location, format: ([v]) => h?.locations.find((l) => l.id === v)?.name ?? '…' },
+    { keys: ['assetId'], label: terms.asset, format: () => (filterAsset ? `${filterAsset.assetNumber} ${filterAsset.name}` : '…') },
   ];
 
   return (
@@ -92,9 +102,11 @@ export function WorkRequestsPage() {
       <PageHeader title={t('wr.title')} subtitle={t('wr.subtitle')}
         actions={can(P.requestsCreate) && <Button leftSection={<IconPlus size={16} />} onClick={newM.open}>{t('wr.new')}</Button>} />
       <Card p="sm" mb="md">
-        <Group gap="xs" align="center" wrap="wrap">
+        <Group gap="xs" align="flex-end" wrap="wrap">
           <TextInput placeholder={t('wr.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
-          <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v })} clearable searchable w={{ base: '100%', xs: 200 }} />
+          <Box w={{ base: '100%', xs: 200 }}>{place.site}</Box>
+          <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
+          <Box w={{ base: '100%', xs: 220 }}>{place.asset}</Box>
           <Group gap={6} ms="auto">
             <ListTools list="work-requests" lp={lp} cols={cols} exportPath="/work-requests/export" exportQuery={listQuery} total={data?.total} />
           </Group>

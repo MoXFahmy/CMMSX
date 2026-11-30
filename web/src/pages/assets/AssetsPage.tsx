@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Anchor, Badge, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Box, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,8 @@ import { type AssetStatus, type Criticality, type AssetListItem, type Category, 
 import { P, useAuth } from '@/auth/AuthContext';
 import { CriticalityBadge, StatusBadge } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
-import { locationOptions, useHierarchy } from '@/components/LocationPicker';
+import { useHierarchy } from '@/components/LocationPicker';
+import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { fmtDate, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { FilterChips, ListTools, listText, useListColumns, useListParams, type FilterDef, type ListColumn } from '@/components/list';
 import { listItems } from '@/components/listLabels';
@@ -47,9 +48,11 @@ export function AssetsPage() {
   const selectionKey = JSON.stringify(filters);
   useEffect(() => setSelected([]), [selectionKey]);
 
-  // If filtering by location only, infer the site so the location dropdown has options.
-  const siteForLocations = p('siteId') || h?.locations.find((l) => l.id === p('locationId'))?.siteId || null;
-  const locOpts = useMemo(() => locationOptions(h?.locations ?? [], siteForLocations), [h, siteForLocations]);
+  // 0.29.5: a location fills its site; one URL update for both.
+  const place = usePlaceFields({
+    mode: 'filter', withAsset: false, value: { siteId: p('siteId') || null, locationId: p('locationId') || null, assetId: null },
+    onChange: (v) => set({ siteId: v.siteId, locationId: v.locationId }),
+  });
   const activeFilters = ['siteId', 'locationId', 'categoryId', 'status', 'criticality', 'topLevelOnly', 'downNow', 'search', 'brandId', 'modelId', 'assetGroupId', 'spareUnits'].filter((k) => p(k)).length;
   // Brands, models and asset groups (0.21.0).
   const { data: brands } = useBrands();
@@ -126,10 +129,8 @@ export function AssetsPage() {
       <Card p="sm" mb="md">
         <Group gap="xs" align="flex-end" wrap="wrap">
           <TextInput placeholder={t('assets.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
-          <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={p('siteId') || null} clearable searchable w={{ base: '100%', xs: 190 }}
-            onChange={(v) => set({ siteId: v, locationId: null })} />
-          <Select placeholder={terms.location} data={locOpts} value={p('locationId') || null} clearable searchable w={{ base: '100%', xs: 220 }} disabled={!siteForLocations}
-            onChange={(v) => set({ locationId: v })} comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
+          <Box w={{ base: '100%', xs: 190 }}>{place.site}</Box>
+          <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
           <Select placeholder={t('assets.category')} data={(cats ?? []).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} value={p('categoryId') || null} clearable searchable w={{ base: '100%', xs: 190 }}
             onChange={(v) => set({ categoryId: v })} />
           <MultiSelect placeholder={p('status') ? undefined : t('common.status')} data={listItems('assetStatus', t, null, true)} w={{ base: '100%', xs: 200 }}
