@@ -512,6 +512,23 @@ public class EmailTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_failed_send_logs_ids_and_no_address()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (_, tenant, _, _, _) = await OrgAsync();
+        var bad = $"carol-{Guid.NewGuid():N}"; // the test sender's refusal names the address in its message
+        await QueueRawAsync(tenant, [bad]);
+        var log = new ListLogger();
+        fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().AddProvider(new ListLoggerProvider(log));
+
+        await Sender.RunOnceAsync();
+
+        var row = (await RowsAsync(bad)).Single();
+        Assert.Contains(log.Lines, l => l.Contains(row.Id.ToString()) && l.Contains("failed"));
+        Assert.DoesNotContain(log.Lines, l => l.Contains(bad, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [SkippableFact]
     public async Task Emails_go_out_in_the_order_they_were_queued()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

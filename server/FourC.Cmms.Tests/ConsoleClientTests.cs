@@ -52,6 +52,59 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
     private static string[] Names(JsonElement e) => e.EnumerateObject().Select(p => p.Name).ToArray();
 
+    /// <summary>An Owner signed in on a second host whose database commands pass through <paramref name="interceptor"/>.</summary>
+    private async Task<HttpClient> OwnerOnHostAsync(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor)
+    {
+        var op = await OperatorAsync(fx, OperatorRole.Owner);
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == op.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.LastTotpStep, (long?)null)));
+        var host = fx.Factory!.WithWebHostBuilder(b => b.ConfigureServices(s => s.ConfigureDbContext<FourC.Cmms.Core.Data.CmmsDbContext>(o => o.AddInterceptors(interceptor))));
+        var c = host.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = true });
+        await Ok(await PasswordAsync(c, op.Email, OpPassword));
+        await Ok(await c.PostAsJsonAsync("/api/operator/auth/code", new { code = Totp.Compute(op.Secret, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) }));
+        return c;
+    }
+
+    [SkippableFact]
+    public async Task A_client_deleted_while_its_plan_is_saved_answers_not_found()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        string? target = null;
+        var touch = new TouchOnce(async () =>
+        {
+            var id = Guid.Parse(target!);
+            await DbAsync(fx, db => OrganizationEraser.EraseAsync(db, id, _ => Task.FromResult(true), CancellationToken.None));
+        });
+        var racing = await OwnerOnHostAsync(touch);
+        const string Save = "UPDATE [Tenants]"; // the tracked save: the client's row and the operator log
+
+        async Task<Guid> OrgToDeleteAsync(Action<Tenant>? prepare = null)
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            if (prepare is not null) await SetAsync(org.Tenant, prepare);
+            target = org.Tenant.ToString();
+            return org.Tenant;
+        }
+        async Task AssertGoneAsync(HttpResponseMessage r, Guid tenant)
+        {
+            Assert.True(touch.Fired, "the save was never seen");
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+            Assert.Equal(ConsoleClientEndpoints.ClientNotFound, JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString());
+            Assert.False(await DbAsync(fx, db => db.Tenants.AnyAsync(t => t.Id == tenant)));
+        }
+
+        var plan = await OrgToDeleteAsync();
+        touch.Arm(Save);
+        await AssertGoneAsync(await racing.PutAsJsonAsync($"/api/operator/clients/{plan}/plan", Plan(endsOn: Utc.AddDays(90))), plan);
+
+        var suspend = await OrgToDeleteAsync();
+        touch.Arm(Save);
+        await AssertGoneAsync(await racing.PostAsJsonAsync($"/api/operator/clients/{suspend}/suspend", new { reason = "Unpaid invoice" }), suspend);
+
+        var reactivate = await OrgToDeleteAsync(t => t.SuspendedManually = true);
+        touch.Arm(Save);
+        await AssertGoneAsync(await racing.PostAsJsonAsync($"/api/operator/clients/{reactivate}/reactivate", new { reason = "Paid", noEnd = true }), reactivate);
+    }
+
     [SkippableFact]
     public async Task Owner_creates_a_trial_and_the_admin_is_invited()
     {

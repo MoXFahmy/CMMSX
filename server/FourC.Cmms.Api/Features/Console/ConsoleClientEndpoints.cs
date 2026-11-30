@@ -325,13 +325,28 @@ public static class ConsoleClientEndpoints
             t.PlanNotes = notes;
             if (clientChanges.Count > 0) AuditLog.Event(db, "Tenant", id, "PlanChanged", clientChanges);
             OperatorLog.Add(db, me.FullName, me.Id, "PlanChanged", id, t.Name, changes);
-            await db.SaveChangesAsync(ct);
+            if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         }
         var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
         return Results.Ok(new { ok = true, state });
     }
 
     // ---------------- Suspending and reactivating ----------------
+
+    /// <summary>
+    /// Saves a change to a client read a moment ago. False when the client has been deleted since (its row is gone, so the save found nothing
+    /// to change); any other failure goes on to fail the request.
+    /// </summary>
+    private static async Task<bool> SavedAsync(CmmsDbContext db, Guid clientId, CancellationToken ct)
+    {
+        try { await db.SaveChangesAsync(ct); return true; }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (await db.Tenants.AsNoTracking().AnyAsync(x => x.Id == clientId, ct)) throw;
+            return false;
+        }
+    }
 
     private static string? ReasonProblem(string? reason) =>
         Clean(reason) is not { } r ? "Give a reason." : r.Length > MaxReasonLength ? ReasonTooLong : null;
@@ -355,7 +370,7 @@ public static class ConsoleClientEndpoints
         // Already suspended by its dates: that day stays, so deletion doesn't fall due later than it would have.
         t.SuspendedOn ??= SubscriptionRules.Today(t.Settings.TimeZone, now);
         OperatorLog.Add(db, me.FullName, me.Id, "ClientSuspended", id, t.Name, new { suspendedOn = t.SuspendedOn }, Clean(req.Reason));
-        await db.SaveChangesAsync(ct);
+        if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
         return Results.Ok(new { ok = true, state });
     }
@@ -389,7 +404,7 @@ public static class ConsoleClientEndpoints
         }
         t.SuspendedManually = false;
         OperatorLog.Add(db, me.FullName, me.Id, "ClientReactivated", id, t.Name, changes, Clean(req.Reason));
-        await db.SaveChangesAsync(ct);
+        if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var state = await Subscriptions.ApplyAsync(sp, id, now, me.FullName, me.Id, ct);
         return Results.Ok(new { ok = true, state });
     }

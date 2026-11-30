@@ -65,6 +65,11 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
         var ar = Assert.Single(fx.Emails.To(arabic.Email));
         Assert.StartsWith("ينتهي اشتراكك في CMX في", ar.Subject);
         Assert.DoesNotContain("Your CMX subscription", ar.Subject);
+        // The heading is worded for any count (3 to 10 take a plural noun in Arabic), and the footer is the organization's.
+        Assert.Contains("اشتراكك في CMX ينتهي بعد", ar.Html);
+        Assert.DoesNotContain("ينتهي اشتراكك في CMX خلال", ar.Html);
+        Assert.Contains("اشتراكك في CMX ينتهي بعد", ar.Text);
+        Assert.All(mine, m => Assert.Contains("Change your e-mail settings", m.Text));
         Assert.Empty(fx.Emails.To(tech.Email));
         Assert.Equal(30, (await DbAsync(fx, db => db.Tenants.AsNoTracking().FirstAsync(t => t.Id == org.Tenant))).ReminderSent);
 
@@ -97,6 +102,11 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
         var rows = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.ToAddress == OperatorNotifyFixture.Copy).ToListAsync());
         Assert.All(rows, r => Assert.Equal(Guid.Empty, r.TenantId));
         Assert.Equal(EmailStatus.Sent, rows.Single(r => r.TextBody.Contains("Loop Co")).Status);
+        // A platform e-mail has no organization settings to change, so it has no such footer.
+        Assert.DoesNotContain("Change your e-mail settings", copy.Html);
+        Assert.DoesNotContain("Change your e-mail settings", copy.Text);
+        Assert.DoesNotContain("Change your e-mail settings", EmailTemplates.OperatorSetup("Sam", "https://x.test/l").Html);
+        Assert.Contains("Change your e-mail settings", EmailTemplates.Invitation("Loop Co", "https://x.test/l").Html);
     }
 
     [SkippableFact]
@@ -125,6 +135,16 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
             await db.SaveChangesAsync();
         }
         Assert.Equal(Guid.Empty, (await RowsAsync(fx, platform)).Single().TenantId);
+
+        // Bound, but the row names another organization: refused.
+        await using (var db = new CmmsDbContext(options, new FourC.Cmms.Core.Common.FixedTenantContext(org.Tenant)))
+        {
+            var foreign = Row(Addr("foreign"));
+            foreign.TenantId = Guid.NewGuid();
+            db.OutboundEmails.Add(foreign);
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+            Assert.Equal("Cross-tenant write blocked.", ex.Message);
+        }
 
         await using (var db = new CmmsDbContext(options, new FourC.Cmms.Core.Common.FixedTenantContext(null)))
         {

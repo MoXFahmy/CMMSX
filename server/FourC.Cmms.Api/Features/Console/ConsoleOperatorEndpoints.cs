@@ -328,8 +328,7 @@ public static class ConsoleOperatorEndpoints
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
         return await db.InTransactionAsync<IResult>(async tk =>
         {
-            var owner = nameof(OperatorRole.Owner);
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Operators WITH (UPDLOCK, HOLDLOCK) WHERE Role = {owner} AND IsActive = 1", tk);
+            await LockOwnersAsync(db, tk);
             var op = await OperatorAuth.LockAsync(db, id, tk);
             if (op is null) return OperatorAuth.Problem("Operator not found.", StatusCodes.Status404NotFound);
             var me = await db.Operators.AsNoTracking().FirstOrDefaultAsync(o => o.Id == meId, tk);
@@ -348,6 +347,16 @@ public static class ConsoleOperatorEndpoints
             return Results.Ok(new { ok = true });
         }, ct);
     }
+
+    /// <summary>Holds the rows of the active owners until the transaction ends, so two owners changing or resetting each other at once take turns.</summary>
+    private static Task LockOwnersAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        var owner = nameof(OperatorRole.Owner);
+        return db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Operators WITH (UPDLOCK, HOLDLOCK) WHERE Role = {owner} AND IsActive = 1", ct);
+    }
+
+    /// <summary>Whether the caller, read again under the owners' lock, may still reset another operator: an active Owner who has finished setting up.</summary>
+    public static bool IsSetUpOwner(Operator? me) => me is { IsActive: true, Role: OperatorRole.Owner, TotpConfirmedAt: not null };
 
     /// <summary>A fresh setup link for an operator who hasn't finished setting up (the earlier link stops working).</summary>
     private static async Task<IResult> ResendSetupAsync(Guid id, HttpContext http, EmailOutbox outbox, CancellationToken ct)
@@ -378,10 +387,13 @@ public static class ConsoleOperatorEndpoints
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
         return await db.InTransactionAsync<IResult>(async tk =>
         {
+            // The owners' rows are held, as when changing a role: two owners resetting each other at once can't leave nobody set up.
+            await LockOwnersAsync(db, tk);
+            var me = await db.Operators.AsNoTracking().FirstOrDefaultAsync(o => o.Id == meId, tk);
+            if (!IsSetUpOwner(me)) return Results.StatusCode(StatusCodes.Status403Forbidden); // no longer an owner, or no longer set up, since this request was let in
             var op = await OperatorAuth.LockAsync(db, id, tk);
             if (op is null) return OperatorAuth.Problem("Operator not found.", StatusCodes.Status404NotFound);
             if (!op.IsActive) return OperatorAuth.Problem("This operator is inactive.");
-            var me = await OperatorAuth.CurrentAsync(db, http.User, tk);
             op.PasswordHash = null;
             op.ProtectedTotpSecret = null;
             op.TotpConfirmedAt = null;
@@ -391,7 +403,7 @@ public static class ConsoleOperatorEndpoints
             op.LockedUntil = null;
             await db.OperatorSessions.Where(s => s.OperatorId == id && s.RevokedAt == null).ExecuteUpdateAsync(x => x.SetProperty(s => s.RevokedAt, now), tk);
             await OperatorAuth.SendSetupLinkAsync(db, op, now, http.RequestServices, tk);
-            OperatorLog.Add(db, me.FullName, me.Id, "OperatorSignInReset", null, null, new { operatorId = op.Id, fullName = op.FullName });
+            OperatorLog.Add(db, me!.FullName, me.Id, "OperatorSignInReset", null, null, new { operatorId = op.Id, fullName = op.FullName });
             await db.SaveChangesAsync(tk);
             return Results.Ok(new { ok = true });
         }, ct);

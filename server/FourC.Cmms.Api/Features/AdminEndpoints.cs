@@ -145,6 +145,12 @@ public static class AdminEndpoints
             if (user.IsServiceAccount) throw new DomainException(ServiceAccountEndpoints.NoPassword);
             if (!user.IsActive) throw new DomainException("An invitation can only be sent to an active person.");
             if (!mail.Available) throw new DomainException("E-mail isn't set up on this server, so invitations can't be sent.");
+            if (!EmailText.IsAddress(user.Email?.Trim())) // else nothing would be sent
+            {
+                var bad = new Validator();
+                bad.Add("email", "Enter a valid email address.");
+                return bad.Problem();
+            }
             var purpose = await SendPasswordLinkAsync(db, mail, user, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { purpose = purpose.ToString() });

@@ -285,6 +285,7 @@ public static class AuthEndpoints
             user.PasswordHash = users.PasswordHasher.HashPassword(user, req.NewPassword!);
             user.SecurityStamp = Guid.NewGuid().ToString("N");
             await PasswordRules.RecordAsync(db, user, ct);
+            await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // a link e-mailed earlier can't undo this password
             AuditLog.Event(db, "AppUser", user.Id, "PasswordRenewed", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
             await db.SaveChangesAsync(ct);
             // A new password signs every other device out (their sign-ins ended with the old one); one session per person then

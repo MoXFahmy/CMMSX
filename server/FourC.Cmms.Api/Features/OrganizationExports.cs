@@ -56,6 +56,12 @@ public static class OrganizationExports
     /// <summary>The zip's place in the file storage: under the organization's own files.</summary>
     public static string KeyOf(Guid tenantId, Guid exportId) => $"{tenantId:N}/exports/{exportId:N}.zip";
 
+    /// <summary>
+    /// Whether <paramref name="key"/> is inside the organization's own exports folder. Clean-up only ever removes such files: a recorded key
+    /// that points anywhere else (another organization's, an attachment) is never touched.
+    /// </summary>
+    internal static bool IsOwnFile(Guid tenantId, string key) => key.StartsWith($"{tenantId:N}/exports/", StringComparison.Ordinal);
+
     // ---------------- What goes in ----------------
 
     /// <summary>Tables left out whole: password history and links, devices' sign-ins, the exports, and Identity's stored tokens.</summary>
@@ -270,6 +276,19 @@ public static class OrganizationExports
         }
         catch (Exception e) { LogFailure(log, LogLevel.Error, "couldn't be marked failed", id, e); }
         if (deleted) await ForgetFileAsync(options, id, key, log); // also when it was failed meanwhile with its file still recorded
+        else await RecordFileAsync(options, id, key, log); // failed meanwhile (so the update above found nothing): the sweep must still find the file
+    }
+
+    /// <summary>A file that couldn't be removed stays recorded on its export, in any state but Ready, so <see cref="SweepAsync"/> finds it.</summary>
+    private static async Task RecordFileAsync(DbContextOptions<CmmsDbContext> options, Guid id, string key, ILogger log)
+    {
+        try
+        {
+            await using var db = Root(options);
+            await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == id && e.Status != ExportStatus.Ready)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.StorageKey, key), CancellationToken.None);
+        }
+        catch (Exception e) { LogFailure(log, LogLevel.Error, "its file couldn't be recorded for removal", id, e); }
     }
 
     /// <summary>The export's state now (null when it is gone with its organization); not read when the database can't be reached.</summary>
@@ -328,20 +347,27 @@ public static class OrganizationExports
     public static async Task<int> SweepAsync(CmmsDbContext root, IFileStorage storage, ILogger log, CancellationToken ct)
     {
         var left = await root.OrganizationExports.IgnoreQueryFilters().AsNoTracking().Where(e => e.Status == ExportStatus.Failed && e.StorageKey != null)
-            .Select(e => new { e.Id, e.StorageKey }).ToListAsync(ct);
+            .Select(e => new { e.Id, e.TenantId, e.StorageKey }).ToListAsync(ct);
         var cleared = 0;
+        var skipped = 0;
         foreach (var e in left)
         {
+            if (!IsOwnFile(e.TenantId, e.StorageKey!)) { skipped++; log.LogWarning("Organization export {ExportId}: its recorded file isn't in its organization's exports folder, so it is left alone", e.Id); continue; }
             if (!await DeleteFileAsync(storage, e.StorageKey!, log, e.Id)) continue;
             cleared += await root.OrganizationExports.IgnoreQueryFilters().Where(x => x.Id == e.Id && x.Status == ExportStatus.Failed && x.StorageKey == e.StorageKey)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.StorageKey, (string?)null), ct);
         }
+        if (skipped > 0) log.LogWarning("Organization exports: {Skipped} recorded file(s) outside their organization's exports folder were left alone", skipped);
         return cleared;
     }
 
-    /// <summary>Logs a failure by the export's id, the exception's type and its stack trace; never the message, which can carry data or addresses.</summary>
-    internal static void LogFailure(ILogger log, LogLevel level, string what, Guid exportId, Exception e) =>
-        log.Log(level, "Organization export {ExportId}: {What} ({Error}) {StackTrace}", exportId, what, e.GetType().Name, e.StackTrace);
+    /// <summary>Logs a failure by the export's id, the exception's type, the innermost one's type (the real cause) and the stack trace; never a message, which can carry data or addresses.</summary>
+    internal static void LogFailure(ILogger log, LogLevel level, string what, Guid exportId, Exception e)
+    {
+        var inner = e;
+        while (inner.InnerException is { } next) inner = next;
+        log.Log(level, "Organization export {ExportId}: {What} ({Error}, caused by {Cause}) {StackTrace}", exportId, what, e.GetType().Name, inner.GetType().Name, e.StackTrace);
+    }
 
     /// <summary>
     /// Writes the zip to a temporary file (deleted when closed, whatever happens) and saves it to the file storage; its size. The data is read
@@ -525,13 +551,16 @@ public static class OrganizationExports
         var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(OrganizationExports));
         await using var root = Root(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>());
         var due = await root.OrganizationExports.IgnoreQueryFilters().AsNoTracking().Where(e => e.Status == ExportStatus.Ready && e.ExpiresAt <= now)
-            .Select(e => new { e.Id, e.StorageKey }).ToListAsync(ct);
+            .Select(e => new { e.Id, e.TenantId, e.StorageKey }).ToListAsync(ct);
+        var skipped = 0;
         foreach (var e in due)
         {
+            if (e.StorageKey is not null && !IsOwnFile(e.TenantId, e.StorageKey)) { skipped++; log.LogWarning("Organization export {ExportId}: its recorded file isn't in its organization's exports folder, so it is left alone", e.Id); continue; }
             if (e.StorageKey is not null && !await DeleteFileAsync(storage, e.StorageKey, log, e.Id)) continue;
             await root.OrganizationExports.IgnoreQueryFilters().Where(x => x.Id == e.Id && x.Status == ExportStatus.Ready)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ExportStatus.Expired).SetProperty(x => x.StorageKey, (string?)null), ct);
         }
+        if (skipped > 0) log.LogWarning("Organization exports: {Skipped} expiring file(s) outside their organization's exports folder were left alone", skipped);
         await SweepAsync(root, storage, log, ct);
     }
 }

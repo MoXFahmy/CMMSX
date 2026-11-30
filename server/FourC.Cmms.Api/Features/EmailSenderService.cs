@@ -98,7 +98,8 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
                         ForgetKeyText(row);
                     }
                     else row.NextAttemptAt = at + RetryDelays[Math.Min(row.Attempts, RetryDelays.Length) - 1];
-                    log.LogWarning("E-mail {Id} to {To} failed (attempt {Attempt}): {Error}", row.Id, row.ToAddress, row.Attempts, row.LastError);
+                    // Ids only: neither the address nor the error text (which can name it) goes to the log; the row keeps the error.
+                    log.LogWarning("E-mail {Id} of organization {Tenant} failed (attempt {Attempt}): {Error}", row.Id, row.TenantId, row.Attempts, ex.GetType().Name);
                 }
                 await db.SaveChangesAsync(ct);
             }

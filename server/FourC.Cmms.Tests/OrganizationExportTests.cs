@@ -433,6 +433,77 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
     }
 
     [SkippableFact]
+    public async Task Clean_up_never_removes_a_file_outside_the_organizations_exports_folder()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var storage = fx.Factory!.Services.GetRequiredService<IFileStorage>();
+        // Two rows whose recorded file is someone else's (never made by the app): a failed one (swept) and a ready one past its date (expired).
+        async Task<OrganizationExport> WithKeyAsync(ExportStatus status, DateTimeOffset? expires)
+        {
+            var key = $"{Guid.NewGuid():N}/exports/{Guid.NewGuid():N}.zip";
+            await using (var zip = new MemoryStream("not yours"u8.ToArray())) await storage.SaveAsync(key, zip);
+            var e = new OrganizationExport { TenantId = org.Tenant, RequestedAt = DateTimeOffset.UtcNow, RequestedBy = "Admin", Status = status, StorageKey = key, ExpiresAt = expires, ReadyAt = expires?.AddDays(-7) };
+            await DbAsync(fx, db => { db.OrganizationExports.Add(e); return db.SaveChangesAsync(); });
+            return e;
+        }
+        var failed = await WithKeyAsync(ExportStatus.Failed, null);
+        var ready = await WithKeyAsync(ExportStatus.Ready, DateTimeOffset.UtcNow.AddDays(-1));
+        var skipped = new CountingLogs("left alone");
+        fx.Factory!.Services.GetRequiredService<ILoggerFactory>().AddProvider(skipped);
+
+        await fx.Factory.Services.GetRequiredService<PlatformJobs>().RunDailyAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+
+        Assert.NotNull(await storage.OpenReadAsync(failed.StorageKey!));
+        Assert.NotNull(await storage.OpenReadAsync(ready.StorageKey!));
+        Assert.Equal(failed.StorageKey, (await FinishedAsync(failed.Id)).StorageKey);
+        var stillReady = await FinishedAsync(ready.Id);
+        Assert.Equal((ExportStatus.Ready, ready.StorageKey), (stillReady.Status, stillReady.StorageKey));
+        Assert.True(skipped.Count >= 2, "the skipped files were not logged");
+    }
+
+    /// <summary>Storage whose saves can run a step afterwards and whose removals can fail, to make a build end in a double fault.</summary>
+    private sealed class BrokenStorage(IFileStorage inner, Func<Task> afterSave) : IFileStorage
+    {
+        public async Task SaveAsync(string key, Stream content, CancellationToken ct = default) { await inner.SaveAsync(key, content, ct); await afterSave(); }
+        public Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default) => inner.OpenReadAsync(key, ct);
+        public Task DeleteAsync(string key, CancellationToken ct = default) => throw new IOException("the disk said no", new UnauthorizedAccessException("denied for secret-name"));
+    }
+
+    /// <summary>The server's services, except for the file storage.</summary>
+    private sealed class WithStorage(IServiceProvider inner, IFileStorage storage) : IServiceProvider
+    {
+        public object? GetService(Type t) => t == typeof(IFileStorage) ? storage : inner.GetService(t);
+    }
+
+    [SkippableFact]
+    public async Task A_file_that_cant_be_removed_stays_recorded_even_when_the_export_failed_meanwhile()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var now = DateTimeOffset.UtcNow;
+        var export = new OrganizationExport { TenantId = org.Tenant, RequestedAt = now, RequestedBy = "Admin", Status = ExportStatus.Running, HeartbeatAt = now };
+        await DbAsync(fx, db => { db.OrganizationExports.Add(export); return db.SaveChangesAsync(); });
+        var key = OrganizationExports.KeyOf(org.Tenant, export.Id);
+        var log = new ListLogger();
+        fx.Factory!.Services.GetRequiredService<ILoggerFactory>().AddProvider(new ListLoggerProvider(log));
+        // A slow build: while its file is being saved the export is failed (its server looked stopped) and the sweep forgot the file's key.
+        var storage = new BrokenStorage(fx.Factory.Services.GetRequiredService<IFileStorage>(), () => DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == export.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Failed).SetProperty(e => e.Error, "Stopped").SetProperty(e => e.StorageKey, (string?)null))));
+
+        using var scope = fx.Factory.Services.CreateScope();
+        await OrganizationExports.BuildAsync(new WithStorage(scope.ServiceProvider, storage), export.Id, CancellationToken.None);
+
+        var done = await FinishedAsync(export.Id);
+        Assert.Equal(ExportStatus.Failed, done.Status);
+        Assert.Equal(key, done.StorageKey); // the sweep can still find the file and remove it later
+        Assert.NotNull(await fx.Factory.Services.GetRequiredService<IFileStorage>().OpenReadAsync(key));
+        // The log names the export and the real cause, never a message.
+        Assert.Contains(log.Lines, l => l.Contains(export.Id.ToString()) && l.Contains("caused by UnauthorizedAccessException"));
+        Assert.DoesNotContain(log.Lines, l => l.Contains("the disk said no") || l.Contains("secret-name"));
+    }
+
+    [SkippableFact]
     public async Task Api_keys_cant_export()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

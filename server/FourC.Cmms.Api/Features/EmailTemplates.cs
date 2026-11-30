@@ -82,14 +82,14 @@ public static class EmailTemplates
     public static EmailContent SubscriptionReminderCopy(string org, DateOnly endsOn, int days) => Layout("CMX",
         $"Subscription ending: {org} ends on {Translator.Date(endsOn)}", $"{org}'s CMX subscription ends in {days} days",
         [("Organization", org), ("Ends on", Translator.Date(endsOn))],
-        "Its administrators have been sent the same reminder.", null, "");
+        "Its administrators have been sent the same reminder.", null, "", platform: true);
 
     /// <summary>The link a CWorks operator uses to choose a console password and connect an authenticator app (0.29.4): a platform e-mail, always English.</summary>
     public static EmailContent OperatorSetup(string name, string link) => Layout("CMX",
         "Set up your CMX console sign-in", "Set up your sign-in to the CMX console",
         [("Name", name)],
         "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
-        link, "Set up your sign-in");
+        link, "Set up your sign-in", platform: true);
 
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,
@@ -284,14 +284,15 @@ public static class EmailTemplates
 
     /// <summary>Builds both bodies. Facts with no value are left out.</summary>
     public static EmailContent Layout(string org, string subject, string heading, IEnumerable<(string Label, string? Value)> facts, string? paragraph,
-        string? link, string linkText, string? extraHtml = null, string? extraText = null)
+        string? link, string linkText, string? extraHtml = null, string? extraText = null, bool platform = false)
     {
         // In the language set for this recipient (EmailOutbox): fixed words translated, people's own text left as typed.
         subject = Translator.T(subject); heading = Translator.T(heading); linkText = Translator.T(linkText);
         paragraph = paragraph is null ? null : Translator.T(paragraph);
         var rtl = Translator.CurrentLanguage == "ar";
         var rows = facts.Where(f => !string.IsNullOrWhiteSpace(f.Value)).Select(f => (Label: Translator.T(f.Label), Value: TranslateFixed(f.Label, f.Value))).ToList();
-        var footer = $"{org} · {Translator.T("Change your e-mail settings in CMX.")}";
+        // A platform e-mail (CWorks to its own operators) has no organization settings to change.
+        var footer = platform ? org : $"{org} · {Translator.T("Change your e-mail settings in CMX.")}";
         var h = new StringBuilder();
         h.Append(rtl
             ? "<!doctype html><html dir=\"rtl\" lang=\"ar\"><body dir=\"rtl\" style=\"margin:0;padding:24px;background:#f4f6f8;font-family:Segoe UI,Tahoma,Arial,sans-serif;color:#17212b;text-align:right\">"

@@ -268,6 +268,38 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Renewing_a_password_ends_links_already_e_mailed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        var anon = fx.Client();
+        await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
+        var token = await TokenAsync(person.Email);
+        Assert.True(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));
+
+        await Ok(await anon.PostAsJsonAsync("/api/auth/renew-password", new { email = person.Email, password = Password, newPassword = "Renewed0ne!x", rememberMe = false }));
+
+        Assert.False(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));
+        Assert.Equal(BadLink, await TitleAsync(await SetAsync(fx.Client(), token, NewPassword)));
+    }
+
+    [SkippableFact]
+    public async Task Sending_a_link_to_an_address_that_cannot_receive_mail_says_so()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        await DbAsync(fx, db => db.Users.Where(u => u.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Email, "not an address@x")));
+
+        var refused = await org.Admin.PostAsync($"/api/users/{person.Id}/invite", null);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var body = JsonDocument.Parse(await refused.Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("Enter a valid email address.", body.GetProperty("errors").GetProperty("email")[0].GetString());
+        Assert.False(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id)));
+    }
+
+    [SkippableFact]
     public async Task Password_emails_have_Arabic()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

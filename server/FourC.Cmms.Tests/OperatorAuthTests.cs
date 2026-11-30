@@ -535,6 +535,31 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
     }
 
     [SkippableFact]
+    public async Task A_reset_by_an_owner_who_just_lost_their_setup_is_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        // Two owners reset each other at once: whoever goes second finds themselves already reset (not set up), so nothing happens.
+        Assert.False(ConsoleOperatorEndpoints.IsSetUpOwner(null));
+        var caller = await OperatorAsync(fx);
+        var target = await OperatorAsync(fx);
+        var touch = new TouchOnce(() => DbAsync(fx, db => db.Operators.Where(o => o.Id == caller.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.TotpConfirmedAt, (DateTimeOffset?)null))));
+        var host = fx.Factory!.WithWebHostBuilder(b => b.ConfigureServices(s => s.ConfigureDbContext<FourC.Cmms.Core.Data.CmmsDbContext>(o => o.AddInterceptors(touch))));
+        var c = host.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        await Ok(await PasswordAsync(c, caller.Email, OpPassword));
+        await Ok(await CodeAsync(c, CodeNow(caller.Secret)));
+
+        touch.Arm("HOLDLOCK) WHERE Role"); // the owners' lock the reset takes first (not the background workers' own locks): the other owner's reset lands just before
+        var refused = await c.PostAsync($"/api/operator/operators/{target.Id}/reset-sign-in", null);
+        Assert.True(touch.Fired, "the lock was never seen");
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var stored = await ReadAsync(fx, target.Id);
+        Assert.NotNull(stored.PasswordHash); // untouched
+        Assert.NotNull(stored.TotpConfirmedAt);
+        Assert.Empty(await RowsAsync(fx, target.Email));
+        Assert.Empty(await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.OperatorId == caller.Id).ToListAsync()));
+    }
+
+    [SkippableFact]
     public async Task Sent_setup_links_are_not_kept()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
