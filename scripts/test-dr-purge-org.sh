@@ -184,7 +184,8 @@ run nothing "$ORG"
 expect "an id with no copies anywhere warns to check the client id" 0 "Nothing to delete"
 check "the warning says the client id, not the deletion record id, is needed" grep -qF "client id, not the id of the deletion record" "$tmp/out"
 run deleted "$ORG"
-check "no warning when copies exist" bash -c '! grep -qF "client id, not the id of the deletion record" "$1"' _ "$tmp/out"
+absent() { ! grep -qF -- "$1" "$tmp/out"; }
+check "no warning when copies exist" absent "client id, not the id of the deletion record"
 
 if [ "$failures" -gt 0 ]; then echo "$failures FAILED"; exit 1; fi
 echo "all passed"
