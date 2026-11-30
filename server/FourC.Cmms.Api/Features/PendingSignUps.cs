@@ -1,8 +1,5 @@
-using System.Linq.Expressions;
-using System.Reflection;
 using FourC.Cmms.Core.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -26,14 +23,13 @@ public static class PendingSignUps
         var due = await db.Tenants.AsNoTracking().Where(t => t.SignUpPendingSince != null && t.SignUpPendingSince < cutoff)
             .OrderBy(t => t.SignUpPendingSince).Select(t => t.Id).ToListAsync(ct);
         if (due.Count == 0) return 0;
-        var steps = Steps(db.Model);
         var removed = 0;
         List<Exception>? failed = null;
         foreach (var id in due)
         {
             try
             {
-                if (!await RemoveAsync(db, steps, id, cutoff, ct)) continue;
+                if (!await RemoveAsync(db, id, cutoff, ct)) continue;
                 removed++;
                 log?.LogInformation("PendingSignUpRemoved {TenantId}", id);
             }
@@ -47,94 +43,12 @@ public static class PendingSignUps
     }
 
     /// <summary>
-    /// One organization, in one transaction. Its row is claimed first, still pending and still old enough (so one confirmed meanwhile is
-    /// left alone); that write holds the row to the end, so a link used at the same moment either confirmed it first or finds it gone.
+    /// One organization, in one transaction (<see cref="OrganizationEraser.EraseAsync"/>). Its row is claimed first, still pending and still old
+    /// enough (so one confirmed meanwhile is left alone); that write holds the row to the end, so a link used at the same moment either confirmed it
+    /// first or finds it gone.
     /// </summary>
-    private static Task<bool> RemoveAsync(CmmsDbContext db, IReadOnlyList<Delete> steps, Guid tenantId, DateTimeOffset cutoff, CancellationToken ct) =>
-        db.InTransactionAsync(async tk =>
-        {
-            var claimed = await db.Tenants
-                .Where(t => t.Id == tenantId && t.SignUpPendingSince != null && t.SignUpPendingSince < cutoff)
-                .ExecuteUpdateAsync(s => s.SetProperty(t => t.SignUpTokenHash, (string?)null), tk);
-            if (claimed == 0) return false;
-            foreach (var delete in steps) await delete(db, tenantId, tk);
-            await db.Tenants.Where(t => t.Id == tenantId).ExecuteDeleteAsync(tk);
-            return true;
-        }, ct);
-
-    /// <summary>One table's delete for one organization.</summary>
-    private delegate Task Delete(CmmsDbContext db, Guid tenantId, CancellationToken ct);
-
-    private delegate Task DeleteLinked(CmmsDbContext db, Guid tenantId, (string Name, Type Type)[] dependent, (string Name, Type Type)[] principal, CancellationToken ct);
-
-    /// <summary>
-    /// One delete per table of <see cref="OrganizationTables.Discover"/>, in its order (rows before the rows they point at): a table with a
-    /// TenantId by that column; a table without one through each of its links to a table with a TenantId.
-    /// </summary>
-    private static List<Delete> Steps(IModel model)
-    {
-        var steps = new List<Delete>();
-        foreach (var t in OrganizationTables.Discover(model))
-        {
-            if (OrganizationTables.HasTenantId(t))
-            {
-                steps.Add(DeleteOwnedMethod.MakeGenericMethod(t.ClrType).CreateDelegate<Delete>());
-                continue;
-            }
-            // Found through each of its links to a table with a TenantId: a row any of them places in the organization goes.
-            foreach (var fk in OrganizationTables.Links(t))
-            {
-                var delete = DeleteLinkedMethod.MakeGenericMethod(t.ClrType, fk.PrincipalEntityType.GetRootType().ClrType).CreateDelegate<DeleteLinked>();
-                var dependent = fk.Properties.Select(p => (p.Name, p.ClrType)).ToArray();
-                var principal = fk.PrincipalKey.Properties.Select(p => (p.Name, p.ClrType)).ToArray();
-                steps.Add((db, id, ct) => delete(db, id, dependent, principal, ct));
-            }
-        }
-        return steps;
-    }
-
-    private const string TenantId = OrganizationTables.TenantId;
-
-    private static readonly MethodInfo DeleteOwnedMethod = typeof(PendingSignUps).GetMethod(nameof(DeleteOwnedAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
-    private static readonly MethodInfo DeleteLinkedMethod = typeof(PendingSignUps).GetMethod(nameof(DeleteLinkedAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
-
-    /// <summary>
-    /// The organization's rows of a table with a TenantId, deleted ones included. The only place that reads past the filters, and only
-    /// ever for the one organization being removed.
-    /// </summary>
-    private static Task DeleteOwnedAsync<T>(CmmsDbContext db, Guid tenantId, CancellationToken ct) where T : class =>
-        db.Set<T>().IgnoreQueryFilters().Where(e => EF.Property<Guid>(e, TenantId) == tenantId).ExecuteDeleteAsync(ct);
-
-    /// <summary>Rows of a table without a TenantId that point, through one foreign key, at the organization's rows of <typeparamref name="TParent"/>.</summary>
-    private static Task DeleteLinkedAsync<TChild, TParent>(CmmsDbContext db, Guid tenantId, (string Name, Type Type)[] dependent, (string Name, Type Type)[] principal,
-        CancellationToken ct) where TChild : class where TParent : class
-    {
-        var parents = db.Set<TParent>().IgnoreQueryFilters().Where(p => EF.Property<Guid>(p, TenantId) == tenantId);
-        // c => parents.Any(p => p.Key1 == c.Fk1 && ...)
-        var c = Expression.Parameter(typeof(TChild), "c");
-        var p = Expression.Parameter(typeof(TParent), "p");
-        Expression? match = null;
-        for (var i = 0; i < dependent.Length; i++)
-        {
-            var (key, fk) = Lift(Property(p, principal[i]), Property(c, dependent[i]));
-            var equal = Expression.Equal(key, fk);
-            match = match is null ? equal : Expression.AndAlso(match, equal);
-        }
-        Expression<Func<IQueryable<TParent>>> source = () => parents;
-        var any = Expression.Call(typeof(Queryable), nameof(Queryable.Any), [typeof(TParent)], source.Body,
-            Expression.Quote(Expression.Lambda<Func<TParent, bool>>(match!, p)));
-        return db.Set<TChild>().IgnoreQueryFilters().Where(Expression.Lambda<Func<TChild, bool>>(any, c)).ExecuteDeleteAsync(ct);
-    }
-
-    private static MethodCallExpression Property(ParameterExpression e, (string Name, Type Type) prop) =>
-        Expression.Call(typeof(EF), nameof(EF.Property), [prop.Type], e, Expression.Constant(prop.Name));
-
-    /// <summary>A key and a nullable foreign key compare as nullable.</summary>
-    private static (Expression, Expression) Lift(Expression a, Expression b)
-    {
-        if (a.Type == b.Type) return (a, b);
-        if (Nullable.GetUnderlyingType(b.Type) == a.Type) return (Expression.Convert(a, b.Type), b);
-        if (Nullable.GetUnderlyingType(a.Type) == b.Type) return (a, Expression.Convert(b, a.Type));
-        throw new InvalidOperationException($"Can't compare a {a.Type.Name} key with a {b.Type.Name} foreign key.");
-    }
+    private static Task<bool> RemoveAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset cutoff, CancellationToken ct) =>
+        OrganizationEraser.EraseAsync(db, tenantId, async tk => await db.Tenants
+            .Where(t => t.Id == tenantId && t.SignUpPendingSince != null && t.SignUpPendingSince < cutoff)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.SignUpTokenHash, (string?)null), tk) > 0, ct);
 }

@@ -6,6 +6,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.AspNetCore.Identity;
@@ -17,10 +18,11 @@ namespace FourC.Cmms.Api.Features;
 /// <summary>
 /// The console's clients (0.29.4), on the console group (<see cref="OperatorAuth.MapConsole"/>): <c>/clients</c> (the list with live seats
 /// and the latest daily usage, a client's page, creating one, its plan, suspending and reactivating, its administrators' links and
-/// sign-out, full exports of its data) and <c>/log</c> (the operator log). Owners change things; Support reads, and resends an
-/// administrator's link or signs them out. The console never returns a client's records: only counts, dates, settings, and the
-/// administrators' names and e-mail addresses (an export goes to an Owner as a download, never through the console's pages). Every
-/// action goes in the operator log; what the client should know (plan, dates, state) also goes in its own activity log, as CWorks.
+/// sign-out, full exports of its data, deleting it), <c>/deletions</c> (the records deleted clients leave) and <c>/log</c> (the operator
+/// log). Owners change things; Support reads, and resends an administrator's link or signs them out. The console never returns a client's
+/// records: only counts, dates, settings, and the administrators' names and e-mail addresses (an export goes to an Owner as a download,
+/// never through the console's pages). Every action goes in the operator log; what the client should know (plan, dates, state) also goes
+/// in its own activity log, as CWorks.
 /// </summary>
 public static class ConsoleClientEndpoints
 {
@@ -31,6 +33,17 @@ public static class ConsoleClientEndpoints
     public const string EmailTaken = "This e-mail address is already used by another account.";
     public const string SlugTaken = "This short name is already used by another organization.";
     public const string EndsBeforeStart = "Ends on can't be before Starts on.";
+    public const string DeleteOnlyStopped = "Only a suspended client, or one due for deletion, can be deleted.";
+    public const string DeleteNameMismatch = "The name you typed doesn't match this client's name.";
+    public const string ExportFirst = "Export the data first, or tick “Delete without an export” and give a reason.";
+    public const string DeletionNotFound = "Deletion record not found.";
+    public const string AlreadyPurged = "The Ireland file copies are already marked as purged.";
+    /// <summary>How recent an export must be for a client to be deleted without giving a reason.</summary>
+    public static readonly TimeSpan ExportRecentFor = TimeSpan.FromDays(30);
+    /// <summary>How long the London files bucket keeps a deleted file's old versions (infra/aws/cmms.yml, NoncurrentDays).</summary>
+    public const int LondonFileVersionDays = 90;
+    /// <summary>How long the longest database backup is kept, when <c>Operator:DatabaseBackupDays</c> doesn't say (the monthly snapshot).</summary>
+    public const int DefaultDatabaseBackupDays = 365;
     /// <summary>The most operator log entries one request returns.</summary>
     public const int MaxLogEntries = 500;
     /// <summary>The operator log entries a client's page shows.</summary>
@@ -41,6 +54,7 @@ public static class ConsoleClientEndpoints
     public sealed record PlanRequest(PlanKind? Kind, int? OfficeUserLimit, int? TechnicianLimit, DateOnly? StartsOn, DateOnly? EndsOn, string? Notes);
     public sealed record SuspendRequest(string? Reason);
     public sealed record ReactivateRequest(string? Reason, DateOnly? EndsOn, bool NoEnd);
+    public sealed record DeleteClientRequest(string? ConfirmName, string? SkipExportReason);
 
     /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
     public static void MapConsoleClientEndpoints(this RouteGroupBuilder console)
@@ -56,6 +70,9 @@ public static class ConsoleClientEndpoints
         clients.MapPost("/{id:guid}/admins/{userId:guid}/sign-out", SignOutAdminAsync);
         clients.MapPost("/{id:guid}/exports", StartExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapGet("/{id:guid}/exports/{exportId:guid}/download", DownloadExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapDelete("/{id:guid}", DeleteClientAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        console.MapGet("/deletions", DeletionsAsync);
+        console.MapPost("/deletions/{id:guid}/ireland-purged", IrelandPurgedAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         console.MapGet("/log", LogAsync);
     }
 
@@ -454,5 +471,111 @@ public static class ConsoleClientEndpoints
         if (download.Content is not { } content) return OperatorAuth.Problem(download.Refusal!, download.Status);
         http.Response.Headers.CacheControl = "no-store"; // a full copy of the client's data: never kept by a browser or proxy
         return Results.File(content, "application/zip", download.FileName);
+    }
+
+    // ---------------- Deleting ----------------
+
+    /// <summary>
+    /// Deletes a suspended client (or one due for deletion) for good, once the Owner has typed its name (trimmed, any letter case) and either an
+    /// export finished in the last <see cref="ExportRecentFor"/> exists or a reason for deleting without one is given. What it had is counted and
+    /// its files listed first; its sessions are ended again (suspension ended them already); then every row it has goes in one transaction
+    /// (<see cref="OrganizationEraser"/>), whose claim checks under the organization's row lock that it is still suspended or due for deletion, and
+    /// which saves the deletion record and the operator log entry with it. Its files are removed after the commit (its export zips with them, as
+    /// intended): a file the storage refuses is counted on the record, never an error. The record keeps the name, short name, created date and
+    /// counts, never a record of the client's, and says when the database copies and London's file versions are gone. Ireland's copies wait for
+    /// the AWS administrator's purge (<c>deploy/aws/dr-purge-org.sh</c>).
+    /// </summary>
+    private static async Task<IResult> DeleteClientAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] DeleteClientRequest? req, HttpContext http, IFileStorage storage,
+        IMemoryCache cache, IConfiguration config, ILoggerFactory logs, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        var t = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (t.State is not (SubscriptionState.Suspended or SubscriptionState.DueForDeletion)) return OperatorAuth.Problem(DeleteOnlyStopped);
+        if (!string.Equals(req?.ConfirmName?.Trim(), t.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return OperatorAuth.Problem(DeleteNameMismatch);
+        var reason = Clean(req?.SkipExportReason);
+        if (reason?.Length > 500) return OperatorAuth.Problem("Keep the reason to 500 characters.");
+        var recent = now - ExportRecentFor;
+        var exportId = await db.OrganizationExports.IgnoreQueryFilters().Where(e => e.TenantId == id && e.ReadyAt != null && e.ReadyAt >= recent)
+            .OrderByDescending(e => e.ReadyAt).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+        if (exportId is null && reason is null) return OperatorAuth.Problem(ExportFirst);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+
+        var counts = await OrganizationEraser.CountsAsync(db, id, ct);
+        var keys = await OrganizationEraser.StorageKeysAsync(db, id, ct);
+        var today = SubscriptionRules.Today(t.Settings.TimeZone, now);
+        var deletion = new ClientDeletion
+        {
+            ClientId = id, ClientName = t.Name, Slug = t.Slug, ClientCreatedAt = t.CreatedAt, DeletedAt = now, DeletedBy = me.FullName,
+            Counts = JsonSerializer.Serialize(counts), ExportId = exportId, SkippedExportReason = exportId is null ? reason : null,
+            DatabaseCopiesGoneBy = today.AddDays(config.GetValue("Operator:DatabaseBackupDays", DefaultDatabaseBackupDays)),
+            LondonFileVersionsGoneBy = today.AddDays(LondonFileVersionDays),
+        };
+        await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == id), ct);
+        var erased = await OrganizationEraser.EraseAsync(db, id,
+            claim: async tk => await db.Tenants.Where(x => x.Id == id && (x.State == SubscriptionState.Suspended || x.State == SubscriptionState.DueForDeletion))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false), tk) == 1,
+            ct,
+            finish: tk =>
+            {
+                db.ChangeTracker.Clear(); // a retry starts from nothing: what a failed attempt added isn't added twice
+                db.ClientDeletions.Add(deletion);
+                OperatorLog.Add(db, me.FullName, me.Id, "ClientDeleted", id, t.Name, new { deletionId = deletion.Id, exportId }, deletion.SkippedExportReason);
+                return db.SaveChangesAsync(tk);
+            });
+        // Not erased: its state changed meanwhile, unless a retry after a lost reply found its own deletion already done.
+        if (!erased && !await db.ClientDeletions.AnyAsync(d => d.Id == deletion.Id, ct)) return OperatorAuth.Problem(DeleteOnlyStopped, StatusCodes.Status409Conflict);
+        SubscriptionGate.Invalidate(cache, id);
+
+        // The rows are gone for good from here on: the files follow, whatever the request does now, and nothing below fails the deletion.
+        var log = logs.CreateLogger(nameof(ConsoleClientEndpoints));
+        var failed = await OrganizationEraser.DeleteFilesAsync(storage, id, keys, log);
+        if (failed > 0)
+        {
+            try { await db.ClientDeletions.Where(d => d.Id == deletion.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.FilesNotDeleted, failed), CancellationToken.None); }
+            catch (Exception e)
+            {
+                log.LogError("Client deletion {DeletionId}: {Count} files weren't deleted and the record couldn't say so ({Error})", deletion.Id, failed, e.GetType().Name);
+            }
+        }
+        return Results.Ok(new { deletionId = deletion.Id });
+    }
+
+    /// <summary>Every deletion record, newest first, for any operator: names, dates, counts and where the copies stand, never a client's records.</summary>
+    private static async Task<IResult> DeletionsAsync(HttpContext http, CancellationToken ct)
+    {
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        var rows = await db.ClientDeletions.AsNoTracking().OrderByDescending(d => d.DeletedAt).ToListAsync(ct);
+        return Results.Ok(rows.Select(d => new
+        {
+            d.Id, d.ClientId, d.ClientName, d.Slug, d.ClientCreatedAt, d.DeletedAt, d.DeletedBy, Counts = JsonSerializer.Deserialize<JsonElement>(d.Counts),
+            d.ExportId, d.SkippedExportReason, d.DatabaseCopiesGoneBy, d.LondonFileVersionsGoneBy, d.FilesNotDeleted, d.IrelandPurgedAt, d.IrelandPurgedBy,
+        }));
+    }
+
+    /// <summary>
+    /// The AWS administrator has run the Ireland purge for a deleted client: an Owner marks it, once (the first date stays), and the operator log
+    /// records it.
+    /// </summary>
+    private static async Task<IResult> IrelandPurgedAsync(Guid id, HttpContext http, CancellationToken ct)
+    {
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        var d = await db.ClientDeletions.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (d is null) return OperatorAuth.Problem(DeletionNotFound, StatusCodes.Status404NotFound);
+        if (d.IrelandPurgedAt is not null) return OperatorAuth.Problem(AlreadyPurged);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var now = DateTimeOffset.UtcNow;
+        var marked = await db.InTransactionAsync(async tk =>
+        {
+            db.ChangeTracker.Clear();
+            if (await db.ClientDeletions.Where(x => x.Id == id && x.IrelandPurgedAt == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.IrelandPurgedAt, now).SetProperty(x => x.IrelandPurgedBy, me.FullName), tk) == 0)
+                return false; // marked by someone else a moment ago
+            OperatorLog.Add(db, me.FullName, me.Id, "IrelandPurged", d.ClientId, d.ClientName, new { deletionId = id });
+            await db.SaveChangesAsync(tk);
+            return true;
+        }, ct);
+        return marked ? Results.Ok(new { ok = true }) : OperatorAuth.Problem(AlreadyPurged);
     }
 }

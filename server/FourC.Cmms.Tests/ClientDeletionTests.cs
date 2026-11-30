@@ -1,0 +1,449 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Reflection;
+using System.Text.Json;
+using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
+using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Platform;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using static FourC.Cmms.Tests.Loop;
+using static FourC.Cmms.Tests.OperatorAuthTests;
+
+namespace FourC.Cmms.Tests;
+
+/// <summary>The file storage of these tests: the usual local one, whose deletes can be made to fail for some keys.</summary>
+public sealed class ClientDeletionFixture : ApiFixture
+{
+    /// <summary>Deleting a key that contains this fails (null: every delete works).</summary>
+    public string? FailDeletesContaining { get; set; }
+
+    protected override void Configure(IWebHostBuilder b) => b.ConfigureTestServices(s =>
+    {
+        s.RemoveAll<IFileStorage>();
+        s.AddSingleton<IFileStorage>(sp => new FlakyStorage(ActivatorUtilities.CreateInstance<LocalFileStorage>(sp), this));
+    });
+
+    private sealed class FlakyStorage(IFileStorage inner, ClientDeletionFixture owner) : IFileStorage
+    {
+        public Task SaveAsync(string key, Stream content, CancellationToken ct = default) => inner.SaveAsync(key, content, ct);
+        public Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default) => inner.OpenReadAsync(key, ct);
+        public Task DeleteAsync(string key, CancellationToken ct = default) =>
+            owner.FailDeletesContaining is { } part && key.Contains(part, StringComparison.Ordinal) ? throw new IOException("The storage can't be reached.") : inner.DeleteAsync(key, ct);
+    }
+}
+
+/// <summary>
+/// Deleting a client (0.29.4): a CWorks Owner removes a suspended (or due-for-deletion) organization for good, with every row it had in
+/// every table (deleted records included) and its stored files; a deletion record survives with counts and the dates its copies age out,
+/// and the Ireland purge is marked done by hand. Nothing of any other organization is touched.
+/// </summary>
+public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<ClientDeletionFixture>
+{
+    private const string Name = "Loop Co"; // what OrgAsync calls every organization
+
+    private Task<HttpClient> OwnerAsync() => OperatorClientAsync(OperatorRole.Owner);
+    private async Task<HttpClient> OperatorClientAsync(OperatorRole role) => await SignedInAsync(fx, await OperatorAsync(fx, role));
+
+    private static Task<HttpResponseMessage> DeleteAsync(HttpClient c, Guid client, string? confirmName, string? reason = null) =>
+        c.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/operator/clients/{client}") { Content = JsonContent.Create(new { confirmName, skipExportReason = reason }) });
+
+    private static async Task<Guid> DeletedAsync(HttpResponseMessage r) => (await Ok(r)).GetProperty("deletionId").GetGuid();
+
+    private static async Task<string> Title(HttpResponseMessage r) =>
+        JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString()!;
+
+    private static async Task<string> BadTitle(HttpResponseMessage r)
+    {
+        Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)r.StatusCode}: {await r.Content.ReadAsStringAsync()}");
+        return await Title(r);
+    }
+
+    private IFileStorage Storage => fx.Factory!.Services.GetRequiredService<IFileStorage>();
+
+    private async Task<bool> FileExistsAsync(string key)
+    {
+        await using var s = await Storage.OpenReadAsync(key);
+        return s is not null;
+    }
+
+    private async Task SaveFileAsync(string key, string text)
+    {
+        await using var m = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(text));
+        await Storage.SaveAsync(key, m);
+    }
+
+    private static object Asset(Guid site, string name) => new { name, siteId = site, status = "Active", criticality = "High", warrantyType = "None" };
+
+    private static async Task<Guid> AttachAsync(HttpClient c, string entityType, Guid entityId, string name)
+    {
+        using var form = new MultipartFormDataContent { { new StringContent(entityType), "entityType" }, { new StringContent(entityId.ToString()), "entityId" } };
+        var file = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes($"the file {name}"));
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "files", name);
+        return (await Ok(await c.PostAsync("/api/attachments", form)))[0].GetProperty("id").GetGuid();
+    }
+
+    private Task<string> KeyOfAttachmentAsync(Guid attachment) =>
+        DbAsync(fx, db => db.Attachments.IgnoreQueryFilters().Where(a => a.Id == attachment).Select(a => a.StorageKey).SingleAsync());
+
+    private async Task SuspendAsync(HttpClient owner, Guid client) =>
+        await Ok(await owner.PostAsJsonAsync($"/api/operator/clients/{client}/suspend", new { reason = "Contract ended" }));
+
+    /// <summary>Waits for the background worker to finish an export (up to a minute) and checks it is ready.</summary>
+    private async Task<OrganizationExport> ReadyAsync(Guid id)
+    {
+        var until = DateTime.UtcNow.AddMinutes(1);
+        while (true)
+        {
+            var e = await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().AsNoTracking().FirstAsync(x => x.Id == id));
+            if (e.Status is not (ExportStatus.Queued or ExportStatus.Running))
+            {
+                Assert.True(e.Status == ExportStatus.Ready, $"export {id} is {e.Status}: {e.Error}");
+                return e;
+            }
+            Assert.True(DateTime.UtcNow < until, $"export {id} is still {e.Status}");
+            await Task.Delay(100);
+        }
+    }
+
+    /// <summary>An export finished <paramref name="age"/> ago (and expired since, as they do after 7 days), written straight to the database.</summary>
+    private Task<Guid> OldExportAsync(Guid tenant, TimeSpan age) => DbAsync(fx, async db =>
+    {
+        var readyAt = DateTimeOffset.UtcNow - age;
+        var e = new OrganizationExport { TenantId = tenant, RequestedAt = readyAt.AddMinutes(-1), RequestedBy = "CWorks", Status = ExportStatus.Expired, ReadyAt = readyAt, ExpiresAt = readyAt + OrganizationExports.LinkLife };
+        db.OrganizationExports.Add(e);
+        await db.SaveChangesAsync();
+        return e.Id;
+    });
+
+    /// <summary>
+    /// How many rows carry <paramref name="tenantId"/> in each table that has a TenantId, read past every filter (deleted records included). The
+    /// tables come from the model itself, so a table added later is checked without changing this test.
+    /// </summary>
+    private Task<Dictionary<string, int>> RowsOfAsync(Guid tenantId) => DbAsync(fx, async db =>
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var type in db.Model.GetEntityTypes().Where(t => t.BaseType is null && t.GetTableName() is not null && t.FindProperty("TenantId") is not null))
+            counts[type.Name] = await (Task<int>)CountOfMethod.MakeGenericMethod(type.ClrType).Invoke(null, [db, tenantId])!;
+        return counts;
+    });
+
+    private static readonly MethodInfo CountOfMethod = typeof(ClientDeletionTests).GetMethod(nameof(CountOf), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static Task<int> CountOf<T>(CmmsDbContext db, Guid tenantId) where T : class =>
+        db.Set<T>().IgnoreQueryFilters().CountAsync(e => EF.Property<Guid>(e, "TenantId") == tenantId);
+
+    /// <summary>
+    /// The tables of an organization without a TenantId of their own (a person's roles, an order's lines...): each one's rows in all, and how many
+    /// of them hang off each of <paramref name="tenants"/>'s rows.
+    /// </summary>
+    private Task<Dictionary<string, (int All, int[] Of)>> LinkedRowsAsync(params Guid[] tenants) => DbAsync(fx, async db =>
+    {
+        var counts = new Dictionary<string, (int, int[])>();
+        foreach (var t in OrganizationTables.Discover(db.Model).Where(t => !OrganizationTables.HasTenantId(t)))
+        {
+            var all = await (Task<int>)AllOfMethod.MakeGenericMethod(t.ClrType).Invoke(null, [db])!;
+            var of = new int[tenants.Length];
+            for (var i = 0; i < tenants.Length; i++)
+                of[i] = await (Task<int>)ReachableMethod.MakeGenericMethod(t.ClrType).Invoke(null, [db, t, tenants[i]])!;
+            counts[t.Name] = (all, of);
+        }
+        return counts;
+    });
+
+    private static readonly MethodInfo AllOfMethod = typeof(ClientDeletionTests).GetMethod(nameof(AllOf), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static Task<int> AllOf<T>(CmmsDbContext db) where T : class => db.Set<T>().IgnoreQueryFilters().CountAsync();
+
+    private static readonly MethodInfo ReachableMethod = typeof(ClientDeletionTests).GetMethod(nameof(Reachable), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static Task<int> Reachable<T>(CmmsDbContext db, IEntityType table, Guid tenantId) where T : class => OrganizationTables.RowsOf<T>(db, table, tenantId).CountAsync();
+
+    private Task<bool> TenantExistsAsync(Guid tenant) => DbAsync(fx, db => db.Tenants.AnyAsync(t => t.Id == tenant));
+
+    private Task<ClientDeletion> RecordAsync(Guid id) => DbAsync(fx, db => db.ClientDeletions.AsNoTracking().SingleAsync(d => d.Id == id));
+
+    private Task<List<OperatorLogEntry>> LogAsync(Guid client) =>
+        DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == client).OrderBy(e => e.At).ToListAsync());
+
+    [SkippableFact]
+    public async Task Deleting_removes_every_row_and_file_and_keeps_the_record()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var org = await OrgAsync(fx, emailOn: false);
+        // Data of every kind: a tree of locations and assets, a deleted asset, work with an attached file, the logo, an import's file.
+        var room = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/locations",
+            new { siteId = org.Site, parentId = org.Location, code = "L2", name = "Room", type = "Room", criticality = "Medium", isActive = true })));
+        var line = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new { name = "Line", siteId = org.Site, locationId = room, status = "Active", criticality = "High", warrantyType = "None" })));
+        await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new { name = "Pump", siteId = org.Site, locationId = room, parentAssetId = line, status = "Active", criticality = "High", warrantyType = "None" }));
+        var scrapped = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site, "Scrapped"))));
+        Assert.True((await org.Admin.DeleteAsync($"/api/assets/{scrapped}")).IsSuccessStatusCode);
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Fix the line", siteId = org.Site, type = "Corrective", priority = "Low", assetId = line })));
+        var attachmentKey = await KeyOfAttachmentAsync(await AttachAsync(org.Admin, "WorkOrder", wo, "photo.bin"));
+        byte[] logo = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, .. Enumerable.Repeat((byte)7, 200)];
+        var logoFile = new ByteArrayContent(logo);
+        logoFile.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        await Ok(await org.Admin.PostAsync("/api/settings/logo", new MultipartFormDataContent { { logoFile, "file", "logo.png" } }));
+        var logoKey = $"{org.Tenant:N}/tenant/logo";
+        Assert.True(await FileExistsAsync(logoKey));
+        // An import's file sits under the organization's id with dashes.
+        var importKey = $"{org.Tenant}/imports/{Guid.NewGuid()}/assets.xlsx";
+        await SaveFileAsync(importKey, "an import");
+        await DbAsync(fx, db =>
+        {
+            db.ImportJobs.Add(new ImportJob { TenantId = org.Tenant, FileName = "assets.xlsx", StorageKey = importKey, Status = ImportJobStatus.Done, CreatedAt = DateTimeOffset.UtcNow });
+            return db.SaveChangesAsync();
+        });
+
+        // Another organization, with data and a file of its own.
+        var other = await OrgAsync(fx, emailOn: false);
+        var otherWo = Id(await Ok(await other.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Someone else's work", siteId = other.Site, type = "Corrective", priority = "Low" })));
+        var otherKey = await KeyOfAttachmentAsync(await AttachAsync(other.Admin, "WorkOrder", otherWo, "theirs.bin"));
+        // An attachment record of the deleted organization pointing into the other one's folder (never made by the app): that file is not its to delete.
+        var foreignKey = $"{other.Tenant:N}/workorder/{Guid.NewGuid():N}/{Guid.NewGuid():N}";
+        await SaveFileAsync(foreignKey, "not yours");
+        await DbAsync(fx, db =>
+        {
+            db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "WorkOrder", EntityId = wo, FileName = "x.bin", ContentType = "application/octet-stream", StorageKey = foreignKey });
+            return db.SaveChangesAsync();
+        });
+
+        await SuspendAsync(owner, org.Tenant);
+        var export = await ReadyAsync(Id(await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/exports", null))));
+        Assert.True(await FileExistsAsync(export.StorageKey!));
+        var tenant = await DbAsync(fx, db => db.Tenants.AsNoTracking().FirstAsync(t => t.Id == org.Tenant));
+
+        var before = await RowsOfAsync(org.Tenant);
+        Assert.True(before.Count > 50, $"only {before.Count} tenant tables found");
+        Assert.True(before.Count(kv => kv.Value > 0) >= 8, string.Join(", ", before.Where(kv => kv.Value > 0).Select(kv => kv.Key)));
+        var linkedBefore = await LinkedRowsAsync(org.Tenant, other.Tenant);
+        Assert.True(linkedBefore.Count(kv => kv.Value.Of[0] > 0) >= 1, "no rows without a TenantId of the organization");
+        var otherBefore = await RowsOfAsync(other.Tenant);
+
+        var from = DateTimeOffset.UtcNow;
+        var deletionId = await DeletedAsync(await DeleteAsync(owner, org.Tenant, "  loop CO ")); // trimmed, any letter case
+        var to = DateTimeOffset.UtcNow;
+
+        // Not one row with its TenantId in any table, nor any row hanging off its rows; the organization itself is gone.
+        var left = (await RowsOfAsync(org.Tenant)).Where(kv => kv.Value > 0).Select(kv => $"{kv.Key}: {kv.Value}").ToList();
+        Assert.True(left.Count == 0, "rows left: " + string.Join(", ", left));
+        var linkedAfter = await LinkedRowsAsync(org.Tenant, other.Tenant);
+        foreach (var (table, (all, of)) in linkedBefore)
+        {
+            Assert.True(linkedAfter[table].All == all - of[0], $"{table}: {linkedAfter[table].All} rows, expected {all} - {of[0]}");
+            Assert.Equal(of[1], linkedAfter[table].Of[1]);
+        }
+        Assert.False(await TenantExistsAsync(org.Tenant));
+        // Its files are gone: the attachment, the logo, the import's file and the export zip.
+        Assert.False(await FileExistsAsync(attachmentKey));
+        Assert.False(await FileExistsAsync(logoKey));
+        Assert.False(await FileExistsAsync(importKey));
+        Assert.False(await FileExistsAsync(export.StorageKey!));
+
+        // The other organization keeps every row and every file.
+        Assert.Equal(otherBefore, await RowsOfAsync(other.Tenant));
+        Assert.True(await FileExistsAsync(otherKey));
+        Assert.True(await FileExistsAsync(foreignKey));
+        await Ok(await other.Admin.GetAsync($"/api/work-orders/{otherWo}"));
+
+        // The deletion record: who, when, what it had, the export used, and when its copies are gone.
+        var d = await RecordAsync(deletionId);
+        Assert.Equal((org.Tenant, Name, tenant.Slug, tenant.CreatedAt, "Owner Person"), (d.ClientId, d.ClientName, d.Slug, d.ClientCreatedAt, d.DeletedBy));
+        Assert.InRange(d.DeletedAt, from, to);
+        Assert.Equal(export.Id, d.ExportId);
+        Assert.Null(d.SkippedExportReason);
+        var today = SubscriptionRules.Today(tenant.Settings.TimeZone, from);
+        Assert.True(today == SubscriptionRules.Today(tenant.Settings.TimeZone, to), "the day changed during the test; run it again");
+        Assert.Equal(today.AddDays(365), d.DatabaseCopiesGoneBy);
+        Assert.Equal(today.AddDays(90), d.LondonFileVersionsGoneBy);
+        Assert.Equal(0, d.FilesNotDeleted);
+        Assert.Null(d.IrelandPurgedAt);
+        Assert.Null(d.IrelandPurgedBy);
+        var counts = JsonSerializer.Deserialize<Dictionary<string, int>>(d.Counts)!;
+        Assert.Equal(3, counts["Asset"]); // the deleted one included
+        Assert.Equal(1, counts["WorkOrder"]);
+        Assert.Equal(2, counts["Attachment"]);
+        Assert.Equal(before.Where(kv => kv.Value > 0).Sum(kv => kv.Value) + linkedBefore.Sum(kv => kv.Value.Of[0]), counts.Values.Sum());
+        Assert.DoesNotContain(org.AdminEmail, d.Counts);
+
+        // The client's operator log stays, ending with the deletion.
+        var log = await LogAsync(org.Tenant);
+        Assert.Equal(["ClientSuspended", "ExportRequested", "ClientDeleted"], log.Select(e => e.Action).Where(a => a != "SubscriptionStateChanged").ToArray());
+        var deleted = log[^1];
+        Assert.Equal(("Owner Person", Name), (deleted.OperatorName, deleted.ClientName));
+        Assert.Contains(deletionId.ToString(), deleted.Changes);
+        Assert.Contains(export.Id.ToString(), deleted.Changes);
+
+        // Its people stay signed out; the console's list of deletions shows it to any operator.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
+        var shown = (await Ok(await support.GetAsync("/api/operator/deletions"))).EnumerateArray().Single(e => Id(e) == deletionId);
+        Assert.Equal(["id", "clientId", "clientName", "slug", "clientCreatedAt", "deletedAt", "deletedBy", "counts", "exportId", "skippedExportReason",
+            "databaseCopiesGoneBy", "londonFileVersionsGoneBy", "filesNotDeleted", "irelandPurgedAt", "irelandPurgedBy"], shown.EnumerateObject().Select(p => p.Name).ToArray());
+        Assert.Equal(3, shown.GetProperty("counts").GetProperty("Asset").GetInt32());
+        Assert.Equal(Iso(today.AddDays(365)), shown.GetProperty("databaseCopiesGoneBy").GetString());
+        // And the client is no longer a client.
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/operator/clients/{org.Tenant}")).StatusCode);
+        Assert.DoesNotContain((await Ok(await owner.GetAsync("/api/operator/clients"))).EnumerateArray(), c => Id(c) == org.Tenant);
+    }
+
+    [SkippableFact]
+    public async Task Delete_needs_the_right_state_name_and_export()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Keep me", siteId = org.Site, type = "Corrective", priority = "Low" })));
+        var key = await KeyOfAttachmentAsync(await AttachAsync(org.Admin, "WorkOrder", wo, "keep.bin"));
+        var rows = await RowsOfAsync(org.Tenant);
+
+        // An active client can't be deleted; nor by Support; nor one that doesn't exist.
+        Assert.Equal(ConsoleClientEndpoints.DeleteOnlyStopped, await BadTitle(await DeleteAsync(owner, org.Tenant, Name, "Contract over")));
+        Assert.Equal(HttpStatusCode.Forbidden, (await DeleteAsync(support, org.Tenant, Name, "Contract over")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(owner, Guid.NewGuid(), Name, "Contract over")).StatusCode);
+
+        await SuspendAsync(owner, org.Tenant);
+        Assert.Equal(HttpStatusCode.Forbidden, (await DeleteAsync(support, org.Tenant, Name, "Contract over")).StatusCode);
+        // The name has to match.
+        Assert.Equal(ConsoleClientEndpoints.DeleteNameMismatch, await BadTitle(await DeleteAsync(owner, org.Tenant, "Loop Company", "Contract over")));
+        Assert.Equal(ConsoleClientEndpoints.DeleteNameMismatch, await BadTitle(await DeleteAsync(owner, org.Tenant, null, "Contract over")));
+        // An export from the last 30 days, or a reason.
+        const string exportFirst = "Export the data first, or tick “Delete without an export” and give a reason.";
+        Assert.Equal(exportFirst, ConsoleClientEndpoints.ExportFirst);
+        Assert.Equal(exportFirst, await BadTitle(await DeleteAsync(owner, org.Tenant, Name)));
+        Assert.Equal(exportFirst, await BadTitle(await DeleteAsync(owner, org.Tenant, Name, "   ")));
+        await OldExportAsync(org.Tenant, TimeSpan.FromDays(31));
+        Assert.Equal(exportFirst, await BadTitle(await DeleteAsync(owner, org.Tenant, Name)));
+        Assert.Contains("500", await BadTitle(await DeleteAsync(owner, org.Tenant, Name, new string('r', 501))));
+        // None of these removed anything.
+        Assert.True(await TenantExistsAsync(org.Tenant));
+        Assert.True(await FileExistsAsync(key));
+        var stillThere = await RowsOfAsync(org.Tenant);
+        Assert.All(rows.Where(kv => kv.Value > 0), kv => Assert.True(stillThere[kv.Key] > 0, kv.Key));
+        Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == "ClientDeleted");
+
+        // With a reason it goes, and the reason is recorded.
+        var deletionId = await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "  The client keeps its own copy  "));
+        var d = await RecordAsync(deletionId);
+        Assert.Null(d.ExportId);
+        Assert.Equal("The client keeps its own copy", d.SkippedExportReason);
+        Assert.Equal("The client keeps its own copy", (await LogAsync(org.Tenant)).Single(e => e.Action == "ClientDeleted").Reason);
+        Assert.False(await TenantExistsAsync(org.Tenant));
+        Assert.False(await FileExistsAsync(key));
+        Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(owner, org.Tenant, Name, "again")).StatusCode);
+
+        // Due for deletion counts too; an export finished 29 days ago (expired since) is recent enough, and it is the one recorded.
+        var due = await OrgAsync(fx, emailOn: false);
+        var dueState = await DbAsync(fx, async db =>
+        {
+            var t = await db.Tenants.FirstAsync(x => x.Id == due.Tenant);
+            t.SuspendedManually = true;
+            t.SuspendedOn = Today.AddDays(-(SubscriptionRules.DeletionAfterDays + 2));
+            await db.SaveChangesAsync();
+            using var scope = fx.Factory!.Services.CreateScope();
+            return await Subscriptions.ApplyAsync(scope.ServiceProvider, due.Tenant, DateTimeOffset.UtcNow, "CMX", null, CancellationToken.None);
+        });
+        Assert.Equal(SubscriptionState.DueForDeletion, dueState);
+        await OldExportAsync(due.Tenant, TimeSpan.FromDays(40));
+        var recent = await OldExportAsync(due.Tenant, TimeSpan.FromDays(29));
+        var dueDeletion = await RecordAsync(await DeletedAsync(await DeleteAsync(owner, due.Tenant, Name)));
+        Assert.Equal(recent, dueDeletion.ExportId);
+        Assert.Null(dueDeletion.SkippedExportReason);
+        Assert.False(await TenantExistsAsync(due.Tenant));
+    }
+
+    [SkippableFact]
+    public async Task Erasing_is_all_or_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site, "Stays")));
+        var rows = await RowsOfAsync(org.Tenant);
+
+        // A claim that fails: nothing is touched.
+        var ran = false;
+        Assert.False(await DbAsync(fx, db => OrganizationEraser.EraseAsync(db, org.Tenant, _ => Task.FromResult(false), CancellationToken.None,
+            finish: _ => { ran = true; return Task.CompletedTask; })));
+        Assert.False(ran);
+        Assert.Equal(rows, await RowsOfAsync(org.Tenant));
+        Assert.True(await TenantExistsAsync(org.Tenant));
+
+        // A failure after every row was deleted, before the commit: everything is as it was.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DbAsync(fx, db => OrganizationEraser.EraseAsync(db, org.Tenant, _ => Task.FromResult(true), CancellationToken.None,
+            finish: async tk =>
+            {
+                Assert.False(await db.Tenants.AnyAsync(t => t.Id == org.Tenant, tk));
+                throw new InvalidOperationException("Stopped before the commit.");
+            })));
+        Assert.Equal(rows, await RowsOfAsync(org.Tenant));
+        Assert.True(await TenantExistsAsync(org.Tenant));
+        await Ok(await org.Admin.GetAsync("/api/assets"));
+    }
+
+    [SkippableFact]
+    public async Task Files_that_cant_be_deleted_are_counted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Stuck file", siteId = org.Site, type = "Corrective", priority = "Low" })));
+        var stuck = await KeyOfAttachmentAsync(await AttachAsync(org.Admin, "WorkOrder", wo, "stuck.bin"));
+        var goes = await KeyOfAttachmentAsync(await AttachAsync(org.Admin, "WorkOrder", wo, "goes.bin"));
+        await SuspendAsync(owner, org.Tenant);
+
+        fx.FailDeletesContaining = stuck;
+        Guid deletionId;
+        try { deletionId = await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over")); }
+        finally { fx.FailDeletesContaining = null; }
+
+        // The rows are gone all the same; the file the storage refused stays, and the record says how many.
+        Assert.False(await TenantExistsAsync(org.Tenant));
+        Assert.DoesNotContain(await RowsOfAsync(org.Tenant), kv => kv.Value > 0);
+        Assert.True(await FileExistsAsync(stuck));
+        Assert.False(await FileExistsAsync(goes));
+        Assert.Equal(1, (await RecordAsync(deletionId)).FilesNotDeleted);
+    }
+
+    [SkippableFact]
+    public async Task Ireland_purge_is_marked_done()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var org = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, org.Tenant);
+        var deletionId = await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over"));
+        var url = $"/api/operator/deletions/{deletionId}/ireland-purged";
+
+        var waiting = (await Ok(await support.GetAsync("/api/operator/deletions"))).EnumerateArray().Single(e => Id(e) == deletionId);
+        Assert.Equal(JsonValueKind.Null, waiting.GetProperty("irelandPurgedAt").ValueKind);
+
+        // Only an Owner marks it, once.
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PostAsync(url, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/deletions/{Guid.NewGuid()}/ireland-purged", null)).StatusCode);
+        var from = DateTimeOffset.UtcNow;
+        await Ok(await owner.PostAsync(url, null));
+        var to = DateTimeOffset.UtcNow;
+        var d = await RecordAsync(deletionId);
+        Assert.InRange(d.IrelandPurgedAt!.Value, from, to);
+        Assert.Equal("Owner Person", d.IrelandPurgedBy);
+        Assert.Equal(ConsoleClientEndpoints.AlreadyPurged, await BadTitle(await owner.PostAsync(url, null)));
+        Assert.Equal(d.IrelandPurgedAt, (await RecordAsync(deletionId)).IrelandPurgedAt);
+
+        var done = (await Ok(await support.GetAsync("/api/operator/deletions"))).EnumerateArray().Single(e => Id(e) == deletionId);
+        Assert.Equal("Owner Person", done.GetProperty("irelandPurgedBy").GetString());
+        Assert.Equal(d.IrelandPurgedAt, done.GetProperty("irelandPurgedAt").GetDateTimeOffset());
+        var marked = (await LogAsync(org.Tenant)).Single(e => e.Action == "IrelandPurged");
+        Assert.Equal(("Owner Person", Name), (marked.OperatorName, marked.ClientName));
+        Assert.Contains(deletionId.ToString(), marked.Changes);
+    }
+}

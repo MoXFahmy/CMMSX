@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 
@@ -8,7 +9,8 @@ namespace FourC.Cmms.Api.Features;
 
 /// <summary>
 /// The tables an organization's rows live in, read from the model itself (0.29.0, shared since 0.29.4): removing an unconfirmed sign-up,
-/// exporting an organization and deleting a client all work from the same list, so a table added later is covered by all three.
+/// exporting an organization and deleting a client all work from the same list and the same rows (<see cref="RowsOf{T}"/>), so a table added
+/// later is covered by all three.
 /// </summary>
 public static class OrganizationTables
 {
@@ -44,6 +46,10 @@ public static class OrganizationTables
                 throw new InvalidOperationException($"{t.DisplayName()} only points at tables without a TenantId; an organization's tables can't be worked out safely.");
         return Ordered(owned.Concat(children).ToHashSet());
     }
+
+    /// <summary>A table's name in an export's files and a deletion record's counts: "Asset", or "IdentityUserClaim" for <c>IdentityUserClaim&lt;Guid&gt;</c>.</summary>
+    public static string NameOf(IEntityType table) =>
+        table.ClrType.IsGenericType ? table.ClrType.Name[..table.ClrType.Name.IndexOf('`')] : table.ClrType.Name;
 
     /// <summary>Whether the table's rows carry a TenantId of their own.</summary>
     public static bool HasTenantId(IEntityType table) => table.FindProperty(TenantId) is not null;
@@ -119,4 +125,104 @@ public static class OrganizationTables
         }
         return order;
     }
+}
+
+/// <summary>
+/// Removes an organization for good: an unconfirmed sign-up (0.29.0) or a client CWorks deletes (0.29.4). Every row it has in every table of
+/// <see cref="OrganizationTables.Discover"/>, deleted records included, then the organization itself, go in one transaction. What it had can be
+/// counted first (<see cref="CountsAsync"/>) and its files listed (<see cref="StorageKeysAsync"/>); the files are removed after the commit
+/// (<see cref="DeleteFilesAsync"/>), since a file storage can't take part in a transaction.
+/// </summary>
+public static class OrganizationEraser
+{
+    /// <summary>How many files are removed at once.</summary>
+    private const int FilesAtOnce = 8;
+
+    /// <summary>
+    /// In one transaction: <paramref name="claim"/> first, which holds the organization's row (by writing it) while it checks that the organization
+    /// may still go, and stops everything by returning false; then every table's rows in <see cref="OrganizationTables.Discover"/>'s order (rows
+    /// before the rows they point at), one statement per table, each row placed in the organization exactly as <see cref="OrganizationTables.RowsOf{T}"/>
+    /// places it (past the filters, so deleted records go too); then the organization's row; then <paramref name="finish"/>, which can save more in
+    /// the same transaction. Anything that fails leaves everything as it was. True when the organization was removed, false when the claim stopped
+    /// it. Run again as a whole after a dropped connection, claim included.
+    /// </summary>
+    public static Task<bool> EraseAsync(CmmsDbContext db, Guid tenantId, Func<CancellationToken, Task<bool>> claim, CancellationToken ct,
+        Func<CancellationToken, Task>? finish = null)
+    {
+        var tables = OrganizationTables.Discover(db.Model);
+        return db.InTransactionAsync(async tk =>
+        {
+            if (!await claim(tk)) return false;
+            foreach (var table in tables)
+                await (Task<int>)DeleteRowsMethod.MakeGenericMethod(table.ClrType).Invoke(null, [db, table, tenantId, tk])!;
+            await db.Tenants.Where(t => t.Id == tenantId).ExecuteDeleteAsync(tk);
+            if (finish is not null) await finish(tk);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>How many rows the organization has, by table (<see cref="OrganizationTables.NameOf"/>), deleted records included; tables with rows only.</summary>
+    public static async Task<Dictionary<string, int>> CountsAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var table in OrganizationTables.Discover(db.Model))
+        {
+            var rows = await (Task<int>)CountRowsMethod.MakeGenericMethod(table.ClrType).Invoke(null, [db, table, tenantId, ct])!;
+            var name = OrganizationTables.NameOf(table);
+            if (rows > 0) counts[name] = counts.GetValueOrDefault(name) + rows;
+        }
+        return new Dictionary<string, int>(counts);
+    }
+
+    /// <summary>
+    /// Every place the organization keeps a file in the file storage, each once: every attachment's (deleted ones included), every import's upload
+    /// still kept, every export's zip whatever its state (a build records its file's place before writing it; a queued, failed or expired one's place
+    /// follows from its id), and the logo's (set or not: a file that isn't there is removed as easily).
+    /// </summary>
+    public static async Task<List<string>> StorageKeysAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
+    {
+        var keys = await db.Attachments.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == tenantId).Select(a => a.StorageKey).ToListAsync(ct);
+        keys.AddRange(await db.ImportJobs.IgnoreQueryFilters().AsNoTracking().Where(j => j.TenantId == tenantId && j.StorageKey != null).Select(j => j.StorageKey!).ToListAsync(ct));
+        foreach (var e in await db.OrganizationExports.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == tenantId).Select(e => new { e.Id, e.StorageKey }).ToListAsync(ct))
+        {
+            keys.Add(OrganizationExports.KeyOf(tenantId, e.Id));
+            if (e.StorageKey is not null) keys.Add(e.StorageKey);
+        }
+        keys.Add(Logos.Key(tenantId));
+        return keys.Where(k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Removes the organization's files once its rows are gone, a few at a time: only those under its own folders (its id without dashes, or
+    /// with them, as imports name theirs), so a record pointing into another organization's files can't remove them. Never throws: a file the
+    /// storage refuses is logged by the organization's id and the exception's type (never the key, which can hold an uploaded file's name) and
+    /// counted. How many couldn't be removed.
+    /// </summary>
+    public static async Task<int> DeleteFilesAsync(IFileStorage storage, Guid tenantId, IReadOnlyCollection<string> keys, ILogger log)
+    {
+        string[] folders = [$"{tenantId:N}/", $"{tenantId:D}/"];
+        var own = keys.Where(k => folders.Any(f => k.StartsWith(f, StringComparison.Ordinal))).ToList();
+        if (own.Count < keys.Count)
+            log.LogWarning("Organization {TenantId}: {Count} file keys outside its folders were left alone", tenantId, keys.Count - own.Count);
+        var failed = 0;
+        await Parallel.ForEachAsync(own, new ParallelOptions { MaxDegreeOfParallelism = FilesAtOnce }, async (key, _) =>
+        {
+            try { await storage.DeleteAsync(key, CancellationToken.None); }
+            catch (Exception e)
+            {
+                Interlocked.Increment(ref failed);
+                log.LogWarning("Organization {TenantId}: a file couldn't be deleted ({Error})", tenantId, e.GetType().Name);
+            }
+        });
+        return failed;
+    }
+
+    private static readonly MethodInfo DeleteRowsMethod = typeof(OrganizationEraser).GetMethod(nameof(DeleteRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo CountRowsMethod = typeof(OrganizationEraser).GetMethod(nameof(CountRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private static Task<int> DeleteRowsAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, CancellationToken ct) where T : class =>
+        OrganizationTables.RowsOf<T>(db, table, tenantId).ExecuteDeleteAsync(ct);
+
+    private static Task<int> CountRowsAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, CancellationToken ct) where T : class =>
+        OrganizationTables.RowsOf<T>(db, table, tenantId).CountAsync(ct);
 }

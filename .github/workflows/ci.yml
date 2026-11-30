@@ -69,8 +69,8 @@ jobs:
             infra/aws/*.yml deploy/aws/bootstrap.yml
       - name: Check the setup scripts
         run: |
-          bash -n deploy/azure/setup.sh && bash -n deploy/aws/setup.sh
-          shellcheck -x deploy/azure/setup.sh deploy/aws/setup.sh scripts/*.sh
+          bash -n deploy/azure/setup.sh && bash -n deploy/aws/setup.sh && bash -n deploy/aws/dr-purge-org.sh
+          shellcheck -x deploy/azure/setup.sh deploy/aws/setup.sh deploy/aws/dr-purge-org.sh scripts/*.sh
       - name: Test the release script
         run: bash scripts/test-release.sh
       - name: Test the security check

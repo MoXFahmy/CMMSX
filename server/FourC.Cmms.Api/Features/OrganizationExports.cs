@@ -102,15 +102,12 @@ public static class OrganizationExports
                     ?? throw new InvalidOperationException($"{t.DisplayName()}.{p.Name} has no property to read it from, so an export would leave it out.");
                 columns.Add(new Column(p, JsonNamingPolicy.CamelCase.ConvertName(p.Name), Getter(t.ClrType, member)));
             }
-            tables.Add(new Table(t, FileNameOf(t.ClrType), columns));
+            tables.Add(new Table(t, OrganizationTables.NameOf(t), columns));
         }
         if (tables.GroupBy(t => t.FileName, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } same)
             throw new InvalidOperationException($"Two tables would both be written to data/{same.Key}.json.");
         return tables.OrderBy(t => t.FileName, StringComparer.Ordinal).ToList();
     }
-
-    /// <summary>"Asset", or "IdentityUserClaim" for <c>IdentityUserClaim&lt;Guid&gt;</c>.</summary>
-    private static string FileNameOf(Type type) => type.IsGenericType ? type.Name[..type.Name.IndexOf('`')] : type.Name;
 
     /// <summary>row => (object?)((TRow)row).Member, compiled once per column.</summary>
     private static Func<object, object?> Getter(Type rowType, MemberInfo member)
