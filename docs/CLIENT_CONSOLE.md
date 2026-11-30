@@ -172,7 +172,7 @@ the client is.
 | **Due for deletion** | **90 days** after suspension. | Listed in the console. Nothing happens unless an Owner deletes it. |
 
 **Reminders** go out **30, 14 and 7 days before Ends on**, each once, by e-mail to the organization's administrators (people
-allowed to manage settings), in the organization's language. The 7-day reminder is also copied to CWorks when
+allowed to manage settings), in the organization's language. Every reminder (30, 14 and 7 days) is also copied to CWorks when
 `CMMS_OPERATOR_NOTIFY_EMAIL` is set.
 
 Owners can also:
@@ -285,7 +285,7 @@ Repository variables read by the deploy workflow ([DEPLOY_AWS.md](DEPLOY_AWS.md)
 | Variable | Default | Meaning |
 |---|---|---|
 | `CMMS_OPERATOR_BOOTSTRAP_EMAIL` | empty | Address of the first operator. Used only while no operator has finished setup. Needs e-mail on. |
-| `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's 7-day reminder. |
+| `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's reminders (30, 14 and 7 days). |
 | `CMMS_OPERATOR_ALLOWED_NETWORKS` | empty | Public address ranges (CIDR, comma-separated) allowed to reach the console's API. Empty means any. |
 | `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create organizations from the sign-in page. Closed since 0.29.4. |
 

@@ -130,7 +130,7 @@ Repository variables read by the deployment workflow:
 | `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN` | — | From step 1. The workflow is skipped while these are missing. |
 | `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create new organizations. Closed by default since 0.29.4. |
 | `CMMS_OPERATOR_BOOTSTRAP_EMAIL` | empty | Address of the first client-console operator; needs e-mail on (see [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)) |
-| `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's 7-day subscription reminder |
+| `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's subscription reminders (30, 14 and 7 days) |
 | `CMMS_OPERATOR_ALLOWED_NETWORKS` | empty | Public address ranges (CIDR, comma-separated) allowed to reach the console's API; empty = any address |
 | `CMMS_DB_INSTANCE_CLASS` | `db.t3.micro` | Database size, e.g. `db.t3.small` for more memory. Changing it restarts the database (a few minutes); data is kept. |
 | `CMMS_MAIL_DOMAIN` | empty | Domain notification e-mails are sent from, e.g. `example.com` (see *Sending e-mail* below) |

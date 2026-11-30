@@ -20,7 +20,7 @@ becomes Paid, with no limits and no end date, so nothing changes for it until CW
   from an authenticator app, with 10 one-time recovery codes. Five wrong tries lock the account for 15 minutes. A session lasts 8
   hours and ends after 30 minutes idle.
 - **First operator:** set the GitHub variable `CMMS_OPERATOR_BOOTSTRAP_EMAIL` and deploy. That address gets a setup link, valid
-  24 hours. Two more optional variables: `CMMS_OPERATOR_NOTIFY_EMAIL` (a copy of each client's 7-day reminder) and
+  24 hours. Two more optional variables: `CMMS_OPERATOR_NOTIFY_EMAIL` (a copy of each client's reminders: 30, 14 and 7 days) and
   `CMMS_OPERATOR_ALLOWED_NETWORKS` (public address ranges the console's API answers to; everyone else gets 404). The deploy
   summary says only whether each is set.
 - **Roles:** Owners do everything. Support sees clients and usage, resends an administrator's invitation and signs an

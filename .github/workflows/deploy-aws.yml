@@ -54,7 +54,7 @@ jobs:
       MAIL_DOMAIN: ${{ vars.CMMS_MAIL_DOMAIN }}
       MAIL_FROM_ADDRESS: ${{ vars.CMMS_MAIL_FROM_ADDRESS }}
       MAIL_ALLOWED_ORGS: ${{ vars.CMMS_MAIL_ALLOWED_ORGS }}
-      # Client console (0.29.4), all optional: the first operator's address, a copy of 7-day reminders, allowed networks. See docs/CLIENT_CONSOLE.md.
+      # Client console (0.29.4), all optional: the first operator's address, a copy of subscription reminders, allowed networks. See docs/CLIENT_CONSOLE.md.
       OPERATOR_BOOTSTRAP_EMAIL: ${{ vars.CMMS_OPERATOR_BOOTSTRAP_EMAIL }}
       OPERATOR_NOTIFY_EMAIL: ${{ vars.CMMS_OPERATOR_NOTIFY_EMAIL }}
       OPERATOR_ALLOWED_NETWORKS: ${{ vars.CMMS_OPERATOR_ALLOWED_NETWORKS }}
@@ -463,7 +463,7 @@ jobs:
             echo ""
             echo "Web firewall: \`$WAF_MODE\` · e-mail confirmation on sign-up: \`$REQUIRE_EMAIL_CONFIRMATION\` · alarm address: \`$([ -n "$ALERT_EMAIL" ] && echo set || echo not set)\`"
             echo ""
-            echo "Client console: first operator address \`$([ -n "$OPERATOR_BOOTSTRAP_EMAIL" ] && echo set || echo not set)\` · copy of 7-day reminders \`$([ -n "$OPERATOR_NOTIFY_EMAIL" ] && echo set || echo not set)\` · allowed networks \`$([ -n "$OPERATOR_ALLOWED_NETWORKS" ] && echo set || echo not set)\`"
+            echo "Client console: first operator address \`$([ -n "$OPERATOR_BOOTSTRAP_EMAIL" ] && echo set || echo not set)\` · copy of subscription reminders \`$([ -n "$OPERATOR_NOTIFY_EMAIL" ] && echo set || echo not set)\` · allowed networks \`$([ -n "$OPERATOR_ALLOWED_NETWORKS" ] && echo set || echo not set)\`"
             if [ "$WAF_MODE" = count ]; then
               echo ""
               echo "The web firewall is only counting. After a day or two with no real users caught, set CMMS_WAF_MODE to block and re-run."

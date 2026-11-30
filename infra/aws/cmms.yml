@@ -58,7 +58,7 @@ Parameters:
     Default: ""
     AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+$"
     Description: >-
-      Client console (0.29.4): address that gets a copy of each client's 7-day subscription reminder. Leave empty for no copy.
+      Client console (0.29.4): address that gets a copy of each client's subscription reminders (30, 14 and 7 days). Leave empty for no copy.
   OperatorAllowedNetworks:
     Type: String
     Default: ""
