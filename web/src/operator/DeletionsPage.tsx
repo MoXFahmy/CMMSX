@@ -48,6 +48,7 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
           </div>
           {canMark && !purged && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
         </Group>
+        <Text fz="sm" c="dimmed">Client id: <Code>{record.clientId}</Code></Text>
         <Text fz="sm">Database copies gone by <b>{fmtDate(record.databaseCopiesGoneBy)}</b> · London file versions gone by <b>{fmtDate(record.londonFileVersionsGoneBy)}</b></Text>
         {record.filesNotDeleted > 0 && <Alert color="orange" p="xs">{record.filesNotDeleted} {record.filesNotDeleted === 1 ? 'file was' : 'files were'} not deleted from storage.</Alert>}
         {purged ? (
@@ -55,7 +56,7 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
         ) : (
           <Stack gap={4}>
             <Text fz="sm">Ireland file copies: waiting for purge — run:</Text>
-            <CommandLine command={purgeCommand(record.id)} />
+            <CommandLine command={purgeCommand(record.clientId)} />
             <Text c="dimmed" fz="xs">Start with a dry run (the script lists what it would remove and changes nothing); adding <Code>--yes</Code> deletes. {canMark ? 'Then press “Mark as purged”.' : 'Then an Owner marks it as done.'}</Text>
           </Stack>
         )}

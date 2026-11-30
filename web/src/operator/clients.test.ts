@@ -109,8 +109,8 @@ describe('reactivating and deleting', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it('writes the Ireland purge command with the real deletion id', () => {
-    expect(purgeCommand('0198-abc')).toBe('deploy/aws/dr-purge-org.sh 0198-abc');
+  it('writes the Ireland purge command with the client id', () => {
+    expect(purgeCommand('0193f1c2-7d4e')).toBe('deploy/aws/dr-purge-org.sh 0193f1c2-7d4e');
   });
 
   it('recognises a timed-out delete (a gateway timeout or no answer) but not a refusal', () => {

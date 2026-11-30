@@ -179,5 +179,12 @@ check "that hint names DR_REGION" grep -qF "DR_REGION" "$tmp/out"
 check "a failed Ireland lookup sends no delete" none "delete-objects"
 RUN_ENV=()
 
+# Nothing under the id in either bucket: most likely the deletion record's own id was used, so say so (and still exit 0).
+run nothing "$ORG"
+expect "an id with no copies anywhere warns to check the client id" 0 "Nothing to delete"
+check "the warning says the client id, not the deletion record id, is needed" grep -qF "client id, not the id of the deletion record" "$tmp/out"
+run deleted "$ORG"
+check "no warning when copies exist" bash -c '! grep -qF "client id, not the id of the deletion record" "$1"' _ "$tmp/out"
+
 if [ "$failures" -gt 0 ]; then echo "$failures FAILED"; exit 1; fi
 echo "all passed"

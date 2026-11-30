@@ -104,6 +104,7 @@ check_bucket "$LONDON_BUCKET" "London files bucket"
 
 TOTAL=0
 LIVE=0
+SEEN=0 # every version and delete marker found in either bucket, whether or not this run would delete it
 
 # survey BUCKET REGION NAME PURGE(yes|no) LIVE(yes|no): lists every version and delete marker under each folder into
 # $WORK/NAME-<n>.jsonl (one {"Key", "VersionId"} per line, only keys inside that folder) and prints the counts. PURGE adds them
@@ -128,6 +129,7 @@ survey() {
     else
       printf '  %-38s %6d versions, %6d delete markers\n' "$prefix" "$versions" "$markers"
     fi
+    SEEN=$((SEEN + versions + markers))
     if [ "$purge" = yes ]; then TOTAL=$((TOTAL + versions + markers)); fi
   done
 }
@@ -177,6 +179,11 @@ echo
 if [ "$LIVE" -gt 0 ]; then
   echo "$LIVE files are still live in London, so this organization may not have been deleted."
   echo "Check its deletion record in the console. Only if it says files couldn't be deleted, add --include-live."
+  echo
+fi
+if [ "$SEEN" -eq 0 ]; then
+  echo "Warning: no file at all was found for this id in either bucket. Check that you used the client id, not the id of the deletion record." >&2
+  echo "The console shows the client id on the deletion card, as \"Client id\"." >&2
   echo
 fi
 if [ "$TOTAL" -eq 0 ]; then

@@ -100,8 +100,8 @@ export function sortClients(rows: ClientRow[], key: SortKey, dir: 'asc' | 'desc'
 /** Reactivating needs a new end date, or "No end", when Ends on is today or earlier (the server refuses otherwise). Dates are yyyy-MM-dd. */
 export const needsNewEnd = (endsOn: string | null, today: string): boolean => endsOn != null && endsOn <= today;
 
-/** The command the AWS administrator runs for a deleted client's Ireland file copies. */
-export const purgeCommand = (deletionId: string): string => `deploy/aws/dr-purge-org.sh ${deletionId}`;
+/** The command the AWS administrator runs for a deleted client's Ireland file copies: it takes the client (organization) id, never the deletion record's own id. */
+export const purgeCommand = (clientId: string): string => `deploy/aws/dr-purge-org.sh ${clientId}`;
 
 /** A delete that got no proper answer (the load balancer gave up, or the connection dropped): it may still have gone through. */
 export const isGatewayTimeout = (e: unknown): boolean => e instanceof OperatorApiError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504);

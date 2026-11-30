@@ -9,17 +9,19 @@ import { downloadPath, exportBusy } from './ClientPage';
 import type { ClientExport, DeletionRecord } from './clients';
 
 const record = (over: Partial<DeletionRecord> = {}): DeletionRecord => ({
-  id: '0198-abcd', clientId: 'c1', clientName: 'Acme Ltd', slug: 'acme', clientCreatedAt: '2025-01-01T00:00:00Z', deletedAt: '2026-03-01T10:00:00Z', deletedBy: 'Sam',
+  id: '0198-abcd', clientId: '0193f1c2-7d4e-7a8b-9c0d-1e2f3a4b5c6d', clientName: 'Acme Ltd', slug: 'acme', clientCreatedAt: '2025-01-01T00:00:00Z', deletedAt: '2026-03-01T10:00:00Z', deletedBy: 'Sam',
   counts: { assets: 12, workOrders: 0 }, exportId: 'e1', skippedExportReason: null, databaseCopiesGoneBy: '2027-03-01', londonFileVersionsGoneBy: '2026-05-30',
   filesNotDeleted: 0, irelandPurgedAt: null, irelandPurgedBy: null, ...over,
 });
 const exp = (over: Partial<ClientExport>): ClientExport => ({ id: 'e', requestedAt: '2026-03-01T00:00:00Z', requestedBy: 'CWorks', status: 'Ready', size: 10, readyAt: '2026-03-01T00:30:00Z', expiresAt: null, downloadedAt: null, ...over });
 
 describe('deletion record', () => {
-  it('shows the real id in the purge command, the dry-run note, the dates and Mark as purged for Owners', () => {
+  it('shows the client id in the purge command (never the record id), the dry-run note, the dates and Mark as purged for Owners', () => {
     const html = renderHtml(<DeletionCard record={record()} canMark />);
     expect(html).toContain('Ireland file copies: waiting for purge');
-    expect(html).toContain('deploy/aws/dr-purge-org.sh 0198-abcd');
+    expect(html).toContain('Client id');
+    expect(html).toContain('deploy/aws/dr-purge-org.sh 0193f1c2-7d4e-7a8b-9c0d-1e2f3a4b5c6d');
+    expect(html).not.toContain('dr-purge-org.sh 0198-abcd');
     expect(html).toContain('dry run');
     expect(html).toContain('--yes');
     expect(html).toContain('Mark as purged');
