@@ -111,13 +111,17 @@ public static class SecurityOverview
         };
     }
 
-    /// <summary>Due three months after the last sign-off. An organization that never reviewed is not overdue: reminders start after the first sign-off.</summary>
+    /// <summary>
+    /// Due three months after the last sign-off, by the organization's own date (R58: <see cref="AccessReviews.DueOn"/>, the one rule the reminder uses too).
+    /// An organization that never reviewed is not overdue: reminders start after the first sign-off.
+    /// </summary>
     private static async Task<object> AccessReviewAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct)
     {
         var last = await db.AccessReviews.AsNoTracking().Where(r => r.SignedOffAt != null).MaxAsync(r => r.SignedOffAt, ct);
         if (last is not { } at) return new { lastSignedOffAt = (DateTimeOffset?)null, dueOn = (DateOnly?)null, overdue = false };
-        var due = DateOnly.FromDateTime(at.UtcDateTime).AddMonths(ReviewMonths);
-        return new { lastSignedOffAt = (DateTimeOffset?)at, dueOn = (DateOnly?)due, overdue = DateOnly.FromDateTime(now.UtcDateTime) > due };
+        var zone = await AccessReviews.ZoneOfAsync(db, ct);
+        var due = AccessReviews.DueOn(at, zone);
+        return new { lastSignedOffAt = (DateTimeOffset?)at, dueOn = (DateOnly?)due, overdue = AccessReviews.Today(now, zone) > due };
     }
 
     /// <summary>Ends every session of the people the overview lists as signed in without the two-step a rule asks for; one activity entry each, except the caller (R56). Returns how many people.</summary>

@@ -14,7 +14,7 @@ public static class RecoveryCodes
     public const int Count = 10;
     public const string Prefix = "v2:";
     /// <summary>No 0/O, 1/I/L or U: letters and digits that can't be misread.</summary>
-    private const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+    internal const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
 
     /// <summary>Ten new codes (<c>XXXX-XXXX</c>) and their keyed hashes, in the same order.</summary>
     public static (string[] Codes, List<string> Hashes) New(byte[] key)

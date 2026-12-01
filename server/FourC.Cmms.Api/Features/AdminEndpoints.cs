@@ -120,11 +120,7 @@ public static class AdminEndpoints
                 user.Email = user.UserName = input.Email.Trim();
                 user.NormalizedEmail = user.NormalizedUserName = input.Email.Trim().ToUpperInvariant();
             }
-            if (emailChanged || !input.IsActive)
-            {
-                user.SecurityStamp = Guid.NewGuid().ToString("N");
-                await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // links e-mailed to the old address or before the deactivation stop working
-            }
+            if (emailChanged || !input.IsActive) await EndSignInAsync(db, user, ct);
             (user.SiteIds, user.LocationIds) = access;
             var existing = await db.UserRoles.Where(r => r.UserId == id).ToListAsync(ct);
             db.UserRoles.RemoveRange(existing.Where(r => !input.RoleIds.Contains(r.RoleId)));
@@ -438,6 +434,23 @@ public static class AdminEndpoints
     }
 
     private static List<string> CleanPermissions(List<string>? p) => (p ?? []).Intersect(Permissions.All.Select(x => x.Code)).Distinct().ToList();
+
+    /// <summary>
+    /// Ends a person's open sign-ins (a new security stamp) and their unused password links, at once: used when their address changes or they
+    /// are made inactive, by editing them or by an access review. The caller saves.
+    /// </summary>
+    internal static async Task EndSignInAsync(CmmsDbContext db, AppUser user, CancellationToken ct)
+    {
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // links e-mailed to the old address or before the deactivation stop working
+    }
+
+    /// <summary>Makes a person (or service account) inactive the way editing them does, and ends their sign-ins. The caller saves.</summary>
+    internal static async Task DeactivateAsync(CmmsDbContext db, AppUser user, CancellationToken ct)
+    {
+        user.IsActive = false;
+        await EndSignInAsync(db, user, ct);
+    }
 
     /// <summary>
     /// The person's new site and branch lists (null input keeps what they have). Branches decide the sites (theirs), so the

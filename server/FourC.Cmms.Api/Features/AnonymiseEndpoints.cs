@@ -164,6 +164,9 @@ public static class AnonymiseEndpoints
         // The e-mail log: rows sent to their address, or to their name when no one else shares it (0.26.1). Subjects and bodies stay.
         total += await MailAsync(db, p, clash, apply, ct);
         total += await LogAsync(db, p, clash, linked, apply, ct);
+        // Access reviews (0.30.0, R11): names and addresses inside their rows and snapshots; the fingerprint stays as signed.
+        var zone = await AccessReviews.ZoneOfAsync(db, ct);
+        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, AccessReviews.Today(DateTimeOffset.UtcNow, zone), apply, ct);
         return total;
     }
 

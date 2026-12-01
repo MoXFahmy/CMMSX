@@ -3540,7 +3540,11 @@
       "ExportRequested": "Data export requested",
       "ExportDownloaded": "Data export downloaded",
       "ImportedFrom4CSQL": "Imported from 4CSQL",
-      "WentLive": "Went live on CMX"
+      "WentLive": "Went live on CMX",
+      "AccessReviewStarted": "Access review started",
+      "AccessReviewRowDecided": "Access review: decision made",
+      "AccessReviewDeactivated": "Deactivated in an access review",
+      "AccessReviewSignedOff": "Access review signed off"
     },
     "types": {
       "WorkOrder": "Work order",
@@ -3584,7 +3588,8 @@
       "StockLevel": "Stock level",
       "StockCountLine": "Count line",
       "UserRole": "Role",
-      "OrganizationExport": "Data export"
+      "OrganizationExport": "Data export",
+      "AccessReview": "Access review"
     }
   },
   "storage": {

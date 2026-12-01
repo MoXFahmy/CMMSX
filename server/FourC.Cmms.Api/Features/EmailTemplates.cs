@@ -109,6 +109,13 @@ public static class EmailTemplates
             devicesLink, "See your devices");
     }
 
+    /// <summary>The quarterly access review has fallen due (0.30.0): sent to the people who manage settings, once for each due date.</summary>
+    public static EmailContent AccessReviewDue(string org, DateOnly dueOn, string? link) => Layout(org,
+        "Your CMX access review is due", "Your access review is due",
+        [("Organization", org), ("Due on", Translator.Date(dueOn))],
+        "It has been three months since the last access review was signed off. Go through who can sign in and what they can reach, then sign it off.",
+        link, "Open the security overview");
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",

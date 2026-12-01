@@ -82,6 +82,7 @@ export const SOURCES = ['Web', 'Phone', 'Import', 'API', 'Job'] as const;
 export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'SignedIn', 'SignInFailed', 'LockedOut', 'SignedOut', 'DeviceSignedOut', 'SignedOutEverywhere', 'TwoStepReset',
   'TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed', 'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey', 'SignInRefusedNetwork', 'NewDeviceSignIn',
   'OtherSessionsEnded', 'PasswordChanged', 'PasswordRenewed', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset', 'Anonymised',
-  'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive'] as const;
+  'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive',
+  'AccessReviewStarted', 'AccessReviewRowDecided', 'AccessReviewDeactivated', 'AccessReviewSignedOff'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',
-  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport'] as const;
+  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview'] as const;

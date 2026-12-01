@@ -1532,5 +1532,16 @@
  "Time": "الوقت",
  "Device": "الجهاز",
  "Your account was just signed in to from a device or country you haven't used lately. If this was you, there is nothing to do. If it wasn't, sign out the devices you don't know and change your password, then tell your administrator.": "تم تسجيل الدخول إلى حسابك للتو من جهاز أو دولة لم تستخدمها مؤخرًا. إن كنت أنت، فلا شيء مطلوب. وإن لم تكن أنت، فسجّل الخروج من الأجهزة التي لا تعرفها وغيّر كلمة المرور، ثم أبلغ مسؤولك.",
- "See your devices": "عرض أجهزتك"
+ "See your devices": "عرض أجهزتك",
+ "Your CMX access review is due": "حان موعد مراجعة صلاحيات الوصول في CMX",
+ "Your access review is due": "حان موعد مراجعة صلاحيات الوصول",
+ "Due on": "موعد الاستحقاق",
+ "It has been three months since the last access review was signed off. Go through who can sign in and what they can reach, then sign it off.": "مرّت ثلاثة أشهر على اعتماد آخر مراجعة لصلاحيات الوصول. راجع من يمكنه تسجيل الدخول وما يمكنه الوصول إليه، ثم اعتمد المراجعة.",
+ "Open the security overview": "فتح نظرة عامة على الأمان",
+ "This review is already signed off.": "تم اعتماد هذه المراجعة بالفعل.",
+ "Sign off this review first.": "اعتمد هذه المراجعة أولًا.",
+ "1 more person needs a decision before you can sign off.": "يحتاج شخص واحد آخر إلى قرار قبل أن تتمكن من الاعتماد.",
+ "{0} more people need a decision before you can sign off.": "يحتاج {0} أشخاص آخرون إلى قرار قبل أن تتمكن من الاعتماد.",
+ "Choose Keep, Changed or Deactivate.": "اختر الإبقاء أو التعديل أو الإيقاف.",
+ "This person was deactivated in this review. To bring them back, make them active again on the Users page.": "تم إيقاف هذا الشخص في هذه المراجعة. لإعادته، فعّله من جديد في صفحة المستخدمين."
 }

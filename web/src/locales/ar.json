@@ -3716,7 +3716,11 @@
       "ExportRequested": "طلب تصدير البيانات",
       "ExportDownloaded": "تنزيل تصدير البيانات",
       "ImportedFrom4CSQL": "استيراد من 4CSQL",
-      "WentLive": "بدء العمل على CMX"
+      "WentLive": "بدء العمل على CMX",
+      "AccessReviewStarted": "بدء مراجعة صلاحيات الوصول",
+      "AccessReviewRowDecided": "مراجعة صلاحيات الوصول: اتخاذ قرار",
+      "AccessReviewDeactivated": "إيقاف عبر مراجعة صلاحيات الوصول",
+      "AccessReviewSignedOff": "اعتماد مراجعة صلاحيات الوصول"
     },
     "types": {
       "WorkOrder": "أمر عمل",
@@ -3760,7 +3764,8 @@
       "StockLevel": "مستوى المخزون",
       "StockCountLine": "بند جرد",
       "UserRole": "دور",
-      "OrganizationExport": "تصدير البيانات"
+      "OrganizationExport": "تصدير البيانات",
+      "AccessReview": "مراجعة صلاحيات الوصول"
     }
   },
   "storage": {
