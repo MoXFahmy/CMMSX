@@ -126,6 +126,41 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Max_length_reaches_sessions_started_before_it_was_set()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        var c = await SignInAsync(email); // started with no maximum
+        var s = await SessionAsync(id);
+        Assert.Null(s.NotAfter);
+        await Ok(await LimitsAsync(org.Admin, null, 8));
+        await MoveBackAsync(s.Id, TimeSpan.FromHours(9));
+        await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().Where(x => x.Id == s.Id).ExecuteUpdateAsync(x => x.SetProperty(y => y.LastSeenAt, DateTimeOffset.UtcNow)));
+        var refused = await c.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal("max", refused.Headers.GetValues(Ended).Single());
+        // A younger session of the same person is fine, and removing the maximum lifts it for everyone still signed in.
+        await Ok(await (await SignInAsync(email)).GetAsync("/api/auth/me"));
+    }
+
+    [SkippableFact]
+    public async Task A_session_ended_by_a_limit_is_revoked_and_stays_so()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email);
+        var s = await SessionAsync(id);
+        await MoveBackAsync(s.Id, TimeSpan.FromMinutes(20));
+        Assert.Equal("idle", (await c.GetAsync("/api/auth/me")).Headers.GetValues(Ended).Single());
+        Assert.NotNull((await SessionAsync(id)).RevokedAt);
+        await Ok(await LimitsAsync(org.Admin, 720, null)); // raising the limit can't bring it back
+        var still = await c.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, still.StatusCode);
+        Assert.Equal("1", still.Headers.GetValues("X-Session-Revoked").Single());
+    }
+
+    [SkippableFact]
     public async Task Technician_view_in_browser_is_limited()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

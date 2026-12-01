@@ -48,7 +48,7 @@ public static class Sessions
     private static TimeSpan LifetimeOf(AuthenticationProperties p) =>
         p.ExpiresUtc is { } e && p.IssuedUtc is { } i && e > i ? e - i : DefaultLifetime;
 
-    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle);
+    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle, TimeSpan? Max);
     private static string CacheKey(Guid id) => $"session:{id}";
 
     public static bool IsAndroidApp(string? userAgent) => userAgent?.Contains("4CCMMS-Android/", StringComparison.Ordinal) == true;
@@ -158,7 +158,7 @@ public static class Sessions
             var changed = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordChangedAt).FirstOrDefaultAsync(ct);
             var rules = await PasswordRules.SettingsAsync(db, tenantId, ct);
             var expired = rules.PasswordExpiryDays > 0 && changed is { } set && set.AddDays(rules.PasswordExpiryDays) <= DateTimeOffset.UtcNow;
-            return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle);
+            return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max);
         });
         if (state is not { Active: true })
         {
@@ -174,13 +174,18 @@ public static class Sessions
         var now = DateTimeOffset.UtcNow;
         // The organization's session limits (0.30.0) end browser sessions; the Android app keeps its own lifetime. The cookie is left in place,
         // as for a signed-out device, so every later request says why and the web's sign-in page can tell the person.
+        // The maximum is the organization's current one, counted from when the session started (so it reaches sessions started before it was set).
         var idle = state.AppSession ? null : state.Idle;
-        var ended = state.AppSession ? null : state.NotAfter is { } notAfter && now >= notAfter ? "max" : idle is { } most && now - state.LastSeenAt > most ? "idle" : null;
+        var max = state.AppSession ? null : state.Max;
+        DateTimeOffset? notAfter = max is { } m ? state.CreatedAt + m : null;
+        var ended = notAfter is { } last && now > last ? "max" : idle is { } most && now - state.LastSeenAt > most ? "idle" : null;
         if (ended is not null)
         {
+            // Revoked for good, so raising the limit later can't bring it back.
+            await RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid), ct);
             ctx.RejectPrincipal();
             http.Response.Headers[EndedHeader] = ended;
-            var reached = ended == "max" ? state.NotAfter!.Value - state.CreatedAt : idle!.Value;
+            var reached = ended == "max" ? max!.Value : idle!.Value;
             http.Response.Headers[LimitHeader] = ((long)Math.Round(reached.TotalMinutes)).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return;
         }
@@ -188,7 +193,7 @@ public static class Sessions
         var touch = TouchFor(idle);
         if (now - state.LastSeenAt > touch)
         {
-            var expires = ExpiresAt(now, idle ?? LifetimeOf(ctx.Properties), touch, state.AppSession ? null : state.NotAfter);
+            var expires = ExpiresAt(now, idle ?? LifetimeOf(ctx.Properties), touch, notAfter);
             await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid)
                 .ExecuteUpdateAsync(x => x.SetProperty(s => s.LastSeenAt, now).SetProperty(s => s.ExpiresAt, expires), ct);
             cache.Remove(CacheKey(sid));

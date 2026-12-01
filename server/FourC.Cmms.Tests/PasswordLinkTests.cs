@@ -109,6 +109,19 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Forcing_someone_out_ends_their_pending_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var (id, email) = await InviteAsync(org.Admin);
+        var token = await TokenAsync(email); // issued before the force-out
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false }));
+        var refused = await SetAsync(fx.Client(), token, NewPassword);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(BadLink, await TitleAsync(refused));
+    }
+
+    [SkippableFact]
     public async Task Invites_count_against_limits()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

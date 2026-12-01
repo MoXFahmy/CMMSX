@@ -97,6 +97,7 @@ public static class DeviceEndpoints
         if (resetTwoStep && userId == ctx.UserId) throw new DomainException(OwnTwoStep);
         var now = DateTimeOffset.UtcNow;
         await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == userId), ct);
+        await PasswordLinks.EndAllAsync(db, userId, now, ct); // links e-mailed before no longer work, as with the console's sign-out
         user.SignedOutBefore = now;
         user.SecurityStamp = Guid.NewGuid().ToString("N"); // a pending ticket (between the password and the second step) is refused too
         var changes = new Dictionary<string, object?>();
