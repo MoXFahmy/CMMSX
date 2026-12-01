@@ -4,18 +4,27 @@ import { verifyLink } from '@/pages/settings/accessReview';
 
 describe('deletion certificate', () => {
   it('says plainly that a certificate is provisional until the Ireland purge is marked', () => {
-    const line = statusLine({ final: false, irelandPurgedAt: null });
+    const line = statusLine({ final: false, irelandPurgedAt: null, filesNotDeleted: 0 });
     expect(line).toMatch(/^Provisional/);
     expect(line).toContain('about five weeks');
     expect(line).toContain('35 days');
     expect(line).not.toContain('30 days');
+    expect(line).not.toContain('follows');
   });
 
   it('says final, with the purge date', () => {
-    const line = statusLine({ final: true, irelandPurgedAt: '2026-03-05T09:00:00Z' });
+    const line = statusLine({ final: true, irelandPurgedAt: '2026-03-05T09:00:00Z', filesNotDeleted: 0 });
     expect(line).toMatch(/^Final/);
     expect(line).toContain('5 Mar 2026');
     expect(line).not.toContain('30 days');
+  });
+
+  it('stays provisional while files remain, even when Ireland is purged', () => {
+    const line = statusLine({ final: false, irelandPurgedAt: '2026-03-05T09:00:00Z', filesNotDeleted: 2 });
+    expect(line).toMatch(/^Provisional/);
+    expect(line).toContain('2 files could not be erased');
+    expect(line).not.toContain('Ireland are still');
+    expect(statusLine({ final: false, irelandPurgedAt: null, filesNotDeleted: 1 })).toContain('1 file could not be erased');
   });
 
   it('lists what was removed, biggest first, leaving out empty kinds', () => {

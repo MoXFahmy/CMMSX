@@ -147,15 +147,23 @@ public static class EmailTemplates
     /// provisional until the Ireland purge is marked. Copies in Ireland are said to go "within 35 days (about five weeks)", never at 30: an export copy is hidden at
     /// 30 days but its locked version goes a few days later.
     /// </summary>
-    public static EmailContent DeletionCertificate(string client, DateTimeOffset createdAt, DateTimeOffset deletedAt, DateTimeOffset? irelandPurgedAt, DateOnly databaseCopiesGoneBy, string code, string link)
+    public static EmailContent DeletionCertificate(DeletionCertificates.Facts f, string link)
     {
-        static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(t.UtcDateTime);
-        var final = irelandPurgedAt is not null;
-        var paragraph = final
-            ? $"CWorks deleted {client}'s data and files. The copies kept in Ireland were purged on {Translator.Date(Day(irelandPurgedAt!.Value))}, and database backups are gone by {Translator.Date(databaseCopiesGoneBy)}. Anyone can check this certificate with its code on the page below."
-            : $"This certificate is provisional. CWorks deleted {client}'s data and files, but the copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks). Database backups are gone by {Translator.Date(databaseCopiesGoneBy)}. A final certificate with the same code follows once the Ireland copies are purged. Anyone can check this certificate with its code on the page below.";
-        return Layout("CMX", $"Certificate of deletion: {client}", $"Certificate of deletion for {client}",
-            [("Client", client), ("Created", Translator.Date(Day(createdAt))), ("Deleted", Translator.Date(Day(deletedAt))), ("Status", final ? "Final" : "Provisional"), ("Verification code", code)],
+        // The organization's own time zone, so the e-mail and the page date the same day.
+        string Day(DateTimeOffset t) => Translator.Date(OrganizationTime.Today(t, f.TimeZone));
+        var files = f.FilesNotDeleted > 0 ? $"{f.FilesNotDeleted} {(f.FilesNotDeleted == 1 ? "file" : "files")} could not be erased" : Day(f.LondonFilesErasedAt!.Value);
+        var waiting = new List<string>();
+        if (f.IrelandPurgedAt is null) waiting.Add($"the copies kept in Ireland are still to be purged, {DeletionCertificates.IrelandWithin} of the deletion");
+        if (f.FilesNotDeleted > 0) waiting.Add($"{files}");
+        var paragraph = f.Final
+            ? $"CWorks deleted {f.ClientName}'s data and files. The copies kept in Ireland were purged on {Day(f.IrelandPurgedAt!.Value)}. Anyone can check this certificate with its code on the page below."
+            : $"This certificate is provisional: {string.Join(", and ", waiting)}. The verify page below shows it as final once these are dealt with. Anyone can check this certificate with its code on that page.";
+        return Layout("CMX", $"Certificate of deletion: {f.ClientName}", $"Certificate of deletion for {f.ClientName}",
+            [("Client", f.ClientName), ("Client id", f.ClientId.ToString()), ("Created", Day(f.CreatedAt)), ("Deleted", Day(f.DeletedAt)), ("Deleted by", f.DeletedBy),
+             ("Export", f.ExportUsed ? "An export was made before the deletion." : $"No export: {f.SkippedExportReason ?? "no reason recorded"}"), ("Records removed", f.RemovedText()),
+             ("London files erased", files), ("London old versions gone by", Translator.Date(f.LondonVersionsGoneBy)),
+             ("Ireland copies purged", f.IrelandPurgedAt is { } p ? Day(p) : "Not yet"), ("Database backups gone by", Translator.Date(f.DatabaseCopiesGoneBy)),
+             ("Status", f.Final ? "Final" : "Provisional"), ("Verification code", f.Code)],
             paragraph, link, "Verify this certificate", platform: true);
     }
 

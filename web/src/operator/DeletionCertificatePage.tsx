@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { verifyLink } from '@/pages/settings/accessReview';
 import { operatorApi, errorText } from './api';
-import { CERTIFICATE_KEY, countLines, looksLikeAddress, statusLine, type DeletionCertificate } from './certificate';
+import { CERTIFICATE_KEY, countLines, filesText, looksLikeAddress, statusLine, type DeletionCertificate } from './certificate';
 import { fmtDate, fmtDateTime } from './clients';
 import { done, useOperator } from './ui';
 
@@ -65,7 +65,7 @@ export function DeletionCertificatePage() {
   const rows: [string, string][] = [
     ['Client', c.clientName], ['Client id', c.clientId], ['Created', fmtDate(c.createdAt)], ['Deleted', fmtDateTime(c.deletedAt)], ['Deleted by', c.deletedBy],
     ['Export', c.exportUsed ? 'An export was made before the deletion.' : `No export: ${c.skippedExportReason ?? 'no reason recorded'}`],
-    ['London files erased', fmtDateTime(c.londonFilesErasedAt)], ['London old versions gone by', fmtDate(c.londonVersionsGoneBy)],
+    ['London files erased', c.londonFilesErasedAt && c.filesNotDeleted === 0 ? fmtDateTime(c.londonFilesErasedAt) : filesText(c.filesNotDeleted)], ['London old versions gone by', fmtDate(c.londonVersionsGoneBy)],
     ['Ireland copies purged', c.irelandPurgedAt ? fmtDateTime(c.irelandPurgedAt) : 'Not yet'], ['Database backups gone by', fmtDate(c.databaseCopiesGoneBy)],
   ];
   const removed = countLines(c.counts);

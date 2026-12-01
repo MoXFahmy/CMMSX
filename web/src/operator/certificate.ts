@@ -10,7 +10,8 @@ export type DeletionCertificate = {
   deletedAt: string; deletedBy: string;
   counts: Record<string, number>;
   exportUsed: boolean; skippedExportReason: string | null;
-  londonFilesErasedAt: string; londonVersionsGoneBy: string;
+  /** Null while some files could not be erased (filesNotDeleted > 0). */
+  londonFilesErasedAt: string | null; filesNotDeleted: number; londonVersionsGoneBy: string;
   irelandPurgedAt: string | null; databaseCopiesGoneBy: string;
 };
 
@@ -20,11 +21,16 @@ export const CERTIFICATE_KEY = (id: string) => ['operator', 'deletions', id, 'ce
  * Where the certificate stands, in one line. The copies in Ireland go within 35 days (about five weeks): an export copy is hidden at 30 days, but
  * its locked version goes a few days later, so the text never says 30.
  */
-export function statusLine(c: Pick<DeletionCertificate, 'final' | 'irelandPurgedAt'>): string {
-  return c.final && c.irelandPurgedAt
-    ? `Final. The copies kept in Ireland were purged on ${fmtDate(c.irelandPurgedAt)}.`
-    : 'Provisional. The copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks). A final certificate with the same code follows.';
+export function statusLine(c: Pick<DeletionCertificate, 'final' | 'irelandPurgedAt' | 'filesNotDeleted'>): string {
+  if (c.final && c.irelandPurgedAt) return `Final. The copies kept in Ireland were purged on ${fmtDate(c.irelandPurgedAt)}.`;
+  const waiting: string[] = [];
+  if (!c.irelandPurgedAt) waiting.push('the copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks)');
+  if (c.filesNotDeleted > 0) waiting.push(filesText(c.filesNotDeleted));
+  return `Provisional: ${waiting.join(', and ')}. The verify page shows this certificate as final once these are dealt with.`;
 }
+
+/** "2 files could not be erased". */
+export const filesText = (n: number): string => `${n} ${n === 1 ? 'file' : 'files'} could not be erased`;
 
 /** The records removed, biggest first, as "12 assets" lines; kinds with none are left out. */
 export const countLines = (counts: Record<string, number>): { kind: string; count: number }[] =>

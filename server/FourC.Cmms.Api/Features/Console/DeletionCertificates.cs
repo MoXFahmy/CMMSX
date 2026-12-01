@@ -27,6 +27,29 @@ public static class DeletionCertificates
 
     public sealed record EmailRequest(string? To);
 
+    /// <summary>
+    /// Final means the Ireland purge is marked and no file was left behind (R67): files the storage refused to delete are never retried, so a
+    /// certificate that said they were erased would be false. Used by the certificate, the e-mail and the public verify answer alike.
+    /// </summary>
+    public static bool IsFinal(DateTimeOffset? irelandPurgedAt, int filesNotDeleted) => irelandPurgedAt is not null && filesNotDeleted == 0;
+
+    /// <summary>One certificate's facts, built once from the record so the page, the e-mail and anything else can't drift apart.</summary>
+    public sealed record Facts(string Code, bool Final, string ClientName, Guid ClientId, DateTimeOffset CreatedAt, DateTimeOffset DeletedAt, string DeletedBy,
+        JsonElement Counts, bool ExportUsed, string? SkippedExportReason, DateTimeOffset? LondonFilesErasedAt, int FilesNotDeleted, DateOnly LondonVersionsGoneBy,
+        DateTimeOffset? IrelandPurgedAt, DateOnly DatabaseCopiesGoneBy, string TimeZone)
+    {
+        public static Facts Of(ClientDeletion d, string code) => new(code, IsFinal(d.IrelandPurgedAt, d.FilesNotDeleted), d.ClientName, d.ClientId, d.ClientCreatedAt, d.CompletedAt!.Value, "CWorks",
+            JsonSerializer.Deserialize<JsonElement>(d.Counts), d.ExportId is not null, d.SkippedExportReason, d.FilesNotDeleted == 0 ? d.CompletedAt : null, d.FilesNotDeleted,
+            d.LondonFileVersionsGoneBy, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy, d.TimeZone ?? "UTC");
+
+        /// <summary>The records removed, biggest first, "12 assets, 3 parts"; kinds with none are left out.</summary>
+        public string RemovedText()
+        {
+            var kinds = Counts.ValueKind == JsonValueKind.Object ? Counts.EnumerateObject().Where(p => p.Value.GetInt64() > 0).OrderByDescending(p => p.Value.GetInt64()).ThenBy(p => p.Name, StringComparer.Ordinal).ToList() : [];
+            return kinds.Count == 0 ? "None" : string.Join(", ", kinds.Select(p => $"{p.Value.GetInt64():N0} {p.Name}"));
+        }
+    }
+
     /// <summary>Copies in Ireland go at about day 35 (an export copy is hidden at day 30, its locked version a few days later): never say 30.</summary>
     public const string IrelandWithin = "within 35 days (about five weeks)";
 
@@ -72,12 +95,12 @@ public static class DeletionCertificates
         var (d, refusal) = await FinishedAsync(db, id, ct);
         if (d is null) return refusal!;
         var code = await CodeAsync(db, id, d.CertificateCode, ct);
+        var f = Facts.Of(d, code);
         return Results.Ok(new
         {
-            code, final = d.IrelandPurgedAt is not null, clientName = d.ClientName, clientId = d.ClientId, createdAt = d.ClientCreatedAt,
-            deletedAt = d.CompletedAt, deletedBy = "CWorks", counts = JsonSerializer.Deserialize<JsonElement>(d.Counts),
-            exportUsed = d.ExportId is not null, skippedExportReason = d.SkippedExportReason, londonFilesErasedAt = d.CompletedAt,
-            londonVersionsGoneBy = d.LondonFileVersionsGoneBy, irelandPurgedAt = d.IrelandPurgedAt, databaseCopiesGoneBy = d.DatabaseCopiesGoneBy,
+            code, final = f.Final, clientName = f.ClientName, clientId = f.ClientId, createdAt = f.CreatedAt, deletedAt = f.DeletedAt, deletedBy = f.DeletedBy,
+            counts = f.Counts, exportUsed = f.ExportUsed, skippedExportReason = f.SkippedExportReason, londonFilesErasedAt = f.LondonFilesErasedAt, filesNotDeleted = f.FilesNotDeleted,
+            londonVersionsGoneBy = f.LondonVersionsGoneBy, irelandPurgedAt = f.IrelandPurgedAt, databaseCopiesGoneBy = f.DatabaseCopiesGoneBy,
         });
     }
 
@@ -100,7 +123,7 @@ public static class DeletionCertificates
         var origin = config["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"{http.Request.Scheme}://{http.Request.Host}";
         EmailContent content;
         using (Translator.Use(Languages.English)) // the console is English only
-            content = EmailTemplates.DeletionCertificate(d.ClientName, d.ClientCreatedAt, d.CompletedAt!.Value, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy, code, $"{origin}/trust/verify?code={Uri.EscapeDataString(code)}");
+            content = EmailTemplates.DeletionCertificate(Facts.Of(d, code), $"{origin}/trust/verify?code={Uri.EscapeDataString(code)}");
         await outbox.QueuePlatformAsync(db, EmailKey, to!, null, content, ct);
         OperatorLog.Add(db, me.FullName, me.Id, EmailedAction, d.ClientId, d.ClientName, new { deletionId = id });
         await db.SaveChangesAsync(ct);

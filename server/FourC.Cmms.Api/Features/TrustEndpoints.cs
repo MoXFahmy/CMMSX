@@ -29,9 +29,9 @@ public static class TrustEndpoints
         // A finished deletion's certificate. The organization's row is gone, so nothing is joined: the record kept its own name and dates. One still being
         // deleted never verifies. The deletion record has no tenant, so there is no filter to pass.
         var deletion = await db.ClientDeletions.AsNoTracking().Where(d => d.CertificateCode == normal && d.CompletedAt != null)
-            .Select(d => new { d.ClientName, d.CompletedAt, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy }).FirstOrDefaultAsync(ct);
+            .Select(d => new { d.ClientName, d.CompletedAt, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy, d.FilesNotDeleted }).FirstOrDefaultAsync(ct);
         return deletion is null ? Unknown()
-            : Results.Ok(new { kind = "deletion", clientName = deletion.ClientName, deletedAt = deletion.CompletedAt, final = deletion.IrelandPurgedAt != null, irelandPurgedAt = deletion.IrelandPurgedAt, databaseCopiesGoneBy = deletion.DatabaseCopiesGoneBy });
+            : Results.Ok(new { kind = "deletion", clientName = deletion.ClientName, deletedAt = deletion.CompletedAt, final = DeletionCertificates.IsFinal(deletion.IrelandPurgedAt, deletion.FilesNotDeleted), irelandPurgedAt = deletion.IrelandPurgedAt, databaseCopiesGoneBy = deletion.DatabaseCopiesGoneBy });
     }
 
     private static IResult Unknown() => Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);
