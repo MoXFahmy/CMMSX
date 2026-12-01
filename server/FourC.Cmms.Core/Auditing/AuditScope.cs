@@ -71,10 +71,10 @@ public static class AuditScope
     /// <summary>Entities the log leaves out: dated ledgers with their own pages, system rows and personal conveniences.</summary>
     public static readonly IReadOnlySet<Type> Excluded = new HashSet<Type>
     {
-        typeof(StockTransaction), typeof(UnitMovement), typeof(MeterReading), typeof(UserSession), typeof(AuditEntry), typeof(OutboundEmail),
+        typeof(StockTransaction), typeof(UnitMovement), typeof(MeterReading), typeof(UserSession), typeof(KnownDevice), typeof(AccessReview), typeof(AuditEntry), typeof(OutboundEmail),
         typeof(PushMessage), typeof(TechAction), typeof(AiCall), typeof(AiDiagnosisVote), typeof(NumberSequence), typeof(StockReservation),
         typeof(SavedView), typeof(UserListSetting), typeof(WorkOrderStatusChange), typeof(AssetTransfer), typeof(Tenant), typeof(DataProtectionKey),
-        typeof(IdentityUserClaim<Guid>), typeof(IdentityUserLogin<Guid>), typeof(IdentityUserToken<Guid>), typeof(PasswordHistory), typeof(FourC.Cmms.Core.Imports.ImportJob),
+        typeof(IdentityUserClaim<Guid>), typeof(IdentityUserLogin<Guid>), typeof(IdentityUserToken<Guid>), typeof(IdentityUserPasskey<Guid>), typeof(PasswordHistory), typeof(FourC.Cmms.Core.Imports.ImportJob),
         // 0.29.4: the client console's own records (links, daily counts, exports, operators and their log, deletion records).
         typeof(PasswordLink), typeof(FourC.Cmms.Core.Platform.UsageDay), typeof(FourC.Cmms.Core.Platform.OrganizationExport), typeof(FourC.Cmms.Core.Platform.Operator),
         typeof(FourC.Cmms.Core.Platform.OperatorSession), typeof(FourC.Cmms.Core.Platform.OperatorLogEntry), typeof(FourC.Cmms.Core.Platform.ClientDeletion),
@@ -82,10 +82,10 @@ public static class AuditScope
         typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob),
     };
 
-    /// <summary>Whether changes to <paramref name="type"/> are recorded.</summary>
     /// <summary>The record type a child row belongs to ("WorkOrder" for a labour line); null for a record of its own.</summary>
     public static string? ParentTypeOf(Type type) => Children.TryGetValue(type, out var p) ? p?.ParentType : null;
 
+    /// <summary>Whether changes to <paramref name="type"/> are recorded.</summary>
     public static bool IsRecorded(Type type) => !Excluded.Contains(type) && (typeof(TenantEntity).IsAssignableFrom(type) || Children.ContainsKey(type));
 
     /// <summary>The record a child row belongs to, or null for a record of its own.</summary>
@@ -104,7 +104,7 @@ public static class AuditScope
 
     /// <summary>Fields whose values never reach the log: hashes, stamps, tokens and secrets.</summary>
     public static bool IsSensitive(string property) =>
-        SensitiveNames.Contains(property) || property.EndsWith("Hash", StringComparison.Ordinal)
+        SensitiveNames.Contains(property) || property.EndsWith("Hash", StringComparison.Ordinal) || property.EndsWith("Hashes", StringComparison.Ordinal)
         || property.Contains("Token", StringComparison.Ordinal) || property.Contains("Secret", StringComparison.Ordinal)
         || property.Contains("Password", StringComparison.Ordinal) || property.Contains("ApiKey", StringComparison.Ordinal);
 }

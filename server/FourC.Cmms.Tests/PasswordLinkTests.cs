@@ -38,7 +38,7 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private async Task<string> TokenAsync(string email)
     {
         var row = (await RowsAsync(fx, email)).OrderBy(r => r.CreatedAt).Last();
-        var m = TokenIn.Match(row.TextBody);
+        var m = TokenIn.Match(WithToken(fx, row));
         Assert.True(m.Success, row.TextBody);
         return m.Groups[1].Value;
     }
@@ -106,6 +106,19 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         listed = (await Ok(await org.Admin.GetAsync("/api/users"))).EnumerateArray().First(u => Id(u) == id);
         Assert.False(listed.GetProperty("invited").GetBoolean());
         Assert.True(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AnyAsync(a => a.EntityId == id && a.Action == "PasswordSet")));
+    }
+
+    [SkippableFact]
+    public async Task Forcing_someone_out_ends_their_pending_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var (id, email) = await InviteAsync(org.Admin);
+        var token = await TokenAsync(email); // issued before the force-out
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false }));
+        var refused = await SetAsync(fx.Client(), token, NewPassword);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(BadLink, await TitleAsync(refused));
     }
 
     [SkippableFact]
@@ -182,7 +195,8 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, (await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = "" })).StatusCode);
 
         // Someone who never chose a password is sent their invitation again.
-        var (_, invitedEmail) = await InviteAsync(org.Admin);
+        var (invitedId, invitedEmail) = await InviteAsync(org.Admin);
+        await SetLinkTimesAsync(invitedId, TimeSpan.FromMinutes(6)); // a person is sent one link per 5 minutes (0.30.0)
         await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = invitedEmail }));
         Assert.Equal(["You're invited to CMX", "You're invited to CMX"], (await RowsAsync(fx, invitedEmail)).Select(r => r.Subject).ToArray());
 
@@ -220,6 +234,7 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var anon = fx.Client();
         await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
         var first = await TokenAsync(person.Email);
+        await SetLinkTimesAsync(person.Id, TimeSpan.FromMinutes(6)); // the 5-minute cooldown (0.30.0) has passed
         await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
         var latest = await TokenAsync(person.Email);
         Assert.NotEqual(first, latest);
@@ -235,6 +250,7 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.False(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));
         Assert.True(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AnyAsync(a => a.EntityId == person.Id && a.Action == "PasswordReset")));
         // The new password counts as used: it can't be chosen again right away.
+        await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().Where(l => l.UserId == person.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.CreatedAt, DateTimeOffset.UtcNow.AddMinutes(-6))));
         await Ok(await anon.PostAsJsonAsync("/api/auth/forgot-password", new { email = person.Email }));
         Assert.Contains("password", await Bad(await SetAsync(anon, await TokenAsync(person.Email), NewPassword)));
     }
@@ -278,6 +294,8 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var token = await TokenAsync(person.Email);
         Assert.True(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));
 
+        // The renewal page is for a password that has to be renewed: here, an administrator's reset.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
         await Ok(await anon.PostAsJsonAsync("/api/auth/renew-password", new { email = person.Email, password = Password, newPassword = "Renewed0ne!x", rememberMe = false }));
 
         Assert.False(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));

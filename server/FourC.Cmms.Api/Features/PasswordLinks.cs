@@ -32,6 +32,13 @@ public static class PasswordLinks
         return token;
     }
 
+    /// <summary>How long after one link a person's next anonymous request (Forgot password) is answered with silence (0.30.0).</summary>
+    public static readonly TimeSpan Cooldown = TimeSpan.FromMinutes(5);
+
+    /// <summary>True when a link was made for this person less than 5 minutes ago (any link, by <see cref="PasswordLink.CreatedAt"/>).</summary>
+    public static Task<bool> CoolingDownAsync(CmmsDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct) =>
+        db.PasswordLinks.IgnoreQueryFilters().AsNoTracking().AnyAsync(l => l.UserId == userId && l.CreatedAt > now - Cooldown, ct);
+
     /// <summary>Ends every unused link of a person (at once, not with the caller's save): their address, status or password changed, so links e-mailed before no longer count.</summary>
     public static Task<int> EndAllAsync(CmmsDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct) =>
         db.PasswordLinks.IgnoreQueryFilters().Where(l => l.UserId == userId && l.UsedAt == null).ExecuteUpdateAsync(s => s.SetProperty(l => l.UsedAt, (DateTimeOffset?)now), ct);

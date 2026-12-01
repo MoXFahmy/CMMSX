@@ -17,6 +17,10 @@ public class ApiFixture : IAsyncLifetime
     private string? _db;
     private string? _server;
     public bool Enabled => Factory is not null;
+    /// <summary>The master key every test host runs with: fake, 40 characters.</summary>
+    public const string TestMasterKey = "test-only-master-key-not-a-secret-0123456789";
+    /// <summary>The key recovery-code hashes are made with in this host.</summary>
+    public byte[] RecoveryKey => Factory!.Services.GetRequiredService<FourC.Cmms.Api.Infrastructure.SecurityKeys>().RecoveryCodeKey;
     /// <summary>Every e-mail the app sends in this fixture (the app's mail service is replaced by a recorder).</summary>
     public RecordingEmailSender Emails { get; } = new();
     public RecordingPushTransport Pushes { get; } = new();
@@ -35,6 +39,7 @@ public class ApiFixture : IAsyncLifetime
             b.UseSetting("Export:PollMilliseconds", "200"); // and organization exports (0.29.4), in the fixtures that turn the worker on
             // The export worker polls every 200 ms, so it is off unless a fixture needs a real build (a poller in every host starved the shared SQL server).
             b.UseSetting("Export:AutoRun", ExportWorker ? "true" : "false");
+            b.UseSetting("Security:MasterKey", TestMasterKey); // a fixed, obviously fake master key (0.30.0), so recovery-code hashes are the same in every run
             b.UseSetting("Abuse:Enabled", "false"); // per-address limits (0.29.0) are off in every test but AbuseLimitTests (set before Configure, so it can turn them on)
             b.UseSetting("Auth:RequireEmailConfirmation", "false"); // sign-up waits for an e-mail link (0.29.0) only in SignUpConfirmationTests
             b.UseSetting("Email:AllowedOrganizations", "*"); // sign-up is open in tests; the operator allows every organization (set before Configure, so a fixture can narrow it)

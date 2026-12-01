@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.DataProtection;
@@ -46,10 +47,11 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
     internal sealed record Op(Guid Id, string Email, byte[] Secret, string[] RecoveryCodes);
 
     /// <summary>An operator who has finished setting up: password, authenticator and ten recovery codes (written straight to the database).</summary>
-    internal static async Task<Op> OperatorAsync(ApiFixture f, OperatorRole role = OperatorRole.Owner)
+    internal static async Task<Op> OperatorAsync(ApiFixture f, OperatorRole role = OperatorRole.Owner, bool legacyCodes = false)
     {
         var secret = Totp.NewSecret();
-        var (codes, hashes) = RecoveryCodes.New();
+        var (codes, hashes) = RecoveryCodes.New(f.RecoveryKey);
+        if (legacyCodes) hashes = codes.Select(RecoveryCodes.LegacyHash).ToList(); // as stored before 0.30.0
         var email = Addr("op");
         var protection = f.Factory!.Services.GetRequiredService<IDataProtectionProvider>();
         var id = await DbAsync(f, async db =>
@@ -162,7 +164,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var first = Assert.Single(await RowsAsync(boot, OperatorBootstrapFixture.Address));
         Assert.Equal(Guid.Empty, first.TenantId); // a platform e-mail: no organization's
         Assert.Equal("Set up your CMX console sign-in", first.Subject);
-        var token = TokenIn.Match(first.TextBody!).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(boot, first)).Groups[1].Value;
         Assert.Equal(OperatorBootstrapFixture.Address, (await Ok(await c.PostAsJsonAsync("/api/operator/auth/setup/check", new { token }))).GetProperty("email").GetString());
 
         // Started again (or a second server): nothing more while the link still works.
@@ -174,7 +176,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         await OperatorBootstrap.RunAsync(boot.Factory!.Services, DateTimeOffset.UtcNow.AddHours(25), CancellationToken.None);
         var rows = await RowsAsync(boot, OperatorBootstrapFixture.Address);
         Assert.Equal(2, rows.Count);
-        var fresh = rows.Select(r => TokenIn.Match(r.TextBody!).Groups[1].Value).Single(t => t != token);
+        var fresh = rows.Select(r => TokenIn.Match(WithToken(boot, r)).Groups[1].Value).Single(t => t != token);
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/operator/auth/setup/check", new { token })).StatusCode);
 
         // Set up: from then on the setting does nothing, however long after.
@@ -196,7 +198,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var row = Assert.Single(await RowsAsync(fx, email));
         Assert.Equal(Guid.Empty, row.TenantId);
         Assert.Equal("Set up your CMX console sign-in", row.Subject);
-        var token = TokenIn.Match(row.TextBody!).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(fx, row)).Groups[1].Value;
         var expires = (await ReadAsync(fx, Id(created))).SetupTokenExpires!.Value;
         Assert.InRange(expires, DateTimeOffset.UtcNow.AddHours(23), DateTimeOffset.UtcNow.AddHours(24));
 
@@ -209,7 +211,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var setup = await Ok(await c.PostAsJsonAsync("/api/operator/auth/setup", new { token, password = OpPassword }));
         var secret = FromBase32(setup.GetProperty("secret").GetString()!);
         Assert.Equal(20, secret.Length);
-        Assert.Equal(Totp.Uri(email, secret), setup.GetProperty("uri").GetString());
+        Assert.Equal(Totp.Uri("CMX Console", email, secret), setup.GetProperty("uri").GetString());
 
         // Until the first code is confirmed, the password alone signs nobody in.
         Assert.Equal(HttpStatusCode.Unauthorized, (await PasswordAsync(fx.Client(), email, OpPassword)).StatusCode);
@@ -266,6 +268,76 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var left = await Ok(await again.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[1].ToLowerInvariant().Replace("-", "") }));
         Assert.Equal(8, left.GetProperty("recoveryCodesLeft").GetInt32());
         Assert.Equal(8, (await ReadAsync(fx, op.Id)).RecoveryCodeHashes.Count);
+    }
+
+    [SkippableFact]
+    public async Task Old_codes_flag_the_operator()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx, legacyCodes: true);
+        // An old-format code still signs in (once).
+        var first = fx.Client();
+        await Ok(await PasswordAsync(first, op.Email, OpPassword));
+        Assert.Equal(9, (await Ok(await first.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[0] }))).GetProperty("recoveryCodesLeft").GetInt32());
+        Assert.True((await Ok(await first.GetAsync("/api/operator/auth/me"))).GetProperty("recoveryCodesOutdated").GetBoolean());
+
+        var c = await SignedInAsync(fx, op);
+        Assert.True((await Ok(await c.GetAsync("/api/operator/auth/me"))).GetProperty("recoveryCodesOutdated").GetBoolean());
+        var fresh = await Ok(await c.PostAsJsonAsync("/api/operator/auth/me/recovery-codes", new { code = CodeNow(op.Secret, 30) }));
+        var codes = fresh.GetProperty("codes").EnumerateArray().Select(e => e.GetString()!).ToArray();
+        Assert.Equal(10, codes.Length);
+        Assert.False((await Ok(await c.GetAsync("/api/operator/auth/me"))).GetProperty("recoveryCodesOutdated").GetBoolean());
+        Assert.All((await ReadAsync(fx, op.Id)).RecoveryCodeHashes, h => Assert.StartsWith("v2:", h));
+        var log = await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.OperatorId == op.Id && e.Action == "OperatorRecoveryCodesRenewed").ToListAsync());
+        Assert.Single(log);
+
+        // The old codes no longer work; a new one does.
+        var d = fx.Client();
+        await Ok(await PasswordAsync(d, op.Email, OpPassword));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await d.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = op.RecoveryCodes[1] })).StatusCode);
+        var e2 = fx.Client();
+        await Ok(await PasswordAsync(e2, op.Email, OpPassword));
+        Assert.Equal(9, (await Ok(await e2.PostAsJsonAsync("/api/operator/auth/code", new { recoveryCode = codes[0] }))).GetProperty("recoveryCodesLeft").GetInt32());
+    }
+
+    [SkippableFact]
+    public async Task New_codes_need_the_authenticator_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx, legacyCodes: true);
+        var c = await SignedInAsync(fx, op);
+        var before = (await ReadAsync(fx, op.Id)).RecoveryCodeHashes.ToList();
+        foreach (var body in new object[] { new { code = WrongCode(op.Secret) }, new { code = "" }, new { } })
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/operator/auth/me/recovery-codes", body)).StatusCode);
+        Assert.Equal(before, (await ReadAsync(fx, op.Id)).RecoveryCodeHashes);
+        Assert.True((await Ok(await c.GetAsync("/api/operator/auth/me"))).GetProperty("recoveryCodesOutdated").GetBoolean());
+        // Nobody signed in can't ask.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fx.Client().PostAsJsonAsync("/api/operator/auth/me/recovery-codes", new { code = CodeNow(op.Secret) })).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Failed_renewals_are_logged_and_a_lock_is_said()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx, legacyCodes: true);
+        var c = await SignedInAsync(fx, op);
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == op.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.FailedAttempts, 0)));
+        var log = new ListLogger();
+        fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().AddProvider(new ListLoggerProvider(log));
+        const string Renew = "/api/operator/auth/me/recovery-codes";
+
+        for (var i = 1; i < OperatorAuth.MaxFailures; i++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync(Renew, new { code = WrongCode(op.Secret) })).StatusCode);
+        var locking = await c.PostAsJsonAsync(Renew, new { code = WrongCode(op.Secret) });
+        var still = await c.PostAsJsonAsync(Renew, new { code = CodeNow(op.Secret) }); // even the right code, while locked
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, locking.StatusCode);
+        Assert.Equal(ConsoleOperatorEndpoints.CodesLocked, await Title(locking));
+        Assert.Equal(HttpStatusCode.TooManyRequests, still.StatusCode);
+        Assert.Equal(OperatorAuth.MaxFailures + 1, log.Lines.Count(l => l == $"Warning OperatorRecoveryCodesRenewalFailed {op.Id} "));
+        Assert.Single(log.Lines, l => l == $"Warning OperatorLockedOut {op.Id} ");
+        Assert.DoesNotContain(op.Email, log.Text); // ids only
+        Assert.NotNull((await ReadAsync(fx, op.Id)).LockedUntil);
     }
 
     [SkippableFact]
@@ -520,7 +592,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         Assert.Equal("OperatorSignInReset", Assert.Single(log).Action);
 
         // The link sets the sign-in up again.
-        var token = TokenIn.Match(row.TextBody).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(fx, row)).Groups[1].Value;
         var again = fx.Client();
         var setup = await Ok(await again.PostAsJsonAsync("/api/operator/auth/setup", new { token, password = "A-new-Passw0rd!" }));
         var secret = FromBase32(setup.GetProperty("secret").GetString()!);
@@ -582,8 +654,9 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var row = Assert.Single(await RowsAsync(fx, email));
         Assert.Equal(EmailStatus.Sent, row.Status);
         Assert.Equal("Set up your CMX console sign-in", row.Subject);
-        Assert.Equal("", row.HtmlBody); // the link isn't kept once sent
-        Assert.Equal("", row.TextBody);
+        Assert.Null(row.ProtectedToken); // the link isn't kept once sent: the stored text only ever held the slot
+        Assert.Contains(LinkMail.TokenSlot, row.TextBody);
+        Assert.DoesNotMatch(TokenIn, row.TextBody + row.HtmlBody);
         Assert.NotEqual("", Assert.Single(await RowsAsync(fx, other)).TextBody);
     }
 
@@ -633,7 +706,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         // A new operator's link can be sent again (the old one stops working); a finished operator's can't.
         var email = Addr("invited");
         var invited = Id(await Ok(await c.PostAsJsonAsync("/api/operator/operators", new { email, fullName = "Invited Person", role = "Support" })));
-        var firstToken = TokenIn.Match(Assert.Single(await RowsAsync(fx, email)).TextBody!).Groups[1].Value;
+        var firstToken = TokenIn.Match(WithToken(fx, Assert.Single(await RowsAsync(fx, email)))).Groups[1].Value;
         await Ok(await c.PostAsync($"/api/operator/operators/{invited}/resend-setup", null));
         Assert.Equal(2, (await RowsAsync(fx, email)).Count);
         Assert.Equal(HttpStatusCode.BadRequest, (await fx.Client().PostAsJsonAsync("/api/operator/auth/setup/check", new { token = firstToken })).StatusCode);

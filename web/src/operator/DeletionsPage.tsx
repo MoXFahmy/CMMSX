@@ -51,7 +51,10 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
             <Text fw={600} fz="lg">{record.clientName}</Text>
             <Text c="dimmed" fz="sm">{record.slug} · created {fmtDate(record.clientCreatedAt)} · deleted {fmtDateTime(record.deletedAt)} by {record.deletedBy}</Text>
           </div>
-          {canMark && !purged && !deleting && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
+          <Group gap="xs">
+            {!deleting && <Button component={Link} to={`/operator/deletions/${record.id}/certificate`} variant="default">Certificate</Button>}
+            {canMark && !purged && !deleting && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
+          </Group>
         </Group>
         {deleting && <Alert color="blue" p="xs" role="status">{deleting}</Alert>}
         <Text fz="sm" c="dimmed">Client id: <Code>{record.clientId}</Code></Text>

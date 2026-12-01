@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FourC.Cmms.Core.Data;
@@ -74,6 +75,15 @@ public static class Loop
         using var scope = fx.Factory!.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CmmsDbContext>();
         return await db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => to.Contains(e.ToAddress)).ToListAsync();
+    }
+
+    /// <summary>A queued link e-mail's text as the person gets it: the stored text holds only <c>LinkMail.TokenSlot</c> (0.30.0), the real token is kept protected beside it.</summary>
+    public static string WithToken(ApiFixture fx, OutboundEmail row, bool html = false)
+    {
+        var body = html ? row.HtmlBody : row.TextBody;
+        if (row.ProtectedToken is null) return body;
+        var provider = fx.Factory!.Services.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+        return body.Replace(FourC.Cmms.Api.Features.LinkMail.TokenSlot, provider.CreateProtector(FourC.Cmms.Api.Infrastructure.KeyRingProtection.OutboundEmailTokenPurpose).Unprotect(row.ProtectedToken));
     }
 
     /// <summary>One of the organization's cancel reasons (cancelling work needs one since 0.10.0).</summary>

@@ -250,10 +250,17 @@ public sealed class S3FileStorage : IFileStorage, IDisposable
         _bucketReady = true;
     }
 
-    public async Task SaveAsync(string key, Stream content, CancellationToken ct = default)
+    public Task SaveAsync(string key, Stream content, CancellationToken ct = default) => PutAsync(key, content, null, ct);
+
+    /// <summary>The tags go with the upload (the SDK sends them URL-encoded in the <c>x-amz-tagging</c> header); the task role needs <c>s3:PutObjectTagging</c>.</summary>
+    public Task SaveAsync(string key, Stream content, IReadOnlyDictionary<string, string> tags, CancellationToken ct = default) => PutAsync(key, content, tags, ct);
+
+    private async Task PutAsync(string key, Stream content, IReadOnlyDictionary<string, string>? tags, CancellationToken ct)
     {
         await EnsureBucketAsync(ct);
-        await _s3.PutObjectAsync(new PutObjectRequest { BucketName = _bucket, Key = key, InputStream = content, AutoCloseStream = false }, ct);
+        var request = new PutObjectRequest { BucketName = _bucket, Key = key, InputStream = content, AutoCloseStream = false };
+        if (tags is { Count: > 0 }) request.TagSet = tags.Select(t => new Tag { Key = t.Key, Value = t.Value }).ToList();
+        await _s3.PutObjectAsync(request, ct);
     }
 
     public async Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default)

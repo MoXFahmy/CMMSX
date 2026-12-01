@@ -2,17 +2,16 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace FourC.Cmms.Api.Features;
+namespace FourC.Cmms.Api.Infrastructure;
 
 /// <summary>
-/// Authenticator-app codes for the operator console (0.29.4): RFC 6238 TOTP with SHA-1, 6 digits and 30-second steps, the settings every
+/// Authenticator-app codes (0.29.4 for the operator console, shared with client two-step since 0.30.0): RFC 6238 TOTP with SHA-1, 6 digits and 30-second steps, the settings every
 /// authenticator app uses by default.
 /// </summary>
 public static class Totp
 {
     public const int Digits = 6;
     public const int PeriodSeconds = 30;
-    private const string Issuer = "CMX%20Console";
 
     /// <summary>A new secret: 20 random bytes (160 bits, the RFC's length for SHA-1).</summary>
     public static byte[] NewSecret() => RandomNumberGenerator.GetBytes(20);
@@ -47,11 +46,15 @@ public static class Totp
     }
 
     /// <summary>
-    /// The <c>otpauth://</c> address an authenticator app reads from the QR code. The account is the operator's e-mail address, escaped for the
-    /// address except its <c>@</c> (as authenticator apps show it).
+    /// The <c>otpauth://</c> address an authenticator app reads from the QR code. <paramref name="issuer"/> is the name the app shows
+    /// (<c>CMX Console</c> for operators, <c>CMX</c> for clients); the account is the person's e-mail address, escaped for the address except
+    /// its <c>@</c> (as authenticator apps show it).
     /// </summary>
-    public static string Uri(string email, byte[] secret) =>
-        $"otpauth://totp/{Issuer}:{System.Uri.EscapeDataString(email).Replace("%40", "@")}?secret={Base32.Encode(secret)}&issuer={Issuer}&digits={Digits}&period={PeriodSeconds}";
+    public static string Uri(string issuer, string account, byte[] secret)
+    {
+        var name = System.Uri.EscapeDataString(issuer);
+        return $"otpauth://totp/{name}:{System.Uri.EscapeDataString(account).Replace("%40", "@")}?secret={Base32.Encode(secret)}&issuer={name}&digits={Digits}&period={PeriodSeconds}";
+    }
 
     /// <summary>HOTP (RFC 4226) for one counter value: HMAC-SHA-1, dynamic truncation, 6 digits.</summary>
     private static string CodeAt(byte[] secret, long counter)
@@ -88,48 +91,5 @@ public static class Base32
         }
         if (bits > 0) text.Append(Alphabet[(buffer << (5 - bits)) & 31]);
         return text.ToString();
-    }
-}
-
-/// <summary>
-/// The ten one-time recovery codes an operator gets when they finish setting up (0.29.4), for when the phone with the authenticator is lost.
-/// Shown once; stored only as the SHA-256 of the code upper-cased without its dash.
-/// </summary>
-public static class RecoveryCodes
-{
-    public const int Count = 10;
-    /// <summary>No 0/O, 1/I/L or U: letters and digits that can't be misread.</summary>
-    private const string Alphabet = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
-
-    /// <summary>Ten new codes (<c>XXXX-XXXX</c>) and their hashes, in the same order.</summary>
-    public static (string[] Codes, List<string> Hashes) New()
-    {
-        var codes = new HashSet<string>();
-        while (codes.Count < Count)
-        {
-            var chars = new char[9];
-            for (var i = 0; i < chars.Length; i++) chars[i] = i == 4 ? '-' : Alphabet[RandomNumberGenerator.GetInt32(Alphabet.Length)];
-            codes.Add(new string(chars));
-        }
-        var list = codes.ToArray();
-        return (list, list.Select(Hash).ToList());
-    }
-
-    /// <summary>What is stored for a code: hex SHA-256 of the code upper-cased, without its dash and spaces (so either way of typing it matches).</summary>
-    public static string Hash(string code) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(new string((code ?? "").Where(c => c != '-' && !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant())));
-
-    /// <summary>Uses <paramref name="code"/> if it is one of <paramref name="hashes"/>: removes it (it never works again) and says true.</summary>
-    public static bool TryUse(List<string> hashes, string? code)
-    {
-        if (string.IsNullOrWhiteSpace(code) || code.Length > 40) return false;
-        var given = Encoding.ASCII.GetBytes(Hash(code));
-        var match = -1;
-        // Every stored hash is compared in constant time, so the time taken doesn't say which, or how much of one, matched.
-        for (var i = 0; i < hashes.Count; i++)
-            if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(hashes[i]), given) && match < 0) match = i;
-        if (match < 0) return false;
-        hashes.RemoveAt(match);
-        return true;
     }
 }

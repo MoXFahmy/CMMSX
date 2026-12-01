@@ -255,6 +255,21 @@ public static class OperatorAuth
     public static byte[] UnprotectSecret(IDataProtectionProvider protection, string protectedSecret) =>
         protection.CreateProtector(TotpPurpose).Unprotect(Convert.FromBase64String(protectedSecret));
 
+    /// <summary>
+    /// Opens <paramref name="op"/>'s authenticator secret. When the key ring has moved on (a new default key, as when 0.30.0 starts encrypting
+    /// the ring) the same secret is protected again with the current key on the tracked operator, to be kept by the caller's next save; the
+    /// secret itself never changes.
+    /// </summary>
+    public static byte[] UnprotectSecret(IDataProtectionProvider protection, Operator op)
+    {
+        var protector = protection.CreateProtector(TotpPurpose);
+        var stored = Convert.FromBase64String(op.ProtectedTotpSecret!);
+        if (protector is not IPersistedDataProtector persisted) return protector.Unprotect(stored);
+        var secret = persisted.DangerousUnprotect(stored, ignoreRevocationErrors: false, out var requiresMigration, out _);
+        if (requiresMigration) op.ProtectedTotpSecret = ProtectSecret(protection, secret);
+        return secret;
+    }
+
     // ---------------- Setup links ----------------
 
     /// <summary>
@@ -266,11 +281,11 @@ public static class OperatorAuth
         var token = SignUpConfirmation.NewToken();
         op.SetupTokenHash = SignUpConfirmation.Hash(token);
         op.SetupTokenExpires = now + SetupLinkLife;
-        var path = $"/operator/setup?token={token}";
+        var path = $"/operator/setup?token={LinkMail.TokenSlot}";
         var link = services.GetRequiredService<IConfiguration>()["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') + path : path;
         EmailContent content;
         using (Translator.Use(Languages.English)) content = EmailTemplates.OperatorSetup(op.FullName, link); // the console is English only
-        await services.GetRequiredService<EmailOutbox>().QueuePlatformAsync(db, SetupEventKey, op.Email, op.FullName, content, ct);
+        await services.GetRequiredService<EmailOutbox>().QueuePlatformAsync(db, SetupEventKey, op.Email, op.FullName, content, ct, linkToken: token);
     }
 
     // ---------------- Answers ----------------

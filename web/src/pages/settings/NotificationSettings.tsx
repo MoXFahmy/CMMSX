@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { Alert, Badge, Button, Card, Checkbox, Group, Stack, Switch, Table, Text, Title, Tooltip } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { withEmail } from './notifications';
+import { LAST_CHANGED, useLastChanged } from './useLastChanged';
+import { NOTIFICATION_KEYS } from './lastChangedKeys';
 import { RECIPIENT_KINDS, kindsOn, withKind, type GridRow } from './emailGrid';
 import { useTranslation } from 'react-i18next';
 import { IconMail, IconRefresh, IconSend } from '@tabler/icons-react';
@@ -22,6 +24,7 @@ export function NotificationSettings() {
   const { data: org } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const { data: log, refetch, isFetching } = useQuery({ queryKey: ['email-log'], queryFn: () => get<EmailLogItem[]>('/email/log') });
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const lastChanged = useLastChanged('Tenant', NOTIFICATION_KEYS); // who last changed e-mail on/off, the events or the recipients
   if (!status || !org) return null;
   const s = org.settings;
 
@@ -35,6 +38,7 @@ export function NotificationSettings() {
         notifySuccess(t('common.saved'));
         await qc.invalidateQueries({ queryKey: ['settings'] });
         await qc.invalidateQueries({ queryKey: ['email-status'] });
+        await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
       } catch (e) { notifyError(e); }
     });
     return queue.current;
@@ -55,7 +59,8 @@ export function NotificationSettings() {
           : <Alert color="teal" icon={<IconMail size={18} />}>{t('email.sendingFrom', { from: status.from })}</Alert>}
       <Card><Stack>
         <Group justify="space-between" align="flex-start">
-          <div><Title order={5}>{t('email.title')}</Title><Text c="dimmed" fz="sm">{t('email.hint')}</Text></div>
+          <div><Title order={5}>{t('email.title')}</Title><Text c="dimmed" fz="sm">{t('email.hint')}</Text>
+            {lastChanged && <Text c="dimmed" fz="xs">{lastChanged}</Text>}</div>
           <Button variant="light" leftSection={<IconSend size={16} />} onClick={sendTest} disabled={!status.allowed}>{t('email.sendTest')}</Button>
         </Group>
         <Switch label={t('email.enabled')} description={t('email.enabledHint')} checked={s.emailEnabled} disabled={!status.allowed}

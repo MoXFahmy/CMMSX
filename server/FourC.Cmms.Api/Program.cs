@@ -34,16 +34,27 @@ services.AddIdentityCore<AppUser>(o =>
         o.User.RequireUniqueEmail = true;
         o.Password.RequiredLength = 8;
         o.Password.RequireNonAlphanumeric = false;
-        o.Lockout.MaxFailedAccessAttempts = 8;
-        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+        // 8 tries, 10 minutes; wrong codes and passwords at sign-in are counted with the same numbers (TwoStepUser.CountFailureAsync, 0.30.0).
+        o.Lockout.MaxFailedAccessAttempts = TwoStepUser.MaxFailedAttempts;
+        o.Lockout.DefaultLockoutTimeSpan = TwoStepUser.LockFor;
+        // 0.30.0: store schema 3 adds the passkeys table (passkey sign-in ships in 0.30.0). CmmsDbContext pins the same version in its model.
+        o.Stores.SchemaVersion = CmmsDbContext.IdentitySchema;
     })
     .AddEntityFrameworkStores<CmmsDbContext>()
     .AddSignInManager()
     .AddClaimsPrincipalFactory<AppClaimsFactory>()
     .AddDefaultTokenProviders();
 
-// Sign-in cookies are encrypted with keys kept in the database, so sessions survive restarts and redeployments.
-services.AddDataProtection().SetApplicationName("FourC.Cmms").PersistKeysToDbContext<CmmsDbContext>();
+// Passkeys (0.30.0): bound to App:PublicUrl's host (the request's when it isn't set), the person always verified, the page's origin the site's own.
+services.AddOptions<IdentityPasskeyOptions>().Configure<IConfiguration>(PasskeyEndpoints.Configure);
+
+// The master key and the keys derived from it (0.30.0); a master key shorter than 32 characters stops the start.
+var securityKeys = SecurityKeys.FromConfig(builder.Configuration);
+services.AddSingleton(securityKeys);
+
+// Sign-in cookies are encrypted with keys kept in the database, so sessions survive restarts and redeployments. The keys themselves are
+// encrypted with a key from the master key (0.30.0), so the table alone opens nothing.
+services.AddDataProtection().SetApplicationName("FourC.Cmms").PersistKeysToDbContext<CmmsDbContext>().ProtectKeysWithMasterKey(securityKeys);
 
 // A request carrying an API key (0.26.0) is signed in by the key, never by a cookie it also carries; everything else by the cookie.
 services.AddAuthentication(ApiKeyAuth.Smart)
@@ -54,6 +65,8 @@ services.AddApiKeyLimits(builder.Configuration);
 services.AddAbuseLimits(builder.Configuration);
 // The client console's operators (0.29.4): their own cookie schemes and policies, never a client's; and the optional network allow-list.
 services.AddOperatorAuth(builder.Configuration);
+// The sign-in gate's pending ticket (0.30.0): cookie cmx.2step on /api/auth/two-step only, 5 minutes, between the password and the second step.
+services.AddSignInGate();
 services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "cmms.auth";
@@ -166,6 +179,10 @@ services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 
 var app = builder.Build();
 
+// No master key outside development: recovery codes are still keyed, but with a public constant, so the operator hears about it (0.30.0).
+if (!app.Services.GetRequiredService<SecurityKeys>().Configured && !app.Environment.IsDevelopment())
+    app.Logger.LogWarning("{Setting} is not set, so recovery codes are protected with a fixed key. Set it in production.", SecurityKeys.Setting);
+
 // E-mail confirmation asked for, but nothing can send the link (0.29.0): it stays off, and the operator hears why.
 if (SignUpConfirmation.StartupWarning(app.Configuration,
         app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<EmailOptions>>().Value.Available) is { } confirmationWarning)
@@ -180,6 +197,11 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     if (await FourC.Cmms.Core.Services.DatabaseSettings.EnsureReadCommittedSnapshotAsync(db))
         app.Logger.LogInformation("Turned on READ_COMMITTED_SNAPSHOT: reads no longer wait for other people's unsaved work.");
     await FourC.Cmms.Core.Services.DueBackfill.RunAsync(db);
+    // A key ring made before 0.30.0 holds its keys in plain text: with a master key set, an encrypted key becomes the default two days after this start.
+    await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(app.Services);
+    // 30 days after an encrypted key became the default, the plain keys are revoked (after the stored protected values move to the new key).
+    try { await KeyRingProtection.RevokePlainKeysAsync(app.Services, db); }
+    catch (Exception e) { app.Logger.LogError("Couldn't retire the plain data-protection keys ({Error}); they stay for now.", e.GetType().Name); }
     // Brands, models and units from the texts records carry (0.21.0): builds the starting lists on upgrade, then a few queries.
     await FourC.Cmms.Core.Services.ReferenceLists.ReconcileAllAsync(db, failed: (tenant, e) =>
         app.Logger.LogError(e, "Couldn't build the brand, model and unit lists for organization {Tenant}; it keeps working without them.", tenant));
@@ -208,6 +230,7 @@ app.UseAuthentication();
 app.UseSiteAccess();
 app.UseRateLimiter();
 app.UseApiKeyRules();
+app.UseOrgNetworks(); // office users only from the organization's allowed networks (0.30.0)
 app.UseSubscriptionGate();
 app.UseAuthorization();
 
@@ -226,10 +249,12 @@ app.MapScalarApiReference("/api/docs", (ScalarOptions options, HttpContext http)
 var api = app.MapGroup("/api");
 var version = app.Configuration["App:Version"] is { Length: > 0 } v ? v : "dev";
 // The release number (VERSION file, stamped into the assembly at build time); "version" stays the commit for deploy checks.
-var release = (typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
-    .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0.0.0-dev").Split('+')[0];
+var release = AppRelease.Number;
 api.MapGet("/health", () => Results.Ok(new { status = "ok", version, release })).AllowAnonymous();
 api.MapAuthEndpoints();
+api.MapTwoStepEndpoints();
+api.MapPasskeyEndpoints();
+api.MapSignInGateEndpoints();
 api.MapSiteEndpoints();
 api.MapLocationEndpoints();
 api.MapAssetEndpoints();
@@ -259,6 +284,9 @@ api.MapBudgetEndpoints();
 api.MapBrandEndpoints();
 api.MapUnitEndpoints();
 api.MapSecurityEndpoints();
+api.MapAccessReviewEndpoints();
+api.MapTrustEndpoints();
+app.MapSecurityTxt(); // /.well-known/security.txt, only while a contact is set (0.30.0)
 api.MapActivityEndpoints();
 api.MapAnonymiseEndpoints();
 api.MapStorageEndpoints();

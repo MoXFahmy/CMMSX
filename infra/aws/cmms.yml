@@ -65,6 +65,21 @@ Parameters:
     Description: >-
       Client console (0.29.4): public networks (CIDR, comma-separated) allowed to reach the operator API; everyone else
       gets 404. Public ranges only, never private or VPC ranges. Leave empty to allow any address.
+  SecurityContact:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[^@\\s:/]+@[^@\\s:/]+\\.[^@\\s:/]+$|^mailto:[^@\\s:/]+@[^@\\s:/]+\\.[^@\\s:/]+$|^https://\\S+$|^tel:\\+?[0-9()\\-.]{3,}$"
+    ConstraintDescription: "An e-mail address, or a mailto, https or tel link"
+    Description: >-
+      Trust page (0.30.0): the address (or a link) where people report a security problem. It appears on the trust page and
+      in /.well-known/security.txt. Leave empty until the owner has one: the page then says to contact CWorks and security.txt is not there.
+  TrustPagePublished:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Trust page (0.30.0): "true" shows the public page at /trust and links to it from the sign-in page and the security page.
+      "false" (the default) shows only "This page is coming soon", until the owner has approved the text. /trust/verify works either way.
 
   Domain:
     Type: String
@@ -82,6 +97,13 @@ Parameters:
     Description: >-
       ARN of a Secrets Manager secret (in this region) holding the Firebase service account key file, for push
       notifications to the Android app. You create the secret yourself; leave empty for no push.
+  MasterKeySecretArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$"
+    Description: >-
+      ARN of an existing master-key secret, e.g. the promoted Ireland replica after a disaster rebuild; empty = create one.
+      Never let a rebuilt stack create a new key: every recovery code and protected value made under the old one would be lost.
   AnthropicSecretArn:
     Type: String
     Default: ""
@@ -163,7 +185,12 @@ Conditions:
   HasOperatorBootstrapEmail: !Not [!Equals [!Ref OperatorBootstrapEmail, ""]]
   HasOperatorNotifyEmail: !Not [!Equals [!Ref OperatorNotifyEmail, ""]]
   HasOperatorAllowedNetworks: !Not [!Equals [!Ref OperatorAllowedNetworks, ""]]
+  HasSecurityContact: !Not [!Equals [!Ref SecurityContact, ""]]
   HasPush: !Not [!Equals [!Ref PushSecretArn, ""]]
+  HasMasterKeyArn: !Not [!Equals [!Ref MasterKeySecretArn, ""]]
+  CreateMasterKey: !Equals [!Ref MasterKeySecretArn, ""]
+  # Secrets Manager refuses a replica in the secret's own Region, so a stack in Ireland keeps no replica of its own.
+  InIreland: !Equals [!Ref "AWS::Region", eu-west-1]
   HasAi: !Not [!Equals [!Ref AnthropicSecretArn, ""]]
   CopyByReplication: !Equals [!Ref IrelandDatabaseCopy, replication]
   CopyByHourlySnapshots: !Equals [!Ref IrelandDatabaseCopy, hourly-snapshots]
@@ -327,6 +354,26 @@ Resources:
         GenerateStringKey: password
         PasswordLength: 32
         ExcludePunctuation: true
+
+  # The master key (0.30.0): one random value the app derives its other keys from (recovery-code hashes now, later the data-protection key
+  # ring). Kept when the stack is deleted or the secret replaced: losing it would make every recovery code and everything protected by a key
+  # derived from it unreadable. Replicated to Ireland, so a rebuild in the recovery region can still read it.
+  SecurityKeySecret:
+    Type: AWS::SecretsManager::Secret
+    Condition: CreateMasterKey
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "CMX master key (${AWS::StackName})"
+      # NEVER edit GenerateSecretString (its template, key name, length or character rules): CloudFormation answers any change to it by
+      # generating a NEW value, which rotates the master key in place. The data-protection key ring and every recovery code would then be
+      # unreadable: everyone is signed out, two-step codes and recovery codes stop working, and e-mailed links die.
+      GenerateSecretString:
+        SecretStringTemplate: "{}"
+        GenerateStringKey: masterKey
+        PasswordLength: 64
+        ExcludePunctuation: true
+      ReplicaRegions: !If [InIreland, !Ref "AWS::NoValue", [{ Region: eu-west-1 }]]
 
   DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
@@ -778,6 +825,7 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource:
                   - !Ref DatabaseSecret
+                  - !If [HasMasterKeyArn, !Ref MasterKeySecretArn, !Ref SecurityKeySecret]
                   - !Ref ImportMachineSqlSecret
                   - !If [HasPush, !Ref PushSecretArn, !Ref AWS::NoValue]
                   - !If [HasAi, !Ref AnthropicSecretArn, !Ref AWS::NoValue]
@@ -800,7 +848,8 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                # PutObjectTagging: export zips are tagged cmx-kind=export so Ireland's lifecycle rule can expire their copies (0.30.0).
+                Action: [s3:GetObject, s3:PutObject, s3:PutObjectTagging, s3:DeleteObject]
                 Resource: !Sub "${FilesBucket.Arn}/*"
               - Effect: Allow
                 Action: s3:ListBucket # lets a missing file read as "not found" rather than "access denied"
@@ -916,6 +965,8 @@ Resources:
             - { Name: ForwardedHeaders__ProtoHeaderName, Value: CloudFront-Forwarded-Proto }
             # The visitor's own address for the sign-in and sign-up limits (0.29.0), from CloudFront. Never stored or logged.
             - { Name: Abuse__ViewerAddressHeader, Value: CloudFront-Viewer-Address }
+            # The visitor's country (two letters) for the new-country sign-in alert (0.30.0), from CloudFront. Only the country is ever kept.
+            - { Name: Abuse__ViewerCountryHeader, Value: CloudFront-Viewer-Country }
             # Traffic to the database stays inside the VPC; the RDS certificate is not in the container's trust store.
             - Name: ConnectionStrings__Cmms
               Value: !Sub "Server=tcp:${Database.Endpoint.Address},${Database.Endpoint.Port};Database=cmms;Encrypt=True;TrustServerCertificate=True;Connection Timeout=60"
@@ -939,6 +990,9 @@ Resources:
             - !If [HasOperatorBootstrapEmail, { Name: Operator__BootstrapEmail, Value: !Ref OperatorBootstrapEmail }, !Ref AWS::NoValue]
             - !If [HasOperatorNotifyEmail, { Name: Operator__NotifyEmail, Value: !Ref OperatorNotifyEmail }, !Ref AWS::NoValue]
             - !If [HasOperatorAllowedNetworks, { Name: Operator__AllowedNetworks, Value: !Ref OperatorAllowedNetworks }, !Ref AWS::NoValue]
+            # The public trust page (0.30.0): hidden until the owner approves the text; the contact is left out while empty.
+            - { Name: Trust__Published, Value: !Ref TrustPagePublished }
+            - !If [HasSecurityContact, { Name: Trust__SecurityContact, Value: !Ref SecurityContact }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
             # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.
@@ -953,6 +1007,8 @@ Resources:
           Secrets:
             - { Name: Database__User, ValueFrom: !Sub "${DatabaseSecret}:username::" }
             - { Name: Database__Password, ValueFrom: !Sub "${DatabaseSecret}:password::" }
+            # The master key (0.30.0), from its own secret. Never in an environment variable.
+            - { Name: Security__MasterKey, ValueFrom: !If [HasMasterKeyArn, !Sub "${MasterKeySecretArn}:masterKey::", !Sub "${SecurityKeySecret}:masterKey::"] }
             # Push notifications (0.11.0): the Firebase key, from the secret you created. Never in an environment variable.
             - !If [HasPush, { Name: Push__ServiceAccountJson, ValueFrom: !Ref PushSecretArn }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the Claude API key, from the secret you created. Never in an environment variable.
@@ -1489,6 +1545,66 @@ Resources:
       TreatMissingData: ignore
       AlarmActions: [!Ref AlertTopic]
 
+  # 0.30.0: "LinkEmailCapReached {TenantId}" is logged when an organization has asked for 50 link e-mails (password resets, sign-up
+  # confirmations) in a day and CMX stopped sending more. Someone is probably using an organization's sign-in page to spam.
+  LinkEmailCapReachedMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.Message = "LinkEmailCapReached*" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "CMX/${AWS::StackName}"
+          MetricName: LinkEmailCapReached
+          MetricValue: "1"
+          Unit: Count
+
+  LinkEmailCapReachedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-link-email-cap-reached"
+      AlarmDescription: An organization reached its daily cap of link e-mails (password resets and sign-up confirmations), so CMX stopped sending more to it.
+      Namespace: !Sub "CMX/${AWS::StackName}"
+      MetricName: LinkEmailCapReached
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # SES's own sender reputation. A bounce rate of 5 % puts the sending account under review at AWS (10 % can pause it); 0.1 % complaints is
+  # AWS's warning line.
+  SesBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ses-bounce-rate"
+      AlarmDescription: SES reputation bounce rate is 5 % or more.
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  SesComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ses-complaint-rate"
+      AlarmDescription: SES reputation complaint rate is 0.1 % or more.
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.001
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
   # AWS Backup: a snapshot or its copy to Ireland that failed, was stopped or never started in its window.
   BackupJobFailures:
     Type: AWS::Events::Rule
@@ -1534,7 +1650,7 @@ Resources:
 
   # ---------------------------------------------------------------- HTTPS front end (CloudFront)
   # Forwards everything the app needs (cookies, query strings, headers) plus CloudFront-Forwarded-Proto and the visitor's
-  # address (CloudFront-Viewer-Address, for the app's per-address limits).
+  # address (CloudFront-Viewer-Address, for the app's per-address limits) and country (CloudFront-Viewer-Country, for sign-in alerts).
   OriginRequestPolicy:
     Type: AWS::CloudFront::OriginRequestPolicy
     Properties:
@@ -1543,7 +1659,7 @@ Resources:
         Comment: CMX - forward everything to the app
         HeadersConfig:
           HeaderBehavior: allViewerAndWhitelistCloudFront
-          Headers: [CloudFront-Forwarded-Proto, CloudFront-Viewer-Address]
+          Headers: [CloudFront-Forwarded-Proto, CloudFront-Viewer-Address, CloudFront-Viewer-Country]
         CookiesConfig: { CookieBehavior: all }
         QueryStringsConfig: { QueryStringBehavior: all }
 

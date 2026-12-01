@@ -36,6 +36,7 @@ public class SubscriptionGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         var asset = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site))));
+        var person = await UserAsync(fx, org.Admin, "Technician");
         Assert.Equal(SubscriptionState.ReadOnly, await MoveAsync(org.Tenant, t => t.EndsOn = Utc.AddDays(-2)));
 
         var refused = await org.Admin.PutAsJsonAsync($"/api/assets/{asset}", Asset(org.Site, "Renamed"));
@@ -53,6 +54,9 @@ public class SubscriptionGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var change = await org.Admin.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = "wrong", newPassword = "Passw0rd!y" });
         Assert.NotEqual((HttpStatusCode)423, change.StatusCode);
         Assert.NotEqual((HttpStatusCode)423, (await org.Admin.DeleteAsync($"/api/users/{org.AdminId}/devices/{Guid.NewGuid()}")).StatusCode);
+        // An administrator can still force someone out (0.30.0).
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{person.Id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false }));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await person.Client.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await org.Admin.PostAsync("/api/auth/logout", null)).StatusCode);
     }
 

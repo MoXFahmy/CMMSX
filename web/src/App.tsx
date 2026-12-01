@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Center, Loader } from '@mantine/core';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from './auth/AuthContext';
@@ -10,6 +11,8 @@ import { AssetsPage } from './pages/assets/AssetsPage';
 import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { AccessReviewPage } from './pages/settings/AccessReviewPage';
+import { AccessReviewPrintPage } from './print/AccessReviewPrintPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { WorkOrdersPage } from './pages/work/WorkOrdersPage';
 import { WorkOrderDetailPage } from './pages/work/WorkOrderDetailPage';
@@ -37,6 +40,7 @@ import { MyApprovalsPage } from './pages/approvals/MyApprovalsPage';
 import { WorkOrderPrintPage } from './pages/work/WorkOrderPrintPage';
 import { ReportsPage, ReportViewPage } from './pages/reports/ReportsPage';
 import { BudgetsPage } from './pages/reports/BudgetsPage';
+import { AccountTwoStepPage } from './pages/account/AccountTwoStepPage';
 
 import { TechApp } from './tech/TechApp';
 import { OperatorApp } from './operator/OperatorApp';
@@ -46,10 +50,21 @@ import { AvailabilityPage } from './pages/planning/AvailabilityPage';
 import { TimesheetPage } from './pages/planning/TimesheetPage';
 import { QrRedirect } from './pages/QrRedirect';
 import { ConfirmEmailPage } from './pages/AuthPages';
+import { NetworkRefusedPage } from './pages/NetworkRefusedPage';
+import { isNetworkRefused, subscribeNetworkRefused } from './pages/settings/networks';
 import { RequestFeedbackPage } from './pages/work/RequestFeedbackPage';
+import { TrustPage } from './pages/trust/TrustPage';
+import { VerifyPage } from './pages/trust/VerifyPage';
 export function App() {
   const { me, loading } = useAuth();
   const location = useLocation();
+  const networkRefused = useSyncExternalStore(subscribeNetworkRefused, isNetworkRefused);
+  // The public trust page and the verification check (0.30.0) need no sign-in, and are shown the same to people who are signed in, also outside their allowed networks (R59).
+  const trustPath = location.pathname.replace(/\/+$/, '');
+  if (trustPath === '/trust') return <Routes><Route path="/trust" element={<TrustPage />} /></Routes>;
+  if (trustPath === '/trust/verify') return <Routes><Route path="/trust/verify" element={<VerifyPage />} /></Routes>;
+  // An office user outside the organization's allowed networks (0.30.0): the whole page says so, with a sign-out button.
+  if (networkRefused) return <NetworkRefusedPage />;
   // The technician view's start page works without a connection or a sign-in check (the Android app opens here).
   if (location.pathname === '/tech' || location.pathname.startsWith('/tech/')) return <TechApp />;
   // The CWorks console (0.29.4) has its own sign-in and cookies: never behind the client sign-in check.
@@ -76,6 +91,7 @@ export function App() {
       <Route path="purchasing/orders/:id/print" element={<PoPrintPage />} />
       <Route path="work-requests/:id/print" element={<RequestPrintPage />} />
       <Route path="work-orders/:id/print" element={<WorkOrderPrintPage />} />
+      <Route path="settings/security/access-reviews/:id/print" element={<AccessReviewPrintPage />} />
       <Route path="labels" element={<LabelsPage />} />
       <Route path="q/:type/:id" element={<QrRedirect />} />
       <Route element={<AppLayout />}>
@@ -123,6 +139,8 @@ export function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/budgets" element={<BudgetsPage />} />
         <Route path="reports/:key" element={<ReportViewPage />} />
+        <Route path="account/two-step" element={<AccountTwoStepPage />} />
+        <Route path="settings/security/access-reviews/:id" element={<AccessReviewPage />} />
         <Route path="settings/*" element={<SettingsPage />} />
         <Route path="soon/:module" element={<ComingSoonPage />} />
         <Route path="login" element={<AfterLogin />} />

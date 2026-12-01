@@ -39,7 +39,13 @@ public class Tenant : Entity
     public DateTimeOffset? SetupSince { get; set; }
     /// <summary>When the organization went live after its setup; null if it never had a setup stage.</summary>
     public DateTimeOffset? WentLiveAt { get; set; }
+    /// <summary>0.30.0: the first day of the month whose automatic export was last made; null = never.</summary>
+    public DateOnly? LastMonthlyExportFor { get; set; }
 }
+
+/// <summary>0.30.0: who must sign in with a code from an authenticator app (combine the groups).</summary>
+[Flags]
+public enum TwoStepGroups { None = 0, Administrators = 1, Approvers = 2, Buyers = 4, Everyone = 8 }
 
 /// <summary>Per-tenant configuration stored as JSON. Replaces the legacy keyvalue / relable / tblFeatures tables.</summary>
 /// <summary>
@@ -58,10 +64,27 @@ public class SecuritySettings
     public bool OneSessionPerUser { get; set; }
     /// <summary>Activity older than this many months is deleted nightly; null = keep everything (12–120 otherwise).</summary>
     public int? ActivityRetentionMonths { get; set; }
+    /// <summary>0.30.0: who must use two-step sign-in; None = nobody is made to.</summary>
+    public TwoStepGroups RequireTwoStepFor { get; set; }
+    /// <summary>0.30.0: addresses or ranges (CIDR) office users may sign in from; empty = anywhere.</summary>
+    public List<string> AllowedNetworks { get; set; } = [];
+    /// <summary>The allowed networks also apply to API keys.</summary>
+    public bool NetworksCoverApiKeys { get; set; }
+    /// <summary>Minutes without use before a sign-in ends; null = the default (720).</summary>
+    public int? IdleMinutes { get; set; }
+    /// <summary>Hours a sign-in may last in all; null = no maximum.</summary>
+    public int? MaxSessionHours { get; set; }
+    /// <summary>E-mail people about sign-ins from a new device or country.</summary>
+    public bool SignInAlerts { get; set; }
+    /// <summary>The due date of the access review a reminder was last e-mailed for.</summary>
+    public DateOnly? AccessReviewReminderSentFor { get; set; }
 }
 
 public class TenantSettings
 {
+    /// <summary>0.30.0: a full export of the organization is made and kept 7 days on the 1st of each month.</summary>
+    public bool MonthlyExport { get; set; }
+
     /// <summary>0.25.0: password rules, one session per person and activity retention.</summary>
     public SecuritySettings Security { get; set; } = new();
 

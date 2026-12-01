@@ -9,12 +9,23 @@ public class SubscriptionGatePathTests
     [Theory]
     [InlineData("/api/auth/change-password", true)]
     [InlineData("/API/Auth/x", true)]
+    [InlineData("/api/auth/me/two-step/authenticator/start", true)]
+    [InlineData("/api/auth/two-step", true)] // the sign-in gate's second step (0.30.0)
+    [InlineData("/api/auth/two-step/setup/confirm", true)]
+    [InlineData("/api/settings/security/two-step", false)]
+    [InlineData("/api/settings/data/monthly-export", true)] // the monthly copy's switch (R64), this path only
+    [InlineData("/api/settings/data", false)]
+    [InlineData("/api/settings/data/monthly-export/x", false)]
     [InlineData("/api/authx", false)]
     [InlineData("/api/devices/abc", true)]
     [InlineData("/api/devicesfoo", false)]
     [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f", false)]
     [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/devices/abc", true)]
     [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/roles", false)]
+    [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/sign-out-everywhere", true)] // an administrator's force-out (0.30.0)
+    [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/sign-out-everywhere/", true)]
+    [InlineData("/api/users/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/sign-out-everywhere/x", false)]
+    [InlineData("/api/users/sign-out-everywhere", false)]
     [InlineData("/api/organization-exports", true)]
     [InlineData("/api/organization-exports/7f6c1e9e-1111-4b1a-9c1d-2a3b4c5d6e7f/download", true)]
     [InlineData("/api/organization-exportsx", false)]

@@ -9,6 +9,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.AspNetCore.Hosting;
@@ -61,6 +62,23 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
 
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient c, Guid client, string? confirmName, string? reason = null) =>
         c.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/operator/clients/{client}") { Content = JsonContent.Create(new { confirmName, skipExportReason = reason }) });
+
+    [Fact]
+    public void Final_certificate_says_the_file_copies_in_Ireland_were_purged()
+    {
+        var at = new DateTimeOffset(2027, 3, 5, 9, 0, 0, TimeSpan.Zero);
+        var day = new DateOnly(2027, 3, 5);
+        var facts = new DeletionCertificates.Facts("ABCD-EFGH-JKLM-NPQR", true, "Gone Co", Guid.NewGuid(), at.AddYears(-1), at.AddDays(-30), "CWorks",
+            JsonSerializer.Deserialize<JsonElement>("{}"), true, null, at.AddDays(-30), 0, day.AddDays(60), at, day.AddMonths(12), "UTC");
+
+        var mail = EmailTemplates.DeletionCertificate(facts, "https://cmms.test/trust/verify?code=x");
+
+        // Only the file copies are purged; Ireland's database snapshots expire by "Database backups gone by" (A4).
+        Assert.Contains("The file copies kept in Ireland were purged on 5 Mar 2027.", mail.Text);
+        Assert.Contains("File copies in Ireland purged: 5 Mar 2027", mail.Text);
+        Assert.DoesNotContain("Ireland copies purged", mail.Text + mail.Html);
+        Assert.DoesNotContain("The copies kept in Ireland", mail.Text + mail.Html);
+    }
 
     /// <summary>The deletion a 202 started, once the background worker has finished it.</summary>
     private async Task<Guid> DeletedAsync(HttpResponseMessage r)
@@ -651,5 +669,296 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Equal(1, await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None));
         await AskAsync();
         Assert.DoesNotContain(await RowsOfAsync(org.Tenant), kv => kv.Value > 0);
+    }
+
+    // ---------------- Deletion certificate (0.30.0) ----------------
+
+    private const string Verify = "/api/trust/verify";
+    private static string CertificateUrl(Guid deletion) => $"/api/operator/deletions/{deletion}/certificate";
+
+    /// <summary>A client suspended and deleted, the worker having finished: the deletion's id and the client's id.</summary>
+    private async Task<(Guid Deletion, Guid Client)> FinishedAsync(HttpClient owner)
+    {
+        var org = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, org.Tenant);
+        return (await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over")), org.Tenant);
+    }
+
+    [SkippableFact]
+    public async Task New_deletion_has_a_certificate_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, _) = await FinishedAsync(owner);
+
+        var code = (await RecordAsync(id)).CertificateCode;
+        Assert.Matches(@"^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$", code); // set when the deletion completed, not on first open
+        Assert.Equal(VerificationCodes.Normalise(code), code);
+        Assert.Equal(code, (await Ok(await owner.GetAsync(CertificateUrl(id)))).GetProperty("code").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Unfinished_deletion_has_no_certificate()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, org.Tenant);
+        var id = await StartedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over")); // the worker hasn't run
+
+        Assert.Null((await RecordAsync(id)).CertificateCode);
+        var r = await owner.GetAsync(CertificateUrl(id));
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal("The deletion hasn't finished yet.", await Title(r));
+        Assert.Null((await RecordAsync(id)).CertificateCode); // opening it gave it no code
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(CertificateUrl(Guid.NewGuid()))).StatusCode);
+
+        // Even a code on an unfinished record never verifies.
+        var planted = VerificationCodes.New();
+        await DbAsync(fx, db => db.ClientDeletions.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.CertificateCode, planted)));
+        Assert.Equal(HttpStatusCode.NotFound, (await fx.Client().GetAsync($"{Verify}?code={planted}")).StatusCode);
+
+        await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync(CertificateUrl(id))).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Certificate_uses_the_completion_date()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, client) = await FinishedAsync(owner);
+        // The deletion was asked for earlier than it finished: the certificate dates the deletion by when the data went.
+        var asked = DateTimeOffset.UtcNow.AddHours(-3);
+        await DbAsync(fx, db => db.ClientDeletions.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.DeletedAt, asked)));
+        var d = await RecordAsync(id);
+
+        var c = await Ok(await owner.GetAsync(CertificateUrl(id)));
+        Assert.Equal(d.CompletedAt, c.GetProperty("deletedAt").GetDateTimeOffset());
+        Assert.NotEqual(asked, c.GetProperty("deletedAt").GetDateTimeOffset());
+        Assert.Equal(d.CompletedAt, c.GetProperty("londonFilesErasedAt").GetDateTimeOffset());
+        Assert.Equal("CWorks", c.GetProperty("deletedBy").GetString());
+        Assert.Equal(Name, c.GetProperty("clientName").GetString());
+        Assert.Equal(client, c.GetProperty("clientId").GetGuid());
+        Assert.Equal(d.ClientCreatedAt, c.GetProperty("createdAt").GetDateTimeOffset());
+        Assert.False(c.GetProperty("exportUsed").GetBoolean());
+        Assert.Equal("Contract over", c.GetProperty("skippedExportReason").GetString());
+        Assert.Equal(d.LondonFileVersionsGoneBy, DateOnly.Parse(c.GetProperty("londonVersionsGoneBy").GetString()!));
+        Assert.Equal(d.DatabaseCopiesGoneBy, DateOnly.Parse(c.GetProperty("databaseCopiesGoneBy").GetString()!));
+        Assert.Equal(JsonValueKind.Object, c.GetProperty("counts").ValueKind);
+        // Every field of the contract, and no more.
+        Assert.Equal(["clientId", "clientName", "code", "counts", "createdAt", "databaseCopiesGoneBy", "deletedAt", "deletedBy", "exportUsed", "filesNotDeleted", "final",
+            "irelandPurgedAt", "londonFilesErasedAt", "londonVersionsGoneBy", "skippedExportReason", "timeZone"], c.EnumerateObject().Select(p => p.Name).Order().ToArray());
+    }
+
+    [SkippableFact]
+    public async Task Old_record_gets_a_code_on_open()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var (id, _) = await FinishedAsync(owner);
+        await DbAsync(fx, db => db.ClientDeletions.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.CertificateCode, (string?)null))); // a 0.29.x record
+        Assert.Null((await RecordAsync(id)).CertificateCode);
+
+        // Several opens at once all see the one code that was kept.
+        var opened = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => (i % 2 == 0 ? owner : support).GetAsync(CertificateUrl(id))));
+        var codes = new List<string>();
+        foreach (var r in opened) codes.Add((await Ok(r)).GetProperty("code").GetString()!);
+        Assert.Single(codes.Distinct());
+        Assert.Equal(codes[0], (await RecordAsync(id)).CertificateCode);
+        Assert.Equal(codes[0], (await Ok(await owner.GetAsync(CertificateUrl(id)))).GetProperty("code").GetString()); // and it stays
+        Assert.Equal("deletion", (await Ok(await fx.Client().GetAsync($"{Verify}?code={codes[0]}"))).GetProperty("kind").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Certificate_provisional_until_purge_marked()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, _) = await FinishedAsync(owner);
+        var before = await Ok(await owner.GetAsync(CertificateUrl(id)));
+        Assert.False(before.GetProperty("final").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, before.GetProperty("irelandPurgedAt").ValueKind);
+        var code = before.GetProperty("code").GetString();
+        Assert.False((await Ok(await fx.Client().GetAsync($"{Verify}?code={code}"))).GetProperty("final").GetBoolean());
+
+        await Ok(await owner.PostAsync($"/api/operator/deletions/{id}/ireland-purged", null));
+        var after = await Ok(await owner.GetAsync(CertificateUrl(id)));
+        Assert.True(after.GetProperty("final").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, after.GetProperty("irelandPurgedAt").ValueKind);
+        Assert.Equal(code, after.GetProperty("code").GetString()); // the same code, now final
+        Assert.True((await Ok(await fx.Client().GetAsync($"{Verify}?code={code}"))).GetProperty("final").GetBoolean());
+    }
+
+    [SkippableFact]
+    public async Task Email_needs_owner_and_keeps_no_address()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var (id, client) = await FinishedAsync(owner);
+        var url = $"{CertificateUrl(id)}/email";
+        var to = Addr("auditor");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PostAsJsonAsync(url, new { to })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await fx.Client().PostAsJsonAsync(url, new { to })).StatusCode);
+        foreach (var bad in new[] { "", "not an address", "a@b", "a@x.com; b@y.com" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(url, new { to = bad })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync($"{CertificateUrl(Guid.NewGuid())}/email", new { to })).StatusCode);
+        Assert.Empty(fx.Emails.To(to));
+
+        // An unfinished deletion has no certificate to send.
+        var other = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, other.Tenant);
+        var open = await StartedAsync(await DeleteAsync(owner, other.Tenant, Name, "Contract over"));
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync($"{CertificateUrl(open)}/email", new { to })).StatusCode);
+        await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None);
+
+        await Ok(await owner.PostAsJsonAsync(url, new { to = $"  {to}  " }));
+        // Until it is sent, the address lives in the outbox row alone.
+        var queued = Assert.Single(await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.EventKey == "deletion.certificate" && e.ToAddress == to).ToListAsync()));
+        Assert.Equal(Guid.Empty, queued.TenantId);
+        var sender = fx.Factory!.Services.GetRequiredService<EmailSenderService>();
+        while (await sender.RunOnceAsync() > 0) { }
+
+        var code = (await RecordAsync(id)).CertificateCode!;
+        var mail = Assert.Single(fx.Emails.To(to));
+        Assert.Contains($"/trust/verify?code={code}", mail.Text);
+        Assert.Contains(code, mail.Html);
+        Assert.Contains(Name, mail.Text);
+        Assert.DoesNotContain("30 days", mail.Text);
+        Assert.Contains("about five weeks", mail.Text); // provisional: the Ireland copies are still to go
+        Assert.Contains("the file copies kept in Ireland are still to be purged", mail.Text); // the files: database snapshots there expire on their own (A4)
+        Assert.DoesNotContain("Ireland copies purged", mail.Text);
+        Assert.Contains("provisional", mail.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("final certificate", mail.Text, StringComparison.OrdinalIgnoreCase); // no promise of a second e-mail
+        // The e-mail is the recipient's only copy: every row of the certificate is in it.
+        var rec = await RecordAsync(id);
+        var cert = await Ok(await owner.GetAsync(CertificateUrl(id)));
+        foreach (var row in new[] { "Client id: " + client, "Created:", "Deleted:", "Deleted by: CWorks", "No export: Contract over", "Records removed:", "London files erased:",
+            "London old versions gone by: " + rec.LondonFileVersionsGoneBy.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
+            "File copies in Ireland purged: Not yet", "Database backups gone by: " + rec.DatabaseCopiesGoneBy.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), "Status: Provisional" })
+            Assert.Contains(row, mail.Text);
+        foreach (var kind in cert.GetProperty("counts").EnumerateObject().Where(k => k.Value.GetInt64() > 0))
+            Assert.Contains($"{kind.Value.GetInt64():N0} {kind.Name}", mail.Text);
+
+        // Sent: no row, log entry, record or text holds the address any more.
+        var rows = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.EventKey == "deletion.certificate").ToListAsync());
+        Assert.DoesNotContain(rows, r => r.ToAddress == to);
+        var sentRow = rows.Single(r => r.Id == queued.Id);
+        Assert.Equal(EmailStatus.Sent, sentRow.Status);
+        Assert.Equal("", sentRow.ToAddress);
+        Assert.Null(sentRow.ToName);
+        Assert.Null(sentRow.LastError);
+        Assert.DoesNotContain(to, sentRow.Subject + sentRow.HtmlBody + sentRow.TextBody + sentRow.ReplyTo);
+        var log = (await LogAsync(client)).Single(e => e.Action == "EmailedDeletionCertificate");
+        Assert.Equal("Owner Person", log.OperatorName);
+        Assert.Contains(id.ToString(), log.Changes);
+        Assert.DoesNotContain(to, log.Changes + log.Reason + log.OperatorName + log.ClientName);
+        Assert.DoesNotContain(to, await DbAsync(fx, async db => string.Concat(await db.OperatorLogEntries.AsNoTracking().Select(e => e.Changes + e.Reason).ToListAsync())));
+        Assert.DoesNotContain(to, JsonSerializer.Serialize(await RecordAsync(id)));
+    }
+
+    [SkippableFact]
+    public async Task A_failed_certificate_email_forgets_the_address_too()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var to = Addr("fail"); // the test sender rejects an address with "fail" in it, quoting the address in its error
+        var id = await DbAsync(fx, async db =>
+        {
+            var row = new OutboundEmail { TenantId = Guid.Empty, EventKey = "deletion.certificate", ToAddress = to, ToName = "x", Subject = "s", HtmlBody = "h", TextBody = "t", Attempts = 4, Status = EmailStatus.Pending };
+            db.OutboundEmails.Add(row);
+            await db.SaveChangesAsync();
+            return row.Id;
+        });
+        while (await fx.Factory!.Services.GetRequiredService<EmailSenderService>().RunOnceAsync() > 0) { }
+        var row = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == id));
+        Assert.Equal(EmailStatus.Failed, row.Status);
+        Assert.Equal("", row.ToAddress);
+        Assert.DoesNotContain(to, row.LastError ?? "");
+    }
+
+    [SkippableFact]
+    public async Task Verify_shows_deletion_summary()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, _) = await FinishedAsync(owner);
+        var d = await RecordAsync(id);
+        var visitor = fx.Client();
+
+        foreach (var typed in new[] { d.CertificateCode!, d.CertificateCode!.ToLowerInvariant(), d.CertificateCode.Replace("-", " ") })
+        {
+            var r = await visitor.GetAsync($"{Verify}?code={Uri.EscapeDataString(typed)}");
+            Assert.Equal("no-store", r.Headers.CacheControl?.ToString());
+            var v = await Ok(r);
+            Assert.Equal(["clientName", "databaseCopiesGoneBy", "deletedAt", "final", "irelandPurgedAt", "kind", "timeZone"], v.EnumerateObject().Select(p => p.Name).Order().ToArray());
+            Assert.Equal("deletion", v.GetProperty("kind").GetString());
+            Assert.Equal(Name, v.GetProperty("clientName").GetString());
+            Assert.Equal(d.CompletedAt, v.GetProperty("deletedAt").GetDateTimeOffset());
+            Assert.False(v.GetProperty("final").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, v.GetProperty("irelandPurgedAt").ValueKind);
+            Assert.Equal(d.DatabaseCopiesGoneBy, DateOnly.Parse(v.GetProperty("databaseCopiesGoneBy").GetString()!));
+        }
+        // Nothing else of the deletion is shown.
+        var text = await (await visitor.GetAsync($"{Verify}?code={d.CertificateCode}")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain(d.ClientId.ToString(), text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(d.Slug, text);
+
+        // A code that isn't one, or isn't a deletion's, is unknown.
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{Verify}?code={VerificationCodes.New()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync($"{Verify}?code=%27%20OR%201%3D1--")).StatusCode);
+
+        await Ok(await owner.PostAsync($"/api/operator/deletions/{id}/ireland-purged", null));
+        var done = await Ok(await visitor.GetAsync($"{Verify}?code={d.CertificateCode}"));
+        Assert.True(done.GetProperty("final").GetBoolean());
+        Assert.NotEqual(JsonValueKind.Null, done.GetProperty("irelandPurgedAt").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task Files_left_behind_keep_the_certificate_provisional()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, _) = await FinishedAsync(owner);
+        await Ok(await owner.PostAsync($"/api/operator/deletions/{id}/ireland-purged", null));
+        Assert.True((await Ok(await owner.GetAsync(CertificateUrl(id)))).GetProperty("final").GetBoolean()); // purged, no files left: final
+
+        await DbAsync(fx, db => db.ClientDeletions.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.FilesNotDeleted, 2)));
+        var c = await Ok(await owner.GetAsync(CertificateUrl(id)));
+        Assert.False(c.GetProperty("final").GetBoolean());
+        Assert.Equal(2, c.GetProperty("filesNotDeleted").GetInt32());
+        Assert.Equal(JsonValueKind.Null, c.GetProperty("londonFilesErasedAt").ValueKind);
+        var v = await Ok(await fx.Client().GetAsync($"{Verify}?code={c.GetProperty("code").GetString()}"));
+        Assert.False(v.GetProperty("final").GetBoolean());
+        Assert.DoesNotContain("filesNotDeleted", v.EnumerateObject().Select(p => p.Name)); // the verify fields stay as they were
+
+        var to = Addr("auditor");
+        await Ok(await owner.PostAsJsonAsync($"{CertificateUrl(id)}/email", new { to }));
+        var sender = fx.Factory!.Services.GetRequiredService<EmailSenderService>();
+        while (await sender.RunOnceAsync() > 0) { }
+        var mail = Assert.Single(fx.Emails.To(to));
+        Assert.Contains("2 files could not be erased", mail.Text);
+        Assert.Contains("provisional", mail.Text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("data and files", mail.Text);
+    }
+
+    [SkippableFact]
+    public async Task Email_dates_use_the_clients_time_zone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var (id, _) = await FinishedAsync(owner);
+        // 22:30 UTC on 10 Jan is 00:30 on 11 Jan in Cairo (UTC+2 in winter).
+        var done = new DateTimeOffset(2027, 1, 10, 22, 30, 0, TimeSpan.Zero);
+        await DbAsync(fx, db => db.ClientDeletions.Where(d => d.Id == id).ExecuteUpdateAsync(s => s.SetProperty(d => d.CompletedAt, done).SetProperty(d => d.TimeZone, "Africa/Cairo")));
+        var to = Addr("auditor");
+        await Ok(await owner.PostAsJsonAsync($"{CertificateUrl(id)}/email", new { to }));
+        var sender = fx.Factory!.Services.GetRequiredService<EmailSenderService>();
+        while (await sender.RunOnceAsync() > 0) { }
+        var text = Assert.Single(fx.Emails.To(to)).Text;
+        Assert.Contains("Deleted: 11 Jan 2027", text);
+        Assert.DoesNotContain("Deleted: 10 Jan 2027", text);
     }
 }

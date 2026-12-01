@@ -34,14 +34,18 @@ public static class SubscriptionGate
     /// <summary>Forgets what is cached about an organization's state, so a change takes effect at once.</summary>
     public static void Invalidate(IMemoryCache cache, Guid tenantId) => cache.Remove(Key(tenantId));
 
-    /// <summary>Paths a read-only organization may still change: sign-in and password, its exports, label printing (it renders, it saves nothing), and phones and sign-ins.</summary>
+    /// <summary>Paths a read-only organization may still change: sign-in and password, its exports and its monthly-copy switch, label printing (it renders, it saves nothing), and phones and sign-ins (an administrator's force-out included).</summary>
     public static bool Allowed(PathString path)
     {
         if (path.StartsWithSegments("/api/auth") || path.StartsWithSegments("/api/organization-exports") || path.StartsWithSegments("/api/labels")
             || path.StartsWithSegments("/api/devices")) return true;
+        // The monthly copy's switch (R64): an organization that can still export can still choose whether a copy is made each month. This one path only.
+        if (path.Value is { } exact && exact.TrimEnd('/').Equals("/api/settings/data/monthly-export", StringComparison.OrdinalIgnoreCase)) return true;
         var parts = (path.Value ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries);
-        return parts.Length >= 4 && parts[0].Equals("api", StringComparison.OrdinalIgnoreCase) && parts[1].Equals("users", StringComparison.OrdinalIgnoreCase)
-               && parts[3].Equals("devices", StringComparison.OrdinalIgnoreCase);
+        if (parts.Length < 4 || !parts[0].Equals("api", StringComparison.OrdinalIgnoreCase) || !parts[1].Equals("users", StringComparison.OrdinalIgnoreCase)) return false;
+        // A person's devices, and an administrator's force-out (0.30.0: /api/users/{id}/sign-out-everywhere, that path only).
+        return parts[3].Equals("devices", StringComparison.OrdinalIgnoreCase)
+               || (parts.Length == 4 && parts[3].Equals("sign-out-everywhere", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool Changes(string method) => !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method);

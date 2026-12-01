@@ -1,20 +1,47 @@
 import { useEffect } from 'react';
-import { Button, Card, Group, NumberInput, Stack, Switch, Text, Title } from '@mantine/core';
+import { Button, Card, Group, NumberInput, Stack, Switch, Tabs, Text, Title } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
+import { P, useAuth } from '@/auth/AuthContext';
 import { api, get, put } from '@/api/client';
 import type { SecuritySettings as Security } from '@/api/types';
 import { fromNow, handleFormError, notifySuccess } from '@/components/utils';
 import { DEFAULT_SECURITY, securityProblems } from '@/pages/auth/signIn';
+import { AccessReviewsTab } from './AccessReviewsTab';
+import { AlertsRule } from './AlertsRule';
+import { NetworksRule } from './NetworksRule';
+import { SecurityOverview } from './SecurityOverview';
+import { SessionsRule } from './SessionsRule';
+import { TwoStepRule } from './TwoStepRule';
 
 type Key = 'passwordMinLength' | 'passwordExpiryDays' | 'passwordHistory' | 'oneSessionPerUser' | 'activityRetentionMonths';
 const KEYS: Key[] = ['passwordMinLength', 'passwordExpiryDays', 'passwordHistory', 'oneSessionPerUser', 'activityRetentionMonths'];
 
 type LastChanged = { key: string; userName: string | null; timestamp: string };
 
-/** Settings › Security (0.25.0): password rules, one session per person and how long the activity log keeps changes. */
+/** Settings › Security (0.25.0): an Overview (0.30.0) and the Rules: password rules, one session per person and how long the activity log keeps changes. */
 export function SecuritySettings({ editable }: { editable: boolean }) {
+  const { t } = useTranslation();
+  // Access reviews are for the people who manage users; coming back from a review lands on its tab (?tab=access-reviews).
+  const reviews = useAuth().can(P.usersManage);
+  const asked = new URLSearchParams(useLocation().search).get('tab');
+  return (
+    <Tabs defaultValue={asked === 'access-reviews' && reviews ? 'access-reviews' : 'overview'} keepMounted={false}>
+      <Tabs.List mb="lg">
+        <Tabs.Tab value="overview">{t('securityOverview.tabOverview')}</Tabs.Tab>
+        <Tabs.Tab value="rules">{t('securityOverview.tabRules')}</Tabs.Tab>
+        {reviews && <Tabs.Tab value="access-reviews">{t('securityOverview.tabReviews')}</Tabs.Tab>}
+      </Tabs.List>
+      <Tabs.Panel value="overview"><SecurityOverview editable={editable} /></Tabs.Panel>
+      <Tabs.Panel value="rules"><SecurityRules editable={editable} /></Tabs.Panel>
+      {reviews && <Tabs.Panel value="access-reviews"><AccessReviewsTab /></Tabs.Panel>}
+    </Tabs>
+  );
+}
+
+function SecurityRules({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ['security-settings'], queryFn: () => get<Security>('/settings/security') });
@@ -46,8 +73,13 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
   if (!data) return null;
   const hint = (text: string, key: Key) => <>{text}{changed(key) && <><br />{changed(key)}</>}</>;
   return (
+    <Stack maw={640}>
+    <TwoStepRule editable={editable} />
+    <NetworksRule editable={editable} />
+    <AlertsRule editable={editable} />
+    <SessionsRule editable={editable} />
     <form onSubmit={submit}>
-      <Stack maw={640}>
+      <Stack>
         <Card><Stack>
           <Title order={5}>{t('security.passwords')}</Title>
           <NumberInput w={260} label={t('security.minLength')} description={hint(t('security.minLengthHint'), 'passwordMinLength')} min={8} max={64} allowDecimal={false}
@@ -72,5 +104,6 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
         {editable && <Group><Button type="submit" disabled={!form.isDirty()}>{t('common.save')}</Button></Group>}
       </Stack>
     </form>
+    </Stack>
   );
 }

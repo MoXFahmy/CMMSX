@@ -64,6 +64,7 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
             var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
             var orgNames = await db.Tenants.Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
             var o = options.Value;
+            var protection = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
             foreach (var row in rows)
             {
                 // A slow mail service must not outlast the claim, or another instance could claim and send these too:
@@ -82,7 +83,16 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
                     var fromName = row.TenantId == Guid.Empty ? "CMX" : EmailText.SenderName(row.FromName ?? orgNames.GetValueOrDefault(row.TenantId), o.FromName);
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, o.SendTimeoutSeconds)));
-                    await sender.SendAsync(new EmailMessage(row.ToAddress, row.ToName, o.From!, fromName, row.ReplyTo, row.Subject, row.HtmlBody, row.TextBody), timeout.Token);
+                    // A link e-mail holds a slot where its token goes (0.30.0): the token is put into a copy, never into the stored row.
+                    var (html, text) = (row.HtmlBody, row.TextBody);
+                    if (row.ProtectedToken is not null)
+                    {
+                        var token = LinkMail.Unprotect(protection, row.ProtectedToken);
+                        (html, text) = (LinkMail.Fill(html, token), LinkMail.Fill(text, token));
+                    }
+                    else if (html.Contains(LinkMail.TokenSlot) || text.Contains(LinkMail.TokenSlot))
+                        throw new InvalidOperationException("The link's token is gone, so the e-mail can't be sent.");
+                    await sender.SendAsync(new EmailMessage(row.ToAddress, row.ToName, o.From!, fromName, row.ReplyTo, row.Subject, html, text), timeout.Token);
                     row.Status = EmailStatus.Sent;
                     row.SentAt = DateTimeOffset.UtcNow;
                     row.LastError = null;
@@ -110,13 +120,22 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
     }
 
     /// <summary>
-    /// A console setup link (0.29.4) is a key to an operator account: once its e-mail is sent, or has failed for good, the link's text isn't
-    /// kept. The row and its subject stay as the record that it was sent.
+    /// A link e-mail (an invitation, a reset, the sign-up confirmation, a console setup link) is a key to an account: once its e-mail is sent,
+    /// or has failed for good, its protected token is forgotten (0.30.0). The stored text only ever held the slot, so the row and its text stay
+    /// as the record that it was sent.
     /// </summary>
     private static void ForgetKeyText(OutboundEmail row)
     {
-        if (row.EventKey != OperatorAuth.SetupEventKey) return;
-        row.HtmlBody = "";
-        row.TextBody = "";
+        // A deletion certificate goes to an address typed once (0.30.0): it lives in this row until the e-mail is sent or has failed for good, then not at all
+        // (and the error, which can quote it, goes too).
+        if (row.EventKey == DeletionCertificates.EmailKey)
+        {
+            row.ToAddress = ""; row.ToName = null; row.ReplyTo = null;
+            if (row.LastError is not null) row.LastError = "The e-mail could not be sent.";
+        }
+        if (!LinkMail.IsLinkKey(row.EventKey)) return;
+        row.ProtectedToken = null;
+        // A row queued before 0.30.0 (or by a 0.29.x task during the deploy) holds its raw token in the text: not kept either.
+        if (!row.HtmlBody.Contains(LinkMail.TokenSlot) && !row.TextBody.Contains(LinkMail.TokenSlot)) { row.HtmlBody = ""; row.TextBody = ""; }
     }
 }

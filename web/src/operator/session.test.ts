@@ -1,7 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { OperatorApiError, SIGN_IN_TIMED_OUT } from './api';
-import { ME_KEY, codeFailure, codeRequest, markSignedIn, meStaleTime, signOutEnded } from './session';
+import { ME_KEY, codeFailure, codeRequest, markSignedIn, meStaleTime, needsNewCodes, signOutEnded } from './session';
 import { railItems } from './Shell';
 
 describe('console session decisions (0.29.4)', () => {
@@ -15,7 +15,7 @@ describe('console session decisions (0.29.4)', () => {
   it('only a real operator is cached for a minute; "nobody" is never fresh', () => {
     expect(meStaleTime(null)).toBe(0);
     expect(meStaleTime(undefined)).toBe(0);
-    expect(meStaleTime({ id: '1', fullName: 'A', email: 'a@b.c', role: 'Owner' })).toBe(60_000);
+    expect(meStaleTime({ id: '1', fullName: 'A', email: 'a@b.c', role: 'Owner', recoveryCodesOutdated: false })).toBe(60_000);
   });
 
   it('a timed-out step goes back to the password; a wrong code stays on the code step', () => {
@@ -38,5 +38,15 @@ describe('console session decisions (0.29.4)', () => {
   it('Support does not see Operators in the rail; Owners do', () => {
     expect(railItems('Support').map((i) => i.label)).toEqual(['Clients', 'Deletions', 'Log']);
     expect(railItems('Owner').map((i) => i.label)).toContain('Operators');
+  });
+});
+
+describe('old recovery codes (0.30.0)', () => {
+  it('asks for new codes only when the server says the old format is still held', () => {
+    const me = { id: '1', fullName: 'A', email: 'a@b.c', role: 'Owner' as const };
+    expect(needsNewCodes({ ...me, recoveryCodesOutdated: true })).toBe(true);
+    expect(needsNewCodes({ ...me, recoveryCodesOutdated: false })).toBe(false);
+    expect(needsNewCodes(null)).toBe(false);
+    expect(needsNewCodes(undefined)).toBe(false);
   });
 });

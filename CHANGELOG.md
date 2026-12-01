@@ -4,6 +4,108 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.30.0] - 2026-12-02
+
+Client security controls. Each organization can now ask for two-step sign-in, limit where office users sign in from, be told about
+sign-ins from new devices and countries, shorten sign-ins, review who has access every quarter, have a copy of its data made
+every month, and show its clients a public trust page. **Nothing changes for an organization until its administrator sets it
+up**: no two-step, no network limit, no alerts, today's session lengths, no reminders. One database change (migration
+`ClientSecurity030`), applied when the new version starts. Full guide: [docs/CLIENT_SECURITY.md](docs/CLIENT_SECURITY.md).
+
+### For client administrators
+- **Two-step sign-in** (Settings › Security › Rules). Tick who must use it: **Administrators** (anyone who can manage users or
+  settings), **Approvers**, **Buyers**, or **Everyone**. Saving shows "12 people will be asked to set up two-step at their next
+  sign-in; 3 already use it." People already signed in are not signed out; the security page lists them. Methods: an **authenticator
+  app** (6-digit code), **10 one-time recovery codes** (shown once), and **passkeys on the web** (a fingerprint, face or screen lock
+  counts as both steps; not in the Android app). A person required to use it sets it up at their next sign-in and cannot skip it.
+  Eight wrong codes lock the person for 10 minutes. Anyone may turn it on for themselves. Administrators see a note once a week
+  while no group is required.
+- **Allowed networks.** A list of public address ranges. **Office users** (anyone whose roles go beyond technician and viewer) can
+  sign in and use CMX only from them, on the web and in the Android app; technicians and requesters can sign in from anywhere. Saving
+  a list that does not include your own address is refused; private ranges are refused; an address CMX cannot tell counts as not on
+  the list. An optional tick also covers API keys. Empty means anywhere.
+- **Sign-in alerts.** An e-mail to a person when their account is used from a device they haven't used, or from a country none of
+  their last 90 days' sign-ins came from. A person's first device is never reported.
+- **Sign-in length** (web only; the Android app keeps its 30 days). Sign out after 15 minutes to 12 hours without use (12 hours today),
+  and a longest sign-in of 8 hours to 30 days (none today). Timers the page runs by itself don't count as use. A change reaches people
+  already signed in within a minute.
+- **Sign out everywhere**, in the person's own Devices dialog, and for an administrator on a person's row in Settings › Users, with
+  the options to also reset their two-step and make them choose a new password.
+- **The security page** (Settings › Security, Overview): two-step coverage, administrators, API keys (flagged after 90 days), quiet
+  accounts (90 days without sign-in, invitations unused for 30) with **Deactivate**, people signed in without the two-step your rule
+  asks for, and when the next access review is due. Only administrators who see every site can open it.
+- **Quarterly access reviews.** List every person and service account, mark each **Keep**, **Changed** or **Deactivate**, **Sign off**.
+  The signed review is a snapshot with a SHA-256 fingerprint and a verification code; download it as JSON or print it. Due 3 months
+  after the last sign-off; **reminders start only after the first review is signed off**.
+- **A copy of your data every month** (Settings › Your data, off by default). Made on the 1st (organization time zone; **the first
+  one on the next 1st**, not the day you switch it on), kept 7 days, administrators e-mailed when ready. A read-only organization may
+  switch it on.
+- **Last changed by** now shows on each settings page (organization, lists, the site's own settings and the other security pages),
+  and a site's settings are logged one setting at a time instead of one block.
+- **Public trust page** at `/trust` (English and Arabic), and `/trust/verify` where anyone can check a review or a deletion
+  certificate by its code (30 tries per address in 15 minutes). The page is hidden until CWorks publishes it (below).
+
+### For people who sign in
+- Two-step set-up and the person's own recovery codes, authenticator and passkeys are under the menu with your name › **Two-step
+  sign-in**. The phone app shows the same pages and asks for a code or recovery code.
+- Clear messages instead of dead ends: "Sign-in to this organization isn't allowed from your network", "You were signed out after 30
+  minutes without use", and a new-password step after the second step when an expired password must be renewed.
+
+### For CWorks
+- **Recovery from the console** (Owners): **Reset two-step** for a client administrator (everyone in the Administrators group; ends
+  their sign-ins, password unchanged, e-mailed as "CWorks support") and **Clear allowed networks** for a client that locked itself
+  out. Both are in the operator log and the client's activity log.
+- **Deletion certificate** for every finished deletion, with a verification code: print it, or an Owner e-mails it to an address
+  typed at that moment (not kept). **Provisional** until the Ireland purge is marked **and** no file was left behind; "N files could
+  not be erased" has no retry yet. Dates in the client's time zone.
+- **Master key.** Recovery codes (clients' and operators') are now keyed hashes, and the data-protection key ring is encrypted, with
+  keys derived from one master key in Secrets Manager (replicated to Ireland). A rebuild in Ireland must promote the replica and pass
+  it as `CMMS_MASTER_KEY_SECRET_ARN` ([docs/SECURITY_AND_BACKUPS.md](docs/SECURITY_AND_BACKUPS.md#14-the-master-key-and-the-key-ring-0300)).
+  The key ring finishes moving about a month after the release. Operators whose recovery codes are in the old format see a banner
+  and **Make new recovery codes**.
+- **Link e-mails** (invitations, password resets, sign-up confirmations, operator setup) no longer keep their one-time link in
+  the stored e-mail; it is encrypted and erased after sending. Strangers can trigger at most **50** link e-mails per organization per
+  day (`Mail:LinkEmailsPerOrgPerDay`) and one Forgot-password link per person per 5 minutes. Invitations from administrators and
+  the console are not capped.
+- **Three new alarms**: SES bounce rate 5 %, SES complaint rate 0.1 %, and `cmms-app-link-email-cap-reached`
+  ([docs/SECURITY_AND_BACKUPS.md](docs/SECURITY_AND_BACKUPS.md#alarms)).
+- **Export copies in Ireland now expire** within 35 days (about five weeks), where before they stayed until the client was deleted
+  and purged (closes 0.29.4's follow-up). The zips are tagged when uploaded. **This needs `setup.sh` once** (below).
+- The console's idea of a client's "administrators" is now the same as the Administrators group (users or settings managers).
+
+### Left-overs closed
+- **0.29.0 set-asides:** keyed recovery-code hashes, the encrypted key ring, no raw tokens in stored e-mails, the per-organization
+  e-mail cap, the reset-link cooldown and the SES alarms (all above).
+- **0.9.1:** the devices dialog now shows the server's refusal instead of "No devices"; a limited administrator can edit a person whose
+  deleted places were all inside their access; outside places are labelled hidden, not "(deleted place)" (proved by a test); the import
+  loads asset numbers only to number new ones and reveals none (recorded as by design); a team covering every site stays so after a
+  limited person edits it (proved by a test).
+- **0.25.0:** *Renew password* is refused when the password has not expired (a person with two-step still goes through the second
+  step, signed in by the code, and the typed password is dropped); deleted employees can be anonymised; site settings are logged per
+  setting and "Last changed by" is on each settings page; two comments in the audit code are back in order.
+- **Live fix (since 0.29.4):** the time zone used for the data export's "one copy every 24 hours" message was that of the first
+  organization in the database, not the asking one's, so every client saw that organization's time. Each organization now gets its own
+  (the same helper keeps the monthly copy's 1st and the review's due date in the right zone).
+
+### The owner's one-time steps
+1. **Deploy at a quiet hour.** Do not set `CMMS_MASTER_KEY_SECRET_ARN` except in a rebuild (see [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md#settings)): the stack makes the master key itself. Azure deployments don't get one automatically ([docs/DEPLOY_AZURE.md](docs/DEPLOY_AZURE.md#the-master-key-0300)).
+2. **After 0.30.0 is live, run `deploy/aws/setup.sh` once** in CloudShell, in the app's region, after reading its change set. It adds the
+   Ireland rule that expires export copies. `deploy/aws/bootstrap.yml` is unchanged: no bootstrap step is needed.
+3. **Approve the trust page text** (English and Arabic, ideally with a native reader of Arabic) and check the backups wording matches the
+   live `CMMS_IRELAND_DB_COPY` (the text assumes `replication`). Then set **`CMMS_SECURITY_CONTACT`** (an address or a link), and **only
+   after that** set **`CMMS_TRUST_PAGE_PUBLISHED`** to `true` and run the workflow again. Until then `/trust` says "coming soon", nothing links
+   to it, and `security.txt` is not there ([docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md#client-security-0300)).
+4. Operators: press **Make new recovery codes** when the console asks.
+
+### Good to know
+- **Phones:** two-step and the other screens arrive through the web pages the Android app shows, so the app itself has nothing new.
+  Phones signed in before the release stay exempt from the new session limits, as the Android app always is.
+- **Network rules cover office users on every device**, because the Android app can only be recognised by what it says about itself.
+- A local development database that applied an earlier, unreleased `ClientSecurity030` migration needs that row removed from
+  `__EFMigrationsHistory` and its tables dropped before the new migration will run (development machines only).
+- A person with two-step set up on a phone that is lost, and no recovery codes, needs an administrator (or, for an administrator, a
+  CWorks Owner) to reset it. That is by design; see the recovery table in [docs/CLIENT_SECURITY.md](docs/CLIENT_SECURITY.md#if-someone-is-locked-out).
+
 ## [0.29.7] - 2026-12-01
 
 Client data import. CWorks staff now move a client's data in from 4CSQL, and run the Excel workbook import for it, from the client

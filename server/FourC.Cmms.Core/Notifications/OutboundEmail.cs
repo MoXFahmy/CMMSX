@@ -123,4 +123,6 @@ public class OutboundEmail : Entity, ITenantOwned
     public DateTimeOffset? SentAt { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>0.30.0: a one-time link token, protected with the data-protection keys, put in the body when the e-mail is sent (never stored in the clear).</summary>
+    public string? ProtectedToken { get; set; }
 }

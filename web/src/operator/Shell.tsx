@@ -4,6 +4,7 @@ import { IconBuildingStore, IconHistory, IconLogout, IconTrash, IconUsers } from
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { notifications } from '@mantine/notifications';
 import { errorText, operatorApi, type OperatorMe, type OperatorRole } from './api';
+import { NewCodesBanner } from './NewCodesBanner';
 import { signOutEnded } from './session';
 
 type Item = { label: string; to: string; icon: typeof IconUsers; owner?: boolean };
@@ -60,7 +61,7 @@ export function Shell({ me, onSignedOut }: { me: OperatorMe; onSignedOut: () => 
           </Tooltip>
         </div>
       </AppShell.Navbar>
-      <AppShell.Main><Outlet /></AppShell.Main>
+      <AppShell.Main><NewCodesBanner me={me} /><Outlet /></AppShell.Main>
     </AppShell>
   );
 }

@@ -136,6 +136,9 @@ Repository variables read by the deployment workflow:
 | `CMMS_OPERATOR_BOOTSTRAP_EMAIL` | empty | Address of the first client-console operator; needs e-mail on (see [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)) |
 | `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's subscription reminders (30, 14 and 7 days) |
 | `CMMS_OPERATOR_ALLOWED_NETWORKS` | empty | Public address ranges (CIDR, comma-separated) allowed to reach the console's API; empty = any address |
+| `CMMS_SECURITY_CONTACT` | empty | Trust page (0.30.0): where people report a security problem: an e-mail address, or a `mailto:`, `https://` or `tel:` link (anything else stops the deploy). Empty: the trust page says to contact CWorks and `/.well-known/security.txt` is not there. The deploy summary says only whether it is set |
+| `CMMS_TRUST_PAGE_PUBLISHED` | `false` | `true` shows the public trust page at `/trust` and links to it from the sign-in and security pages; `false` shows only "coming soon". `/trust/verify` works either way. Set it only when the text has been approved |
+| `CMMS_MASTER_KEY_SECRET_ARN` | empty | **Leave empty** except in a rebuild: the ARN of the promoted Ireland copy of the master key ([SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#5-rebuild-in-ireland), step 4). Empty = the app stack makes the key, once, and keeps it (0.30.0) |
 | `CMMS_DB_INSTANCE_CLASS` | `db.t3.micro` | Database size, e.g. `db.t3.small` for more memory. Changing it restarts the database (a few minutes); data is kept. |
 | `CMMS_MAIL_DOMAIN` | empty | Domain notification e-mails are sent from, e.g. `example.com` (see *Sending e-mail* below) |
 | `CMMS_MAIL_FROM_ADDRESS` | empty | Address they are sent from, on that domain, e.g. `notifications@example.com` |
@@ -233,6 +236,44 @@ the workflow. Test with a new sign-up using an address you own. With it on while
 sign up, never get the e-mail, and lose their organization after 7 days: leave it off until production access is granted. If
 e-mail is not set up at all (`CMMS_MAIL_DOMAIN` empty), the setting has no effect: the app logs a warning when it starts
 (*"Auth:RequireEmailConfirmation is true, but this server cannot send e-mail"*) and lets new owners in without a link.
+
+## Client security (0.30.0)
+
+Release 0.30.0 adds two-step sign-in, allowed networks, sign-in alerts, session limits, access reviews, monthly copies, the deletion
+certificate and a public trust page ([CLIENT_SECURITY.md](CLIENT_SECURITY.md)). Nothing changes for a client until its administrator
+sets it up. What you do:
+
+1. **Before the deploy, nothing new is needed.** The deploy creates the master key (a Secrets Manager secret replicated to Ireland),
+   gives the app permission to tag export files, adds the alarms for the SES bounce and complaint rates and for the link-e-mail cap,
+   and passes the visitor's country to the app (CloudFront's `CloudFront-Viewer-Country` header; no address is kept). Do not set
+   `CMMS_MASTER_KEY_SECRET_ARN`. Pick a **quiet hour**, as for any release; the database change is small.
+2. **`deploy/aws/bootstrap.yml` is unchanged in 0.30.0.** The CloudFormation deploy role already has what it needs to create and
+   replicate the secret, so **no bootstrap step is needed**. The deploy workflow still warns when `infra/aws/dr.yml` differs from the
+   deployed recovery stack.
+3. **After 0.30.0 is live, run `setup.sh` once** in CloudShell, in the app's region (`bash setup.sh`), exactly as in
+   [step 1](#1-connect-aws-to-github-once-about-5-minutes). It applies one change to the recovery stack `cmms-dr`: the lifecycle rule
+   `expire-export-copies-after-30-days`, which makes the Ireland copies of export zips expire (hidden at 30 days, gone with their lock
+   at about 35, so say "within 35 days (about five weeks)"). The pipeline may not change that stack, so this step is yours. Until it
+   is run, export copies stay in Ireland as before.
+4. **The trust page ships hidden.** Until you publish it, `/trust` says "This page is coming soon" and nothing links to it.
+   `/trust/verify` and `/api/trust/info` work either way. To publish it:
+   1. Read the page text (English and Arabic) and approve it. Have the Arabic read by a native speaker.
+   2. Set **`CMMS_SECURITY_CONTACT`** to the address people report problems to, if you have one. Then the page shows it and
+      `/.well-known/security.txt` appears (its expiry date is always a year ahead).
+   3. Set **`CMMS_TRUST_PAGE_PUBLISHED`** to `true` and run the workflow again. The sign-in page and the security page now link to it.
+   4. **Check the backups wording.** The trust page assumes `CMMS_IRELAND_DB_COPY` = `replication` (a continuous copy of the database
+      in Ireland, about 15 minutes behind). If the live stack uses `hourly-snapshots`, change the Ireland line and the "about 15
+      minutes" target in the page's text before publishing: an hourly copy is one to two hours old and has no point-in-time restore.
+5. **Console operators renew their recovery codes** when the banner appears
+   ([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#renewing-recovery-codes)).
+6. **About a month later** the old plain data-protection keys are revoked at the first app start after that (any deploy or restart), once everything is protected under the new
+   key ([SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#14-the-master-key-and-the-key-ring-0300)). There is nothing to do; check the log
+   for "Revoked … plain data-protection keys" or the warning that they were kept.
+7. **Check the SES alarms** `cmms-app-ses-bounce-rate`, `cmms-app-ses-complaint-rate` and `cmms-app-link-email-cap-reached` exist, and
+   that the alarm address got the usual subscription confirmation (it is the same topic as before).
+
+A local database that applied an earlier, unreleased `ClientSecurity030` migration needs that row removed from
+`__EFMigrationsHistory` and its tables dropped before it will start (development machines only).
 
 ## The 4CSQL import (0.29.7)
 

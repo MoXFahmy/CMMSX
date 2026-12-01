@@ -32,4 +32,17 @@
     <!-- Server messages in other languages (Infrastructure/Translator.cs). -->
     <EmbeddedResource Include="Localization\*.json" />
   </ItemGroup>
+
+  <!--
+    The assembly version stays 1.0.0.0 in every release (0.30.0, R76). Data Protection writes KeyRingDecryptor's assembly-qualified name,
+    version included, into every key it encrypts, and .NET won't load a newer version of this assembly than the one running: without the pin,
+    after an automatic rollback (cmms.yml's circuit breaker) the older release couldn't open keys a newer one made, and every sign-in cookie,
+    two-step secret and queued link under them would stop working. Only the assembly version is pinned, after the SDK has worked out the rest
+    from VERSION: the file and informational versions stay the release number (/api/health's "release" reads the informational one).
+  -->
+  <Target Name="PinAssemblyVersion" AfterTargets="GetAssemblyVersion">
+    <PropertyGroup>
+      <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    </PropertyGroup>
+  </Target>
 </Project>

@@ -18,6 +18,7 @@ public sealed class AbuseFixture : ApiFixture
         b.UseSetting("Abuse:SignInFailures", "3");
         b.UseSetting("Abuse:SignUpsPerHour", "2");
         b.UseSetting("Abuse:AnswersPer15Minutes", "3");
+        b.UseSetting("Abuse:VerifiesPer15Minutes", "3");
         b.UseSetting("Abuse:ViewerAddressHeader", "CloudFront-Viewer-Address");
     }
 }

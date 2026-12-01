@@ -1,4 +1,6 @@
 import { AiSettings } from './AiSettings';
+import { LAST_CHANGED, useLastChanged } from './useLastChanged';
+import { ORGANIZATION_KEYS } from './lastChangedKeys';
 import { AiUsageSettings } from './AiUsageSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { ActivityLog } from './ActivityLog';
@@ -6,7 +8,7 @@ import { StorageSettings } from './StorageSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Badge, Button, Card, Checkbox, ColorInput, FileButton, Group, Modal, MultiSelect, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, Tabs, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
@@ -16,8 +18,9 @@ import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChecklistsCard } from '@/pages/assets/AssetChecklists';
 import { DataTable } from 'mantine-datatable';
-import { IconDevices, IconEdit, IconKey, IconMailForward, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
+import { IconDevices, IconEdit, IconLogout, IconKey, IconMailForward, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
 import { DevicesModal } from '@/components/DevicesModal';
+import { ForceOutModal } from '@/components/ForceOutModal';
 import { AnonymiseModal } from '@/components/AnonymiseModal';
 import { TargetsEditor, timeZones } from './TargetsEditor';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
@@ -133,6 +136,8 @@ function OrganizationSettings() {
   const { can, refresh } = useAuth();
   const qc = useQueryClient();
   const editable = can(P.settingsManage);
+  // "Last changed by", from the activity log (0.30.0): this page's own settings and the name, not what the other pages save through the same call.
+  const lastChanged = useLastChanged('Tenant', ORGANIZATION_KEYS, { enabled: editable });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const form = useForm<{ name: string; settings: TenantSettings }>({ initialValues: { name: '', settings: {} as TenantSettings } });
   useEffect(() => { if (data) { form.setValues({ name: data.name, settings: data.settings }); form.resetDirty(); } /* eslint-disable-next-line */ }, [data]);
@@ -148,7 +153,7 @@ function OrganizationSettings() {
       // E-mail settings belong to the Notifications tab: keep what is saved now, not what this form loaded.
       const now = await get<{ settings: TenantSettings }>('/settings');
       await put('/settings', { ...v, settings: { ...v.settings, emailEnabled: now.settings.emailEnabled, disabledEmails: now.settings.disabledEmails, emailRecipients: now.settings.emailRecipients } });
-      notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] });
+      notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
     } catch (e) { handleFormError(form, e); }
   });
   // Each term in English and in Arabic: whoever reads CMX in Arabic sees the organization's Arabic names.
@@ -165,6 +170,7 @@ function OrganizationSettings() {
       <Stack maw={760}>
         <Card><Stack>
           <Title order={5}>{t('settings.organization')}</Title>
+          {lastChanged && <Text c="dimmed" fz="xs" data-testid="settings-last-changed">{lastChanged}</Text>}
           <TextInput label={t('auth.organizationName')} disabled={!editable} {...form.getInputProps('name')} />
           <LogoSetting editable={editable} version={data.settings.logoVersion ?? null} onChange={async () => { await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); }} />
           <SimpleGrid cols={2}>
@@ -388,7 +394,7 @@ function UserSettings() {
   const { data: seats } = useQuery({ queryKey: ['users', 'seats'], queryFn: () => get<Seats>('/users/seats') });
   // Every site and place the editor may see, whatever site the header switch is on.
   const { data: h } = useQuery({ queryKey: ['hierarchy', 'all-sites'], queryFn: () => getAllSites<Hierarchy>('/locations/hierarchy'), staleTime: 60_000 });
-  const { terms } = useAuth();
+  const { terms, me } = useAuth();
   const siteName = (id: string) => h?.sites.find((s) => s.id === id)?.name;
   // Every place the editor can see, labelled with its site and path.
   const placeOptions = (h?.sites ?? []).flatMap((s) => locationOptions(h!.locations, s.id).map((o) => ({ value: o.value, label: `${s.name} › ${o.label}` })));
@@ -396,6 +402,7 @@ function UserSettings() {
   const [pwUser, setPwUser] = useState<User | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [devicesUser, setDevicesUser] = useState<User | null>(null);
+  const [forceOutUser, setForceOutUser] = useState<User | null>(null);
   const blank = { fullName: '', email: '', jobTitle: '', phone: '', isActive: true, roleIds: [] as string[], password: '', invite: true, purchaseApprovalLimit: '' as number | '',
     siteIds: [] as string[], locationIds: [] as string[] };
   const form = useForm({ initialValues: blank });
@@ -406,6 +413,15 @@ function UserSettings() {
       purchaseApprovalLimit: u.purchaseApprovalLimit ?? '', siteIds: u.siteIds ?? [], locationIds: u.locationIds ?? [] } : blank);
     form.clearErrors(); m.open();
   };
+  // An access review (0.30.0) sends the reviewer here with ?edit=<person>: that person's form opens once, when the list has loaded.
+  const askedFor = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('edit');
+    if (!id || !data || askedFor.current) return;
+    askedFor.current = true;
+    const person = data.find((u) => u.id === id);
+    if (person) open(person);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (v: typeof blank) => {
     const body = { ...v, purchaseApprovalLimit: v.purchaseApprovalLimit === '' ? null : v.purchaseApprovalLimit };
     // An invitation has no password: the person chooses theirs from the e-mailed link (0.29.4).
@@ -474,6 +490,7 @@ function UserSettings() {
             {u.invited && u.isActive && <ActionIcon variant="subtle" color="gray" loading={inviting.includes(u.id)} onClick={() => void resendInvite(u)} aria-label={t('settings.resendInvite')} title={t('settings.resendInvite')}><IconMailForward size={16} /></ActionIcon>}
             <ActionIcon variant="subtle" color="gray" onClick={() => setPwUser(u)} aria-label={t('settings.resetPassword')}><IconKey size={16} /></ActionIcon>
             <ActionIcon variant="subtle" color="gray" onClick={() => setDevicesUser(u)} aria-label={t('devices.title')}><IconDevices size={16} /></ActionIcon>
+            <ActionIcon variant="subtle" color="red" onClick={() => setForceOutUser(u)} aria-label={t('forceOut.action')} title={t('forceOut.action')}><IconLogout size={16} /></ActionIcon>
             {/* 0.25.0: an inactive sign-in (with or without an employee record) can be anonymised. */}
             {!u.isActive && <ActionIcon variant="subtle" color="gray" onClick={() => setAnonymiseUser(u.id)} aria-label={t('anonymise.action')}><IconUserOff size={16} /></ActionIcon>}
           </Group>)) },
@@ -510,6 +527,7 @@ function UserSettings() {
         </Stack></form>
       </Modal>
       <DevicesModal opened={!!devicesUser} onClose={() => setDevicesUser(null)} user={devicesUser ?? undefined} />
+      <ForceOutModal user={forceOutUser} self={forceOutUser?.id === me?.user.id} onClose={() => setForceOutUser(null)} />
     </Card>
   );
 }

@@ -23,6 +23,9 @@ export const directionOf = (code: Language): 'rtl' | 'ltr' => (code === 'ar' ? '
 /** Locale for numbers and money: Arabic wording with the digits 0-9 (codes and quantities stay readable to everyone). */
 export const numberLocale = (): string | undefined => (i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : undefined);
 
+/** Locale for a date written with Intl in the reader's language ("11 Jan 2027", or its Arabic with the digits 0-9). */
+export const dateLocale = (): string => (i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
+
 /** The language last used on this device (for the sign-in page and the technician app without signal). */
 export function savedLanguage(): Language {
   try { return pickLanguage(localStorage.getItem(KEY)); } catch { return 'en'; }

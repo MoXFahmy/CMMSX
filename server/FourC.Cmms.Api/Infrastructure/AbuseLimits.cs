@@ -6,7 +6,7 @@ namespace FourC.Cmms.Api.Infrastructure;
 
 /// <summary>
 /// Limits per visitor address (0.29.0) on what anyone can reach without signing in: wrong passwords, sign-ups, e-mail resends and
-/// confirmations, password-reset requests, requester answer links. Addresses are kept in memory only, never in the database, the activity log or the
+/// confirmations, password-reset requests, requester answer links, verification codes. Addresses are kept in memory only, never in the database, the activity log or the
 /// application log. Switch all of it off with Abuse:Enabled=false. API keys keep their own limit (<see cref="ApiKeyRules"/>).
 /// </summary>
 public static class AbuseLimits
@@ -18,6 +18,7 @@ public static class AbuseLimits
     public const string Confirm = "abuse-confirm";
     public const string Answer = "abuse-answer";
     public const string Reset = "abuse-reset";
+    public const string Verify = "abuse-verify";
 
     public static bool Enabled(IConfiguration config) => config.GetValue("Abuse:Enabled", true);
 
@@ -49,6 +50,7 @@ public static class AbuseLimits
             Add(Confirm, "Abuse:ConfirmsPer15Minutes", 20, TimeSpan.FromMinutes(15));
             Add(Answer, "Abuse:AnswersPer15Minutes", 30, TimeSpan.FromMinutes(15));
             Add(Reset, "Abuse:ResetsPerHour", 10, TimeSpan.FromHours(1)); // forgot-password requests (0.29.4)
+            Add(Verify, "Abuse:VerifiesPer15Minutes", 30, TimeSpan.FromMinutes(15)); // the public verify page for access reviews (0.30.0)
         });
         return services;
     }

@@ -621,8 +621,12 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         Assert.Contains("Asset", files);
         Assert.Contains("IdentityUserClaim", files);
         // CWorks' own 4CSQL records (0.29.7): checks the client never sees, operator ids, the machine's task, raw errors, storage keys.
-        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "OrganizationExport", "IdentityUserToken", "LegacyImportJob", "LegacyBackup" })
+        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "KnownDevice", "OrganizationExport", "IdentityUserToken", "LegacyImportJob", "LegacyBackup" })
             Assert.DoesNotContain(left, files);
+        // R12 (0.30.0): sign-in credentials never leave CMX. The passkeys table would otherwise go out with its ids, its owned data (public key,
+        // attestation) silently dropped.
+        Assert.DoesNotContain("IdentityUserPasskey", files);
+        Assert.DoesNotContain(plan, t => t.Type.ClrType == typeof(Microsoft.AspNetCore.Identity.IdentityUserPasskey<Guid>));
         var columns = plan.SelectMany(t => t.Columns.Select(c => $"{t.FileName}.{c.Property.Name}")).ToList();
         var secretLooking = plan.SelectMany(t => t.Columns.Where(c => c.Property.Name.EndsWith("Hash", StringComparison.Ordinal) || c.Property.Name.EndsWith("Hashes", StringComparison.Ordinal)
                 || c.Property.Name.Contains("Secret", StringComparison.Ordinal) || c.Property.Name.Contains("Stamp", StringComparison.Ordinal)

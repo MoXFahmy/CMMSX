@@ -92,6 +92,33 @@ Repository variables read by the deployment workflow:
 | `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create new organizations. Closed by default since 0.29.4. |
 | `CMMS_DATABASE_SKU` | `S1` | Database size: `Basic`, `S0`, `S1`, `S2`, `S3`. Changing it causes no data loss and almost no downtime. |
 
+### The master key (0.30.0)
+
+From 0.30.0 the app uses one **master key**, the setting `Security:MasterKey` (environment variable form `Security__MasterKey`), to key
+the client and operator recovery codes and to encrypt the data-protection key ring. **The Azure template and workflow do not set it**,
+so an Azure deployment runs without it: recovery codes are keyed with a fixed constant that protects nothing, the key ring stays
+unencrypted, and the app only writes a warning to its log at start ("Security:MasterKey is not set, so recovery codes are protected
+with a fixed key").
+
+To set it, add `Security__MasterKey` as an environment variable on the container app `cmms`. Best is a **container app secret**
+(optionally one backed by Key Vault), referenced from the variable with `secretRef`; never a repository variable, never plain text
+in a log. The value must be **at least 32 characters** (random, e.g. 48), or the app does not start. Two rules:
+
+- **Never rotate it, and never lose it.** Recovery codes made under it stop verifying, and the authenticator secrets protected
+  under the encrypted key-ring keys become unreadable, so those people could not pass the second step.
+- **Setting it late** makes client recovery codes created before it stop working (they were keyed with the fixed constant); those
+  people make new ones, and can still use their authenticator app. The key ring is encrypted from then on and the old plain keys are
+  retired about a month later. Operators' older-format codes keep working.
+
+Back the value up somewhere safe outside Azure. Details, and what the AWS stack does for you, are in
+[SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#14-the-master-key-and-the-key-ring-0300).
+
+**A variable added by hand will most likely be removed by the next deploy.** The workflow runs `az deployment group create` with
+`infra/azure/main.bicep` on every deploy, and the container's `env` list there (`main.bicep`, the `cmms` container) does not contain
+`Security__MasterKey`. After a deploy the app would silently fall back to the fixed key and an unencrypted key ring, with only the
+log warning. **Check the variable after every deploy until the template carries it.** The durable fix is a secure parameter in
+`main.bicep`, passed by the workflow as a container app secret and referenced with `secretRef`. That is a follow-up after 0.30.0.
+
 ## Day-to-day operations
 
 - **Logs**: Azure portal → the container app `cmms` → **Monitoring → Log stream** (live) or **Logs** (searchable).

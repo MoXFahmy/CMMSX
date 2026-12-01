@@ -2,11 +2,15 @@ import i18n from '@/i18n';
 import type { Subscription } from '@/subscription';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
+import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
+import { backgroundHeaders, endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 
 /** Thrown when the server can't be reached, doesn't answer in time, or answers 5xx (the phone keeps working from its copy). */
 export class Offline extends Error {}
 /** A 5xx answer: there is signal, the server failed. */
 export class ServerError extends Offline {}
+/** A 403 about the network (0.30.0): an office user outside the organization's allowed networks. The phone keeps its work, as with no signal; the page says why. */
+export class NetworkRefused extends Offline {}
 /** The request got no answer in time (a slow connection rather than none). */
 export class TimedOut extends Offline {}
 /** Thrown on 401: the sign-in ended, or (revoked) this device was signed out. */
@@ -42,7 +46,10 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(init?.headers ?? {}) } }); }
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
+  const ended = endedFrom(res.headers);
+  if (ended) markSessionEnded(ended.kind, ended.minutes); // a session limit (0.30.0): the sign-in page says which
   if (res.status === 401) throw new SignedOut(res.headers.get('X-Session-Revoked') === '1', res.headers.get('X-Password-Expired') === '1');
+  if (isNetworkRefusal(res.status, res.headers)) { markNetworkRefused(); throw new NetworkRefused(); }
   if (res.status >= 500) throw new ServerError();
   return res;
 }
@@ -50,32 +57,33 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
 const title = async (res: Response) => { try { return ((await res.json()) as { title?: string }).title ?? `Request failed (${res.status})`; } catch { return `Request failed (${res.status})`; } };
 
 /** Who is signed in (throws Offline or SignedOut). */
-export async function fetchMe(): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription }> {
-  const res = await call('/auth/me', undefined, QUICK_MS);
+/** `background`: the call is made by a timer, not the person (R49), so the server doesn't count it as use. */
+export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription }> {
+  const res = await call('/auth/me', { headers: backgroundHeaders(background) }, QUICK_MS);
   if (!res.ok) throw new Error(await title(res));
   const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription };
   return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription };
 }
 
 /** My jobs, or null when the phone's copy (etag) is still current. */
-export async function fetchBundle(etag?: string): Promise<{ data: TechBundle; etag?: string } | null> {
-  const res = await call('/tech/bundle', { headers: etag ? { 'If-None-Match': etag } : {} }, LOAD_MS);
+export async function fetchBundle(etag?: string, background = false): Promise<{ data: TechBundle; etag?: string } | null> {
+  const res = await call('/tech/bundle', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
   if (res.status === 304) return null;
   if (!res.ok) throw new Error(await title(res));
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };
 }
 
 /** The places of my sites, or null when the phone's copy (etag) is still current. */
-export async function fetchPlaces(etag?: string): Promise<{ data: TechPlaces; etag?: string } | null> {
-  const res = await call('/tech/places', { headers: etag ? { 'If-None-Match': etag } : {} }, LOAD_MS);
+export async function fetchPlaces(etag?: string, background = false): Promise<{ data: TechPlaces; etag?: string } | null> {
+  const res = await call('/tech/places', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
   if (res.status === 304) return null;
   if (!res.ok) throw new Error(await title(res));
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };
 }
 
 /** Parts and stock of my sites (0.11.0), or null when the phone's copy (etag) is still current; null too on an older server. */
-export async function fetchStock(etag?: string): Promise<{ data: TechStock; etag?: string } | null> {
-  const res = await call('/tech/stock', { headers: etag ? { 'If-None-Match': etag } : {} }, LOAD_MS);
+export async function fetchStock(etag?: string, background = false): Promise<{ data: TechStock; etag?: string } | null> {
+  const res = await call('/tech/stock', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
   if (res.status === 304 || res.status === 404 || res.status === 405) return null;
   if (!res.ok) throw new Error(await title(res));
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };

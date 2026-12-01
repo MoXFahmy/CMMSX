@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using System.Linq.Expressions;
 using System.Text.Json;
 using FourC.Cmms.Core.Assets;
@@ -135,6 +136,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     /// <summary>Stock reserved for open work per part and store (a view; read-only).</summary>
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
+    public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<TechAction> TechActions => Set<TechAction>();
     public DbSet<StockTransaction> StockTransactions => Set<StockTransaction>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
@@ -163,9 +166,33 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     /// <summary>ASP.NET Core data-protection key ring (sign-in cookies), shared by every app instance.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>
+    /// The Identity store schema CMX uses (0.30.0: version 3, which adds the passkeys table). Identity normally reads it from the options'
+    /// application service provider, so a context built from plain options would fall back to version 1 and its model would differ from the
+    /// migrations; the model asks for it here instead, whatever the options say.
+    /// </summary>
+    public static readonly Version IdentitySchema = IdentitySchemaVersions.Version3;
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+
+        // A context built from plain options (no application service provider) gets Identity's version 1 model, without the passkeys table the
+        // migrations have. Identity's own step for version 3 adds it (it is not public, so it is called by name); with the provider's version 3 it
+        // is already there.
+        if (b.Model.FindEntityType(typeof(IdentityUserPasskey<Guid>)) is null)
+            (typeof(IdentityUserContext<AppUser, Guid, IdentityUserClaim<Guid>, IdentityUserLogin<Guid>, IdentityUserToken<Guid>>)
+                .GetMethod("OnModelCreatingVersion3", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Identity's schema version 3 step was not found."))
+                .Invoke(this, [b]);
+
+        // Identity store schema 3 (the passkeys table, see DesignTimeFactory.IdentitySchema) also narrows a few existing columns (the login and
+        // token keys to 128, the phone number to 256). CMX keeps those as they are: only the passkeys table is wanted.
+        b.Entity<IdentityUserLogin<Guid>>().Property(x => x.LoginProvider).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserLogin<Guid>>().Property(x => x.ProviderKey).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserToken<Guid>>().Property(x => x.LoginProvider).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserToken<Guid>>().Property(x => x.Name).Metadata.SetMaxLength(null);
+        b.Entity<AppUser>().Property(x => x.PhoneNumber).Metadata.SetMaxLength(null);
 
         b.Entity<Tenant>(e =>
         {
@@ -189,6 +216,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.LegacyRef).HasMaxLength(200);
             e.HasIndex(x => x.TenantId);
             e.HasMany(x => x.Roles).WithOne().HasForeignKey(x => x.UserId);
+            e.Property(x => x.ProtectedTotpSecret).HasMaxLength(500);
+            e.Property(x => x.RecoveryCodeHashes).HasConversion(JsonConverter<List<string>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<string>>());
             e.Property(x => x.EmailOptOuts).HasDefaultValueSql("'[]'");
             e.Property(x => x.SiteIds).HasDefaultValueSql("'[]'");
             e.Property(x => x.LocationIds).HasDefaultValueSql("'[]'");
@@ -230,6 +259,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.FromName).HasMaxLength(200);
             e.Property(x => x.ReplyTo).HasMaxLength(320);
             e.Property(x => x.Subject).HasMaxLength(300);
+            e.Property(x => x.ProtectedToken).HasMaxLength(1000);
             e.Property(x => x.EntityType).HasMaxLength(40);
             e.Property(x => x.LastError).HasMaxLength(1000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
@@ -456,6 +486,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.SkippedExportReason).HasMaxLength(500);
             e.Property(x => x.IrelandPurgedBy).HasMaxLength(200);
             e.Property(x => x.TimeZone).HasMaxLength(100);
+            e.Property(x => x.CertificateCode).HasMaxLength(19);
+            e.HasIndex(x => x.CertificateCode).IsUnique().HasFilter("[CertificateCode] IS NOT NULL");
             e.HasIndex(x => x.ClientId);
         });
 
@@ -1178,7 +1210,25 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<UserSession>(e =>
         {
             e.Property(x => x.DeviceName).HasMaxLength(120); e.Property(x => x.PushToken).HasMaxLength(512);
+            e.Property(x => x.Country).HasMaxLength(2);
             e.HasIndex(x => new { x.TenantId, x.UserId });
+        });
+        b.Entity<KnownDevice>(e =>
+        {
+            e.Property(x => x.DeviceKeyHash).HasMaxLength(64);
+            e.Property(x => x.DeviceName).HasMaxLength(120);
+            e.Property(x => x.LastCountry).HasMaxLength(2);
+            e.HasIndex(x => new { x.UserId, x.DeviceKeyHash }).IsUnique();
+            e.HasIndex(x => x.TenantId);
+        });
+        b.Entity<AccessReview>(e =>
+        {
+            e.Property(x => x.StartedByName).HasMaxLength(200);
+            e.Property(x => x.SignedOffByName).HasMaxLength(200);
+            e.Property(x => x.Fingerprint).HasMaxLength(64);
+            e.Property(x => x.VerificationCode).HasMaxLength(19);
+            e.HasIndex(x => x.VerificationCode).IsUnique().HasFilter("[VerificationCode] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.StartedAt });
         });
         b.Entity<StockReservation>(e => { e.HasNoKey(); e.ToView(Reservations.ViewName); e.Property(x => x.Reserved).HasPrecision(18, 3); });
 
@@ -1378,7 +1428,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         [nameof(TenantEntity.RowVersion), nameof(TenantEntity.UpdatedAt), nameof(TenantEntity.UpdatedById), nameof(TenantEntity.CreatedAt), nameof(TenantEntity.CreatedById), "Path", "Depth",
          // A sign-in's bookkeeping on the user (0.25.0: sign-ins are logged as events of their own).
          nameof(AppUser.LastLoginAt), nameof(AppUser.AccessFailedCount), nameof(AppUser.ConcurrencyStamp), nameof(AppUser.SecurityStamp),
-         nameof(AppUser.NormalizedEmail), nameof(AppUser.NormalizedUserName), nameof(AppUser.LockoutEnd)];
+         nameof(AppUser.NormalizedEmail), nameof(AppUser.NormalizedUserName), nameof(AppUser.LockoutEnd),
+         // Two-step bookkeeping (0.30.0): the last code step and passkey options change at every sign-in; two-step changes are logged as events of their own.
+         nameof(AppUser.LastTotpStep), nameof(AppUser.LastPasskeyOptionsAt)];
 
     /// <summary>Who this context acts for (0.25.0: hand-written change entries take it).</summary>
     public ITenantContext Actor => tenant;
@@ -1468,6 +1520,12 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             {
                 var from = p.OriginalValue; var to = p.CurrentValue;
                 if (Equals(from, to) || (p.Metadata.GetValueComparer() is { } cmp && cmp.Equals(from, to))) continue;
+                // A site's own settings (0.30.0): one line per setting that changed ("site.workOrderNumberPrefix"), not the whole block.
+                if (entity is Site && p.Metadata.Name == nameof(Site.Settings) && from is not null && to is not null)
+                {
+                    foreach (var (key, change) in SettingsKeys.Diff(from, to, "site")) changes[key] = change;
+                    continue;
+                }
                 changes[p.Metadata.Name] = new { from = Value(p, from), to = Value(p, to) };
             }
             if (changes.Count == 0) action = "None";

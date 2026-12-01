@@ -20,3 +20,6 @@ export const codeFailure = (message: string): 'password' | 'code' => (message ==
 
 /** Whether a failed sign-out still ends the session: only when it worked or the session was already gone (401). */
 export const signOutEnded = (error: unknown): boolean => error == null || (error instanceof OperatorApiError && error.status === 401);
+
+/** Whether the signed-in operator still holds recovery codes in the pre-0.30.0 format and should make new ones (the server says so). */
+export const needsNewCodes = (me: { recoveryCodesOutdated?: boolean } | null | undefined): boolean => me?.recoveryCodesOutdated === true;

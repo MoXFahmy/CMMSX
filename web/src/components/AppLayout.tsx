@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor, Box } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from '@mantine/form';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -13,9 +13,10 @@ import { AlertBell } from '@/components/AlertBell';
 import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
+import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconShieldLock, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
@@ -32,9 +33,15 @@ export function AppLayout() {
   const [mailOpen, mailPrefs] = useDisclosure();
   const [devicesOpen, devices] = useDisclosure();
   const online = useOnline();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // The link in a sign-in alert e-mail (/?devices=1) opens the devices dialog, then leaves the address clean.
+  useEffect(() => {
+    if (new URLSearchParams(search).get('devices') !== '1') return;
+    devices.open();
+    navigate({ pathname, search: '' }, { replace: true });
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
   // The icon-only rail is a desktop feature: the phone's burger drawer always shows the full menu.
   const [railOff, setRailOff] = useState(railCollapsed);
@@ -126,6 +133,7 @@ export function AppLayout() {
                 <Menu.Item leftSection={<IconKey size={16} />} onClick={pw.open}>{t('common.changePassword')}</Menu.Item>
                 <Menu.Item leftSection={<IconMail size={16} />} onClick={mailPrefs.open}>{t('email.myTitle')}</Menu.Item>
                 <Menu.Item leftSection={<IconDevices size={16} />} onClick={devices.open}>{t('devices.title')}</Menu.Item>
+                <Menu.Item leftSection={<IconShieldLock size={16} />} component={Link} to="/account/two-step">{t('twoStep.title')}</Menu.Item>
                 {me?.employeeId && (
                   <Menu.Item leftSection={<IconDeviceMobile size={16} />} component="a" href="/tech/"
                     onClick={() => { try { localStorage.removeItem('cmms.tech.mode'); } catch { /* private mode */ } }}>{t('tech.title')}</Menu.Item>
@@ -172,6 +180,7 @@ export function AppLayout() {
       </AppShell.Navbar>
       <AppShell.Main>
         <SubscriptionBanner subscription={me?.subscription} />
+        <TwoStepNudge />
         {!online && (
           <Alert color="orange" icon={<IconCloudOff size={18} />} mb="md" title={t('offline.title')}>
             {t('offline.body')}

@@ -46,16 +46,16 @@ public static class AnonymiseEndpoints
     {
         var g = api.MapGroup("/anonymise").WithTags("Users").RequirePermission(Permissions.UsersManage);
 
-        g.MapGet("/preview", async (Guid? employeeId, Guid? userId, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/preview", async (Guid? employeeId, Guid? userId, HttpContext http, CmmsDbContext db, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (await FindAsync(db, employeeId, userId, ct) is not { } p) return Results.NotFound();
             await InsideAsync(http, db, p, ct);
             var same = await SameNameAsync(db, p, ct);
-            var records = Blocked(p) is null ? await RunAsync(db, p, same.Count > 0, apply: false, ct) : 0;
+            var records = Blocked(p) is null ? await RunAsync(db, p, same.Count > 0, apply: false, logs.CreateLogger(nameof(AnonymiseEndpoints)), ct) : 0;
             return Results.Ok(new { p.Placeholder, p.ConfirmWith, records, sameNameAs = same, blocked = Blocked(p) is { } b ? Translator.T(b) : null });
         });
 
-        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, CancellationToken ct) =>
+        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (await FindAsync(db, input.EmployeeId, input.UserId, ct) is not { } p) return Results.NotFound();
             await InsideAsync(http, db, p, ct);
@@ -65,16 +65,17 @@ public static class AnonymiseEndpoints
                 return new Validator().When(true, "confirm", Translator.T($"Type {p.ConfirmWith} to confirm.")).Problem();
             var clash = (await SameNameAsync(db, p, ct)).Count > 0;
             var strategy = db.Database.CreateExecutionStrategy();
+            var records = 0;
             await strategy.ExecuteAsync(async () =>
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
-                await RunAsync(db, p, clash, apply: true, ct);
+                records = await RunAsync(db, p, clash, apply: true, logs.CreateLogger(nameof(AnonymiseEndpoints)), ct);
                 await CloseAsync(db, cache, p, ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             });
-            return Results.Ok(new { p.Placeholder });
+            return Results.Ok(new { p.Placeholder, records });
         });
     }
 
@@ -89,10 +90,12 @@ public static class AnonymiseEndpoints
     private static async Task<Person?> FindAsync(CmmsDbContext db, Guid? employeeId, Guid? userId, CancellationToken ct)
     {
         var tenantId = db.CurrentTenantId!.Value;
+        // A person who left may have been deleted from the list (0.30.0, 0.25.0-3): their record still carries their name, so they are found too.
+        var employees = db.Employees.IgnoreQueryFilters().Where(x => x.TenantId == tenantId);
         Employee? e = null;
-        if (employeeId is { } eid && (e = await db.Employees.FirstOrDefaultAsync(x => x.Id == eid, ct)) is null) return null;
+        if (employeeId is { } eid && (e = await employees.FirstOrDefaultAsync(x => x.Id == eid, ct)) is null) return null;
         // A sign-in that belongs to an employee is anonymised as that employee.
-        if (e is null && userId is { } linked) e = await db.Employees.FirstOrDefaultAsync(x => x.UserId == linked, ct);
+        if (e is null && userId is { } linked) e = await employees.Where(x => x.UserId == linked).OrderBy(x => x.IsDeleted).ThenByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct); // a live record before a deleted one (it keeps its link)
         // A named employee brings only their own linked sign-in; a sign-in sent with them is ignored (0.26.1).
         var uid = employeeId is not null ? e!.UserId : e?.UserId ?? userId;
         var u = uid is { } id ? await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, ct) : null;
@@ -109,7 +112,7 @@ public static class AnonymiseEndpoints
 
     private static string? Blocked(Person p) =>
         (p.Employee?.AnonymisedAt ?? (p.Employee is null ? p.User?.AnonymisedAt : null)) is not null ? Already
-        : p.Employee is { IsActive: true } || (p.Employee is null && p.User is { IsActive: true }) ? Inactive
+        : p.Employee is { IsActive: true, IsDeleted: false } || (p.Employee is null && p.User is { IsActive: true }) ? Inactive // deleted counts as having left
         : p.User is { IsActive: true } ? SignInActive
         : null;
 
@@ -133,7 +136,7 @@ public static class AnonymiseEndpoints
     /// Replaces the name everywhere it was copied, and inside the activity log; with <paramref name="apply"/> false only counts
     /// the rows that would change. Names kept only as text are left when someone else has the same name.
     /// </summary>
-    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, CancellationToken ct)
+    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, ILogger log, CancellationToken ct)
     {
         var total = 0;
         var linked = new HashSet<(string Type, Guid Id)>();
@@ -164,6 +167,9 @@ public static class AnonymiseEndpoints
         // The e-mail log: rows sent to their address, or to their name when no one else shares it (0.26.1). Subjects and bodies stay.
         total += await MailAsync(db, p, clash, apply, ct);
         total += await LogAsync(db, p, clash, linked, apply, ct);
+        // Access reviews (0.30.0, R11): names and addresses inside their rows and snapshots; the fingerprint stays as signed.
+        var zone = await OrganizationTime.ZoneOfAsync(db, ct);
+        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, OrganizationTime.Today(DateTimeOffset.UtcNow, zone), apply, log, ct);
         return total;
     }
 
@@ -179,7 +185,11 @@ public static class AnonymiseEndpoints
         var reason = Translator.T(AnonymisedMail);
         var changed = apply ? await rows.ExecuteUpdateAsync(s => s.SetProperty(m => m.ToAddress, address).SetProperty(m => m.ToName, p.Placeholder)
                 .SetProperty(m => m.Status, m => m.Status == EmailStatus.Pending ? EmailStatus.Failed : m.Status)
-                .SetProperty(m => m.LastError, m => m.Status == EmailStatus.Pending ? reason : m.LastError), ct)
+                .SetProperty(m => m.LastError, m => m.Status == EmailStatus.Pending ? reason : m.LastError)
+                // A link e-mail that will never be sent keeps no token (0.30.0).
+                .SetProperty(m => m.ProtectedToken, m => m.Status == EmailStatus.Pending ? null : m.ProtectedToken)
+                .SetProperty(m => m.HtmlBody, m => m.Status == EmailStatus.Pending && LinkMail.LinkKeys.Contains(m.EventKey) ? "" : m.HtmlBody)
+                .SetProperty(m => m.TextBody, m => m.Status == EmailStatus.Pending && LinkMail.LinkKeys.Contains(m.EventKey) ? "" : m.TextBody), ct)
             : await rows.CountAsync(ct);
         // Mail they set going carries their address as its Reply-To (0.26.1): it leaves the rows still in the log. Mail queued afterwards has none.
         var replies = db.OutboundEmails.IgnoreQueryFilters().Where(m => m.TenantId == p.TenantId && m.ReplyTo != null && emails.Contains(m.ReplyTo.Trim()));
@@ -329,6 +339,8 @@ public static class AnonymiseEndpoints
                 .SetProperty(x => x.Phone, (string?)null).SetProperty(x => x.PhoneNumber, (string?)null).SetProperty(x => x.JobTitle, (string?)null)
                 .SetProperty(x => x.IsActive, false).SetProperty(x => x.SecurityStamp, Guid.NewGuid().ToString("N")).SetProperty(x => x.AnonymisedAt, now), ct);
             await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == u.Id), ct);
+            // Their remembered devices (0.30.0) go with them: nothing is left to recognise the person by.
+            await db.KnownDevices.IgnoreQueryFilters().Where(d => d.UserId == u.Id).ExecuteDeleteAsync(ct);
             AuditLog.Event(db, "AppUser", u.Id, "Anonymised");
         }
     }

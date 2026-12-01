@@ -8,7 +8,8 @@ import { get, post, put } from '@/api/client';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
 import type { WorkingDay } from '@/components/workingHours';
 import { LOCATION_TYPES, type LocationDetail, type Site } from '@/api/types';
-import { useAuth } from '@/auth/AuthContext';
+import { P, useAuth } from '@/auth/AuthContext';
+import { LAST_CHANGED, useLastChanged } from '@/pages/settings/useLastChanged';
 import { locationOptions, useHierarchy } from '@/components/LocationPicker';
 import { handleFormError, notifySuccess } from '@/components/utils';
 import { listItems } from '@/components/listLabels';
@@ -18,7 +19,9 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
   const { t } = useTranslation();
   const { terms } = useAuth();
   const qc = useQueryClient();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
+  // "Last changed by" for this site's own settings, from the activity log (0.30.0); only for those who may read the log.
+  const lastChanged = useLastChanged('Site', ['site.*'], { entityId: site?.id, enabled: opened && !!site && can(P.settingsManage) });
   const blankSettings = { assetNumberPrefix: '', workOrderNumberPrefix: '', workRequestNumberPrefix: '', purchaseOrderNumberPrefix: '', defaultStoreId: null as string | null,
     requestRecipientIds: [] as string[], purchaseRequestRecipientIds: [] as string[], purchaseRequestNumberPrefix: '', emailSenderName: '', workingHours: null as WorkingDay[] | null };
   const form = useForm({
@@ -54,6 +57,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
       notifySuccess(t('common.saved'));
       await qc.invalidateQueries({ queryKey: ['hierarchy'] });
       await qc.invalidateQueries({ queryKey: ['site'] });
+      await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
       onSaved?.(r.id);
       onClose();
     } catch (e) { handleFormError(form, e); }
@@ -84,6 +88,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
                 <Text c="dimmed" fz="xs">{t('siteSettings.hint')}</Text></Accordion.Control>
               <Accordion.Panel>
                 <Stack>
+                  {lastChanged && <Text c="dimmed" fz="xs" data-testid="site-last-changed">{lastChanged}</Text>}
                   <SimpleGrid cols={{ base: 1, sm: 2 }}>
                     <TextInput label={t('siteSettings.woPrefix')} placeholder={me?.tenant.settings.workOrderNumberPrefix} maxLength={20} {...form.getInputProps('settings.workOrderNumberPrefix')} />
                     <TextInput label={t('siteSettings.wrPrefix')} placeholder={me?.tenant.settings.workRequestNumberPrefix} maxLength={20} {...form.getInputProps('settings.workRequestNumberPrefix')} />

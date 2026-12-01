@@ -15,6 +15,11 @@ public static class PasswordRules
 {
     public const string Expired = "Your password has expired. Choose a new one.";
     public const string RulesChanged = "Your organization's password rules changed. Choose a new password.";
+    /// <summary>0.30.0: an administrator reset the password (<c>AppUser.MustChangePassword</c>); the next sign-in chooses a new one.</summary>
+    public const string ResetByAdmin = "An administrator reset your password. Choose a new one.";
+    /// <summary>0.30.0 (0.25.0-2): the renewal page is for a password that has to be renewed; anyone else uses Change password.</summary>
+    public const string NotExpired = "Your password hasn't expired. Use Change password instead.";
+    public const string NotExpiredCode = "password-not-expired";
     private const string Recent = "You used this password recently. Choose another one.";
     /// <summary>How many hashes are kept per person (the largest history an organization can ask for).</summary>
     public const int Kept = 24;
@@ -48,6 +53,15 @@ public static class PasswordRules
         var old = await db.PasswordHistories.IgnoreQueryFilters().Where(h => h.UserId == user.Id).OrderByDescending(h => h.SetAt).Skip(Kept - 1).ToListAsync(ct);
         db.PasswordHistories.RemoveRange(old);
     }
+
+    /// <summary>
+    /// Why this person must choose a new password before anything else (code and message), or null: an administrator's reset (0.30.0), an
+    /// expired password, or the password they just typed being shorter than today's minimum. Decides sign-in and the renewal page alike.
+    /// </summary>
+    public static (string Code, string Message)? RenewalNeeded(AppUser user, SecuritySettings rules, string? typedPassword, DateTimeOffset now) =>
+        user.MustChangePassword ? ("password-reset-by-admin", ResetByAdmin)
+        : IsExpired(user, rules, now) ? ("password-expired", Expired)
+        : (typedPassword ?? "").Length < rules.PasswordMinLength ? ("password-rules", RulesChanged) : null;
 
     /// <summary>Whether the password has outlived the organization's expiry.</summary>
     public static bool IsExpired(AppUser user, SecuritySettings rules, DateTimeOffset now) =>

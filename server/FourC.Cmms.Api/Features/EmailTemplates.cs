@@ -73,6 +73,58 @@ public static class EmailTemplates
         "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.",
         link, "Choose a new password");
 
+    /// <summary>A plain notice that a person's two-step sign-in changed (0.30.0): no link, no token. <paramref name="actorName"/> is the administrator who reset it.</summary>
+    public static EmailContent TwoStepChanged(string org, TwoStepNotice kind, string? actorName)
+    {
+        var facts = new List<(string, string?)> { ("Organization", org) };
+        if (kind == TwoStepNotice.ResetByAdmin) facts.Add(("Reset by", actorName));
+        return kind switch
+        {
+            TwoStepNotice.TurnedOn => Layout(org, "Two-step sign-in was turned on for your CMX account", "Two-step sign-in is on", facts,
+                "Two-step sign-in was turned on for your account. From now on, signing in needs a code from your authenticator app. If this wasn't you, contact your administrator right away.",
+                null, ""),
+            TwoStepNotice.TurnedOff => Layout(org, "Two-step sign-in was turned off for your CMX account", "Two-step sign-in is off", facts,
+                "Two-step sign-in was turned off for your account. If this wasn't you, change your password and contact your administrator right away.", null, ""),
+            TwoStepNotice.ResetByAdmin => Layout(org, "Your CMX two-step sign-in was reset", "Two-step sign-in was reset", facts,
+                "An administrator reset two-step sign-in for your account. You may need to set it up again the next time you sign in.", null, ""),
+            TwoStepNotice.CodesReplaced => Layout(org, "Your CMX recovery codes were replaced", "New recovery codes", facts,
+                "New recovery codes were made for your account. The old ones no longer work. If this wasn't you, contact your administrator right away.", null, ""),
+            TwoStepNotice.AuthenticatorReplaced => Layout(org, "Your CMX authenticator app was changed", "Authenticator app changed", facts,
+                "The authenticator app for your account was changed: codes now come from the new one, and the old one no longer works. If this wasn't you, contact your administrator right away.", null, ""),
+            _ => Layout(org, "A passkey was added to your CMX account", "Passkey added", facts,
+                "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.", null, ""),
+        };
+    }
+
+    /// <summary>
+    /// A sign-in from a device or country the person hasn't used (0.30.0): when (the organization's time zone), which device, which country.
+    /// The country's name is read in the e-mail's language. Never an address.
+    /// </summary>
+    public static EmailContent SignInAlert(string org, DateTimeOffset at, string? timeZone, string device, string? country, string? devicesLink)
+    {
+        var zone = FourC.Cmms.Core.Work.Sla.Zone(timeZone);
+        var culture = Translator.CurrentLanguage == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.InvariantCulture;
+        var when = $"{TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM yyyy HH:mm", culture)} ({zone.Id})";
+        return Layout(org, "New sign-in to your CMX account", "New sign-in to your account",
+            [("Organization", org), ("Time", when), ("Device", device), ("Country", country is null ? null : SignInAlerts.CountryName(country))],
+            "Your account was just signed in to from a device or country you haven't used lately. If this was you, there is nothing to do. If it wasn't, sign out the devices you don't know and change your password, then tell your administrator.",
+            devicesLink, "See your devices");
+    }
+
+    /// <summary>The quarterly access review has fallen due (0.30.0): sent to the people who manage settings, once for each due date.</summary>
+    public static EmailContent AccessReviewDue(string org, DateOnly dueOn, string? link) => Layout(org,
+        "Your CMX access review is due", "Your access review is due",
+        [("Organization", org), ("Due on", Translator.Date(dueOn))],
+        "It has been three months since the last access review was signed off. Go through who can sign in and what they can reach, then sign it off.",
+        link, "Open the security overview");
+
+    /// <summary>The monthly copy of the organization's data is ready (0.30.0): sent to the administrators who see every site.</summary>
+    public static EmailContent MonthlyExportReady(string org, DateOnly downloadUntil, string? link) => Layout(org,
+        "Your monthly copy of CMX data is ready", "Your monthly copy of CMX data is ready",
+        [("Organization", org), ("Download until", Translator.Date(downloadUntil))],
+        "Your monthly copy of CMX data is ready. Download it within 7 days from Settings > Your data (you need to sign in).",
+        link, "Open Your data");
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",
@@ -91,6 +143,32 @@ public static class EmailTemplates
         [("Name", name)],
         "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
         link, "Set up your sign-in", platform: true);
+
+    /// <summary>
+    /// The certificate of a finished client deletion (0.30.0), e-mailed by an Owner to an address typed at that moment: a platform e-mail, always English. It is
+    /// provisional until the Ireland purge is marked. Copies in Ireland are said to go "within 35 days (about five weeks)", never at 30: an export copy is hidden at
+    /// 30 days but its locked version goes a few days later. The purge is of the FILE copies there (attachments, logos, import uploads, export copies): the
+    /// database snapshots in Ireland's vault expire on their own, by the "Database backups gone by" date, so the wording never says "the copies" alone.
+    /// </summary>
+    public static EmailContent DeletionCertificate(DeletionCertificates.Facts f, string link)
+    {
+        // The organization's own time zone, so the e-mail and the page date the same day.
+        string Day(DateTimeOffset t) => Translator.Date(OrganizationTime.Today(t, f.TimeZone));
+        var files = f.FilesNotDeleted > 0 ? $"{f.FilesNotDeleted} {(f.FilesNotDeleted == 1 ? "file" : "files")} could not be erased" : Day(f.LondonFilesErasedAt!.Value);
+        var waiting = new List<string>();
+        if (f.IrelandPurgedAt is null) waiting.Add($"the file copies kept in Ireland are still to be purged, {DeletionCertificates.IrelandWithin} of the deletion");
+        if (f.FilesNotDeleted > 0) waiting.Add($"{files}");
+        var paragraph = f.Final
+            ? $"CWorks deleted {f.ClientName}'s data and files. The file copies kept in Ireland were purged on {Day(f.IrelandPurgedAt!.Value)}. Anyone can check this certificate with its code on the page below."
+            : $"This certificate is provisional: {string.Join(", and ", waiting)}. The verify page below shows it as final once these are dealt with. Anyone can check this certificate with its code on that page.";
+        return Layout("CMX", $"Certificate of deletion: {f.ClientName}", $"Certificate of deletion for {f.ClientName}",
+            [("Client", f.ClientName), ("Client id", f.ClientId.ToString()), ("Created", Day(f.CreatedAt)), ("Deleted", Day(f.DeletedAt)), ("Deleted by", f.DeletedBy),
+             ("Export", f.ExportUsed ? "An export was made before the deletion." : $"No export: {f.SkippedExportReason ?? "no reason recorded"}"), ("Records removed", f.RemovedText()),
+             ("London files erased", files), ("London old versions gone by", Translator.Date(f.LondonVersionsGoneBy)),
+             ("File copies in Ireland purged", f.IrelandPurgedAt is { } p ? Day(p) : "Not yet"), ("Database backups gone by", Translator.Date(f.DatabaseCopiesGoneBy)),
+             ("Status", f.Final ? "Final" : "Provisional"), ("Verification code", f.Code)],
+            paragraph, link, "Verify this certificate", platform: true);
+    }
 
     /// <summary>
     /// A 4CSQL check or import has ended (0.29.7): to the Owner who started it, a platform e-mail, always English. A check that finished passed; a

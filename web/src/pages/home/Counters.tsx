@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconArrowLeft, IconArrowRight, IconDots, IconPinnedOff } from '@tabler/icons-react';
-import { get, put } from '@/api/client';
+import { get, getBackground, put } from '@/api/client';
 import type { Paged } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { notifyError } from '@/components/utils';
@@ -18,7 +18,7 @@ function Tile({ view, order }: { view: PinnedView; order: string[] }) {
   const allowed = counterAccess(view.list, can);
   const req = counterRequest(view, can);
   const { data, error } = useQuery({
-    queryKey: ['home-counter', view.id, view.query], queryFn: () => get<Paged<unknown>>(req.path, req.query),
+    queryKey: ['home-counter', view.id, view.query], queryFn: () => getBackground<Paged<unknown>>(req.path, req.query),
     enabled: allowed, refetchInterval: 60_000,
   });
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: HOME_KEY }), qc.invalidateQueries({ queryKey: ['views', view.list] })]);
