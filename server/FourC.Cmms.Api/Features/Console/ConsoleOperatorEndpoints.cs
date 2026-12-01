@@ -27,6 +27,7 @@ public static class ConsoleOperatorEndpoints
     public sealed record CodeRequest(string? Code, string? RecoveryCode);
     public sealed record TokenRequest(string? Token);
     public sealed record SetupRequest(string? Token, string? Password);
+    public sealed record NewCodesRequest(string? Code);
     public sealed record ConfirmRequest(string? Token, string? Code);
     public sealed record NewOperatorRequest(string? Email, string? FullName, OperatorRole? Role);
     public sealed record OperatorChangeRequest(OperatorRole? Role, bool? IsActive);
@@ -44,6 +45,7 @@ public static class ConsoleOperatorEndpoints
         auth.MapPost("/setup/confirm", SetupConfirmAsync).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
         auth.MapPost("/sign-out", SignOutAsync).AllowAnonymous();
         auth.MapGet("/me", MeAsync); // the group's session policy
+        auth.MapPost("/me/recovery-codes", NewRecoveryCodesAsync);
 
         var operators = console.MapGroup("/operators").RequireAuthorization(OperatorAuth.OwnerPolicy);
         operators.MapGet("", ListAsync);
@@ -108,7 +110,7 @@ public static class ConsoleOperatorEndpoints
     /// ticket is good for one sign-in: one issued before the operator's last sign-in (a copy kept and replayed) is refused like a wrong code.
     /// </summary>
     private static async Task<IResult> CodeAsync(CodeRequest req, HttpContext http, SignInGuard guard, IConfiguration config, IDataProtectionProvider protection,
-        ILoggerFactory logs, CancellationToken ct)
+        SecurityKeys keys, ILoggerFactory logs, CancellationToken ct)
     {
         var address = VisitorAddress.Of(http, config);
         if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
@@ -129,7 +131,7 @@ public static class ConsoleOperatorEndpoints
                 right = Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step);
                 if (right) op.LastTotpStep = step; // this code, and every earlier one, never works again
             }
-            else right = RecoveryCodes.TryUse(op.RecoveryCodeHashes, req.RecoveryCode);
+            else right = RecoveryCodes.TryUse(op.RecoveryCodeHashes, req.RecoveryCode, keys.RecoveryCodeKey);
             if (!right)
             {
                 var locked = OperatorAuth.CountFailure(op, now);
@@ -186,8 +188,42 @@ public static class ConsoleOperatorEndpoints
     {
         var id = OperatorAuth.Id(http.User);
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        var me = await db.Operators.AsNoTracking().Where(o => o.Id == id).Select(o => new { o.Id, o.FullName, o.Email, o.Role }).FirstOrDefaultAsync(ct);
-        return me is null ? Results.Unauthorized() : Results.Ok(me);
+        var me = await db.Operators.AsNoTracking().Where(o => o.Id == id).Select(o => new { o.Id, o.FullName, o.Email, o.Role, o.RecoveryCodeHashes }).FirstOrDefaultAsync(ct);
+        return me is null ? Results.Unauthorized()
+            : Results.Ok(new { me.Id, me.FullName, me.Email, me.Role, recoveryCodesOutdated = RecoveryCodes.HasLegacy(me.RecoveryCodeHashes) });
+    }
+
+    /// <summary>
+    /// New recovery codes for the signed-in operator (the old ones, including any in the pre-0.30.0 format, stop working), asked for with a
+    /// current authenticator code. A wrong code is a 400 and changes nothing; it counts toward the operator's lockout like a wrong sign-in code.
+    /// </summary>
+    private static async Task<IResult> NewRecoveryCodesAsync(NewCodesRequest req, HttpContext http, IDataProtectionProvider protection, SecurityKeys keys,
+        ILoggerFactory logs, CancellationToken ct)
+    {
+        var id = OperatorAuth.Id(http.User);
+        var now = DateTimeOffset.UtcNow;
+        await using var db = OperatorAuth.PlatformDb(http.RequestServices);
+        var codes = await db.InTransactionAsync<string[]?>(async tk =>
+        {
+            var op = await OperatorAuth.LockAsync(db, id, tk);
+            if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null } || op.LockedUntil > now) return null;
+            if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step))
+            {
+                OperatorAuth.CountFailure(op, now);
+                await db.SaveChangesAsync(tk);
+                return null;
+            }
+            var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
+            op.LastTotpStep = step;
+            op.RecoveryCodeHashes = hashes;
+            op.FailedAttempts = 0;
+            OperatorLog.Add(db, op.FullName, op.Id, "OperatorRecoveryCodesRenewed", null, null);
+            await db.SaveChangesAsync(tk);
+            return fresh;
+        }, ct);
+        if (codes is null) return OperatorAuth.Problem(WrongCode);
+        logs.CreateLogger(nameof(ConsoleOperatorEndpoints)).LogInformation("OperatorRecoveryCodesRenewed {OperatorId}", id);
+        return Results.Ok(new { codes });
     }
 
     // ---------------- The setup link ----------------
@@ -238,11 +274,11 @@ public static class ConsoleOperatorEndpoints
             return op.Email;
         }, ct);
         if (email is null) return OperatorAuth.Problem(BadLink);
-        return Results.Ok(new { secret = Base32.Encode(secret), uri = Totp.Uri(email, secret) });
+        return Results.Ok(new { secret = Base32.Encode(secret), uri = Totp.Uri("CMX Console", email, secret) });
     }
 
     /// <summary>The first code from the authenticator: finishes the setup, ends the link and gives the ten recovery codes (shown this once).</summary>
-    private static async Task<IResult> SetupConfirmAsync(ConfirmRequest req, HttpContext http, IDataProtectionProvider protection, ILoggerFactory logs, CancellationToken ct)
+    private static async Task<IResult> SetupConfirmAsync(ConfirmRequest req, HttpContext http, IDataProtectionProvider protection, SecurityKeys keys, ILoggerFactory logs, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
@@ -252,7 +288,7 @@ public static class ConsoleOperatorEndpoints
             if (await HoldSetupOperatorAsync(db, id, req.Token!, now, tk) is not { } op) return (BadLink, (string[]?)null);
             if (op.PasswordHash is null || op.ProtectedTotpSecret is null) return ("Choose a password first.", null);
             if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step)) return (WrongCode, null);
-            var (recovery, hashes) = RecoveryCodes.New();
+            var (recovery, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
             op.LastTotpStep = step;
             op.TotpConfirmedAt = now;
             op.RecoveryCodeHashes = hashes;

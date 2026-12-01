@@ -48,4 +48,4 @@ export async function operatorApi<T = void>(path: string, init?: Omit<RequestIni
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export type OperatorRole = 'Owner' | 'Support';
-export type OperatorMe = { id: string; fullName: string; email: string; role: OperatorRole };
+export type OperatorMe = { id: string; fullName: string; email: string; role: OperatorRole; recoveryCodesOutdated: boolean };

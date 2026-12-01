@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Ai;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;

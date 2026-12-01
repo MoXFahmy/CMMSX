@@ -328,6 +328,23 @@ Resources:
         PasswordLength: 32
         ExcludePunctuation: true
 
+  # The master key (0.30.0): one random value the app derives its other keys from (recovery-code hashes now, later the data-protection key
+  # ring). Kept when the stack is deleted or the secret replaced: losing it would make every recovery code and everything protected by a key
+  # derived from it unreadable. Replicated to Ireland, so a rebuild in the recovery region can still read it.
+  SecurityKeySecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "CMX master key (${AWS::StackName})"
+      GenerateSecretString:
+        SecretStringTemplate: "{}"
+        GenerateStringKey: masterKey
+        PasswordLength: 64
+        ExcludePunctuation: true
+      ReplicaRegions:
+        - Region: eu-west-1
+
   DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
@@ -778,6 +795,7 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource:
                   - !Ref DatabaseSecret
+                  - !Ref SecurityKeySecret
                   - !Ref ImportMachineSqlSecret
                   - !If [HasPush, !Ref PushSecretArn, !Ref AWS::NoValue]
                   - !If [HasAi, !Ref AnthropicSecretArn, !Ref AWS::NoValue]
@@ -953,6 +971,8 @@ Resources:
           Secrets:
             - { Name: Database__User, ValueFrom: !Sub "${DatabaseSecret}:username::" }
             - { Name: Database__Password, ValueFrom: !Sub "${DatabaseSecret}:password::" }
+            # The master key (0.30.0), from its own secret. Never in an environment variable.
+            - { Name: Security__MasterKey, ValueFrom: !Sub "${SecurityKeySecret}:masterKey::" }
             # Push notifications (0.11.0): the Firebase key, from the secret you created. Never in an environment variable.
             - !If [HasPush, { Name: Push__ServiceAccountJson, ValueFrom: !Ref PushSecretArn }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the Claude API key, from the secret you created. Never in an environment variable.

@@ -57,17 +57,26 @@ export function ScanStep({ qr, secret, busy, error, onSubmit }: { qr: string | n
   );
 }
 
-/** Step 3: the recovery codes, shown once. Continue waits for "I've saved these". */
-export function RecoveryCodesStep({ codes, saved, onSaved, onContinue }: { codes: string[]; saved: boolean; onSaved: (saved: boolean) => void; onContinue: () => void }) {
+/** The ten recovery codes in a grid with a Copy button; used when they are first made and when an operator makes new ones. */
+export function RecoveryCodeList({ codes }: { codes: string[] }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(codes.join('\n')); setCopied(true); } catch { /* the codes are on screen to copy by hand */ }
   };
   return (
+    <Stack>
+      <SimpleGrid cols={2} spacing="xs">{codes.map((c) => <Code key={c} fz="sm" ta="center">{c}</Code>)}</SimpleGrid>
+      <Button variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+    </Stack>
+  );
+}
+
+/** Step 3: the recovery codes, shown once. Continue waits for "I've saved these". */
+export function RecoveryCodesStep({ codes, saved, onSaved, onContinue }: { codes: string[]; saved: boolean; onSaved: (saved: boolean) => void; onContinue: () => void }) {
+  return (
     <OperatorFrame title="Save your recovery codes" subtitle="Each code works once if you lose your authenticator app. They are shown only now.">
       <Stack>
-        <SimpleGrid cols={2} spacing="xs">{codes.map((c) => <Code key={c} fz="sm" ta="center">{c}</Code>)}</SimpleGrid>
-        <Button variant="default" onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+        <RecoveryCodeList codes={codes} />
         <Checkbox label="I've saved these" checked={saved} onChange={(e) => onSaved(e.currentTarget.checked)} />
         <Button disabled={!saved} onClick={onContinue} fullWidth>Continue</Button>
       </Stack>

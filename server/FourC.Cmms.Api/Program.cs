@@ -77,6 +77,8 @@ services.ConfigureApplicationCookie(o =>
 });
 services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(5));
 
+// The master key and the keys derived from it (0.30.0); a master key shorter than 32 characters stops the start.
+services.AddSingleton(SecurityKeys.FromConfig(builder.Configuration));
 services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 services.AddSingleton<PermissionService>();
@@ -167,6 +169,10 @@ services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 }));
 
 var app = builder.Build();
+
+// No master key outside development: recovery codes are still keyed, but with a public constant, so the operator hears about it (0.30.0).
+if (!app.Services.GetRequiredService<SecurityKeys>().Configured && !app.Environment.IsDevelopment())
+    app.Logger.LogWarning("{Setting} is not set, so recovery codes are protected with a fixed key. Set it in production.", SecurityKeys.Setting);
 
 // E-mail confirmation asked for, but nothing can send the link (0.29.0): it stays off, and the operator hears why.
 if (SignUpConfirmation.StartupWarning(app.Configuration,
