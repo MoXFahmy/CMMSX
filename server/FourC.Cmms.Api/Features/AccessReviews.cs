@@ -70,6 +70,16 @@ public static class AccessReviews
         r.SignedOffAt is not null ? r.PeopleCount : stored.Rows.Count, stored.Rows.Count, stored.Rows.Count(x => x.Decision is not null),
         r.Fingerprint, r.VerificationCode, stored.RewrittenByAnonymisingOn, rows);
 
+    /// <summary>The review's rows, or null when they can't be read; then only the review's and organization's ids are logged, never any content.</summary>
+    private static AccessReviewRows.Stored? ReadOrLog(ILoggerFactory logs, AccessReview r)
+    {
+        if (AccessReviewRows.TryRead(r.Rows) is { } stored) return stored;
+        LogUnreadable(logs.CreateLogger(nameof(AccessReviews)), r);
+        return null;
+    }
+
+    private static void LogUnreadable(ILogger log, AccessReview r) => log.LogWarning("Access review rows can't be read: review {ReviewId} of {TenantId}", r.Id, r.TenantId);
+
     private static IResult NotFound() => Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);
 
     private static IResult Refusal(string text) => Results.Problem(title: Translator.T(text), statusCode: StatusCodes.Status400BadRequest);
@@ -90,12 +100,12 @@ public static class AccessReviews
         return Results.Ok(all.Select(r => View(r, AccessReviewRows.TryRead(r.Rows) ?? new AccessReviewRows.Stored([], null))));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, HttpContext http, CmmsDbContext db, PermissionService perms, CancellationToken ct)
+    private static async Task<IResult> GetAsync(Guid id, HttpContext http, CmmsDbContext db, PermissionService perms, ILoggerFactory logs, CancellationToken ct)
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         var review = await db.AccessReviews.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (review is null) return NotFound();
-        return AccessReviewRows.TryRead(review.Rows) is null ? Refusal(Unreadable) : Results.Ok(await PresentAsync(db, perms, review, ct));
+        return ReadOrLog(logs, review) is null ? Refusal(Unreadable) : Results.Ok(await PresentAsync(db, perms, review, ct));
     }
 
     /// <summary>
@@ -114,7 +124,7 @@ public static class AccessReviews
     }
 
     /// <summary>Starts a review of everyone now, or returns the one already open (so there is one at a time).</summary>
-    private static async Task<IResult> StartAsync(HttpContext http, CmmsDbContext db, PermissionService perms, ITenantContext ctx, CancellationToken ct)
+    private static async Task<IResult> StartAsync(HttpContext http, CmmsDbContext db, PermissionService perms, ITenantContext ctx, ILoggerFactory logs, CancellationToken ct)
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         var tenantId = db.CurrentTenantId!.Value;
@@ -132,13 +142,13 @@ public static class AccessReviews
             await db.SaveChangesAsync(tk);
             return (started, true);
         }, ct);
-        if (AccessReviewRows.TryRead(review.Rows) is null) return Refusal(Unreadable);
+        if (ReadOrLog(logs, review) is null) return Refusal(Unreadable);
         var view = await PresentAsync(db, perms, review, ct);
         return created ? Results.Created($"/api/settings/security/access-reviews/{review.Id}", view) : Results.Ok(view);
     }
 
     private static async Task<IResult> DecideAsync(Guid id, Guid personId, DecisionInput input, HttpContext http, CmmsDbContext db, PermissionService perms,
-        ITenantContext ctx, IMemoryCache cache, CancellationToken ct)
+        ITenantContext ctx, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct)
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         var decision = input.Decision?.Trim().ToLowerInvariant();
@@ -154,7 +164,7 @@ public static class AccessReviews
             var review = await db.AccessReviews.FirstOrDefaultAsync(r => r.Id == id, tk);
             if (review is null) return NotFound();
             if (review.SignedOffAt is not null) return Refusal(AlreadySigned);
-            if (AccessReviewRows.TryRead(review.Rows) is not { } stored) return Refusal(Unreadable); // never saved over
+            if (ReadOrLog(logs, review) is not { } stored) return Refusal(Unreadable); // never saved over
             var rows = AccessReviewRows.Merge(await AccessReviewRows.BuildAsync(db, perms, tk), stored.Rows);
             if (rows.FirstOrDefault(r => r.PersonId == personId) is not { } row) return NotFound();
             if (row.Decision == AccessReviewRows.Deactivated) return Refusal(DeactivatedHere);
@@ -182,7 +192,7 @@ public static class AccessReviews
         }, ct);
     }
 
-    private static async Task<IResult> SignOffAsync(Guid id, HttpContext http, CmmsDbContext db, PermissionService perms, ITenantContext ctx, CancellationToken ct)
+    private static async Task<IResult> SignOffAsync(Guid id, HttpContext http, CmmsDbContext db, PermissionService perms, ITenantContext ctx, ILoggerFactory logs, CancellationToken ct)
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         return await LockedAsync<IResult>(db, async tk =>
@@ -190,7 +200,7 @@ public static class AccessReviews
             var review = await db.AccessReviews.FirstOrDefaultAsync(r => r.Id == id, tk);
             if (review is null) return NotFound();
             if (review.SignedOffAt is not null) return Refusal(AlreadySigned);
-            if (AccessReviewRows.TryRead(review.Rows) is not { } stored) return Refusal(Unreadable); // never saved over
+            if (ReadOrLog(logs, review) is not { } stored) return Refusal(Unreadable); // never saved over
             var rows = AccessReviewRows.Merge(await AccessReviewRows.BuildAsync(db, perms, tk), stored.Rows);
             var left = rows.Count(r => r.Decision is null);
             if (left > 0) return Refusal(left == 1 ? OneLeft : string.Format(CultureInfo.InvariantCulture, ManyLeft, left));
@@ -291,8 +301,8 @@ public static class AccessReviews
     /// shown beside the download). Returns how many reviews change; with <paramref name="apply"/> false nothing is changed. Names are matched as text
     /// only when no one else has the same name (<paramref name="names"/> is empty then), the person's own rows by their id.
     /// </summary>
-    public static async Task<int> AnonymiseAsync(CmmsDbContext db, Guid tenantId, Guid? userId, IReadOnlyCollection<string> names, IReadOnlyCollection<string> emails,
-        string placeholder, DateOnly today, bool apply, CancellationToken ct)
+    internal static async Task<int> AnonymiseAsync(CmmsDbContext db, Guid tenantId, Guid? userId, IReadOnlyCollection<string> names, IReadOnlyCollection<string> emails,
+        string placeholder, DateOnly today, bool apply, ILogger log, CancellationToken ct)
     {
         var reviews = await (apply ? db.AccessReviews : db.AccessReviews.AsNoTracking()).Where(r => r.TenantId == tenantId).ToListAsync(ct);
         var changed = 0;
@@ -306,7 +316,7 @@ public static class AccessReviews
 
             AccessReviewRows.Stored? stored = null;
             try { stored = AccessReviewRows.Read(r.Rows); }
-            catch (UnreadableReviewException) { } // never overwritten: its rows stay as they are
+            catch (UnreadableReviewException) { LogUnreadable(log, r); } // never overwritten: its rows stay as they are
             var rowsChanged = false;
             string? rewrittenRows = null;
             if (stored is not null)

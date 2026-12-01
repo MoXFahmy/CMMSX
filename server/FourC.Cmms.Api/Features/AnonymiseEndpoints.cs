@@ -46,16 +46,16 @@ public static class AnonymiseEndpoints
     {
         var g = api.MapGroup("/anonymise").WithTags("Users").RequirePermission(Permissions.UsersManage);
 
-        g.MapGet("/preview", async (Guid? employeeId, Guid? userId, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/preview", async (Guid? employeeId, Guid? userId, HttpContext http, CmmsDbContext db, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (await FindAsync(db, employeeId, userId, ct) is not { } p) return Results.NotFound();
             await InsideAsync(http, db, p, ct);
             var same = await SameNameAsync(db, p, ct);
-            var records = Blocked(p) is null ? await RunAsync(db, p, same.Count > 0, apply: false, ct) : 0;
+            var records = Blocked(p) is null ? await RunAsync(db, p, same.Count > 0, apply: false, logs.CreateLogger(nameof(AnonymiseEndpoints)), ct) : 0;
             return Results.Ok(new { p.Placeholder, p.ConfirmWith, records, sameNameAs = same, blocked = Blocked(p) is { } b ? Translator.T(b) : null });
         });
 
-        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, CancellationToken ct) =>
+        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (await FindAsync(db, input.EmployeeId, input.UserId, ct) is not { } p) return Results.NotFound();
             await InsideAsync(http, db, p, ct);
@@ -65,16 +65,17 @@ public static class AnonymiseEndpoints
                 return new Validator().When(true, "confirm", Translator.T($"Type {p.ConfirmWith} to confirm.")).Problem();
             var clash = (await SameNameAsync(db, p, ct)).Count > 0;
             var strategy = db.Database.CreateExecutionStrategy();
+            var records = 0;
             await strategy.ExecuteAsync(async () =>
             {
                 db.ChangeTracker.Clear();
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
-                await RunAsync(db, p, clash, apply: true, ct);
+                records = await RunAsync(db, p, clash, apply: true, logs.CreateLogger(nameof(AnonymiseEndpoints)), ct);
                 await CloseAsync(db, cache, p, ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             });
-            return Results.Ok(new { p.Placeholder });
+            return Results.Ok(new { p.Placeholder, records });
         });
     }
 
@@ -133,7 +134,7 @@ public static class AnonymiseEndpoints
     /// Replaces the name everywhere it was copied, and inside the activity log; with <paramref name="apply"/> false only counts
     /// the rows that would change. Names kept only as text are left when someone else has the same name.
     /// </summary>
-    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, CancellationToken ct)
+    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, ILogger log, CancellationToken ct)
     {
         var total = 0;
         var linked = new HashSet<(string Type, Guid Id)>();
@@ -166,7 +167,7 @@ public static class AnonymiseEndpoints
         total += await LogAsync(db, p, clash, linked, apply, ct);
         // Access reviews (0.30.0, R11): names and addresses inside their rows and snapshots; the fingerprint stays as signed.
         var zone = await AccessReviews.ZoneOfAsync(db, ct);
-        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, AccessReviews.Today(DateTimeOffset.UtcNow, zone), apply, ct);
+        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, AccessReviews.Today(DateTimeOffset.UtcNow, zone), apply, log, ct);
         return total;
     }
 

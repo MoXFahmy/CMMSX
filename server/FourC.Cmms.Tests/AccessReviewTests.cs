@@ -448,23 +448,24 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var id = await StartAndDecideAsync(signer.Client);
         var signed = await Ok(await signer.Client.PostAsync($"{Reviews}/{id}/sign-off", null));
 
-        // Counting is by review, once each, and the same before and after: what the preview says is what is done.
-        using (var scope = fx.Factory!.Services.CreateScope())
-        {
-            await using var bound = new FourC.Cmms.Core.Data.CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<FourC.Cmms.Core.Data.CmmsDbContext>>(),
-                new FourC.Cmms.Core.Common.FixedTenantContext(org.Tenant));
-            var before = await AccessReviews.AnonymiseAsync(bound, org.Tenant, signer.Id, [], [signer.Email], "Former user X", Today, apply: false, CancellationToken.None);
-            Assert.Equal(1, before);
-            Assert.Equal(before, await AccessReviews.AnonymiseAsync(bound, org.Tenant, signer.Id, [], [signer.Email], "Former user X", Today, apply: true, CancellationToken.None));
-            await bound.SaveChangesAsync();
-        }
+        // The real flow: the signer is made inactive, then previewed and anonymised; the generic name pass clears the columns before the review is looked at.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == signer.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false)));
+        var preview = await Ok(await org.Admin.GetAsync($"/api/anonymise/preview?userId={signer.Id}"));
+        var applied = await Ok(await org.Admin.PostAsJsonAsync("/api/anonymise", new { userId = signer.Id, confirm = preview.GetProperty("confirmWith").GetString() }));
+        Assert.Equal(preview.GetProperty("records").GetInt32(), applied.GetProperty("records").GetInt32());
+        Assert.True(preview.GetProperty("records").GetInt32() > 0);
+        Assert.Contains("Sam Twin", string.Join(",", preview.GetProperty("sameNameAs").EnumerateArray().Select(x => x.GetString())));
 
         var download = await (await org.Admin.GetAsync($"{Reviews}/{id}/json")).Content.ReadAsStringAsync();
         using var doc = JsonDocument.Parse(download);
         var snapshot = doc.RootElement.GetProperty("snapshot");
-        Assert.Equal("Former user X", snapshot.GetProperty("reviewer").GetString());
+        var placeholder = preview.GetProperty("placeholder").GetString()!;
+        Assert.Equal(placeholder, snapshot.GetProperty("reviewer").GetString());
+        Assert.DoesNotContain("Sam Twin", snapshot.GetProperty("reviewer").GetString());
+        Assert.False(string.IsNullOrEmpty(doc.RootElement.GetProperty("rewrittenByAnonymisingOn").GetString()));
+        Assert.Equal(signed.GetProperty("verificationCode").GetString(), doc.RootElement.GetProperty("verificationCode").GetString());
         var rows = snapshot.GetProperty("rows").EnumerateArray().ToList();
-        Assert.Equal("Former user X", rows.Single(r => r.GetProperty("personId").GetGuid() == signer.Id).GetProperty("name").GetString());
+        Assert.Equal(placeholder, rows.Single(r => r.GetProperty("personId").GetGuid() == signer.Id).GetProperty("name").GetString());
         // The other Sam Twin keeps their name and address.
         var other = rows.Single(r => r.GetProperty("personId").GetGuid() == twin.Id);
         Assert.Equal("Sam Twin", other.GetProperty("name").GetString());
