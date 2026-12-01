@@ -22,7 +22,8 @@ to it. Read it before any task.
 
 - Worktree `WT=/Users/mohamedfahmy/Projects/CMMSX/.worktrees/security-0.30.0`, branch `feature/security-0.30.0`. Helpers in
   `H=/Users/mohamedfahmy/Projects/cmx-helpers`. Server tests: `WT=$WT $H/cmx-test "FullyQualifiedName~<TestClass>"`. Migrations:
-  `WT=$WT $H/cmx-ef <Name>`. Web tests: `cd $WT/web && npx vitest run <file>`. Run one SQL-backed command at a time (the `cmmsx-sql-1`
+  `WT=$WT $H/cmx-ef <Name>`. Web tests: `WT=$WT $H/cmx-web <file-or-filter>` (Docker; the Mac has no Node). Web production build: commit first, then
+  `BRANCH=feature/security-0.30.0 $H/cmx-web-build` (builds the committed head in a Linux clone). Never run `npm` on the Mac. Run one SQL-backed command at a time (the `cmmsx-sql-1`
   container runs out of memory); if tests stall, drop only leftover `CmmsTest_%` databases.
 - Every commit ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Merging, releasing, pushing and deploying happen only in
   Task 24 (the controller session, under the owner's 30 Nov go-ahead for 0.30.0); implementer subagents never merge, push or release.
@@ -74,8 +75,8 @@ to it. Read it before any task.
 
 **Files:** none changed.
 
-- [ ] **Step 1:** `cd $WT/web && npm ci --no-audit --no-fund` and `cd $WT/mobile && npm ci --no-audit --no-fund`.
-- [ ] **Step 2:** Run `WT=$WT BRANCH=feature/security-0.30.0 $H/gate.sh`, then read `$H/gate.log`.
+- [ ] **Step 1:** Nothing to install on the Mac: web and mobile run in Docker inside the gate and the `cmx-web` helpers.
+- [ ] **Step 2:** Run `WT=$WT BRANCH=feature/security-0.30.0 bash $H/gate.sh`, then read `$H/gate.log`.
   Expected: `SERVER_EXIT=0`, `WEB_EXIT=0`, `BASH-N-OK`, `SHELLCHECK-OK`, `ACTIONLINT-OK`, security check passing. Record the server and web
   test counts as R1. If the server run crashes from memory, re-run the server part alone once and record that.
 
@@ -172,7 +173,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - [ ] **Step 5:** Infra: add the secret, the task secret and `secretsmanager:GetSecretValue` on it for the execution role. Run `$H/cmx-lint`.
   Expected: clean. Check `deploy/aws/bootstrap.yml` grants the deploy role what creating a replicated secret needs; if not, add it and record
   R2 ("owner re-runs bootstrap before deploying 0.30.0").
-- [ ] **Step 6:** Run the Step 2 tests and `cd web && npx vitest run src/operator`. Expected: PASS.
+- [ ] **Step 6:** Run the Step 2 tests and `WT=$WT $H/cmx-web src/operator`. Expected: PASS.
 - [ ] **Step 7:** Commit `feat(0.30.0): master key, shared two-step code, keyed recovery codes`.
 
 ### Task 3: Key ring encrypted outside the database
@@ -266,7 +267,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   `purchasing.create` is covered by Buyers, not Administrators); `Everyone_covers_requesters`; `Service_accounts_never_covered`;
   `Preview_counts_people_without_two_step`; `Saving_logs_each_change`; `Nudge_weekly_only_for_settings_admins_while_nobody_required`.
   Web `twoStepRule.test.ts`: `toGroups(['administrators','everyone'])` collapses to `['everyone']`; labels exist in both locales.
-- [ ] **Step 2:** Run `FullyQualifiedName~TwoStepRuleTests` and `npx vitest run src/pages/settings/twoStepRule.test.ts`. Expected: FAIL.
+- [ ] **Step 2:** Run `FullyQualifiedName~TwoStepRuleTests` and `WT=$WT $H/cmx-web src/pages/settings/twoStepRule.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement the server, the settings section (four ticks, the preview count before saving, §6.1 wording) and the nudge banner
   (dismiss calls `nudge-seen`; links to Settings › Security).
 - [ ] **Step 4:** Run the Step 2 tests plus `FullyQualifiedName~PasswordRuleTests`. Expected: PASS.
@@ -419,13 +420,13 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   `password-reset-by-admin` (→ `'renew'`); `twoStep.test.ts`: `normaliseCode(' 123 456 ') === '123456'`, `looksLikeRecoveryCode('abcd-2345')`,
   `passkeysOffered` false for `4CCMMS-Android/0.30.0` and for the CloudFront host, `codesFile` has 10 code lines; `webauthn.test.ts`
   round-trips base64url.
-- [ ] **Step 2:** Run `npx vitest run src/pages/auth`. Expected: FAIL.
+- [ ] **Step 2:** Run `WT=$WT $H/cmx-web src/pages/auth`. Expected: FAIL.
 - [ ] **Step 3:** Implement the pages. The login page continues on the same card: a code box with a "Use a recovery code" switch; setup with
   the QR code (`qrcode`), the secret as text and, on phones, an "Open in authenticator app" link to the `otpauth://` address; codes shown
   once with Copy and Download; "Sign in with a passkey" after the e-mail, on the web only. The account page lists methods and passkeys (add,
   rename, remove), makes new codes, and turns two-step off (hidden while required). Messages come from the server's `title`. The
   other-session question reuses today's dialog and calls `/auth/two-step/finish`.
-- [ ] **Step 4:** Run `npx vitest run` (whole web suite) and `npm run build`. Expected: PASS, build OK.
+- [ ] **Step 4:** Run `WT=$WT $H/cmx-web` (whole web suite) and the committed head's build (`BRANCH=feature/security-0.30.0 $H/cmx-web-build`). Expected: PASS, build OK.
 - [ ] **Step 5:** Commit `feat(0.30.0): two-step sign-in and account pages`.
 
 ### Task 10: Allowed networks
@@ -455,7 +456,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   D8); `Signed_in_request_from_outside_refused_not_ended` (403 + header; back inside → 200); `Role_change_applies_on_next_request`;
   `Api_keys_only_when_ticked`; `Saving_without_own_address_refused`; `Saving_private_range_refused`; `Unknown_address_cannot_save_a_list`;
   `Passkey_sign_in_obeys_networks`. Web `networks.test.ts`: `parseRanges` splits on commas and new lines and trims; `isPrivate('10.0.0.0/8')`.
-- [ ] **Step 2:** Run `FullyQualifiedName~OrgNetworkTests` and `npx vitest run src/pages/settings/networks.test.ts`. Expected: FAIL.
+- [ ] **Step 2:** Run `FullyQualifiedName~OrgNetworkTests` and `WT=$WT $H/cmx-web src/pages/settings/networks.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement the server, the middleware and the settings section (shows "Your address now: …", the D8 explanation and the API
   keys tick). The web turns `X-Network-Refused` into a full-page message with a sign-out button.
 - [ ] **Step 4:** Run the Step 2 tests plus `FullyQualifiedName~ApiKeyRuleTests|FullyQualifiedName~VisitorAddressTests`. Expected: PASS.
@@ -527,7 +528,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - [ ] **Step 2:** Run `FullyQualifiedName~SessionLimitTests` and the web test. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `FullyQualifiedName~SessionLimitTests|FullyQualifiedName~SessionRuleTests|FullyQualifiedName~SessionRenewTests|FullyQualifiedName~DeviceTests|FullyQualifiedName~SignInGateTests`
-  and `npx vitest run`. Expected: PASS.
+  and `WT=$WT $H/cmx-web`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): session limits and signing people out`.
 
 ### Task 13: Recovery through the console
@@ -548,7 +549,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - [ ] **Step 2:** Run `FullyQualifiedName~ConsoleClientTests`. Expected: FAIL.
 - [ ] **Step 3:** Implement; the client page shows both buttons (Owner only) with confirmation dialogs; document both in `CLIENT_CONSOLE.md`
   ("A client's administrator lost their phone", "A client locked itself out").
-- [ ] **Step 4:** Run `FullyQualifiedName~ConsoleClientTests|FullyQualifiedName~OperatorAuthTests` and `npx vitest run src/operator`. Expected: PASS.
+- [ ] **Step 4:** Run `FullyQualifiedName~ConsoleClientTests|FullyQualifiedName~OperatorAuthTests` and `WT=$WT $H/cmx-web src/operator`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): CWorks can recover a locked-out client`.
 
 ---
@@ -578,7 +579,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   `Limited_admin_refused`. Web `securityOverview.test.ts`: `dueText` for overdue, due and never reviewed.
 - [ ] **Step 2:** Run `FullyQualifiedName~SecurityOverviewTests` and the web test. Expected: FAIL.
 - [ ] **Step 3:** Implement; the overview links to the trust page (`/trust`, Task 19).
-- [ ] **Step 4:** Run the Step 2 tests and `npx vitest run`. Expected: PASS.
+- [ ] **Step 4:** Run the Step 2 tests and `WT=$WT $H/cmx-web`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): security page`.
 
 ### Task 15: Access reviews (server)
@@ -632,11 +633,11 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   `printFooter(code: string, fingerprint: string, origin: string): string` (contains `/trust/verify?code=`).
 
 - [ ] **Step 1: Write the failing tests** in `accessReview.test.ts` for the three helpers (and that their labels exist in both languages).
-- [ ] **Step 2:** Run `npx vitest run src/pages/settings/accessReview.test.ts`. Expected: FAIL.
+- [ ] **Step 2:** Run `WT=$WT $H/cmx-web src/pages/settings/accessReview.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement. The tab lists reviews (start, continue, open). The review page shows the rows with Keep, Changed (opens the
   person) or Deactivate and a note, the progress, and Sign off. A signed-off review offers Download JSON and Print (Save as PDF). The print
   page shows the organization, reviewer, dates, rows, fingerprint and the verify link, in the reader's language and direction.
-- [ ] **Step 4:** Run `npx vitest run` and `npm run build`. Expected: PASS.
+- [ ] **Step 4:** Run `WT=$WT $H/cmx-web` and the committed head's build (`BRANCH=feature/security-0.30.0 $H/cmx-web-build`). Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): access review screens and print page`.
 
 ### Task 17: Monthly export and expiring Ireland copies
@@ -701,7 +702,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   `certificate.test.ts`: `statusLine(cert)` for provisional and final.
 - [ ] **Step 2:** Run `FullyQualifiedName~ClientDeletionTests` and the web test. Expected: FAIL.
 - [ ] **Step 3:** Implement; the print page follows the console's look and carries the verify link.
-- [ ] **Step 4:** Run the Step 2 tests and `npx vitest run src/operator`. Expected: PASS.
+- [ ] **Step 4:** Run the Step 2 tests and `WT=$WT $H/cmx-web src/operator`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): deletion certificate`.
 
 ### Task 19: Public trust page and security.txt
@@ -733,7 +734,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - [ ] **Step 2:** Run `FullyQualifiedName~TrustTests` and the web test. Expected: FAIL.
 - [ ] **Step 3:** Draft the English and Arabic text from the stack's facts; implement the pages (verify page: a code box, then a result card)
   and the endpoints. Record a ruling: "the trust page text awaits the owner's approval; the owner supplies `CMMS_SECURITY_CONTACT`".
-- [ ] **Step 4:** Run the Step 2 tests, `npx vitest run`, `npm run build` and `$H/cmx-lint`. Expected: PASS.
+- [ ] **Step 4:** Run the Step 2 tests, `WT=$WT $H/cmx-web`, the committed head's build (`BRANCH=feature/security-0.30.0 $H/cmx-web-build`) and `$H/cmx-lint`. Expected: PASS.
 - [ ] **Step 5:** Commit `feat(0.30.0): public trust page, verify page and security.txt`.
 
 ### Task 20: Left-overs from 0.9.1 and 0.25.0
@@ -778,7 +779,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 
 **Files:** none in the repo (screenshots go to Drive `01 CMMS/1000 CMX/CMX 0.30.0 security screenshots/`).
 
-- [ ] **Step 1:** `WT=$WT BRANCH=feature/security-0.30.0 $H/gate.sh`; read `$H/gate.log`. Expected: every exit 0 and every OK line; server
+- [ ] **Step 1:** `WT=$WT BRANCH=feature/security-0.30.0 bash $H/gate.sh`; read `$H/gate.log`. Expected: every exit 0 and every OK line; server
   and web counts above Task 0's.
 - [ ] **Step 2:** Build and start the local Docker stack on this branch (`$H/cmx-web-build`), open it in the in-app browser and check, in
   English, Arabic and at 375 px: setting up two-step; signing in with a code and with a recovery code; required setup at sign-in; the Android
