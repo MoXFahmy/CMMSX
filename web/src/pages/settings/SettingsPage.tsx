@@ -1,5 +1,6 @@
 import { AiSettings } from './AiSettings';
 import { LAST_CHANGED, useLastChanged } from './useLastChanged';
+import { ORGANIZATION_KEYS } from './lastChangedKeys';
 import { AiUsageSettings } from './AiUsageSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { ActivityLog } from './ActivityLog';
@@ -135,8 +136,8 @@ function OrganizationSettings() {
   const { can, refresh } = useAuth();
   const qc = useQueryClient();
   const editable = can(P.settingsManage);
-  // "Last changed by", from the activity log (0.30.0): any of the organization's settings on this page.
-  const lastChanged = useLastChanged('Tenant', ['settings.*'], { enabled: editable });
+  // "Last changed by", from the activity log (0.30.0): this page's own settings and the name, not what the other pages save through the same call.
+  const lastChanged = useLastChanged('Tenant', ORGANIZATION_KEYS, { enabled: editable });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const form = useForm<{ name: string; settings: TenantSettings }>({ initialValues: { name: '', settings: {} as TenantSettings } });
   useEffect(() => { if (data) { form.setValues({ name: data.name, settings: data.settings }); form.resetDirty(); } /* eslint-disable-next-line */ }, [data]);

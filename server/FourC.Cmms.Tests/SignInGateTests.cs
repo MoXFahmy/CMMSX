@@ -436,6 +436,8 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         var (secret, _) = await TwoStepOnAsync(org.Admin); // org.Admin: a device still signed in
+        // An administrator reset the password (R72: only a password that has to be renewed leads to the new-password step).
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
         var before = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == org.AdminId)
             .Select(u => new { u.PasswordHash, u.SecurityStamp, u.PasswordChangedAt }).SingleAsync());
         var sessions = await ActiveSessionsAsync(org.AdminId);
@@ -592,6 +594,7 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var (codes, hashes) = RecoveryCodes.New(fx.RecoveryKey);
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId)
             .ExecuteUpdateAsync(x => x.SetProperty(u => u.RecoveryCodeHashes, hashes).SetProperty(u => u.TwoStepEnabledAt, DateTimeOffset.UtcNow)));
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true))); // a renewal is due (R72)
         var hash = await HashAsync(org.AdminId);
         var c = fx.Client();
         await Refused(await c.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Dropped0ne!x", rememberMe = false }),

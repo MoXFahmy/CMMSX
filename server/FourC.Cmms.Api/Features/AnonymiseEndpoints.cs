@@ -95,7 +95,7 @@ public static class AnonymiseEndpoints
         Employee? e = null;
         if (employeeId is { } eid && (e = await employees.FirstOrDefaultAsync(x => x.Id == eid, ct)) is null) return null;
         // A sign-in that belongs to an employee is anonymised as that employee.
-        if (e is null && userId is { } linked) e = await employees.FirstOrDefaultAsync(x => x.UserId == linked, ct);
+        if (e is null && userId is { } linked) e = await employees.Where(x => x.UserId == linked).OrderBy(x => x.IsDeleted).ThenByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct); // a live record before a deleted one (it keeps its link)
         // A named employee brings only their own linked sign-in; a sign-in sent with them is ignored (0.26.1).
         var uid = employeeId is not null ? e!.UserId : e?.UserId ?? userId;
         var u = uid is { } id ? await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, ct) : null;

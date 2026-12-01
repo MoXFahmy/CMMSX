@@ -305,15 +305,15 @@ public static class AuthEndpoints
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
             if (await OrgNetworks.CheckSignInAsync(http, db, user, ct) is { } outside) return outside; // before anything is changed
-            // R27: a person with two-step gets no new password from the password alone. The one sent here is dropped; the ticket leads to the
-            // second step, then to POST /auth/two-step/new-password. Nothing changes: no new password, no device signed out.
-            if (await SignInGate.HasTwoStepAsync(users, user))
-                return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, newPassword: true, ct);
             // 0.30.0 (0.25.0-2): only for a password that has to be renewed (reset, expired, below today's rules). With the password alone, anyone
             // else would be signing the owner out of every device and changing their password; that's Change password, which asks for it again.
-            // A person with two-step went by above: nothing changes there until the code has passed.
-            if (PasswordRules.RenewalNeeded(user, await PasswordRules.SettingsAsync(db, user.TenantId, ct), req.Password, DateTimeOffset.UtcNow) is null)
-                return RenewFirst(PasswordRules.NotExpiredCode, PasswordRules.NotExpired);
+            var needed = PasswordRules.RenewalNeeded(user, await PasswordRules.SettingsAsync(db, user.TenantId, ct), req.Password, DateTimeOffset.UtcNow) is not null;
+            // R27: a person with two-step gets no new password from the password alone. The one sent here is dropped; the ticket leads to the
+            // second step, then, only when a renewal is really needed (R72), to POST /auth/two-step/new-password; otherwise the code signs them in.
+            // Either way nothing changes here, and the answer tells a holder of the password alone nothing about expiry.
+            if (await SignInGate.HasTwoStepAsync(users, user))
+                return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, newPassword: needed, ct);
+            if (!needed) return RenewFirst(PasswordRules.NotExpiredCode, PasswordRules.NotExpired);
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)
                 foreach (var e in (await pv.ValidateAsync(users, user, req.NewPassword ?? "")).Errors) v.Add("newPassword", e.Description);

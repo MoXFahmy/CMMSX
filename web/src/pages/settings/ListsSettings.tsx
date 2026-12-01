@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LAST_CHANGED, useLastChanged } from './useLastChanged';
+import { LISTS_KEYS } from './lastChangedKeys';
 import { ActionIcon, Badge, Button, Card, ColorSwatch, Group, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconRestore } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -42,7 +43,7 @@ export function ListsSettings({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const { me, refresh } = useAuth();
   const qc = useQueryClient();
-  const lastChanged = useLastChanged('Tenant', ['settings.listLabels'], { enabled: editable });
+  const lastChanged = useLastChanged('Tenant', LISTS_KEYS, { enabled: editable });
   const saved = me?.tenant.settings.listLabels;
   const [draft, setDraft] = useState<Record<ListKey, Row[]>>(() => Object.fromEntries(LISTS.map((l) => [l.key, rowsOf(l.key, saved)])) as Record<ListKey, Row[]>);
   const [saving, setSaving] = useState(false);

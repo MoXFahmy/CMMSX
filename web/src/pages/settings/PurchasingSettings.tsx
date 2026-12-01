@@ -10,6 +10,8 @@ import { LookupTable } from '@/components/LookupTable';
 import { useHierarchy } from '@/components/LocationPicker';
 import { confirmDelete } from '@/components/confirm';
 import { fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { LAST_CHANGED, useLastChanged } from './useLastChanged';
+import { PURCHASING_KEYS } from './lastChangedKeys';
 import { exampleSentence, levelsFor, type LevelRow } from '@/pages/purchasing/approvals';
 
 type OrderType = { id: string; code: string; name: string; isActive: boolean };
@@ -123,6 +125,7 @@ function PrRecipients({ people }: { people: { id: string; fullName: string }[] }
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; settings: Record<string, unknown> }>('/settings') });
+  const lastChanged = useLastChanged('Tenant', PURCHASING_KEYS);
   const [ids, setIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (data) setIds((data.settings.purchaseRequestRecipientIds as string[] | undefined) ?? []); }, [data]);
@@ -133,11 +136,13 @@ function PrRecipients({ people }: { people: { id: string; fullName: string }[] }
       await put('/settings', { name: data.name, settings: { ...data.settings, purchaseRequestRecipientIds: ids } });
       notifySuccess(t('common.saved'));
       await qc.invalidateQueries({ queryKey: ['settings'] });
+      await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   };
   return (
     <Card>
       <Title order={5}>{t('approvals.prRecipients')}</Title>
+      {lastChanged && <Text fz="xs" c="dimmed">{lastChanged}</Text>}
       <Text fz="sm" c="dimmed" mb="sm">{t('approvals.prRecipientsHint')}</Text>
       <Group align="flex-end">
         <MultiSelect style={{ flex: 1 }} searchable clearable data={people.map((p) => ({ value: p.id, label: p.fullName }))} value={ids} onChange={setIds} />

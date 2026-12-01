@@ -259,6 +259,24 @@ public class SecurityLeftoverTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(1, await RenewedEventsAsync(org.AdminId));
     }
 
+    [SkippableFact]
+    public async Task Non_expired_two_step_person_renewing_is_signed_in_with_the_code_and_the_password_stays()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await SignInGateTests.TwoStepOnAsync(org.Admin);
+        var before = await HashAsync(org.AdminId);
+        var c = fx.Client();
+
+        var renew = await Renew(c, org.AdminEmail, SignInGateTests.AdminPassword, "Hijacked0ne!x"); // R72: nothing says it hasn't expired
+        await SignInGateTests.Refused(renew, HttpStatusCode.Forbidden, "two-step");
+        var code = await c.PostAsJsonAsync("/api/auth/two-step", new { code = Authenticator.Code(secret, 1) });
+        Assert.True(code.IsSuccessStatusCode, await code.Content.ReadAsStringAsync()); // signed in, not asked for a new password
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Equal(before, await HashAsync(org.AdminId)); // the password typed as the new one was dropped
+        Assert.Equal(0, await RenewedEventsAsync(org.AdminId));
+    }
+
     // ---------------------------------------------------------------- 0.25.0-3
 
     [SkippableFact]
@@ -313,6 +331,35 @@ public class SecurityLeftoverTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("Former employee E-098", names.User);
     }
 
+    [SkippableFact]
+    public async Task Sign_in_linked_to_a_deleted_and_a_live_employee_is_anonymised_as_the_live_one()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var karim = await UserAsync(fx, org.Admin, "Technician", name: "Karim Saad");
+        var old = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/employees", new { code = "E-OLD", fullName = "Karim Saad", userId = karim.Id, hourlyRate = 10m, isActive = true })));
+        Assert.Equal(HttpStatusCode.NoContent, (await org.Admin.DeleteAsync($"/api/employees/{old}")).StatusCode); // keeps its link to the sign-in
+        var live = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/employees", new { code = "E-NEW", fullName = "Karim Saad", userId = karim.Id, hourlyRate = 10m, isActive = true })));
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == karim.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false)));
+
+        // The live record decides: it is still active, so the person must be made inactive first.
+        var preview = await Ok(await org.Admin.GetAsync($"/api/anonymise/preview?userId={karim.Id}"));
+        Assert.Equal("Former employee E-NEW", preview.GetProperty("placeholder").GetString());
+        Assert.Contains("Make the person inactive first.", preview.GetProperty("blocked").GetString());
+        Assert.Contains("inactive first", await Bad(await org.Admin.PostAsJsonAsync("/api/anonymise", new { userId = karim.Id, confirm = "E-NEW" })));
+
+        await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == live).ExecuteUpdateAsync(s => s.SetProperty(e => e.IsActive, false)));
+        await Ok(await org.Admin.PostAsJsonAsync("/api/anonymise", new { userId = karim.Id, confirm = "E-NEW" }));
+        var names = await DbAsync(fx, async db => new
+        {
+            Live = await db.Employees.IgnoreQueryFilters().Where(e => e.Id == live).Select(e => new { e.FullName, e.AnonymisedAt }).SingleAsync(),
+            User = await db.Users.IgnoreQueryFilters().Where(u => u.Id == karim.Id).Select(u => u.FullName).SingleAsync(),
+        });
+        Assert.Equal("Former employee E-NEW", names.Live.FullName);
+        Assert.NotNull(names.Live.AnonymisedAt);
+        Assert.Equal("Former employee E-NEW", names.User);
+    }
+
     // ---------------------------------------------------------------- 0.25.0-4
 
     private static async Task<List<(string Action, Dictionary<string, JsonElement> Changes)>> SiteHistoryAsync(HttpClient c, Guid site)
@@ -360,5 +407,43 @@ public class SecurityLeftoverTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var page = Assert.Single((await Ok(await w.Admin.GetAsync($"/api/activity/last-changed?entityType=Site&entityId={w.A.Site}&keys=site.*"))).EnumerateArray());
         Assert.Equal("site.*", page.GetProperty("key").GetString());
         Assert.Empty((await Ok(await w.Admin.GetAsync($"/api/activity/last-changed?entityType=Site&entityId={w.B.Site}&keys=site.*"))).EnumerateArray());
+
+        // A limited administrator asking about a site they can't see learns nothing: not who, not when.
+        await SiteSettingsTests.SetSiteAsync(w.Admin, w.B.Site, new { workOrderNumberPrefix = "B-WO-" });
+        var (limited, _) = await SiteAccessTests.UserAsync(fx, w.Admin, "Administrator", [w.A.Site]);
+        Assert.Empty((await Ok(await limited.GetAsync($"/api/activity/last-changed?entityType=Site&entityId={w.B.Site}&keys=site.workOrderNumberPrefix"))).EnumerateArray());
+        Assert.Empty((await Ok(await limited.GetAsync($"/api/activity/last-changed?entityType=Site&entityId={w.B.Site}&keys=site.*"))).EnumerateArray());
+        Assert.Single((await Ok(await limited.GetAsync($"/api/activity/last-changed?entityType=Site&entityId={w.A.Site}&keys=site.*"))).EnumerateArray());
+    }
+
+    private static async Task<List<string>> LastChangedKeysAsync(HttpClient c, params string[] keys) =>
+        [.. (await Ok(await c.GetAsync($"/api/activity/last-changed?entityType=Tenant{string.Concat(keys.Select(k => $"&keys={Uri.EscapeDataString(k)}"))}")))
+            .EnumerateArray().Select(r => r.GetProperty("key").GetString()!)];
+
+    [SkippableFact]
+    public async Task Settings_pages_find_their_own_last_change_among_the_keys_the_save_logs()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        string[] email = ["settings.emailEnabled", "settings.disabledEmails", "settings.emailRecipients"];
+        string[] purchasing = ["settings.purchaseRequestRecipientIds"];
+        string[] contracts = ["settings.contractAlertRecipientIds"];
+        string[] organization = ["name", "settings.timeZone", "settings.currency"];
+        string[] all = [.. email, .. purchasing, .. contracts, .. organization];
+
+        // E-mail on, through the shared PUT /settings: only the notification keys name it, not the organization's.
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["emailEnabled"] = true);
+        Assert.Equal(["settings.emailEnabled"], await LastChangedKeysAsync(org.Admin, all));
+
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["purchaseRequestRecipientIds"] = new System.Text.Json.Nodes.JsonArray(org.AdminId.ToString()));
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["contractAlertRecipientIds"] = new System.Text.Json.Nodes.JsonArray(org.AdminId.ToString()));
+        Assert.Equal(["settings.contractAlertRecipientIds", "settings.emailEnabled", "settings.purchaseRequestRecipientIds"], (await LastChangedKeysAsync(org.Admin, all)).Order().ToList());
+        Assert.Empty(await LastChangedKeysAsync(org.Admin, organization)); // none of that is the organization page's
+
+        // The organization's own: a field, and the name (logged as "name", not "settings.name").
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        var current = await Ok(await org.Admin.GetAsync("/api/settings"));
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings", new { name = "Renamed Co", settings = current.GetProperty("settings") }));
+        Assert.Equal(["name", "settings.timeZone"], (await LastChangedKeysAsync(org.Admin, organization)).Order().ToList());
     }
 }
