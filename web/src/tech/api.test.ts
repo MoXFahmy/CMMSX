@@ -102,6 +102,12 @@ describe('api', () => {
     expect(await sendChange(change())).toEqual({ kind: 'rejected', message: 'Locked.' });
   });
 
+  it('a change refused while CWorks moves the data from 4CSQL is paused too, and sent after Go live (0.29.7)', async () => {
+    const setup = { status: 423, headers: { 'X-Subscription': 'setup' } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ title: 'Moving', status: 423, code: 'organization-setup' }), setup));
+    expect(await sendChange(change())).toEqual({ kind: 'paused' });
+  });
+
   it('who is signed in also carries the subscription, for the read-only banner (0.29.4)', async () => {
     const subscription = { state: 'ReadOnly', endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user: { id: 'u1', fullName: 'Ann' }, employeeId: 'e1', subscription }), { status: 200 }));

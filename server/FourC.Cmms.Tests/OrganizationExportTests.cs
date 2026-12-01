@@ -8,6 +8,7 @@ using FourC.Cmms.Api.Features;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
+using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.AspNetCore.Hosting;
@@ -132,6 +133,22 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
             return db.SaveChangesAsync();
         });
         var admin = await DbAsync(fx, db => db.Users.AsNoTracking().SingleAsync(u => u.Id == org.AdminId));
+        // CWorks moved the client's data from 4CSQL (0.29.7): its backup and its check stay CWorks' own records.
+        await DbAsync(fx, db =>
+        {
+            var backup = new LegacyBackup
+            {
+                TenantId = org.Tenant, StorageKey = $"{org.Tenant:N}/legacy/backup-qzkeep.bak", FileName = "Client-qzkeep.bak", Bytes = 1000, Status = LegacyBackupStatus.Ready,
+                UploadedBy = "Owner Person", StartedAt = DateTimeOffset.UtcNow, ReadyAt = DateTimeOffset.UtcNow,
+            };
+            db.LegacyBackups.Add(backup);
+            db.LegacyImportJobs.Add(new LegacyImportJob
+            {
+                TenantId = org.Tenant, BackupId = backup.Id, Kind = LegacyJobKind.Check, Status = LegacyJobStatus.Failed, StartedBy = "Owner Person", CreatedAt = DateTimeOffset.UtcNow,
+                Error = "SQL Server said qzwhy", TaskArn = "arn:aws:ecs:eu-west-2:111122223333:task/cmms/qztask",
+            });
+            return db.SaveChangesAsync();
+        });
 
         var requested = await Ok(await org.Admin.PostAsync(Exports, null));
         var id = Id(requested);
@@ -172,6 +189,9 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         Assert.DoesNotContain("data/PasswordLink.json", entries.Keys);
         Assert.DoesNotContain("data/UserSession.json", entries.Keys);
         Assert.DoesNotContain("data/OrganizationExport.json", entries.Keys);
+        Assert.DoesNotContain("data/LegacyImportJob.json", entries.Keys);
+        Assert.DoesNotContain("data/LegacyBackup.json", entries.Keys);
+        Assert.Contains("CWorks' own records of moving your data from 4CSQL", Text(entries["README.txt"]));
         foreach (var (name, content) in entries.Where(e => !e.Key.StartsWith("files/", StringComparison.Ordinal)))
         {
             var text = Text(content);
@@ -181,6 +201,7 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
             Assert.False(text.Contains(admin.PasswordHash!, StringComparison.Ordinal), $"{name} has the password hash's value");
             Assert.False(text.Contains(admin.SecurityStamp!, StringComparison.Ordinal), $"{name} has the security stamp's value");
             Assert.DoesNotContain("discount 7731", text);
+            foreach (var cworks in new[] { "qzkeep", "qzwhy", "qztask" }) Assert.DoesNotContain(cworks, text);
             Assert.DoesNotContain("Someone Else's Pump 4419", text);
             Assert.DoesNotContain("Someone Else's Scrapped Pump 5520", text);
             Assert.DoesNotContain(other.AdminEmail, text);
@@ -599,7 +620,8 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         Assert.Equal(files.Count, files.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Contains("Asset", files);
         Assert.Contains("IdentityUserClaim", files);
-        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "OrganizationExport", "IdentityUserToken" })
+        // CWorks' own 4CSQL records (0.29.7): checks the client never sees, operator ids, the machine's task, raw errors, storage keys.
+        foreach (var left in new[] { "PasswordHistory", "PasswordLink", "UserSession", "OrganizationExport", "IdentityUserToken", "LegacyImportJob", "LegacyBackup" })
             Assert.DoesNotContain(left, files);
         var columns = plan.SelectMany(t => t.Columns.Select(c => $"{t.FileName}.{c.Property.Name}")).ToList();
         var secretLooking = plan.SelectMany(t => t.Columns.Where(c => c.Property.Name.EndsWith("Hash", StringComparison.Ordinal) || c.Property.Name.EndsWith("Hashes", StringComparison.Ordinal)

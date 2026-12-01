@@ -13,6 +13,18 @@ public static class SecurityHeaders
     public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
     /// <summary>
+    /// The global policy, and when the imports bucket is set (<c>Import:Bucket</c>, 0.29.7) that bucket's address in <c>connect-src</c> too, so the
+    /// console can send a backup straight to it in parts. On every page, not only <c>/operator</c>: the console is reached by client-side
+    /// navigation in the same app, which keeps the first page's policy, and the bucket only accepts signed requests.
+    /// </summary>
+    public static string PolicyFor(IConfiguration config)
+    {
+        if (config["Import:Bucket"] is not { Length: > 0 } bucket) return ContentSecurityPolicy;
+        var host = config["Storage:Region"] is { Length: > 0 } region ? $"{bucket}.s3.{region}.amazonaws.com" : $"{bucket}.s3.amazonaws.com";
+        return ContentSecurityPolicy.Replace("connect-src 'self';", $"connect-src 'self' https://{host};");
+    }
+
+    /// <summary>
     /// The global policy plus one nonce in <c>script-src</c>, for a server-rendered page whose inline scripts carry that nonce
     /// (the API reference starts Scalar with an inline module script). A new nonce for every response; nothing else is widened.
     /// </summary>
@@ -25,12 +37,13 @@ public static class SecurityHeaders
 
     public static WebApplication UseSecurityHeaders(this WebApplication app)
     {
+        var policy = PolicyFor(app.Configuration);
         app.Use((http, next) =>
         {
             http.Response.OnStarting(() =>
             {
                 var h = http.Response.Headers;
-                Set(h, "Content-Security-Policy", ContentSecurityPolicy);
+                Set(h, "Content-Security-Policy", policy);
                 Set(h, "X-Content-Type-Options", "nosniff");
                 Set(h, "X-Frame-Options", "DENY");
                 Set(h, "Referrer-Policy", "strict-origin-when-cross-origin");

@@ -32,11 +32,16 @@ export function CommandLine({ command }: { command: string }) {
   );
 }
 
+/** "Deleting… 300 of 1,200 records" while a deletion is still removing records; null once it has completed. */
+export const deletionProgress = (r: Pick<DeletionRecord, 'completedAt' | 'rowsTotal' | 'rowsDeleted'>): string | null =>
+  r.completedAt ? null : `Deleting… ${r.rowsDeleted.toLocaleString('en-US')} of ${r.rowsTotal.toLocaleString('en-US')} records`;
+
 /** What a deleted client left: the dates its copies are gone by, and where the Ireland file copies stand (with the command to purge them). */
 export function DeletionCard({ record, canMark }: { record: DeletionRecord; canMark: boolean }) {
   const qc = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const purged = record.irelandPurgedAt != null;
+  const deleting = deletionProgress(record);
   const counts = Object.entries(record.counts ?? {}).filter(([, n]) => n > 0);
   return (
     <Card withBorder p="md">
@@ -46,12 +51,15 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
             <Text fw={600} fz="lg">{record.clientName}</Text>
             <Text c="dimmed" fz="sm">{record.slug} · created {fmtDate(record.clientCreatedAt)} · deleted {fmtDateTime(record.deletedAt)} by {record.deletedBy}</Text>
           </div>
-          {canMark && !purged && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
+          {canMark && !purged && !deleting && <Button variant="default" onClick={() => setConfirming(true)}>Mark as purged</Button>}
         </Group>
+        {deleting && <Alert color="blue" p="xs" role="status">{deleting}</Alert>}
         <Text fz="sm" c="dimmed">Client id: <Code>{record.clientId}</Code></Text>
-        <Text fz="sm">Database copies gone by <b>{fmtDate(record.databaseCopiesGoneBy)}</b> · London file versions gone by <b>{fmtDate(record.londonFileVersionsGoneBy)}</b></Text>
+        {!deleting && <Text fz="sm">Database copies gone by <b>{fmtDate(record.databaseCopiesGoneBy)}</b> · London file versions gone by <b>{fmtDate(record.londonFileVersionsGoneBy)}</b></Text>}
         {record.filesNotDeleted > 0 && <Alert color="orange" p="xs">{record.filesNotDeleted} {record.filesNotDeleted === 1 ? 'file was' : 'files were'} not deleted from storage.</Alert>}
-        {purged ? (
+        {deleting ? (
+          <Text fz="sm" c="dimmed">The purge command and the Ireland copies' state appear when the deletion has finished.</Text>
+        ) : purged ? (
           <Text fz="sm">Ireland file copies: purged {fmtDateTime(record.irelandPurgedAt)}{record.irelandPurgedBy ? ` by ${record.irelandPurgedBy}` : ''}.</Text>
         ) : (
           <Stack gap={4}>
@@ -80,7 +88,10 @@ export function DeletionCard({ record, canMark }: { record: DeletionRecord; canM
 /** The records deleted clients leave, newest first. */
 export function DeletionsPage() {
   const me = useOperator();
-  const q = useQuery({ queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions') });
+  const q = useQuery({
+    queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions'),
+    refetchInterval: (query) => (query.state.data?.some((d) => !d.completedAt) ? 5000 : false), // a deletion in progress shows how far it is
+  });
   return (
     <>
       <PageHeader title="Deletions" subtitle="What each deleted client left behind, and the Ireland file copies still to purge." />

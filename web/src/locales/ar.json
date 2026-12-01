@@ -1815,6 +1815,26 @@
       "Running": "قيد التشغيل",
       "Done": "تم",
       "Failed": "فشل"
+    },
+    "legacy": {
+      "title": "نُقلت من 4CSQL",
+      "report": "التقرير",
+      "when": "التاريخ",
+      "by": "بواسطة",
+      "status": "الحالة",
+      "statuses": {
+        "Done": "تم",
+        "Failed": "فشل",
+        "Stopped": "أُوقف"
+      },
+      "counts": "ما تم نقله",
+      "kind": "النوع",
+      "created": "أُضيف",
+      "updated": "حُدّث",
+      "noCounts": "لم يُحفظ شيء.",
+      "warnings": "التحذيرات",
+      "noWarnings": "لا توجد تحذيرات.",
+      "moreWarnings": "و{{count}} أخرى غير معروضة"
     }
   },
   "downtime": {
@@ -3500,7 +3520,9 @@
       "SubscriptionStateChanged": "تغيير حالة الاشتراك",
       "MissedOccurrencesSkipped": "تخطي مرات الصيانة الفائتة",
       "ExportRequested": "طلب تصدير البيانات",
-      "ExportDownloaded": "تنزيل تصدير البيانات"
+      "ExportDownloaded": "تنزيل تصدير البيانات",
+      "ImportedFrom4CSQL": "استيراد من 4CSQL",
+      "WentLive": "بدء العمل على CMX"
     },
     "types": {
       "WorkOrder": "أمر عمل",
@@ -3657,7 +3679,9 @@
   },
   "subscription": {
     "readOnlyBanner": "انتهى اشتراكك في CMX في {{endsOn}}. يمكنك عرض بياناتك وتصديرها حتى {{until}}. تواصل مع CWorks للتجديد.",
-    "paused": "انتهى اشتراك مؤسستك في CMX. هذه التغييرات محفوظة على الهاتف وستُرسل عند تجديد الاشتراك."
+    "paused": "انتهى اشتراك مؤسستك في CMX. هذه التغييرات محفوظة على الهاتف وستُرسل عند تجديد الاشتراك.",
+    "setupBanner": "تنقل CWorks بياناتك من 4CSQL. يمكنك الاطلاع على كل شيء، وستُتاح التعديلات عندما تنتهي CWorks.",
+    "setupPaused": "تنقل CWorks بياناتك من 4CSQL. هذه التغييرات محفوظة على الهاتف وستُرسل عندما تنتهي CWorks."
   },
   "seats": {
     "officeOf_zero": "{{used}} من {{count}} مستخدم مكتبي",

@@ -106,8 +106,8 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
         body: JSON.stringify({ clientId: c.clientId, at: c.at, type: c.type, workOrderId: c.workOrderId, payload: c.payload, userId: c.userId }),
       }, SEND_MS);
     }
-    // The subscription is read-only (0.29.4): not this change's fault. Keep it; it is sent after renewal.
-    if (res.status === 423 && res.headers.get('X-Subscription') === 'read-only') return { kind: 'paused' };
+    // The subscription is read-only (0.29.4), or CWorks is still moving the data from 4CSQL (0.29.7): not this change's fault. Keep it; it is sent after renewal or Go live.
+    if (res.status === 423 && ['read-only', 'setup'].includes(res.headers.get('X-Subscription') ?? '')) return { kind: 'paused' };
     if (res.status === 409) {
       const a = (await res.clone().json().catch(() => ({}))) as { code?: string };
       if (a.code === 'otherUser') return { kind: 'otherUser' };

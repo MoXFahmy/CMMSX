@@ -48,7 +48,9 @@ public sealed class ClientDeletionFixture : ApiFixture
 /// <summary>
 /// Deleting a client (0.29.4): a CWorks Owner removes a suspended (or due-for-deletion) organization for good, with every row it had in
 /// every table (deleted records included) and its stored files; a deletion record survives with counts and the dates its copies age out,
-/// and the Ireland purge is marked done by hand. Nothing of any other organization is touched.
+/// and the Ireland purge is marked done by hand. Nothing of any other organization is touched. Since 0.29.7 the request answers 202 and
+/// <see cref="ClientDeletionWorker"/> does the removing (these tests run it after each 202; <see cref="ClientDeletionWorkerTests"/> covers the
+/// background part itself).
 /// </summary>
 public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<ClientDeletionFixture>
 {
@@ -60,7 +62,20 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient c, Guid client, string? confirmName, string? reason = null) =>
         c.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/operator/clients/{client}") { Content = JsonContent.Create(new { confirmName, skipExportReason = reason }) });
 
-    private static async Task<Guid> DeletedAsync(HttpResponseMessage r) => (await Ok(r)).GetProperty("deletionId").GetGuid();
+    /// <summary>The deletion a 202 started, once the background worker has finished it.</summary>
+    private async Task<Guid> DeletedAsync(HttpResponseMessage r)
+    {
+        var id = await StartedAsync(r);
+        Assert.Equal(1, await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None));
+        return id;
+    }
+
+    /// <summary>The deletion a 202 started (the worker hasn't run).</summary>
+    private static async Task<Guid> StartedAsync(HttpResponseMessage r)
+    {
+        Assert.True(r.StatusCode == HttpStatusCode.Accepted, $"expected 202, got {(int)r.StatusCode}: {await r.Content.ReadAsStringAsync()}");
+        return (await Ok(r)).GetProperty("deletionId").GetGuid();
+    }
 
     private static async Task<string> Title(HttpResponseMessage r) =>
         JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString()!;
@@ -282,12 +297,23 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Equal(3, counts["Attachment"]);
         Assert.Equal(before.Where(kv => kv.Value > 0).Sum(kv => kv.Value) + linkedBefore.Sum(kv => kv.Value.Of[0]), counts.Values.Sum());
         Assert.DoesNotContain(org.AdminEmail, d.Counts);
+        // Finished in the background: every counted row deleted, and the file list it worked from is gone from the record.
+        Assert.InRange(d.CompletedAt!.Value, from, to);
+        Assert.Equal(counts.Values.Sum(), d.RowsTotal);
+        Assert.Equal(d.RowsTotal, d.RowsDeleted);
+        Assert.Null(d.FileKeys);
 
         // The client's operator log stays, ending with the deletion.
         var log = await LogAsync(org.Tenant);
-        Assert.Equal(["ClientSuspended", "ExportRequested", "ClientDeleted"], log.Select(e => e.Action).Where(a => a != "SubscriptionStateChanged").ToArray());
+        Assert.Equal(["ClientSuspended", "ExportRequested", "ClientDeletionStarted", "ClientDeleted"],
+            log.Select(e => e.Action).Where(a => a != "SubscriptionStateChanged").ToArray());
+        var started = log.Single(e => e.Action == "ClientDeletionStarted");
+        Assert.Equal(("Owner Person", Name), (started.OperatorName, started.ClientName));
+        Assert.Contains(deletionId.ToString(), started.Changes);
         var deleted = log[^1];
         Assert.Equal(("Owner Person", Name), (deleted.OperatorName, deleted.ClientName));
+        Assert.Equal(started.OperatorId, deleted.OperatorId);
+        Assert.NotNull(deleted.OperatorId);
         Assert.Contains(deletionId.ToString(), deleted.Changes);
         Assert.Contains(export.Id.ToString(), deleted.Changes);
 
@@ -295,8 +321,12 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
         var shown = (await Ok(await support.GetAsync("/api/operator/deletions"))).EnumerateArray().Single(e => Id(e) == deletionId);
         Assert.Equal(["id", "clientId", "clientName", "slug", "clientCreatedAt", "deletedAt", "deletedBy", "counts", "exportId", "skippedExportReason",
-            "databaseCopiesGoneBy", "londonFileVersionsGoneBy", "filesNotDeleted", "irelandPurgedAt", "irelandPurgedBy"], shown.EnumerateObject().Select(p => p.Name).ToArray());
+            "databaseCopiesGoneBy", "londonFileVersionsGoneBy", "filesNotDeleted", "irelandPurgedAt", "irelandPurgedBy", "completedAt", "rowsTotal", "rowsDeleted"],
+            shown.EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(3, shown.GetProperty("counts").GetProperty("Asset").GetInt32());
+        Assert.Equal(d.CompletedAt, shown.GetProperty("completedAt").GetDateTimeOffset());
+        Assert.Equal(d.RowsTotal, shown.GetProperty("rowsTotal").GetInt64());
+        Assert.Equal(d.RowsTotal, shown.GetProperty("rowsDeleted").GetInt64());
         Assert.Equal(Iso(today.AddDays(365)), shown.GetProperty("databaseCopiesGoneBy").GetString());
         // And the client is no longer a client.
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/operator/clients/{org.Tenant}")).StatusCode);
@@ -341,7 +371,8 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.True(await FileExistsAsync(key));
         var stillThere = await RowsOfAsync(org.Tenant);
         Assert.All(rows.Where(kv => kv.Value > 0), kv => Assert.True(stillThere[kv.Key] > 0, kv.Key));
-        Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == "ClientDeleted");
+        Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action is "ClientDeletionStarted" or "ClientDeleted");
+        Assert.False(await DbAsync(fx, db => db.ClientDeletions.AnyAsync(x => x.ClientId == org.Tenant)));
 
         // With a reason it goes, and the reason is recorded.
         var deletionId = await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "  The client keeps its own copy  "));
@@ -349,6 +380,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Null(d.ExportId);
         Assert.Equal("The client keeps its own copy", d.SkippedExportReason);
         Assert.Equal("The client keeps its own copy", (await LogAsync(org.Tenant)).Single(e => e.Action == "ClientDeleted").Reason);
+        Assert.Equal("The client keeps its own copy", (await LogAsync(org.Tenant)).Single(e => e.Action == "ClientDeletionStarted").Reason);
         Assert.False(await TenantExistsAsync(org.Tenant));
         Assert.False(await FileExistsAsync(key));
         Assert.Equal(HttpStatusCode.NotFound, (await DeleteAsync(owner, org.Tenant, Name, "again")).StatusCode);
@@ -475,6 +507,58 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
     /// <summary>The claim (<c>UPDATE … SET [t].[IsActive] = @p FROM [Tenants]</c>): the one write that holds the organization's row before its rows go.</summary>
     private const string ClaimMarker = "].[IsActive] = @";
 
+    /// <summary>The row lock the console's saves of a client take before saving (<see cref="ConsoleClientEndpoints.SavedAsync"/>).</summary>
+    private const string SaveLockMarker = "FROM [Tenants] WITH (UPDLOCK, ROWLOCK)";
+
+    [SkippableFact]
+    public async Task A_change_saved_after_the_delete_started_changes_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var worker = fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>();
+        Func<Task> before = () => Task.CompletedTask;
+        var touch = new TouchOnce(() => before());
+        var racing = await OwnerOnHostAsync(touch);
+
+        // A reactivation (or a plan change) that read the client before its deletion started, and saves after the claim committed: 404, and
+        // the client stays suspended and switched off while its rows go (its people can't sign in, its keys don't work).
+        async Task RacedAsync(Func<Guid, Task<HttpResponseMessage>> change, string action)
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            await SuspendAsync(owner, org.Tenant);
+            var was = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == org.Tenant));
+            before = async () => await StartedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over"));
+            touch.Arm(SaveLockMarker);
+            var r = await change(org.Tenant);
+            Assert.True(touch.Fired, "the save was never seen");
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+            Assert.Equal(ConsoleClientEndpoints.ClientNotFound, await Title(r));
+            var t = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == org.Tenant));
+            Assert.Equal((false, SubscriptionState.Suspended, true, was.EndsOn, was.Kind), (t.IsActive, t.State, t.SuspendedManually, t.EndsOn, t.Kind));
+            Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == action);
+            Assert.Equal(1, await worker.RunOnceAsync(CancellationToken.None));
+            Assert.False(await TenantExistsAsync(org.Tenant));
+        }
+        await RacedAsync(id => racing.PostAsJsonAsync($"/api/operator/clients/{id}/reactivate", new { reason = "Paid", noEnd = true }), "ClientReactivated");
+        await RacedAsync(id => racing.PutAsJsonAsync($"/api/operator/clients/{id}/plan", new { kind = "Paid", endsOn = Today.AddDays(90) }), "PlanChanged");
+
+        // Whatever else might write a client's dates or suspension while it is being deleted, the subscription cycle never brings it back.
+        var late = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, late.Tenant);
+        await StartedAsync(await DeleteAsync(owner, late.Tenant, Name, "Contract over"));
+        // Dates that would make it Active again: no suspension, no end.
+        await DbAsync(fx, db => db.Tenants.Where(x => x.Id == late.Tenant)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SuspendedManually, false).SetProperty(x => x.Kind, PlanKind.Paid).SetProperty(x => x.EndsOn, (DateOnly?)null)));
+        var lines = (await LogAsync(late.Tenant)).Count;
+        using (var scope = fx.Factory!.Services.CreateScope())
+            Assert.Equal(SubscriptionState.Suspended,
+                await Subscriptions.ApplyAsync(scope.ServiceProvider, late.Tenant, DateTimeOffset.UtcNow, "CMX", null, CancellationToken.None));
+        var lateRow = await DbAsync(fx, db => db.Tenants.AsNoTracking().SingleAsync(x => x.Id == late.Tenant));
+        Assert.Equal((false, SubscriptionState.Suspended), (lateRow.IsActive, lateRow.State));
+        Assert.Equal(lines, (await LogAsync(late.Tenant)).Count);
+        Assert.Equal(1, await worker.RunOnceAsync(CancellationToken.None));
+    }
+
     [SkippableFact]
     public async Task A_delete_that_loses_a_race_changes_nothing()
     {
@@ -513,6 +597,33 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
         Assert.Equal(ConsoleClientEndpoints.ClientNotFound, await Title(r));
         Assert.False(await DbAsync(fx, db => db.ClientDeletions.AnyAsync(d => d.ClientId == gone.Tenant)));
+
+        // Another delete started first and is still running (its record saved, its rows not yet gone): 404, and still one record.
+        var going = await OrgAsync(fx, emailOn: false);
+        await SuspendAsync(owner, going.Tenant);
+        var first = Guid.Empty;
+        before = () => DbAsync(fx, async db =>
+        {
+            var d = new ClientDeletion
+            {
+                ClientId = going.Tenant, ClientName = Name, Slug = "going", ClientCreatedAt = DateTimeOffset.UtcNow, DeletedAt = DateTimeOffset.UtcNow, DeletedBy = "Owner Person",
+                Counts = "{}", DatabaseCopiesGoneBy = Today, LondonFileVersionsGoneBy = Today,
+            };
+            db.ClientDeletions.Add(d);
+            await db.SaveChangesAsync();
+            first = d.Id;
+            return true;
+        });
+        touch.Arm(ClaimMarker);
+        r = await DeleteAsync(racing, going.Tenant, Name, "Contract over");
+        Assert.True(touch.Fired, "the claim was never seen");
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        Assert.Equal(ConsoleClientEndpoints.ClientNotFound, await Title(r));
+        Assert.Equal([first], await DbAsync(fx, db => db.ClientDeletions.Where(d => d.ClientId == going.Tenant).Select(d => d.Id).ToListAsync()));
+        Assert.True(await TenantExistsAsync(going.Tenant));
+        // The deletion that got there first carries on.
+        Assert.Equal(1, await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None));
+        Assert.False(await TenantExistsAsync(going.Tenant));
     }
 
     [SkippableFact]
@@ -522,15 +633,23 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         var owner = await OwnerAsync();
         var org = await OrgAsync(fx, emailOn: false);
         await SuspendAsync(owner, org.Tenant);
-        await DeletedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over"));
+        await StartedAsync(await DeleteAsync(owner, org.Tenant, Name, "Contract over"));
 
-        // A request that was waiting for the organization's row when the delete committed finds it gone and saves nothing under its id.
-        using (var scope = fx.Factory!.Services.CreateScope())
+        // A request that was waiting for the organization's row when the delete started (its row is still there while the rows go) or
+        // finished finds a deletion under way, or the organization gone, and saves nothing under its id.
+        async Task AskAsync()
         {
+            using var scope = fx.Factory!.Services.CreateScope();
             await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(org.Tenant, null, "CWorks", "CWorks"));
             Assert.Null((await OrganizationExports.RequestAsync(db, OrganizationExports.CWorks, CancellationToken.None)).Export);
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{org.Tenant}/exports", null)).StatusCode);
         }
+        await AskAsync();
+        Assert.True(await TenantExistsAsync(org.Tenant));
+        Assert.Equal(0, await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().CountAsync(e => e.TenantId == org.Tenant)));
+
+        Assert.Equal(1, await fx.Factory!.Services.GetRequiredService<ClientDeletionWorker>().RunOnceAsync(CancellationToken.None));
+        await AskAsync();
         Assert.DoesNotContain(await RowsOfAsync(org.Tenant), kv => kv.Value > 0);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{org.Tenant}/exports", null)).StatusCode);
     }
 }

@@ -13,7 +13,7 @@ import type { ActivityRow } from '@/api/types';
 import { exportUrl } from '@/components/list/ListTools';
 import type { ListColumn } from '@/components/list/types';
 import { fmtDateTime } from '@/components/utils';
-import { ACTIONS, RECORD_TYPES, SOURCES, changeSummary, humanizeField, parseChanges, recordPath, showValue } from './activity';
+import { ACTIONS, RECORD_TYPES, SOURCES, canFilterBySameChange, changeSummary, humanizeField, parseChanges, recordPath, showValue } from './activity';
 
 const PAGE_SIZE = 50;
 
@@ -99,7 +99,7 @@ export function ActivityLog() {
                   <Text key={field} fz="sm">{humanizeField(field)}: <Code>{showValue(c?.from)}</Code> → <Code>{showValue(c?.to)}</Code></Text>
                 ))}
                 {Object.keys(changes).length === 0 && <Text fz="sm" c="dimmed">{t('activity.noDetails')}</Text>}
-                {!changeId && <Group><Button size="xs" variant="subtle" onClick={() => reset(() => setChangeId(r.changeId))}>{t('activity.sameChange')}</Button></Group>}
+                {!changeId && canFilterBySameChange(r.changeId) && <Group><Button size="xs" variant="subtle" onClick={() => reset(() => setChangeId(r.changeId))}>{t('activity.sameChange')}</Button></Group>}
               </Stack>
             );
           },

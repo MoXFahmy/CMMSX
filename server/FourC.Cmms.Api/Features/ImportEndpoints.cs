@@ -4,6 +4,8 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Imports;
+using FourC.Cmms.Migration;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
@@ -40,15 +42,29 @@ public static class ImportEndpoints
         // The rows a finished check or import found problems in, as they were in the file, with the reason beside each.
         g.MapGet("/jobs/{id:guid}/problems", async (Guid id, CmmsDbContext db, ITenantContext ctx, IFileStorage storage,
             Microsoft.Extensions.Options.IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json, CancellationToken ct) =>
+            await ImportJobs.ProblemsAsync(await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct), storage, json.Value.SerializerOptions, Xlsx, ct))
+            .RequirePermission(Permissions.SettingsManage);
+
+        // The 4CSQL imports CWorks ran into this organization (0.29.7, spec 6.11): the ones that ended, newest first, with their report. Checks
+        // are CWorks' own business and are never listed. The tenant filter keeps it to this organization.
+        g.MapGet("/legacy", async (CmmsDbContext db, CancellationToken ct) =>
         {
-            var job = await ImportJobs.Visible(db, ctx).FirstOrDefaultAsync(j => j.Id == id, ct);
-            if (job?.ResultJson is null) return Results.NotFound();
-            if (job.StorageKey is null || await storage.OpenReadAsync(job.StorageKey, ct) is not { } stream)
-                return Results.Problem(title: Translator.T(ImportJobs.FileGone), statusCode: 404);
-            SpreadsheetBook book;
-            await using (stream) book = SpreadsheetReader.Read(stream, job.FileName);
-            var result = System.Text.Json.JsonSerializer.Deserialize<ImportResult>(job.ResultJson, json.Value.SerializerOptions)!;
-            return Results.File(ImportWorkbook.Problems(book, result), Xlsx, "CMX-import-problems.xlsx");
+            // 4CSQL imports are CWorks' and cover every site (their report names records from all of them): a person limited to some sites
+            // has none of their own, like ImportJobs.Visible's rule, so sees none.
+            if (db.CurrentSiteIds is not null) return [];
+            var ended = new[] { LegacyJobStatus.Done, LegacyJobStatus.Failed, LegacyJobStatus.Stopped };
+            var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Import && ended.Contains(j.Status))
+                .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(LegacyShown).ToListAsync(ct);
+            return jobs.Select(j =>
+            {
+                var report = ReadReport(j.ReportJson);
+                return new
+                {
+                    j.Id, Status = j.Status.ToString(), StartedBy = $"CWorks ({j.StartedBy})", StartedAt = j.StartedAt ?? j.CreatedAt, j.FinishedAt,
+                    Counts = report?.Counts ?? new SortedDictionary<string, LegacyCount>(), Warnings = (report?.Warnings ?? []).Take(LegacyWarningsShown).ToList(),
+                    WarningCount = report?.Warnings.Count ?? 0,
+                };
+            });
         }).RequirePermission(Permissions.SettingsManage);
 
         g.MapGet("/template", async (CmmsDbContext db, CancellationToken ct) =>
@@ -60,7 +76,18 @@ public static class ImportEndpoints
             .RequirePermission(Permissions.SettingsManage);
     }
 
-    private const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    private const int LegacyShown = 50;
+    private const int LegacyWarningsShown = 200;
+    private static readonly System.Text.Json.JsonSerializerOptions ReportOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    private static LegacyReport? ReadReport(string? json)
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return System.Text.Json.JsonSerializer.Deserialize<LegacyReport>(json, ReportOptions); }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    internal const string Xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private static async Task<IResult> QueueAsync(HttpRequest req, CmmsDbContext db, ITenantContext ctx, IFileStorage storage, bool save, CancellationToken ct)
     {

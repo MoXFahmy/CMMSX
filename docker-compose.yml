@@ -3,6 +3,9 @@
 # Optional: SQL_PORT (default 1433; use e.g. 14333 if SQL Server is already installed), APP_PORT (default 8080) and
 # SQL_MEMORY_MB (default 3072). SQL Server otherwise takes ~80% of Docker's memory and is the process the kernel kills
 # when something else (e.g. a large 4CSQL import) needs memory.
+# The 4CSQL import machine (0.29.7) is a profile:  docker compose --profile import up  adds the import service, which runs the checks
+# and imports the console starts (the app's scheduler marks them starting; Import:Runner is Poll here) and restores their backups into
+# this SQL Server, which reads them from the files volume.
 services:
   sql:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -12,7 +15,8 @@ services:
       MSSQL_PID: Developer
       MSSQL_MEMORY_LIMIT_MB: ${SQL_MEMORY_MB:-3072}
     ports: ["${SQL_PORT:-1433}:1433"]
-    volumes: [sqldata:/var/opt/mssql]
+    # The files volume, read-only: the import machine's downloads (/data/import-work there) are /imports/import-work here.
+    volumes: [sqldata:/var/opt/mssql, files:/imports:ro]
     healthcheck:
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
       interval: 10s
@@ -32,6 +36,19 @@ services:
       Email__Smtp__Port: "1025"
       Email__Smtp__UseTls: "false"
     ports: ["${APP_PORT:-8080}:8080"]
+    volumes: [files:/data]
+  import:
+    profiles: [import]
+    build: .
+    command: ["legacy-import", "--poll"]
+    depends_on:
+      sql: { condition: service_healthy }
+      app: { condition: service_started }
+    environment:
+      ConnectionStrings__Cmms: "Server=sql,1433;Database=Cmms;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
+      Import__MachineSql: "Server=sql,1433;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True"
+      Import__WorkDir: /data/import-work
+      Import__SqlWorkDir: /imports/import-work
     volumes: [files:/data]
   mailpit:
     image: axllent/mailpit:v1.21

@@ -74,4 +74,24 @@ public class ClientDeletion : Entity
     public int FilesNotDeleted { get; set; }
     public DateTimeOffset? IrelandPurgedAt { get; set; }
     public string? IrelandPurgedBy { get; set; }
+    /// <summary>0.29.7: when the background deletion finished; null while it runs. Records from before it are complete.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
+    public long RowsTotal { get; set; }
+    public long RowsDeleted { get; set; }
+    /// <summary>
+    /// 0.29.7: where the organization kept its files, as a JSON list, read when the deletion started (the rows that name them are gone by the
+    /// time the files are removed). Cleared when the deletion completes: a key can hold an uploaded file's name.
+    /// </summary>
+    public string? FileKeys { get; set; }
+    /// <summary>
+    /// 0.29.7: the organization's 4CSQL backups still held when the deletion started, as a JSON list of <c>{ key, uploadId }</c> (the id only for an
+    /// upload still unfinished), removed through the backup store after the files. Kept apart from <see cref="FileKeys"/>: the backups aren't in the
+    /// file storage. Cleared when the deletion completes.
+    /// </summary>
+    public string? BackupKeys { get; set; }
+    /// <summary>
+    /// 0.29.7: the organization's time zone when the deletion started (its row is gone by the time the deletion completes), so the dates the
+    /// copies are gone by can be counted from the day it completed.
+    /// </summary>
+    public string? TimeZone { get; set; }
 }

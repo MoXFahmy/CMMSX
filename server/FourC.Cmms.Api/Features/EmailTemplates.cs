@@ -1,5 +1,6 @@
 using System.Text;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Imports;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -90,6 +91,30 @@ public static class EmailTemplates
         [("Name", name)],
         "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
         link, "Set up your sign-in", platform: true);
+
+    /// <summary>
+    /// A 4CSQL check or import has ended (0.29.7): to the Owner who started it, a platform e-mail, always English. A check that finished passed; a
+    /// failure points to the client's page for the reason (never quoted here: it can be SQL Server's own words, naming a client's record); an
+    /// import stopped half-way keeps what it saved. For a client deleted since (<paramref name="clientDeleted"/>), the link opens the Deletions list.
+    /// </summary>
+    public static EmailContent LegacyJobEnded(string client, LegacyJobKind kind, LegacyJobStatus status, string link, bool clientDeleted = false)
+    {
+        var what = kind == LegacyJobKind.Check ? "check" : "import";
+        var (outcome, heading, paragraph) = status switch
+        {
+            LegacyJobStatus.Done when kind == LegacyJobKind.Check =>
+                ("passed", $"The 4CSQL check for {client} passed", "Its report is on the client's page, and the backup can be imported now."),
+            LegacyJobStatus.Done => ("finished", $"The 4CSQL import into {client} finished",
+                "Its report is on the client's page. The client stays in setup until you press Go live."),
+            LegacyJobStatus.Stopped => ("stopped", $"The 4CSQL {what} for {client} was stopped",
+                kind == LegacyJobKind.Import ? "Whatever was saved stays; run the import again to finish it." : null),
+            _ => ("failed", $"The 4CSQL {what} for {client} didn't finish", "The reason is on the client's page in the console."),
+        };
+        if (clientDeleted)
+            return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)],
+                $"The client has been deleted since, with its report. The console's operator log records how the {what} ended.", link, "Open the deletions", platform: true);
+        return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", platform: true);
+    }
 
     /// <summary>A background check or import finished (0.26.0).</summary>
     public static EmailContent ImportFinished(string org, string fileName, bool import, bool ok, IReadOnlyList<(string Label, string? Value)> lines, string? link) => Layout(org,

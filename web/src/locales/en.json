@@ -1747,6 +1747,26 @@
       "Running": "Running",
       "Done": "Done",
       "Failed": "Failed"
+    },
+    "legacy": {
+      "title": "Moved from 4CSQL",
+      "report": "Report",
+      "when": "When",
+      "by": "By",
+      "status": "Status",
+      "statuses": {
+        "Done": "Done",
+        "Failed": "Failed",
+        "Stopped": "Stopped"
+      },
+      "counts": "What was moved",
+      "kind": "Kind",
+      "created": "Added",
+      "updated": "Updated",
+      "noCounts": "Nothing was saved.",
+      "warnings": "Warnings",
+      "noWarnings": "No warnings.",
+      "moreWarnings": "and {{count}} more not shown"
     }
   },
   "downtime": {
@@ -3336,7 +3356,9 @@
       "SubscriptionStateChanged": "Subscription status changed",
       "MissedOccurrencesSkipped": "Missed occurrences skipped",
       "ExportRequested": "Data export requested",
-      "ExportDownloaded": "Data export downloaded"
+      "ExportDownloaded": "Data export downloaded",
+      "ImportedFrom4CSQL": "Imported from 4CSQL",
+      "WentLive": "Went live on CMX"
     },
     "types": {
       "WorkOrder": "Work order",
@@ -3485,7 +3507,9 @@
   },
   "subscription": {
     "readOnlyBanner": "Your CMX subscription ended on {{endsOn}}. You can view and export your data until {{until}}. Contact CWorks to renew.",
-    "paused": "Your organization's CMX subscription has ended. These changes are kept on the phone and will be sent when it is renewed."
+    "paused": "Your organization's CMX subscription has ended. These changes are kept on the phone and will be sent when it is renewed.",
+    "setupBanner": "CWorks is moving your data from 4CSQL. You can look around; changes open when CWorks finishes.",
+    "setupPaused": "CWorks is moving your data from 4CSQL. These changes are kept on the phone and will be sent when CWorks finishes."
   },
   "seats": {
     "officeOf_one": "{{used}} of {{count}} office user",

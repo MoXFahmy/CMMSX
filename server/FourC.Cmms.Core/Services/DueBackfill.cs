@@ -15,24 +15,46 @@ public static class DueBackfill
     public static async Task RunAsync(CmmsDbContext db, CancellationToken ct = default)
     {
         var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Select(t => new { t.Id, t.Settings }).ToListAsync(ct);
-        foreach (var t in tenants)
+        foreach (var t in tenants) await TenantAsync(db, t.Id, t.Settings.TimeZone, int.MaxValue, ct);
+    }
+
+    /// <summary>
+    /// One organization only, each statement changing at most <paramref name="batch"/> rows (0.29.7: the 4CSQL importer runs while other
+    /// clients work, and one statement over a big import's work orders would lock the whole table).
+    /// </summary>
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, int batch, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batch, 1);
+        var settings = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstAsync(ct);
+        await TenantAsync(db, tenantId, settings.TimeZone, batch, ct);
+    }
+
+    /// <summary>One organization's empty due times. A statement leaves out the rows it has given a due time, so it is repeated until it changes fewer than a batch.</summary>
+    private static async Task TenantAsync(CmmsDbContext db, Guid tenantId, string? timeZone, int batch, CancellationToken ct)
+    {
+        var orders = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == tenantId && w.DueAt == null && w.DueDate != null)
+            .Select(w => w.DueDate!.Value).Distinct().ToListAsync(ct);
+        var requests = await db.WorkRequests.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.DueAt == null && r.RequiredBy != null)
+            .Select(r => r.RequiredBy!.Value).Distinct().ToListAsync(ct);
+        if (orders.Count == 0 && requests.Count == 0) return;
+        var zone = await ZoneAsync(db, tenantId, timeZone, ct);
+        foreach (var (from, to, seconds) in Runs(orders, zone))
         {
-            var orders = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == t.Id && w.DueAt == null && w.DueDate != null)
-                .Select(w => w.DueDate!.Value).Distinct().ToListAsync(ct);
-            var requests = await db.WorkRequests.IgnoreQueryFilters().Where(r => r.TenantId == t.Id && r.DueAt == null && r.RequiredBy != null)
-                .Select(r => r.RequiredBy!.Value).Distinct().ToListAsync(ct);
-            if (orders.Count == 0 && requests.Count == 0) continue;
-            var zone = await ZoneAsync(db, t.Id, t.Settings.TimeZone, ct);
-            foreach (var (from, to, seconds) in Runs(orders, zone))
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE WorkOrders SET DueAt = TODATETIMEOFFSET(DATEADD(SECOND, {seconds}, CAST(DueDate AS datetime2)), 0)
-                    WHERE TenantId = {t.Id} AND DueAt IS NULL AND DueDate BETWEEN {from} AND {to}
-                    """, ct);
-            foreach (var (from, to, seconds) in Runs(requests, zone))
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE WorkRequests SET DueAt = TODATETIMEOFFSET(DATEADD(SECOND, {seconds}, CAST(RequiredBy AS datetime2)), 0)
-                    WHERE TenantId = {t.Id} AND DueAt IS NULL AND RequiredBy BETWEEN {from} AND {to}
-                    """, ct);
+            int changed;
+            do changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE TOP ({batch}) WorkOrders SET DueAt = TODATETIMEOFFSET(DATEADD(SECOND, {seconds}, CAST(DueDate AS datetime2)), 0)
+                WHERE TenantId = {tenantId} AND DueAt IS NULL AND DueDate BETWEEN {from} AND {to}
+                """, ct);
+            while (changed == batch);
+        }
+        foreach (var (from, to, seconds) in Runs(requests, zone))
+        {
+            int changed;
+            do changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE TOP ({batch}) WorkRequests SET DueAt = TODATETIMEOFFSET(DATEADD(SECOND, {seconds}, CAST(RequiredBy AS datetime2)), 0)
+                WHERE TenantId = {tenantId} AND DueAt IS NULL AND RequiredBy BETWEEN {from} AND {to}
+                """, ct);
+            while (changed == batch);
         }
     }
 

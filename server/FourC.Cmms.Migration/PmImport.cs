@@ -5,13 +5,19 @@ using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
-/// <summary>Imports PM tasks (checklists), time and meter schedules, multiple-PM rules, meters, readings and links PM work orders.</summary>
+namespace FourC.Cmms.Migration;
+
+/// <summary>
+/// Imports PM tasks (checklists), time and meter schedules, multiple-PM rules, meters, readings and links PM work orders.
+/// The "PM" stage: it saves in batches (0.29.7) and lets go of everything at its end.
+/// </summary>
 static class PmImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, Report report,
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber,
         Func<string?, string?, Location?> section)
     {
+        var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
         static string K(string? s) => (s ?? "").Trim();
         static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
@@ -25,7 +31,7 @@ static class PmImport
             var first = t.Split('\n')[0].Trim();
             return (first.Length > 300 ? first[..297] + "…" : first, t == first ? null : Trunc(t, 8000));
         }
-        var trades = await db.Trades.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).ToDictionaryAsync(t => t.LegacyRef!, t => t.Id, ci);
+        var trades = await db.Trades.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).ToDictionaryAsync(t => t.LegacyRef!, t => t.Id, ci, ct);
         Guid? Trade(string? id) => int.TryParse(id, out var i) && trades.TryGetValue($"trade:{i}", out var g) ? g : null;
         WorkPriority Priority(int? id)
         {
@@ -44,7 +50,7 @@ static class PmImport
         }
 
         // ---------- PM tasks ----------
-        var tasks = await db.PmTasks.IgnoreQueryFilters().Include(t => t.Steps).Where(t => t.TenantId == tenantId && !t.IsDeleted).ToListAsync();
+        var tasks = await db.PmTasks.IgnoreQueryFilters().Include(t => t.Steps).Where(t => t.TenantId == tenantId && !t.IsDeleted).ToListAsync(ct);
         var taskByCode = new Dictionary<string, PmTask>(ci);
         foreach (var t in tasks) taskByCode.TryAdd(t.Code, t);
         var steps = w.ChecklistSteps.GroupBy(s => K(s.ChecklistNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(s => s.SeqNo).ThenBy(s => s.ElementId).ToList(), ci);
@@ -52,6 +58,9 @@ static class PmImport
         {
             var code = Trunc(K(c.ChecklistNo), 50)!;
             var isNew = !taskByCode.TryGetValue(code, out var task);
+            // A new task's steps are saved with it (a re-run adds steps only to a new task).
+            var rows = 1 + (isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count(s => !string.IsNullOrWhiteSpace(s.TaskDesc)) : 0);
+            await b.StartGroupAsync(rows, "A new PM task and its steps");
             if (isNew) { task = new PmTask { Code = code, Name = "" }; db.PmTasks.Add(task); taskByCode[code] = task; report.Created("PM task"); }
             else report.Updated("PM task");
             var (name, rest) = Split(c.CheckListName, code);
@@ -62,13 +71,18 @@ static class PmImport
             {
                 var seq = 0;
                 foreach (var st in list.Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)))
-                { task.Steps.Add(new PmTaskStep { PmTaskId = task.Id, Sequence = ++seq, Description = Trunc(st.TaskDesc!.Trim(), 2000)! }); report.Created("PM step"); }
+                {
+                    var step = new PmTaskStep { PmTaskId = task.Id, Sequence = ++seq, Description = Trunc(st.TaskDesc!.Trim(), 2000)! };
+                    task.Steps.Add(step); db.PmTaskSteps.Add(step); report.Created("PM step"); // added explicitly, as its key is set when it is made
+                }
             }
+            await b.KeepAsync(rows);
+            await b.EndGroupAsync();
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Meters (legacy pmmeters combine the meter and its PM) ----------
-        var meters = await db.Meters.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && !m.IsDeleted).ToListAsync();
+        var meters = await db.Meters.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && !m.IsDeleted).ToListAsync(ct);
         var meterByCode = new Dictionary<string, Meter>(ci);
         foreach (var m in meters) meterByCode.TryAdd(m.Code, m);
         var lastReading = w.Readings.Where(r => r.Reading is not null).GroupBy(r => K(r.MeterNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Date).Last(), ci);
@@ -83,23 +97,26 @@ static class PmImport
             meter.MaxDailyIncrement = lm.max_daily_reading is > 0 ? lm.max_daily_reading : null; meter.LegacyRef = $"meter:{code}";
             if (lastReading.TryGetValue(code, out var lr)) { meter.CurrentReading = Dec(lr.Reading); meter.LastReadAt = lr.Date is { } dt ? new DateTimeOffset(DateTime.SpecifyKind(dt, DateTimeKind.Utc)) : null; }
             else if (meter.CurrentReading is null) meter.CurrentReading = Dec(lm.LastPMreading);
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
-        var existingReadings = (await db.MeterReadings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.LegacyRef != null).Select(r => r.LegacyRef!).ToListAsync()).ToHashSet(ci);
+        await b.FlushAsync();
+        var existingReadings = (await db.MeterReadings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.LegacyRef != null).Select(r => r.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
         foreach (var r in w.Readings)
         {
-            if (r.Reading is null || !meterByCode.TryGetValue(K(r.MeterNo), out var meter) || existingReadings.Contains($"reading:{r.ReadingID}")) continue;
-            db.MeterReadings.Add(new MeterReading { TenantId = tenantId, MeterId = meter.Id, Value = Dec(r.Reading) ?? 0, Source = ReadingSource.Import, LegacyRef = $"reading:{r.ReadingID}",
-                ReadAt = r.Date is { } d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : DateTimeOffset.UtcNow });
+            if (r.Reading is null || !meterByCode.TryGetValue(K(r.MeterNo), out var meter) || !existingReadings.Add($"reading:{r.ReadingID}")) continue;
+            var reading = new MeterReading { TenantId = tenantId, MeterId = meter.Id, Value = Dec(r.Reading) ?? 0, Source = ReadingSource.Import, LegacyRef = $"reading:{r.ReadingID}",
+                ReadAt = r.Date is { } d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : DateTimeOffset.UtcNow };
+            db.MeterReadings.Add(reading);
             report.Created("Meter reading");
+            await b.ReleaseAsync(reading);
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- PM schedules ----------
-        var schedules = await db.PmSchedules.IgnoreQueryFilters().Include(s => s.ExtraTasks).Include(s => s.Assets).Where(s => s.TenantId == tenantId && !s.IsDeleted).ToListAsync();
+        var schedules = await db.PmSchedules.IgnoreQueryFilters().Include(s => s.ExtraTasks).Include(s => s.Assets).Where(s => s.TenantId == tenantId && !s.IsDeleted).ToListAsync(ct);
         var schedByCode = new Dictionary<string, PmSchedule>(ci);
         foreach (var s in schedules) schedByCode.TryAdd(s.Code, s);
-        var siteCodeById = await db.Sites.IgnoreQueryFilters().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id, x => x.Code);
+        var siteCodeById = await db.Sites.IgnoreQueryFilters().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id, x => x.Code, ct);
         var roundsByPmNo = new Dictionary<string, List<PmSchedule>>(ci); // a round spanning sites is split into one schedule per site
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         (Site site, Guid? loc, Guid? asset)? Place(string? siteCode, string? assetNo, string? locNo, string? sectionNo = null)
@@ -110,6 +127,13 @@ static class PmImport
             var site = asset is not null ? siteFor(null) : siteFor(siteCode);
             Guid siteId = asset?.SiteId ?? loc!.SiteId;
             return (site.Id == siteId ? site : new Site { Id = siteId, Code = "", Name = "" }, loc?.SiteId == siteId ? loc.Id : asset?.LocationId, asset?.Id);
+        }
+        // The most rows one schedule's save can hold: the schedule, its extra-task rules and its round's assets, before and after. They are
+        // made together (Apply), so they are saved together.
+        int Rows(string code, LPmSchedule p, int assets)
+        {
+            var s = schedByCode.GetValueOrDefault(code);
+            return 1 + assets + (s?.Assets.Count ?? 0) + (s?.ExtraTasks.Count ?? 0) + w.MultiplePm.Count(m => ci.Equals(K(m.MPMNo), K(p.PMNo)));
         }
         PmSchedule Upsert(string code, string legacyRef)
         {
@@ -167,6 +191,8 @@ static class PmImport
                 var anyNew = false;
                 foreach (var part in splits)
                 {
+                    var rows = Rows(part.Code, p, part.AssetNos.Count);
+                    await b.StartGroupAsync(rows, "A PM round, its rules and its assets");
                     anyNew |= !schedByCode.ContainsKey(part.Code);
                     var rs = Upsert(part.Code, splits.Count == 1 ? $"pm:{K(p.PMNo)}" : $"pm:{K(p.PMNo)}@{part.SiteCode}");
                     rs.SiteId = assetByNumber[part.AssetNos[0]].SiteId; rs.LocationId = null; rs.AssetId = null;
@@ -180,6 +206,8 @@ static class PmImport
                     }
                     Apply(rs, p, task);
                     parts.Add(rs);
+                    await b.KeepAsync(rows);
+                    await b.EndGroupAsync();
                 }
                 roundsByPmNo[K(p.PMNo)] = parts;
                 if (anyNew) report.Created("PM round"); else report.Updated("PM round"); // once per legacy multi-asset PM
@@ -189,9 +217,13 @@ static class PmImport
             var sectionNo = w.PmSections.GetValueOrDefault(K(p.PMNo));
             var place = Place(p.SiteCode, K(p.TypePM) is "2" or "3" ? null : p.AssetNo, p.PhyLocationNo, sectionNo);
             if (place is null) { report.Warn($"PM {p.PMNo}: neither asset '{p.AssetNo}', location '{p.PhyLocationNo}' nor section '{sectionNo}' was found, skipped."); continue; }
+            var single = Rows(Trunc(K(p.PMNo), 50)!, p, 0);
+            await b.StartGroupAsync(single, "A PM schedule and its rules");
             var s = Upsert(Trunc(K(p.PMNo), 50)!, $"pm:{K(p.PMNo)}");
             s.SiteId = place.Value.site.Id; s.LocationId = place.Value.loc; s.AssetId = place.Value.asset;
             Apply(s, p, task);
+            await b.KeepAsync(single);
+            await b.EndGroupAsync();
         }
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {
@@ -213,31 +245,38 @@ static class PmImport
             (s.Frequency, s.Unit) = Interval(lm.FreqUnits, lm.Frequency);
             s.NextDueDate = s.TimeBased ? Day(lm.NextDate) : null; s.StartDate = Day(lm.NextDate) ?? today;
             s.GenerationCount = Math.Max(0, lm.PMCounter ?? 0); s.IsActive = Active(lm.PMActive);
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
+        await b.FlushAsync();
 
         // ---------- Link historical PM work orders to their schedule ----------
-        var byNumber = await db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && !x.IsDeleted && x.LegacyRef != null && x.PmScheduleId == null)
-            .ToDictionaryAsync(x => x.Number, ci);
-        var usedDue = new HashSet<(Guid, DateOnly)>(await db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.PmScheduleId != null && x.PmDueDate != null)
-            .Select(x => new { S = x.PmScheduleId!.Value, D = x.PmDueDate!.Value }).ToListAsync().ContinueWith(t => t.Result.Select(x => (x.S, x.D))));
+        // Read untracked (a big import has hundreds of thousands): each is tracked again when linked, and let go once saved.
+        var byNumber = await db.WorkOrders.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && !x.IsDeleted && x.LegacyRef != null && x.PmScheduleId == null)
+            .ToDictionaryAsync(x => x.Number, ci, ct);
+        var usedDue = (await db.WorkOrders.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.PmScheduleId != null && x.PmDueDate != null)
+            .Select(x => new { S = x.PmScheduleId!.Value, D = x.PmDueDate!.Value }).ToListAsync(ct)).Select(x => (x.S, x.D)).ToHashSet();
         foreach (var lw in w.WorkOrders.Where(x => !string.IsNullOrWhiteSpace(x.PMNo)))
         {
             if (!byNumber.TryGetValue(K(lw.WorkorderNo), out var wo)) continue;
             // A split round links each work order to the part for its own site.
             var s = roundsByPmNo.TryGetValue(K(lw.PMNo), out var parts) ? parts.FirstOrDefault(x => x.SiteId == wo.SiteId) ?? parts[0] : schedByCode.GetValueOrDefault(K(lw.PMNo));
             if (s is null) continue;
+            b.Track(wo);
             wo.PmScheduleId = s.Id;
             wo.PmTaskId = !string.IsNullOrWhiteSpace(lw.TaskNo) && taskByCode.TryGetValue(K(lw.TaskNo), out var t) ? t.Id : s.PmTaskId;
             if (Day(lw.PMTarStartDate) is { } due && usedDue.Add((s.Id, due))) wo.PmDueDate = due;
             report.Updated("PM work order link");
+            await b.ReleaseAsync(wo);
         }
         // The latest linked work order becomes each schedule's "last work order".
         foreach (var s in schedByCode.Values.Where(s => s.LegacyRef != null))
         {
             var last = byNumber.Values.Where(x => x.PmScheduleId == s.Id).OrderByDescending(x => x.CreatedAt).FirstOrDefault();
-            if (last is not null) s.LastWorkOrderId = last.Id;
+            if (last is null || s.LastWorkOrderId == last.Id) continue;
+            b.Track(s);
+            s.LastWorkOrderId = last.Id;
+            await b.KeepAsync();
         }
-        await db.SaveChangesAsync();
+        await b.EndAsync();
     }
 }

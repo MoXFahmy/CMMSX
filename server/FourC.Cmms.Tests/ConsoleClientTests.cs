@@ -75,7 +75,8 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await DbAsync(fx, db => OrganizationEraser.EraseAsync(db, id, _ => Task.FromResult(true), CancellationToken.None));
         });
         var racing = await OwnerOnHostAsync(touch);
-        const string Save = "UPDATE [Tenants]"; // the tracked save: the client's row and the operator log
+        // The save (the client's row and the operator log) takes the client's row lock first (0.29.7); the client goes just before that.
+        const string Save = "FROM [Tenants] WITH (UPDLOCK, ROWLOCK)";
 
         async Task<Guid> OrgToDeleteAsync(Action<Tenant>? prepare = null)
         {
@@ -223,7 +224,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var body = await r.Content.ReadAsStringAsync();
         var page = await Ok(r);
 
-        Assert.Equal(["id", "name", "slug", "kind", "state", "startsOn", "endsOn", "notes", "defaultLanguage", "suspendedManually", "stateChangedAt", "readOnlyUntil",
+        Assert.Equal(["id", "name", "slug", "kind", "state", "startsOn", "endsOn", "notes", "defaultLanguage", "suspendedManually", "stateChangedAt", "setupSince", "wentLiveAt", "readOnlyUntil",
             "deletionDueOn", "officeLimit", "technicianLimit", "usage", "admins", "history", "exports", "log"], Names(page));
         Assert.DoesNotContain(assetName, body);
         Assert.DoesNotContain(title, body);

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Caching.Memory;
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
-/// Refuses changes from an organization whose subscription has ended and is in its read-only days (0.29.4): people can still view,
+/// Refuses changes from an organization whose subscription has ended and is in its read-only days (0.29.4), or that is being set up from 4CSQL (0.29.7): people can still view,
 /// export, print labels, sign out and manage their own sign-ins, but nothing else is saved. A suspended organization's sessions end and
 /// nobody signs in, but a request that still arrives with a sign-in (or an API key) is refused all the same (403, signing out excepted); a request without an organization (anonymous, the operator console) is not gated. Nor is anything
 /// under <c>/api/operator</c>: the console is nobody's organization, even when the browser also sends a client's cookie (CWorks staff
@@ -20,11 +20,14 @@ public static class SubscriptionGate
     public const string ReadOnlyCode = "subscription-read-only";
     public const string EndedRefusal = "This organization's CMX subscription has ended. Contact CWorks.";
     public const string EndedCode = "subscription-ended";
+    /// <summary>What a person is told while CWorks moves their data from 4CSQL (0.29.7); the organization can look but not change anything until Go live.</summary>
+    public const string SetupRefusal = "CWorks is moving your data from 4CSQL, so nothing can be changed yet.";
+    public const string SetupCode = "organization-setup";
 
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(30);
 
     /// <summary>What the gate needs to know about an organization.</summary>
-    private sealed record Standing(SubscriptionState State, DateOnly? EndsOn);
+    private sealed record Standing(SubscriptionState State, DateOnly? EndsOn, bool InSetup);
 
     private static string Key(Guid tenantId) => $"subscription:{tenantId}";
 
@@ -67,17 +70,25 @@ public static class SubscriptionGate
                 await http.Response.WriteAsJsonAsync(new { title = Translator.T(EndedRefusal), status = 403, code = EndedCode }, options: null, contentType: "application/problem+json");
                 return;
             }
+            // Being set up from 4CSQL (0.29.7): the same paths as read-only. Read-only and suspended, checked first, win.
+            if (standing.InSetup && !Allowed(http.Request.Path))
+            {
+                http.Response.StatusCode = StatusCodes.Status423Locked;
+                http.Response.Headers["X-Subscription"] = "setup";
+                await http.Response.WriteAsJsonAsync(new { title = Translator.T(SetupRefusal), status = 423, code = SetupCode }, options: null, contentType: "application/problem+json");
+                return;
+            }
         }
         await next();
     });
 
-    /// <summary>The organization's state and Ends on, kept for 30 seconds (a state change forgets it at once).</summary>
+    /// <summary>The organization's state, Ends on and setup stage, kept for 30 seconds (a state change forgets it at once).</summary>
     private static async Task<Standing?> StandingAsync(HttpContext http, Guid tenantId)
     {
         var cache = http.RequestServices.GetRequiredService<IMemoryCache>();
         if (cache.TryGetValue(Key(tenantId), out Standing? known)) return known;
         var db = http.RequestServices.GetRequiredService<CmmsDbContext>();
-        var found = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => new Standing(t.State, t.EndsOn)).FirstOrDefaultAsync(http.RequestAborted);
+        var found = await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => new Standing(t.State, t.EndsOn, t.SetupSince != null)).FirstOrDefaultAsync(http.RequestAborted);
         if (found is not null) cache.Set(Key(tenantId), found, CacheFor);
         return found;
     }

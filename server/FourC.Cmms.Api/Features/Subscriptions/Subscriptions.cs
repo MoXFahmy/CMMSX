@@ -14,53 +14,64 @@ public static class Subscriptions
     /// <summary>
     /// Brings one organization's state in line with its dates (or its manual suspension). On a change: sets the state, the day it changed and
     /// whether the organization is switched on; ends every session when it becomes suspended; moves PM schedules forward when it returns
-    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now.
+    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now. It all
+    /// happens in one transaction under the organization's row lock, and an organization whose deletion has started (0.29.7) is left as it
+    /// is: never switched back on, nothing written for it, while its rows go (the deletion's claim takes the same lock, so one waits for the
+    /// other).
     /// </summary>
     public static async Task<SubscriptionState> ApplyAsync(IServiceProvider sp, Guid tenantId, DateTimeOffset now, string actorName, Guid? actorId, CancellationToken ct)
     {
         var options = sp.GetRequiredService<DbContextOptions<CmmsDbContext>>();
         var cache = sp.GetRequiredService<IMemoryCache>();
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
-        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, ct);
-        if (tenant is null) return SubscriptionState.Active;
-
-        var today = SubscriptionRules.Today(tenant.Settings.TimeZone, now);
-        var target = SubscriptionRules.Target(tenant.Kind, tenant.EndsOn, tenant.SuspendedManually, tenant.SuspendedOn, today);
-        var from = tenant.State;
-
-        // The suspension day follows the dates (a manual suspension keeps the day the operator suspended it).
-        if (!tenant.SuspendedManually)
+        var (state, changed) = await db.InTransactionAsync(async tk =>
         {
-            var suspendedOn = target >= SubscriptionState.Suspended && tenant.EndsOn is { } end ? SubscriptionRules.SuspendedOn(end) : (DateOnly?)null;
-            tenant.SuspendedOn = suspendedOn;
-        }
-        if (target == from)
-        {
-            if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(ct);
-            return from;
-        }
+            db.ChangeTracker.Clear(); // a retry starts again from what is saved
+            var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
+            if (held.Count == 0) return (SubscriptionState.Active, false);
+            var tenant = await db.Tenants.FirstAsync(t => t.Id == tenantId, tk);
+            // A statement of its own, after the lock, so it sees a deletion started while this waited for the row.
+            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, tk)) return (tenant.State, false);
 
-        tenant.State = target;
-        tenant.StateChangedAt = now;
-        // Switched off on entering Suspended, back on when it leaves; between the lower states the switch is left as it is.
-        if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended) tenant.IsActive = false;
-        else if (target < SubscriptionState.Suspended && from >= SubscriptionState.Suspended) tenant.IsActive = true;
+            var today = SubscriptionRules.Today(tenant.Settings.TimeZone, now);
+            var target = SubscriptionRules.Target(tenant.Kind, tenant.EndsOn, tenant.SuspendedManually, tenant.SuspendedOn, today);
+            var from = tenant.State;
 
-        var change = new { state = new { from = from.ToString(), to = target.ToString() } };
-        AuditLog.Event(db, "Tenant", tenantId, "SubscriptionStateChanged", change);
-        OperatorLog.Add(db, actorName, actorId, "SubscriptionStateChanged", tenantId, tenant.Name, change);
+            // The suspension day follows the dates (a manual suspension keeps the day the operator suspended it).
+            if (!tenant.SuspendedManually)
+            {
+                var suspendedOn = target >= SubscriptionState.Suspended && tenant.EndsOn is { } end ? SubscriptionRules.SuspendedOn(end) : (DateOnly?)null;
+                tenant.SuspendedOn = suspendedOn;
+            }
+            if (target == from)
+            {
+                if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(tk);
+                return (from, false);
+            }
 
-        // The sessions go first: a failure here leaves the state alone, so the next run tries again.
-        if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended)
-            await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == tenantId), ct);
-        // Back after a pause: schedules move on to their next due date instead of making work for every missed occurrence. This context
-        // is bound to the organization, so the skip and the state change (still pending here) go out in the skip's one save: both
-        // happen or neither does, and a failure leaves the state as it was, so the next run does it again.
-        if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
-            await PmGenerator.SkipMissedAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct); // the generator's own "today" (UTC), not the organization's local date
-        await db.SaveChangesAsync(ct);
-        SubscriptionGate.Invalidate(cache, tenantId);
-        return target;
+            tenant.State = target;
+            tenant.StateChangedAt = now;
+            // Switched off on entering Suspended, back on when it leaves; between the lower states the switch is left as it is.
+            if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended) tenant.IsActive = false;
+            else if (target < SubscriptionState.Suspended && from >= SubscriptionState.Suspended) tenant.IsActive = true;
+
+            var change = new { state = new { from = from.ToString(), to = target.ToString() } };
+            AuditLog.Event(db, "Tenant", tenantId, "SubscriptionStateChanged", change);
+            OperatorLog.Add(db, actorName, actorId, "SubscriptionStateChanged", tenantId, tenant.Name, change);
+
+            // The sessions go first, in the same transaction: a failure leaves the state alone, so the next run tries again.
+            if (target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended)
+                await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == tenantId), tk);
+            // Back after a pause: schedules move on to their next due date instead of making work for every missed occurrence. The skip and
+            // the state change go out in the same transaction: both happen or neither does, and a failure leaves the state as it was, so the
+            // next run does it again.
+            if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
+                await PmGenerator.SkipMissedAsync(db, DateOnly.FromDateTime(now.UtcDateTime), tk); // the generator's own "today" (UTC), not the organization's local date
+            await db.SaveChangesAsync(tk);
+            return (target, true);
+        }, ct);
+        if (changed) SubscriptionGate.Invalidate(cache, tenantId);
+        return state;
     }
 
     /// <summary>

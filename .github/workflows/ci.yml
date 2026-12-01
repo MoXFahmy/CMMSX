@@ -10,6 +10,8 @@ jobs:
         image: mcr.microsoft.com/mssql/server:2022-latest
         env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: "Ci_Passw0rd!x" }
         ports: ["1433:1433"]
+        # A folder both SQL Server and the tests see (the import machine's restore tests, CMMS_TEST_IMPORT_DIR below).
+        volumes: ["/tmp/cmx-import:/var/opt/mssql/cmx-import"]
         options: >-
           --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Ci_Passw0rd!x -Q 'SELECT 1'"
           --health-interval 10s --health-retries 12
@@ -24,9 +26,15 @@ jobs:
           pipx install "moto[s3,server]"
           nohup moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
       - run: dotnet build server/FourC.Cmms.slnx -c Release
+      - name: Share a folder with SQL Server for the import machine's restore tests
+        # Docker made it for the service (owned by root): SQL Server (mssql, uid 10001) writes test backups there and reads the ones the
+        # tests download into it; the tests (the runner's user) write there and remove what they made.
+        run: sudo mkdir -p /tmp/cmx-import && sudo chmod 0777 /tmp/cmx-import
       - run: dotnet test server/FourC.Cmms.slnx -c Release --no-build
         env:
           CMMS_TEST_SQL: "Server=localhost,1433;User Id=sa;Password=Ci_Passw0rd!x;TrustServerCertificate=True"
+          CMMS_TEST_IMPORT_DIR: /tmp/cmx-import
+          CMMS_TEST_IMPORT_SQL_DIR: /var/opt/mssql/cmx-import
           CMMS_TEST_BLOB: "UseDevelopmentStorage=true"
           CMMS_TEST_S3: "http://127.0.0.1:9000"
   web:

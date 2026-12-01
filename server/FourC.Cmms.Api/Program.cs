@@ -12,6 +12,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
+// The 4CSQL import machine (0.29.7): the same image started with "legacy-import --job <id>" (AWS) or "legacy-import --poll" (docker compose's
+// import profile) runs checks and imports instead of the web server, and never builds the web host.
+if (args is ["legacy-import", ..])
+{
+    Environment.ExitCode = await FourC.Cmms.Api.Features.LegacyImportCommand.RunAsync(args);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
@@ -80,6 +88,17 @@ switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
     default: services.AddSingleton<IFileStorage, LocalFileStorage>(); break;
 }
 
+// Uploaded 4CSQL backups (0.29.7): the imports bucket when Import:Bucket is set, else the app's own disk (local development and tests).
+FourC.Cmms.Api.Features.BackupStoreSetup.AddBackupStore(services, builder.Configuration);
+// The 4CSQL import machine (0.29.7): a Fargate task per job on AWS (Import:Runner = Ecs); locally the compose import service polls for the
+// jobs the scheduler marks Starting. The scheduler starts one check or import at a time and watches it; a singleton so the console can
+// wake it and tests can run it.
+if (string.Equals(builder.Configuration["Import:Runner"], "Ecs", StringComparison.OrdinalIgnoreCase))
+    services.AddSingleton<FourC.Cmms.Api.Features.IImportMachine>(sp => new FourC.Cmms.Api.Features.EcsImportMachine(sp.GetRequiredService<IConfiguration>()));
+else services.AddSingleton<FourC.Cmms.Api.Features.IImportMachine, FourC.Cmms.Api.Features.PollImportMachine>();
+services.AddSingleton<FourC.Cmms.Api.Features.LegacyImportScheduler>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.LegacyImportScheduler>());
+
 // Behind a proxy that reports the original scheme in its own header (CloudFront: CloudFront-Forwarded-Proto),
 // read it so HTTPS requests are recognised and sign-in cookies are marked Secure.
 if (builder.Configuration["ForwardedHeaders:ProtoHeaderName"] is { Length: > 0 } protoHeader)
@@ -90,6 +109,10 @@ services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Im
 // Full organization exports (0.29.4): built in the background, one at a time on each server; a singleton so tests can run it.
 services.AddSingleton<OrganizationExportWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<OrganizationExportWorker>());
+// Client deletions (0.29.7): the console starts one, this worker removes the rows in small batches and resumes after a restart; a
+// singleton so the console can wake it and tests can run it.
+services.AddSingleton<ClientDeletionWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<ClientDeletionWorker>());
 
 // E-mail: queued in the database (outbox) and sent by a background job through SES or SMTP. Without a provider and a
 // From address, e-mail is unavailable: nothing is queued and Settings says so.
@@ -152,6 +175,7 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<CmmsDbContext>();
+    FourC.Cmms.Core.Services.DatabaseSettings.UseMigrationTimeout(db, app.Configuration);
     await db.Database.MigrateAsync();
     if (await FourC.Cmms.Core.Services.DatabaseSettings.EnsureReadCommittedSnapshotAsync(db))
         app.Logger.LogInformation("Turned on READ_COMMITTED_SNAPSHOT: reads no longer wait for other people's unsaved work.");
@@ -271,6 +295,8 @@ api.MapPrintLayoutEndpoints();
 var console = api.MapConsole();
 console.MapConsoleOperatorEndpoints();
 console.MapConsoleClientEndpoints();
+console.MapLegacyImportEndpoints();
+console.MapConsoleExcelEndpoints();
 
 app.MapFallbackToFile("index.html");
 app.Run();

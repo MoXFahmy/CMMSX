@@ -21,7 +21,8 @@ public static class OrganizationTables
     /// Every table with a TenantId (people included), and every table without one whose rows hang off them (a person's roles and
     /// sign-in records, an order's lines, a schedule's assets...), in an order that lists rows before the rows they point at, so deleting
     /// in this order never breaks a link. A table whose rows point at rows of the same table (locations, assets and cost centres in trees)
-    /// is one entry, which a delete handles in one statement. Throws when the model holds something these rules can't place safely.
+    /// is one entry, which a delete handles in one statement (or, in batches, once those links are cleared: <see cref="OrganizationEraser.EraseInBatchesAsync"/>).
+    /// Throws when the model holds something these rules can't place safely.
     /// </summary>
     public static IReadOnlyList<IEntityType> Discover(IModel model)
     {
@@ -92,7 +93,7 @@ public static class OrganizationTables
     private static IQueryable<T> OwnedRows<T>(CmmsDbContext db, Guid tenantId) where T : class =>
         db.Set<T>().IgnoreQueryFilters().Where(e => EF.Property<Guid>(e, TenantId) == tenantId);
 
-    private static MethodCallExpression Property(ParameterExpression e, IProperty property) =>
+    internal static MethodCallExpression Property(ParameterExpression e, IProperty property) =>
         Expression.Call(typeof(EF), nameof(EF.Property), [property.ClrType], e, Expression.Constant(property.Name));
 
     /// <summary>A key and a nullable foreign key compare as nullable.</summary>
@@ -128,10 +129,12 @@ public static class OrganizationTables
 }
 
 /// <summary>
-/// Removes an organization for good: an unconfirmed sign-up (0.29.0) or a client CWorks deletes (0.29.4). Every row it has in every table of
-/// <see cref="OrganizationTables.Discover"/>, deleted records included, then the organization itself, go in one transaction. What it had can be
-/// counted first (<see cref="CountsAsync"/>) and its files listed (<see cref="StorageKeysAsync"/>); the files are removed after the commit
-/// (<see cref="DeleteFilesAsync"/>), since a file storage can't take part in a transaction.
+/// Removes an organization for good: every row it has in every table of <see cref="OrganizationTables.Discover"/>, deleted records included, then
+/// the organization itself. An unconfirmed sign-up (0.29.0) goes in one transaction (<see cref="EraseAsync"/>); a client CWorks deletes goes in
+/// small batches in the background (0.29.7: <see cref="EraseInBatchesAsync"/>, run by <see cref="ClientDeletionWorker"/>), so a large one never
+/// holds locks other organizations wait for. What it had can be counted first (<see cref="CountsAsync"/>) and its files listed
+/// (<see cref="StorageKeysAsync"/>); the files are removed after the rows (<see cref="DeleteFilesAsync"/>), since a file storage can't take part
+/// in a transaction.
 /// </summary>
 public static class OrganizationEraser
 {
@@ -160,6 +163,82 @@ public static class OrganizationEraser
             return true;
         }, ct);
     }
+
+    /// <summary>How many times <see cref="EraseInBatchesAsync"/> goes through the tables before it gives up on rows that keep appearing.</summary>
+    private const int MaxRounds = 3;
+
+    /// <summary>
+    /// Removes an organization in small steps (0.29.7, a client deletion): every table's rows in <see cref="OrganizationTables.Discover"/>'s order,
+    /// each row placed in the organization exactly as <see cref="OrganizationTables.RowsOf{T}"/> places it, <paramref name="batchSize"/> rows per
+    /// statement in no particular order (an ordered TOP would make SQL Server sort what is left of the table, or scan past the space already
+    /// emptied, at every batch; nothing needs the order: tables go in dependency order and a tree's links are cleared first), each statement its
+    /// own transaction: no lock is held from one statement to the next, and none grows into a lock on a whole table. A table whose rows point at rows of the same table (a tree) first has those links set to null, in batches
+    /// too, so a batch never removes a parent whose child is still there. <paramref name="deleted"/> hears how many rows each statement removed,
+    /// once that statement is saved. Then the organization's row: in one transaction, under its row lock (a request that holds it, an export
+    /// being asked for, finishes first; one that comes later finds a deletion under way or the row gone), and only once no table holds a row of
+    /// the organization any more; a row written meanwhile by something that doesn't take that lock sends the work round again, up to
+    /// <see cref="MaxRounds"/> times. Safe to run again after an interruption at any point: it carries on with whatever is left, and with nothing
+    /// left it only removes the organization's row, if still there.
+    /// </summary>
+    public static async Task EraseInBatchesAsync(CmmsDbContext db, Guid tenantId, int batchSize, Func<long, Task> deleted, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        var tables = OrganizationTables.Discover(db.Model);
+        var links = tables.ToDictionary(t => t, SelfLinks);
+        for (var round = 1; ; round++)
+        {
+            foreach (var table in tables)
+            {
+                foreach (var link in links[table])
+                    while (await (Task<int>)ClearLinkMethod.MakeGenericMethod(table.ClrType, link.ClrType).Invoke(null, [db, table, tenantId, link, batchSize, ct])! > 0) { }
+                for (int n; (n = await (Task<int>)DeleteBatchMethod.MakeGenericMethod(table.ClrType).Invoke(null, [db, table, tenantId, batchSize, ct])!) > 0;)
+                    await deleted(n);
+            }
+            var gone = await db.InTransactionAsync(async tk =>
+            {
+                await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
+                foreach (var table in tables)
+                    if (await (Task<bool>)AnyRowsMethod.MakeGenericMethod(table.ClrType).Invoke(null, [db, table, tenantId, tk])!) return false;
+                await db.Tenants.Where(t => t.Id == tenantId).ExecuteDeleteAsync(tk);
+                return true;
+            }, ct);
+            if (gone) return;
+            if (round == MaxRounds)
+                throw new InvalidOperationException($"Rows of the organization kept appearing while it was deleted ({MaxRounds} rounds); it is tried again later.");
+        }
+    }
+
+    /// <summary>
+    /// The table's links to rows of the same table (an asset's parent asset, a location's parent...). Each one is a single column that can be
+    /// null; anything else can't be cleared before a batch, so it throws.
+    /// </summary>
+    private static List<IProperty> SelfLinks(IEntityType table) => table.GetForeignKeys()
+        .Where(fk => fk.PrincipalEntityType.GetRootType() == table.GetRootType())
+        .Select(fk => fk.Properties is [{ IsNullable: true } column] ? column
+            : throw new InvalidOperationException($"{table.DisplayName()} points at its own rows through a link that can't be set to null; its rows can't be deleted in batches safely."))
+        .ToList();
+
+    private static readonly MethodInfo DeleteBatchMethod = typeof(OrganizationEraser).GetMethod(nameof(DeleteBatchAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo ClearLinkMethod = typeof(OrganizationEraser).GetMethod(nameof(ClearLinkAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo AnyRowsMethod = typeof(OrganizationEraser).GetMethod(nameof(AnyRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    /// <summary>Removes up to <paramref name="batchSize"/> of the organization's rows of the table, whichever SQL Server finds first; how many.</summary>
+    private static Task<int> DeleteBatchAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, int batchSize, CancellationToken ct) where T : class =>
+        OrganizationTables.RowsOf<T>(db, table, tenantId).Take(batchSize).ExecuteDeleteAsync(ct);
+
+    /// <summary>Sets <paramref name="link"/> to null on up to <paramref name="batchSize"/> of the organization's rows that still have it; how many.</summary>
+    private static Task<int> ClearLinkAsync<T, TValue>(CmmsDbContext db, IEntityType table, Guid tenantId, IProperty link, int batchSize, CancellationToken ct) where T : class
+    {
+        var e = Expression.Parameter(typeof(T), "e");
+        var value = OrganizationTables.Property(e, link);
+        var linked = Expression.Lambda<Func<T, bool>>(Expression.NotEqual(value, Expression.Constant(null, typeof(TValue))), e);
+        var column = Expression.Lambda<Func<T, TValue>>(value, e);
+        return OrganizationTables.RowsOf<T>(db, table, tenantId).Where(linked).Take(batchSize)
+            .ExecuteUpdateAsync(s => s.SetProperty(column, default(TValue)!), ct);
+    }
+
+    private static Task<bool> AnyRowsAsync<T>(CmmsDbContext db, IEntityType table, Guid tenantId, CancellationToken ct) where T : class =>
+        OrganizationTables.RowsOf<T>(db, table, tenantId).AnyAsync(ct);
 
     /// <summary>How many rows the organization has, by table (<see cref="OrganizationTables.NameOf"/>), deleted records included; tables with rows only.</summary>
     public static async Task<Dictionary<string, int>> CountsAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)

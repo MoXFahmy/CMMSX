@@ -25,11 +25,11 @@ export class OperatorApiError extends Error {
  * A call to the console's API (`/api/operator`, 0.29.4): JSON in and out, the console's cookies only (same origin). A 401 tells the
  * console it is signed out; errors carry the status and the server's problem title.
  */
-export async function operatorApi<T = void>(path: string, init?: Omit<RequestInit, 'body'> & { json?: unknown }): Promise<T> {
-  const { json, ...rest } = init ?? {};
+export async function operatorApi<T = void>(path: string, init?: Omit<RequestInit, 'body'> & { json?: unknown; form?: FormData }): Promise<T> {
+  const { json, form, ...rest } = init ?? {};
   const headers = new Headers(rest.headers);
   headers.set('Accept', 'application/json');
-  let body: string | undefined;
+  let body: string | FormData | undefined = form; // a form sets its own Content-Type (with the boundary)
   if (json !== undefined) { headers.set('Content-Type', 'application/json'); body = JSON.stringify(json); }
   let res: Response;
   try { res = await fetch(`/api/operator${path}`, { ...rest, headers, body, credentials: 'same-origin' }); }

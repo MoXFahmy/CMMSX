@@ -2,6 +2,7 @@ using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Query;
 
 namespace FourC.Cmms.Core.Services;
 
@@ -35,10 +36,27 @@ public static class ReferenceLists
         }
     }
 
-    /// <summary>One organization: the brands, models and units added.</summary>
-    public static async Task<(int Brands, int Models, int Units)> ReconcileAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
+    /// <summary>
+    /// One organization: the brands, models and units added. With a <paramref name="batch"/> (the 4CSQL importer, 0.29.7, which runs while
+    /// other clients work), no save or statement changes more rows than that.
+    /// </summary>
+    public static async Task<(int Brands, int Models, int Units)> ReconcileAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct, int? batch = null)
     {
+        if (batch is < 1) throw new ArgumentOutOfRangeException(nameof(batch));
         var assets = db.Assets.IgnoreQueryFilters().Where(a => a.TenantId == tenantId && !a.IsDeleted);
+        var unsaved = 0;
+        async Task AddedAsync()
+        {
+            if (batch is not { } n || ++unsaved < n) return;
+            await db.SaveChangesAsync(ct);
+            unsaved = 0;
+        }
+        // Every statement below leaves out the rows it has changed, so in batches it is repeated until it changes fewer than one.
+        async Task UpdateAsync(IQueryable<Asset> rows, Action<UpdateSettersBuilder<Asset>> set)
+        {
+            if (batch is not { } n) { await rows.ExecuteUpdateAsync(set, ct); return; }
+            while (await rows.Take(n).ExecuteUpdateAsync(set, ct) == n) { }
+        }
 
         // Brands: one per manufacturer text (case and spaces don't matter; the first spelling met names it).
         var brands = (await db.Brands.IgnoreQueryFilters().Where(b => b.TenantId == tenantId && !b.IsDeleted).Select(b => new { b.Id, b.Name }).ToListAsync(ct))
@@ -54,6 +72,7 @@ public static class ReferenceLists
             db.Brands.Add(b);
             brands[key] = (b.Id, b.Name);
             newBrands++;
+            await AddedAsync();
         }
 
         // Models: one per (brand, model text); model text without a manufacturer stays as text.
@@ -71,6 +90,7 @@ public static class ReferenceLists
             db.BrandModels.Add(m);
             models[key] = (m.Id, m.Name);
             newModels++;
+            await AddedAsync();
         }
 
         // Units: one per unit text on parts, measurement points and template steps (spaces trimmed, case kept).
@@ -90,6 +110,7 @@ public static class ReferenceLists
             if (!symbols.Add(text)) continue;
             db.Units.Add(new Unit { TenantId = tenantId, Symbol = text, Name = text });
             newUnits++;
+            await AddedAsync();
         }
 
         if (newBrands + newModels + newUnits > 0) await db.SaveChangesAsync(ct);
@@ -98,17 +119,17 @@ public static class ReferenceLists
         foreach (var maker in makers)
         {
             if (!brands.TryGetValue(Key(maker), out var brand)) continue;
-            await assets.Where(a => a.BrandId == null && a.Manufacturer == maker).ExecuteUpdateAsync(s => s.SetProperty(a => a.BrandId, brand.Id), ct);
+            await UpdateAsync(assets.Where(a => a.BrandId == null && a.Manufacturer == maker), s => s.SetProperty(a => a.BrandId, brand.Id));
         }
-        await assets.Where(a => a.BrandId != null && db.Brands.IgnoreQueryFilters().Any(b => b.Id == a.BrandId && EF.Functions.Collate(b.Name, Binary) != a.Manufacturer))
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Manufacturer, a => db.Brands.IgnoreQueryFilters().Where(b => b.Id == a.BrandId).Select(b => b.Name).First()), ct);
+        await UpdateAsync(assets.Where(a => a.BrandId != null && db.Brands.IgnoreQueryFilters().Any(b => b.Id == a.BrandId && EF.Functions.Collate(b.Name, Binary) != a.Manufacturer)),
+            s => s.SetProperty(a => a.Manufacturer, a => db.Brands.IgnoreQueryFilters().Where(b => b.Id == a.BrandId).Select(b => b.Name).First()));
         foreach (var p in pairs)
         {
             if (!brands.TryGetValue(Key(p.Maker), out var brand) || !models.TryGetValue((brand.Id, Key(p.Model)), out var model)) continue;
-            await assets.Where(a => a.ModelId == null && a.BrandId == brand.Id && a.Model == p.Model).ExecuteUpdateAsync(s => s.SetProperty(a => a.ModelId, model.Id), ct);
+            await UpdateAsync(assets.Where(a => a.ModelId == null && a.BrandId == brand.Id && a.Model == p.Model), s => s.SetProperty(a => a.ModelId, model.Id));
         }
-        await assets.Where(a => a.ModelId != null && db.BrandModels.IgnoreQueryFilters().Any(m => m.Id == a.ModelId && EF.Functions.Collate(m.Name, Binary) != a.Model))
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Model, a => db.BrandModels.IgnoreQueryFilters().Where(m => m.Id == a.ModelId).Select(m => m.Name).First()), ct);
+        await UpdateAsync(assets.Where(a => a.ModelId != null && db.BrandModels.IgnoreQueryFilters().Any(m => m.Id == a.ModelId && EF.Functions.Collate(m.Name, Binary) != a.Model)),
+            s => s.SetProperty(a => a.Model, a => db.BrandModels.IgnoreQueryFilters().Where(m => m.Id == a.ModelId).Select(m => m.Name).First()));
 
         return (newBrands, newModels, newUnits);
     }

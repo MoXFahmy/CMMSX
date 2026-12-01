@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The 4CSQL importer as a library (0.29.7): the command line (FourC.Cmms.LegacyImport) and the app's import machine both run it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FourC.Cmms.Core\FourC.Cmms.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.89" />
+    <!-- The version EF Core's SQL Server provider already brings, so referencing this library doesn't change the app's driver. -->
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="6.1.7" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The command line passes a log for its running commentary (LegacyImporter's internal RunAsync). -->
+    <InternalsVisibleTo Include="FourC.Cmms.LegacyImport" />
+  </ItemGroup>
+
+</Project>

@@ -52,7 +52,7 @@ export function ClientsPage() {
           columns={[
             col('name', 'Name', (r) => <Anchor component={Link} to={`/operator/clients/${r.id}`} fw={500}>{r.name}</Anchor>),
             col('kind', 'Kind'),
-            col('state', 'State', (r) => { const c = stateChip(r.state); return <StatusChip tone={c.tone} label={c.label} />; }),
+            col('state', 'State', (r) => { const c = stateChip(r.state); return <Group gap={6} wrap="nowrap"><StatusChip tone={c.tone} label={c.label} />{r.setup && <StatusChip tone="waiting" label="Being set up" />}</Group>; }),
             col('endsOn', 'Ends on', (r) => fmtDate(r.endsOn)),
             col('office', 'Office users', (r) => <Group gap={6} wrap="nowrap">{seatCell(r.office, r.officeLimit)}{r.officeLimit != null && r.office > r.officeLimit && <Badge color="red" variant="light" size="xs">Over</Badge>}</Group>),
             col('technicians', 'Technicians', (r) => <Group gap={6} wrap="nowrap">{seatCell(r.technicians, r.technicianLimit)}{r.technicianLimit != null && r.technicians > r.technicianLimit && <Badge color="red" variant="light" size="xs">Over</Badge>}</Group>),

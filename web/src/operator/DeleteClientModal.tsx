@@ -39,7 +39,10 @@ export function DeleteClientModal({ client, opened, onClose, onDeleted }: { clie
   const [deletionId, setDeletionId] = useState<string | null>(null);
   useEffect(() => { if (opened && !deletionId) { setTyped(''); setSkip(false); setReason(''); setError(null); setTimedOut(false); } }, [opened, deletionId]);
 
-  const record = useQuery({ queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions'), enabled: deletionId != null });
+  const record = useQuery({
+    queryKey: DELETIONS_KEY, queryFn: () => operatorApi<DeletionRecord[]>('/deletions'), enabled: deletionId != null,
+    refetchInterval: (query) => (query.state.data?.find((d) => d.id === deletionId)?.completedAt ? false : 5000), // the deletion runs in the background
+  });
   const made = record.data?.find((d) => d.id === deletionId);
 
   // On Done the deleted client's detail leaves the cache too (not before: this modal is drawn from it), so it can't flash if the page is opened again.
@@ -62,9 +65,9 @@ export function DeleteClientModal({ client, opened, onClose, onDeleted }: { clie
 
   if (deletionId) {
     return (
-      <Modal opened={opened} onClose={finish} title={`${client.name} was deleted`} size="lg" closeOnClickOutside={false}>
+      <Modal opened={opened} onClose={finish} title={made?.completedAt || !made ? `${client.name} was deleted` : `${client.name} is being deleted`} size="lg" closeOnClickOutside={false}>
         <Stack>
-          <Text size="sm">Every record and file of this client has been removed. Its deletion record:</Text>
+          <Text size="sm">{made && !made.completedAt ? 'The deletion has started and runs in the background; its record shows how far it is.' : 'Every record and file of this client has been removed.'} Its deletion record:</Text>
           {made ? <DeletionCard record={made} canMark /> : record.isLoading ? <Loader size="sm" /> : <Text size="sm">See the <Anchor component={Link} to="/operator/deletions">Deletions list</Anchor> for the record and the Ireland purge command.</Text>}
           <Group justify="flex-end"><Button onClick={finish}>Done</Button></Group>
         </Stack>

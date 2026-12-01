@@ -292,6 +292,20 @@ Resources:
           ToPort: 1433
           SourceSecurityGroupId: !Ref AppSecurityGroup
           Description: App
+        # The 4CSQL import machine (0.29.7) writes the converted data into the database.
+        - IpProtocol: tcp
+          FromPort: 1433
+          ToPort: 1433
+          SourceSecurityGroupId: !Ref ImportMachineSecurityGroup
+          Description: Import machine
+
+  # The 4CSQL import machine's task (0.29.7): it connects out only (the database, S3, the image registry), and nothing may
+  # connect to it. Its own SQL Server is reached over the task's loopback address.
+  ImportMachineSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 4CSQL import machine - no inbound
+      VpcId: !Ref Vpc
 
   # The monthly restore test's temporary database (0.29.0): nothing may connect to it. It only has to come up.
   RestoreTestSecurityGroup:
@@ -508,6 +522,58 @@ Resources:
             Resource: [!GetAtt BackupsBucket.Arn, !Sub "${BackupsBucket.Arn}/*"]
             Condition: { Bool: { "aws:SecureTransport": "false" } }
 
+  # ---------------------------------------------------------------- 4CSQL imports (0.29.7)
+  # Clients' SQL Server backups, uploaded by the operator's browser in signed 100 MB parts. Private, never copied to Ireland
+  # and no versions: every object goes 7 days after upload and an unfinished upload after 1 day. Kept if the stack is
+  # deleted (it empties itself); removed only if the deploy that created it rolls back, so its fixed name doesn't block the retry.
+  ImportsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "cmms-imports-${AWS::AccountId}-${AWS::Region}"
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-after-7-days
+            Status: Enabled
+            ExpirationInDays: 7
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+      # The browser PUTs each part straight to S3 with a signed link, from the app's own address(es), and reads the part's ETag.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [PUT]
+            AllowedOrigins: !If
+              - HasDomain
+              - [!Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]
+              - [!Sub "https://${Distribution.DomainName}"]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [ETag]
+            MaxAge: 3600
+
+  ImportsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ImportsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt ImportsBucket.Arn, !Sub "${ImportsBucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
   # S3 copies new objects of both buckets to Ireland as this role. Into Object Lock buckets it also reads each object's
   # retention and legal hold; the replicas then take the Ireland bucket's default retention.
   ReplicationRole:
@@ -712,6 +778,7 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource:
                   - !Ref DatabaseSecret
+                  - !Ref ImportMachineSqlSecret
                   - !If [HasPush, !Ref PushSecretArn, !Ref AWS::NoValue]
                   - !If [HasAi, !Ref AnthropicSecretArn, !Ref AWS::NoValue]
 
@@ -738,6 +805,33 @@ Resources:
               - Effect: Allow
                 Action: s3:ListBucket # lets a missing file read as "not found" rather than "access denied"
                 Resource: !GetAtt FilesBucket.Arn
+        # The 4CSQL import (0.29.7): signs the browser's backup upload (parts and their cleanup, and deleting a backup), and
+        # starts, watches and stops the import machine: that one task definition on this cluster, with only its two roles.
+        - PolicyName: legacy-import
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+                Resource: !Sub "${ImportsBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket # a backup the bucket already expired reads as "not found" rather than "access denied"
+                Resource: !GetAtt ImportsBucket.Arn
+              - Effect: Allow
+                Action: ecs:RunTask
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/${AWS::StackName}-import:*"
+                Condition:
+                  ArnEquals:
+                    ecs:cluster: !GetAtt Cluster.Arn
+              - Effect: Allow
+                Action: [ecs:StopTask, ecs:DescribeTasks]
+                Resource: !Sub "arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task/${Cluster}/*"
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: [!GetAtt TaskExecutionRole.Arn, !GetAtt ImportTaskRole.Arn]
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: ecs-tasks.amazonaws.com
         # E-mail through Amazon SES. While the account is in the SES sandbox, SES also checks permission on each
         # (verified) recipient address, so the grant covers this account's identities in this region.
         - !If
@@ -750,6 +844,44 @@ Resources:
                   Action: [ses:SendEmail, ses:SendRawEmail]
                   Resource: !Sub "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*"
           - !Ref AWS::NoValue
+
+  # The import machine's own roles and secret (0.29.7). The task role reads the uploaded backup and nothing else: the machine
+  # never deletes (the app does, and the bucket empties itself).
+  ImportTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Path: /cmms/
+      PermissionsBoundary: !Ref BoundaryPolicyArn
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-backups
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${ImportsBucket.Arn}/*"
+              - Effect: Allow
+                Action: s3:ListBucket # lets a backup the bucket already expired read as "not found" rather than "access denied"
+                Resource: !GetAtt ImportsBucket.Arn
+
+  # The login of the machine's own SQL Server (the sa account, in the machine's sidecar only). No quotes or backslashes.
+  ImportMachineSqlSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Description: !Sub "CMX import machine SQL Server login (${AWS::StackName})"
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"sa"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
 
   # The sending domain in Amazon SES, signed with DKIM (Easy DKIM: three CNAME records, listed in the outputs).
   MailIdentity:
@@ -809,6 +941,15 @@ Resources:
             - !If [HasOperatorAllowedNetworks, { Name: Operator__AllowedNetworks, Value: !Ref OperatorAllowedNetworks }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
+            # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.
+            - { Name: Import__Runner, Value: Ecs }
+            - { Name: Import__Bucket, Value: !Ref ImportsBucket }
+            - { Name: Import__Cluster, Value: !Ref Cluster }
+            # The revision's ARN, not the family: during a later deploy, an app still on the old version starts the machine its own schema
+            # matches, never a newer one (IAM allows every revision of the family).
+            - { Name: Import__TaskDefinition, Value: !Ref ImportTaskDefinition }
+            - { Name: Import__Subnets, Value: !Sub "${PublicSubnet1},${PublicSubnet2}" }
+            - { Name: Import__SecurityGroup, Value: !Ref ImportMachineSecurityGroup }
           Secrets:
             - { Name: Database__User, ValueFrom: !Sub "${DatabaseSecret}:username::" }
             - { Name: Database__Password, ValueFrom: !Sub "${DatabaseSecret}:password::" }
@@ -822,6 +963,81 @@ Resources:
               awslogs-group: !Ref LogGroup
               awslogs-region: !Ref AWS::Region
               awslogs-stream-prefix: cmms
+
+  # The 4CSQL import machine (0.29.7): one short-lived task per job, started by the app (RunTask, command overridden to
+  # "legacy-import --job <id>"). SQL Server 2022 Express restores the client's backup in the sidecar; the importer (the app's
+  # own image) reads it and writes the converted data to the app's database. 2 vCPU, 8 GB, 60 GB of temporary disk.
+  ImportTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-import"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "2048"
+      Memory: "8192"
+      EphemeralStorage: { SizeInGiB: 60 }
+      RuntimePlatform: { OperatingSystemFamily: LINUX, CpuArchitecture: X86_64 }
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt ImportTaskRole.Arn
+      Volumes:
+        - Name: backup
+      ContainerDefinitions:
+        - Name: sql
+          Image: mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+          Essential: false
+          Environment:
+            - { Name: ACCEPT_EULA, Value: "Y" }
+            - { Name: MSSQL_PID, Value: Express }
+            - { Name: MSSQL_MEMORY_LIMIT_MB, Value: "3072" }
+          Secrets:
+            - { Name: MSSQL_SA_PASSWORD, ValueFrom: !Sub "${ImportMachineSqlSecret}:password::" }
+          MountPoints:
+            - { SourceVolume: backup, ContainerPath: /backup }
+          HealthCheck:
+            Command: [CMD-SHELL, '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1']
+            Interval: 10
+            Timeout: 5
+            Retries: 10 # ECS accepts 1-10; with the start period, about 160 s before the container counts as unhealthy
+            StartPeriod: 60
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: import-sql
+        - Name: importer
+          Image: !Ref ImageUri
+          Essential: true
+          # Root, so it can write the downloaded backup into the shared volume; mssql (uid 10001) reads it there. The
+          # container lives for one job and takes no inbound connection.
+          User: "0"
+          # A start with no job id only prints the usage and stops; the app's command overrides this with "--job <id>".
+          Command: [legacy-import]
+          DependsOn:
+            - { ContainerName: sql, Condition: HEALTHY }
+          MountPoints:
+            - { SourceVolume: backup, ContainerPath: /backup }
+          Environment:
+            - { Name: ASPNETCORE_ENVIRONMENT, Value: Production }
+            - { Name: Logging__Console__FormatterName, Value: json }
+            - Name: ConnectionStrings__Cmms
+              Value: !Sub "Server=tcp:${Database.Endpoint.Address},${Database.Endpoint.Port};Database=cmms;Encrypt=True;TrustServerCertificate=True;Connection Timeout=60"
+            - { Name: Storage__Region, Value: !Ref AWS::Region }
+            # The machine's own SQL Server, beside it in the same task.
+            - { Name: Import__MachineSql, Value: "Server=localhost,1433;User Id=sa;TrustServerCertificate=True;Encrypt=False" }
+            - { Name: Import__Bucket, Value: !Ref ImportsBucket }
+            - { Name: Import__WorkDir, Value: /backup }
+            - { Name: Import__SqlWorkDir, Value: /backup }
+          Secrets:
+            - { Name: Database__User, ValueFrom: !Sub "${DatabaseSecret}:username::" }
+            - { Name: Database__Password, ValueFrom: !Sub "${DatabaseSecret}:password::" }
+            - { Name: Import__MachineSqlPassword, ValueFrom: !Sub "${ImportMachineSqlSecret}:password::" }
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: import
 
   # Internal (0.29.0): no public address, in the private subnets; only CloudFront's VPC origin reaches it. It replaced the
   # internet-facing LoadBalancer, TargetGroup and Listener (a Scheme change replaces a load balancer, so these are new
@@ -1406,6 +1622,9 @@ Outputs:
   BackupsBucketName:
     Description: Bucket holding the weekly native database exports (replicated to Ireland)
     Value: !Ref BackupsBucket
+  ImportsBucketName:
+    Description: Bucket holding clients' 4CSQL backups for the import (7 days, never copied to Ireland)
+    Value: !Ref ImportsBucket
   BackupVaultName:
     Description: London AWS Backup vault (daily and monthly snapshots; copies go to the Ireland vault)
     Value: !Ref BackupVault

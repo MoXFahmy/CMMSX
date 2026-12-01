@@ -26,6 +26,10 @@ namespace FourC.Cmms.Core.Data;
 public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantContext tenant)
     : IdentityUserContext<AppUser, Guid>(options), IDataProtectionKeyContext
 {
+    /// <summary>0.29.7: the biggest history tables, rebuilt with page compression by the ClientDataImport migration. A later migration that rebuilds one must keep it (a test checks).</summary>
+    public static readonly IReadOnlyList<string> CompressedTables =
+        ["WorkOrders", "AuditEntries", "WorkOrderStatusChanges", "WorkOrderTasks", "WorkOrderLabor", "WorkOrderAssets", "WorkRequests", "StockTransactions"];
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
     /// <summary>Evaluated per query; EF parameterizes it so each context instance sees its own tenant.</summary>
@@ -68,6 +72,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<FourC.Cmms.Core.Platform.OperatorLogEntry> OperatorLogEntries => Set<FourC.Cmms.Core.Platform.OperatorLogEntry>();
     public DbSet<FourC.Cmms.Core.Platform.ClientDeletion> ClientDeletions => Set<FourC.Cmms.Core.Platform.ClientDeletion>();
     public DbSet<FourC.Cmms.Core.Imports.ImportJob> ImportJobs => Set<FourC.Cmms.Core.Imports.ImportJob>();
+    public DbSet<FourC.Cmms.Core.Imports.LegacyBackup> LegacyBackups => Set<FourC.Cmms.Core.Imports.LegacyBackup>();
+    public DbSet<FourC.Cmms.Core.Imports.LegacyImportJob> LegacyImportJobs => Set<FourC.Cmms.Core.Imports.LegacyImportJob>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
     public DbSet<Trade> Trades => Set<Trade>();
@@ -367,6 +373,28 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
         });
 
+        b.Entity<FourC.Cmms.Core.Imports.LegacyBackup>(e =>
+        {
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.StorageKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(200);
+            e.Property(x => x.UploadId).HasMaxLength(500);
+            e.Property(x => x.UploadedBy).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.StartedAt });
+        });
+        b.Entity<FourC.Cmms.Core.Imports.LegacyImportJob>(e =>
+        {
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.StartedBy).HasMaxLength(200);
+            e.Property(x => x.Stage).HasMaxLength(100);
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.Property(x => x.TaskArn).HasMaxLength(300);
+            e.HasIndex(x => new { x.Status, x.CreatedAt });
+            // One check or import at a time for an organization.
+            e.HasIndex(x => x.TenantId).IsUnique().HasFilter("[Status] IN ('Queued','Waiting','Starting','Running','Stopping')");
+        });
+
         b.Entity<ApiKey>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(100);
@@ -427,6 +455,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.DeletedBy).HasMaxLength(200);
             e.Property(x => x.SkippedExportReason).HasMaxLength(500);
             e.Property(x => x.IrelandPurgedBy).HasMaxLength(200);
+            e.Property(x => x.TimeZone).HasMaxLength(100);
             e.HasIndex(x => x.ClientId);
         });
 
@@ -1392,8 +1421,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
                 written.ChangeId = ChangeNumber;
                 written.Source = tenant.Source;
             }
-            else if (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted && AuditScope.IsRecorded(entry.Metadata.ClrType)
-                     && BuildAudit(entry, now) is { } audit)
+            // A context that doesn't record changes (the 4CSQL importer, 0.29.7) builds no entry per record; hand-written ones still save.
+            else if (tenant.RecordsChanges && entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
+                     && AuditScope.IsRecorded(entry.Metadata.ClrType) && BuildAudit(entry, now) is { } audit)
                 audits.Add(audit);
         }
         AuditEntries.AddRange(audits.Where(x => x.Action != "None"));

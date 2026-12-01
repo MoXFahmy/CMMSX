@@ -55,6 +55,12 @@ export function formatBytes(n: number): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 
+/**
+ * Whether an entry's "same change" button is offered. The made-up "Imported from 4CSQL" row of a record that has no history of its own
+ * (0.29.7) has no change behind it (an all-zero id); filtering by it would list every entry without one.
+ */
+export const canFilterBySameChange = (changeId: string | null | undefined): boolean => !!changeId && !/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(changeId);
+
 /** The page a record opens on, when it has one. */
 export function recordPath(type: string, id: string): string | null {
   switch (type) {
@@ -75,6 +81,6 @@ export function recordPath(type: string, id: string): string | null {
 export const SOURCES = ['Web', 'Phone', 'Import', 'API', 'Job'] as const;
 export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'SignedIn', 'SignInFailed', 'LockedOut', 'SignedOut', 'DeviceSignedOut',
   'OtherSessionsEnded', 'PasswordChanged', 'PasswordRenewed', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset', 'Anonymised',
-  'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded'] as const;
+  'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',
   'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport'] as const;

@@ -9,7 +9,7 @@ import { OperatorApiError } from './api';
 const row = (over: Partial<ClientRow>): ClientRow => ({
   id: 'id', name: 'Acme', slug: 'acme', kind: 'Paid', state: 'Active', endsOn: null, office: 1, officeLimit: null, technicians: 0, technicianLimit: null,
   requesters: 0, overLimit: false, activePeople30: null, lastSignInAt: null, storageBytes: null, workOrders30: null, aiActionsMonth: null, aiCostMonth: null,
-  usageDay: null, ...over,
+  usageDay: null, setup: false, ...over,
 });
 
 describe('client states (0.29.4)', () => {
@@ -39,15 +39,17 @@ describe('client filters', () => {
     row({ id: 'd', state: 'Suspended' }),
     row({ id: 'e', state: 'DueForDeletion', kind: 'Trial' }),
     row({ id: 'f', state: 'Active', kind: 'Trial', overLimit: true }),
+    row({ id: 'g', state: 'Active', setup: true }),
   ];
   const ids = (f: Parameters<typeof filterClients>[1]) => filterClients(rows, f).map((r) => r.id);
 
-  it('all keeps everyone', () => expect(ids('all')).toEqual(['a', 'b', 'c', 'd', 'e', 'f']));
+  it('all keeps everyone', () => expect(ids('all')).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']));
   it('ending is Ending soon', () => expect(ids('ending')).toEqual(['b']));
   it('over is over a limit', () => expect(ids('over')).toEqual(['c', 'f']));
   it('readOnly is Read-only', () => expect(ids('readOnly')).toEqual(['c']));
   it('suspended is Suspended or Due for deletion', () => expect(ids('suspended')).toEqual(['d', 'e']));
   it('trials is kind Trial', () => expect(ids('trials')).toEqual(['e', 'f']));
+  it('setup is the clients being set up from 4CSQL', () => expect(ids('setup')).toEqual(['g']));
 });
 
 describe('seat cells and sizes', () => {

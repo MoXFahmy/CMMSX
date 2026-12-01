@@ -1,0 +1,410 @@
+// 4CSQL → CMX cloud importer.
+// Reads a legacy 4CSQL (SQL Server) database and upserts sites, departments, locations, asset categories,
+// assets (incl. nameplate fields, parent/child links) and transfer history into a tenant, then its work, PM, materials and lists.
+// Idempotent: every imported record carries a LegacyRef, so re-running updates instead of duplicating.
+// 0.29.7: it saves in small batches, a re-run finishes a stopped or failed run, and it writes one activity line per run.
+using System.Diagnostics;
+using FourC.Cmms.Core.Assets;
+using FourC.Cmms.Core.Auditing;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Services;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace FourC.Cmms.Migration;
+
+/// <summary>
+/// How an import runs. Its changes are recorded under <paramref name="ActorName"/>; no save writes more than <paramref name="BatchSize"/> rows.
+/// </summary>
+public sealed record LegacyImportOptions(string ActorName, int BatchSize = ImportBatch.Size);
+
+/// <summary>
+/// Where an import is: stage <paramref name="Step"/> of <paramref name="Steps"/> (<see cref="LegacyImporter.Stages"/>), and
+/// <paramref name="Done"/> of the stage's <paramref name="Total"/> rows (0 while the stage doesn't know its size).
+/// </summary>
+public sealed record LegacyProgress(string Stage, int Step, int Steps, long Done, long Total);
+
+/// <summary>
+/// The 4CSQL importer (0.29.7: a library; the command line and the app's import machine run it). It reads the 4CSQL database
+/// through <c>legacy</c> and writes into an existing organization. It never runs migrations and never creates the organization.
+/// It runs on the live database while other clients work, so it saves in small transactions (<see cref="LegacyImportOptions.BatchSize"/>
+/// rows at most), and what it saved stays when it is stopped: running it again finishes the job. It writes no activity line per record,
+/// only one for the run (<see cref="ImportedAction"/>).
+/// </summary>
+public static class LegacyImporter
+{
+    /// <summary>The action of an import's activity line, and of the line a record it brought shows while it has no history of its own.</summary>
+    public const string ImportedAction = "ImportedFrom4CSQL";
+
+    /// <summary>The stages an import reports, in the order it goes through them.</summary>
+    public static IReadOnlyList<string> Stages { get; } =
+    [
+        "Reading 4CSQL", "Sites and locations", "Assets", "Transfers", "People and requests", "Work orders", "Work order details",
+        "PM", "PM steps", "Parts and stock", "PM parts", "Lists",
+    ];
+
+    /// <summary>
+    /// The context an import into <paramref name="tenantId"/> writes through: its changes come from "Import", under <paramref name="actorName"/>,
+    /// with no activity line per record.
+    /// </summary>
+    public static CmmsDbContext ContextFor(DbContextOptions<CmmsDbContext> options, Guid tenantId, string actorName) =>
+        new(options, new FixedTenantContext(tenantId, null, actorName, "Import", recordsChanges: false));
+
+    /// <summary>Imports into <paramref name="tenantId"/> through a context of its own (<see cref="ContextFor"/>).</summary>
+    public static async Task<LegacyReport> RunAsync(SqlConnection legacy, DbContextOptions<CmmsDbContext> target, Guid tenantId, LegacyImportOptions options,
+        IProgress<LegacyProgress>? progress, CancellationToken ct)
+    {
+        await using var db = ContextFor(target, tenantId, options.ActorName);
+        return await RunAsync(legacy, db, tenantId, options, progress, ct);
+    }
+
+    /// <summary>
+    /// Imports through <paramref name="db"/>, which the caller owns (the command line's dry run wraps it in a transaction it rolls back). The
+    /// import lets go of what it tracks as it saves, so the context's change tracker is empty afterwards.
+    /// </summary>
+    public static Task<LegacyReport> RunAsync(SqlConnection legacy, CmmsDbContext db, Guid tenantId, LegacyImportOptions options,
+        IProgress<LegacyProgress>? progress, CancellationToken ct) =>
+        RunAsync(legacy, db, tenantId, options, progress, log: null, ct);
+
+    /// <summary>The command line's form: <paramref name="log"/> gets the running commentary it prints (row counts, batches, skipped queries).</summary>
+    internal static async Task<LegacyReport> RunAsync(SqlConnection legacy, CmmsDbContext db, Guid tenantId, LegacyImportOptions options,
+        IProgress<LegacyProgress>? progress, Action<string>? log, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var report = new LegacyReport();
+        var run = new ImportProgress(progress, log, ct);
+        var b = new ImportBatcher(db, run, options.BatchSize, ct, report.Warn);
+        void Skipped(string message) { report.Warn(message); run.Log($"  ! {message}"); }
+
+        run.Start("Reading 4CSQL");
+        report.LegacyVersion = await Legacy.VersionAsync(legacy, report.Warn, ct);
+        var data = await Legacy.LoadAsync(legacy, Skipped, ct);
+        run.Log($"Legacy rows: {data.Sites.Count} sites, {data.Departments.Count} departments, {data.Locations.Count} locations, " +
+                $"{data.Categories.Count} categories, {data.Assets.Count} assets, {data.Siblings.Count} parent links, {data.Transfers.Count} transfers");
+
+        var ci = StringComparer.OrdinalIgnoreCase;
+        string K(string? s) => (s ?? "").Trim();
+
+        // ---------- Terminology (legacy "relable" table) ----------
+        run.Start("Sites and locations", data.Sites.Count + data.Departments.Count + data.Locations.Count);
+        var tenant = await db.Tenants.FirstAsync(t => t.Id == tenantId, ct);
+        foreach (var (from, to) in data.Relabels)
+        {
+            var target = K(to);
+            if (target.Length == 0) continue;
+            switch (K(from).ToLowerInvariant())
+            {
+                case "site": tenant.Settings.Terminology.Site = target; tenant.Settings.Terminology.Sites = target + "s"; break;
+                case "location": tenant.Settings.Terminology.Location = target; tenant.Settings.Terminology.Locations = target + "s"; break;
+                case "asset": tenant.Settings.Terminology.Asset = target; tenant.Settings.Terminology.Assets = target + "s"; break;
+                case "department" or "departments" or "dept" or "section":
+                    report.Warn($"Legacy label '{from}' was renamed '{to}'; departments are imported as top-level Area locations."); break;
+                default: break; // branding or other UI relabels do not affect the data model
+
+            }
+        }
+        tenant.Settings = Clone(tenant.Settings);
+        await b.KeepAsync(); // the organization's row
+
+        // ---------- Sites ----------
+        var sites = await db.Sites.IgnoreQueryFilters().Where(s => s.TenantId == tenantId && !s.IsDeleted).ToListAsync(ct);
+        var siteByRef = sites.Where(s => s.LegacyRef != null).ToDictionary(s => s.LegacyRef!, ci);
+        Site UpsertSite(string code, string? name)
+        {
+            var key = $"site:{code}";
+            if (!siteByRef.TryGetValue(key, out var s))
+            {
+                s = sites.FirstOrDefault(x => ci.Equals(x.Code, code)) ?? new Site { Code = Trunc(code, 50)!, Name = "" };
+                if (s.TenantId == Guid.Empty) { db.Sites.Add(s); report.Created("Site"); } else report.Updated("Site");
+                s.LegacyRef = key;
+                siteByRef[key] = s;
+            }
+            else report.Updated("Site");
+            s.Name = Trunc(string.IsNullOrWhiteSpace(name) ? code : name.Trim(), 200)!;
+            return s;
+        }
+        foreach (var s in data.Sites)
+        {
+            UpsertSite(K(s.SiteCode), s.Sitename);
+            await b.KeepAsync();
+        }
+        Site? fallbackSite = null;
+        Site DefaultSite() => fallbackSite ??= siteByRef.Values.FirstOrDefault() ?? UpsertSite("LEGACY", "Imported (no site)");
+        Site SiteFor(string? code) => !string.IsNullOrWhiteSpace(code) && siteByRef.TryGetValue($"site:{K(code)}", out var s) ? s : DefaultSite();
+        // The site records without one go to: made now when 4CSQL has no site, so it is saved (and counted) with the sites.
+        DefaultSite();
+        await b.KeepAsync();
+        await b.FlushAsync();
+
+        // ---------- Departments → top-level "Area" locations; Locations → children ----------
+        var locs = await db.Locations.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && !l.IsDeleted).ToListAsync(ct);
+        var locByRef = locs.Where(l => l.LegacyRef != null).ToDictionary(l => l.LegacyRef!, ci);
+        Location UpsertLocation(string key, Site site, Location? parent, string code, string name, LocationType type, Action<Location>? apply = null)
+        {
+            if (!locByRef.TryGetValue(key, out var l))
+            {
+                l = new Location { SiteId = site.Id, Code = "", Name = "" , LegacyRef = key };
+                db.Locations.Add(l); locByRef[key] = l; report.Created(type == LocationType.Area ? "Department" : "Location");
+            }
+            else report.Updated(type == LocationType.Area ? "Department" : "Location");
+            l.SiteId = site.Id; l.ParentId = parent?.Id; l.Type = type;
+            l.Code = Trunc(code, 100)!; l.Name = Trunc(string.IsNullOrWhiteSpace(name) ? code : name.Trim(), 300)!;
+            l.Path = (parent?.Path ?? "/") + Location.Segment(l.Id); l.Depth = parent is null ? 0 : parent.Depth + 1;
+            apply?.Invoke(l);
+            return l;
+        }
+        // Departments and locations share one code space per site in the cloud edition (4CSQL allows a section and a location
+        // to have the same code), so a clashing code gets a numeric suffix. Deterministic, so re-runs give the same codes.
+        var usedCodes = new HashSet<string>(ci);
+        string UniqueCode(Site site, string code, string what)
+        {
+            if (usedCodes.Add($"{site.Id}|{code}")) return code;
+            for (var n = 2; ; n++)
+                if (usedCodes.Add($"{site.Id}|{code}-{n}")) { report.Warn($"{what} {code}: code already used in site {site.Code}; imported as {code}-{n}."); return $"{code}-{n}"; }
+        }
+        var deptByCode = new Dictionary<string, Location>(ci);
+        foreach (var d in data.Departments)
+        {
+            var site = SiteFor(d.SiteCode);
+            var node = UpsertLocation($"dept:{K(d.SiteCode)}|{K(d.DepartmentNo)}", site, null, UniqueCode(site, K(d.DepartmentNo), "Department"), d.DepartmentDescription ?? "", LocationType.Area,
+                l => { l.IsActive = d.Active ?? true; l.Latitude = ParseDouble(d.Latitude); l.Longitude = ParseDouble(d.Longitude); });
+            deptByCode.TryAdd($"{K(d.SiteCode)}|{K(d.DepartmentNo)}", node);
+            deptByCode.TryAdd(K(d.DepartmentNo), node);
+            await b.KeepAsync();
+        }
+        Location? Dept(string? site, string? dept) =>
+            string.IsNullOrWhiteSpace(dept) ? null : deptByCode.GetValueOrDefault($"{K(site)}|{K(dept)}") ?? deptByCode.GetValueOrDefault(K(dept));
+
+        var locByCode = new Dictionary<string, Location>(ci);
+        foreach (var l in data.Locations)
+        {
+            var dept = Dept(l.SiteCode, l.DeptNo);
+            var site = string.IsNullOrWhiteSpace(l.SiteCode) && dept is not null ? sites.Concat(siteByRef.Values).First(s => s.Id == dept.SiteId) : SiteFor(l.SiteCode);
+            if (dept is not null && dept.SiteId != site.Id) { report.Warn($"Location {l.LocationNo}: department {l.DeptNo} belongs to another site; placed at site root."); dept = null; }
+            var code = UniqueCode(site, K(l.LocationNo), "Location");
+            locByCode[K(l.LocationNo)] = UpsertLocation($"loc:{K(l.LocationNo)}", site, dept, code, l.LocationDescription ?? "", LocationType.Space, x =>
+            {
+                x.NotesToTechnician = Trunc(l.NotetoTech, 4000);
+                x.Criticality = MapCriticality(l.LocCriticality);
+            });
+            await b.KeepAsync();
+        }
+        await b.EndAsync();
+
+        // ---------- Asset categories ----------
+        run.Start("Assets", data.Assets.Count);
+        var cats = await db.AssetCategories.IgnoreQueryFilters().Where(c => c.TenantId == tenantId && !c.IsDeleted).ToListAsync(ct);
+        var catByCode = new Dictionary<string, AssetCategory>(ci);
+        foreach (var c in cats) catByCode.TryAdd(c.Code, c);
+        foreach (var c in data.Categories)
+        {
+            var code = Trunc(K(c.AssetCatCode), 50)!;
+            if (!catByCode.TryGetValue(code, out var cat)) { cat = new AssetCategory { Code = code, Name = "" }; db.AssetCategories.Add(cat); catByCode[code] = cat; report.Created("Category"); }
+            else report.Updated("Category");
+            cat.LegacyRef = $"cat:{code}";
+            cat.Name = Trunc(string.IsNullOrWhiteSpace(c.AssetCategory) ? code : c.AssetCategory.Trim(), 200)!;
+            await b.KeepAsync();
+        }
+        await b.FlushAsync();
+
+        // ---------- Custom fields from nameplate columns (labels from the customer's own captions) ----------
+        var fields = await db.CustomFields.IgnoreQueryFilters().Where(f => f.TenantId == tenantId && !f.IsDeleted && f.EntityType == "Asset").ToListAsync(ct);
+        var usedNameplates = Enumerable.Range(1, 30).Where(n => data.Assets.Any(a => !string.IsNullOrWhiteSpace(a.Nameplate(n)))).ToList();
+        foreach (var n in usedNameplates)
+        {
+            var key = $"nameplate_{n}";
+            var label = data.NameplateCaptions.GetValueOrDefault(n) is { Length: > 0 } cap ? cap : $"Additional Info {n}";
+            var f = fields.FirstOrDefault(x => x.Key == key);
+            if (f is null) { f = new CustomFieldDefinition { EntityType = "Asset", Key = key, Label = "" }; db.CustomFields.Add(f); report.Created("Custom field"); }
+            f.Label = Trunc(label, 200)!; f.SortOrder = n; f.LegacyRef = $"nameplate:{n}";
+            await b.KeepAsync();
+        }
+        await b.FlushAsync();
+
+        // ---------- Assets ----------
+        var statusNames = data.Statuses.ToDictionary(s => s.AssetStatusID, s => (s.AssetStatusDesc ?? "").Trim().ToLowerInvariant());
+        var warrantyNames = data.Warranty.ToDictionary(w => w.Warranty_contractID, w => (w.Warranty_contract ?? "").Trim().ToLowerInvariant());
+        var assets = await db.Assets.IgnoreQueryFilters().Where(a => a.TenantId == tenantId && !a.IsDeleted).ToListAsync(ct);
+        var assetByNumber = new Dictionary<string, Asset>(ci);
+        foreach (var a in assets) assetByNumber.TryAdd(a.AssetNumber, a);
+        var assetCount = 0;
+        foreach (var r in data.Assets)
+        {
+            run.Advance();
+            var number = Trunc(K(r.AssetNumber), 100)!;
+            if (number.Length == 0) { report.Warn("Skipped an asset with an empty asset number."); continue; }
+            var loc = locByCode.GetValueOrDefault(K(r.LocationNo)) ?? Dept(r.SiteCode, r.DepartmentNo);
+            var site = loc is not null ? siteByRef.Values.First(s => s.Id == loc.SiteId) : SiteFor(r.SiteCode);
+            if (!string.IsNullOrWhiteSpace(r.LocationNo) && !locByCode.ContainsKey(K(r.LocationNo))) report.Warn($"Asset {number}: location '{r.LocationNo}' not found.");
+            if (!assetByNumber.TryGetValue(number, out var a)) { a = new Asset { AssetNumber = number, Name = "" }; db.Assets.Add(a); assetByNumber[number] = a; report.Created("Asset"); }
+            else report.Updated("Asset");
+            a.LegacyRef = $"asset:{number}";
+            a.Name = Trunc(FirstLine(r.AssetDescription) ?? number, 300)!;
+            a.Description = r.AssetDescription is { } desc && desc.Trim() != a.Name ? Trunc(desc.Trim(), 4000) : null;
+            a.SiteId = site.Id; a.LocationId = loc?.Id;
+            a.CategoryId = !string.IsNullOrWhiteSpace(r.AssetCatCode) && catByCode.TryGetValue(K(r.AssetCatCode), out var cat) ? cat.Id : null;
+            a.Status = MapStatus(r.Status is { } st ? statusNames.GetValueOrDefault(st) : null);
+            a.Criticality = MapCriticality(r.Criticality);
+            a.Manufacturer = Trunc(r.Manufacturer, 200); a.Model = Trunc(r.ModelNumber, 200); a.SerialNumber = Trunc(r.SerialNumber, 200);
+            a.OperationNumber = Trunc(r.OpNo, 50);
+            a.CommissionedOn = ToDate(r.DateAcquired); a.DisposedOn = ToDate(r.DataDisposed) ?? ToDate(r.DateSold);
+            a.PurchasePrice = Money(r.PurchasePrice ?? r.Price); a.CurrentValue = Money(r.CurrentValue); a.SalvageValue = Money(r.SalvageValue);
+            a.ExpectedLifeYears = Money(r.EstLife); a.DowntimeCostPerHour = Money((double?)r.DowntimeCostPerHour);
+            var w = r.Warranty_Contract is { } wc ? warrantyNames.GetValueOrDefault(wc) : null;
+            a.WarrantyType = w is null || w == "none" ? (r.Warranty_ContractExpiry is null ? WarrantyType.None : WarrantyType.Warranty) : w.StartsWith("contract") ? WarrantyType.ServiceContract : WarrantyType.Warranty;
+            a.WarrantyExpiresOn = ToDate(r.Warranty_ContractExpiry); a.WarrantyNotes = Trunc(r.Warranty_ContractNotes, 4000);
+            a.Notes = Trunc(r.Comments, 4000); a.NotesToTechnician = Trunc(r.NotesToTech, 4000);
+            var custom = new Dictionary<string, string?>(a.CustomFields);
+            foreach (var n in usedNameplates) { var v = r.Nameplate(n); if (!string.IsNullOrWhiteSpace(v)) custom[$"nameplate_{n}"] = Trunc(v.Trim(), 4000); }
+            a.CustomFields = custom;
+            await b.KeepAsync();
+            if (++assetCount % b.Size == 0) run.Log($"  … {assetCount} assets");
+        }
+        await b.FlushAsync();
+
+        // ---------- Parent/child links (legacy sibling: AssetNo = parent, Sibling = child) ----------
+        var parentOf = new Dictionary<Guid, Guid?>();
+        foreach (var a in assetByNumber.Values) parentOf[a.Id] = a.ParentAssetId;
+        bool CreatesCycle(Guid child, Guid parent)
+        {
+            Guid? cursor = parent;
+            for (var i = 0; cursor is not null && i < 50; i++) { if (cursor == child) return true; cursor = parentOf.GetValueOrDefault(cursor.Value); }
+            return false;
+        }
+        foreach (var s in data.Siblings)
+        {
+            if (!assetByNumber.TryGetValue(K(s.AssetNo), out var parent) || !assetByNumber.TryGetValue(K(s.Sibling), out var child)) { report.Warn($"Parent link {s.AssetNo} → {s.Sibling}: asset missing."); continue; }
+            if (child.Id == parent.Id || CreatesCycle(child.Id, parent.Id)) { report.Warn($"Parent link {s.AssetNo} → {s.Sibling}: would create a cycle, skipped."); continue; }
+            if (child.ParentAssetId != parent.Id)
+            {
+                child.ParentAssetId = parent.Id; parentOf[child.Id] = parent.Id; report.Updated("Parent link");
+                await b.KeepAsync();
+            }
+        }
+        await b.EndAsync();
+
+        // ---------- Transfer history ----------
+        run.Start("Transfers", data.Transfers.Count);
+        var existingTransfers = (await db.AssetTransfers.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).Select(t => t.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
+        var orphanTransfers = data.Transfers.Count(t => !assetByNumber.ContainsKey(K(t.AssetNo)));
+        if (orphanTransfers > 0) report.Warn($"{orphanTransfers} transfer(s) belong to assets that no longer exist in 4CSQL; skipped.");
+        foreach (var group in data.Transfers.GroupBy(t => K(t.AssetNo), ci))
+        {
+            if (!assetByNumber.TryGetValue(group.Key, out var asset)) continue;
+            (Guid? site, Guid? loc) previous = (null, null);
+            foreach (var t in group.OrderBy(t => t.TransferDate).ThenBy(t => t.TransferId))
+            {
+                var toLoc = locByCode.GetValueOrDefault(K(t.LocationNo));
+                var toSite = toLoc is not null ? toLoc.SiteId : SiteFor(t.SiteCode).Id;
+                var key = $"transfer:{t.TransferId}";
+                if (!existingTransfers.Contains(key))
+                {
+                    var transfer = new AssetTransfer
+                    {
+                        TenantId = tenantId, AssetId = asset.Id, FromSiteId = previous.site, FromLocationId = previous.loc, ToSiteId = toSite, ToLocationId = toLoc?.Id,
+                        Reason = Trunc(string.Join(" · ", new[] { t.TransferType, t.Remarks }.Where(x => !string.IsNullOrWhiteSpace(x))), 1000),
+                        TransferredAt = t.TransferDate is { } d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : DateTimeOffset.UtcNow, LegacyRef = key,
+                    };
+                    db.AssetTransfers.Add(transfer);
+                    report.Created("Transfer");
+                    await b.ReleaseAsync(transfer);
+                }
+                previous = (toSite, toLoc?.Id);
+            }
+        }
+        await b.EndAsync();
+
+        // ---------- Work management history ----------
+        run.Start("People and requests");
+        var work = await Legacy.LoadWorkAsync(legacy, Skipped, ct);
+        run.Log($"Legacy work: {work.Employees.Count} employees, {work.Requests.Count} requests, {work.WorkOrders.Count} work orders, {work.Labor.Count} labour, {work.StatusAudit.Count} status changes");
+        await WorkImport.RunAsync(db, tenantId, work, report, run, b, SiteFor, locByCode, assetByNumber);
+        run.Start("PM", work.PmSchedules.Count);
+        run.Log($"Legacy PM: {work.Checklists.Count} tasks, {work.PmSchedules.Count} schedules, {work.Meters.Count} meters, {work.Readings.Count} readings");
+        await PmImport.RunAsync(db, tenantId, work, report, b, SiteFor, locByCode, assetByNumber, Dept);
+        await DueBackfill.RunAsync(db, tenantId, options.BatchSize, ct); // imported due dates get their due time (end of that day)
+        run.Start("PM steps");
+        run.Log("PM steps and round work orders…");
+        await StepImport.RunAsync(db, tenantId, legacy, report, run, b, assetByNumber);
+        run.Start("Parts and stock");
+        var materials = await Legacy.LoadMaterialsAsync(legacy, Skipped, ct);
+        run.Log($"Legacy materials: {materials.Parts.Count} parts, {materials.Stores.Count} stores, {materials.Suppliers.Count} suppliers, {materials.Orders.Count} purchase orders, " +
+            $"{materials.Receipts.Count + materials.Issues.Count + materials.Returns.Count + materials.Adjustments.Count} stock transactions");
+        var baseCurrency = (await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstAsync(ct)).Currency;
+        await InventoryImport.RunAsync(db, tenantId, materials, report, run, b, SiteFor, baseCurrency);
+        run.Start("PM parts", work.ChecklistParts.Count);
+        run.Log($"Legacy PM parts: {work.ChecklistParts.Count} rows");
+        await PmPartsImport.RunAsync(db, tenantId, work, report, b);
+        // Brands, models and units from what was migrated (0.21.0): the tool writes texts straight to the database.
+        run.Start("Lists");
+        var (newBrands, newModels, newUnits) = await ReferenceLists.ReconcileAsync(db, tenantId, ct, options.BatchSize);
+        run.Log($"Lists: {newBrands} brands, {newModels} models, {newUnits} units added");
+
+        // One activity line for the whole run (0.29.7): its records have none of their own, and show "Imported from 4CSQL" in their history.
+        report.Seconds = sw.Elapsed.TotalSeconds;
+        AuditLog.Event(db, "Organization", tenantId, ImportedAction, new { counts = report.Counts, by = options.ActorName, minutes = Math.Round(sw.Elapsed.TotalMinutes, 1) });
+        await db.SaveChangesAsync(ct);
+        return report;
+    }
+
+    private static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
+    private static string? FirstLine(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim().Split('\n')[0].Trim();
+    private static DateOnly? ToDate(DateTime? d) => d is { Year: > 1900 } v ? DateOnly.FromDateTime(v) : null;
+    private static decimal? Money(double? v) => v is null || double.IsNaN(v.Value) || double.IsInfinity(v.Value) || Math.Abs(v.Value) > 1e12 ? null : Math.Round((decimal)v.Value, 2);
+    private static double? ParseDouble(string? s) => double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null;
+    private static T Clone<T>(T v) => System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(v))!;
+    private static AssetStatus MapStatus(string? s) => s switch
+    {
+        null or "" => AssetStatus.Active,
+        var x when x.Contains("repair") => AssetStatus.UnderRepair,
+        var x when x.Contains("storage") => AssetStatus.InStorage,
+        var x when x.Contains("dispos") => AssetStatus.Disposed,
+        var x when x.Contains("in-active") || x.Contains("inactive") => AssetStatus.Inactive,
+        _ => AssetStatus.Active,
+    };
+    private static Criticality MapCriticality(string? s) => (s ?? "").Trim().ToLowerInvariant() switch
+    {
+        "critical" => Criticality.Critical, "high" => Criticality.High, "low" => Criticality.Low, _ => Criticality.Medium,
+    };
+}
+
+/// <summary>
+/// An import's progress (stages and batches, checking for cancellation at each) and the command line's running commentary.
+/// The steps of a stage count its 4CSQL rows: <see cref="Advance"/> as they are read, <see cref="Batch"/> when a batch is saved.
+/// </summary>
+internal sealed class ImportProgress(IProgress<LegacyProgress>? progress, Action<string>? log, CancellationToken ct)
+{
+    private int _step;
+    private string _stage = "";
+    private long _done, _total;
+
+    public void Start(string stage, long total = 0)
+    {
+        var index = LegacyImporter.Stages.ToList().IndexOf(stage);
+        if (index < 0) throw new ArgumentException($"Unknown import stage '{stage}'.", nameof(stage));
+        ct.ThrowIfCancellationRequested();
+        (_step, _stage, _done, _total) = (index + 1, stage, 0, total);
+        Report();
+    }
+
+    /// <summary>The stage's size, once it is known (after its rows are read).</summary>
+    public void Expect(long total)
+    {
+        _total = total;
+        Report();
+    }
+
+    public void Advance(long rows = 1) => _done += rows;
+
+    public void Batch()
+    {
+        ct.ThrowIfCancellationRequested();
+        Report();
+    }
+
+    public void Log(string line) => log?.Invoke(line);
+
+    private void Report() => progress?.Report(new LegacyProgress(_stage, _step, LegacyImporter.Stages.Count, _done, _total));
+}
