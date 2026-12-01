@@ -56,17 +56,18 @@ public static class Sessions
     }
 
     /// <summary>
-    /// A new device session, saved. <paramref name="secondStep"/>: this sign-in passed a second step (0.30.0, R31), so the session remembers
-    /// when (<see cref="UserSession.SecondStepAt"/>).
+    /// A new device session, saved. <paramref name="country"/>: the two letters the edge named for the visitor (<see cref="VisitorCountry"/>), kept
+    /// for the new-country alert; null = unknown. <paramref name="secondStep"/>: this sign-in passed a second step (0.30.0, R31), so the session
+    /// remembers when (<see cref="UserSession.SecondStepAt"/>).
     /// </summary>
-    public static async Task<UserSession> StartAsync(CmmsDbContext db, Guid userId, Guid tenantId, string? userAgent, TimeSpan lifetime, CancellationToken ct = default,
-        bool secondStep = false)
+    public static async Task<UserSession> StartAsync(CmmsDbContext db, Guid userId, Guid tenantId, string? userAgent, TimeSpan lifetime, string? country,
+        CancellationToken ct = default, bool secondStep = false)
     {
         var now = DateTimeOffset.UtcNow;
         var s = new UserSession
         {
             TenantId = tenantId, UserId = userId, DeviceName = DeviceName(userAgent), CreatedAt = now, LastSeenAt = now, ExpiresAt = ExpiresAt(now, lifetime),
-            SecondStepAt = secondStep ? now : null,
+            Country = country, SecondStepAt = secondStep ? now : null,
         };
         db.UserSessions.Add(s);
         await db.SaveChangesAsync(ct);
@@ -124,7 +125,7 @@ public static class Sessions
                 await RejectAsync(ctx);
                 return;
             }
-            var adopted = await StartAsync(db, userId, tenantId, http.Request.Headers.UserAgent.ToString(), LifetimeOf(ctx.Properties), ct);
+            var adopted = await StartAsync(db, userId, tenantId, http.Request.Headers.UserAgent.ToString(), LifetimeOf(ctx.Properties), VisitorCountry.Of(http, http.RequestServices.GetRequiredService<IConfiguration>()), ct);
             ctx.Properties.Items[Key] = adopted.Id.ToString();
             ctx.ShouldRenew = true;
             return;

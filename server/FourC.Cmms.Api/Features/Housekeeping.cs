@@ -24,6 +24,16 @@ public static class Housekeeping
         return db.PushMessages.IgnoreQueryFilters().Where(p => p.Status != EmailStatus.Pending && p.CreatedAt < before).ExecuteDeleteAsync(ct);
     }
 
+    /// <summary>How long a known device (0.30.0) is remembered without a sign-in from it.</summary>
+    public static readonly TimeSpan KeepKnownDevices = TimeSpan.FromDays(180);
+
+    /// <summary>Forgets known devices unused for <see cref="KeepKnownDevices"/>, for every organization: a person coming back on one is a new device again.</summary>
+    public static Task<int> TrimKnownDevicesAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var before = now - KeepKnownDevices;
+        return db.KnownDevices.IgnoreQueryFilters().Where(d => d.LastSeenAt < before).ExecuteDeleteAsync(ct);
+    }
+
     /// <summary>Deletes records of phone changes older than <see cref="KeepTechActions"/>, for every organization.</summary>
     public static Task<int> TrimAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct = default)
     {

@@ -513,7 +513,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         // Each person in their own language (their choice, else the organization's); people without an account (suppliers,
         // requesters by e-mail) in the organization's.
         var userIdsToAsk = list.Where(r => r.UserId is not null).Select(r => r.UserId!.Value).ToList();
-        var chosen = userIdsToAsk.Count == 0 ? [] : await db.Users.Where(u => userIdsToAsk.Contains(u.Id)).Select(u => new { u.Id, u.Language }).ToDictionaryAsync(u => u.Id, u => u.Language, ct);
+        var chosen = userIdsToAsk.Count == 0 ? [] : await db.Users.IgnoreQueryFilters().Where(u => userIdsToAsk.Contains(u.Id) && u.TenantId == tenant.Id).Select(u => new { u.Id, u.Language }).ToDictionaryAsync(u => u.Id, u => u.Language, ct);
         foreach (var group in list.GroupBy(r => Languages.Effective(r.UserId is { } id ? chosen.GetValueOrDefault(id) : null, tenant.Settings.DefaultLanguage)))
         {
             EmailContent content;
@@ -624,6 +624,16 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     public Task TwoStepNoticeAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, TwoStepNotice kind, string? actorName, CancellationToken ct) =>
         QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), TwoStepUser.EventKey(kind), [new EmailRecipient(user.Email, user.FullName, user.Id)],
             org => EmailTemplates.TwoStepChanged(org, kind, actorName), "AppUser", user.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+
+    /// <summary>
+    /// A sign-in from a device or country the person hasn't used (0.30.0): a system e-mail in their language, with the time (organization time
+    /// zone), the device, the country and a link to their devices. Never an address. Nothing is queued for an address that can't be sent to
+    /// (shared workshop accounts). Queued on <paramref name="db"/>: the caller saves.
+    /// </summary>
+    public Task SignInAlertAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, DateTimeOffset at, string device, string? country, CancellationToken ct) =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "signin.alert", [new EmailRecipient(user.Email, user.FullName, user.Id)],
+            org => EmailTemplates.SignInAlert(org, at, tenant.Settings.TimeZone, device, country, Link("/?devices=1")), "AppUser", user.Id, ct,
             ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
 
     internal static async Task<List<EmailRecipient>> UsersAsync(CmmsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>

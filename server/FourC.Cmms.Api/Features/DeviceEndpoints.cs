@@ -73,6 +73,6 @@ public static class DeviceEndpoints
         var now = DateTimeOffset.UtcNow;
         return (await db.UserSessions.AsNoTracking().Where(s => s.UserId == userId && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
                 .OrderByDescending(s => s.LastSeenAt).ToListAsync(ct))
-            .Select(s => (object)new { s.Id, s.DeviceName, s.CreatedAt, s.LastSeenAt, Current = s.Id == current }).ToList();
+            .Select(s => (object)new { s.Id, s.DeviceName, s.CreatedAt, s.LastSeenAt, s.Country, Current = s.Id == current }).ToList();
     }
 }

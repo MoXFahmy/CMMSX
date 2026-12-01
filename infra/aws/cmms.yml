@@ -945,6 +945,8 @@ Resources:
             - { Name: ForwardedHeaders__ProtoHeaderName, Value: CloudFront-Forwarded-Proto }
             # The visitor's own address for the sign-in and sign-up limits (0.29.0), from CloudFront. Never stored or logged.
             - { Name: Abuse__ViewerAddressHeader, Value: CloudFront-Viewer-Address }
+            # The visitor's country (two letters) for the new-country sign-in alert (0.30.0), from CloudFront. Only the country is ever kept.
+            - { Name: Abuse__ViewerCountryHeader, Value: CloudFront-Viewer-Country }
             # Traffic to the database stays inside the VPC; the RDS certificate is not in the container's trust store.
             - Name: ConnectionStrings__Cmms
               Value: !Sub "Server=tcp:${Database.Endpoint.Address},${Database.Endpoint.Port};Database=cmms;Encrypt=True;TrustServerCertificate=True;Connection Timeout=60"
@@ -1625,7 +1627,7 @@ Resources:
 
   # ---------------------------------------------------------------- HTTPS front end (CloudFront)
   # Forwards everything the app needs (cookies, query strings, headers) plus CloudFront-Forwarded-Proto and the visitor's
-  # address (CloudFront-Viewer-Address, for the app's per-address limits).
+  # address (CloudFront-Viewer-Address, for the app's per-address limits) and country (CloudFront-Viewer-Country, for sign-in alerts).
   OriginRequestPolicy:
     Type: AWS::CloudFront::OriginRequestPolicy
     Properties:
@@ -1634,7 +1636,7 @@ Resources:
         Comment: CMX - forward everything to the app
         HeadersConfig:
           HeaderBehavior: allViewerAndWhitelistCloudFront
-          Headers: [CloudFront-Forwarded-Proto, CloudFront-Viewer-Address]
+          Headers: [CloudFront-Forwarded-Proto, CloudFront-Viewer-Address, CloudFront-Viewer-Country]
         CookiesConfig: { CookieBehavior: all }
         QueryStringsConfig: { QueryStringBehavior: all }
 

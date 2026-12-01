@@ -269,9 +269,12 @@ public static class SignInGate
             }
         }
         var userAgent = http.Request.Headers.UserAgent.ToString();
-        var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, LongSignIn(opts, userAgent) ? TechnicianSignIn : Sessions.DefaultLifetime, ct, secondStep);
+        var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, LongSignIn(opts, userAgent) ? TechnicianSignIn : Sessions.DefaultLifetime,
+            VisitorCountry.Of(http, services.GetRequiredService<IConfiguration>()), ct, secondStep);
         user.LastLoginAt = DateTimeOffset.UtcNow;
         AuditLog.Event(db, "AppUser", user.Id, "SignedIn", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
+        // The device and country are remembered, and the person told when the organization asks for it and this one is new (0.30.0, Task 11).
+        await SignInAlerts.RecordAsync(http, db, services.GetRequiredService<EmailOutbox>(), user, session, ct);
         // Someone who signs in in another language than their organization's, and hasn't chosen one yet, keeps it.
         if (user.Language is null)
         {

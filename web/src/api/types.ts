@@ -649,6 +649,9 @@ export interface TwoStepRule { requireFor: string[]; asked: number; already: num
 /** Allowed networks for office users (0.30.0): the saved ranges, whether API keys obey them, and the address CMX sees for this request (null when it can't tell). */
 export interface NetworksRule { ranges: string[]; coverApiKeys: boolean; yourAddress: string | null }
 
+/** E-mail people about a sign-in from a new device or country (0.30.0). */
+export interface AlertsRule { on: boolean }
+
 /** One activity log entry (0.25.0). `changes` is the stored JSON of changed fields; masked values read "••••". */
 export type ActivityRow = {
   id: string; timestamp: string; userId?: string | null; userName?: string | null; source: 'Web' | 'Phone' | 'Import' | 'API' | 'Job'; changeId: string;

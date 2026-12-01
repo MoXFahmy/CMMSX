@@ -80,7 +80,7 @@ export function recordPath(type: string, id: string): string | null {
 
 export const SOURCES = ['Web', 'Phone', 'Import', 'API', 'Job'] as const;
 export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'SignedIn', 'SignInFailed', 'LockedOut', 'SignedOut', 'DeviceSignedOut',
-  'TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed', 'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey', 'SignInRefusedNetwork',
+  'TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed', 'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey', 'SignInRefusedNetwork', 'NewDeviceSignIn',
   'OtherSessionsEnded', 'PasswordChanged', 'PasswordRenewed', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset', 'Anonymised',
   'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',

@@ -1522,5 +1522,11 @@
  "{0} isn't an address range. Write ranges like 203.0.113.0/24 or 2001:db8::/48, one on each line.": "{0} ليس نطاق عناوين. اكتب النطاقات بالشكل 203.0.113.0/24 أو 2001:db8::/48، كل نطاق في سطر.",
  "{0}: Use public address ranges only.": "{0}: استخدم نطاقات العناوين العامة فقط.",
  "Enter at most 50 address ranges.": "أدخل 50 نطاق عناوين على الأكثر.",
- "Your own address isn't in this list. Add the range you are on now, or you would lock yourself out.": "عنوانك أنت ليس في هذه القائمة. أضف النطاق الذي تستخدمه الآن، وإلا ستقفل الدخول على نفسك."
+ "Your own address isn't in this list. Add the range you are on now, or you would lock yourself out.": "عنوانك أنت ليس في هذه القائمة. أضف النطاق الذي تستخدمه الآن، وإلا ستقفل الدخول على نفسك.",
+ "New sign-in to your CMX account": "تسجيل دخول جديد إلى حسابك في CMX",
+ "New sign-in to your account": "تسجيل دخول جديد إلى حسابك",
+ "Time": "الوقت",
+ "Device": "الجهاز",
+ "Your account was just signed in to from a device or country you haven't used lately. If this was you, there is nothing to do. If it wasn't, sign out the devices you don't know and change your password, then tell your administrator.": "تم تسجيل الدخول إلى حسابك للتو من جهاز أو دولة لم تستخدمها مؤخرًا. إن كنت أنت، فلا شيء مطلوب. وإن لم تكن أنت، فسجّل الخروج من الأجهزة التي لا تعرفها وغيّر كلمة المرور، ثم أبلغ مسؤولك.",
+ "See your devices": "عرض أجهزتك"
 }

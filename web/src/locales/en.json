@@ -1621,6 +1621,7 @@
     "none": "No devices.",
     "thisDevice": "This device",
     "seen": "Last used {{last}} · signed in {{first}}",
+    "country": "Country: {{country}}",
     "signOut": "Sign out",
     "signedOut": "{{name}} signed out.",
     "othersSignedOut": "All other devices signed out.",
@@ -3326,6 +3327,14 @@
     "historyRange": "Enter 0 to 24.",
     "retentionRange": "Keep at least 12 months, at most 120, or leave it empty."
   },
+  "alerts": {
+    "title": "Sign-in alerts",
+    "intro": "E-mail a person when their account is signed in to from a device they haven't used before, or from a country none of their last 90 days' sign-ins came from. Their first device is never reported.",
+    "switch": "E-mail people about new devices and countries",
+    "switchHint": "Off by default. It is saved as soon as you switch it, and it never reports devices people already use.",
+    "noAddress": "CMX keeps only the country of a sign-in, never an address. People without an e-mail address are not e-mailed; the change still appears in the activity log.",
+    "lastChanged": "Last changed by {{name}}, {{when}}"
+  },
   "networks": {
     "title": "Allowed networks",
     "intro": "Choose the public address ranges your office users may use CMX from. Leave it empty to allow every network. Ranges look like 203.0.113.0/24; write one on each line.",
@@ -3409,6 +3418,7 @@
       "PasskeyRemoved": "Passkey removed",
       "SignedInWithPasskey": "Signed in with a passkey",
       "SignInRefusedNetwork": "Sign-in refused: network not allowed",
+      "NewDeviceSignIn": "Sign-in from a new device or country",
       "OtherSessionsEnded": "Other sessions ended",
       "PasswordChanged": "Password changed",
       "PasswordRenewed": "Password renewed",

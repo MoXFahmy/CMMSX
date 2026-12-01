@@ -1,6 +1,6 @@
 import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor, Box } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from '@mantine/form';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
@@ -33,9 +33,15 @@ export function AppLayout() {
   const [mailOpen, mailPrefs] = useDisclosure();
   const [devicesOpen, devices] = useDisclosure();
   const online = useOnline();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  // The link in a sign-in alert e-mail (/?devices=1) opens the devices dialog, then leaves the address clean.
+  useEffect(() => {
+    if (new URLSearchParams(search).get('devices') !== '1') return;
+    devices.open();
+    navigate({ pathname, search: '' }, { replace: true });
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
   // The icon-only rail is a desktop feature: the phone's burger drawer always shows the full menu.
   const [railOff, setRailOff] = useState(railCollapsed);

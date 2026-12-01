@@ -94,6 +94,21 @@ public static class EmailTemplates
         };
     }
 
+    /// <summary>
+    /// A sign-in from a device or country the person hasn't used (0.30.0): when (the organization's time zone), which device, which country.
+    /// The country's name is read in the e-mail's language. Never an address.
+    /// </summary>
+    public static EmailContent SignInAlert(string org, DateTimeOffset at, string? timeZone, string device, string? country, string? devicesLink)
+    {
+        var zone = FourC.Cmms.Core.Work.Sla.Zone(timeZone);
+        var culture = Translator.CurrentLanguage == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.InvariantCulture;
+        var when = $"{TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM yyyy HH:mm", culture)} ({zone.Id})";
+        return Layout(org, "New sign-in to your CMX account", "New sign-in to your account",
+            [("Organization", org), ("Time", when), ("Device", device), ("Country", country is null ? null : SignInAlerts.CountryName(country))],
+            "Your account was just signed in to from a device or country you haven't used lately. If this was you, there is nothing to do. If it wasn't, sign out the devices you don't know and change your password, then tell your administrator.",
+            devicesLink, "See your devices");
+    }
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",

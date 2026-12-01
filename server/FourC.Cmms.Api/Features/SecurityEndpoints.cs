@@ -17,6 +17,8 @@ public static class SecurityEndpoints
 
     public sealed record NetworksInput(string[]? Ranges, bool CoverApiKeys);
 
+    public sealed record AlertsInput(bool On);
+
     private static IResult TwoStepProblem() => new Validator().When(true, "requireFor", "Choose who must use two-step sign-in from the list.").Problem();
 
     private static async Task<object> TwoStepViewAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
@@ -117,6 +119,26 @@ public static class SecurityEndpoints
             }
             OrgNetworks.Invalidate(cache, tenant.Id);
             return Results.Ok(NetworksView(security, http));
+        });
+
+        // E-mail people about a sign-in from a new device or country (0.30.0), saved on its own. Off by default.
+        g.MapGet("/alerts", async (CmmsDbContext db, CancellationToken ct) =>
+            new { on = (await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstAsync(ct)).Security.SignInAlerts });
+
+        g.MapPut("/alerts", async (AlertsInput i, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
+            var settings = tenant.Settings;
+            var from = settings.Security.SignInAlerts;
+            if (from != i.On)
+            {
+                settings.Security.SignInAlerts = i.On;
+                tenant.Settings = settings;
+                db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+                AuditLog.Event(db, "Tenant", tenant.Id, "SettingsChanged", new Dictionary<string, object?> { ["security.signInAlerts"] = new { from, to = i.On } });
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.Ok(new { on = i.On });
         });
 
         // How many people a choice would ask to set it up, before it is saved.

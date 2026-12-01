@@ -58,6 +58,7 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
     {
         await RunJobAsync("Removing unconfirmed sign-ups", db => PendingSignUps.PurgeAsync(db, now, ct, log), ct);
         await RunJobAsync("Removing old push messages", db => Housekeeping.TrimPushAsync(db, now, ct), ct);
+        await RunJobAsync("Forgetting unused devices", db => Housekeeping.TrimKnownDevicesAsync(db, now, ct), ct);
         await RunJobAsync("Measuring the database", db => DatabaseSize.MeasureAsync(db, log, ct), ct);
         await RunServiceJobAsync("Recording usage", sp => ClientUsage.RecordDayAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Expiring organization exports", sp => OrganizationExports.ExpireAsync(sp, now, ct), ct);

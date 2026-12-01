@@ -333,6 +333,8 @@ public static class AnonymiseEndpoints
                 .SetProperty(x => x.Phone, (string?)null).SetProperty(x => x.PhoneNumber, (string?)null).SetProperty(x => x.JobTitle, (string?)null)
                 .SetProperty(x => x.IsActive, false).SetProperty(x => x.SecurityStamp, Guid.NewGuid().ToString("N")).SetProperty(x => x.AnonymisedAt, now), ct);
             await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == u.Id), ct);
+            // Their remembered devices (0.30.0) go with them: nothing is left to recognise the person by.
+            await db.KnownDevices.IgnoreQueryFilters().Where(d => d.UserId == u.Id).ExecuteDeleteAsync(ct);
             AuditLog.Event(db, "AppUser", u.Id, "Anonymised");
         }
     }
