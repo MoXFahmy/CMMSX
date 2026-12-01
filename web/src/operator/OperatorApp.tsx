@@ -5,6 +5,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { OPERATOR_SIGNED_OUT } from './api';
 import { ClientPage } from './ClientPage';
 import { ClientsPage } from './ClientsPage';
+import { DeletionCertificatePage } from './DeletionCertificatePage';
 import { DeletionsPage } from './DeletionsPage';
 import { LogPage } from './LogPage';
 import { OperatorsPage } from './OperatorsPage';
@@ -37,6 +38,7 @@ function Signed() {
         <Route index element={<ClientsPage />} />
         <Route path="clients/:id" element={<ClientPage />} />
         <Route path="deletions" element={<DeletionsPage />} />
+        <Route path="deletions/:id/certificate" element={<DeletionCertificatePage />} />
         <Route path="operators" element={owner ? <OperatorsPage /> : <Navigate to="/operator" replace />} />
         <Route path="log" element={<LogPage />} />
         <Route path="*" element={<Navigate to="/operator" replace />} />

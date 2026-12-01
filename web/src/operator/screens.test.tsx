@@ -32,6 +32,12 @@ describe('deletion record', () => {
     expect(html).not.toContain('not deleted from storage');
   });
 
+  it('links the certificate of a finished deletion, and none while it is still running', () => {
+    expect(renderHtml(<DeletionCard record={record()} canMark={false} />)).toContain('href="/operator/deletions/0198-abcd/certificate"');
+    const running = renderHtml(<DeletionCard record={record({ completedAt: null, rowsDeleted: 5 })} canMark />);
+    expect(running).not.toContain('/certificate');
+  });
+
   it('hides Mark as purged from Support, and says how many files were not deleted', () => {
     const html = renderHtml(<DeletionCard record={record({ filesNotDeleted: 3 })} canMark={false} />);
     expect(html).not.toContain('Mark as purged');

@@ -59,7 +59,12 @@ export function twoStepText(t: T, row: Pick<ReviewRow, 'twoStep'>): string {
 
 /** The public page that confirms a signed review, then the fingerprint, as the printed page ends. */
 export function printFooter(code: string, fingerprint: string, origin: string): string {
-  return `${origin.replace(/\/+$/, '')}/trust/verify?code=${encodeURIComponent(code)}  ·  SHA-256 ${fingerprint}`;
+  return `${verifyLink(code, origin)}  ·  SHA-256 ${fingerprint}`;
+}
+
+/** The public page that confirms a printed code (a signed access review's, or a deletion certificate's). */
+export function verifyLink(code: string, origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/trust/verify?code=${encodeURIComponent(code)}`;
 }
 
 /** Where "Changed" opens the person: the Users tab with their form open, or the service account on the API keys tab. */

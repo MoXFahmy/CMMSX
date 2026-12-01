@@ -78,6 +78,7 @@ public static class ConsoleClientEndpoints
         clients.MapDelete("/{id:guid}", DeleteClientAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         console.MapGet("/deletions", DeletionsAsync);
         console.MapPost("/deletions/{id:guid}/ireland-purged", IrelandPurgedAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        DeletionCertificates.Map(console); // 0.30.0: the certificate of a finished deletion (any operator reads it; an Owner e-mails it)
         console.MapGet("/log", LogAsync);
     }
 

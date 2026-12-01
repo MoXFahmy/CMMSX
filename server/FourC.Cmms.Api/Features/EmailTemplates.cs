@@ -143,6 +143,23 @@ public static class EmailTemplates
         link, "Set up your sign-in", platform: true);
 
     /// <summary>
+    /// The certificate of a finished client deletion (0.30.0), e-mailed by an Owner to an address typed at that moment: a platform e-mail, always English. It is
+    /// provisional until the Ireland purge is marked. Copies in Ireland are said to go "within 35 days (about five weeks)", never at 30: an export copy is hidden at
+    /// 30 days but its locked version goes a few days later.
+    /// </summary>
+    public static EmailContent DeletionCertificate(string client, DateTimeOffset createdAt, DateTimeOffset deletedAt, DateTimeOffset? irelandPurgedAt, DateOnly databaseCopiesGoneBy, string code, string link)
+    {
+        static DateOnly Day(DateTimeOffset t) => DateOnly.FromDateTime(t.UtcDateTime);
+        var final = irelandPurgedAt is not null;
+        var paragraph = final
+            ? $"CWorks deleted {client}'s data and files. The copies kept in Ireland were purged on {Translator.Date(Day(irelandPurgedAt!.Value))}, and database backups are gone by {Translator.Date(databaseCopiesGoneBy)}. Anyone can check this certificate with its code on the page below."
+            : $"This certificate is provisional. CWorks deleted {client}'s data and files, but the copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks). Database backups are gone by {Translator.Date(databaseCopiesGoneBy)}. A final certificate with the same code follows once the Ireland copies are purged. Anyone can check this certificate with its code on the page below.";
+        return Layout("CMX", $"Certificate of deletion: {client}", $"Certificate of deletion for {client}",
+            [("Client", client), ("Created", Translator.Date(Day(createdAt))), ("Deleted", Translator.Date(Day(deletedAt))), ("Status", final ? "Final" : "Provisional"), ("Verification code", code)],
+            paragraph, link, "Verify this certificate", platform: true);
+    }
+
+    /// <summary>
     /// A 4CSQL check or import has ended (0.29.7): to the Owner who started it, a platform e-mail, always English. A check that finished passed; a
     /// failure points to the client's page for the reason (never quoted here: it can be SQL Server's own words, naming a client's record); an
     /// import stopped half-way keeps what it saved. For a client deleted since (<paramref name="clientDeleted"/>), the link opens the Deletions list.

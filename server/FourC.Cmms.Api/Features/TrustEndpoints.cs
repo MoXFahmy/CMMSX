@@ -8,7 +8,7 @@ namespace FourC.Cmms.Api.Features;
 /// What anyone may check without signing in (0.30.0): <c>GET /api/trust/verify?code=</c> says whether a verification code printed on a signed access
 /// review is real, and shows the little that confirms it: the organization, who signed it and when, how many people it covered and its
 /// fingerprint. Nothing else is shown (not one name from the review). It works whether or not the organization's trust page is published, is limited
-/// per visitor address (<see cref="AbuseLimits.Verify"/>), and a code is never logged. Task 18 adds the codes of finished deletions here.
+/// per visitor address (<see cref="AbuseLimits.Verify"/>), and a code is never logged. It also confirms the certificate of a finished client deletion (a record that has no organization row any more).
 /// </summary>
 public static class TrustEndpoints
 {
@@ -24,8 +24,14 @@ public static class TrustEndpoints
                            where r.VerificationCode == normal && r.SignedOffAt != null && r.Fingerprint != null
                            join t in db.Tenants.IgnoreQueryFilters().AsNoTracking() on r.TenantId equals t.Id
                            select new { t.Name, r.SignedOffByName, r.SignedOffAt, r.PeopleCount, r.Fingerprint }).FirstOrDefaultAsync(ct);
-        return found is null ? Unknown()
-            : Results.Ok(new { kind = "access-review", organization = found.Name, signedOffBy = found.SignedOffByName, signedOffAt = found.SignedOffAt, people = found.PeopleCount, fingerprint = found.Fingerprint });
+        if (found is not null)
+            return Results.Ok(new { kind = "access-review", organization = found.Name, signedOffBy = found.SignedOffByName, signedOffAt = found.SignedOffAt, people = found.PeopleCount, fingerprint = found.Fingerprint });
+        // A finished deletion's certificate. The organization's row is gone, so nothing is joined: the record kept its own name and dates. One still being
+        // deleted never verifies. The deletion record has no tenant, so there is no filter to pass.
+        var deletion = await db.ClientDeletions.AsNoTracking().Where(d => d.CertificateCode == normal && d.CompletedAt != null)
+            .Select(d => new { d.ClientName, d.CompletedAt, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy }).FirstOrDefaultAsync(ct);
+        return deletion is null ? Unknown()
+            : Results.Ok(new { kind = "deletion", clientName = deletion.ClientName, deletedAt = deletion.CompletedAt, final = deletion.IrelandPurgedAt != null, irelandPurgedAt = deletion.IrelandPurgedAt, databaseCopiesGoneBy = deletion.DatabaseCopiesGoneBy });
     }
 
     private static IResult Unknown() => Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);

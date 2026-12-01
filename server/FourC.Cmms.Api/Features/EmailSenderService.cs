@@ -126,6 +126,13 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
     /// </summary>
     private static void ForgetKeyText(OutboundEmail row)
     {
+        // A deletion certificate goes to an address typed once (0.30.0): it lives in this row until the e-mail is sent or has failed for good, then not at all
+        // (and the error, which can quote it, goes too).
+        if (row.EventKey == DeletionCertificates.EmailKey)
+        {
+            row.ToAddress = ""; row.ToName = null; row.ReplyTo = null;
+            if (row.LastError is not null) row.LastError = "The e-mail could not be sent.";
+        }
         if (!LinkMail.IsLinkKey(row.EventKey)) return;
         row.ProtectedToken = null;
         // A row queued before 0.30.0 (or by a 0.29.x task during the deploy) holds its raw token in the text: not kept either.
