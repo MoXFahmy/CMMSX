@@ -87,6 +87,10 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         using var key = new SoftPasskey();
+        // R34: only discoverable credentials (sign-in never lists anyone's passkeys, R32), and the person is always verified.
+        var selection = (await Ok(await CreationOptionsAsync(org.Admin))).GetProperty("authenticatorSelection");
+        Assert.Equal("required", selection.GetProperty("residentKey").GetString());
+        Assert.Equal("required", selection.GetProperty("userVerification").GetString());
 
         var added = await AddAsync(org.Admin, key, "  MacBook Touch ID ");
 

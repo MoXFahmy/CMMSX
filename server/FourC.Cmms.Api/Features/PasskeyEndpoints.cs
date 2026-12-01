@@ -68,14 +68,15 @@ public static class PasskeyEndpoints
 
     /// <summary>
     /// Identity's passkey options: the relying party is <c>App:PublicUrl</c>'s host (the request's host when it isn't set), user verification
-    /// is required, a discoverable credential preferred, and the page's origin must be the site's own (not merely the request's
+    /// is required, every passkey must be a discoverable credential (R34: sign-in never lists anyone's passkeys, R32, so a credential the
+    /// authenticator couldn't find by itself could be added but never sign in), and the page's origin must be the site's own (not merely the request's
     /// <c>Origin</c> header, Identity's default): <c>App:PublicUrl</c>'s scheme, host and port, or the request's own when it isn't set.
     /// </summary>
     public static void Configure(IdentityPasskeyOptions o, IConfiguration config)
     {
         o.ServerDomain = PublicSite(config)?.Host; // null: Identity takes the request's host
         o.UserVerificationRequirement = "required";
-        o.ResidentKeyRequirement = "preferred";
+        o.ResidentKeyRequirement = "required"; // R34
         o.ValidateOrigin = ctx => ValueTask.FromResult(!ctx.CrossOrigin && OriginAllowed(ctx.Origin, ctx.HttpContext.Request, config));
     }
 
