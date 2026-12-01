@@ -191,8 +191,11 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     if (await FourC.Cmms.Core.Services.DatabaseSettings.EnsureReadCommittedSnapshotAsync(db))
         app.Logger.LogInformation("Turned on READ_COMMITTED_SNAPSHOT: reads no longer wait for other people's unsaved work.");
     await FourC.Cmms.Core.Services.DueBackfill.RunAsync(db);
-    // A key ring made before 0.30.0 holds its keys in plain text: with a master key set, the keys made from now on are encrypted.
+    // A key ring made before 0.30.0 holds its keys in plain text: with a master key set, an encrypted key becomes the default two days after this start.
     await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(app.Services);
+    // 30 days after an encrypted key became the default, the plain keys are revoked (after the stored protected values move to the new key).
+    try { await KeyRingProtection.RevokePlainKeysAsync(app.Services, db); }
+    catch (Exception e) { app.Logger.LogError("Couldn't retire the plain data-protection keys ({Error}); they stay for now.", e.GetType().Name); }
     // Brands, models and units from the texts records carry (0.21.0): builds the starting lists on upgrade, then a few queries.
     await FourC.Cmms.Core.Services.ReferenceLists.ReconcileAllAsync(db, failed: (tenant, e) =>
         app.Logger.LogError(e, "Couldn't build the brand, model and unit lists for organization {Tenant}; it keeps working without them.", tenant));

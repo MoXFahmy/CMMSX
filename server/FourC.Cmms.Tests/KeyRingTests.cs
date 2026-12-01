@@ -83,6 +83,17 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.DoesNotContain("cmxEncryptedKey", AllKeyText(dir));
     }
 
+    /// <summary>Makes an encrypted key that is the default right now (what a ring has two days after Ensure), in a ring that already has a plain one.</summary>
+    private static async Task ActivateEncryptedKey(ServiceProvider ring)
+    {
+        await Task.Delay(30); // later than the plain key's activation
+        var now = DateTimeOffset.UtcNow;
+        ring.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90));
+        await Warm(ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("warm"));
+    }
+
+    private static List<XElement> Stored(string dir) => Directory.GetFiles(dir, "*.xml").Select(f => XElement.Parse(File.ReadAllText(f))).ToList();
+
     [Fact]
     public async Task Values_protected_before_still_open()
     {
@@ -97,8 +108,7 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var protector = ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("t");
         Assert.Equal("written before", protector.Unprotect(before)); // the plain key stays readable
 
-        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring);
-        await Warm(protector);
+        await ActivateEncryptedKey(ring); // an encrypted key that is the default (what the ring has two days after Ensure)
         Assert.Contains("cmxEncryptedKey", AllKeyText(dir));
         Assert.Equal("written before", protector.Unprotect(before)); // and still is, once an encrypted key is the default
 
@@ -113,18 +123,38 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [Fact]
-    public async Task Start_up_adds_the_encrypted_key_once()
+    public async Task Ensure_makes_one_pending_encrypted_key_and_the_default_stays_plain()
     {
         var dir = NewDir();
-        using (var plainRing = Ring(dir, Keys(null))) plainRing.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("x");
+        string before;
+        using (var plainRing = Ring(dir, Keys(null)))
+            before = plainRing.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("x");
         using var ring = Ring(dir, Keys(MasterA));
-        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring);
-        var count = ring.GetRequiredService<IKeyManager>().GetAllKeys().Count;
-        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring);
-        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring);
-        Assert.Equal(count, ring.GetRequiredService<IKeyManager>().GetAllKeys().Count);
-        Assert.Equal(2, count);
+        var protector = (IPersistedDataProtector)ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("t");
+        protector.Unprotect(before);
+
+        var now = DateTimeOffset.UtcNow;
+        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring, now);
+        var encrypted = Stored(dir).Where(e => e.Name == "key" && e.Descendants("cmxEncryptedKey").Any()).ToList();
+        var one = Assert.Single(encrypted);
+        var activation = DateTimeOffset.Parse((string)one.Element("activationDate")!);
+        Assert.InRange(activation, now.AddDays(2).AddSeconds(-1), now.AddDays(2).AddSeconds(1));
+        Assert.Equal(activation.AddDays(90), DateTimeOffset.Parse((string)one.Element("expirationDate")!));
+
+        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring, now.AddHours(5)); // a restart inside the two days
+        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring, now.AddDays(1));
+        Assert.Single(Stored(dir), e => e.Name == "key" && e.Descendants("cmxEncryptedKey").Any());
+
+        // Until the activation date the default is the plain key: an old value needs no move, and a rolled-back version can read what is made now.
+        await Warm(protector);
+        var fresh = protector.Protect("made today");
+        protector.DangerousUnprotect(Convert.FromBase64String(Convert.ToBase64String(WebEncodersDecode(before))), false, out var migrate, out _);
+        Assert.False(migrate);
+        using var oldVersion = Ring(dir, Keys(null)); // no master key: cannot read the encrypted key
+        Assert.Equal("made today", oldVersion.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Unprotect(fresh));
     }
+
+    private static byte[] WebEncodersDecode(string s) => Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlDecode(s);
 
     [Fact]
     public async Task Fresh_ring_is_encrypted_from_the_first_key()
@@ -153,14 +183,75 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(secret, OperatorAuth.UnprotectSecret(provider, op)); // still the default key: nothing to migrate
         Assert.Equal(old, op.ProtectedTotpSecret);
 
-        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(ring);
-        await Warm(provider.CreateProtector("refresh"));
+        await ActivateEncryptedKey(ring);
         Assert.Equal(secret, OperatorAuth.UnprotectSecret(provider, op));
         Assert.NotEqual(old, op.ProtectedTotpSecret); // now protected with the encrypted key
         Assert.Equal(secret, OperatorAuth.UnprotectSecret(provider, op));
         var again = op.ProtectedTotpSecret;
         OperatorAuth.UnprotectSecret(provider, op);
         Assert.Equal(again, op.ProtectedTotpSecret); // and once only
+    }
+
+    [SkippableFact]
+    public async Task Plain_keys_are_revoked_after_30_days_and_values_move_first()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var dir = NewDir();
+        var secret = RandomNumberGenerator.GetBytes(20);
+        var email = $"{Guid.NewGuid():N}@test.local";
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = OperatorAuth.PlatformDb(scope.ServiceProvider);
+        using (var plainRing = Ring(dir, Keys(null)))
+            db.Operators.Add(new Operator { Email = email, NormalizedEmail = email.ToUpperInvariant(), FullName = "K", ProtectedTotpSecret = OperatorAuth.ProtectSecret(plainRing.GetRequiredService<IDataProtectionProvider>(), secret) });
+        await db.SaveChangesAsync();
+        var untouched = await db.Operators.AsNoTracking().Where(o => o.Email == email).Select(o => o.ProtectedTotpSecret).SingleAsync();
+
+        using var ring = Ring(dir, Keys(MasterA));
+        var plainIds = Stored(dir).Where(e => e.Name == "key").Select(e => (string)e.Attribute("id")!).ToList();
+        await ActivateEncryptedKey(ring);
+        var activated = DateTimeOffset.UtcNow;
+        int Revoked() => Stored(dir).Count(e => e.Name == "revocation");
+
+        // Encrypted key active for 5 days: nothing happens.
+        Assert.Equal(0, await KeyRingProtection.RevokePlainKeysAsync(ring, db, activated.AddDays(5)));
+        Assert.Equal(0, Revoked());
+        Assert.Equal(untouched, await db.Operators.AsNoTracking().Where(o => o.Email == email).Select(o => o.ProtectedTotpSecret).SingleAsync());
+
+        // 31 days: the stored value moves under the encrypted key, then the plain key is revoked.
+        Assert.Equal(1, await KeyRingProtection.RevokePlainKeysAsync(ring, db, activated.AddDays(31)));
+        Assert.Equal(1, Revoked());
+        var moved = await db.Operators.AsNoTracking().Where(o => o.Email == email).Select(o => o.ProtectedTotpSecret).SingleAsync();
+        Assert.NotEqual(untouched, moved);
+        Assert.DoesNotContain(Stored(dir), e => e.Name == "revocation" && !plainIds.Contains((string)e.Element("key")!.Attribute("id")!));
+        var op = await db.Operators.AsNoTracking().SingleAsync(o => o.Email == email);
+        using var restarted = Ring(dir, Keys(MasterA));
+        Assert.Equal(secret, OperatorAuth.UnprotectSecret(restarted.GetRequiredService<IDataProtectionProvider>(), op)); // still opens, now under the encrypted key
+        Assert.Throws<CryptographicException>(() => // the old value no longer opens: its key is revoked
+            OperatorAuth.UnprotectSecret(restarted.GetRequiredService<IDataProtectionProvider>(), untouched!));
+
+        // A second run changes nothing.
+        Assert.Equal(0, await KeyRingProtection.RevokePlainKeysAsync(ring, db, activated.AddDays(40)));
+        Assert.Equal(1, Revoked());
+        Assert.Equal(moved, await db.Operators.AsNoTracking().Where(o => o.Email == email).Select(o => o.ProtectedTotpSecret).SingleAsync());
+    }
+
+    [SkippableFact]
+    public async Task Plain_keys_stay_when_a_value_cannot_be_moved()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var dir = NewDir();
+        var email = $"{Guid.NewGuid():N}@test.local";
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = OperatorAuth.PlatformDb(scope.ServiceProvider);
+        db.Operators.Add(new Operator { Email = email, NormalizedEmail = email.ToUpperInvariant(), FullName = "K", ProtectedTotpSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(60)) });
+        await db.SaveChangesAsync();
+        using (var plainRing = Ring(dir, Keys(null))) plainRing.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("x");
+        using var ring = Ring(dir, Keys(MasterA));
+        await ActivateEncryptedKey(ring);
+        Assert.Equal(0, await KeyRingProtection.RevokePlainKeysAsync(ring, db, DateTimeOffset.UtcNow.AddDays(31)));
+        Assert.DoesNotContain(Stored(dir), e => e.Name == "revocation");
+        db.Operators.Remove(await db.Operators.SingleAsync(o => o.Email == email));
+        await db.SaveChangesAsync();
     }
 
     [SkippableFact]
