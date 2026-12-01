@@ -4,7 +4,7 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
-## [0.29.7] - 2026-11-30
+## [0.29.7] - 2026-12-01
 
 Client data import. CWorks staff now move a client's data in from 4CSQL, and run the Excel workbook import for it, from the client
 console: upload the customer's backup, check it, import it, and press **Go live** when the customer is happy. Nobody needs a
