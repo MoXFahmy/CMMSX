@@ -62,6 +62,12 @@ namespace FourC.Cmms.Core.Data.Migrations
                 maxLength: 19,
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "LastPasskeyOptionsAt",
+                table: "AspNetUsers",
+                type: "datetimeoffset",
+                nullable: true);
+
             migrationBuilder.AddColumn<long>(
                 name: "LastTotpStep",
                 table: "AspNetUsers",
@@ -242,6 +248,10 @@ namespace FourC.Cmms.Core.Data.Migrations
             migrationBuilder.DropColumn(
                 name: "CertificateCode",
                 table: "ClientDeletions");
+
+            migrationBuilder.DropColumn(
+                name: "LastPasskeyOptionsAt",
+                table: "AspNetUsers");
 
             migrationBuilder.DropColumn(
                 name: "LastTotpStep",

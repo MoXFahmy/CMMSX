@@ -1779,6 +1779,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<DateTimeOffset?>("LastLoginAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("LastPasskeyOptionsAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<long?>("LastTotpStep")
                         .HasColumnType("bigint");
 

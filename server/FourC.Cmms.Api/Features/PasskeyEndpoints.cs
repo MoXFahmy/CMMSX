@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -40,9 +41,10 @@ public static class PasskeyEndpoints
     public const string TimedOut = "This passkey sign-in timed out. Try again.";
 
     /// <summary>
-    /// The cookie that says whom a sign-in's options were made for (nobody, for an address that can't sign in) and when: 5 minutes, like the
-    /// challenge Identity keeps in its own cookie, on <see cref="ChallengePath"/> only. A failed answer is counted against that person, and the
-    /// options are good for one sign-in.
+    /// The cookie that says whom a sign-in's options were made for (nobody, for an address that can't sign in), when, and (R36) a hash of the
+    /// challenge those very options carried: 5 minutes, like the challenge Identity keeps in its own cookie, on <see cref="ChallengePath"/>
+    /// only. The answer must answer that challenge; a failed one is counted against that person; the options are good for one sign-in, in
+    /// order (<see cref="AppUser.LastPasskeyOptionsAt"/>).
     /// </summary>
     public const string ChallengeCookie = "cmx.passkey";
     public const string ChallengePath = "/api/auth/passkey";
@@ -56,6 +58,8 @@ public static class PasskeyEndpoints
     public sealed record ProofRequest(string? Password, string? Code, string? RecoveryCode);
     public sealed record AddRequest(string? CredentialJson, string? Name);
     public sealed record NameRequest(string? Name);
+    /// <summary>R37: needed only when the removal would turn two-step off (the last passkey, no authenticator, no recovery codes).</summary>
+    public sealed record RemoveRequest(string? Password, string? Code, string? RecoveryCode);
     public sealed record OptionsRequest(string? Email);
     /// <param name="Technician">Signing in from the technician view; <paramref name="EndOtherSessions"/> answers one session per person ahead,
     /// as at the password (the question can also be answered at <c>/api/auth/two-step/finish</c> without the passkey again).</param>
@@ -100,7 +104,8 @@ public static class PasskeyEndpoints
         me.MapPost("/options", CreationOptionsAsync);
         me.MapPost("", AddAsync);
         me.MapPut("/{id}", RenameAsync);
-        me.MapDelete("/{id}", RemoveAsync);
+        me.MapDelete("/{id}", DeleteAsync);
+        me.MapPost("/{id}/remove", RemoveWithProofAsync);
 
         // Signing in: acts for nobody (SignsIn), whoever the browser may still be signed in as.
         var signIn = api.MapGroup("/auth/passkey").WithTags("Auth").AllowAnonymous().SignsIn();
@@ -196,12 +201,26 @@ public static class PasskeyEndpoints
         return Results.Ok(View(passkey));
     }
 
+    /// <summary><c>DELETE /api/auth/me/passkeys/{id}</c>: removes a passkey when that leaves two-step as it is (see <see cref="RemoveAsync"/>).</summary>
+    private static Task<IResult> DeleteAsync(string id, HttpContext http, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, PermissionService perms,
+        IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
+        RemoveAsync(id, null, http, ctx, db, users, perms, dp, keys, mail, ct);
+
+    /// <summary><c>POST /api/auth/me/passkeys/{id}/remove</c> <c>{ password?, code?, recoveryCode? }</c>: the same, with what turning two-step off needs.</summary>
+    private static Task<IResult> RemoveWithProofAsync(string id, [Microsoft.AspNetCore.Mvc.FromBody] RemoveRequest? req, HttpContext http, ITenantContext ctx, CmmsDbContext db,
+        UserManager<AppUser> users, PermissionService perms, IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
+        RemoveAsync(id, req, http, ctx, db, users, perms, dp, keys, mail, ct);
+
     /// <summary>
-    /// <c>DELETE /api/auth/me/passkeys/{id}</c>: removes one of the person's own passkeys (<c>PasskeyRemoved</c>). Holding the person's row, so
-    /// two removals at once can't both miss that the last one went: when no passkey is left and neither an authenticator nor recovery codes,
-    /// two-step is off again (R30: <c>TwoStepDisabled</c> and the "turned off" notice), never "on" with nothing to use.
+    /// Removes one of the person's own passkeys (<c>PasskeyRemoved</c>), holding the person's row, so two removals at once can't both miss that
+    /// the last one went. When no passkey would be left and neither an authenticator nor recovery codes, the removal turns two-step off (R30:
+    /// <c>TwoStepDisabled</c> and the "turned off" notice, never "on" with nothing to use), so it needs what turning it off needs (R37): refused
+    /// while the organization requires two-step of the person (the text <c>/off</c> gives), then the current password and proof of the second
+    /// factor (a fresh second step counts: a person with passkeys only has no code). Blank ones aren't counted; wrong ones are. DELETE carries
+    /// no body, so it removes only passkeys that leave two-step on, and asks for the password otherwise; <c>POST …/remove</c> carries them.
     /// </summary>
-    private static async Task<IResult> RemoveAsync(string id, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, EmailOutbox mail, CancellationToken ct)
+    private static async Task<IResult> RemoveAsync(string id, RemoveRequest? req, HttpContext http, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users,
+        PermissionService perms, IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct)
     {
         return await db.InTransactionAsync(async tk =>
         {
@@ -210,9 +229,16 @@ public static class PasskeyEndpoints
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, tk);
             if (user is null) return Results.Unauthorized();
             if (await FindAsync(users, user, id) is not { } passkey) return Missing();
-            AuditLog.Event(db, "AppUser", user.Id, "PasskeyRemoved", Named(passkey.Name));
             var others = (await users.GetPasskeysAsync(user)).Count(p => !p.CredentialId.AsSpan().SequenceEqual(passkey.CredentialId));
-            if (others == 0 && user.ProtectedTotpSecret is null && user.RecoveryCodeHashes.Count == 0 && user.TwoStepEnabledAt is not null)
+            var turnsOff = others == 0 && user.ProtectedTotpSecret is null && user.RecoveryCodeHashes.Count == 0 && user.TwoStepEnabledAt is not null;
+            if (turnsOff)
+            {
+                if (await TwoStepRules.RequiredAsync(db, perms, user, tk)) return Refuse(TwoStepEndpoints.Required);
+                if (await TwoStepEndpoints.PasswordAsync(db, user, req?.Password, users, tk) is { } wrongPassword) return wrongPassword;
+                if (await TwoStepEndpoints.ProofAsync(http, db, user, req?.Code, req?.RecoveryCode, users, dp, keys, tk) is { } refused) return refused;
+            }
+            AuditLog.Event(db, "AppUser", user.Id, "PasskeyRemoved", Named(passkey.Name));
+            if (turnsOff)
             {
                 TwoStepUser.Clear(user);
                 AuditLog.Event(db, "AppUser", user.Id, "TwoStepDisabled");
@@ -243,7 +269,9 @@ public static class PasskeyEndpoints
         var user = string.IsNullOrEmpty(email) || email.Length > 256 ? null : await users.FindByEmailAsync(email);
         if (user is not null && !await CanTryAsync(db, user, ct)) user = null;
         var options = await signIn.MakePasskeyRequestOptionsAsync(null); // R32: no allow list, for anyone
-        WriteChallenge(http, dp, user?.Id ?? Guid.Empty, DateTimeOffset.UtcNow);
+        using (var parsed = JsonDocument.Parse(options))
+            WriteChallenge(http, dp, user?.Id ?? Guid.Empty, DateTimeOffset.UtcNow, ChallengeHash(parsed.RootElement.GetProperty("challenge").GetString())
+                ?? throw new InvalidOperationException("Identity's request options carry no challenge."));
         return Results.Content(options, "application/json");
     }
 
@@ -253,12 +281,15 @@ public static class PasskeyEndpoints
 
     /// <summary>
     /// <c>POST /api/auth/passkey</c> <c>{ credentialJson, rememberMe }</c>. In order: the address guard; the options' cookie (none, or run out:
-    /// "timed out", not counted); the person the options were for, refused while locked out (429, as a right code would be); the answer, checked
-    /// by Identity against the challenge, the site's origin, the relying party, the person verified, the stored key and its sign count. A failed
+    /// "timed out", not counted); the person the options were for, refused while locked out (429, as a right code would be); R36: the answer
+    /// must answer the challenge those options carried (else "timed out", not counted: it is an answer to other options, a captured one paired
+    /// with options fetched later, or another tab's); the answer, checked by Identity against its own challenge cookie, the site's origin, the
+    /// relying party, the person verified, the stored key and its sign count. A failed
     /// answer counts toward that person's lockout and the address guard (<c>SignInFailed</c>, or <c>LockedOut</c> for the one that locks). Then,
     /// as at the password: the person can still sign in (else like an unknown address), a suspended organization (only now does the visitor
-    /// learn why), a sign-up still waiting for its e-mail, (allowed networks, Task 10). The options are good for one sign-in: a repeat of the
-    /// same answer, or options from before the person's last sign-in, is "timed out" and isn't counted. The passkey's sign count is kept,
+    /// learn why), a sign-up still waiting for its e-mail, (allowed networks, Task 10). The options are good for one sign-in, in order (R36): a
+    /// repeat of the same answer, or options made before the last ones the person answered, is "timed out" and isn't counted. Nothing here
+    /// moves the person's last sign-in time: only a session does, in the gate. The passkey's sign count is kept,
     /// <c>SignedInWithPasskey</c> is logged, and the gate takes over: a password that expired or that an administrator reset is replaced first
     /// without the old one (403 <c>new-password</c>, then <c>/api/auth/two-step/new-password</c>, §6.4.7); otherwise the session.
     /// </summary>
@@ -283,16 +314,25 @@ public static class PasskeyEndpoints
             return Locked();
         }
 
-        PasskeyAssertionResult<AppUser>? result = null;
-        if (req?.CredentialJson is { Length: > 0 and <= MaxCredentialJson } json)
+        var json = req?.CredentialJson is { Length: > 0 and <= MaxCredentialJson } given ? given : null;
+        var answered = json is null ? null : AnsweredChallengeHash(json);
+        if (answered is null)
         {
-            try { result = await signIn.PerformPasskeyAssertionAsync(json); }
-            catch (InvalidOperationException) { return Expired(); } // Identity has no challenge under way (its cookie ran out)
+            await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+            return await FailedAsync(http, db, expected, guard, address, ct); // not an answer at all: like a wrong passkey
         }
-        else await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+        // R36: the answer is to these options' own challenge, or it is no answer to them. Compared in constant time.
+        if (!CryptographicOperations.FixedTimeEquals(answered, challenge.Hash))
+        {
+            await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+            return Expired();
+        }
+        PasskeyAssertionResult<AppUser> result;
+        try { result = await signIn.PerformPasskeyAssertionAsync(json!); }
+        catch (InvalidOperationException) { return Expired(); } // Identity has no challenge under way (its cookie ran out)
         // No sign-in without the person's own e-mail (R32): Identity found the passkey's owner from the answer's user handle; anyone but the
         // typed address's person (or any answer for an address that can't sign in) fails like a wrong passkey, counted against that person.
-        if (result is not { Succeeded: true } || expected is null || result.User.Id != expected.Id)
+        if (!result.Succeeded || expected is null || result.User.Id != expected.Id)
             return await FailedAsync(http, db, expected, guard, address, ct);
 
         var user = result.User;
@@ -302,13 +342,15 @@ public static class PasskeyEndpoints
         if (await AuthEndpoints.PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
         // Allowed networks (Task 10) are checked here.
 
-        // Good for one sign-in: taken only while the person hasn't signed in since the options were made. A captured answer sent again with
-        // its cookies (from a passkey whose sign count stays at 0, as many do) is turned away.
-        var now = DateTimeOffset.UtcNow;
-        if (await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id && (u.LastLoginAt == null || u.LastLoginAt <= challenge.At))
-                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastLoginAt, now), ct) != 1)
+        // R36: good for one sign-in, in order. Claimed in one statement: these options' time is taken only when it is later than that of the
+        // last options the person answered, so a captured answer sent again with its cookies (from a passkey whose sign count stays at 0, as
+        // many do), or an older one held back, is turned away. The options' time comes from CMX's own cookie, which names the challenge the
+        // answer was just matched with, so it can't be swapped for a later one. The last sign-in time isn't touched (only a session moves it).
+        if (await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id && (u.LastPasskeyOptionsAt == null || u.LastPasskeyOptionsAt < challenge.At))
+                .ExecuteUpdateAsync(s => s.SetProperty(u => u.LastPasskeyOptionsAt, challenge.At), ct) != 1)
             return Expired();
-        user.LastLoginAt = now; // the copy Identity saves below
+        user.LastPasskeyOptionsAt = challenge.At; // the copy Identity saves below
+        var now = DateTimeOffset.UtcNow;
 
         var details = AuthEndpoints.Device(http);
         details["Passkey"] = new { to = result.Passkey.Name };
@@ -342,16 +384,50 @@ public static class PasskeyEndpoints
 
     // ---------------- The options' cookie ----------------
 
-    private sealed record Challenge(Guid UserId, DateTimeOffset At);
+    /// <summary>What CMX's options cookie says: whom the options were for, when they were made, and the SHA-256 of their challenge (R36).</summary>
+    private sealed record Challenge(Guid UserId, DateTimeOffset At, byte[] Hash);
+
+    /// <summary>The SHA-256 of a challenge's bytes, from its base64url text; null when it isn't one.</summary>
+    private static byte[]? ChallengeHash(string? base64Url)
+    {
+        if (string.IsNullOrEmpty(base64Url) || base64Url.Length > 1024) return null;
+        try { return SHA256.HashData(Base64Url.DecodeFromChars(base64Url)); }
+        catch (FormatException) { return null; }
+    }
+
+    /// <summary>
+    /// The hash of the challenge an answer says it answers (<c>response.clientDataJSON</c>'s <c>challenge</c>), or null when it isn't an answer
+    /// at all. Read only to match it with CMX's cookie; Identity checks the rest, the signature over this very text included. Names are read
+    /// without regard to case, as Identity reads them.
+    /// </summary>
+    private static byte[]? AnsweredChallengeHash(string credentialJson)
+    {
+        static JsonElement? Prop(JsonElement e, string name, JsonValueKind kind)
+        {
+            if (e.ValueKind != JsonValueKind.Object) return null;
+            foreach (var p in e.EnumerateObject())
+                if (p.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) return p.Value.ValueKind == kind ? p.Value : null;
+            return null;
+        }
+        try
+        {
+            using var credential = JsonDocument.Parse(credentialJson);
+            if (Prop(credential.RootElement, "response", JsonValueKind.Object) is not { } response
+                || Prop(response, "clientDataJSON", JsonValueKind.String) is not { } clientData) return null;
+            using var client = JsonDocument.Parse(Base64Url.DecodeFromChars(clientData.GetString()));
+            return Prop(client.RootElement, "challenge", JsonValueKind.String) is { } challenge ? ChallengeHash(challenge.GetString()) : null;
+        }
+        catch (Exception e) when (e is JsonException or FormatException) { return null; }
+    }
 
     private static ITimeLimitedDataProtector ChallengeProtector(IDataProtectionProvider dp) => dp.CreateProtector(ChallengePurpose).ToTimeLimitedDataProtector();
 
     private static CookieOptions ChallengeCookieOptions(HttpContext http) =>
         new() { HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = http.Request.IsHttps, Path = ChallengePath, IsEssential = true };
 
-    private static void WriteChallenge(HttpContext http, IDataProtectionProvider dp, Guid userId, DateTimeOffset at)
+    private static void WriteChallenge(HttpContext http, IDataProtectionProvider dp, Guid userId, DateTimeOffset at, byte[] hash)
     {
-        var value = ChallengeProtector(dp).Protect($"{userId:N}:{at.UtcTicks.ToString(CultureInfo.InvariantCulture)}", ChallengeLife);
+        var value = ChallengeProtector(dp).Protect($"{userId:N}:{at.UtcTicks.ToString(CultureInfo.InvariantCulture)}:{Convert.ToHexString(hash)}", ChallengeLife);
         var options = ChallengeCookieOptions(http);
         options.MaxAge = ChallengeLife;
         http.Response.Cookies.Append(ChallengeCookie, value, options);
@@ -363,11 +439,12 @@ public static class PasskeyEndpoints
         try
         {
             var parts = ChallengeProtector(dp).Unprotect(raw).Split(':');
-            if (parts.Length != 2 || !Guid.TryParseExact(parts[0], "N", out var userId)
-                || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || ticks > DateTimeOffset.MaxValue.UtcTicks) return null;
-            return new Challenge(userId, new DateTimeOffset(ticks, TimeSpan.Zero));
+            if (parts.Length != 3 || !Guid.TryParseExact(parts[0], "N", out var userId)
+                || !long.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || ticks > DateTimeOffset.MaxValue.UtcTicks
+                || parts[2].Length != 2 * SHA256.HashSizeInBytes) return null;
+            return new Challenge(userId, new DateTimeOffset(ticks, TimeSpan.Zero), Convert.FromHexString(parts[2]));
         }
-        catch (CryptographicException) { return null; } // tampered, from another key ring, or run out
+        catch (Exception e) when (e is CryptographicException or FormatException) { return null; } // tampered, from another key ring, or run out
     }
 
     private static void EndChallenge(HttpContext http) => http.Response.Cookies.Delete(ChallengeCookie, ChallengeCookieOptions(http));

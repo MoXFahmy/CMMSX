@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace FourC.Cmms.Core.Data.Migrations
 {
     [DbContext(typeof(CmmsDbContext))]
-    [Migration("20261201101219_ClientSecurity030")]
+    [Migration("20261201103033_ClientSecurity030")]
     partial class ClientSecurity030
     {
         /// <inheritdoc />
@@ -1780,6 +1780,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("nvarchar(5)");
 
                     b.Property<DateTimeOffset?>("LastLoginAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastPasskeyOptionsAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<long?>("LastTotpStep")

@@ -40,6 +40,12 @@ public class AppUser : IdentityUser<Guid>
     public bool MustChangePassword { get; set; }
     /// <summary>When this person was last reminded to set up two-step sign-in; null = never.</summary>
     public DateTimeOffset? TwoStepNudgedAt { get; set; }
+    /// <summary>
+    /// 0.30.0 (R36): when the passkey sign-in options last answered for this person were made. Each set of options works once, and none made
+    /// before it works after it (a captured answer can't be sent again); claimed in one statement. Not a sign-in time (<see cref="LastLoginAt"/>
+    /// is written only when a session starts).
+    /// </summary>
+    public DateTimeOffset? LastPasskeyOptionsAt { get; set; }
     /// <summary>Largest purchase order (base currency) this user may approve; null = no limit (legacy authorization limit).</summary>
     public decimal? PurchaseApprovalLimit { get; set; }
     /// <summary>E-mail events (keys from <c>EmailEvents</c>) this user doesn't want.</summary>

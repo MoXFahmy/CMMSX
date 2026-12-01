@@ -384,8 +384,10 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var key = new SoftPasskey();
         var id = (await AddAsync(org.Admin, key)).GetProperty("id").GetString()!;
         Assert.NotNull((await UserRowAsync(org.AdminId)).TwoStepEnabledAt);
+        var c = fx.Client();
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key)); // a fresh second step (R37 needs one for the last method)
 
-        await Ok(await org.Admin.DeleteAsync($"{Mine}/{id}"));
+        await Ok(await c.PostAsJsonAsync($"{Mine}/{id}/remove", new { password = AdminPassword }));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await PasskeySignInAsync(fx.Client(), org.AdminEmail, key)).StatusCode);
         Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
@@ -400,6 +402,53 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.DeleteAsync($"{Mine}/{id}")).StatusCode);
         // The password alone signs in again.
         await Ok(await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false }));
+    }
+
+    /// <summary>R37: removing the last passkey turns two-step off, so it needs what turning it off needs: the password and proof.</summary>
+    [SkippableFact]
+    public async Task Removing_the_last_passkey_needs_the_password_and_proof()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey();
+        var id = (await AddAsync(org.Admin, key)).GetProperty("id").GetString()!; // two-step on through this passkey only
+
+        Assert.Contains("Enter your password.", await Bad(await org.Admin.DeleteAsync($"{Mine}/{id}")));
+        Assert.Contains("Enter your password.", await Bad(await org.Admin.PostAsJsonAsync($"{Mine}/{id}/remove", new { })));
+        Assert.Contains("That password isn't right.", await Bad(await org.Admin.PostAsJsonAsync($"{Mine}/{id}/remove", new { password = "Wr0ng-password" })));
+        Assert.Equal(1, await FailedCountAsync(org.AdminId)); // the wrong password counted, the blank ones didn't
+        // org.Admin's session began at sign-up, with no second step, and there is no code to give.
+        Assert.Contains("Enter a code", await Bad(await org.Admin.PostAsJsonAsync($"{Mine}/{id}/remove", new { password = AdminPassword })));
+        Assert.Equal(1, await FailedCountAsync(org.AdminId));
+        Assert.Equal(1, await PasskeyCountAsync(org.AdminId));
+        Assert.NotNull((await UserRowAsync(org.AdminId)).TwoStepEnabledAt);
+        Assert.DoesNotContain(await EventsAsync(org.AdminId), e => e.Action is "PasskeyRemoved" or "TwoStepDisabled");
+
+        var c = fx.Client();
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key));
+        await Ok(await c.PostAsJsonAsync($"{Mine}/{id}/remove", new { password = AdminPassword }));
+
+        Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
+        Assert.Null((await UserRowAsync(org.AdminId)).TwoStepEnabledAt);
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "TwoStepDisabled");
+    }
+
+    [SkippableFact]
+    public async Task Required_person_cannot_remove_their_last_method()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey();
+        var id = (await AddAsync(org.Admin, key)).GetProperty("id").GetString()!;
+        var c = fx.Client();
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key));
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+
+        var refused = await c.PostAsJsonAsync($"{Mine}/{id}/remove", new { password = AdminPassword });
+
+        Assert.Contains("Your organization requires two-step sign-in.", await Bad(refused));
+        Assert.Equal(1, await PasskeyCountAsync(org.AdminId));
+        Assert.NotNull((await UserRowAsync(org.AdminId)).TwoStepEnabledAt);
     }
 
     [SkippableFact]
@@ -521,6 +570,80 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Unauthorized, again.StatusCode);
         Assert.False(SetsCookie(again, "cmms.auth"));
         Assert.Equal(0, (await UserRowAsync(org.AdminId)).AccessFailedCount); // a repeat isn't a guess
+    }
+
+    private async Task<(JsonElement Options, Dictionary<string, string> Cookies)> RawOptionsAsync(HttpClient raw, string email)
+    {
+        var r = await raw.PostAsJsonAsync("/api/auth/passkey/options", new { email });
+        var options = await Ok(r);
+        return (options, r.Headers.GetValues("Set-Cookie").Select(h => h.Split(';')[0]).ToDictionary(c => c[..c.IndexOf('=')], c => c));
+    }
+
+    private static async Task<HttpResponseMessage> RawAnswerAsync(HttpClient raw, string answer, params string[] cookies)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/passkey") { Content = JsonContent.Create(new { credentialJson = answer, rememberMe = false }) };
+        request.Headers.Add("Cookie", string.Join("; ", cookies));
+        return await raw.SendAsync(request);
+    }
+
+    /// <summary>
+    /// R36: a captured answer, with the challenge cookie Identity gave alongside it, can't be paired with options fetched later for the same
+    /// address: CMX's cookie names the challenge its options carried, and the answer must answer that very challenge.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_captured_answer_with_new_options_is_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey(counts: false); // a sign count of 0 proves nothing
+        await AddAsync(org.Admin, key);
+        var raw = fx.Factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var (options, first) = await RawOptionsAsync(raw, org.AdminEmail);
+        var answer = key.Get(options);
+        await Ok(await RawAnswerAsync(raw, answer, first[IdentityConstants.TwoFactorUserIdScheme], first[StateCookie])); // the person signs in
+
+        var (_, later) = await RawOptionsAsync(raw, org.AdminEmail); // anyone can ask for options for the address
+        var replay = await RawAnswerAsync(raw, answer, first[IdentityConstants.TwoFactorUserIdScheme], later[StateCookie]);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+        Assert.False(SetsCookie(replay, "cmms.auth"));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId)); // not a guess
+    }
+
+    /// <summary>R36: options are used in order: an older answer, captured and held back, is refused once a newer one has signed the person in.</summary>
+    [SkippableFact]
+    public async Task An_older_answer_is_refused_after_a_newer_one()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey(counts: false);
+        await AddAsync(org.Admin, key);
+        var raw = fx.Factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var (olderOptions, older) = await RawOptionsAsync(raw, org.AdminEmail);
+        var olderAnswer = key.Get(olderOptions);
+        var (newerOptions, newer) = await RawOptionsAsync(raw, org.AdminEmail);
+        await Ok(await RawAnswerAsync(raw, key.Get(newerOptions), newer[IdentityConstants.TwoFactorUserIdScheme], newer[StateCookie]));
+
+        var late = await RawAnswerAsync(raw, olderAnswer, older[IdentityConstants.TwoFactorUserIdScheme], older[StateCookie]);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, late.StatusCode);
+        Assert.False(SetsCookie(late, "cmms.auth"));
+    }
+
+    /// <summary>R36: the last sign-in time moves only when a session starts, not when a passkey sign-in stops at a question.</summary>
+    [SkippableFact]
+    public async Task An_abandoned_passkey_sign_in_leaves_the_last_sign_in_time()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await PasswordRuleTests.SetSecurity(org.Admin, oneSession: true));
+        using var key = new SoftPasskey();
+        await AddAsync(org.Admin, key);
+        var before = (await UserRowAsync(org.AdminId)).LastLoginAt;
+
+        await Refused(await PasskeySignInAsync(fx.Client(), org.AdminEmail, key), HttpStatusCode.Conflict, "other-session");
+
+        Assert.Equal(before, (await UserRowAsync(org.AdminId)).LastLoginAt);
     }
 
     [SkippableFact]
