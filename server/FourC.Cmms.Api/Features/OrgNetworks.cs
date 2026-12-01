@@ -33,9 +33,9 @@ public static class OrgNetworks
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
     /// <summary>An organization's rule: the ranges and whether API keys obey them.</summary>
-    internal sealed record Rule(IReadOnlyList<IPNetwork> Networks, bool CoverApiKeys)
+    internal sealed record Rule(IReadOnlyList<IPNetwork> Networks, bool CoverApiKeys, bool Restricted)
     {
-        public static readonly Rule None = new([], false);
+        public static readonly Rule None = new([], false, false);
     }
 
     private static string Key(Guid tenantId) => $"orgnet:{tenantId}";
@@ -43,11 +43,18 @@ public static class OrgNetworks
     /// <summary>Forgets the cached rule: it is read again at the next request (a save does this at once; other servers within 60 seconds).</summary>
     public static void Invalidate(IMemoryCache cache, Guid tenantId) => cache.Remove(Key(tenantId));
 
-    internal static async Task<Rule> RuleAsync(CmmsDbContext db, IMemoryCache cache, Guid tenantId, CancellationToken ct)
+    /// <summary>
+    /// R40: a stored list that isn't empty restricts, whatever is readable in it. Non-public stored ranges are dropped (saving never stores one); when
+    /// none is left the rule fails closed: office users are refused until the list is cleared (CWorks can, from the console).
+    /// </summary>
+    internal static async Task<Rule> RuleAsync(CmmsDbContext db, IMemoryCache cache, Guid tenantId, CancellationToken ct, ILogger? log = null)
     {
         if (cache.TryGetValue(Key(tenantId), out Rule? known)) return known!;
         var security = (await db.Tenants.AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstOrDefaultAsync(ct))?.Security;
-        var rule = security is null || security.AllowedNetworks.Count == 0 ? Rule.None : new Rule(Parse(security.AllowedNetworks), security.NetworksCoverApiKeys);
+        var rule = security is null || security.AllowedNetworks.Count == 0 ? Rule.None
+            : new Rule([.. Parse(security.AllowedNetworks).Where(n => !IsPrivate(n))], security.NetworksCoverApiKeys, Restricted: true);
+        if (rule.Restricted && rule.Networks.Count == 0)
+            log?.LogWarning("Organization {TenantId} has allowed networks but none is a readable public range: office users are refused until it is cleared.", tenantId);
         cache.Set(Key(tenantId), rule, CacheFor);
         return rule;
     }
@@ -78,14 +85,29 @@ public static class OrgNetworks
     internal static async Task<bool> RefusedAsync(HttpContext http, CmmsDbContext db, Guid tenantId, Guid userId, CancellationToken ct)
     {
         var services = http.RequestServices;
-        var rule = await RuleAsync(db, services.GetRequiredService<IMemoryCache>(), tenantId, ct);
-        if (rule.Networks.Count == 0) return false;
+        var rule = await RuleAsync(db, services.GetRequiredService<IMemoryCache>(), tenantId, ct, Log(http));
+        if (!rule.Restricted) return false;
         if (Seats.Classify(await services.GetRequiredService<PermissionService>().GetAsync(userId)) != UserType.Office) return false;
         return Outside(http, rule);
     }
 
+    private static ILogger Log(HttpContext http) => http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("OrgNetworks");
+
+    /// <summary>
+    /// The visitor's address when it is a public one (R40). Behind the proxy a missing viewer header leaves the connection's address, which is
+    /// private or loopback: that is not the visitor, so it counts as unknown, everywhere.
+    /// </summary>
+    internal static IPAddress? PublicAddress(HttpContext http)
+    {
+        var ip = VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>());
+        if (ip is null) return null;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        return IsPrivate(new IPNetwork(ip, ip.AddressFamily == AddressFamily.InterNetworkV6 ? 128 : 32)) ? null : ip;
+    }
+
+    /// <summary>Outside the list: an unknown address, or a list with nothing readable in it (fail closed), or an address that isn't in it.</summary>
     private static bool Outside(HttpContext http, Rule rule) =>
-        !new NetworkAllowList(rule.Networks).Allows(VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>()));
+        PublicAddress(http) is not { } ip || rule.Networks.Count == 0 || !new NetworkAllowList(rule.Networks).Allows(ip);
 
     /// <summary>
     /// The sign-in's check, after the first step is right (the password, or the passkey) and before anything else is said to the person: null
@@ -127,9 +149,7 @@ public static class OrgNetworks
     /// <summary>What the visitor's address is, for showing it to its owner (never stored or logged); null when CMX can't tell.</summary>
     internal static string? Shown(HttpContext http)
     {
-        var ip = VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>());
-        if (ip is null) return null;
-        return (ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip).ToString();
+        return PublicAddress(http)?.ToString();
     }
 
     /// <summary>The parts of what was typed (commas, new lines), trimmed.</summary>
@@ -194,8 +214,8 @@ public static class OrgNetworks
         var db = http.RequestServices.GetRequiredService<CmmsDbContext>();
         if (ApiKeyAuth.IsKey(http.User))
         {
-            var rule = await RuleAsync(db, http.RequestServices.GetRequiredService<IMemoryCache>(), tenantId, http.RequestAborted);
-            return rule is { CoverApiKeys: true, Networks.Count: > 0 } && Outside(http, rule);
+            var rule = await RuleAsync(db, http.RequestServices.GetRequiredService<IMemoryCache>(), tenantId, http.RequestAborted, Log(http));
+            return rule is { CoverApiKeys: true, Restricted: true } && Outside(http, rule);
         }
         return Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && await RefusedAsync(http, db, tenantId, userId, http.RequestAborted);
     }

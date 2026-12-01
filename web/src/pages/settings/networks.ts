@@ -117,3 +117,13 @@ export function subscribeNetworkRefused(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+
+/**
+ * Where "Sign out" on the full-page message goes. In the technician view (and so the Android app, which opens there) it signs out the way the
+ * technician view does: the phone's copy of the person's jobs is wiped and the sign-in page comes back to /tech. In the full web app it just
+ * goes to the sign-in page.
+ */
+export function refusedSignOut(pathname: string): { wipePhone: boolean; to: string } {
+  const tech = pathname === '/tech' || pathname.startsWith('/tech/');
+  return tech ? { wipePhone: true, to: '/login?next=%2Ftech%2F' } : { wipePhone: false, to: '/login' };
+}

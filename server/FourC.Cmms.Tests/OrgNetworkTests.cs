@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Tests.ApiKeyTests;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.ServiceAccountTests;
@@ -300,5 +302,51 @@ public class OrgNetworkTests(OrgNetworkFixture fx) : IClassFixture<OrgNetworkFix
         From(c, Outside);
         await Problem(await c.PostAsJsonAsync("/api/auth/two-step", new { code = Authenticator.Code(secret, 0) }), HttpStatusCode.Forbidden, "network");
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task A_private_viewer_address_counts_as_unknown()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        // R40: behind the proxy a missing header leaves the proxy's own (private) address; it is never "your address".
+        var org = await OrgAsync(fx, emailOn: false);
+        foreach (var address in new[] { "10.1.2.3", "127.0.0.1", "192.168.1.9", "169.254.1.1", "fd00::5" })
+        {
+            var settings = await Ok(await From(org.Admin, address).GetAsync("/api/settings/security/networks"));
+            Assert.Equal(JsonValueKind.Null, settings.GetProperty("yourAddress").ValueKind);
+            Assert.Contains(CantTell, await Bad(await SaveAsync(org.Admin, [Office])));
+        }
+        // And a signed-in office user from such an address is outside, never inside.
+        await Ok(await SaveAsync(From(org.Admin, Inside), [Office]));
+        Assert.True(Refused(await From(org.Admin, "10.1.2.3").GetAsync("/api/assets")));
+        await Ok(await From(org.Admin, Inside).GetAsync("/api/assets"));
+    }
+
+    [SkippableFact]
+    public async Task A_stored_list_with_nothing_readable_fails_closed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        foreach (var stored in new[] { "10.0.0.0/8", "not-a-range", "0.0.0.0/0" })
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            var office = await UserAsync(fx, org.Admin, "Administrator");
+            var tech = await UserAsync(fx, org.Admin, "Technician");
+            await DbAsync(fx, async db =>
+            {
+                var tenant = await db.Tenants.IgnoreQueryFilters().FirstAsync(t => t.Id == org.Tenant);
+                var settings = tenant.Settings;
+                settings.Security.AllowedNetworks = [stored];
+                tenant.Settings = settings;
+                db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+                await db.SaveChangesAsync();
+                return 0;
+            });
+            FourC.Cmms.Api.Features.OrgNetworks.Invalidate(fx.Factory!.Services.GetRequiredService<IMemoryCache>(), org.Tenant);
+            // Not "nothing restricted": office users are refused, from anywhere, at sign-in and after.
+            Assert.True(Refused(await From(org.Admin, Inside).GetAsync("/api/assets")), stored);
+            await Problem(await LoginAsync(From(fx.Client(), Inside), office.Email), HttpStatusCode.Forbidden, "network");
+            // Technicians are still never covered.
+            await Ok(await LoginAsync(From(fx.Client(), Outside), tech.Email));
+        }
     }
 }

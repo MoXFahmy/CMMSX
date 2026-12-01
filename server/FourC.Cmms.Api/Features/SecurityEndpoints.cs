@@ -94,7 +94,7 @@ public static class SecurityEndpoints
 
         g.MapPut("/networks", async (NetworksInput i, HttpContext http, CmmsDbContext db, IMemoryCache cache, IConfiguration config, CancellationToken ct) =>
         {
-            var (networks, problems) = OrgNetworks.Check(i.Ranges, VisitorAddress.Ip(http, config));
+            var (networks, problems) = OrgNetworks.Check(i.Ranges, OrgNetworks.PublicAddress(http));
             if (networks is null) return problems.Problem();
             var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
             var settings = tenant.Settings;

@@ -3,7 +3,7 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { ApiError, get } from '@/api/client';
 import {
-  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, markNetworkRefused, parseRanges, privateParts, subscribeNetworkRefused,
+  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, markNetworkRefused, parseRanges, privateParts, refusedSignOut, subscribeNetworkRefused,
 } from './networks';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
@@ -55,6 +55,13 @@ describe('allowed networks (0.30.0)', () => {
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 403 }));
     await get('/assets').catch(() => null);
     expect(isNetworkRefused()).toBe(false);
+  });
+
+  it('signs out of the technician view the technician way, and the full app the plain way', () => {
+    expect(refusedSignOut('/tech')).toEqual({ wipePhone: true, to: '/login?next=%2Ftech%2F' });
+    expect(refusedSignOut('/tech/jobs/5')).toEqual({ wipePhone: true, to: '/login?next=%2Ftech%2F' });
+    expect(refusedSignOut('/technicians')).toEqual({ wipePhone: false, to: '/login' });
+    expect(refusedSignOut('/assets')).toEqual({ wipePhone: false, to: '/login' });
   });
 
   it('has its words in both languages', () => {
