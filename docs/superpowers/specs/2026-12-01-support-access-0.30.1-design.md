@@ -310,5 +310,7 @@ every permission:
   the access review that 0.30.0 is building now. Building it in parallel would mean a hard merge in the sign-in path.
 - **0.30.1 (owner, 1 Dec 2026)**, right after 0.30.0 and before 0.31.0 (Ask CMX), like the 0.29.x client-readiness releases. It is a
   medium release (roughly 10 to 12 build tasks).
-- **The build plan is written once 0.30.0 is merged**, against the code as merged (section 10), on this branch rebased onto main.
-- The owner's go-ahead for an unattended 0.30.0 release does not cover it; building, merging and releasing it each need the owner's word.
+- **The build plan is written once 0.30.0 is live**, against the code as merged (section 10), on this branch rebased onto main.
+- **Owner's go-ahead (1 Dec 2026, "Build and release it all"):** once 0.30.0 is live, plan, build, merge, run `release.sh 0.30.1`, push and
+  deploy without waiting for the owner, as was done for 0.30.0. Passwords, the owner's personal data, destructive AWS changes and the
+  owner decisions above still go back to the owner.
