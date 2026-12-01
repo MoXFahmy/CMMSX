@@ -7,8 +7,9 @@ namespace FourC.Cmms.Tests;
 /// Every path to a client session goes through the sign-in gate (0.30.0, design §6.4.5). This reads the API's source (comments and string
 /// contents blanked) and finds every place that signs a cookie in, starts a device session or makes a session row:
 /// <c>SignInAsync(</c> (Identity's and the HTTP context's), <c>SignInWithClaimsAsync(</c>, <c>PasskeySignInAsync(</c>, Identity's other
-/// <c>…SignInAsync(</c> shortcuts (password, two-factor, external login), <c>Sessions.StartAsync(</c>, <c>new UserSession</c> and
-/// <c>UserSessions.Add(</c>. They are allowed only in:
+/// <c>…SignInAsync(</c> shortcuts (password, two-factor, external login), the minimal APIs' sign-in results <c>Results.SignIn(</c> and
+/// <c>TypedResults.SignIn(</c>, <c>Sessions.StartAsync(</c>, <c>new UserSession</c> and <c>UserSessions.Add(</c>. <c>SignInGate.CompleteAsync</c>
+/// is private to the gate, so no other feature can call it. They are allowed only in:
 /// <list type="bullet">
 /// <item><c>Features/SignInGate.cs</c>: the gate itself;</item>
 /// <item><c>Infrastructure/Sessions.cs</c>: the device session's own code, which also adopts cookies signed in before 0.4.0;</item>
@@ -20,7 +21,7 @@ namespace FourC.Cmms.Tests;
 /// </summary>
 public partial class SignInPathGuardTests
 {
-    [GeneratedRegex(@"\b(?:SignInAsync|SignInWithClaimsAsync|PasskeySignInAsync|PasswordSignInAsync|TwoFactorSignInAsync|TwoFactorAuthenticatorSignInAsync|TwoFactorRecoveryCodeSignInAsync|ExternalLoginSignInAsync)\s*\(|\bSessions\s*\.\s*StartAsync\s*\(|\bnew\s+UserSession\b|\bUserSessions\s*\.\s*Add(?:Range)?\s*\(")]
+    [GeneratedRegex(@"\b(?:SignInAsync|SignInWithClaimsAsync|PasskeySignInAsync|PasswordSignInAsync|TwoFactorSignInAsync|TwoFactorAuthenticatorSignInAsync|TwoFactorRecoveryCodeSignInAsync|ExternalLoginSignInAsync)\s*\(|\b(?:Typed)?Results\s*\.\s*SignIn\s*\(|\bSessions\s*\.\s*StartAsync\s*\(|\bnew\s+UserSession\b|\bUserSessions\s*\.\s*Add(?:Range)?\s*\(")]
     private static partial Regex Starts();
 
     [GeneratedRegex(@"^\s*OperatorAuth\s*\.\s*(?:Scheme|PendingScheme)\s*$")] private static partial Regex OperatorScheme();
@@ -58,6 +59,35 @@ public partial class SignInPathGuardTests
 
         Assert.Equal([4, 5, 6], hits.Select(h => h.Line));
         Assert.Equal([false, true, false], hits.Select(Allowed));
+    }
+
+    /// <summary>Every pattern the guard looks for is caught where it isn't allowed: one line each.</summary>
+    [Theory]
+    [InlineData("await http.SignInAsync(IdentityConstants.ApplicationScheme, principal);", "SignInAsync")]
+    [InlineData("await signIn.SignInAsync(user, isPersistent: true);", "SignInAsync")]
+    [InlineData("await signIn.SignInWithClaimsAsync(user, props, []);", "SignInWithClaimsAsync")]
+    [InlineData("await signIn.PasskeySignInAsync(json);", "PasskeySignInAsync")]
+    [InlineData("await signIn.PasswordSignInAsync(user, password, true, true);", "PasswordSignInAsync")]
+    [InlineData("await signIn.TwoFactorSignInAsync(provider, code, true, false);", "TwoFactorSignInAsync")]
+    [InlineData("await signIn.TwoFactorAuthenticatorSignInAsync(code, true, false);", "TwoFactorAuthenticatorSignInAsync")]
+    [InlineData("await signIn.TwoFactorRecoveryCodeSignInAsync(code);", "TwoFactorRecoveryCodeSignInAsync")]
+    [InlineData("await signIn.ExternalLoginSignInAsync(provider, key, true);", "ExternalLoginSignInAsync")]
+    [InlineData("return Results.SignIn(principal, props, IdentityConstants.ApplicationScheme);", "Results.SignIn")]
+    [InlineData("return TypedResults.SignIn(principal, props, IdentityConstants.ApplicationScheme);", "TypedResults.SignIn")]
+    [InlineData("var s = await Sessions.StartAsync(db, user.Id, user.TenantId, ua, life, ct);", "Sessions.StartAsync")]
+    [InlineData("var s = new UserSession { UserId = id };", "new UserSession")]
+    [InlineData("db.UserSessions.Add(s);", "UserSessions.Add")]
+    [InlineData("db.UserSessions.AddRange(all);", "UserSessions.AddRange")]
+    public void Every_pattern_is_caught_outside_the_gate(string line, string text)
+    {
+        foreach (var file in new[] { "FourC.Cmms.Api/Features/AuthEndpoints.cs", "FourC.Cmms.Api/Features/Console/ConsoleOperatorEndpoints.cs" })
+        {
+            var hit = Assert.Single(Scan(file, line));
+            Assert.Equal(text, hit.Text);
+            Assert.False(Allowed(hit), $"{text} in {file}");
+        }
+        // The gate itself may.
+        Assert.True(Allowed(Assert.Single(Scan("FourC.Cmms.Api/Features/SignInGate.cs", line))));
     }
 
     private static bool Allowed(Hit h)

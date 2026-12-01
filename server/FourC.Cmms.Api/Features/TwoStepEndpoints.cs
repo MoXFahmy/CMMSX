@@ -190,6 +190,22 @@ public static class TwoStepEndpoints
         return new { setupToken = token, secret = Base32.Encode(secret), uri = Totp.Uri("CMX", AccountName(user), secret) };
     }
 
+    /// <summary>The secret and authenticator fingerprint a setup token carries, when it is this person's and hasn't run out; else null.</summary>
+    private static (byte[] Secret, string State)? ReadSetupToken(AppUser user, string? token, IDataProtectionProvider dp)
+    {
+        try
+        {
+            var parts = SetupProtector(dp).Unprotect(token ?? "").Split(':');
+            if (parts.Length != 3 || parts[0] != user.Id.ToString("N")) return null;
+            return (Convert.FromBase64String(parts[1]), parts[2]);
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Whether this setup token's secret is already the person's: its setup was confirmed (a double tap, a second tab).</summary>
+    internal static async Task<bool> SetupAlreadyConfirmedAsync(AppUser user, string? token, IDataProtectionProvider dp) =>
+        ReadSetupToken(user, token, dp) is { } read && await HasSecretAsync(user, read.Secret, dp);
+
     /// <summary>
     /// Saves the secret of a setup token once its first code is right: two-step on, recovery codes when the person had none, the activity
     /// entry and the notice. <paramref name="user"/> is the tracked person. Returns the answer and whether the secret is now the person's (also
@@ -198,16 +214,8 @@ public static class TwoStepEndpoints
     internal static async Task<(IResult Answer, bool Done)> ConfirmSetupAsync(CmmsDbContext db, AppUser user, ConfirmRequest req, IDataProtectionProvider dp,
         SecurityKeys keys, EmailOutbox mail, CancellationToken ct)
     {
-        byte[] secret;
-        string state;
-        try
-        {
-            var parts = SetupProtector(dp).Unprotect(req.SetupToken ?? "").Split(':');
-            if (parts.Length != 3 || parts[0] != user.Id.ToString("N")) return (Refuse(SetupExpired), false);
-            secret = Convert.FromBase64String(parts[1]);
-            state = parts[2];
-        }
-        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return (Refuse(SetupExpired), false); }
+        if (ReadSetupToken(user, req.SetupToken, dp) is not { } read) return (Refuse(SetupExpired), false);
+        var (secret, state) = read;
         // Taken before the stored secret is opened: opening it may protect it again with a newer key, which changes the fingerprint, not the factor.
         var current = State(user);
         // Already done with this very secret (a double tap, a second tab): answer "done" without logging or e-mailing again.

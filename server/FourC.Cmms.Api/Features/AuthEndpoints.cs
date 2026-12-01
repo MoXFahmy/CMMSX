@@ -76,7 +76,7 @@ public static class AuthEndpoints
     /// locked account's further tries aren't written: only the try that locked it, so no one can flood the log with an address.
     /// <para>0.30.0: a right password no longer resets the failed-attempt count (R24). Identity's <c>CheckPasswordSignInAsync</c> did, because
     /// its own two-factor flag is never set; with a second step to come, alternating fresh password sign-ins with code guesses would then have
-    /// had no limit. The count starts again in <see cref="SignInGate.CompleteAsync"/>, once every step this sign-in needs has passed. A wrong
+    /// had no limit. The count starts again when the gate completes the sign-in (<c>SignInGate.CompleteAsync</c>), once every step this sign-in needs has passed. A wrong
     /// password is counted in one statement (<see cref="TwoStepUser.CountFailureAsync"/>, R25), so guesses sent together all count.</para>
     /// </summary>
     private static async Task<PasswordCheck> CheckPasswordAsync(HttpContext http, UserManager<AppUser> users, CmmsDbContext db, AppUser user, string? password,
@@ -172,7 +172,7 @@ public static class AuthEndpoints
                 : PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow) ? ("password-expired", PasswordRules.Expired)
                 : (req.Password ?? "").Length < rules.PasswordMinLength ? ("password-rules", PasswordRules.RulesChanged) : null;
             // R27: with two-step, the second step comes first and the new password after it (POST /auth/two-step/new-password).
-            if (renew is not null && SignInGate.HasTwoStep(user)) return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, newPassword: true, ct);
+            if (renew is not null && await SignInGate.HasTwoStepAsync(users, user)) return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, newPassword: true, ct);
             if (renew is { } r) return RenewFirst(r.Code, r.Message);
             return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, ct);
         }).AllowAnonymous().SignsIn();
@@ -302,7 +302,7 @@ public static class AuthEndpoints
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
             // R27: a person with two-step gets no new password from the password alone. The one sent here is dropped; the ticket leads to the
             // second step, then to POST /auth/two-step/new-password. Nothing changes: no new password, no device signed out.
-            if (SignInGate.HasTwoStep(user))
+            if (await SignInGate.HasTwoStepAsync(users, user))
                 return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, newPassword: true, ct);
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)

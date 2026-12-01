@@ -501,6 +501,87 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await PasswordAsync(fx.Client(), person.Email, "Renewed0ne!x"));
     }
 
+    /// <summary>A passkey for the person, as Task 8's registration will store it (Identity's own passkeys table); two-step isn't marked on.</summary>
+    private async Task AddPasskeyAsync(Guid userId)
+    {
+        using var scope = fx.Factory!.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<FourC.Cmms.Core.Identity.AppUser>>();
+        var user = (await users.FindByIdAsync(userId.ToString()))!;
+        var added = await users.AddOrUpdatePasskeyAsync(user, new Microsoft.AspNetCore.Identity.UserPasskeyInfo(
+            System.Security.Cryptography.RandomNumberGenerator.GetBytes(16), System.Security.Cryptography.RandomNumberGenerator.GetBytes(77),
+            DateTimeOffset.UtcNow, 0, ["internal"], true, false, false, [], []));
+        Assert.True(added.Succeeded, string.Join("; ", added.Errors.Select(e => e.Code)));
+    }
+
+    private HttpClient Phone()
+    {
+        var phone = fx.Client();
+        phone.DefaultRequestHeaders.UserAgent.ParseAdd(AndroidUa);
+        return phone;
+    }
+
+    [SkippableFact]
+    public async Task Passkey_only_person_gets_no_setup_from_the_password()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await AddPasskeyAsync(org.AdminId); // the passkey row alone: no authenticator, no recovery codes, two-step not marked on
+        var phone = Phone();
+
+        // R29: in the Android app (no passkeys there) the password alone gets no setup and no ticket.
+        var login = await PasswordAsync(phone, org.AdminEmail);
+
+        var body = await Refused(login, HttpStatusCode.Forbidden, "two-step-unavailable");
+        Assert.Equal("Sign in on the web with your passkey, or use a recovery code.", body.GetProperty("title").GetString());
+        Assert.False(SetsCookie(login, Ticket));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await phone.PostAsync("/api/auth/two-step/setup/start", null)).StatusCode);
+        // Not on the web either: the passkey comes first, and its unverified ticket can't open the setup.
+        var web = await PasswordAsync(fx.Client(), org.AdminEmail);
+        var asked = await Refused(web, HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(["passkey"], asked.GetProperty("methods").EnumerateArray().Select(m => m.GetString()!).ToArray());
+        var ticket = OperatorAuthTests.CookieValue(web, Ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, ticket).PostAsync("/api/auth/two-step/setup/start", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, ticket).PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false })).StatusCode);
+        Assert.Null(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.ProtectedTotpSecret).SingleAsync()));
+        // An Arabic phone hears it in Arabic.
+        var arabic = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new { email = org.AdminEmail, password = AdminPassword }) };
+        arabic.Headers.Add("Accept-Language", "ar");
+        var ar = await Refused(await Phone().SendAsync(arabic), HttpStatusCode.Forbidden, "two-step-unavailable");
+        Assert.Equal("سجّل الدخول على الويب بمفتاح المرور، أو استخدم رمز استرداد.", ar.GetProperty("title").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Required_person_with_a_passkey_passes_it_before_setup()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+        await AddPasskeyAsync(org.AdminId);
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(x => x.SetProperty(u => u.TwoStepEnabledAt, DateTimeOffset.UtcNow)));
+
+        // Required, no authenticator, but a passkey: that comes first (two-step, not setup) on the web; nothing usable on the phone.
+        var web = await PasswordAsync(fx.Client(), org.AdminEmail);
+        var asked = await Refused(web, HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(["passkey"], asked.GetProperty("methods").EnumerateArray().Select(m => m.GetString()!).ToArray());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, OperatorAuthTests.CookieValue(web, Ticket)).PostAsync("/api/auth/two-step/setup/start", null)).StatusCode);
+        await Refused(await PasswordAsync(Phone(), org.AdminEmail), HttpStatusCode.Forbidden, "two-step-unavailable");
+
+        // With recovery codes too (until Task 8's passkey step exists): one of them is the second step, then the setup on the verified ticket.
+        var (codes, hashes) = RecoveryCodes.New(fx.RecoveryKey);
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(x => x.SetProperty(u => u.RecoveryCodeHashes, hashes)));
+        var c = fx.Client();
+        var both = await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(["recovery", "passkey"], both.GetProperty("methods").EnumerateArray().Select(m => m.GetString()!).ToArray());
+        await Refused(await CodeAsync(c, recoveryCode: codes[0]), HttpStatusCode.Forbidden, "two-step-setup");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        await Refused(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }), HttpStatusCode.Forbidden, "two-step-setup"); // no skipping it
+        var start = await Ok(await c.PostAsync("/api/auth/two-step/setup/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }));
+        await Ok(await c.GetAsync("/api/auth/me"));
+    }
+
     [SkippableFact]
     public async Task Setup_at_sign_in_has_15_minutes()
     {
@@ -521,10 +602,10 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.InRange(issued.Properties.ExpiresUtc!.Value, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
         // The person last signed in an hour ago, so the tickets below are refused or accepted for their time alone.
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(x => x.SetProperty(u => u.LastLoginAt, DateTimeOffset.UtcNow.AddHours(-1))));
-        string StartedAgo(int minutes)
+        string StartedAgo(int minutes, int afterPassword = 1)
         {
             var startedAt = DateTimeOffset.UtcNow.AddMinutes(-minutes);
-            var passwordAt = startedAt.AddMinutes(-1);
+            var passwordAt = startedAt.AddMinutes(-afterPassword);
             var claims = issued.Principal.Claims.Select(cl => new Claim(cl.Type,
                 cl.Type == SignInGate.PasswordAtClaim ? passwordAt.UtcTicks.ToString(CultureInfo.InvariantCulture)
                 : cl.Type == SignInGate.SetupStartedClaim ? startedAt.UtcTicks.ToString(CultureInfo.InvariantCulture) : cl.Value));
@@ -532,6 +613,12 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
                 new AuthenticationProperties { IssuedUtc = startedAt, ExpiresUtc = startedAt + SignInGate.SetupTicketLife }, SignInGate.PendingScheme));
         }
         Assert.Contains(issued.Principal.Claims, cl => cl.Type == SignInGate.SetupStartedClaim);
+        // Starting again (a new secret) doesn't move the deadline: no new ticket, the first one still holds.
+        var again = await c.PostAsync("/api/auth/two-step/setup/start", null);
+        await Ok(again);
+        Assert.False(SetsCookie(again, Ticket));
+        // A setup can only start within the password's own 5 minutes: a ticket claiming one started 6 minutes after it is refused.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, StartedAgo(2, afterPassword: 6)).PostAsync("/api/auth/two-step/setup/start", null)).StatusCode);
 
         // Started 16 minutes ago: refused (and nothing saved).
         Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, StartedAgo(16)).PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = token, code = Authenticator.Code(secret) })).StatusCode);

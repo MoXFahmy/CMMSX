@@ -67,6 +67,7 @@ public static class SignInGate
     public const string SignInAgain = "Your sign-in timed out. Enter your e-mail and password again.";
     public const string CheckTime = "Check that the time on your phone is set automatically, then try again.";
     public const string ChooseNewPassword = "Choose a new password.";
+    public const string NothingUsableHere = "Sign in on the web with your passkey, or use a recovery code.";
 
     /// <summary>How long "Keep me signed in" lasts on a technician device (Android app or technician view) without use.</summary>
     private static readonly TimeSpan TechnicianSignIn = TimeSpan.FromDays(30);
@@ -83,8 +84,16 @@ public static class SignInGate
         public DateTimeOffset Deadline => SetupStartedAt is { } started ? started + SetupTicketLife : PasswordAt + PendingLife;
     }
 
-    /// <summary>Whether a person has two-step on (R27: their new password then waits for the second step).</summary>
-    public static bool HasTwoStep(AppUser user) => user.TwoStepEnabledAt is not null;
+    /// <summary>
+    /// Whether the person has any second step at all (R29): two-step turned on, an authenticator, recovery codes, or a passkey (a row in
+    /// Identity's passkeys table counts on its own). Then the password alone never reaches the setup at sign-in, and a new password waits for
+    /// the second step (R27). Anything that says two-step is on counts, so a half-cleared person is refused rather than let through.
+    /// </summary>
+    public static async Task<bool> HasTwoStepAsync(UserManager<AppUser> users, AppUser user) =>
+        user.TwoStepEnabledAt is not null || user.ProtectedTotpSecret is not null || user.RecoveryCodeHashes.Count > 0 || await HasPasskeyAsync(users, user);
+
+    private static async Task<bool> HasPasskeyAsync(UserManager<AppUser> users, AppUser user) =>
+        users.SupportsUserPasskey && (await users.GetPasskeysAsync(user)).Count > 0;
 
     // ---------------- Set-up ----------------
 
@@ -133,10 +142,12 @@ public static class SignInGate
     // ---------------- After the first step ----------------
 
     /// <summary>
-    /// The first step passed (and every check before the gate). A person who neither has two-step nor is required to signs in now
-    /// (<see cref="CompleteAsync"/>). Otherwise no session: a ticket and <c>403 { code: "two-step", methods }</c>, or <c>"two-step-setup"</c>
-    /// when they must set up the authenticator app first (required without one, or no method this device can use). A passkey is a second
-    /// step of its own (§6.2), so it signs in unless the authenticator must still be set up.
+    /// The first step passed (and every check before the gate). A person who neither has two-step nor is required to signs in now. A person
+    /// with no second step at all who is required to have one sets up the authenticator app from the password alone (there is nothing to
+    /// pass first): <c>403 { code: "two-step-setup" }</c>. Anyone with a second step must pass one first (R29): a ticket and
+    /// <c>403 { code: "two-step", methods }</c>, and a required person without an authenticator sets it up only after that, on the verified
+    /// ticket; when this device can use none of their methods (a passkey only, in the Android app), <c>403 { code: "two-step-unavailable" }</c>
+    /// and no ticket. A passkey is a second step of its own (§6.2).
     /// </summary>
     public static Task<IResult> AfterFirstStepAsync(HttpContext http, AppUser user, SignInOptions opts, FirstStep how, CancellationToken ct) =>
         AfterFirstStepAsync(http, user, opts, how, newPassword: false, ct);
@@ -152,28 +163,36 @@ public static class SignInGate
         var db = services.GetRequiredService<CmmsDbContext>();
         var users = services.GetRequiredService<UserManager<AppUser>>();
         var required = await TwoStepRules.RequiredAsync(db, services.GetRequiredService<PermissionService>(), user, ct);
-        var now = DateTimeOffset.UtcNow;
-        var setup = false;
-        List<string> methods = [];
-        if (required || HasTwoStep(user))
+        // A person who must use two-step must have the authenticator app (§6.2).
+        var setup = required && user.ProtectedTotpSecret is null;
+        Task Issue(bool verified) =>
+            IssueTicketAsync(http, new Ticket(user.Id, DateTimeOffset.UtcNow, user.SecurityStamp ?? "", opts, Verified: verified, Setup: setup, NewPassword: newPassword));
+
+        // Proven enough already: nothing to pass first (no second step at all), or a passkey was it. Setup, a new password, or the session.
+        if (!await HasTwoStepAsync(users, user) || how == FirstStep.Passkey)
         {
-            methods = await MethodsAsync(http, users, user);
-            // A person who must use two-step must have the authenticator app (§6.2); a device that can use none of the person's methods sets it up too.
-            setup = (required && user.ProtectedTotpSecret is null) || methods.Count == 0;
-        }
-        // No second step to come: nobody asks for one, or a passkey was it (§6.2).
-        if (!setup && (methods.Count == 0 || how == FirstStep.Passkey))
-        {
+            var verified = how == FirstStep.Passkey;
+            if (setup)
+            {
+                await Issue(verified);
+                return SetUpFirstAnswer();
+            }
             if (!newPassword) return await CompleteAsync(http, user, opts, ct);
-            await IssueTicketAsync(http, new Ticket(user.Id, now, user.SecurityStamp ?? "", opts, Verified: true, Setup: false, NewPassword: true));
+            await IssueTicketAsync(http, new Ticket(user.Id, DateTimeOffset.UtcNow, user.SecurityStamp ?? "", opts, Verified: true, Setup: false, NewPassword: true));
             return await NewPasswordFirstAsync(db, user, ct);
         }
-        await IssueTicketAsync(http, new Ticket(user.Id, now, user.SecurityStamp ?? "", opts, Verified: false, Setup: setup, NewPassword: newPassword));
-        return setup
-            ? Results.Problem(title: Translator.T(SetUpFirst), statusCode: StatusCodes.Status403Forbidden, extensions: new Dictionary<string, object?> { ["code"] = "two-step-setup" })
-            : Results.Problem(title: Translator.T(EnterCode), statusCode: StatusCodes.Status403Forbidden,
-                extensions: new Dictionary<string, object?> { ["code"] = "two-step", ["methods"] = methods });
+
+        var methods = await MethodsAsync(http, users, user);
+        if (methods.Count == 0)
+            return Results.Problem(title: Translator.T(NothingUsableHere), statusCode: StatusCodes.Status403Forbidden,
+                extensions: new Dictionary<string, object?> { ["code"] = "two-step-unavailable" });
+        await Issue(verified: false);
+        return Results.Problem(title: Translator.T(EnterCode), statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?> { ["code"] = "two-step", ["methods"] = methods });
     }
+
+    private static IResult SetUpFirstAnswer() =>
+        Results.Problem(title: Translator.T(SetUpFirst), statusCode: StatusCodes.Status403Forbidden, extensions: new Dictionary<string, object?> { ["code"] = "two-step-setup" });
 
     /// <summary>The second steps this person has that this device can use: never a passkey in the Android app (D2).</summary>
     private static async Task<List<string>> MethodsAsync(HttpContext http, UserManager<AppUser> users, AppUser user)
@@ -181,8 +200,7 @@ public static class SignInGate
         var methods = new List<string>();
         if (user.ProtectedTotpSecret is not null) methods.Add("authenticator");
         if (user.RecoveryCodeHashes.Count > 0) methods.Add("recovery");
-        if (!Sessions.IsAndroidApp(http.Request.Headers.UserAgent.ToString()) && users.SupportsUserPasskey && (await users.GetPasskeysAsync(user)).Count > 0)
-            methods.Add("passkey");
+        if (!Sessions.IsAndroidApp(http.Request.Headers.UserAgent.ToString()) && await HasPasskeyAsync(users, user)) methods.Add("passkey");
         return methods;
     }
 
@@ -192,8 +210,9 @@ public static class SignInGate
     /// Signs a person in once every step this sign-in needs has passed (0.25.0's <c>CompleteSignInAsync</c>): every sign-in is a device they
     /// (or an administrator) can sign out later. With one session per person on, another device still signed in is named (409
     /// <c>other-session</c>) and ended only when the person says so. Task 11's sign-in alerts and Task 12's session limits hook in here.
+    /// Private: other features reach it only through <see cref="AfterFirstStepAsync(HttpContext, AppUser, SignInOptions, FirstStep, CancellationToken)"/>.
     /// </summary>
-    public static async Task<IResult> CompleteAsync(HttpContext http, AppUser user, SignInOptions opts, CancellationToken ct)
+    private static async Task<IResult> CompleteAsync(HttpContext http, AppUser user, SignInOptions opts, CancellationToken ct)
     {
         var begun = await BeginSessionAsync(http, user, opts, ct);
         return begun.Session is { } session ? await SignInCookieAsync(http, user, opts, session) : begun.Asked!;
@@ -275,7 +294,6 @@ public static class SignInGate
         var address = VisitorAddress.Of(http, config); // in memory only (0.29.0)
         if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
         if (await ReadTicketAsync(http) is not { } ticket) return await EndTicketAsync(http, TimedOut());
-        if (ticket.Setup) return Results.Problem(title: Translator.T(TwoStepEndpoints.NotOn), statusCode: StatusCodes.Status400BadRequest);
         var recovery = !string.IsNullOrWhiteSpace(req?.RecoveryCode);
         var outcome = await db.InTransactionAsync(async tk =>
         {
@@ -283,6 +301,8 @@ public static class SignInGate
             if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(WrongCode(hint: false), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true, CountForAddress: true);
+            // Nothing to check a code against (the setup at sign-in of a person with no second step yet): not a guess.
+            if (!await HasTwoStepAsync(users, user)) return new Outcome(Results.Problem(title: Translator.T(TwoStepEndpoints.NotOn), statusCode: StatusCodes.Status400BadRequest));
             var hint = false;
             var right = recovery ? TwoStepUser.UseRecoveryCode(user, req!.RecoveryCode, keys) : TwoStepUser.Verify(user, req?.Code, dp, DateTimeOffset.UtcNow, out hint);
             if (!right)
@@ -299,6 +319,8 @@ public static class SignInGate
             }
             if (recovery) AuditLog.Event(db, "AppUser", user.Id, "RecoveryCodeUsed", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
             await db.SaveChangesAsync(tk); // the code's step, or the spent recovery code
+            // R29: a required person without an authenticator sets it up now, on the verified ticket.
+            if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true);
             // R27: the new password comes next, on the verified ticket; nothing about the password has changed yet.
             if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true);
             var begun = await BeginSessionAsync(http, user, ticket.Options, tk);
@@ -325,7 +347,8 @@ public static class SignInGate
             if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
-            if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true); // no session before the new password
+            if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true); // no session before the setup
+            if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true); // nor before the new password
             var begun = await BeginSessionAsync(http, user, opts, tk);
             return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
@@ -386,7 +409,9 @@ public static class SignInGate
 
     /// <summary>
     /// <c>POST /api/auth/two-step/setup/start</c>: a new authenticator secret, as in My account (<see cref="TwoStepEndpoints.NewSetup"/>), for the
-    /// person on a setup ticket who has no authenticator yet. Nothing is saved; the ticket comes back good for 15 minutes from now (R28).
+    /// person on a setup ticket who has no authenticator yet. R29: on a verified ticket, or for a person with no second step at all (else the
+    /// password alone would replace a second step the person has). Nothing is saved. The first start gives the ticket 15 minutes from then
+    /// (R28); later starts don't move it.
     /// </summary>
     private static async Task<IResult> SetupStartAsync(HttpContext http, CmmsDbContext db, UserManager<AppUser> users, IDataProtectionProvider dp,
         SignInGuard guard, IConfiguration config, CancellationToken ct)
@@ -398,16 +423,17 @@ public static class SignInGate
         if (await RefusalAsync(db, user, ticket, ct) is { } refused) return await EndTicketAsync(http, refused);
         // Set up meanwhile (another tab), or the ticket already led to a sign-in: from the password again, which then asks for the code.
         if (user!.LastLoginAt > ticket.PasswordAt || user.ProtectedTotpSecret is not null) return await EndTicketAsync(http, TimedOut());
+        if (!ticket.Verified && await HasTwoStepAsync(users, user)) return await EndTicketAsync(http, TimedOut());
         if (await users.IsLockedOutAsync(user)) return await EndTicketAsync(http, Locked());
-        // R28: installing an authenticator app takes time; the ticket now lasts 15 minutes from here.
-        await IssueTicketAsync(http, ticket with { SetupStartedAt = DateTimeOffset.UtcNow });
+        // R28: installing an authenticator app takes time; the ticket lasts 15 minutes from the first start.
+        if (ticket.SetupStartedAt is null) await IssueTicketAsync(http, ticket with { SetupStartedAt = DateTimeOffset.UtcNow });
         return Results.Ok(TwoStepEndpoints.NewSetup(user, dp));
     }
 
     /// <summary>
     /// <c>POST /api/auth/two-step/setup/confirm</c> <c>{ setupToken, code }</c>: the same confirmation as My account
-    /// (<see cref="TwoStepEndpoints.ConfirmSetupAsync"/>, which answers with the recovery codes), holding the person's row. Once confirmed the
-    /// ticket comes back verified, so <c>/finish</c> signs in after the person has seen their codes.
+    /// (<see cref="TwoStepEndpoints.ConfirmSetupAsync"/>, which answers with the recovery codes), holding the person's row; the same R29 rule as
+    /// the start. Once confirmed the ticket comes back verified, so <c>/finish</c> signs in after the person has seen their codes.
     /// </summary>
     private static async Task<IResult> SetupConfirmAsync(TwoStepEndpoints.ConfirmRequest req, HttpContext http, CmmsDbContext db, UserManager<AppUser> users,
         IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, SignInGuard guard, IConfiguration config, CancellationToken ct)
@@ -421,6 +447,9 @@ public static class SignInGate
             if (await RefusalAsync(db, user, ticket, tk) is { } refused) return (refused, true, false);
             if (user!.LastLoginAt > ticket.PasswordAt) return (TimedOut(), true, false);
             if (await users.IsLockedOutAsync(user)) return (Locked(), true, false);
+            // R29, as at the start; a repeat of a confirmation that already went through (double tap) still answers "done".
+            if (!ticket.Verified && await HasTwoStepAsync(users, user) && !await TwoStepEndpoints.SetupAlreadyConfirmedAsync(user, req.SetupToken, dp))
+                return (TimedOut(), true, false);
             var (confirmed, ok) = await TwoStepEndpoints.ConfirmSetupAsync(db, user, req, dp, keys, mail, tk);
             return (confirmed, false, ok);
         }, ct);
@@ -501,7 +530,9 @@ public static class SignInGate
             Flag(VerifiedClaim), Flag(SetupClaim), Flag(NewPasswordClaim), started);
         // The time inside the ticket, whatever the cookie says: never from the future, and not past its deadline.
         var now = DateTimeOffset.UtcNow;
-        if (at > now.AddMinutes(1) || started > now.AddMinutes(1) || started < at || (started is not null && !ticket.Setup) || now > ticket.Deadline) return null;
+        // A setup starts within the password's own 5 minutes, once (R28): no ticket lives longer than 5 + 15 minutes.
+        if (at > now.AddMinutes(1) || started > now.AddMinutes(1) || started < at || started > at + PendingLife || (started is not null && !ticket.Setup)
+            || now > ticket.Deadline) return null;
         return ticket;
 
         static DateTimeOffset? Time(string? value) =>

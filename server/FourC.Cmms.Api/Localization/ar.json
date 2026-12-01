@@ -1507,5 +1507,6 @@
  "Your sign-in timed out. Enter your e-mail and password again.": "انتهت مهلة تسجيل الدخول. أدخل بريدك الإلكتروني وكلمة المرور مرة أخرى.",
  "Check that the time on your phone is set automatically, then try again.": "تأكد من ضبط الوقت على هاتفك تلقائيًا، ثم حاول مرة أخرى.",
  "An administrator reset your password. Choose a new one.": "أعاد أحد المسؤولين تعيين كلمة المرور. اختر كلمة جديدة.",
- "Choose a new password.": "اختر كلمة مرور جديدة."
+ "Choose a new password.": "اختر كلمة مرور جديدة.",
+ "Sign in on the web with your passkey, or use a recovery code.": "سجّل الدخول على الويب بمفتاح المرور، أو استخدم رمز استرداد."
 }
