@@ -6,7 +6,7 @@ import { StorageSettings } from './StorageSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Badge, Button, Card, Checkbox, ColorInput, FileButton, Group, Modal, MultiSelect, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, Tabs, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
@@ -408,6 +408,15 @@ function UserSettings() {
       purchaseApprovalLimit: u.purchaseApprovalLimit ?? '', siteIds: u.siteIds ?? [], locationIds: u.locationIds ?? [] } : blank);
     form.clearErrors(); m.open();
   };
+  // An access review (0.30.0) sends the reviewer here with ?edit=<person>: that person's form opens once, when the list has loaded.
+  const askedFor = useRef(false);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('edit');
+    if (!id || !data || askedFor.current) return;
+    askedFor.current = true;
+    const person = data.find((u) => u.id === id);
+    if (person) open(person);
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (v: typeof blank) => {
     const body = { ...v, purchaseApprovalLimit: v.purchaseApprovalLimit === '' ? null : v.purchaseApprovalLimit };
     // An invitation has no password: the person chooses theirs from the e-mailed link (0.29.4).

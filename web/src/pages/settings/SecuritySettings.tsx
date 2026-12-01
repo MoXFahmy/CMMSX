@@ -3,10 +3,13 @@ import { Button, Card, Group, NumberInput, Stack, Switch, Tabs, Text, Title } fr
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router';
+import { P, useAuth } from '@/auth/AuthContext';
 import { api, get, put } from '@/api/client';
 import type { SecuritySettings as Security } from '@/api/types';
 import { fromNow, handleFormError, notifySuccess } from '@/components/utils';
 import { DEFAULT_SECURITY, securityProblems } from '@/pages/auth/signIn';
+import { AccessReviewsTab } from './AccessReviewsTab';
 import { AlertsRule } from './AlertsRule';
 import { NetworksRule } from './NetworksRule';
 import { SecurityOverview } from './SecurityOverview';
@@ -21,14 +24,19 @@ type LastChanged = { key: string; userName: string | null; timestamp: string };
 /** Settings › Security (0.25.0): an Overview (0.30.0) and the Rules: password rules, one session per person and how long the activity log keeps changes. */
 export function SecuritySettings({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
+  // Access reviews are for the people who manage users; coming back from a review lands on its tab (?tab=access-reviews).
+  const reviews = useAuth().can(P.usersManage);
+  const asked = new URLSearchParams(useLocation().search).get('tab');
   return (
-    <Tabs defaultValue="overview" keepMounted={false}>
+    <Tabs defaultValue={asked === 'access-reviews' && reviews ? 'access-reviews' : 'overview'} keepMounted={false}>
       <Tabs.List mb="lg">
         <Tabs.Tab value="overview">{t('securityOverview.tabOverview')}</Tabs.Tab>
         <Tabs.Tab value="rules">{t('securityOverview.tabRules')}</Tabs.Tab>
+        {reviews && <Tabs.Tab value="access-reviews">{t('securityOverview.tabReviews')}</Tabs.Tab>}
       </Tabs.List>
       <Tabs.Panel value="overview"><SecurityOverview editable={editable} /></Tabs.Panel>
       <Tabs.Panel value="rules"><SecurityRules editable={editable} /></Tabs.Panel>
+      {reviews && <Tabs.Panel value="access-reviews"><AccessReviewsTab /></Tabs.Panel>}
     </Tabs>
   );
 }

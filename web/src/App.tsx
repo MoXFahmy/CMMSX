@@ -11,6 +11,8 @@ import { AssetsPage } from './pages/assets/AssetsPage';
 import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { AccessReviewPage } from './pages/settings/AccessReviewPage';
+import { AccessReviewPrintPage } from './print/AccessReviewPrintPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { WorkOrdersPage } from './pages/work/WorkOrdersPage';
 import { WorkOrderDetailPage } from './pages/work/WorkOrderDetailPage';
@@ -83,6 +85,7 @@ export function App() {
       <Route path="purchasing/orders/:id/print" element={<PoPrintPage />} />
       <Route path="work-requests/:id/print" element={<RequestPrintPage />} />
       <Route path="work-orders/:id/print" element={<WorkOrderPrintPage />} />
+      <Route path="settings/security/access-reviews/:id/print" element={<AccessReviewPrintPage />} />
       <Route path="labels" element={<LabelsPage />} />
       <Route path="q/:type/:id" element={<QrRedirect />} />
       <Route element={<AppLayout />}>
@@ -131,6 +134,7 @@ export function App() {
         <Route path="reports/budgets" element={<BudgetsPage />} />
         <Route path="reports/:key" element={<ReportViewPage />} />
         <Route path="account/two-step" element={<AccountTwoStepPage />} />
+        <Route path="settings/security/access-reviews/:id" element={<AccessReviewPage />} />
         <Route path="settings/*" element={<SettingsPage />} />
         <Route path="soon/:module" element={<ComingSoonPage />} />
         <Route path="login" element={<AfterLogin />} />

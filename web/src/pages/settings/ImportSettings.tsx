@@ -16,7 +16,7 @@ const SHOWN = 200;
 const OUTCOME_COLOR: Record<RowResult['outcome'], string> = { New: 'teal', Changed: 'blue', Unchanged: 'gray', Problem: 'red' };
 const JOB_COLOR: Record<ImportJob['status'], string> = { Queued: 'gray', Running: 'blue', Done: 'teal', Failed: 'red' };
 
-function saveBlob(blob: Blob, name: string) {
+export function saveBlob(blob: Blob, name: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
