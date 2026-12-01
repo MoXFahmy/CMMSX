@@ -79,6 +79,8 @@ export type Me = {
   home?: { cards: HomeCard[]; hiddenModules: string[] };
   /** The organization's subscription (0.29.4); the app shows a banner while it is read-only. */
   subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null; setup?: boolean };
+  /** 0.30.0: whether this person uses two-step, must, and should see the weekly reminder to administrators. */
+  twoStep?: { enabled: boolean; required: boolean; nudge: boolean };
 };
 
 export type Site = {
@@ -640,6 +642,9 @@ export interface SecuritySettings {
   /** null = keep every change. */
   activityRetentionMonths: number | null;
 }
+
+/** Who must use two-step sign-in (0.30.0): group names, and how many people that asks and how many already use it. */
+export interface TwoStepRule { requireFor: string[]; asked: number; already: number }
 
 /** One activity log entry (0.25.0). `changes` is the stored JSON of changed fields; masked values read "••••". */
 export type ActivityRow = {

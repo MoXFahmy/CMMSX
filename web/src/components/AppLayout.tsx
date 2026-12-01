@@ -13,6 +13,7 @@ import { AlertBell } from '@/components/AlertBell';
 import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
+import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
   IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
@@ -172,6 +173,7 @@ export function AppLayout() {
       </AppShell.Navbar>
       <AppShell.Main>
         <SubscriptionBanner subscription={me?.subscription} />
+        <TwoStepNudge />
         {!online && (
           <Alert color="orange" icon={<IconCloudOff size={18} />} mb="md" title={t('offline.title')}>
             {t('offline.body')}

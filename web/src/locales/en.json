@@ -3312,6 +3312,29 @@
     "historyRange": "Enter 0 to 24.",
     "retentionRange": "Keep at least 12 months, at most 120, or leave it empty."
   },
+  "twoStep": {
+    "title": "Two-step sign-in",
+    "intro": "Choose who must sign in with a code from an authenticator app as well as their password. Nothing is required until you tick a group. Anyone can turn it on for themselves.",
+    "group": {
+      "administrators": "Administrators",
+      "approvers": "Approvers",
+      "buyers": "Buyers",
+      "everyone": "Everyone"
+    },
+    "hint": {
+      "administrators": "People who can manage users or settings.",
+      "approvers": "People who can approve purchase orders or purchase requests.",
+      "buyers": "People who can create purchase orders.",
+      "everyone": "Every person who signs in. This covers the other three."
+    },
+    "counts": "{{asked}} people will be asked to set up two-step at their next sign-in; {{already}} already use it.",
+    "note": "People already signed in are not signed out. Service accounts and API keys are never asked.",
+    "save": "Save two-step rule",
+    "lastChanged": "Last changed by {{name}}, {{when}}",
+    "nudge": "Protect your organization: require two-step sign-in for administrators.",
+    "nudgeLink": "Open the setting",
+    "nudgeDismiss": "Remind me next week"
+  },
   "activity": {
     "title": "Activity log",
     "intro": "Every change and sign-in in your organization, newest first. Masked values show as ••••.",

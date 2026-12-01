@@ -7,6 +7,7 @@ import { api, get, put } from '@/api/client';
 import type { SecuritySettings as Security } from '@/api/types';
 import { fromNow, handleFormError, notifySuccess } from '@/components/utils';
 import { DEFAULT_SECURITY, securityProblems } from '@/pages/auth/signIn';
+import { TwoStepRule } from './TwoStepRule';
 
 type Key = 'passwordMinLength' | 'passwordExpiryDays' | 'passwordHistory' | 'oneSessionPerUser' | 'activityRetentionMonths';
 const KEYS: Key[] = ['passwordMinLength', 'passwordExpiryDays', 'passwordHistory', 'oneSessionPerUser', 'activityRetentionMonths'];
@@ -46,8 +47,10 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
   if (!data) return null;
   const hint = (text: string, key: Key) => <>{text}{changed(key) && <><br />{changed(key)}</>}</>;
   return (
+    <Stack maw={640}>
+    <TwoStepRule editable={editable} />
     <form onSubmit={submit}>
-      <Stack maw={640}>
+      <Stack>
         <Card><Stack>
           <Title order={5}>{t('security.passwords')}</Title>
           <NumberInput w={260} label={t('security.minLength')} description={hint(t('security.minLengthHint'), 'passwordMinLength')} min={8} max={64} allowDecimal={false}
@@ -72,5 +75,6 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
         {editable && <Group><Button type="submit" disabled={!form.isDirty()}>{t('common.save')}</Button></Group>}
       </Stack>
     </form>
+    </Stack>
   );
 }

@@ -335,7 +335,16 @@ public static class AuthEndpoints
                 permissions = permissions.Order(),
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
+                twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
             });
+        }).RequireAuthorization();
+
+        // The administrator's weekly reminder was shown (0.30.0): quiet for 7 days.
+        g.MapPost("/me/two-step/nudge-seen", async (ITenantContext ctx, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoStepNudgedAt, now), ct);
+            return Results.Ok(new { ok = true });
         }).RequireAuthorization();
 
         // A person's language; null goes back to the organization's default.
@@ -462,6 +471,17 @@ public static class AuthEndpoints
     }
 
     /// <summary>For the site switch: every site the person may see (ignoring the switch), and the site this request was narrowed to.</summary>
+    /// <summary>0.30.0: whether the person uses two-step, must, and should see the weekly reminder (administrators only, while the organization requires nobody).</summary>
+    private static async Task<object> TwoStepStateAsync(CmmsDbContext db, PermissionService perms, AppUser user, Tenant tenant, HashSet<string> permissions, DateTimeOffset now, CancellationToken ct)
+    {
+        var enabled = user.TwoStepEnabledAt != null;
+        var groups = tenant.Settings.Security.RequireTwoStepFor;
+        var required = await TwoStepRules.RequiredAsync(db, perms, user, ct);
+        var nudge = !user.IsServiceAccount && !enabled && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
+            && (user.TwoStepNudgedAt is null || user.TwoStepNudgedAt < now.AddDays(-7));
+        return new { enabled, required, nudge };
+    }
+
     private static async Task<object> AccessViewAsync(CmmsDbContext db, HttpContext http)
     {
         var access = Access.Of(http) ?? UserAccess.Everything;
