@@ -90,6 +90,19 @@ function BiometricSetting() {
   return <Switch label={t('techLock.setting')} description={t('techLock.settingHint')} checked={on} onChange={(e) => void change(e.currentTarget.checked)} />;
 }
 
+/** "Two-step sign-in" (0.30.0): the same page as the full app's My account; it needs a connection, so it shows only while online. */
+function TwoStepLink() {
+  const { t } = useTranslation();
+  const { online } = useTech();
+  if (!online) return null;
+  return (
+    <Group justify="space-between" wrap="nowrap" gap="sm">
+      <Text fz="sm">{t('twoStep.title')}</Text>
+      <Anchor fz="sm" href="/account/two-step" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('myTwoStep.manage')}</Anchor>
+    </Group>
+  );
+}
+
 /** The technician view (/tech): works from the phone's copy and sends changes when there is signal. */
 export function TechApp() {
   return (
@@ -306,6 +319,7 @@ function SyncPage() {
     <Stack gap="sm">
       <PausedNotice />
       <BiometricSetting />
+      <TwoStepLink />
       <Card withBorder p="sm">
         <Group justify="space-between">
           <div>

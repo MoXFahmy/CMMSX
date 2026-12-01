@@ -1,7 +1,12 @@
 import type { SecuritySettings } from '@/api/types';
 
-/** What a sign-in answer asks for next (0.25.0): done, a new password first, confirming another device's session, the organization's subscription having ended (0.29.4), or an error to show. */
-export type SignInStep = 'done' | 'renew' | 'other-session' | 'unconfirmed' | 'ended' | 'error';
+/**
+ * What a sign-in answer asks for next: done, a new password first (with the old one), confirming another device's session, the
+ * organization's subscription having ended (0.29.4), or an error to show. 0.30.0 adds the second step: a code (`two-step`), setting up the
+ * authenticator app first (`two-step-setup`), no way to pass the second step on this device (`two-step-unavailable`), and a new password
+ * chosen after the second step, without the old one (`new-password`).
+ */
+export type SignInStep = 'done' | 'renew' | 'other-session' | 'unconfirmed' | 'ended' | 'two-step' | 'two-step-setup' | 'two-step-unavailable' | 'new-password' | 'error';
 
 function codeOf(body: unknown): string | undefined {
   return body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string' ? (body as { code: string }).code : undefined;
@@ -10,7 +15,9 @@ function codeOf(body: unknown): string | undefined {
 export function signInStep(status: number, body: unknown): SignInStep {
   if (status >= 200 && status < 300) return 'done';
   const code = codeOf(body);
-  if (status === 403 && (code === 'password-expired' || code === 'password-rules')) return 'renew';
+  // An administrator's reset (0.30.0) is renewed with the old password, like an expired one.
+  if (status === 403 && (code === 'password-expired' || code === 'password-rules' || code === 'password-reset-by-admin')) return 'renew';
+  if (status === 403 && (code === 'two-step' || code === 'two-step-setup' || code === 'two-step-unavailable' || code === 'new-password')) return code;
   if (status === 403 && code === 'email-unconfirmed') return 'unconfirmed';
   if (status === 403 && code === 'subscription-ended') return 'ended';
   if (status === 409 && code === 'other-session') return 'other-session';

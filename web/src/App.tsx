@@ -37,6 +37,7 @@ import { MyApprovalsPage } from './pages/approvals/MyApprovalsPage';
 import { WorkOrderPrintPage } from './pages/work/WorkOrderPrintPage';
 import { ReportsPage, ReportViewPage } from './pages/reports/ReportsPage';
 import { BudgetsPage } from './pages/reports/BudgetsPage';
+import { AccountTwoStepPage } from './pages/account/AccountTwoStepPage';
 
 import { TechApp } from './tech/TechApp';
 import { OperatorApp } from './operator/OperatorApp';
@@ -123,6 +124,7 @@ export function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/budgets" element={<BudgetsPage />} />
         <Route path="reports/:key" element={<ReportViewPage />} />
+        <Route path="account/two-step" element={<AccountTwoStepPage />} />
         <Route path="settings/*" element={<SettingsPage />} />
         <Route path="soon/:module" element={<ComingSoonPage />} />
         <Route path="login" element={<AfterLogin />} />
