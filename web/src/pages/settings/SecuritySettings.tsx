@@ -7,6 +7,7 @@ import { api, get, put } from '@/api/client';
 import type { SecuritySettings as Security } from '@/api/types';
 import { fromNow, handleFormError, notifySuccess } from '@/components/utils';
 import { DEFAULT_SECURITY, securityProblems } from '@/pages/auth/signIn';
+import { NetworksRule } from './NetworksRule';
 import { TwoStepRule } from './TwoStepRule';
 
 type Key = 'passwordMinLength' | 'passwordExpiryDays' | 'passwordHistory' | 'oneSessionPerUser' | 'activityRetentionMonths';
@@ -49,6 +50,7 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
   return (
     <Stack maw={640}>
     <TwoStepRule editable={editable} />
+    <NetworksRule editable={editable} />
     <form onSubmit={submit}>
       <Stack>
         <Card><Stack>

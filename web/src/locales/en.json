@@ -3326,6 +3326,24 @@
     "historyRange": "Enter 0 to 24.",
     "retentionRange": "Keep at least 12 months, at most 120, or leave it empty."
   },
+  "networks": {
+    "title": "Allowed networks",
+    "intro": "Choose the public address ranges your office users may use CMX from. Leave it empty to allow every network. Ranges look like 203.0.113.0/24; write one on each line.",
+    "personNote": "This covers office users on every device, the web and the Android app alike: the rule follows the person, not the device. Technicians and requesters are never restricted, so work in the field carries on.",
+    "yourAddress": "Your address now: {{address}}",
+    "yourAddressUnknown": "CMX can't tell your address now, so a list can't be saved safely. Try again from your normal connection.",
+    "rangesLabel": "Address ranges",
+    "rangesHint": "Public ranges only (not 10.x, 172.16–31.x, 192.168.x or 127.x). The list must include the address you are using now.",
+    "coverApiKeys": "Apply to API keys too",
+    "coverApiKeysHint": "Requests made with an API key from outside these ranges are refused.",
+    "save": "Save allowed networks",
+    "privateRange": "{{ranges}}: use public address ranges only.",
+    "lastChanged": "Last changed by {{name}}, {{when}}",
+    "refusedTitle": "This network isn't allowed",
+    "refusedBody": "Your organization lets office users in only from certain networks. You are still signed in: connect from your office network or VPN and try again, or ask your administrator.",
+    "tryAgain": "Try again",
+    "signOut": "Sign out"
+  },
   "twoStep": {
     "title": "Two-step sign-in",
     "intro": "Choose who must sign in with a code from an authenticator app as well as their password. Nothing is required until you tick a group. Anyone can turn it on for themselves.",
@@ -3390,6 +3408,7 @@
       "PasskeyAdded": "Passkey added",
       "PasskeyRemoved": "Passkey removed",
       "SignedInWithPasskey": "Signed in with a passkey",
+      "SignInRefusedNetwork": "Sign-in refused: network not allowed",
       "OtherSessionsEnded": "Other sessions ended",
       "PasswordChanged": "Password changed",
       "PasswordRenewed": "Password renewed",

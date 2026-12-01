@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Center, Loader } from '@mantine/core';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from './auth/AuthContext';
@@ -47,10 +48,15 @@ import { AvailabilityPage } from './pages/planning/AvailabilityPage';
 import { TimesheetPage } from './pages/planning/TimesheetPage';
 import { QrRedirect } from './pages/QrRedirect';
 import { ConfirmEmailPage } from './pages/AuthPages';
+import { NetworkRefusedPage } from './pages/NetworkRefusedPage';
+import { isNetworkRefused, subscribeNetworkRefused } from './pages/settings/networks';
 import { RequestFeedbackPage } from './pages/work/RequestFeedbackPage';
 export function App() {
   const { me, loading } = useAuth();
   const location = useLocation();
+  const networkRefused = useSyncExternalStore(subscribeNetworkRefused, isNetworkRefused);
+  // An office user outside the organization's allowed networks (0.30.0): the whole page says so, with a sign-out button.
+  if (networkRefused) return <NetworkRefusedPage />;
   // The technician view's start page works without a connection or a sign-in check (the Android app opens here).
   if (location.pathname === '/tech' || location.pathname.startsWith('/tech/')) return <TechApp />;
   // The CWorks console (0.29.4) has its own sign-in and cookies: never behind the client sign-in check.

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchBundle, fetchMe, fillReport, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { fetchBundle, fetchMe, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
+import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
 const change = (extra: Partial<QueuedChange> = {}): QueuedChange => ({
   clientId: 'c1', userId: 'ann', seq: 1, at: '2026-11-20T08:00:00Z', type: 'comment.add', workOrderId: 'w1', payload: { body: 'Hi' }, state: 'waiting', tries: 0, ...extra,
@@ -167,5 +168,15 @@ describe('refreshProblem', () => {
     const e = (await fetchMe().catch((x: unknown) => x)) as SignedOut;
     expect([e.revoked, e.passwordExpired]).toEqual([true, false]);
     vi.unstubAllGlobals();
+  });
+
+  it('a 403 with X-Network-Refused (0.30.0) shows the full-page message and keeps the phone\'s work', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 403, headers: { 'X-Network-Refused': '1' } }));
+    const e = await fetchMe().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(NetworkRefused);
+    expect(e).toBeInstanceOf(Offline); // queued changes wait, as with no signal
+    expect(isNetworkRefused()).toBe(true);
+    expect(await sendChange(change())).toEqual({ kind: 'retry' });
+    clearNetworkRefused();
   });
 });

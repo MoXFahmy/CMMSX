@@ -320,7 +320,7 @@ public static class SignInGate
         var outcome = await db.InTransactionAsync(async tk =>
         {
             var user = await LockAsync(db, ticket.UserId, tk);
-            if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
+            if (await RefusalAsync(http, db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(WrongCode(hint: false), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true, CountForAddress: true);
             // Nothing to check a code against (the setup at sign-in of a person with no second step yet): not a guess.
@@ -366,7 +366,7 @@ public static class SignInGate
         var outcome = await db.InTransactionAsync(async tk =>
         {
             var user = await LockAsync(db, ticket.UserId, tk);
-            if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
+            if (await RefusalAsync(http, db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
             if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true); // no session before the setup
@@ -394,7 +394,7 @@ public static class SignInGate
         var outcome = await db.InTransactionAsync(async tk =>
         {
             var user = await LockAsync(db, ticket.UserId, tk);
-            if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
+            if (await RefusalAsync(http, db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
             // A pending setup comes first (R29), as at /finish: no session for a required person without an authenticator.
@@ -445,7 +445,7 @@ public static class SignInGate
         if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
         if (await ReadTicketAsync(http) is not { Setup: true } ticket) return await EndTicketAsync(http, TimedOut());
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ticket.UserId, ct);
-        if (await RefusalAsync(db, user, ticket, ct) is { } refused) return await EndTicketAsync(http, refused);
+        if (await RefusalAsync(http, db, user, ticket, ct) is { } refused) return await EndTicketAsync(http, refused);
         // Set up meanwhile (another tab), or the ticket already led to a sign-in: from the password again, which then asks for the code.
         if (user!.LastLoginAt > ticket.PasswordAt || user.ProtectedTotpSecret is not null) return await EndTicketAsync(http, TimedOut());
         if (!ticket.Verified && await HasTwoStepAsync(users, user)) return await EndTicketAsync(http, TimedOut());
@@ -469,7 +469,7 @@ public static class SignInGate
         var (answer, end, done) = await db.InTransactionAsync<(IResult Answer, bool End, bool Done)>(async tk =>
         {
             var user = await LockAsync(db, ticket.UserId, tk);
-            if (await RefusalAsync(db, user, ticket, tk) is { } refused) return (refused, true, false);
+            if (await RefusalAsync(http, db, user, ticket, tk) is { } refused) return (refused, true, false);
             if (user!.LastLoginAt > ticket.PasswordAt) return (TimedOut(), true, false);
             if (await users.IsLockedOutAsync(user)) return (Locked(), true, false);
             // R29, as at the start; a repeat of a confirmation that already went through (double tap) still answers "done".
@@ -502,15 +502,18 @@ public static class SignInGate
 
     /// <summary>
     /// Why a ticket can't be used now, or null: the person can no longer sign in (gone, deactivated, anonymised, a service account, their
-    /// organization switched off or suspended), or their security stamp changed since the first step (a new password, an administrator's reset).
+    /// organization switched off or suspended), or their security stamp changed since the first step (a new password, an administrator's reset),
+    /// or they are an office user now outside the organization's allowed networks (the ticket was started inside them).
     /// </summary>
-    private static async Task<IResult?> RefusalAsync(CmmsDbContext db, AppUser? user, Ticket ticket, CancellationToken ct)
+    private static async Task<IResult?> RefusalAsync(HttpContext http, CmmsDbContext db, AppUser? user, Ticket ticket, CancellationToken ct)
     {
         if (user is null || !user.IsActive || user.IsServiceAccount || user.AnonymisedAt is not null) return TimedOut();
         var standing = await AuthEndpoints.StandingAsync(db, user, ct);
         if (!standing.CanTry) return TimedOut();
         if (standing.Suspended) return AuthEndpoints.SubscriptionEnded();
-        return (user.SecurityStamp ?? "") == ticket.Stamp ? null : TimedOut();
+        if ((user.SecurityStamp ?? "") != ticket.Stamp) return TimedOut();
+        // The person left the allowed networks between the steps (0.30.0): no session from there either.
+        return await OrgNetworks.CheckSignInAsync(http, db, user, ct);
     }
 
     /// <summary>Takes the person's row for this transaction (other steps for the same person wait), then reads it fresh, tracked.</summary>

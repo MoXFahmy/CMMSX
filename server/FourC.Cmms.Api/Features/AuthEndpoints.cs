@@ -150,7 +150,7 @@ public static class AuthEndpoints
             return await SignInGate.AfterFirstStepAsync(http, user!, new SignInOptions(RememberMe: true, Technician: false, EndOtherSessions: false), FirstStep.Password, ct);
         }).AllowAnonymous().SignsIn().RequireRateLimiting(AbuseLimits.SignUp); // per visitor address (0.29.0)
 
-        // The order (0.30.0): guard, person, standing, password, suspended, sign-up pending, (allowed networks, Task 10), renew first, then the
+        // The order (0.30.0): guard, person, standing, password, suspended, sign-up pending, allowed networks, renew first, then the
         // gate, which asks for the second step or signs in.
         g.MapPost("/login", async (LoginRequest req, HttpContext http, UserManager<AppUser> users, CmmsDbContext db,
             SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
@@ -169,6 +169,7 @@ public static class AuthEndpoints
             if (check == PasswordCheck.Wrong) return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting; // right password, address not yet confirmed (not a failure)
+            if (await OrgNetworks.CheckSignInAsync(http, db, user, ct) is { } outside) return outside; // office users only from the allowed networks (D8)
             // The organization's password rules (0.25.0): an administrator's reset (0.30.0), an expired password, or one shorter than today's
             // minimum, is renewed first.
             var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
@@ -305,6 +306,7 @@ public static class AuthEndpoints
             if (check == PasswordCheck.Wrong) return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
+            if (await OrgNetworks.CheckSignInAsync(http, db, user, ct) is { } outside) return outside; // before anything is changed
             // R27: a person with two-step gets no new password from the password alone. The one sent here is dropped; the ticket leads to the
             // second step, then to POST /auth/two-step/new-password. Nothing changes: no new password, no device signed out.
             if (await SignInGate.HasTwoStepAsync(users, user))

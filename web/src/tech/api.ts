@@ -2,11 +2,14 @@ import i18n from '@/i18n';
 import type { Subscription } from '@/subscription';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
+import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
 
 /** Thrown when the server can't be reached, doesn't answer in time, or answers 5xx (the phone keeps working from its copy). */
 export class Offline extends Error {}
 /** A 5xx answer: there is signal, the server failed. */
 export class ServerError extends Offline {}
+/** A 403 about the network (0.30.0): an office user outside the organization's allowed networks. The phone keeps its work, as with no signal; the page says why. */
+export class NetworkRefused extends Offline {}
 /** The request got no answer in time (a slow connection rather than none). */
 export class TimedOut extends Offline {}
 /** Thrown on 401: the sign-in ended, or (revoked) this device was signed out. */
@@ -43,6 +46,7 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
   if (res.status === 401) throw new SignedOut(res.headers.get('X-Session-Revoked') === '1', res.headers.get('X-Password-Expired') === '1');
+  if (isNetworkRefusal(res.status, res.headers)) { markNetworkRefused(); throw new NetworkRefused(); }
   if (res.status >= 500) throw new ServerError();
   return res;
 }

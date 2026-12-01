@@ -230,6 +230,7 @@ app.UseAuthentication();
 app.UseSiteAccess();
 app.UseRateLimiter();
 app.UseApiKeyRules();
+app.UseOrgNetworks(); // office users only from the organization's allowed networks (0.30.0)
 app.UseSubscriptionGate();
 app.UseAuthorization();
 

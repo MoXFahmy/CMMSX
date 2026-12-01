@@ -4,6 +4,7 @@ using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -14,6 +15,8 @@ public static class SecurityEndpoints
 
     public sealed record TwoStepInput(string[]? RequireFor);
 
+    public sealed record NetworksInput(string[]? Ranges, bool CoverApiKeys);
+
     private static IResult TwoStepProblem() => new Validator().When(true, "requireFor", "Choose who must use two-step sign-in from the list.").Problem();
 
     private static async Task<object> TwoStepViewAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
@@ -22,6 +25,9 @@ public static class SecurityEndpoints
         var (asked, already) = await TwoStepRules.PreviewAsync(db, groups, ct);
         return new { requireFor = TwoStepRules.ToNames(groups), asked, already };
     }
+
+    private static object NetworksView(SecuritySettings security, HttpContext http) =>
+        new { ranges = security.AllowedNetworks, coverApiKeys = security.NetworksCoverApiKeys, yourAddress = OrgNetworks.Shown(http) };
 
     public static void MapSecurityEndpoints(this RouteGroupBuilder api)
     {
@@ -80,6 +86,37 @@ public static class SecurityEndpoints
                 await db.SaveChangesAsync(ct);
             }
             return Results.Ok(await TwoStepViewAsync(db, tenant.Id, ct));
+        });
+
+        // Allowed networks for office users (0.30.0, D8), saved on their own. Your address is shown to you and never stored.
+        g.MapGet("/networks", async (HttpContext http, CmmsDbContext db, CancellationToken ct) => NetworksView(
+            (await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstAsync(ct)).Security, http));
+
+        g.MapPut("/networks", async (NetworksInput i, HttpContext http, CmmsDbContext db, IMemoryCache cache, IConfiguration config, CancellationToken ct) =>
+        {
+            var (networks, problems) = OrgNetworks.Check(i.Ranges, VisitorAddress.Ip(http, config));
+            if (networks is null) return problems.Problem();
+            var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
+            var settings = tenant.Settings;
+            var security = settings.Security;
+            var from = security.AllowedNetworks.ToList();
+            var to = networks.Select(OrgNetworks.Canonical).ToList();
+            var changes = new Dictionary<string, object?>();
+            if (!from.SequenceEqual(to)) changes["security.allowedNetworks"] = new { from = string.Join(", ", from), to = string.Join(", ", to) };
+            // Keys are only covered by a list: with no list the tick is off, so a later list starts the way the administrator sees it.
+            var cover = to.Count > 0 && i.CoverApiKeys;
+            if (security.NetworksCoverApiKeys != cover) changes["security.networksCoverApiKeys"] = new { from = security.NetworksCoverApiKeys, to = cover };
+            if (changes.Count > 0)
+            {
+                security.AllowedNetworks = to;
+                security.NetworksCoverApiKeys = cover;
+                tenant.Settings = settings;
+                db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+                AuditLog.Event(db, "Tenant", tenant.Id, "SettingsChanged", changes);
+                await db.SaveChangesAsync(ct);
+            }
+            OrgNetworks.Invalidate(cache, tenant.Id);
+            return Results.Ok(NetworksView(security, http));
         });
 
         // How many people a choice would ask to set it up, before it is saved.

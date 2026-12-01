@@ -76,7 +76,7 @@ describe('4CSQL import in the activity log (0.29.7)', () => {
 describe('two-step sign-in and passkeys in the activity log (0.30.0)', () => {
   it('labels every two-step action the server writes, in both languages', () => {
     const actions = ['TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed',
-      'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey'];
+      'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey', 'SignInRefusedNetwork'];
     for (const a of actions) {
       expect(ACTIONS).toContain(a);
       expect((en as { activity: { actions: Record<string, string> } }).activity.actions[a]).toBeTruthy();

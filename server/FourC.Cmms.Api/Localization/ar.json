@@ -1515,5 +1515,12 @@
  "That passkey didn't work.": "لم ينجح مفتاح المرور هذا.",
  "This passkey sign-in timed out. Try again.": "انتهت مهلة تسجيل الدخول بمفتاح المرور. حاول مرة أخرى.",
  "Enter a code from your authenticator app or a recovery code.": "أدخل رمزًا من تطبيق المصادقة أو رمز استرداد.",
- "Enter your password.": "أدخل كلمة المرور."
+ "Enter your password.": "أدخل كلمة المرور.",
+ "Sign-in to this organization isn't allowed from your network. Ask your administrator.": "تسجيل الدخول إلى هذه المنظمة غير مسموح به من شبكتك. اسأل مسؤول النظام.",
+ "This organization can't be used from your network. Ask your administrator.": "لا يمكن استخدام هذه المنظمة من شبكتك. اسأل مسؤول النظام.",
+ "CMX can't tell your address, so this list can't be saved safely.": "لا يستطيع CMX معرفة عنوانك، لذلك لا يمكن حفظ هذه القائمة بأمان.",
+ "{0} isn't an address range. Write ranges like 203.0.113.0/24 or 2001:db8::/48, one on each line.": "{0} ليس نطاق عناوين. اكتب النطاقات بالشكل 203.0.113.0/24 أو 2001:db8::/48، كل نطاق في سطر.",
+ "{0}: Use public address ranges only.": "{0}: استخدم نطاقات العناوين العامة فقط.",
+ "Enter at most 50 address ranges.": "أدخل 50 نطاق عناوين على الأكثر.",
+ "Your own address isn't in this list. Add the range you are on now, or you would lock yourself out.": "عنوانك أنت ليس في هذه القائمة. أضف النطاق الذي تستخدمه الآن، وإلا ستقفل الدخول على نفسك."
 }

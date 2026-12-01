@@ -341,7 +341,8 @@ public static class PasskeyEndpoints
         if (!await CanTryAsync(db, user, ct)) return await FailedAsync(http, db, null, guard, address, ct);
         if (standing.Suspended) return AuthEndpoints.SubscriptionEnded(); // only a right passkey learns why, as with the password
         if (await AuthEndpoints.PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
-        // Allowed networks (Task 10) are checked here.
+        // Allowed networks (0.30.0): after the assertion, before the options are spent and before anything else is said.
+        if (await OrgNetworks.CheckSignInAsync(http, db, user, ct) is { } outside) return outside;
 
         // R36: good for one sign-in, in order. Claimed in one statement: these options' time is taken only when it is later than that of the
         // last options the person answered, so a captured answer sent again with its cookies (from a passkey whose sign count stays at 0, as
