@@ -654,7 +654,8 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   that calls the existing `SaveAsync` (local and Azure ignore tags); S3 sends them. Export zips use the tag `cmx-kind=export`.
 - `PUT /api/settings/data/monthly-export` `{ on: bool }` (the same permission and access rule as starting an export).
 - `static Task MonthlyExports.RunAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)`: for organizations with
-  `MonthlyExport` on, in state Active, Ending soon or Read-only, whose local date is in a month after `LastMonthlyExportFor` → request an
+  `MonthlyExport` on, in state Active, Ending soon or Read-only, not in the 0.29.7 setup stage (`Tenant.SetupSince` null), whose local
+  date is in a month after `LastMonthlyExportFor` → request an
   export with `requestedBy: "Monthly"`; a cooldown refusal leaves it for the next tick; success sets `LastMonthlyExportFor` to the month's
   first day.
 - When a `"Monthly"` export becomes Ready → system e-mail `export.monthly.ready` to active people with `settings.manage` and access to every
@@ -664,7 +665,7 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 
 - [ ] **Step 1: Write the failing tests:** `Off_by_default_nothing_runs`; `Runs_once_on_the_first_in_local_time` (`Africa/Cairo`:
   31 Jan 22:30 UTC is 1 Feb local → runs; a second tick that day doesn't); `Waits_a_day_after_a_recent_copy`;
-  `Suspended_organization_skipped`; `Ready_email_to_full_access_admins_only`; `Export_zip_saved_with_the_tag` (a recording `IFileStorage`
+  `Suspended_organization_skipped`; `Setup_stage_organization_skipped`; `Ready_email_to_full_access_admins_only`; `Export_zip_saved_with_the_tag` (a recording `IFileStorage`
   sees `cmx-kind=export`).
 - [ ] **Step 2:** Run `FullyQualifiedName~MonthlyExportTests`. Expected: FAIL.
 - [ ] **Step 3:** Implement; make the infra changes; run `$H/cmx-lint`. Record a ruling: "the owner runs `deploy/aws/setup.sh` once after
@@ -682,7 +683,11 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
 - Test: `server/FourC.Cmms.Tests/ClientDeletionTests.cs` (add)
 
 **Interfaces (Produces):**
-- New deletions get `CertificateCode = VerificationCodes.New()`; older records get one the first time their certificate is opened.
+- 0.29.7 made deletion run in the background: a `ClientDeletion` row exists from the moment a delete starts, and `CompletedAt` is set when it
+  finishes (`DeletedAt` = when it was requested; `DatabaseCopiesGoneBy` / `LondonFileVersionsGoneBy` count from completion). The certificate's
+  deletion date is `CompletedAt`; while it is null there is no certificate (404 "The deletion hasn't finished yet.").
+- New deletions get `CertificateCode = VerificationCodes.New()` when they complete; older records get one the first time their certificate is
+  opened.
 - `GET /api/operator/deletions/{id}/certificate` → `{ code, final: bool, clientName, clientId, createdAt, deletedAt, deletedBy: "CWorks",
   counts, exportUsed: bool, skippedExportReason, londonFilesErasedAt, londonVersionsGoneBy, irelandPurgedAt, databaseCopiesGoneBy }`
   (`final` = the Ireland purge has been marked).
@@ -690,7 +695,8 @@ One migration for the whole release (re-made after the rebase onto 0.29.7 if the
   neither stored nor logged; operator log `EmailedDeletionCertificate` without the address.
 - Verify answer: `{ kind: "deletion", clientName, deletedAt, final, irelandPurgedAt, databaseCopiesGoneBy }`.
 
-- [ ] **Step 1: Write the failing tests:** `New_deletion_has_a_certificate_code`; `Old_record_gets_a_code_on_open`;
+- [ ] **Step 1: Write the failing tests:** `New_deletion_has_a_certificate_code`; `Unfinished_deletion_has_no_certificate`;
+  `Certificate_uses_the_completion_date`; `Old_record_gets_a_code_on_open`;
   `Certificate_provisional_until_purge_marked`; `Email_needs_owner_and_keeps_no_address`; `Verify_shows_deletion_summary`. Web
   `certificate.test.ts`: `statusLine(cert)` for provisional and final.
 - [ ] **Step 2:** Run `FullyQualifiedName~ClientDeletionTests` and the web test. Expected: FAIL.
