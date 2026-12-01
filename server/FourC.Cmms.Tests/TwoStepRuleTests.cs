@@ -81,7 +81,7 @@ public class TwoStepRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var org = await OrgAsync(fx, emailOn: false);
         var buyerRole = await RoleAsync(org.Admin, "Buyer only", Permissions.PurchasingCreate);
         var one = await PersonAsync(fx, org.Admin, buyerRole, "buyer-one");
-        await PersonAsync(fx, org.Admin, buyerRole, "buyer-two");
+        var two = await PersonAsync(fx, org.Admin, buyerRole, "buyer-two");
         await PersonAsync(fx, org.Admin, await RoleAsync(org.Admin, "View only", Permissions.PurchasingView), "viewer");
 
         var buyers = await Ok(await org.Admin.PostAsJsonAsync("/api/settings/security/two-step/preview", new { requireFor = new[] { "buyers" } }));
@@ -99,6 +99,14 @@ public class TwoStepRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((3, 1), (all.GetProperty("asked").GetInt32(), all.GetProperty("already").GetInt32()));
         // Nothing is saved by a preview.
         Assert.Empty((await Ok(await org.Admin.GetAsync("/api/settings/security/two-step"))).GetProperty("requireFor").EnumerateArray());
+
+        // A passkey is two-step, as at sign-in and on the Overview (E6), even with no switch-on date recorded.
+        using var key = new SoftPasskey();
+        var options = await Ok(await two.Client.PostAsJsonAsync("/api/auth/me/passkeys/options", new { password = Password }));
+        await Ok(await two.Client.PostAsJsonAsync("/api/auth/me/passkeys", new { credentialJson = key.Create(options), name = "Laptop" }));
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == two.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoStepEnabledAt, (DateTimeOffset?)null)));
+        buyers = await Ok(await org.Admin.PostAsJsonAsync("/api/settings/security/two-step/preview", new { requireFor = new[] { "buyers" } }));
+        Assert.Equal((1, 2), (buyers.GetProperty("asked").GetInt32(), buyers.GetProperty("already").GetInt32()));
     }
 
     [SkippableFact]
@@ -120,6 +128,11 @@ public class TwoStepRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains("administrators", mine[1]);
         // A group CMX doesn't have is refused.
         Assert.Contains("Choose who must use two-step sign-in from the list.", await Bad(await Set(org.Admin, "bosses")));
+        // So is no list at all (D7): only an empty list means nobody, and the rule saved stays.
+        Assert.Contains("Choose who must use two-step sign-in from the list.", await Bad(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = (string[]?)null })));
+        Assert.Contains("Choose who must use two-step sign-in from the list.", await Bad(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { })));
+        Assert.Equal(["administrators", "approvers"], (await Ok(await org.Admin.GetAsync("/api/settings/security/two-step"))).GetProperty("requireFor").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Empty((await Ok(await Set(org.Admin))).GetProperty("requireFor").EnumerateArray()); // an empty list: nobody
     }
 
     [SkippableFact]

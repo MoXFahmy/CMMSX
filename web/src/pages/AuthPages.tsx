@@ -200,6 +200,7 @@ export function LoginPage() {
     if (step === 'renew') { setRenew({ creds, message }); return true; }
     if (step === 'unconfirmed') { setUnconfirmed(message); return true; }
     if (step === 'ended') { setEnded(message); return true; }
+    if (step === 'network') { setNotice(message); return true; } // this network isn't allowed for the person: the server's words
     if (step === 'other-session') { setRenew(null); setOther({ creds, device: body.device ?? '', lastSeenAt: body.lastSeenAt, ticket: viaTicket }); return true; }
     if (step === 'two-step') { setWho(creds); setRenew(null); setTicket({ name: 'code', methods: methodsOf(e.body), message, error: null, hint: null }); return true; }
     if (step === 'two-step-setup') { setWho(creds); setRenew(null); setTicket({ name: 'setup', message }); return true; }

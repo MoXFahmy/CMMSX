@@ -80,7 +80,8 @@ public static class SecurityEndpoints
 
         g.MapPut("/two-step", async (TwoStepInput i, CmmsDbContext db, CancellationToken ct) =>
         {
-            if (TwoStepRules.Parse(i.RequireFor) is not { } groups) return TwoStepProblem();
+            // A list is needed: an empty one means nobody, but a missing one is refused rather than read as "nobody" (D7).
+            if (i.RequireFor is null || TwoStepRules.Parse(i.RequireFor) is not { } groups) return TwoStepProblem();
             var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
             var settings = tenant.Settings;
             var from = settings.Security.RequireTwoStepFor;

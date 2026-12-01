@@ -316,6 +316,31 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
     }
 
     [SkippableFact]
+    public async Task Failed_renewals_are_logged_and_a_lock_is_said()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var op = await OperatorAsync(fx, legacyCodes: true);
+        var c = await SignedInAsync(fx, op);
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == op.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.FailedAttempts, 0)));
+        var log = new ListLogger();
+        fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>().AddProvider(new ListLoggerProvider(log));
+        const string Renew = "/api/operator/auth/me/recovery-codes";
+
+        for (var i = 1; i < OperatorAuth.MaxFailures; i++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync(Renew, new { code = WrongCode(op.Secret) })).StatusCode);
+        var locking = await c.PostAsJsonAsync(Renew, new { code = WrongCode(op.Secret) });
+        var still = await c.PostAsJsonAsync(Renew, new { code = CodeNow(op.Secret) }); // even the right code, while locked
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, locking.StatusCode);
+        Assert.Equal(ConsoleOperatorEndpoints.CodesLocked, await Title(locking));
+        Assert.Equal(HttpStatusCode.TooManyRequests, still.StatusCode);
+        Assert.Equal(OperatorAuth.MaxFailures + 1, log.Lines.Count(l => l == $"Warning OperatorRecoveryCodesRenewalFailed {op.Id} "));
+        Assert.Single(log.Lines, l => l == $"Warning OperatorLockedOut {op.Id} ");
+        Assert.DoesNotContain(op.Email, log.Text); // ids only
+        Assert.NotNull((await ReadAsync(fx, op.Id)).LockedUntil);
+    }
+
+    [SkippableFact]
     public async Task Five_failures_lock_the_operator()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

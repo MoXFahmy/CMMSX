@@ -616,6 +616,21 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     /// and Identity another. A captured answer with a forged first copy naming newer options' challenge is refused, whatever the casing.
     /// </summary>
     [SkippableFact]
+    public async Task An_answer_with_a_lone_surrogate_is_not_an_answer()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        // Both parse as JSON; neither can be read as text (a lone surrogate in a value, then in a name).
+        foreach (var answer in new[] { """{"response":{"clientDataJSON":"\ud800"}}""", """{"\udc00":1,"response":{}}""" })
+        {
+            var c = fx.Client();
+            await OptionsAsync(c, org.AdminEmail);
+            var r = await c.PostAsJsonAsync("/api/auth/passkey", new { credentialJson = answer, rememberMe = false });
+            Assert.Equal(Didnt, (await Refused(r, HttpStatusCode.Unauthorized)).GetProperty("title").GetString()); // like any answer that isn't one, not a 500
+        }
+    }
+
+    [SkippableFact]
     public async Task A_captured_answer_with_a_name_given_twice_is_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

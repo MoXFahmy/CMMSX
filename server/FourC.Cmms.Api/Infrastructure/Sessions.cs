@@ -22,9 +22,12 @@ public static class Sessions
     /// <summary>0.30.0: the organization's session limit ended the sign-in: <c>idle</c> (no use for the set time) or <c>max</c> (the maximum length). The web says so at sign-in.</summary>
     public const string EndedHeader = "X-Session-Ended";
     /// <summary>0.30.0: with <see cref="EndedHeader"/>, the limit that was reached in whole minutes, so the sign-in page can say "after 30 minutes".</summary>
-    /// <summary>0.30.0 (R49): the web sets this on requests a timer makes (polling); they never count as use. It can only make a session end sooner.</summary>
-    public const string BackgroundHeader = "X-Background";
     public const string LimitHeader = "X-Session-Limit";
+    /// <summary>
+    /// 0.30.0 (R49, R75): the web sets this on requests a timer makes (polling). Under an idle limit they never count as use, so they can only make a
+    /// session end sooner; without one they keep the session alive as before 0.30.0 (its cookie slides on them too).
+    /// </summary>
+    public const string BackgroundHeader = "X-Background";
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(10);
     /// <summary>How long an ordinary sign-in lasts without use (sliding); the Android app and technician view get 30 days.</summary>
@@ -183,7 +186,14 @@ public static class Sessions
         var ended = notAfter is { } last && now > last ? "max" : idle is { } most && now - state.LastSeenAt > most ? "idle" : null;
         if (ended is not null)
         {
-            // Revoked for good, so raising the limit later can't bring it back.
+            // R77: only an /api request ends it and says why. A page load (the app's HTML, any path outside /api: nobody reads its headers) is
+            // refused without revoking and with the cached state untouched, so the app's first API call still meets the limit and is told why.
+            if (!http.Request.Path.StartsWithSegments("/api"))
+            {
+                ctx.RejectPrincipal();
+                return;
+            }
+            // Revoked for good, so raising the limit later can't bring it back (R46).
             await RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid), ct);
             ctx.RejectPrincipal();
             http.Response.Headers[EndedHeader] = ended;
@@ -193,8 +203,10 @@ public static class Sessions
         }
         if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
         var touch = TouchFor(idle);
-        // A request a timer made (X-Background, 0.30.0 R49) is checked above like any other but is not the person's use: the last use stays as it was.
-        if (http.Request.Headers[BackgroundHeader] == "1") return;
+        // A request a timer made (X-Background, 0.30.0 R49) is checked above like any other. Under an idle limit it is not the person's use: the
+        // last use stays as it was. Without one (R75) it is touched as before 0.30.0: the cookie slides on it anyway, so the session's end must too,
+        // or a polling tab stays signed in while its session drops off the device list, one session per person and Sign them out.
+        if (http.Request.Headers[BackgroundHeader] == "1" && idle is not null) return;
         if (now - state.LastSeenAt > touch)
         {
             var expires = ExpiresAt(now, idle ?? LifetimeOf(ctx.Properties), touch, notAfter);

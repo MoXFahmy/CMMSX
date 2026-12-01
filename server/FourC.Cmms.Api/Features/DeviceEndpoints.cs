@@ -40,13 +40,13 @@ public static class DeviceEndpoints
             return Results.Ok(new { ok = true });
         });
 
-        // Every device including this one (0.30.0): this request is the last that works, and the next says the sign-in ended.
+        // Every device including this one (0.30.0): this request is the last that works, and the next says the sign-in ended. Ends every sign-in
+        // as an administrator's force-out does, e-mailed password links included; who did it is the entry's person.
         me.MapPost("/sign-out-everywhere", async (CmmsDbContext db, ITenantContext ctx, IMemoryCache cache, CancellationToken ct) =>
         {
-            await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == ctx.UserId), ct);
-            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(x => x.SetProperty(u => u.SignedOutBefore, DateTimeOffset.UtcNow)
-                .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString("N")), ct); // a sign-in half way through (password passed) can't finish either
-            AuditLog.Event(db, "AppUser", ctx.UserId!.Value, "SignedOutEverywhere", new Dictionary<string, object?> { ["By"] = new { to = "self" } });
+            var user = await db.Users.FirstAsync(u => u.Id == ctx.UserId, ct);
+            await EndSignInsAsync(db, cache, user, DateTimeOffset.UtcNow, ct); // a sign-in half way through (password passed) can't finish either
+            AuditLog.Event(db, "AppUser", user.Id, "SignedOutEverywhere");
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });
         });
@@ -115,7 +115,8 @@ public static class DeviceEndpoints
 
     /// <summary>
     /// Ends every sign-in of a person: each session, any password link already e-mailed, older sign-ins (<c>SignedOutBefore</c>) and any sign-in
-    /// half way through (a new security stamp). Shared by an administrator's force-out and the console's two-step reset; the caller saves.
+    /// half way through (a new security stamp). Shared by a person's own sign-out everywhere, an administrator's force-out and the console's two-step
+    /// reset; the caller saves.
     /// </summary>
     internal static async Task EndSignInsAsync(CmmsDbContext db, IMemoryCache cache, AppUser user, DateTimeOffset now, CancellationToken ct)
     {

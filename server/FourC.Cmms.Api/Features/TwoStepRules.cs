@@ -2,6 +2,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
@@ -63,8 +64,10 @@ public static class TwoStepRules
         if (groups == TwoStepGroups.None) return (0, 0);
         var tenantId = db.CurrentTenantId;
         var people = await db.Users.AsNoTracking().People().Where(u => u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null)
-            .Select(u => new { u.Id, Enabled = u.TwoStepEnabledAt != null }).ToListAsync(ct);
+            .Select(u => new { u.Id, u.TwoStepEnabledAt, u.ProtectedTotpSecret, u.RecoveryCodeHashes }).ToListAsync(ct);
         var ids = people.Select(p => p.Id).ToList();
+        // Two-step as the sign-in gate and the Overview mean it (SignInGate.HasTwoStepAsync): a passkey-only person has it too (E6).
+        var passkeys = (await db.Set<IdentityUserPasskey<Guid>>().AsNoTracking().Where(p => ids.Contains(p.UserId)).Select(p => p.UserId).Distinct().ToListAsync(ct)).ToHashSet();
         var links = (await db.UserRoles.AsNoTracking().Where(r => ids.Contains(r.UserId)).Select(r => new { r.UserId, r.RoleId }).ToListAsync(ct)).ToLookup(l => l.UserId, l => l.RoleId);
         // The system Administrator role always holds every permission, including those later releases add.
         var roles = await db.Roles.AsNoTracking().Select(r => new { r.Id, r.IsSystem, r.Permissions }).ToDictionaryAsync(r => r.Id, ct);
@@ -74,7 +77,8 @@ public static class TwoStepRules
             var held = links[p.Id].Select(id => roles.GetValueOrDefault(id)).Where(r => r is not null).ToList();
             var set = held.Any(r => r!.IsSystem) ? Permissions.All.Select(x => x.Code).ToHashSet() : held.SelectMany(r => r!.Permissions).ToHashSet();
             if (!Covers(groups, set)) continue;
-            if (p.Enabled) already++; else asked++;
+            var has = p.TwoStepEnabledAt is not null || p.ProtectedTotpSecret is not null || p.RecoveryCodeHashes.Count > 0 || passkeys.Contains(p.Id);
+            if (has) already++; else asked++;
         }
         return (asked, already);
     }

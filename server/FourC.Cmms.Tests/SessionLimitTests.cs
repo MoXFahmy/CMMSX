@@ -345,6 +345,56 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Own_sign_out_everywhere_ends_emailed_password_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        var c = await SignInAsync(email);
+        var link = await DbAsync(fx, async db =>
+        {
+            var l = new PasswordLink { TenantId = org.Tenant, UserId = id, Purpose = PasswordLinkPurpose.Reset, TokenHash = Guid.NewGuid().ToString("N"),
+                CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddHours(1) };
+            db.PasswordLinks.Add(l);
+            await db.SaveChangesAsync();
+            return l.Id;
+        });
+
+        await Ok(await c.PostAsync("/api/auth/me/devices/sign-out-everywhere", null));
+
+        Assert.NotNull(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().Where(l => l.Id == link).Select(l => l.UsedAt).SingleAsync())); // as the administrator's force-out does
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        // The activity entry names no one: who did it is the entry's person (E4).
+        var entry = await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.EntityId == id && a.Action == "SignedOutEverywhere"));
+        Assert.DoesNotContain("self", entry.Changes ?? "");
+    }
+
+    [SkippableFact]
+    public async Task Without_an_idle_limit_background_requests_still_keep_the_session()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync(); // no idle limit: today's twelve hours (R75)
+        var c = await SignInAsync(email);
+        var s = await SessionAsync(id);
+        // Last used 11 hours ago, so due to end within the hour; since then only a timer has asked.
+        await DbAsync(fx, async db =>
+        {
+            var row = await db.UserSessions.IgnoreQueryFilters().SingleAsync(x => x.Id == s.Id);
+            row.LastSeenAt -= TimeSpan.FromHours(11); row.CreatedAt -= TimeSpan.FromHours(11); row.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(50);
+            return await db.SaveChangesAsync();
+        });
+        var bg = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"); bg.Headers.Add("X-Background", "1");
+
+        await Ok(await c.SendAsync(bg));
+
+        var after = await SessionAsync(id);
+        Assert.True(after.LastSeenAt > DateTimeOffset.UtcNow.AddMinutes(-5)); // touched, as before 0.30.0
+        Assert.True(after.ExpiresAt > DateTimeOffset.UtcNow.AddHours(11)); // twelve hours from now, as the cookie slides
+        // Still on the person's devices, as an administrator sees them (and so for one session per person and Sign them out).
+        var devices = await Ok(await org.Admin.GetAsync($"/api/users/{id}/devices"));
+        Assert.Contains(devices.EnumerateArray(), d => d.GetProperty("id").GetGuid() == s.Id);
+    }
+
+    [SkippableFact]
     public async Task Admin_force_out_ends_a_sign_in_half_way_through()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -383,6 +433,34 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await MoveBackAsync((await SessionAsync(id)).Id, TimeSpan.FromHours(3));
         await Ok(await c.GetAsync("/api/auth/me"));
         Assert.Null((await SessionAsync(id)).RevokedAt);
+    }
+
+    [SkippableFact]
+    public async Task A_page_load_leaves_the_limit_for_the_app_to_report()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email);
+        var s = await SessionAsync(id);
+        await MoveBackAsync(s.Id, TimeSpan.FromMinutes(30)); // 30 minutes without use, over the 15
+
+        // R77: the browser's document request (a path outside /api, here a page of the app) carries the cookie: refused, but not ended there.
+        var page = await c.GetAsync("/work-orders");
+        Assert.False(page.Headers.Contains(Ended));
+        Assert.Null((await SessionAsync(id)).RevokedAt);
+
+        // The app's first API call meets the limit, ends the session and says why.
+        var first = await c.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal("idle", first.Headers.GetValues(Ended).Single());
+        Assert.Equal("15", first.Headers.GetValues(Sessions.LimitHeader).Single());
+        Assert.NotNull((await SessionAsync(id)).RevokedAt);
+
+        // After that, it is a signed-out device (R46: revoked for good).
+        var next = await c.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, next.StatusCode);
+        Assert.True(next.Headers.Contains(Sessions.RevokedHeader));
     }
 
     [SkippableFact]

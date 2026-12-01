@@ -43,6 +43,14 @@ describe('sign-in answers (0.25.0)', () => {
     expect(cardFor('done')).toBeNull();
   });
 
+  it('a network refusal is the first card\'s notice, from the password and from renewing (0.30.0)', () => {
+    // The server says 403 { code: "network", title } at /auth/login and /auth/renew-password: its title, not "no permission".
+    expect(signInStep(403, { code: 'network', title: 'Not from this network' })).toBe('network');
+    expect(cardFor(signInStep(403, { code: 'network' }))).toBe('network');
+    expect(endsSteps(cardFor(signInStep(403, { code: 'network' })))).toBe(true);
+    expect(signInStep(401, { code: 'network' })).toBe('error');
+  });
+
   it('the first card\'s notices end the steps in progress', () => {
     expect(endsSteps('ended')).toBe(true);
     expect(endsSteps('unconfirmed')).toBe(true);

@@ -22,6 +22,7 @@ public static class ConsoleOperatorEndpoints
     public const string SignInAgain = "Your sign-in timed out. Enter your e-mail and password again.";
     public const string BadLink = "This link has expired or was already used.";
     public const string NoEmail = "E-mail isn't set up on this server, so the setup link can't be sent.";
+    public const string CodesLocked = "Too many wrong codes, so your console sign-in is locked. Try again in 15 minutes.";
 
     public sealed record SignInRequest(string? Email, string? Password);
     public sealed record CodeRequest(string? Code, string? RecoveryCode);
@@ -33,6 +34,9 @@ public static class ConsoleOperatorEndpoints
     public sealed record OperatorChangeRequest(OperatorRole? Role, bool? IsActive);
 
     private enum Outcome { Passed, Failed, LockedOut, Refused }
+
+    /// <summary>How asking for new recovery codes went: done, a wrong code, the wrong code that locked the operator, already locked, or not possible.</summary>
+    private enum Renewal { Done, Wrong, LockedByThis, Locked, Refused }
 
     /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
     public static void MapConsoleOperatorEndpoints(this RouteGroupBuilder console)
@@ -196,6 +200,8 @@ public static class ConsoleOperatorEndpoints
     /// <summary>
     /// New recovery codes for the signed-in operator (the old ones, including any in the pre-0.30.0 format, stop working), asked for with a
     /// current authenticator code. A wrong code is a 400 and changes nothing; it counts toward the operator's lockout like a wrong sign-in code.
+    /// Every refusal is logged by the operator's id (<c>OperatorRecoveryCodesRenewalFailed</c>, and <c>OperatorLockedOut</c> for the code that
+    /// locks), and a locked operator is told so (429), not "wrong code".
     /// </summary>
     private static async Task<IResult> NewRecoveryCodesAsync(NewCodesRequest req, HttpContext http, IDataProtectionProvider protection, SecurityKeys keys,
         ILoggerFactory logs, CancellationToken ct)
@@ -203,15 +209,16 @@ public static class ConsoleOperatorEndpoints
         var id = OperatorAuth.Id(http.User);
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        var codes = await db.InTransactionAsync<string[]?>(async tk =>
+        var (codes, result) = await db.InTransactionAsync<(string[]?, Renewal)>(async tk =>
         {
             var op = await OperatorAuth.LockAsync(db, id, tk);
-            if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null } || op.LockedUntil > now) return null;
+            if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null }) return (null, Renewal.Refused);
+            if (op.LockedUntil > now) return (null, Renewal.Locked);
             if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op), req.Code, now, op.LastTotpStep, out var step))
             {
-                OperatorAuth.CountFailure(op, now);
+                var locked = OperatorAuth.CountFailure(op, now);
                 await db.SaveChangesAsync(tk);
-                return null;
+                return (null, locked ? Renewal.LockedByThis : Renewal.Wrong);
             }
             var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
             op.LastTotpStep = step;
@@ -219,10 +226,16 @@ public static class ConsoleOperatorEndpoints
             op.FailedAttempts = 0;
             OperatorLog.Add(db, op.FullName, op.Id, "OperatorRecoveryCodesRenewed", null, null);
             await db.SaveChangesAsync(tk);
-            return fresh;
+            return (fresh, Renewal.Done);
         }, ct);
-        if (codes is null) return OperatorAuth.Problem(WrongCode);
-        logs.CreateLogger(nameof(ConsoleOperatorEndpoints)).LogInformation("OperatorRecoveryCodesRenewed {OperatorId}", id);
+        var log = logs.CreateLogger(nameof(ConsoleOperatorEndpoints));
+        if (codes is null)
+        {
+            log.LogWarning("OperatorRecoveryCodesRenewalFailed {OperatorId}", id);
+            if (result == Renewal.LockedByThis) log.LogWarning("OperatorLockedOut {OperatorId}", id);
+            return result is Renewal.LockedByThis or Renewal.Locked ? OperatorAuth.Problem(CodesLocked, StatusCodes.Status429TooManyRequests) : OperatorAuth.Problem(WrongCode);
+        }
+        log.LogInformation("OperatorRecoveryCodesRenewed {OperatorId}", id);
         return Results.Ok(new { codes });
     }
 

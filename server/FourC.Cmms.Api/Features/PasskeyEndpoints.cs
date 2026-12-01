@@ -437,7 +437,8 @@ public static class PasskeyEndpoints
             return Prop(client.RootElement, "challenge", JsonValueKind.String) is { } challenge && ChallengeHash(challenge.GetString()) is { } hash
                 ? (AnswerReading.Read, hash) : (AnswerReading.NotAnAnswer, null);
         }
-        catch (Exception e) when (e is JsonException or FormatException) { return (AnswerReading.NotAnAnswer, null); }
+        // InvalidOperationException: a name or text with a lone surrogate (\ud800) parses, but can't be read as a string. Not an answer, not a 500.
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) { return (AnswerReading.NotAnAnswer, null); }
     }
 
     private static ITimeLimitedDataProtector ChallengeProtector(IDataProtectionProvider dp) => dp.CreateProtector(ChallengePurpose).ToTimeLimitedDataProtector();
