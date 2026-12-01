@@ -125,7 +125,7 @@ public static class ConsoleClientEndpoints
     }
 
     /// <summary>
-    /// One client: plan, dates, state, usage measured now, its administrators (active people who may manage settings: names and addresses
+    /// One client: plan, dates, state, usage measured now, its administrators (active people in the Administrators group, users.manage or settings.manage: names and addresses
     /// only), twelve months of history, its exports and the operator log for it.
     /// </summary>
     private static async Task<IResult> PageAsync(Guid id, HttpContext http, CancellationToken ct)
@@ -136,7 +136,7 @@ public static class ConsoleClientEndpoints
         var t = await Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         var usage = await ClientUsage.MeasureAsync(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), id, now, ct);
-        var adminIds = await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct);
+        var adminIds = await EmailOutbox.UserIdsWithAnyPermissionAsync(db, TwoStepRules.AdministratorPermissions, ct);
         var admins = await db.Users.AsNoTracking().People().Where(u => u.TenantId == id && adminIds.Contains(u.Id) && u.IsActive && u.AnonymisedAt == null)
             .OrderBy(u => u.FullName).Select(u => new { u.Id, u.FullName, u.Email, Invited = u.PasswordHash == null, LastSignInAt = u.LastLoginAt }).ToListAsync(ct);
         var history = await HistoryAsync(db, now, ct);
@@ -424,10 +424,10 @@ public static class ConsoleClientEndpoints
 
     // ---------------- Administrators ----------------
 
-    /// <summary>One of the client's administrators (an active person who may manage settings), tracked; null when they aren't one.</summary>
+    /// <summary>One of the client's administrators (an active person in the Administrators group: users.manage or settings.manage, as <see cref="TwoStepRules"/> reads it), tracked; null when they aren't one.</summary>
     private static async Task<AppUser?> AdminAsync(CmmsDbContext db, Guid tenantId, Guid userId, CancellationToken ct)
     {
-        if (!(await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct)).Contains(userId)) return null;
+        if (!(await EmailOutbox.UserIdsWithAnyPermissionAsync(db, TwoStepRules.AdministratorPermissions, ct)).Contains(userId)) return null;
         return await db.Users.People().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null, ct);
     }
 
@@ -487,6 +487,7 @@ public static class ConsoleClientEndpoints
         if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         await DeviceEndpoints.EndSignInsAsync(db, cache, user, DateTimeOffset.UtcNow, ct);
+        AuditLog.Event(db, "AppUser", userId, "SignedOutEverywhere"); // as the organization's own force-out writes it
         TwoStepUser.Clear(user);
         await SignInGate.ClearPasskeysAsync(db, userId, ct);
         AuditLog.Event(db, "AppUser", userId, "TwoStepReset");

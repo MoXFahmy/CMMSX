@@ -583,6 +583,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         // The client's activity says what happened, as CWorks, and the person is e-mailed (the notice names CWorks support).
         var activity = await EventsAsync(org.Tenant, "AppUser", org.AdminId);
+        Assert.Single(activity, e => e.Action == "SignedOutEverywhere"); // as the organization's own force-out writes it
         var entry = Assert.Single(activity, e => e.Action == "TwoStepReset");
         Assert.Equal("CWorks", entry.UserName);
         Assert.Null(entry.UserId);
@@ -601,16 +602,47 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var owner = await OwnerAsync();
         var org = await OrgAsync(fx, emailOn: false);
+        await SecureAsync(org.Admin, org.AdminId);
         await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
-        var first = await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false });
-        Assert.Equal(HttpStatusCode.Forbidden, first.StatusCode); // required, nothing set up yet
-        Assert.Contains("two-step-setup", await first.Content.ReadAsStringAsync());
+        var login = new { email = org.AdminEmail, password = AdminPassword, rememberMe = false };
+
+        // Set up already: sign-in asks for a code, not for setup.
+        var before = await fx.Client().PostAsJsonAsync("/api/auth/login", login);
+        var beforeBody = await before.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("two-step-setup", beforeBody);
+        Assert.Contains("two-step", beforeBody);
 
         await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{org.AdminId}/reset-two-step", null));
 
-        var next = await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false });
+        var next = await fx.Client().PostAsJsonAsync("/api/auth/login", login);
         Assert.Equal(HttpStatusCode.Forbidden, next.StatusCode);
         Assert.Contains("two-step-setup", await next.Content.ReadAsStringAsync());
+    }
+
+    [SkippableFact]
+    public async Task A_person_who_manages_users_but_not_settings_is_an_administrator_too()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var roleId = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new { name = "People only", description = "", permissions = new[] { "users.manage" } })));
+        var viewerRole = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new { name = "Assets only", description = "", permissions = new[] { "assets.view" } })));
+        var people = await Ok(await org.Admin.PostAsJsonAsync("/api/users", new { fullName = "People Manager", email = Addr("people"), isActive = true, roleIds = new[] { roleId }, password = Password }));
+        var plain = await Ok(await org.Admin.PostAsJsonAsync("/api/users", new { fullName = "Plain Viewer", email = Addr("plain"), isActive = true, roleIds = new[] { viewerRole }, password = Password }));
+        var peopleId = Id(people);
+        var url = $"/api/operator/clients/{org.Tenant}";
+
+        var page = await Ok(await owner.GetAsync(url));
+        var listed = page.GetProperty("admins").EnumerateArray().Select(a => a.GetProperty("id").GetGuid()).ToList();
+        Assert.Contains(peopleId, listed);
+        Assert.DoesNotContain(Id(plain), listed);
+
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == peopleId).ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoStepEnabledAt, DateTimeOffset.UtcNow)));
+        await Ok(await owner.PostAsync($"{url}/admins/{peopleId}/reset-two-step", null));
+        Assert.Null((await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == peopleId))).TwoStepEnabledAt);
+
+        // Neither permission: still not found.
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"{url}/admins/{Id(plain)}/reset-two-step", null)).StatusCode);
     }
 
     [SkippableFact]

@@ -29,11 +29,17 @@ public static class TwoStepRules
         return groups.HasFlag(TwoStepGroups.Everyone) ? TwoStepGroups.Everyone : groups;
     }
 
+    /// <summary>The Administrators group (R53): whoever holds any of these. The console's "client administrators" use the same rule.</summary>
+    public static readonly string[] AdministratorPermissions = [Permissions.UsersManage, Permissions.SettingsManage];
+
+    /// <summary>Whether a person holding these permissions is in the Administrators group.</summary>
+    public static bool IsAdministrator(IReadOnlySet<string> permissions) => AdministratorPermissions.Any(permissions.Contains);
+
     /// <summary>Whether a person holding these permissions is in one of the groups.</summary>
     public static bool Covers(TwoStepGroups groups, IReadOnlySet<string> permissions)
     {
         if (groups.HasFlag(TwoStepGroups.Everyone)) return true;
-        if (groups.HasFlag(TwoStepGroups.Administrators) && (permissions.Contains(Permissions.UsersManage) || permissions.Contains(Permissions.SettingsManage))) return true;
+        if (groups.HasFlag(TwoStepGroups.Administrators) && IsAdministrator(permissions)) return true;
         if (groups.HasFlag(TwoStepGroups.Approvers) && (permissions.Contains(Permissions.PurchasingApprove) || permissions.Contains(Permissions.PurchasingApproveRequests))) return true;
         return groups.HasFlag(TwoStepGroups.Buyers) && permissions.Contains(Permissions.PurchasingCreate);
     }
