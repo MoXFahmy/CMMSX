@@ -119,9 +119,9 @@ public static class SecurityOverview
     {
         var last = await db.AccessReviews.AsNoTracking().Where(r => r.SignedOffAt != null).MaxAsync(r => r.SignedOffAt, ct);
         if (last is not { } at) return new { lastSignedOffAt = (DateTimeOffset?)null, dueOn = (DateOnly?)null, overdue = false };
-        var zone = await AccessReviews.ZoneOfAsync(db, ct);
+        var zone = await OrganizationTime.ZoneOfAsync(db, ct);
         var due = AccessReviews.DueOn(at, zone);
-        return new { lastSignedOffAt = (DateTimeOffset?)at, dueOn = (DateOnly?)due, overdue = AccessReviews.Today(now, zone) > due };
+        return new { lastSignedOffAt = (DateTimeOffset?)at, dueOn = (DateOnly?)due, overdue = OrganizationTime.Today(now, zone) > due };
     }
 
     /// <summary>Ends every session of the people the overview lists as signed in without the two-step a rule asks for; one activity entry each, except the caller (R56). Returns how many people.</summary>

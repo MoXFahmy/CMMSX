@@ -128,6 +128,16 @@ Resources:
             ExpiredObjectDeleteMarker: true
             AbortIncompleteMultipartUpload:
               DaysAfterInitiation: 7
+          # Export zips (0.30.0, tagged cmx-kind=export by the app) are copied here like any file; their copies go after 30 days, not
+          # with the client. The data itself stays replicated as before.
+          - Id: expire-export-copies-after-30-days
+            Status: Enabled
+            TagFilters:
+              - Key: cmx-kind
+                Value: export
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
 
   BackupsCopyBucket:
     Type: AWS::S3::Bucket

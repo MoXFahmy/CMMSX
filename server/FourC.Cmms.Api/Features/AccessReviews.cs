@@ -45,13 +45,6 @@ public static class AccessReviews
     /// <summary>The day the next review falls due: <see cref="SecurityOverview.ReviewMonths"/> months after the day of the last sign-off, as that day was in the organization's time zone.</summary>
     public static DateOnly DueOn(DateTimeOffset lastSignedOffAt, string? timeZone) => Sla.LocalDay(lastSignedOffAt, Sla.Zone(timeZone)).AddMonths(SecurityOverview.ReviewMonths);
 
-    /// <summary>The time zone setting of the organization <paramref name="db"/> is bound to (tenants aren't filtered by the context, so it is asked for by id).</summary>
-    public static async Task<string?> ZoneOfAsync(CmmsDbContext db, CancellationToken ct) =>
-        (await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstOrDefaultAsync(ct))?.TimeZone;
-
-    /// <summary>The organization's date at <paramref name="now"/>.</summary>
-    public static DateOnly Today(DateTimeOffset now, string? timeZone) => Sla.LocalDay(now, Sla.Zone(timeZone));
-
     // ---------------- Endpoints ----------------
 
     public static void MapAccessReviewEndpoints(this RouteGroupBuilder api)
@@ -281,7 +274,7 @@ public static class AccessReviews
         if (await db.AccessReviews.Where(r => r.SignedOffAt != null).MaxAsync(r => r.SignedOffAt, ct) is not { } last) return;
         var zone = tenant.Settings.TimeZone;
         var due = DueOn(last, zone);
-        if (Today(now, zone) < due || tenant.Settings.Security.AccessReviewReminderSentFor is { } sent && sent >= due) return;
+        if (OrganizationTime.Today(now, zone) < due || tenant.Settings.Security.AccessReviewReminderSentFor is { } sent && sent >= due) return;
 
         var recipients = await EmailOutbox.UsersAsync(db, await EmailOutbox.UserIdsWithAnyPermissionAsync(db, [Permissions.SettingsManage], ct), ct);
         await outbox.AccessReviewDueAsync(db, tenant, recipients, due, ct);

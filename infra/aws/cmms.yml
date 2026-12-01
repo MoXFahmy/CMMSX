@@ -829,7 +829,8 @@ Resources:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                # PutObjectTagging: export zips are tagged cmx-kind=export so Ireland's lifecycle rule can expire their copies (0.30.0).
+                Action: [s3:GetObject, s3:PutObject, s3:PutObjectTagging, s3:DeleteObject]
                 Resource: !Sub "${FilesBucket.Arn}/*"
               - Effect: Allow
                 Action: s3:ListBucket # lets a missing file read as "not found" rather than "access denied"

@@ -3802,6 +3802,10 @@
     "none": "No copies yet.",
     "expired": "This copy has expired. Prepare a new one.",
     "limited": "Only people who see every site can export the organization's data.",
+    "monthly": "Prepare a copy every month",
+    "monthlyHint": "On the 1st of each month (your organization's time zone) a copy is prepared and kept for 7 days, and the administrators who see every site are e-mailed. It counts as a copy for the one-copy-a-day rule, so it waits a day if you prepared one in the last 24 hours.",
+    "monthlyLastChanged": "Last changed by {{name}}, {{when}}",
+    "monthlyBy": "Monthly",
     "status": {
       "Queued": "Waiting to start",
       "Running": "Preparing",

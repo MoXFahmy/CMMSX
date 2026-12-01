@@ -46,6 +46,12 @@ public static class OrganizationExports
     /// <summary>How often a build says it is still working (<c>Export:HeartbeatMilliseconds</c>, 15 seconds by default).</summary>
     private static TimeSpan BeatEvery(IConfiguration config) => TimeSpan.FromMilliseconds(Math.Max(10, config.GetValue("Export:HeartbeatMilliseconds", 15_000)));
 
+    /// <summary>Who asked, for a copy made on the 1st of the month by <see cref="MonthlyExports"/> (the one whose ready e-mail goes to the administrators).</summary>
+    public const string MonthlyBy = "Monthly";
+
+    /// <summary>The object tag every export zip carries; <c>dr.yml</c>'s rule <c>expire-export-copies-after-30-days</c> matches it.</summary>
+    public static readonly IReadOnlyDictionary<string, string> ExportTags = new Dictionary<string, string> { ["cmx-kind"] = "export" };
+
     /// <summary>Who asked, as the client sees it, when CWorks asked from the console (the operator's own name is in the operator log).</summary>
     public const string CWorks = "CWorks";
 
@@ -206,10 +212,6 @@ public static class OrganizationExports
         }, ct);
     }
 
-    /// <summary>The organization's time zone (for showing it a time), UTC when it can't be read.</summary>
-    public static async Task<string?> TimeZoneOfAsync(CmmsDbContext db, CancellationToken ct) =>
-        await db.Tenants.AsNoTracking().Select(t => t.Settings.TimeZone).FirstOrDefaultAsync(ct);
-
     /// <summary>An export as the client's settings page and the API show it.</summary>
     public static object Shape(OrganizationExport e) => new
     {
@@ -282,7 +284,13 @@ public static class OrganizationExports
             catch (OperationCanceledException) { }
             catch (Exception e) { LogFailure(log, LogLevel.Warning, "its heartbeat stopped", export.Id, e); } // a backstop: BeatAsync keeps its own failures
         }
-        await EndAsync(options, storage, log, export.Id, key, size, error);
+        var ready = await EndAsync(options, storage, log, export.Id, key, size, error);
+        if (ready && export.RequestedBy == MonthlyBy)
+        {
+            // A monthly copy tells the administrators; failing to tell never undoes a finished copy.
+            try { await MonthlyExports.NotifyReadyAsync(sp, export.TenantId, CancellationToken.None); }
+            catch (Exception e) { LogFailure(log, LogLevel.Warning, "its ready e-mail couldn't be queued", export.Id, e); }
+        }
     }
 
     private static CmmsDbContext Root(DbContextOptions<CmmsDbContext> options) => new(options, new FixedTenantContext(null));
@@ -294,9 +302,9 @@ public static class OrganizationExports
     /// The end of a build: Ready, or Failed with its file removed first (so a failed export is never seen still holding a copy of the data).
     /// When Ready can't be written, the export's state is read back: a retried update whose first try did land left it Ready, and its file
     /// stays; one no longer running (failed meanwhile, or its organization deleted) loses its file; one whose state can't be read is left for
-    /// <see cref="FailStaleAsync"/> and <see cref="SweepAsync"/>. A step that fails is logged and the rest still runs.
+    /// <see cref="FailStaleAsync"/> and <see cref="SweepAsync"/>. A step that fails is logged and the rest still runs. True when the export ended up Ready.
     /// </summary>
-    private static async Task EndAsync(DbContextOptions<CmmsDbContext> options, IFileStorage storage, ILogger log, Guid id, string key, long size, string? error)
+    private static async Task<bool> EndAsync(DbContextOptions<CmmsDbContext> options, IFileStorage storage, ILogger log, Guid id, string key, long size, string? error)
     {
         if (error is null)
         {
@@ -306,11 +314,12 @@ public static class OrganizationExports
                 await using var db = Root(options);
                 if (await Running(db, id).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Ready).SetProperty(e => e.Size, size)
                         .SetProperty(e => e.ReadyAt, now).SetProperty(e => e.ExpiresAt, now + LinkLife).SetProperty(e => e.Error, (string?)null), CancellationToken.None) == 1)
-                    return;
+                    return true;
             }
             catch (Exception e) { LogFailure(log, LogLevel.Error, "couldn't be marked ready", id, e); }
             var (read, status) = await StatusAsync(options, id, log);
-            if (!read || status == ExportStatus.Ready) return;
+            if (!read) return false;
+            if (status == ExportStatus.Ready) return true;
             error = BrokeText;
         }
         var deleted = await DeleteFileAsync(storage, key, log, id);
@@ -324,6 +333,7 @@ public static class OrganizationExports
         catch (Exception e) { LogFailure(log, LogLevel.Error, "couldn't be marked failed", id, e); }
         if (deleted) await ForgetFileAsync(options, id, key, log); // also when it was failed meanwhile with its file still recorded
         else await RecordFileAsync(options, id, key, log); // failed meanwhile (so the update above found nothing): the sweep must still find the file
+        return false;
     }
 
     /// <summary>A file that couldn't be removed stays recorded on its export, in any state but Ready, so <see cref="SweepAsync"/> finds it.</summary>
@@ -430,7 +440,8 @@ public static class OrganizationExports
         using (var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true))
             await WriteZipAsync(db, storage, export, zip, log, ct);
         file.Position = 0;
-        await storage.SaveAsync(key, file, ct);
+        // Tagged, so Ireland's lifecycle rule can expire the replica of an export zip (0.30.0); storage without tags just saves.
+        await storage.SaveAsync(key, file, ExportTags, ct);
         return file.Length;
     }
 

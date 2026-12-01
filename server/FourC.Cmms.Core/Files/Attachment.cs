@@ -28,6 +28,13 @@ public class Attachment : Entity, ITenantOwned, IAuditable
 public interface IFileStorage
 {
     Task SaveAsync(string key, Stream content, CancellationToken ct = default);
+
+    /// <summary>
+    /// Saves with object tags (0.30.0: export zips carry <c>cmx-kind=export</c>, which Ireland's lifecycle rule expires). Storage without tags
+    /// (local disk, Azure) just saves; S3 sends them.
+    /// </summary>
+    Task SaveAsync(string key, Stream content, IReadOnlyDictionary<string, string> tags, CancellationToken ct = default) => SaveAsync(key, content, ct);
+
     Task<Stream?> OpenReadAsync(string key, CancellationToken ct = default);
     Task DeleteAsync(string key, CancellationToken ct = default);
 }

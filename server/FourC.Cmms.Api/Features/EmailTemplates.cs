@@ -116,6 +116,13 @@ public static class EmailTemplates
         "It has been three months since the last access review was signed off. Go through who can sign in and what they can reach, then sign it off.",
         link, "Open the security overview");
 
+    /// <summary>The monthly copy of the organization's data is ready (0.30.0): sent to the administrators who see every site.</summary>
+    public static EmailContent MonthlyExportReady(string org, DateOnly downloadUntil, string? link) => Layout(org,
+        "Your monthly copy of CMX data is ready", "Your monthly copy of CMX data is ready",
+        [("Organization", org), ("Download until", Translator.Date(downloadUntil))],
+        "Your monthly copy of CMX data is ready. Download it within 7 days from Settings > Your data (you need to sign in).",
+        link, "Open Your data");
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",

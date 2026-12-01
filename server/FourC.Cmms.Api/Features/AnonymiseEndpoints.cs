@@ -166,8 +166,8 @@ public static class AnonymiseEndpoints
         total += await MailAsync(db, p, clash, apply, ct);
         total += await LogAsync(db, p, clash, linked, apply, ct);
         // Access reviews (0.30.0, R11): names and addresses inside their rows and snapshots; the fingerprint stays as signed.
-        var zone = await AccessReviews.ZoneOfAsync(db, ct);
-        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, AccessReviews.Today(DateTimeOffset.UtcNow, zone), apply, log, ct);
+        var zone = await OrganizationTime.ZoneOfAsync(db, ct);
+        total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, OrganizationTime.Today(DateTimeOffset.UtcNow, zone), apply, log, ct);
         return total;
     }
 

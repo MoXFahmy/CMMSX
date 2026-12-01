@@ -644,6 +644,14 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Job"), AccessReviews.EventKey, to, org => EmailTemplates.AccessReviewDue(org, dueOn, Link("/settings/security")),
             "Tenant", tenant.Id, ct, ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
 
+    /// <summary>
+    /// The monthly copy is ready (0.30.0): a system e-mail to the administrators who see every site, each in their own language, linking to Settings > Your
+    /// data. Nothing is queued for an address that can't be sent to. Queued on <paramref name="db"/>: the caller saves.
+    /// </summary>
+    public Task MonthlyExportReadyAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, IReadOnlyCollection<EmailRecipient> to, DateOnly downloadUntil, CancellationToken ct) =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Job"), MonthlyExports.EventKey, to, org => EmailTemplates.MonthlyExportReady(org, downloadUntil, Link("/settings/your-data")),
+            "Tenant", tenant.Id, ct, ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+
     internal static async Task<List<EmailRecipient>> UsersAsync(CmmsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.Users.AsNoTracking().People().Where(u => ids.Contains(u.Id) && u.IsActive && u.TenantId == db.CurrentTenantId)
             .Select(u => new EmailRecipient(u.Email, u.FullName, u.Id)).ToListAsync(ct);

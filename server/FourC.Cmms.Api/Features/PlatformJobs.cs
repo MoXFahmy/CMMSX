@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
-/// The platform's own jobs (0.29.0), over every organization: once a day, unconfirmed sign-ups past their week are removed, push messages sent or failed over 30 days ago are deleted, each organization's usage is recorded for the console, exports past their 7 days lose their file (0.29.4) and administrators are reminded when an access review falls due (0.30.0). Starts two
+/// The platform's own jobs (0.29.0), over every organization: once a day, unconfirmed sign-ups past their week are removed, push messages sent or failed over 30 days ago are deleted, each organization's usage is recorded for the console, exports past their 7 days lose their file (0.29.4), organizations that asked for a monthly copy get it on their 1st (hourly, 0.30.0) and administrators are reminded when an access review falls due (0.30.0). Starts two
 /// minutes after the server, then looks at the UTC date every hour; the last day it ran is kept in memory, so a restart runs that day's
 /// work once more (each job is safe to repeat). One server runs it, like the PM scheduler. Off when <c>Platform:JobsAutoRun</c> is false.
 /// </summary>
@@ -40,6 +40,7 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
     private async Task TickAsync(DateTimeOffset now, CancellationToken ct)
     {
         await RunHourlyAsync(now, ct);
+        await RunMonthlyExportsAsync(now, ct);
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         if (_lastDaily != today)
         {
@@ -52,6 +53,10 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
     /// <summary>The hourly work: moves every organization along its subscription cycle. Safe to repeat: it only acts when a state changes.</summary>
     public Task RunHourlyAsync(DateTimeOffset now, CancellationToken ct) =>
         RunServiceJobAsync("Subscription cycle", sp => Subscriptions.RunAsync(sp, now, ct), ct);
+
+    /// <summary>The hourly look at the monthly exports (0.30.0): each organization's own 1st comes at its own time, so it can't wait for the daily work. Safe to repeat.</summary>
+    public Task RunMonthlyExportsAsync(DateTimeOffset now, CancellationToken ct) =>
+        RunServiceJobAsync("Monthly exports", sp => MonthlyExports.RunAsync(sp, now, ct), ct);
 
     /// <summary>The day's work, each job on its own: one that fails is logged and the others still run.</summary>
     public async Task RunDailyAsync(DateTimeOffset now, CancellationToken ct)
