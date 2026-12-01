@@ -201,6 +201,9 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var real = OperatorAuthTests.CookieValue(await PasswordAsync(c, org.AdminEmail), Ticket);
         var format = fx.Factory!.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(SignInGate.PendingScheme).TicketDataFormat;
         var issued = format.Unprotect(real)!;
+        Assert.DoesNotContain(issued.Principal.Claims, cl => cl.Type == SignInGate.SetupStartedClaim); // not a setup: 5 minutes
+        // The person last signed in an hour ago, so the forged tickets below are refused for their time alone.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(x => x.SetProperty(u => u.LastLoginAt, DateTimeOffset.UtcNow.AddHours(-1))));
         var sixAgo = DateTimeOffset.UtcNow.AddMinutes(-6);
         string Forge(DateTimeOffset expires)
         {
@@ -229,10 +232,10 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var (secret, _) = await TwoStepOnAsync(org.Admin);
         var c = fx.Client();
         await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
-        // Meanwhile the password is renewed in another browser.
+        // Meanwhile the person changes their password where they are signed in.
+        await Ok(await org.Admin.PostAsJsonAsync("/api/auth/change-password", new { currentPassword = AdminPassword, newPassword = "Renewed0ne!x" }));
         var other = fx.Client();
-        await Refused(await other.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Renewed0ne!x", rememberMe = false }),
-            HttpStatusCode.Forbidden, "two-step");
+        await Refused(await PasswordAsync(other, org.AdminEmail, "Renewed0ne!x"), HttpStatusCode.Forbidden, "two-step");
         var before = await StateAsync(org.AdminId);
         var code = Authenticator.Code(secret, 1);
 
@@ -384,6 +387,12 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "OtherSessionsEnded");
     }
 
+    private Task<string?> HashAsync(Guid userId) =>
+        DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordHash).SingleAsync());
+
+    private static Task<HttpResponseMessage> NewPasswordAsync(HttpClient c, string password) =>
+        c.PostAsJsonAsync("/api/auth/two-step/new-password", new { password });
+
     [SkippableFact]
     public async Task Renewing_an_expired_password_still_asks_two_step()
     {
@@ -392,22 +401,88 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var (secret, _) = await TwoStepOnAsync(org.Admin);
         await Ok(await PasswordRuleTests.SetSecurity(org.Admin, expiry: 30));
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordChangedAt, DateTimeOffset.UtcNow.AddDays(-31))));
+        var hash = await HashAsync(org.AdminId);
         var c = fx.Client();
 
+        // R27: the second step comes first; the password is untouched until it has passed.
         var login = await PasswordAsync(c, org.AdminEmail);
-        await Refused(login, HttpStatusCode.Forbidden, "password-expired");
-        Assert.False(SetsCookie(login, Ticket));
-        var renew = await c.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Renewed0ne!x", rememberMe = false });
+        await Refused(login, HttpStatusCode.Forbidden, "two-step");
+        var unverified = OperatorAuthTests.CookieValue(login, Ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await NewPasswordAsync(Raw(fx, unverified), "Renewed0ne!x")).StatusCode); // not before the code
+        Assert.Equal(hash, await HashAsync(org.AdminId));
+
+        var asked = await Refused(await CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.Forbidden, "new-password");
+        Assert.Equal("Your password has expired. Choose a new one.", asked.GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(hash, await HashAsync(org.AdminId));
+        // Finishing can't skip the new password.
+        await Refused(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }), HttpStatusCode.Forbidden, "new-password");
+        // The organization's rules apply (the current password is the most recent one), and a refusal keeps the ticket.
+        Assert.Contains("You used this password recently.", await Bad(await NewPasswordAsync(c, AdminPassword)));
+
+        await Ok(await NewPasswordAsync(c, "Renewed0ne!x"));
+
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.NotEqual(hash, await HashAsync(org.AdminId));
+        Assert.Equal(1, await ActiveSessionsAsync(org.AdminId)); // every other device signed out, as renewing does
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "PasswordRenewed");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PasswordAsync(fx.Client(), org.AdminEmail)).StatusCode);
+        await Refused(await PasswordAsync(fx.Client(), org.AdminEmail, "Renewed0ne!x"), HttpStatusCode.Forbidden, "two-step");
+    }
+
+    [SkippableFact]
+    public async Task Password_only_cannot_change_a_two_step_persons_password()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin); // org.Admin: a device still signed in
+        var before = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == org.AdminId)
+            .Select(u => new { u.PasswordHash, u.SecurityStamp, u.PasswordChangedAt }).SingleAsync());
+        var sessions = await ActiveSessionsAsync(org.AdminId);
+        var c = fx.Client();
+
+        var renew = await c.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Hijacked0ne!x", rememberMe = false });
 
         await Refused(renew, HttpStatusCode.Forbidden, "two-step");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
-        await Ok(await CodeAsync(c, Authenticator.Code(secret, 1)));
-        await Ok(await c.GetAsync("/api/auth/me"));
-        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "PasswordRenewed");
+        var after = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == org.AdminId)
+            .Select(u => new { u.PasswordHash, u.SecurityStamp, u.PasswordChangedAt }).SingleAsync());
+        Assert.Equal(before, after); // the new password was dropped
+        Assert.Equal(sessions, await ActiveSessionsAsync(org.AdminId));
+        await Ok(await org.Admin.GetAsync("/api/auth/me"));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PasswordAsync(fx.Client(), org.AdminEmail, "Hijacked0ne!x")).StatusCode); // counted: 1
+        Assert.DoesNotContain(await EventsAsync(org.AdminId), e => e.Action == "PasswordRenewed");
+        // A wrong old password on the renewal form is counted, as at sign-in.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/renew-password",
+            new { email = org.AdminEmail, password = "Not-the-one-1", newPassword = "Hijacked0ne!x", rememberMe = false })).StatusCode);
+        Assert.Equal(2, (await StateAsync(org.AdminId)).Failed);
+        // With the code, the person chooses the new password on the ticket's last step.
+        await Refused(await CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.Forbidden, "new-password");
+        Assert.Equal(before.PasswordHash, await HashAsync(org.AdminId));
     }
 
     [SkippableFact]
     public async Task Admin_reset_password_forces_renewal()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
+        var c = fx.Client();
+
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        var asked = await Refused(await CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.Forbidden, "new-password");
+        Assert.Equal("An administrator reset your password. Choose a new one.", asked.GetProperty("title").GetString());
+        Assert.True(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.MustChangePassword).SingleAsync()));
+
+        await Ok(await NewPasswordAsync(c, "Renewed0ne!x"));
+
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.False(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.MustChangePassword).SingleAsync()));
+        await Refused(await PasswordAsync(fx.Client(), org.AdminEmail, "Renewed0ne!x"), HttpStatusCode.Forbidden, "two-step"); // the code only, now
+    }
+
+    [SkippableFact]
+    public async Task Admin_reset_without_two_step_renews_as_before()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
@@ -424,6 +499,47 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await c.GetAsync("/api/auth/me"));
         Assert.False(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).Select(u => u.MustChangePassword).SingleAsync()));
         await Ok(await PasswordAsync(fx.Client(), person.Email, "Renewed0ne!x"));
+    }
+
+    [SkippableFact]
+    public async Task Setup_at_sign_in_has_15_minutes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step-setup");
+
+        var start = await c.PostAsync("/api/auth/two-step/setup/start", null);
+
+        var setup = await Ok(start);
+        var secret = setup.GetProperty("secret").GetString()!;
+        var token = setup.GetProperty("setupToken").GetString()!;
+        // R28: the ticket comes back good for 15 minutes from the start of the setup.
+        var format = fx.Factory!.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(SignInGate.PendingScheme).TicketDataFormat;
+        var issued = format.Unprotect(OperatorAuthTests.CookieValue(start, Ticket))!;
+        Assert.InRange(issued.Properties.ExpiresUtc!.Value, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
+        // The person last signed in an hour ago, so the tickets below are refused or accepted for their time alone.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(x => x.SetProperty(u => u.LastLoginAt, DateTimeOffset.UtcNow.AddHours(-1))));
+        string StartedAgo(int minutes)
+        {
+            var startedAt = DateTimeOffset.UtcNow.AddMinutes(-minutes);
+            var passwordAt = startedAt.AddMinutes(-1);
+            var claims = issued.Principal.Claims.Select(cl => new Claim(cl.Type,
+                cl.Type == SignInGate.PasswordAtClaim ? passwordAt.UtcTicks.ToString(CultureInfo.InvariantCulture)
+                : cl.Type == SignInGate.SetupStartedClaim ? startedAt.UtcTicks.ToString(CultureInfo.InvariantCulture) : cl.Value));
+            return format.Protect(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, SignInGate.PendingScheme)),
+                new AuthenticationProperties { IssuedUtc = startedAt, ExpiresUtc = startedAt + SignInGate.SetupTicketLife }, SignInGate.PendingScheme));
+        }
+        Assert.Contains(issued.Principal.Claims, cl => cl.Type == SignInGate.SetupStartedClaim);
+
+        // Started 16 minutes ago: refused (and nothing saved).
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, StartedAgo(16)).PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = token, code = Authenticator.Code(secret) })).StatusCode);
+        Assert.Null(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.ProtectedTotpSecret).SingleAsync()));
+        // Started 12 minutes ago (the password 13): still confirms, and the ticket it gives back finishes the sign-in.
+        var confirmed = await Raw(fx, StartedAgo(12)).PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = token, code = Authenticator.Code(secret) });
+        Assert.Equal(10, (await Ok(confirmed)).GetProperty("recoveryCodes").GetArrayLength());
+        await Ok(await Raw(fx, OperatorAuthTests.CookieValue(confirmed, Ticket)).PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }));
     }
 
     [SkippableFact]

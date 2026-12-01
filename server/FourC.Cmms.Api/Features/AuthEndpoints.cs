@@ -167,10 +167,14 @@ public static class AuthEndpoints
             // The organization's password rules (0.25.0): an administrator's reset (0.30.0), an expired password, or one shorter than today's
             // minimum, is renewed first.
             var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
-            if (user.MustChangePassword) return RenewFirst("password-reset-by-admin", PasswordRules.ResetByAdmin);
-            if (PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow)) return RenewFirst("password-expired", PasswordRules.Expired);
-            if ((req.Password ?? "").Length < rules.PasswordMinLength) return RenewFirst("password-rules", PasswordRules.RulesChanged);
-            return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, ct);
+            var opts = new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions);
+            (string Code, string Message)? renew = user.MustChangePassword ? ("password-reset-by-admin", PasswordRules.ResetByAdmin)
+                : PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow) ? ("password-expired", PasswordRules.Expired)
+                : (req.Password ?? "").Length < rules.PasswordMinLength ? ("password-rules", PasswordRules.RulesChanged) : null;
+            // R27: with two-step, the second step comes first and the new password after it (POST /auth/two-step/new-password).
+            if (renew is not null && SignInGate.HasTwoStep(user)) return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, newPassword: true, ct);
+            if (renew is { } r) return RenewFirst(r.Code, r.Message);
+            return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, ct);
         }).AllowAnonymous().SignsIn();
 
         // The e-mailed link (0.29.0): confirms the owner's address once, then signs them in as sign-up did before.
@@ -278,7 +282,7 @@ public static class AuthEndpoints
         }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
 
         // A new password in place of an expired one, or one that no longer meets the rules; then signed in as usual (0.25.0).
-        // 0.30.0: an administrator's reset is renewed here too, and the gate then still asks for the second step.
+        // 0.30.0: an administrator's reset is renewed here too. A person with two-step renews through the second step instead (R27).
         g.MapPost("/renew-password", async (RenewPasswordRequest req, HttpContext http, UserManager<AppUser> users, CmmsDbContext db,
             Microsoft.Extensions.Caching.Memory.IMemoryCache cache, SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
@@ -296,6 +300,10 @@ public static class AuthEndpoints
             if (check == PasswordCheck.Wrong) return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
+            // R27: a person with two-step gets no new password from the password alone. The one sent here is dropped; the ticket leads to the
+            // second step, then to POST /auth/two-step/new-password. Nothing changes: no new password, no device signed out.
+            if (SignInGate.HasTwoStep(user))
+                return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, newPassword: true, ct);
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)
                 foreach (var e in (await pv.ValidateAsync(users, user, req.NewPassword ?? "")).Errors) v.Add("newPassword", e.Description);

@@ -51,22 +51,40 @@ public static class SignInGate
     public const string VerifiedClaim = "verified";
     /// <summary>The person must set up the authenticator app before signing in.</summary>
     public const string SetupClaim = "setup";
-    /// <summary>The person must choose a new password before signing in (passkey sign-in, Task 8).</summary>
+    /// <summary>
+    /// The person must choose a new password before signing in (R27): their password expired, no longer meets the organization's rules, or an
+    /// administrator reset it, and they have two-step, so the new one is saved only once the second step has passed. Passkey sign-in (Task 8)
+    /// sets it too.
+    /// </summary>
     public const string NewPasswordClaim = "newPassword";
+    /// <summary>When the setup at sign-in started (UTC ticks), on a setup ticket: from then the ticket lasts <see cref="SetupTicketLife"/> (R28).</summary>
+    public const string SetupStartedClaim = "setupAt";
+    /// <summary>R28: room to install an authenticator app. The 10-minute setup token is unchanged.</summary>
+    public static readonly TimeSpan SetupTicketLife = TimeSpan.FromMinutes(15);
 
     public const string EnterCode = "Enter the code from your authenticator app.";
     public const string SetUpFirst = "Set up two-step sign-in to continue.";
     public const string SignInAgain = "Your sign-in timed out. Enter your e-mail and password again.";
     public const string CheckTime = "Check that the time on your phone is set automatically, then try again.";
+    public const string ChooseNewPassword = "Choose a new password.";
 
     /// <summary>How long "Keep me signed in" lasts on a technician device (Android app or technician view) without use.</summary>
     private static readonly TimeSpan TechnicianSignIn = TimeSpan.FromDays(30);
 
     public sealed record CodeRequest(string? Code, string? RecoveryCode);
     public sealed record FinishRequest(bool EndOtherSessions);
+    public sealed record NewPasswordRequest(string? Password);
 
     /// <summary>What a pending ticket says.</summary>
-    private sealed record Ticket(Guid UserId, DateTimeOffset PasswordAt, string Stamp, SignInOptions Options, bool Verified, bool Setup, bool NewPassword);
+    private sealed record Ticket(Guid UserId, DateTimeOffset PasswordAt, string Stamp, SignInOptions Options, bool Verified, bool Setup, bool NewPassword,
+        DateTimeOffset? SetupStartedAt = null)
+    {
+        /// <summary>Five minutes from the first step, or 15 from the start of the setup at sign-in; never renewed otherwise.</summary>
+        public DateTimeOffset Deadline => SetupStartedAt is { } started ? started + SetupTicketLife : PasswordAt + PendingLife;
+    }
+
+    /// <summary>Whether a person has two-step on (R27: their new password then waits for the second step).</summary>
+    public static bool HasTwoStep(AppUser user) => user.TwoStepEnabledAt is not null;
 
     // ---------------- Set-up ----------------
 
@@ -109,6 +127,7 @@ public static class SignInGate
         g.MapPost("/finish", FinishAsync);
         g.MapPost("/setup/start", SetupStartAsync);
         g.MapPost("/setup/confirm", SetupConfirmAsync);
+        g.MapPost("/new-password", NewPasswordAsync);
     }
 
     // ---------------- After the first step ----------------
@@ -119,19 +138,37 @@ public static class SignInGate
     /// when they must set up the authenticator app first (required without one, or no method this device can use). A passkey is a second
     /// step of its own (§6.2), so it signs in unless the authenticator must still be set up.
     /// </summary>
-    public static async Task<IResult> AfterFirstStepAsync(HttpContext http, AppUser user, SignInOptions opts, FirstStep how, CancellationToken ct)
+    public static Task<IResult> AfterFirstStepAsync(HttpContext http, AppUser user, SignInOptions opts, FirstStep how, CancellationToken ct) =>
+        AfterFirstStepAsync(http, user, opts, how, newPassword: false, ct);
+
+    /// <summary>
+    /// As above; with <paramref name="newPassword"/> (R27) the person must choose a new password before the session, and it is saved only after
+    /// the second step (<c>POST /api/auth/two-step/new-password</c>). With no second step to come (a passkey, or nobody asks for two-step) the
+    /// ticket is verified at once and the answer is <c>403 { code: "new-password" }</c>.
+    /// </summary>
+    public static async Task<IResult> AfterFirstStepAsync(HttpContext http, AppUser user, SignInOptions opts, FirstStep how, bool newPassword, CancellationToken ct)
     {
         var services = http.RequestServices;
         var db = services.GetRequiredService<CmmsDbContext>();
         var users = services.GetRequiredService<UserManager<AppUser>>();
         var required = await TwoStepRules.RequiredAsync(db, services.GetRequiredService<PermissionService>(), user, ct);
-        if (!required && user.TwoStepEnabledAt is null) return await CompleteAsync(http, user, opts, ct);
-
-        var methods = await MethodsAsync(http, users, user);
-        // A person who must use two-step must have the authenticator app (§6.2); a device that can use none of the person's methods sets it up too.
-        var setup = (required && user.ProtectedTotpSecret is null) || methods.Count == 0;
-        if (how == FirstStep.Passkey && !setup) return await CompleteAsync(http, user, opts, ct);
-        await IssueTicketAsync(http, new Ticket(user.Id, DateTimeOffset.UtcNow, user.SecurityStamp ?? "", opts, Verified: false, Setup: setup, NewPassword: false));
+        var now = DateTimeOffset.UtcNow;
+        var setup = false;
+        List<string> methods = [];
+        if (required || HasTwoStep(user))
+        {
+            methods = await MethodsAsync(http, users, user);
+            // A person who must use two-step must have the authenticator app (§6.2); a device that can use none of the person's methods sets it up too.
+            setup = (required && user.ProtectedTotpSecret is null) || methods.Count == 0;
+        }
+        // No second step to come: nobody asks for one, or a passkey was it (§6.2).
+        if (!setup && (methods.Count == 0 || how == FirstStep.Passkey))
+        {
+            if (!newPassword) return await CompleteAsync(http, user, opts, ct);
+            await IssueTicketAsync(http, new Ticket(user.Id, now, user.SecurityStamp ?? "", opts, Verified: true, Setup: false, NewPassword: true));
+            return await NewPasswordFirstAsync(db, user, ct);
+        }
+        await IssueTicketAsync(http, new Ticket(user.Id, now, user.SecurityStamp ?? "", opts, Verified: false, Setup: setup, NewPassword: newPassword));
         return setup
             ? Results.Problem(title: Translator.T(SetUpFirst), statusCode: StatusCodes.Status403Forbidden, extensions: new Dictionary<string, object?> { ["code"] = "two-step-setup" })
             : Results.Problem(title: Translator.T(EnterCode), statusCode: StatusCodes.Status403Forbidden,
@@ -220,7 +257,8 @@ public static class SignInGate
     // ---------------- The steps on the ticket ----------------
 
     /// <summary>What a step on the ticket decided, inside its transaction; the cookies are written after it commits.</summary>
-    private sealed record Outcome(IResult? Answer, bool EndTicket = false, bool CountForAddress = false, AppUser? User = null, UserSession? Session = null, bool Asked = false);
+    /// <param name="Verified">The second step passed but no session yet (the one-session question, or the new password): the ticket comes back verified.</param>
+    private sealed record Outcome(IResult? Answer, bool EndTicket = false, bool CountForAddress = false, AppUser? User = null, UserSession? Session = null, bool Verified = false);
 
     /// <summary>
     /// <c>POST /api/auth/two-step</c> <c>{ code?, recoveryCode? }</c>. In order: the address guard; the ticket (none, run out, or a setup or
@@ -237,7 +275,7 @@ public static class SignInGate
         var address = VisitorAddress.Of(http, config); // in memory only (0.29.0)
         if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
         if (await ReadTicketAsync(http) is not { } ticket) return await EndTicketAsync(http, TimedOut());
-        if (ticket.Setup || ticket.NewPassword) return Results.Problem(title: Translator.T(TwoStepEndpoints.NotOn), statusCode: StatusCodes.Status400BadRequest);
+        if (ticket.Setup) return Results.Problem(title: Translator.T(TwoStepEndpoints.NotOn), statusCode: StatusCodes.Status400BadRequest);
         var recovery = !string.IsNullOrWhiteSpace(req?.RecoveryCode);
         var outcome = await db.InTransactionAsync(async tk =>
         {
@@ -261,8 +299,10 @@ public static class SignInGate
             }
             if (recovery) AuditLog.Event(db, "AppUser", user.Id, "RecoveryCodeUsed", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
             await db.SaveChangesAsync(tk); // the code's step, or the spent recovery code
+            // R27: the new password comes next, on the verified ticket; nothing about the password has changed yet.
+            if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true);
             var begun = await BeginSessionAsync(http, user, ticket.Options, tk);
-            return new Outcome(begun.Asked, User: user, Session: begun.Session, Asked: begun.Asked is not null);
+            return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
         if (outcome.CountForAddress) guard.Failed(address);
         return await AfterAsync(http, ticket, outcome);
@@ -285,15 +325,68 @@ public static class SignInGate
             if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
+            if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true); // no session before the new password
             var begun = await BeginSessionAsync(http, user, opts, tk);
-            return new Outcome(begun.Asked, User: user, Session: begun.Session, Asked: begun.Asked is not null);
+            return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
         return await AfterAsync(http, ticket, outcome);
     }
 
     /// <summary>
+    /// <c>POST /api/auth/two-step/new-password</c> <c>{ password }</c> (R27): only with a verified new-password ticket (the second step passed,
+    /// or a passkey). The old password isn't asked again: it was checked when the ticket was issued. The organization's rules and password
+    /// history apply (refusals keep the ticket). Holding the person's row: the password is saved as renewing does (history, expiry clock,
+    /// <c>MustChangePassword</c> cleared, e-mailed links ended, <c>PasswordRenewed</c>), every other session is signed out, then the session.
+    /// </summary>
+    private static async Task<IResult> NewPasswordAsync(NewPasswordRequest req, HttpContext http, CmmsDbContext db, UserManager<AppUser> users, IMemoryCache cache,
+        SignInGuard guard, IConfiguration config, CancellationToken ct)
+    {
+        var address = VisitorAddress.Of(http, config);
+        if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
+        if (await ReadTicketAsync(http) is not { Verified: true, NewPassword: true } ticket) return await EndTicketAsync(http, TimedOut());
+        var password = req.Password ?? "";
+        var outcome = await db.InTransactionAsync(async tk =>
+        {
+            var user = await LockAsync(db, ticket.UserId, tk);
+            if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
+            if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
+            if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
+            var v = new Validator();
+            foreach (var pv in users.PasswordValidators)
+                foreach (var e in (await pv.ValidateAsync(users, user, password)).Errors) v.Add("password", e.Description);
+            if (v.IsValid) foreach (var problem in await PasswordRules.ProblemsAsync(db, users.PasswordHasher, user, password, tk)) v.Add("password", problem);
+            if (!v.IsValid) return new Outcome(v.Problem());
+            var now = DateTimeOffset.UtcNow;
+            user.PasswordHash = users.PasswordHasher.HashPassword(user, password);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.MustChangePassword = false;
+            await PasswordRules.RecordAsync(db, user, tk);
+            await PasswordLinks.EndAllAsync(db, user.Id, now, tk); // a link e-mailed earlier can't undo this password
+            AuditLog.Event(db, "AppUser", user.Id, "PasswordRenewed", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
+            await db.SaveChangesAsync(tk);
+            // A new password signs every other device out, as renewing does; one session per person then has nothing to ask.
+            await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == user.Id), tk);
+            var begun = await BeginSessionAsync(http, user, ticket.Options, tk);
+            return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
+        }, ct);
+        return await AfterAsync(http, ticket, outcome);
+    }
+
+    /// <summary>
+    /// <c>403 { code: "new-password" }</c>, titled with the reason the database can tell (an administrator's reset, an expired password),
+    /// else "Choose a new password." (a password below today's rules, or a renewal the person asked for).
+    /// </summary>
+    private static async Task<IResult> NewPasswordFirstAsync(CmmsDbContext db, AppUser user, CancellationToken ct)
+    {
+        var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
+        var title = user.MustChangePassword ? PasswordRules.ResetByAdmin
+            : PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow) ? PasswordRules.Expired : ChooseNewPassword;
+        return Results.Problem(title: Translator.T(title), statusCode: StatusCodes.Status403Forbidden, extensions: new Dictionary<string, object?> { ["code"] = "new-password" });
+    }
+
+    /// <summary>
     /// <c>POST /api/auth/two-step/setup/start</c>: a new authenticator secret, as in My account (<see cref="TwoStepEndpoints.NewSetup"/>), for the
-    /// person on a setup ticket who has no authenticator yet. Nothing is saved.
+    /// person on a setup ticket who has no authenticator yet. Nothing is saved; the ticket comes back good for 15 minutes from now (R28).
     /// </summary>
     private static async Task<IResult> SetupStartAsync(HttpContext http, CmmsDbContext db, UserManager<AppUser> users, IDataProtectionProvider dp,
         SignInGuard guard, IConfiguration config, CancellationToken ct)
@@ -306,6 +399,8 @@ public static class SignInGate
         // Set up meanwhile (another tab), or the ticket already led to a sign-in: from the password again, which then asks for the code.
         if (user!.LastLoginAt > ticket.PasswordAt || user.ProtectedTotpSecret is not null) return await EndTicketAsync(http, TimedOut());
         if (await users.IsLockedOutAsync(user)) return await EndTicketAsync(http, Locked());
+        // R28: installing an authenticator app takes time; the ticket now lasts 15 minutes from here.
+        await IssueTicketAsync(http, ticket with { SetupStartedAt = DateTimeOffset.UtcNow });
         return Results.Ok(TwoStepEndpoints.NewSetup(user, dp));
     }
 
@@ -334,7 +429,7 @@ public static class SignInGate
         return answer;
     }
 
-    /// <summary>After a step's transaction: the session's cookie (and the ticket ends), the verified ticket for the one-session question, or the refusal.</summary>
+    /// <summary>After a step's transaction: the session's cookie (and the ticket ends), the verified ticket for what is left, or the refusal.</summary>
     private static async Task<IResult> AfterAsync(HttpContext http, Ticket ticket, Outcome outcome)
     {
         if (outcome.Session is { } session)
@@ -342,7 +437,7 @@ public static class SignInGate
             await http.SignOutAsync(PendingScheme);
             return await SignInCookieAsync(http, outcome.User!, ticket.Options, session);
         }
-        if (outcome.Asked)
+        if (outcome.Verified)
         {
             if (!ticket.Verified) await IssueTicketAsync(http, ticket with { Verified = true });
             return outcome.Answer!;
@@ -385,9 +480,10 @@ public static class SignInGate
             Flag(RememberClaim, t.Options.RememberMe), Flag(TechnicianClaim, t.Options.Technician), Flag(EndOthersClaim, t.Options.EndOtherSessions),
             Flag(VerifiedClaim, t.Verified), Flag(SetupClaim, t.Setup), Flag(NewPasswordClaim, t.NewPassword),
         ], PendingScheme);
-        // Five minutes from the first step, never renewed: a verified ticket keeps its first deadline.
+        if (t.SetupStartedAt is { } started) identity.AddClaim(new Claim(SetupStartedClaim, started.UtcTicks.ToString(CultureInfo.InvariantCulture)));
+        // A re-issued ticket (verified) keeps its deadline; only the start of a setup at sign-in moves it (R28).
         return http.SignInAsync(PendingScheme, new ClaimsPrincipal(identity),
-            new AuthenticationProperties { IsPersistent = false, AllowRefresh = false, ExpiresUtc = t.PasswordAt + PendingLife });
+            new AuthenticationProperties { IsPersistent = false, AllowRefresh = false, ExpiresUtc = t.Deadline });
     }
 
     /// <summary>The request's ticket, or null: none, unreadable, run out by the cookie's clock or by the time inside it.</summary>
@@ -396,14 +492,21 @@ public static class SignInGate
         var auth = await http.AuthenticateAsync(PendingScheme);
         if (!auth.Succeeded || auth.Principal is not { } p) return null;
         if (!Guid.TryParse(p.FindFirstValue(UserClaim), out var userId)) return null;
-        if (!long.TryParse(p.FindFirstValue(PasswordAtClaim), NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || ticks > DateTimeOffset.MaxValue.UtcTicks) return null;
-        var at = new DateTimeOffset(ticks, TimeSpan.Zero);
-        var now = DateTimeOffset.UtcNow;
-        if (at > now.AddMinutes(1) || now - at > PendingLife) return null;
+        if (Time(p.FindFirstValue(PasswordAtClaim)) is not { } at) return null;
+        DateTimeOffset? started = null;
+        if (p.FindFirstValue(SetupStartedClaim) is { } raw && (started = Time(raw)) is null) return null;
         if (p.FindFirstValue(StampClaim) is not { } stamp) return null;
         bool Flag(string type) => p.FindFirstValue(type) == "true";
-        return new Ticket(userId, at, stamp, new SignInOptions(Flag(RememberClaim), Flag(TechnicianClaim), Flag(EndOthersClaim)),
-            Flag(VerifiedClaim), Flag(SetupClaim), Flag(NewPasswordClaim));
+        var ticket = new Ticket(userId, at, stamp, new SignInOptions(Flag(RememberClaim), Flag(TechnicianClaim), Flag(EndOthersClaim)),
+            Flag(VerifiedClaim), Flag(SetupClaim), Flag(NewPasswordClaim), started);
+        // The time inside the ticket, whatever the cookie says: never from the future, and not past its deadline.
+        var now = DateTimeOffset.UtcNow;
+        if (at > now.AddMinutes(1) || started > now.AddMinutes(1) || started < at || (started is not null && !ticket.Setup) || now > ticket.Deadline) return null;
+        return ticket;
+
+        static DateTimeOffset? Time(string? value) =>
+            long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) && ticks <= DateTimeOffset.MaxValue.UtcTicks
+                ? new DateTimeOffset(ticks, TimeSpan.Zero) : null;
     }
 
     private static async Task<IResult> EndTicketAsync(HttpContext http, IResult answer)
