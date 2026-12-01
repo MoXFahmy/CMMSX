@@ -352,7 +352,8 @@ pipeline does not have.
    aws secretsmanager list-secrets --region eu-west-1 --query "SecretList[?Description=='CMX master key (cmms-app)'].[Name,ARN,PrimaryRegion]" --output table
    ```
    A rebuild **in Ireland itself** uses the same step (the secret there is the replica, promoted the same way). A rebuild in a
-   third region reads the Ireland secret by its ARN; check that the first task starts. If the secret cannot be found,
+   third region reads the Ireland secret by its ARN. **This case is untested**: do not rely on it blindly. Watch the first app task start
+   and check its log for the master-key warning; if it fails to start or warns, stop and fix before going on. If the secret cannot be found,
    stop: without it every administrator's second step stops working (recovery codes and authenticator secrets cannot be read),
    and the operators' too. Leave `CMMS_MASTER_KEY_SECRET_ARN` set afterwards, so later deploys keep using that secret.
 5. **Deploy.** If you use your own domain (`CMMS_DOMAIN`), first **free it from the old distribution**: CloudFront refuses a second
@@ -733,7 +734,7 @@ already creates and replicates secrets, and nothing needs the bootstrap step aga
 
 **Verification codes in links.** The public verify page takes its code in the address (`/trust/verify?code=…`). No CloudFront or load
 balancer access logs are configured in `infra/aws/cmms.yml`, and the app logs request lines only at warning level, so the code is not
-written to those logs; the web firewall's sampled requests (N. Virginia) show requests for a short time. A code only confirms a summary
+written to those logs; the web firewall's sampled requests (N. Virginia) can show a code for a short time. That is acceptable: a code only confirms a summary
 (an organization's name, a date, a count, a fingerprint); it opens nothing. The page is rate-limited per address (30 tries in 15 minutes)
 and its answers are never cached.
 

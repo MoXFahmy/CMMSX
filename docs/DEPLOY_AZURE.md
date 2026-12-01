@@ -92,6 +92,26 @@ Repository variables read by the deployment workflow:
 | `CMMS_ALLOW_REGISTRATION` | `false` | Let visitors create new organizations. Closed by default since 0.29.4. |
 | `CMMS_DATABASE_SKU` | `S1` | Database size: `Basic`, `S0`, `S1`, `S2`, `S3`. Changing it causes no data loss and almost no downtime. |
 
+### The master key (0.30.0)
+
+From 0.30.0 the app uses one **master key**, the setting `Security:MasterKey` (environment variable form `Security__MasterKey`), to key
+the client and operator recovery codes and to encrypt the data-protection key ring. **The Azure template and workflow do not set it**,
+so an Azure deployment runs without it: recovery codes are keyed with a fixed constant that protects nothing, the key ring stays
+unencrypted, and the app only writes a warning to its log at start ("Security:MasterKey is not set, so recovery codes are protected
+with a fixed key").
+
+To set it, add `Security__MasterKey` as an app setting of the web app (a Key Vault reference is better than plain text; never put it
+in a repository variable or a log). The value must be **at least 32 characters** (random, e.g. 48 characters), or the app does not
+start. Two rules:
+
+- **Never rotate it.** Losing or changing it makes every recovery code and authenticator secret unreadable.
+- **Setting it late** makes client recovery codes created before it stop working; those people make new ones. The key ring is
+  encrypted from then on and the old plain keys are retired about a month later.
+
+Back the value up somewhere safe outside Azure. Details, and what the AWS stack does for you, are in
+[SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#14-the-master-key-and-the-key-ring-0300). Whether a later Azure deploy keeps a
+hand-added app setting has not been tested here: check after the next deploy that it is still there.
+
 ## Day-to-day operations
 
 - **Logs**: Azure portal → the container app `cmms` → **Monitoring → Log stream** (live) or **Logs** (searchable).

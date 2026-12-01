@@ -88,7 +88,7 @@ up**: no two-step, no network limit, no alerts, today's session lengths, no remi
   (the same helper keeps the monthly copy's 1st and the review's due date in the right zone).
 
 ### The owner's one-time steps
-1. **Deploy at a quiet hour.** Do not set `CMMS_MASTER_KEY_SECRET_ARN`: the stack makes the master key itself.
+1. **Deploy at a quiet hour.** Do not set `CMMS_MASTER_KEY_SECRET_ARN` except in a rebuild (see [docs/DEPLOY_AWS.md](docs/DEPLOY_AWS.md#settings)): the stack makes the master key itself. Azure deployments don't get one automatically ([docs/DEPLOY_AZURE.md](docs/DEPLOY_AZURE.md#the-master-key-0300)).
 2. **After 0.30.0 is live, run `deploy/aws/setup.sh` once** in CloudShell, in the app's region, after reading its change set. It adds the
    Ireland rule that expires export copies. `deploy/aws/bootstrap.yml` is unchanged: no bootstrap step is needed.
 3. **Approve the trust page text** (English and Arabic, ideally with a native reader of Arabic) and check the backups wording matches the
