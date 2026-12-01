@@ -144,7 +144,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(id, link.TenantId);
         var row = Assert.Single(await RowsAsync(fx, email));
         Assert.Equal(id, row.TenantId);
-        var token = TokenIn.Match(row.TextBody).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(fx, row)).Groups[1].Value;
         Assert.NotEmpty(token);
 
         // The link works: the administrator sets a password, signs in, and is in the new organization with every permission.

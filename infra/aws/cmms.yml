@@ -1520,6 +1520,66 @@ Resources:
       TreatMissingData: ignore
       AlarmActions: [!Ref AlertTopic]
 
+  # 0.30.0: "LinkEmailCapReached {TenantId}" is logged when an organization has asked for 50 link e-mails (password resets, sign-up
+  # confirmations) in a day and CMX stopped sending more. Someone is probably using an organization's sign-in page to spam.
+  LinkEmailCapReachedMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.Message = "LinkEmailCapReached*" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub "CMX/${AWS::StackName}"
+          MetricName: LinkEmailCapReached
+          MetricValue: "1"
+          Unit: Count
+
+  LinkEmailCapReachedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-link-email-cap-reached"
+      AlarmDescription: An organization reached its daily cap of link e-mails (password resets and sign-up confirmations), so CMX stopped sending more to it.
+      Namespace: !Sub "CMX/${AWS::StackName}"
+      MetricName: LinkEmailCapReached
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  # SES's own sender reputation. A bounce rate of 5 % puts the sending account under review at AWS (10 % can pause it); 0.1 % complaints is
+  # AWS's warning line.
+  SesBounceRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ses-bounce-rate"
+      AlarmDescription: SES reputation bounce rate is 5 % or more.
+      Namespace: AWS/SES
+      MetricName: Reputation.BounceRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  SesComplaintRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-ses-complaint-rate"
+      AlarmDescription: SES reputation complaint rate is 0.1 % or more.
+      Namespace: AWS/SES
+      MetricName: Reputation.ComplaintRate
+      Statistic: Maximum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0.001
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
   # AWS Backup: a snapshot or its copy to Ireland that failed, was stopped or never started in its window.
   BackupJobFailures:
     Type: AWS::Events::Rule

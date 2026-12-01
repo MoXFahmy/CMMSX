@@ -53,12 +53,14 @@ public static class AuthEndpoints
     }
 
     /// <summary>A fresh link (the old one stops working) for a still-pending organization's owner; false when the address isn't one.</summary>
-    private static async Task<bool> SendNewLinkAsync(AppUser? owner, DbContextOptions<CmmsDbContext> options, EmailOutbox mail, CancellationToken ct)
+    private static async Task<bool> SendNewLinkAsync(AppUser? owner, DbContextOptions<CmmsDbContext> options, EmailOutbox mail, IConfiguration config, ILoggerFactory logs, CancellationToken ct)
     {
         if (owner is null) return false;
         await using var db = new CmmsDbContext(options, new FixedTenantContext(owner.TenantId, source: "Web"));
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == owner.TenantId && t.SignUpPendingSince != null, ct);
         if (tenant is null) return false;
+        // Over the organization's daily cap (0.30.0): nothing is queued and the answer is the same as for a link that was sent.
+        if (!await LinkMail.AllowedAsync(db, tenant.Id, DateTimeOffset.UtcNow, config, ct, logs.CreateLogger(typeof(LinkMail)))) return true;
         var token = SignUpConfirmation.NewToken();
         tenant.SignUpTokenHash = SignUpConfirmation.Hash(token);
         tenant.SignUpTokenExpires = DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife;
@@ -95,7 +97,7 @@ public static class AuthEndpoints
         g.MapGet("/options", (IConfiguration config) => Results.Ok(new { allowRegistration = AllowRegistration(config) })).AllowAnonymous();
 
         g.MapPost("/register", async (RegisterRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn,
-            DbContextOptions<CmmsDbContext> options, IPasswordHasher<AppUser> hasher, IConfiguration config, EmailOutbox mail, CancellationToken ct) =>
+            DbContextOptions<CmmsDbContext> options, IPasswordHasher<AppUser> hasher, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (!AllowRegistration(config))
                 return Results.Problem(title: Translator.T("New organizations can't be created here. Ask your administrator for an invitation."), statusCode: 403);
@@ -107,7 +109,7 @@ public static class AuthEndpoints
             var confirm = SignUpConfirmation.Required(config, mail);
             var existing = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
             // Signing up again with an address still waiting for its link sends a new link (and changes nothing else).
-            if (existing is not null && confirm && v.IsValid && await SendNewLinkAsync(existing, options, mail, ct)) return Results.Ok(new { ok = true, confirm = true });
+            if (existing is not null && confirm && v.IsValid && await SendNewLinkAsync(existing, options, mail, config, logs, ct)) return Results.Ok(new { ok = true, confirm = true });
             if (existing is not null) v.Add("email", "An account with this email already exists.");
             foreach (var validator in users.PasswordValidators)
             {
@@ -184,25 +186,29 @@ public static class AuthEndpoints
 
         // Always "ok": it never says whether an address has an account. Only a still-pending owner gets a (fresh) link.
         g.MapPost("/resend-confirmation", async (ResendConfirmationRequest req, UserManager<AppUser> users, DbContextOptions<CmmsDbContext> options,
-            IConfiguration config, EmailOutbox mail, CancellationToken ct) =>
+            IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (SignUpConfirmation.Required(config, mail) && !string.IsNullOrWhiteSpace(req.Email) && req.Email.Length <= 256)
-                await SendNewLinkAsync(await users.FindByEmailAsync(req.Email.Trim()), options, mail, ct);
+                await SendNewLinkAsync(await users.FindByEmailAsync(req.Email.Trim()), options, mail, config, logs, ct);
             return Results.Ok(new { ok = true });
         }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Resend);
 
         // Forgot password (0.29.4). Always "ok", with the same status and no sign of whether the address has an account: only an active
         // person of an organization in good standing is e-mailed (a reset link, or an invitation if they never chose a password).
         g.MapPost("/forgot-password", async (ForgotPasswordRequest req, HttpContext http, UserManager<AppUser> users, DbContextOptions<CmmsDbContext> options,
-            EmailOutbox mail, CancellationToken ct) =>
+            EmailOutbox mail, IConfiguration config, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(req.Email) || req.Email.Length > 256 || await users.FindByEmailAsync(req.Email.Trim()) is not { } user) return Results.Ok(new { ok = true });
             await using var db = new CmmsDbContext(options, new FixedTenantContext(user.TenantId, source: "Web"));
             if (!await PasswordLinks.UsableAsync(db, user, ct)) return Results.Ok(new { ok = true });
+            // Quiet refusals (0.30.0), answered like a sent link: a link was made for this person minutes ago, or the organization is at its daily cap.
+            var now = DateTimeOffset.UtcNow;
+            if (await PasswordLinks.CoolingDownAsync(db, user.Id, now, ct)) return Results.Ok(new { ok = true });
+            if (!await LinkMail.AllowedAsync(db, user.TenantId, now, config, ct, logs.CreateLogger(typeof(LinkMail)))) return Results.Ok(new { ok = true });
             var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
             var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
-            var token = await PasswordLinks.IssueAsync(db, user, purpose, DateTimeOffset.UtcNow, ct);
-            await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct) : mail.PasswordResetAsync(db, tenant, user, token, ct));
+            var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
+            await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct, eventKey: "user.invite.self") : mail.PasswordResetAsync(db, tenant, user, token, ct));
             AuditLog.Event(db, "AppUser", user.Id, "PasswordResetRequested", Device(http), user.TenantId, user.Id, user.FullName);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });

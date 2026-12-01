@@ -8,6 +8,11 @@ namespace FourC.Cmms.Core.Data.Migrations
     /// <inheritdoc />
     public partial class ClientSecurity030 : Migration
     {
+        /// <summary>E-mails with a one-time link that were already sent or failed keep no text: the link in them is a key (0.30.0). Pending ones are left to be sent.</summary>
+        public const string BlankSentLinkMailSql =
+            "UPDATE OutboundEmails SET HtmlBody = N'', TextBody = N'' " +
+            "WHERE EventKey IN (N'user.invite', N'user.reset', N'signup.confirm', N'operator.setup') AND Status <> 1";
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -184,6 +189,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                 table: "KnownDevices",
                 columns: new[] { "UserId", "DeviceKeyHash" },
                 unique: true);
+
+            migrationBuilder.Sql(BlankSentLinkMailSql);
         }
 
         /// <inheritdoc />

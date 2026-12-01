@@ -39,7 +39,7 @@ public class SignUpConfirmationTests(ConfirmFixture fx) : IClassFixture<ConfirmF
     {
         var rows = (await RowsAsync(fx, email)).OrderBy(r => r.CreatedAt).ToList();
         var row = which < 0 ? rows[^1] : rows[which];
-        var m = TokenIn.Match(row.TextBody);
+        var m = TokenIn.Match(WithToken(fx, row));
         Assert.True(m.Success, row.TextBody);
         return m.Groups[1].Value;
     }
@@ -334,7 +334,7 @@ public class SignUpConfirmationAbuseTests(ConfirmAbuseFixture fx) : IClassFixtur
     private async Task<string> PendingAsync(HttpClient c, string email)
     {
         await Ok(await c.PostAsJsonAsync("/api/auth/register", new { organizationName = "Abuse Confirm Co", fullName = "Owner", email, password = "Passw0rd!x" }));
-        var m = Regex.Match((await RowsAsync(fx, email))[^1].TextBody, @"/confirm-email\?token=([A-Za-z0-9_\-]+)");
+        var m = Regex.Match(WithToken(fx, (await RowsAsync(fx, email))[^1]), @"/confirm-email\?token=([A-Za-z0-9_\-]+)");
         return m.Groups[1].Value;
     }
 

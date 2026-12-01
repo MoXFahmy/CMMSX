@@ -19,7 +19,7 @@ public sealed record EmailRecipient(string? Email, string? Name, Guid? UserId);
 /// them. Applies every rule in one place: e-mail set up on the server and switched on by the organization, the
 /// organization's switch for the event, each user's opt-outs, never the person who acted, one e-mail per address.
 /// </summary>
-public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration config, AccessService access, PushOutbox push)
+public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration config, AccessService access, PushOutbox push, Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection)
 {
     public bool Available => options.Value.Available;
 
@@ -472,7 +472,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     /// the site's sender name is used.</param>
     internal async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, string eventKey, IEnumerable<EmailRecipient> to, Func<string, EmailContent> build,
         string? entityType, Guid? entityId, CancellationToken ct, bool ignoreToggles = false, bool ignoreEnabled = false, bool keepActor = false,
-        Guid? siteId = null, Guid? locationId = null, bool siteLevel = false, bool system = false)
+        Guid? siteId = null, Guid? locationId = null, bool siteLevel = false, bool system = false, string? linkToken = null)
     {
         if (!Available) return;
         var tenantId = db.CurrentTenantId ?? ctx.TenantId;
@@ -526,6 +526,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
                     ToName = r.Name is null ? null : EmailText.OneLine(r.Name), ReplyTo = EmailText.IsAddress(actorEmail) ? actorEmail : null,
                     Subject = EmailText.OneLine(content.Subject),
                     HtmlBody = content.Html, TextBody = content.Text, EntityType = entityType, EntityId = entityId,
+                    ProtectedToken = linkToken is null ? null : LinkMail.Protect(protection, linkToken),
                 });
         }
     }
@@ -535,7 +536,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     /// to be saved from a context bound to no organization (the save guard keeps the empty id only then). The sender sends it from "CMX".
     /// Nothing is queued when e-mail isn't set up or the address can't be sent to.
     /// </summary>
-    public Task QueuePlatformAsync(CmmsDbContext db, string eventKey, string toAddress, string? toName, EmailContent content, CancellationToken ct)
+    public Task QueuePlatformAsync(CmmsDbContext db, string eventKey, string toAddress, string? toName, EmailContent content, CancellationToken ct, string? linkToken = null)
     {
         if (!Available || !EmailText.IsAddress(toAddress?.Trim())) return Task.CompletedTask;
         db.OutboundEmails.Add(new OutboundEmail
@@ -543,6 +544,7 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
             TenantId = Guid.Empty, EventKey = eventKey, ToAddress = toAddress!.Trim(),
             ToName = toName is null ? null : EmailText.OneLine(toName), Subject = EmailText.OneLine(content.Subject),
             HtmlBody = content.Html, TextBody = content.Text,
+            ProtectedToken = linkToken is null ? null : LinkMail.Protect(protection, linkToken),
         });
         return Task.CompletedTask;
     }
@@ -600,20 +602,20 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
     /// <summary>The link a new organization's owner uses to confirm their address (0.29.0), in the owner's language; queued on <paramref name="db"/> (the caller saves).</summary>
     public async Task SignUpConfirmationAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser owner, string token, CancellationToken ct) =>
         await QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "signup.confirm", [new EmailRecipient(owner.Email, owner.FullName, owner.Id)],
-            org => EmailTemplates.ConfirmSignUp(org, Link($"/confirm-email?token={token}") ?? $"/confirm-email?token={token}"), "Tenant", tenant.Id, ct,
-            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+            org => EmailTemplates.ConfirmSignUp(org, Link($"/confirm-email?token={LinkMail.TokenSlot}") ?? $"/confirm-email?token={LinkMail.TokenSlot}"), "Tenant", tenant.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 
     /// <summary>The link a person invited to an organization uses to choose their password (0.29.4); a system e-mail, in the person's language or the organization's. Queued on <paramref name="db"/> (the caller saves).</summary>
-    public Task InvitationAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct) =>
-        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "user.invite", [new EmailRecipient(user.Email, user.FullName, user.Id)],
-            org => EmailTemplates.Invitation(org, Link($"/set-password?token={token}") ?? $"/set-password?token={token}"), "AppUser", user.Id, ct,
-            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+    public Task InvitationAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct, string eventKey = "user.invite") =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), eventKey, [new EmailRecipient(user.Email, user.FullName, user.Id)],
+            org => EmailTemplates.Invitation(org, Link($"/set-password?token={LinkMail.TokenSlot}") ?? $"/set-password?token={LinkMail.TokenSlot}"), "AppUser", user.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 
     /// <summary>The link a person who forgot their password uses to choose a new one (0.29.4); a system e-mail like <see cref="InvitationAsync"/>.</summary>
     public Task PasswordResetAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct) =>
         QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "user.reset", [new EmailRecipient(user.Email, user.FullName, user.Id)],
-            org => EmailTemplates.PasswordReset(org, Link($"/set-password?token={token}") ?? $"/set-password?token={token}"), "AppUser", user.Id, ct,
-            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+            org => EmailTemplates.PasswordReset(org, Link($"/set-password?token={LinkMail.TokenSlot}") ?? $"/set-password?token={LinkMail.TokenSlot}"), "AppUser", user.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 
     internal static async Task<List<EmailRecipient>> UsersAsync(CmmsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.Users.AsNoTracking().People().Where(u => ids.Contains(u.Id) && u.IsActive && u.TenantId == db.CurrentTenantId)

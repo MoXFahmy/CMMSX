@@ -281,11 +281,11 @@ public static class OperatorAuth
         var token = SignUpConfirmation.NewToken();
         op.SetupTokenHash = SignUpConfirmation.Hash(token);
         op.SetupTokenExpires = now + SetupLinkLife;
-        var path = $"/operator/setup?token={token}";
+        var path = $"/operator/setup?token={LinkMail.TokenSlot}";
         var link = services.GetRequiredService<IConfiguration>()["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') + path : path;
         EmailContent content;
         using (Translator.Use(Languages.English)) content = EmailTemplates.OperatorSetup(op.FullName, link); // the console is English only
-        await services.GetRequiredService<EmailOutbox>().QueuePlatformAsync(db, SetupEventKey, op.Email, op.FullName, content, ct);
+        await services.GetRequiredService<EmailOutbox>().QueuePlatformAsync(db, SetupEventKey, op.Email, op.FullName, content, ct, linkToken: token);
     }
 
     // ---------------- Answers ----------------

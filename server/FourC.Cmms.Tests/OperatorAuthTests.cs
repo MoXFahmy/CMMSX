@@ -164,7 +164,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var first = Assert.Single(await RowsAsync(boot, OperatorBootstrapFixture.Address));
         Assert.Equal(Guid.Empty, first.TenantId); // a platform e-mail: no organization's
         Assert.Equal("Set up your CMX console sign-in", first.Subject);
-        var token = TokenIn.Match(first.TextBody!).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(boot, first)).Groups[1].Value;
         Assert.Equal(OperatorBootstrapFixture.Address, (await Ok(await c.PostAsJsonAsync("/api/operator/auth/setup/check", new { token }))).GetProperty("email").GetString());
 
         // Started again (or a second server): nothing more while the link still works.
@@ -176,7 +176,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         await OperatorBootstrap.RunAsync(boot.Factory!.Services, DateTimeOffset.UtcNow.AddHours(25), CancellationToken.None);
         var rows = await RowsAsync(boot, OperatorBootstrapFixture.Address);
         Assert.Equal(2, rows.Count);
-        var fresh = rows.Select(r => TokenIn.Match(r.TextBody!).Groups[1].Value).Single(t => t != token);
+        var fresh = rows.Select(r => TokenIn.Match(WithToken(boot, r)).Groups[1].Value).Single(t => t != token);
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/operator/auth/setup/check", new { token })).StatusCode);
 
         // Set up: from then on the setting does nothing, however long after.
@@ -198,7 +198,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var row = Assert.Single(await RowsAsync(fx, email));
         Assert.Equal(Guid.Empty, row.TenantId);
         Assert.Equal("Set up your CMX console sign-in", row.Subject);
-        var token = TokenIn.Match(row.TextBody!).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(fx, row)).Groups[1].Value;
         var expires = (await ReadAsync(fx, Id(created))).SetupTokenExpires!.Value;
         Assert.InRange(expires, DateTimeOffset.UtcNow.AddHours(23), DateTimeOffset.UtcNow.AddHours(24));
 
@@ -567,7 +567,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         Assert.Equal("OperatorSignInReset", Assert.Single(log).Action);
 
         // The link sets the sign-in up again.
-        var token = TokenIn.Match(row.TextBody).Groups[1].Value;
+        var token = TokenIn.Match(WithToken(fx, row)).Groups[1].Value;
         var again = fx.Client();
         var setup = await Ok(await again.PostAsJsonAsync("/api/operator/auth/setup", new { token, password = "A-new-Passw0rd!" }));
         var secret = FromBase32(setup.GetProperty("secret").GetString()!);
@@ -629,8 +629,9 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         var row = Assert.Single(await RowsAsync(fx, email));
         Assert.Equal(EmailStatus.Sent, row.Status);
         Assert.Equal("Set up your CMX console sign-in", row.Subject);
-        Assert.Equal("", row.HtmlBody); // the link isn't kept once sent
-        Assert.Equal("", row.TextBody);
+        Assert.Null(row.ProtectedToken); // the link isn't kept once sent: the stored text only ever held the slot
+        Assert.Contains(LinkMail.TokenSlot, row.TextBody);
+        Assert.DoesNotMatch(TokenIn, row.TextBody + row.HtmlBody);
         Assert.NotEqual("", Assert.Single(await RowsAsync(fx, other)).TextBody);
     }
 
@@ -680,7 +681,7 @@ public class OperatorAuthTests(ApiFixture fx, OperatorNetworkFixture net, Operat
         // A new operator's link can be sent again (the old one stops working); a finished operator's can't.
         var email = Addr("invited");
         var invited = Id(await Ok(await c.PostAsJsonAsync("/api/operator/operators", new { email, fullName = "Invited Person", role = "Support" })));
-        var firstToken = TokenIn.Match(Assert.Single(await RowsAsync(fx, email)).TextBody!).Groups[1].Value;
+        var firstToken = TokenIn.Match(WithToken(fx, Assert.Single(await RowsAsync(fx, email)))).Groups[1].Value;
         await Ok(await c.PostAsync($"/api/operator/operators/{invited}/resend-setup", null));
         Assert.Equal(2, (await RowsAsync(fx, email)).Count);
         Assert.Equal(HttpStatusCode.BadRequest, (await fx.Client().PostAsJsonAsync("/api/operator/auth/setup/check", new { token = firstToken })).StatusCode);
