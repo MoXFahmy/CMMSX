@@ -35,6 +35,15 @@ public class ClientSecuritySchemaTests(ApiFixture fx) : IClassFixture<ApiFixture
         AssertDefaults(s);
     }
 
+    [Fact]
+    public void Model_from_plain_options_has_no_pending_changes()
+    {
+        using var db = new FourC.Cmms.Core.Data.CmmsDbContext(new DbContextOptionsBuilder<FourC.Cmms.Core.Data.CmmsDbContext>().UseSqlServer("Server=none;Database=none").Options,
+            new FourC.Cmms.Core.Common.FixedTenantContext(null));
+        Assert.NotNull(db.Model.FindEntityType(typeof(Microsoft.AspNetCore.Identity.IdentityUserPasskey<Guid>)));
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
     [SkippableFact]
     public async Task Schema_has_the_new_tables()
     {

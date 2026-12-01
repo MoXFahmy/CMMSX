@@ -74,7 +74,7 @@ public static class OrganizationExports
     /// <see cref="OrganizationTables.Discover"/>.
     /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
-        [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
+        [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(KnownDevice), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
             typeof(LegacyImportJob), typeof(LegacyBackup)];
 
     /// <summary>Columns left out of every table.</summary>

@@ -166,9 +166,25 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     /// <summary>ASP.NET Core data-protection key ring (sign-in cookies), shared by every app instance.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    /// <summary>
+    /// The Identity store schema CMX uses (0.30.0: version 3, which adds the passkeys table). Identity normally reads it from the options'
+    /// application service provider, so a context built from plain options would fall back to version 1 and its model would differ from the
+    /// migrations; the model asks for it here instead, whatever the options say.
+    /// </summary>
+    public static readonly Version IdentitySchema = IdentitySchemaVersions.Version3;
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+
+        // A context built from plain options (no application service provider) gets Identity's version 1 model, without the passkeys table the
+        // migrations have. Identity's own step for version 3 adds it (it is not public, so it is called by name); with the provider's version 3 it
+        // is already there.
+        if (b.Model.FindEntityType(typeof(IdentityUserPasskey<Guid>)) is null)
+            (typeof(IdentityUserContext<AppUser, Guid, IdentityUserClaim<Guid>, IdentityUserLogin<Guid>, IdentityUserToken<Guid>>)
+                .GetMethod("OnModelCreatingVersion3", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                ?? throw new InvalidOperationException("Identity's schema version 3 step was not found."))
+                .Invoke(this, [b]);
 
         // Identity store schema 3 (the passkeys table, see DesignTimeFactory.IdentitySchema) also narrows a few existing columns (the login and
         // token keys to 128, the phone number to 256). CMX keeps those as they are: only the passkeys table is wanted.
