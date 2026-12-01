@@ -3392,6 +3392,68 @@
     "tryAgain": "Try again",
     "signOut": "Sign out"
   },
+  "securityOverview": {
+    "tabOverview": "Overview",
+    "tabRules": "Rules",
+    "intro": "Who can get into your organization, and how well it is protected.",
+    "loading": "Loading…",
+    "twoStep": {
+      "title": "Two-step sign-in",
+      "summary": "{{using}} of {{people}} people use two-step sign-in.",
+      "noRule": "No group is required to use two-step yet. Choose who must under Rules.",
+      "allSet": "Everyone your rule covers has set it up.",
+      "missing": "{{group}}: without two-step"
+    },
+    "administrators": {
+      "title": "Administrators",
+      "intro": "People who can manage users or settings.",
+      "twoStep": "Two-step",
+      "on": "On",
+      "off": "Off",
+      "lastSignIn": "Last sign-in",
+      "never": "Never",
+      "none": "No administrators."
+    },
+    "apiKeys": {
+      "title": "API keys",
+      "intro": "Keys that systems use to reach CMX. A key made more than 90 days ago is worth replacing.",
+      "account": "Service account",
+      "created": "Created",
+      "lastUsed": "Last used",
+      "expires": "Expires",
+      "never": "Never",
+      "notYet": "Not yet",
+      "old": "Older than 90 days",
+      "none": "No API keys."
+    },
+    "inactive": {
+      "title": "Quiet accounts",
+      "intro": "Active people who haven't signed in for 90 days, or whose invitation has gone unused for 30 days. Deactivate the ones who no longer need CMX.",
+      "invitation": "Invitation unused since {{date}}",
+      "noSignIn": "Last signed in {{date}}",
+      "neverSignedIn": "Never signed in",
+      "deactivate": "Deactivate",
+      "deactivateQuestion": "Deactivate {{name}}? They can't sign in until you turn them back on.",
+      "deactivated": "{{name}} is deactivated.",
+      "none": "Everyone has signed in lately."
+    },
+    "signedIn": {
+      "title": "Signed in without two-step",
+      "intro": "These people are signed in now. Your rule asks them for two-step, but they haven't set it up.",
+      "signOut": "Sign them out",
+      "signOutQuestion": "Sign these people out now? They can sign in again, and will be asked to set up two-step.",
+      "done": "Signed out.",
+      "none": "No one is signed in without the two-step your rule asks for."
+    },
+    "review": {
+      "title": "Access review",
+      "intro": "A regular check of who can do what, signed off by an administrator every 3 months.",
+      "overdue": "Overdue: it was due on {{date}}",
+      "due": "Next review due on {{date}}",
+      "never": "No access review yet",
+      "lastSigned": "Last signed off {{date}}"
+    }
+  },
   "twoStep": {
     "title": "Two-step sign-in",
     "intro": "Choose who must sign in with a code from an authenticator app as well as their password. Nothing is required until you tick a group. Anyone can turn it on for themselves.",

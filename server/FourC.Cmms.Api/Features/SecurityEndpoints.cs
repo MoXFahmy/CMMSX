@@ -176,6 +176,14 @@ public static class SecurityEndpoints
             return Results.Ok(SessionsView(security));
         });
 
+        // The Overview tab (0.30.0): coverage, administrators, API keys, quiet accounts, who is signed in without a required two-step, the review's due date.
+        g.MapGet("/overview", async (HttpContext http, CmmsDbContext db, PermissionService perms, CancellationToken ct) =>
+            SecurityOverview.Limited(http) ? SecurityOverview.Refused() : Results.Ok(await SecurityOverview.BuildAsync(db, perms, DateTimeOffset.UtcNow, ct)));
+
+        g.MapPost("/sign-out-uncovered", async (HttpContext http, CmmsDbContext db, PermissionService perms, IMemoryCache cache, CancellationToken ct) =>
+            SecurityOverview.Limited(http) ? SecurityOverview.Refused()
+                : Results.Ok(new { signedOut = await SecurityOverview.SignOutUncoveredAsync(db, perms, cache, DateTimeOffset.UtcNow, ct) }));
+
         // How many people a choice would ask to set it up, before it is saved.
         g.MapPost("/two-step/preview", async (TwoStepInput i, CmmsDbContext db, CancellationToken ct) =>
         {

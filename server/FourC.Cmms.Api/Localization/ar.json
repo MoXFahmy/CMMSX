@@ -1461,6 +1461,7 @@
  "Something went wrong while preparing this export. Start a new one.": "حدث خطأ أثناء إعداد هذا التصدير. ابدأ تصديرًا جديدًا.",
  "The server restarted while preparing this export. Start a new one.": "أُعيد تشغيل الخادم أثناء إعداد هذا التصدير. ابدأ تصديرًا جديدًا.",
  "Only people who see every site can export the organization's data.": "لا يصدّر بيانات المنشأة إلا من يرى كل المواقع.",
+ "Only administrators who see every site can open this page.": "لا يفتح هذه الصفحة إلا المديرون الذين يرون كل المواقع.",
  "CMX data export": "تصدير بيانات CMX",
  "Organization: {0}": "المنشأة: {0}",
  "Prepared on {0} (UTC).": "أُعدّ في {0} (بالتوقيت العالمي المنسّق).",
