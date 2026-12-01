@@ -583,6 +583,37 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Setup_comes_before_the_new_password()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+        // Required, no authenticator, but a second step (recovery codes; Task 8: a passkey).
+        var (codes, hashes) = RecoveryCodes.New(fx.RecoveryKey);
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.RecoveryCodeHashes, hashes).SetProperty(u => u.TwoStepEnabledAt, DateTimeOffset.UtcNow)));
+        var hash = await HashAsync(org.AdminId);
+        var c = fx.Client();
+        await Refused(await c.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Dropped0ne!x", rememberMe = false }),
+            HttpStatusCode.Forbidden, "two-step");
+        await Refused(await CodeAsync(c, recoveryCode: codes[0]), HttpStatusCode.Forbidden, "two-step-setup"); // verified, setup and new password pending
+
+        // The new password can't skip the setup: nothing saved, no session.
+        await Refused(await NewPasswordAsync(c, "Renewed0ne!x"), HttpStatusCode.Forbidden, "two-step-setup");
+        Assert.Equal(hash, await HashAsync(org.AdminId));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+
+        // Setup first, then the new password, then the session.
+        var start = await Ok(await c.PostAsync("/api/auth/two-step/setup/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+        await Refused(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }), HttpStatusCode.Forbidden, "new-password");
+        await Ok(await NewPasswordAsync(c, "Renewed0ne!x"));
+        Assert.NotEqual(hash, await HashAsync(org.AdminId));
+        await Ok(await c.GetAsync("/api/auth/me"));
+    }
+
+    [SkippableFact]
     public async Task Setup_at_sign_in_has_15_minutes()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

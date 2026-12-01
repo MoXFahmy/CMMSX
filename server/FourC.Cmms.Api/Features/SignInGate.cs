@@ -360,6 +360,7 @@ public static class SignInGate
     /// or a passkey). The old password isn't asked again: it was checked when the ticket was issued. The organization's rules and password
     /// history apply (refusals keep the ticket). Holding the person's row: the password is saved as renewing does (history, expiry clock,
     /// <c>MustChangePassword</c> cleared, e-mailed links ended, <c>PasswordRenewed</c>), every other session is signed out, then the session.
+    /// A setup still pending on the ticket (R29) is answered <c>two-step-setup</c> first, with nothing saved.
     /// </summary>
     private static async Task<IResult> NewPasswordAsync(NewPasswordRequest req, HttpContext http, CmmsDbContext db, UserManager<AppUser> users, IMemoryCache cache,
         SignInGuard guard, IConfiguration config, CancellationToken ct)
@@ -374,6 +375,8 @@ public static class SignInGate
             if (await RefusalAsync(db, user, ticket, tk) is { } refused) return new Outcome(refused, EndTicket: true);
             if (user!.LastLoginAt > ticket.PasswordAt) return new Outcome(TimedOut(), EndTicket: true);
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
+            // A pending setup comes first (R29), as at /finish: no session for a required person without an authenticator.
+            if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true);
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)
                 foreach (var e in (await pv.ValidateAsync(users, user, password)).Errors) v.Add("password", e.Description);
