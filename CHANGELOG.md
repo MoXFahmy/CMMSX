@@ -4,7 +4,7 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
-## [0.30.0] - 2026-12-01
+## [0.30.0] - 2026-12-02
 
 Client security controls. Each organization can now ask for two-step sign-in, limit where office users sign in from, be told about
 sign-ins from new devices and countries, shorten sign-ins, review who has access every quarter, have a copy of its data made
