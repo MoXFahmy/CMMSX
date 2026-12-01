@@ -134,12 +134,13 @@ public class MonthlyExportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var due = new DateTimeOffset(2041, 4, 1, 9, 0, 0, TimeSpan.Zero);
         await RunAsync(due);
         Assert.Equal(theirs, Assert.Single(await ExportsOfAsync(fx, org.Tenant)).Id);
-        Assert.Null(await LastAsync(fx, org.Tenant));
+        var marked = await LastAsync(fx, org.Tenant); // switching it on marked the real current month
+        Assert.True(marked < new DateOnly(2041, 4, 1));
 
         await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == theirs).ExecuteUpdateAsync(s => s.SetProperty(e => e.Status, ExportStatus.Ready)));
         await RunAsync(due.AddHours(1));
         Assert.Single(await ExportsOfAsync(fx, org.Tenant));
-        Assert.Null(await LastAsync(fx, org.Tenant));
+        Assert.Equal(marked, await LastAsync(fx, org.Tenant));
 
         // A day later it goes ahead, and only then is the month recorded.
         await DbAsync(fx, db => db.OrganizationExports.IgnoreQueryFilters().Where(e => e.Id == theirs).ExecuteUpdateAsync(s => s.SetProperty(e => e.RequestedAt, DateTimeOffset.UtcNow.AddHours(-25))));
@@ -197,6 +198,46 @@ public class MonthlyExportTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     // ---------------- The setting ----------------
+
+    [SkippableFact]
+    public async Task Switching_on_makes_no_copy_until_the_next_first()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = true }));
+        var today = OrganizationTime.Today(DateTimeOffset.UtcNow, "Africa/Cairo");
+        Assert.Equal(new DateOnly(today.Year, today.Month, 1), await LastAsync(fx, org.Tenant));
+
+        // The same day, and later that month: nothing. The next 1st (Cairo time): one.
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(now);
+        await RunAsync(now.AddHours(5));
+        var endOfMonth = new DateTimeOffset(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month), 12, 0, 0, TimeSpan.Zero);
+        await RunAsync(endOfMonth);
+        Assert.Empty(await ExportsOfAsync(fx, org.Tenant));
+        var next = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        await RunAsync(new DateTimeOffset(next.Year, next.Month, 1, 12, 0, 0, TimeSpan.Zero));
+        Assert.Single(await ExportsOfAsync(fx, org.Tenant));
+        Assert.Equal(next, await LastAsync(fx, org.Tenant));
+
+        // Switching off leaves the marker; switching on again in the same month changes nothing.
+        await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = false }));
+        Assert.Equal(next, await LastAsync(fx, org.Tenant));
+    }
+
+    [SkippableFact]
+    public async Task A_person_named_Monthly_gets_no_monthly_email()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: true);
+        var named = await UserAsync(fx, org.Admin, "Administrator", name: "Monthly");
+        var id = Id(await Ok(await named.Client.PostAsync(Exports, null)));
+        Assert.Equal("Monthly", (await ExportsOfAsync(fx, org.Tenant)).Single(e => e.Id == id).RequestedBy);
+        await BuildAsync(id);
+        Assert.Equal(ExportStatus.Ready, (await ExportsOfAsync(fx, org.Tenant)).Single().Status);
+        Assert.Empty(await MonthlyMailAsync(org.Tenant));
+    }
 
     [SkippableFact]
     public async Task Setting_needs_every_site_and_is_logged()

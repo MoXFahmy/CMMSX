@@ -44,6 +44,22 @@ public static class MonthlyExports
         }
     }
 
+    /// <summary>
+    /// Whether the job made the export, not a person who happens to be named "Monthly" (R63): the job's request entry in the activity log has no
+    /// person behind it, while a person's always carries their id. Anything unreadable counts as a person's, so no e-mail goes out.
+    /// </summary>
+    public static async Task<bool> MadeByTheJobAsync(DbContextOptions<CmmsDbContext> options, Guid exportId)
+    {
+        try
+        {
+            await using var root = new CmmsDbContext(options, new FixedTenantContext(null));
+            var asked = await root.AuditEntries.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.EntityType == "OrganizationExport" && a.EntityId == exportId && a.Action == "ExportRequested").Select(a => a.UserId).ToListAsync();
+            return asked.Count == 1 && asked[0] is null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return false; }
+    }
+
     /// <summary>The first day of the organization's month at <paramref name="now"/> (its own date).</summary>
     public static DateOnly MonthOf(DateTimeOffset now, string? timeZone)
     {

@@ -61,6 +61,8 @@ public static class OrganizationExportEndpoints
             if (from != i.On)
             {
                 settings.MonthlyExport = i.On;
+                // Switching it on makes no copy at once: this month counts as done, so the first comes on the next 1st (R62). Switching off leaves the marker.
+                if (i.On) tenant.LastMonthlyExportFor = MonthlyExports.MonthOf(DateTimeOffset.UtcNow, settings.TimeZone);
                 tenant.Settings = settings;
                 db.Entry(tenant).Property(t => t.Settings).IsModified = true;
                 AuditLog.Event(db, "Tenant", tenant.Id, "SettingsChanged", new Dictionary<string, object?> { ["data.monthlyExport"] = new { from, to = i.On } });
