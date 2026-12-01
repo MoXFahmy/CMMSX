@@ -71,6 +71,8 @@ public static class ConsoleClientEndpoints
         clients.MapPost("/{id:guid}/reactivate", ReactivateAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/resend-invite", ResendInviteAsync);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/sign-out", SignOutAdminAsync);
+        clients.MapPost("/{id:guid}/admins/{userId:guid}/reset-two-step", ResetTwoStepAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPost("/{id:guid}/clear-networks", ClearNetworksAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/exports", StartExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapGet("/{id:guid}/exports/{exportId:guid}/download", DownloadExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapDelete("/{id:guid}", DeleteClientAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
@@ -461,12 +463,66 @@ public static class ConsoleClientEndpoints
         if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var now = DateTimeOffset.UtcNow;
-        await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == userId), ct);
-        await PasswordLinks.EndAllAsync(db, userId, now, ct);
-        user.SecurityStamp = Guid.NewGuid().ToString("N");
-        user.SignedOutBefore = now;
+        await DeviceEndpoints.EndSignInsAsync(db, cache, user, now, ct);
         OperatorLog.Add(db, me.FullName, me.Id, "AdminSignedOut", id, tenant.Name, new { userId, fullName = user.FullName });
         await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>The name an administrator's e-mail gives for a reset made here.</summary>
+    public const string SupportActor = "CWorks support";
+
+    /// <summary>
+    /// Resets an administrator's two-step sign-in (0.30.0, R50), for a client whose administrator lost their phone: everything the organization's
+    /// own "sign out everywhere and reset two-step" does (every session ends, links e-mailed stop working, a half-way sign-in can't finish,
+    /// authenticator, recovery codes and passkeys are gone) and the person is e-mailed that CWorks support did it. Their password stays and nothing
+    /// is forced: their next sign-in with it lands on two-step setup if the organization requires it, else goes straight in. Only an administrator
+    /// of that client (the Administrators group rule); the client's activity log shows CWorks did it, the operator log shows which operator.
+    /// </summary>
+    private static async Task<IResult> ResetTwoStepAsync(Guid id, Guid userId, HttpContext http, IMemoryCache cache, EmailOutbox mail, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var tenant = await Clients(db).AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (await AdminAsync(db, id, userId, ct) is not { } user) return OperatorAuth.Problem(AdminNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        await DeviceEndpoints.EndSignInsAsync(db, cache, user, DateTimeOffset.UtcNow, ct);
+        TwoStepUser.Clear(user);
+        await SignInGate.ClearPasskeysAsync(db, userId, ct);
+        AuditLog.Event(db, "AppUser", userId, "TwoStepReset");
+        await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.ResetByAdmin, SupportActor, ct);
+        OperatorLog.Add(db, me.FullName, me.Id, "ResetClientAdminTwoStep", id, tenant.Name, new { userId, fullName = user.FullName });
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Empties a client's allowed networks (0.30.0, R41), for a client whose list locks its own people out: office users can come in from
+    /// anywhere again, at once (the cached rule is forgotten here; other servers within 60 seconds). The keys tick goes with the list, as when the
+    /// organization saves an empty one. The client's activity log gets the same <c>SettingsChanged</c> line its own save writes (as CWorks); an
+    /// already empty list changes and logs nothing.
+    /// </summary>
+    private static async Task<IResult> ClearNetworksAsync(Guid id, HttpContext http, IMemoryCache cache, CancellationToken ct)
+    {
+        await using var db = ClientDb(http.RequestServices, id);
+        var tenant = await Clients(db).FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var settings = tenant.Settings;
+        var security = settings.Security;
+        if (security.AllowedNetworks.Count > 0)
+        {
+            var changes = new Dictionary<string, object?> { ["security.allowedNetworks"] = new { from = string.Join(", ", security.AllowedNetworks), to = "" } };
+            if (security.NetworksCoverApiKeys) changes["security.networksCoverApiKeys"] = new { from = true, to = false };
+            security.AllowedNetworks = [];
+            security.NetworksCoverApiKeys = false;
+            tenant.Settings = settings;
+            db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+            AuditLog.Event(db, "Tenant", id, "SettingsChanged", changes);
+            OperatorLog.Add(db, me.FullName, me.Id, "ClearClientNetworks", id, tenant.Name, new { cleared = changes.Count });
+            if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        }
+        OrgNetworks.Invalidate(cache, id);
         return Results.Ok(new { ok = true });
     }
 

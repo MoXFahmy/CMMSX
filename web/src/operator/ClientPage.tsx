@@ -97,8 +97,13 @@ function PlanCard({ client, owner, onSaved }: { client: ClientDetail; owner: boo
   );
 }
 
-function Admins({ client, onChanged }: { client: ClientDetail; onChanged: () => Promise<unknown> }) {
+/** What the two recovery actions tell the Owner before they run (0.30.0). */
+export const RESET_TWO_STEP_NOTE = 'Their authenticator app, recovery codes and passkeys are removed and they are signed out on every device. Their password stays. At their next sign-in they set up two-step again if the organization requires it, otherwise they go straight in. They are e-mailed that CWorks support did this.';
+export const CLEAR_NETWORKS_NOTE = 'The organization\'s allowed networks list is emptied, so office users can sign in from anywhere again at once. Their administrator can set a new list from Settings.';
+
+export function Admins({ client, owner = false, onChanged }: { client: ClientDetail; owner?: boolean; onChanged: () => Promise<unknown> }) {
   const [signingOut, setSigningOut] = useState<ClientAdmin | null>(null);
+  const [resetting, setResetting] = useState<ClientAdmin | null>(null);
   const resend = async (a: ClientAdmin) => {
     try { const r = await operatorApi<{ purpose: string }>(`/clients/${client.id}/admins/${a.id}/resend-invite`, { method: 'POST', json: {} }); await onChanged(); done(r.purpose === 'Invite' ? `A new invitation was e-mailed to ${a.fullName}.` : `A password reset link was e-mailed to ${a.fullName}.`); }
     catch (e) { failed(e); }
@@ -117,6 +122,7 @@ function Admins({ client, onChanged }: { client: ClientDetail; onChanged: () => 
                   <Table.Td><Group gap="xs" justify="flex-end" wrap="nowrap">
                     <Button size="compact-sm" variant="default" onClick={() => void resend(a)}>Resend link</Button>
                     <Button size="compact-sm" variant="default" onClick={() => setSigningOut(a)}>Sign out everywhere</Button>
+                    {owner && <Button size="compact-sm" variant="default" onClick={() => setResetting(a)}>Reset two-step</Button>}
                   </Group></Table.Td>
                 </Table.Tr>
               ))}
@@ -127,6 +133,10 @@ function Admins({ client, onChanged }: { client: ClientDetail; onChanged: () => 
       <ConfirmModal opened={signingOut != null} onClose={() => setSigningOut(null)} title={`Sign ${signingOut?.fullName ?? ''} out everywhere`} confirmLabel="Sign out everywhere"
         onConfirm={async () => { await operatorApi(`/clients/${client.id}/admins/${signingOut!.id}/sign-out`, { method: 'POST', json: {} }); await onChanged(); done(`${signingOut!.fullName} was signed out on every device.`); }}>
         Every device {signingOut?.fullName} is signed in on is signed out now, and any password link already e-mailed to them stops working.
+      </ConfirmModal>
+      <ConfirmModal opened={resetting != null} onClose={() => setResetting(null)} title={`Reset two-step for ${resetting?.fullName ?? ''}`} confirmLabel="Reset two-step"
+        onConfirm={async () => { await operatorApi(`/clients/${client.id}/admins/${resetting!.id}/reset-two-step`, { method: 'POST', json: {} }); await onChanged(); done(`Two-step was reset for ${resetting!.fullName}.`); }}>
+        {RESET_TWO_STEP_NOTE}
       </ConfirmModal>
     </Card>
   );
@@ -180,7 +190,7 @@ export function ClientPage() {
     queryKey: clientKey(id), queryFn: () => operatorApi<ClientDetail>(`/clients/${id}`), retry: (n, e) => !(e instanceof OperatorApiError && e.status === 404) && n < 2,
     refetchInterval: (query) => (!deleted && query.state.data?.exports.some(exportBusy) ? 5000 : false),
   });
-  const [suspending, suspend] = useDisclosure(); const [reactivating, reactivate] = useDisclosure(); const [deleting, del] = useDisclosure();
+  const [suspending, suspend] = useDisclosure(); const [reactivating, reactivate] = useDisclosure(); const [deleting, del] = useDisclosure(); const [clearing, clear] = useDisclosure();
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: clientKey(id) }), qc.invalidateQueries({ queryKey: CLIENTS_KEY }), qc.invalidateQueries({ queryKey: logKey() })]);
 
   if (q.isLoading) return <Loader size="sm" />;
@@ -194,6 +204,7 @@ export function ClientPage() {
       <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}</Group>}
         actions={owner && (
           <>
+            <Button variant="default" onClick={clear.open}>Clear allowed networks</Button>
             {!stopped && !c.suspendedManually && <Button color="red" variant="light" onClick={suspend.open}>Suspend</Button>}
             {(c.suspendedManually || c.state === 'ReadOnly' || stopped) && <Button onClick={reactivate.open}>Reactivate</Button>}
             {stopped && <Button color="red" onClick={del.open}>Delete…</Button>}
@@ -228,7 +239,7 @@ export function ClientPage() {
           </Card>
         </SimpleGrid>
         <Card withBorder p="md"><Text fw={600} mb="sm">Last 12 months</Text><History months={c.history} /></Card>
-        <Admins client={c} onChanged={refresh} />
+        <Admins client={c} owner={owner} onChanged={refresh} />
         <DataImport clientId={c.id} clientName={c.name} owner={owner} onChanged={refresh} />
         <Exports client={c} owner={owner} onChanged={refresh} />
         <Card withBorder p="md"><Text fw={600} mb="sm">Operator log for this client</Text><LogTable entries={c.log} showClient={false} /></Card>
@@ -238,6 +249,10 @@ export function ClientPage() {
           <ConfirmModal opened={suspending} onClose={suspend.close} title={`Suspend ${c.name}`} confirmLabel="Suspend" reasonLabel="Reason"
             onConfirm={async (reason) => { await operatorApi(`/clients/${id}/suspend`, { method: 'POST', json: { reason } }); await refresh(); done(`${c.name} is suspended.`); }}>
             Everyone at {c.name} is signed out at once and can't sign in until you reactivate it. Its data is kept; deletion falls due 90 days from today.
+          </ConfirmModal>
+          <ConfirmModal opened={clearing} onClose={clear.close} title={`Clear allowed networks for ${c.name}`} confirmLabel="Clear allowed networks"
+            onConfirm={async () => { await operatorApi(`/clients/${id}/clear-networks`, { method: 'POST', json: {} }); await refresh(); done(`${c.name}'s allowed networks were cleared.`); }}>
+            {CLEAR_NETWORKS_NOTE}
           </ConfirmModal>
           <ReactivateModal client={c} opened={reactivating} onClose={reactivate.close} onDone={refresh} />
           {stopped && <DeleteClientModal client={c} opened={deleting} onClose={del.close} onDeleted={() => { setDeleted(true); void qc.cancelQueries({ queryKey: clientKey(id) }); }} />}

@@ -96,11 +96,7 @@ public static class DeviceEndpoints
         if (user is null) return Results.NotFound();
         if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
         if (resetTwoStep && userId == ctx.UserId) throw new DomainException(OwnTwoStep);
-        var now = DateTimeOffset.UtcNow;
-        await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == userId), ct);
-        await PasswordLinks.EndAllAsync(db, userId, now, ct); // links e-mailed before no longer work, as with the console's sign-out
-        user.SignedOutBefore = now;
-        user.SecurityStamp = Guid.NewGuid().ToString("N"); // a pending ticket (between the password and the second step) is refused too
+        await EndSignInsAsync(db, cache, user, DateTimeOffset.UtcNow, ct);
         var changes = new Dictionary<string, object?>();
         if (req?.MustChangePassword == true) { user.MustChangePassword = true; changes["MustChangePassword"] = new { to = true }; }
         AuditLog.Event(db, "AppUser", userId, "SignedOutEverywhere", changes.Count == 0 ? null : changes);
@@ -115,6 +111,18 @@ public static class DeviceEndpoints
         }
         await db.SaveChangesAsync(ct);
         return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// Ends every sign-in of a person: each session, any password link already e-mailed, older sign-ins (<c>SignedOutBefore</c>) and any sign-in
+    /// half way through (a new security stamp). Shared by an administrator's force-out and the console's two-step reset; the caller saves.
+    /// </summary>
+    internal static async Task EndSignInsAsync(CmmsDbContext db, IMemoryCache cache, AppUser user, DateTimeOffset now, CancellationToken ct)
+    {
+        await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == user.Id), ct);
+        await PasswordLinks.EndAllAsync(db, user.Id, now, ct); // links e-mailed before no longer work, as with the console's sign-out
+        user.SignedOutBefore = now;
+        user.SecurityStamp = Guid.NewGuid().ToString("N"); // a pending ticket (between the password and the second step) is refused too
     }
 
     /// <summary>A device signed out, on the person's record in the activity log (0.25.0); who did it is the entry's person.</summary>

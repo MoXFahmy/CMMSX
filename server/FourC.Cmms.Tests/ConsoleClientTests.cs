@@ -525,6 +525,161 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(2, (await Ok(await c.GetAsync($"/api/operator/log?clientId={org.Tenant}&take=5000"))).GetArrayLength());
     }
 
+    // ---------------- Recovery (0.30.0, Task 13) ----------------
+
+    private const string AdminPassword = "Passw0rd!x";
+
+    /// <summary>Turns two-step on for the signed-in person (authenticator and recovery codes) and gives them a passkey.</summary>
+    private async Task<string> SecureAsync(HttpClient signedIn, Guid userId)
+    {
+        var start = await Ok(await signedIn.PostAsync("/api/auth/me/two-step/authenticator/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        await Ok(await signedIn.PostAsJsonAsync("/api/auth/me/two-step/authenticator/confirm",
+            new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+        using var scope = fx.Factory!.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<AppUser>>();
+        var user = (await users.FindByIdAsync(userId.ToString()))!;
+        var added = await users.AddOrUpdatePasskeyAsync(user, new Microsoft.AspNetCore.Identity.UserPasskeyInfo(
+            System.Security.Cryptography.RandomNumberGenerator.GetBytes(16), System.Security.Cryptography.RandomNumberGenerator.GetBytes(77),
+            DateTimeOffset.UtcNow, 0, ["internal"], true, false, false, [], []));
+        Assert.True(added.Succeeded);
+        return secret;
+    }
+
+    private Task<List<FourC.Cmms.Core.Auditing.AuditEntry>> EventsAsync(Guid tenant, string entityType, Guid entityId) =>
+        DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == tenant && a.EntityType == entityType && a.EntityId == entityId).ToListAsync());
+
+    [SkippableFact]
+    public async Task Owner_resets_a_client_admins_two_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx);
+        await SecureAsync(org.Admin, org.AdminId);
+        var before = await DbAsync(fx, db => db.Users.AsNoTracking().FirstAsync(u => u.Id == org.AdminId));
+        Assert.NotNull(before.TwoStepEnabledAt);
+        await Ok(await org.Admin.GetAsync("/api/auth/me"));
+        var notices = (await RowsAsync(fx, org.AdminEmail)).Count;
+
+        await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{org.AdminId}/reset-two-step", null));
+
+        // Two-step and passkeys are gone, every session has ended and a half-way sign-in can't finish; the password stays and nothing is forced.
+        var user = await DbAsync(fx, db => db.Users.AsNoTracking().FirstAsync(u => u.Id == org.AdminId));
+        Assert.Null(user.TwoStepEnabledAt);
+        Assert.Null(user.ProtectedTotpSecret);
+        Assert.Empty(user.RecoveryCodeHashes);
+        Assert.NotEqual(before.SecurityStamp, user.SecurityStamp);
+        Assert.NotNull(user.SignedOutBefore);
+        Assert.False(user.MustChangePassword);
+        Assert.Equal(before.PasswordHash, user.PasswordHash);
+        Assert.Equal(0, await DbAsync(fx, db => db.Set<Microsoft.AspNetCore.Identity.IdentityUserPasskey<Guid>>().CountAsync(p => p.UserId == org.AdminId)));
+        Assert.Equal(0, await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.UserId == org.AdminId && s.RevokedAt == null)));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
+
+        // The password alone signs in again, straight to the app (the organization doesn't require two-step).
+        var again = fx.Client();
+        await Ok(await again.PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false }));
+        await Ok(await again.GetAsync("/api/auth/me"));
+
+        // The client's activity says what happened, as CWorks, and the person is e-mailed (the notice names CWorks support).
+        var activity = await EventsAsync(org.Tenant, "AppUser", org.AdminId);
+        var entry = Assert.Single(activity, e => e.Action == "TwoStepReset");
+        Assert.Equal("CWorks", entry.UserName);
+        Assert.Null(entry.UserId);
+        var mail = await RowsAsync(fx, org.AdminEmail);
+        Assert.True(mail.Count > notices);
+        Assert.Contains("CWorks support", string.Join(" ", mail.Select(m => m.TextBody)));
+
+        var log = Assert.Single(await LogAsync(org.Tenant), e => e.Action == "ResetClientAdminTwoStep");
+        Assert.Equal("Owner Person", log.OperatorName);
+        Assert.DoesNotContain(org.AdminEmail, log.Changes ?? "");
+    }
+
+    [SkippableFact]
+    public async Task A_reset_admin_lands_on_two_step_setup_when_the_organization_requires_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+        var first = await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false });
+        Assert.Equal(HttpStatusCode.Forbidden, first.StatusCode); // required, nothing set up yet
+        Assert.Contains("two-step-setup", await first.Content.ReadAsStringAsync());
+
+        await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{org.AdminId}/reset-two-step", null));
+
+        var next = await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false });
+        Assert.Equal(HttpStatusCode.Forbidden, next.StatusCode);
+        Assert.Contains("two-step-setup", await next.Content.ReadAsStringAsync());
+    }
+
+    [SkippableFact]
+    public async Task Support_cannot_reset_or_clear()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var support = await OperatorClientAsync(OperatorRole.Support);
+        var org = await OrgAsync(fx, emailOn: false);
+        await SecureAsync(org.Admin, org.AdminId);
+        await SetAsync(org.Tenant, t => { var s = t.Settings; s.Security.AllowedNetworks = ["203.0.113.0/24"]; t.Settings = s; });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{org.AdminId}/reset-two-step", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await support.PostAsync($"/api/operator/clients/{org.Tenant}/clear-networks", null)).StatusCode);
+
+        Assert.NotNull((await DbAsync(fx, db => db.Users.AsNoTracking().FirstAsync(u => u.Id == org.AdminId))).TwoStepEnabledAt);
+        Assert.Single((await TenantAsync(org.Tenant)).Settings.Security.AllowedNetworks);
+        Assert.Empty(await LogAsync(org.Tenant));
+    }
+
+    [SkippableFact]
+    public async Task Reset_refused_for_non_admin_person()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        var tech = await UserAsync(fx, org.Admin, "Technician");
+        var elsewhere = await OrgAsync(fx, emailOn: false);
+
+        var r = await owner.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{tech.Id}/reset-two-step", null);
+        Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        // Another client's administrator, or no such client, is not found either.
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{org.Tenant}/admins/{elsewhere.AdminId}/reset-two-step", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{Guid.NewGuid()}/admins/{org.AdminId}/reset-two-step", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsync($"/api/operator/clients/{Guid.NewGuid()}/clear-networks", null)).StatusCode);
+        Assert.Empty(await LogAsync(org.Tenant));
+    }
+
+    [SkippableFact]
+    public async Task Owner_clears_networks()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        // A list the administrator can't get through (no viewer address at all counts as outside) and keys covered.
+        await SetAsync(org.Tenant, t => { var s = t.Settings; s.Security.AllowedNetworks = ["203.0.113.0/24"]; s.Security.NetworksCoverApiKeys = true; t.Settings = s; });
+        OrgNetworks.Invalidate(fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), org.Tenant);
+        var refused = await org.Admin.GetAsync("/api/assets");
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.True(refused.Headers.Contains("X-Network-Refused"));
+
+        await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/clear-networks", null));
+
+        // At once, with no wait for the cached rule to run out.
+        await Ok(await org.Admin.GetAsync("/api/assets"));
+        var security = (await TenantAsync(org.Tenant)).Settings.Security;
+        Assert.Empty(security.AllowedNetworks);
+        Assert.False(security.NetworksCoverApiKeys);
+
+        var activity = Assert.Single(await EventsAsync(org.Tenant, "Tenant", org.Tenant), e => e.Action == "SettingsChanged" && (e.Changes ?? "").Contains("security.allowedNetworks"));
+        Assert.Equal("CWorks", activity.UserName);
+        Assert.Contains("203.0.113.0/24", activity.Changes); // from the list as it was, as the organization's own save writes it
+        var log = Assert.Single(await LogAsync(org.Tenant), e => e.Action == "ClearClientNetworks");
+        Assert.Equal("Owner Person", log.OperatorName);
+
+        // Clearing an empty list changes nothing and logs nothing more.
+        await Ok(await owner.PostAsync($"/api/operator/clients/{org.Tenant}/clear-networks", null));
+        Assert.Single(await LogAsync(org.Tenant));
+    }
+
     [SkippableFact]
     public async Task A_password_alone_cant_reach_the_clients()
     {

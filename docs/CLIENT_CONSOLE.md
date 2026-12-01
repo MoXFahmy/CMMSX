@@ -22,12 +22,13 @@ Sign-up is closed. See [Public sign-up is closed](#public-sign-up-is-closed).
 6. [The subscription cycle](#the-subscription-cycle)
 7. [What read-only means](#what-read-only-means)
 8. [Data import](#data-import)
-9. [Export a client's data](#export-a-clients-data)
-10. [Delete a client](#delete-a-client)
-11. [The Ireland purge](#the-ireland-purge)
-12. [Public sign-up is closed](#public-sign-up-is-closed)
-13. [Settings](#settings)
-14. [After the first deploy](#after-the-first-deploy)
+9. [Helping a client that is locked out](#helping-a-client-that-is-locked-out)
+10. [Export a client's data](#export-a-clients-data)
+11. [Delete a client](#delete-a-client)
+12. [The Ireland purge](#the-ireland-purge)
+13. [Public sign-up is closed](#public-sign-up-is-closed)
+14. [Settings](#settings)
+15. [After the first deploy](#after-the-first-deploy)
 
 ## The first operator
 
@@ -291,6 +292,39 @@ rest have the defaults below ([DEPLOY_AWS.md](DEPLOY_AWS.md#the-4csql-import-029
 | `Import:DatabaseLimitMb` | `9216` | The most data (9 GB) an import may take the database to; see [SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#13-room-in-the-database-and-the-4csql-import-0297). |
 | `Import:MaxRunHours` | `8` | A run still going after this is stopped and marked failed. |
 | `Import:SchedulerAutoRun` | `true` | Off in tests only: the loop that starts, watches and announces checks and imports. |
+
+## Helping a client that is locked out
+
+Two buttons on a client's page, for Owners only (Support can look but not press them). Each asks you to confirm first and
+writes an entry to the operator log and to the client's own activity log, as CWorks.
+
+### A client's administrator lost their phone
+
+Their organization asks for a code from an authenticator app, or a passkey, and they can no longer give one. Their other
+administrators can reset it from the Users page, but if there is no one else, press **Reset two-step** beside their name under
+Administrators.
+
+- Their authenticator app, recovery codes and passkeys are removed, and they are signed out on every device. Any password link
+  already e-mailed to them stops working.
+- Their password stays. Nothing makes them choose a new one.
+- At their next sign-in with that password they set two-step up again if the organization requires it for administrators;
+  otherwise they go straight in.
+- They are e-mailed that two-step was reset by CWorks support (nothing is sent to an account with no e-mail address).
+- It only works on a person who is one of the client's administrators (a user manager or settings manager). Anyone else is
+  refused, so it can't be used to take over an ordinary account.
+
+Ask them to check it is really them before you press it, for example by calling the number you already have for the client.
+
+### A client locked itself out
+
+The organization saved an allowed networks list (the addresses its office users may sign in from) and now nobody can get in, for
+example because the office's address changed. Press **Clear allowed networks** at the top of the client's page.
+
+- The list is emptied and the "API keys obey the list" tick goes with it, so office users can sign in from anywhere again. It
+  takes effect at once on the server that handles the press and within a minute on any other.
+- Technicians and requesters were never held back by the list.
+- Their activity log shows that CWorks cleared it, the same line their own administrators' saves leave.
+- Their administrator can then set a new list from Settings, Security.
 
 ## Export a client's data
 

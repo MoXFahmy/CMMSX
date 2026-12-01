@@ -7,8 +7,8 @@ import { DELETE_TIMED_OUT, EXPORT_FIRST, canDelete, recentExport } from './Delet
 import { barHeights } from './History';
 import { changeLines } from './LogTable';
 import { RESET_WARNING, operatorStatus } from './OperatorsPage';
-import { downloadPath, exportBusy } from './ClientPage';
-import type { ClientExport, DeletionRecord } from './clients';
+import { Admins, CLEAR_NETWORKS_NOTE, RESET_TWO_STEP_NOTE, downloadPath, exportBusy } from './ClientPage';
+import type { ClientDetail, ClientExport, DeletionRecord } from './clients';
 
 const record = (over: Partial<DeletionRecord> = {}): DeletionRecord => ({
   id: '0198-abcd', clientId: '0193f1c2-7d4e-7a8b-9c0d-1e2f3a4b5c6d', clientName: 'Acme Ltd', slug: 'acme', clientCreatedAt: '2025-01-01T00:00:00Z', deletedAt: '2026-03-01T10:00:00Z', deletedBy: 'Sam',
@@ -206,5 +206,22 @@ describe('file pickers (0.29.7)', () => {
       expect(ref, tag).toBeTruthy();
       expect(tag).toContain(`${ref}.current?.()`);
     }
+  });
+});
+
+describe('recovery actions (0.30.0)', () => {
+  const client = { id: 'c1', admins: [{ id: 'a1', fullName: 'Amal Admin', email: 'amal@example.test', invited: false, lastSignInAt: null }] } as unknown as ClientDetail;
+
+  it('offers Reset two-step to an Owner only, beside Sign out everywhere', () => {
+    expect(renderHtml(<Admins client={client} owner onChanged={async () => {}} />)).toContain('Reset two-step');
+    const support = renderHtml(<Admins client={client} onChanged={async () => {}} />);
+    expect(support).not.toContain('Reset two-step');
+    expect(support).toContain('Sign out everywhere');
+  });
+
+  it('says what each action does before it runs', () => {
+    expect(RESET_TWO_STEP_NOTE).toContain('Their password stays');
+    expect(RESET_TWO_STEP_NOTE).toContain('CWorks support');
+    expect(CLEAR_NETWORKS_NOTE).toContain('sign in from anywhere again at once');
   });
 });

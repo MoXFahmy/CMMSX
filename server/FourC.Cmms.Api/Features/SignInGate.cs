@@ -96,6 +96,13 @@ public static class SignInGate
         users.SupportsUserPasskey && (await users.GetPasskeysAsync(user)).Count > 0;
 
     /// <summary>
+    /// Removes a person's passkeys on <paramref name="db"/> itself, so the removal is saved with the caller's other changes. For the console,
+    /// whose context is bound to the client (the request's own <see cref="UserManager{TUser}"/> isn't).
+    /// </summary>
+    public static async Task ClearPasskeysAsync(CmmsDbContext db, Guid userId, CancellationToken ct) =>
+        db.RemoveRange(await db.Set<IdentityUserPasskey<Guid>>().Where(p => p.UserId == userId).ToListAsync(ct));
+
+    /// <summary>
     /// Removes every passkey the person has (0.30.0): when they turn two-step off, and when an administrator (or CWorks support) resets it.
     /// Identity saves the person with each removal; one it can't save (the person no longer passes Identity's own checks) stays in the
     /// context, so the caller's next save carries it.
