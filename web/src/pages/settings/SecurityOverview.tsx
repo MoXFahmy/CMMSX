@@ -1,11 +1,13 @@
 import { Alert, Badge, Button, Card, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { useAuth } from '@/auth/AuthContext';
 import { get, post, put } from '@/api/client';
 import type { User } from '@/api/types';
 import { confirmAction } from '@/components/confirm';
 import { fmtDate, fmtDateTime, fromNow, notifyError, notifySuccess } from '@/components/utils';
-import { deactivateBody, dueColor, dueText, groupName, inactiveText, type PersonRef, type SecurityOverviewData } from './securityOverview';
+import { deactivateBody, dueColor, dueText, groupName, inactiveText, isYou, othersSignedIn, type PersonRef, type SecurityOverviewData } from './securityOverview';
 
 const Names = ({ people }: { people: PersonRef[] }) => <Text fz="sm">{people.map((p) => p.name).join(', ')}</Text>;
 
@@ -13,6 +15,7 @@ const Names = ({ people }: { people: PersonRef[] }) => <Text fz="sm">{people.map
 export function SecurityOverview({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const meId = useAuth().me?.user.id;
   const { data, error, isLoading } = useQuery({ queryKey: ['security-overview'], queryFn: () => get<SecurityOverviewData>('/settings/security/overview'), retry: false });
   const refresh = () => qc.invalidateQueries({ queryKey: ['security-overview'] });
 
@@ -70,8 +73,9 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
         <div><Title order={5}>{t('securityOverview.signedIn.title')}</Title><Text c="dimmed" fz="sm">{t('securityOverview.signedIn.intro')}</Text></div>
         {signedIn.length === 0 ? <Text c="dimmed" fz="sm">{t('securityOverview.signedIn.none')}</Text> : (
           <>
-            <Names people={signedIn} />
-            {editable && <Group><Button color="red" variant="light" loading={signOut.isPending} onClick={() => confirmAction(t('securityOverview.signedIn.signOutQuestion'), () => signOut.mutateAsync())}>{t('securityOverview.signedIn.signOut')}</Button></Group>}
+            <Text fz="sm">{signedIn.map((p) => (isYou(p, meId) ? `${p.name} (${t('securityOverview.signedIn.you')})` : p.name)).join(', ')}</Text>
+            {signedIn.some((p) => isYou(p, meId)) && <Text fz="sm" c="dimmed">{t('securityOverview.signedIn.setUpYours')} <Link to="/account/two-step">{t('securityOverview.signedIn.setUpLink')}</Link></Text>}
+            {editable && othersSignedIn(signedIn, meId).length > 0 && <Group><Button color="red" variant="light" loading={signOut.isPending} onClick={() => confirmAction(t('securityOverview.signedIn.signOutQuestion'), () => signOut.mutateAsync())}>{t('securityOverview.signedIn.signOut')}</Button></Group>}
           </>
         )}
       </Stack></Card>

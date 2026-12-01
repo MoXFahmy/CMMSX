@@ -119,11 +119,13 @@ public static class SecurityOverview
         return new { lastSignedOffAt = (DateTimeOffset?)at, dueOn = (DateOnly?)due, overdue = DateOnly.FromDateTime(now.UtcDateTime) > due };
     }
 
-    /// <summary>Ends every session of the people the overview lists as signed in without the two-step a rule asks for; one activity entry each. Returns how many people.</summary>
-    public static async Task<int> SignOutUncoveredAsync(CmmsDbContext db, PermissionService perms, IMemoryCache cache, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Ends every session of the people the overview lists as signed in without the two-step a rule asks for; one activity entry each, except the caller (R56). Returns how many people.</summary>
+    public static async Task<int> SignOutUncoveredAsync(CmmsDbContext db, PermissionService perms, IMemoryCache cache, Guid? except, DateTimeOffset now, CancellationToken ct)
     {
         var groups = await TwoStepRules.GroupsAsync(db, db.CurrentTenantId!.Value, ct);
         var who = await SignedInWithoutTwoStepAsync(db, await PeopleAsync(db, perms, ct), groups, now, ct);
+        // R56: never the administrator who pressed it; they stay listed and set up two-step themselves.
+        who = [.. who.Where(p => p.Id != except)];
         foreach (var p in who)
         {
             await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == p.Id), ct);

@@ -3440,10 +3440,13 @@
     "signedIn": {
       "title": "Signed in without two-step",
       "intro": "These people are signed in now. Your rule asks them for two-step, but they haven't set it up.",
-      "signOut": "Sign them out",
-      "signOutQuestion": "Sign these people out now? They can sign in again, and will be asked to set up two-step.",
+      "signOut": "Sign the others out",
+      "signOutQuestion": "Sign the others out now? You stay signed in. They can sign in again, and will be asked to set up two-step.",
       "done": "Signed out.",
-      "none": "No one is signed in without the two-step your rule asks for."
+      "none": "No one is signed in without the two-step your rule asks for.",
+      "you": "you",
+      "setUpYours": "You are listed too: we don't sign you out.",
+      "setUpLink": "Set up two-step for your account"
     },
     "review": {
       "title": "Access review",

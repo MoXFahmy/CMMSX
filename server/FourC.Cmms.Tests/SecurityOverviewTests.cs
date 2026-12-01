@@ -137,13 +137,16 @@ public class SecurityOverviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(["Admin", "Covered"], Names(listed).Order().ToArray());
 
         var done = await Ok(await org.Admin.PostAsync("/api/settings/security/sign-out-uncovered", null));
-        Assert.Equal(2, done.GetProperty("signedOut").GetInt32());
+        // R56: the administrator who pressed it stays signed in, and stays listed.
+        Assert.Equal(1, done.GetProperty("signedOut").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await org.Admin.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(["Admin"], Names((await Ok(await org.Admin.GetAsync(Overview))).GetProperty("signedInWithoutTwoStep")));
         Assert.Equal(HttpStatusCode.Unauthorized, (await covered.Client.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await covered2.Client.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await outside.Client.GetAsync("/api/auth/me")).StatusCode);
         // One activity entry for each person signed out.
         var events = await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().Where(a => a.Action == "SignedOutEverywhere" && a.TenantId == org.Tenant).Select(a => a.EntityId).ToListAsync());
-        Assert.Equivalent(new[] { covered.Id, org.AdminId }, events);
+        Assert.Equal([covered.Id], events);
     }
 
     [SkippableFact]

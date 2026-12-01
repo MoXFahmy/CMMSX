@@ -42,3 +42,7 @@ export function deactivateBody(u: User) {
     purchaseApprovalLimit: u.purchaseApprovalLimit ?? null, siteIds: u.siteIds ?? [], locationIds: u.locationIds ?? [], password: null, invite: false,
   };
 }
+
+/** R56: the sign-out button ends the sessions of the others, never your own; it shows only when someone else is listed. */
+export const othersSignedIn = (list: PersonRef[], meId: string | undefined) => list.filter((p) => p.id !== meId);
+export const isYou = (p: PersonRef, meId: string | undefined) => p.id === meId;

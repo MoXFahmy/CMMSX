@@ -1,5 +1,6 @@
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
+using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Tenancy;
@@ -180,9 +181,9 @@ public static class SecurityEndpoints
         g.MapGet("/overview", async (HttpContext http, CmmsDbContext db, PermissionService perms, CancellationToken ct) =>
             SecurityOverview.Limited(http) ? SecurityOverview.Refused() : Results.Ok(await SecurityOverview.BuildAsync(db, perms, DateTimeOffset.UtcNow, ct)));
 
-        g.MapPost("/sign-out-uncovered", async (HttpContext http, CmmsDbContext db, PermissionService perms, IMemoryCache cache, CancellationToken ct) =>
+        g.MapPost("/sign-out-uncovered", async (HttpContext http, CmmsDbContext db, PermissionService perms, IMemoryCache cache, ITenantContext ctx, CancellationToken ct) =>
             SecurityOverview.Limited(http) ? SecurityOverview.Refused()
-                : Results.Ok(new { signedOut = await SecurityOverview.SignOutUncoveredAsync(db, perms, cache, DateTimeOffset.UtcNow, ct) }));
+                : Results.Ok(new { signedOut = await SecurityOverview.SignOutUncoveredAsync(db, perms, cache, ctx.UserId, DateTimeOffset.UtcNow, ct) }));
 
         // How many people a choice would ask to set it up, before it is saved.
         g.MapPost("/two-step/preview", async (TwoStepInput i, CmmsDbContext db, CancellationToken ct) =>
