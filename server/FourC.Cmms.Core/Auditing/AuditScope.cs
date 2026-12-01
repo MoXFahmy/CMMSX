@@ -78,6 +78,8 @@ public static class AuditScope
         // 0.29.4: the client console's own records (links, daily counts, exports, operators and their log, deletion records).
         typeof(PasswordLink), typeof(FourC.Cmms.Core.Platform.UsageDay), typeof(FourC.Cmms.Core.Platform.OrganizationExport), typeof(FourC.Cmms.Core.Platform.Operator),
         typeof(FourC.Cmms.Core.Platform.OperatorSession), typeof(FourC.Cmms.Core.Platform.OperatorLogEntry), typeof(FourC.Cmms.Core.Platform.ClientDeletion),
+        // 0.29.7: the console's 4CSQL backups and check/import jobs (the operator log records what operators did with them).
+        typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob),
     };
 
     /// <summary>Whether changes to <paramref name="type"/> are recorded.</summary>

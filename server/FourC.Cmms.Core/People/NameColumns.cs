@@ -62,5 +62,8 @@ public static class NameColumns
         (typeof(WorkOrderContractor), nameof(WorkOrderContractor.PersonName)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.DeletedBy)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.IrelandPurgedBy)),
+        // 0.29.7: CWorks operators' names on the console's 4CSQL backups and jobs, not the client's people.
+        (typeof(FourC.Cmms.Core.Imports.LegacyBackup), nameof(FourC.Cmms.Core.Imports.LegacyBackup.UploadedBy)),
+        (typeof(FourC.Cmms.Core.Imports.LegacyImportJob), nameof(FourC.Cmms.Core.Imports.LegacyImportJob.StartedBy)),
     ];
 }
