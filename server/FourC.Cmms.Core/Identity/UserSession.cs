@@ -28,4 +28,10 @@ public class UserSession : Entity, ITenantOwned
     public DateTimeOffset? NotAfter { get; set; }
     /// <summary>0.30.0: a sign-in from the phone app (idle limits don't apply to it).</summary>
     public bool AppSession { get; set; }
+    /// <summary>
+    /// 0.30.0 (R31): when this sign-in passed a second step (an authenticator code, a recovery code, a passkey, or the setup at sign-in), set
+    /// by the sign-in gate as the session starts; null for a sign-in without one (the password alone, the sign-up link, a session started
+    /// before two-step was on). For 15 minutes after it, the person can make sensitive two-step changes without a code again.
+    /// </summary>
+    public DateTimeOffset? SecondStepAt { get; set; }
 }

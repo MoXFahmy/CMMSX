@@ -55,12 +55,18 @@ public static class Sessions
         return name.Length > 120 ? name[..120] : name;
     }
 
-    public static async Task<UserSession> StartAsync(CmmsDbContext db, Guid userId, Guid tenantId, string? userAgent, TimeSpan lifetime, CancellationToken ct = default)
+    /// <summary>
+    /// A new device session, saved. <paramref name="secondStep"/>: this sign-in passed a second step (0.30.0, R31), so the session remembers
+    /// when (<see cref="UserSession.SecondStepAt"/>).
+    /// </summary>
+    public static async Task<UserSession> StartAsync(CmmsDbContext db, Guid userId, Guid tenantId, string? userAgent, TimeSpan lifetime, CancellationToken ct = default,
+        bool secondStep = false)
     {
         var now = DateTimeOffset.UtcNow;
         var s = new UserSession
         {
             TenantId = tenantId, UserId = userId, DeviceName = DeviceName(userAgent), CreatedAt = now, LastSeenAt = now, ExpiresAt = ExpiresAt(now, lifetime),
+            SecondStepAt = secondStep ? now : null,
         };
         db.UserSessions.Add(s);
         await db.SaveChangesAsync(ct);

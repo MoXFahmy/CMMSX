@@ -22,11 +22,26 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private const string StateCookie = "cmx.passkey";
     private const string Didnt = "That passkey didn't work.";
 
-    private static async Task<JsonElement> AddAsync(HttpClient c, SoftPasskey key, string name = "MacBook Touch ID")
+    /// <summary>Creation options for the signed-in person: the password always, a code or recovery code when two-step is on (R31).</summary>
+    private static Task<HttpResponseMessage> CreationOptionsAsync(HttpClient c, string? password = AdminPassword, string? code = null, string? recoveryCode = null) =>
+        c.PostAsJsonAsync($"{Mine}/options", new { password, code, recoveryCode });
+
+    private static async Task<JsonElement> AddAsync(HttpClient c, SoftPasskey key, string name = "MacBook Touch ID", string? code = null, string? recoveryCode = null)
     {
-        var options = await Ok(await c.PostAsync($"{Mine}/options", null));
+        var options = await Ok(await CreationOptionsAsync(c, code: code, recoveryCode: recoveryCode));
         return await Ok(await c.PostAsJsonAsync(Mine, new { credentialJson = key.Create(options), name }));
     }
+
+    /// <summary>A new client signed in with the password and an authenticator code: its session passed a second step just now (R31).</summary>
+    private async Task<HttpClient> FreshSignInAsync(string email, string secret, int step = 0)
+    {
+        var c = fx.Client();
+        await Refused(await c.PostAsJsonAsync("/api/auth/login", new { email, password = AdminPassword, rememberMe = false }), HttpStatusCode.Forbidden, "two-step");
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step", new { code = Authenticator.Code(secret, step) }));
+        return c;
+    }
+
+    private Task<int> FailedCountAsync(Guid userId) => DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.AccessFailedCount).SingleAsync());
 
     private static async Task<JsonElement> OptionsAsync(HttpClient c, string email) =>
         await Ok(await c.PostAsJsonAsync("/api/auth/passkey/options", new { email }));
@@ -109,9 +124,9 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        await TwoStepOnAsync(org.Admin);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
         using var key = new SoftPasskey();
-        await AddAsync(org.Admin, key);
+        await AddAsync(org.Admin, key, code: Authenticator.Code(secret));
         // With the password, the person is asked for a second step, the passkey among them.
         var password = await fx.Client().PostAsJsonAsync("/api/auth/login", new { email = org.AdminEmail, password = AdminPassword, rememberMe = false });
         var methods = (await Refused(password, HttpStatusCode.Forbidden, "two-step")).GetProperty("methods").EnumerateArray().Select(m => m.GetString()).ToList();
@@ -130,6 +145,11 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
+        // Adding one from another page is refused.
+        using var other = new SoftPasskey { Origin = "https://cmms-test.example" };
+        var otherOptions = await Ok(await CreationOptionsAsync(org.Admin));
+        await Bad(await org.Admin.PostAsJsonAsync(Mine, new { credentialJson = other.Create(otherOptions), name = "Phished" }));
+        Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
         using var key = new SoftPasskey();
         await AddAsync(org.Admin, key);
         var c = fx.Client();
@@ -140,17 +160,16 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(1, (await UserRowAsync(org.AdminId)).AccessFailedCount); // a failed passkey counts like a wrong password
         Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "SignInFailed");
-        // Adding one from another page is refused too.
-        using var other = new SoftPasskey { Origin = "https://cmms-test.example" };
-        var options = await Ok(await org.Admin.PostAsync($"{Mine}/options", null));
-        await Bad(await org.Admin.PostAsJsonAsync(Mine, new { credentialJson = other.Create(options), name = "Phished" }));
-        Assert.Equal(1, await PasskeyCountAsync(org.AdminId));
 
         // From its own page it works, and the count starts again.
         await Ok(await PasskeySignInAsync(c, org.AdminEmail, key));
         Assert.Equal(0, (await UserRowAsync(org.AdminId)).AccessFailedCount);
     }
 
+    /// <summary>
+    /// R32: the request options never list anyone's passkeys. An unknown address, a person without passkeys, a person with some and a person
+    /// switched off all get the same options, apart from the challenge; and someone else's passkey signs nobody in.
+    /// </summary>
     [SkippableFact]
     public async Task Unknown_email_reveals_nothing()
     {
@@ -160,34 +179,146 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var inactive = await UserAsync(fx, org.Admin, "Technician");
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == inactive.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false)));
         using var key = new SoftPasskey();
+        await AddAsync(org.Admin, key); // the administrator has a passkey
+
+        var answers = new List<(string Raw, HttpResponseMessage Response)>();
+        foreach (var email in new[] { Addr("nobody"), noPasskey.Email, org.AdminEmail, inactive.Email })
+        {
+            var r = await fx.Client().PostAsJsonAsync("/api/auth/passkey/options", new { email });
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            answers.Add((await r.Content.ReadAsStringAsync(), r));
+        }
+
+        static string WithoutChallenge(string raw) => raw.Replace(JsonDocument.Parse(raw).RootElement.GetProperty("challenge").GetString()!, "<challenge>", StringComparison.Ordinal);
+        static string Cookies(HttpResponseMessage r) => string.Join(",", r.Headers.GetValues("Set-Cookie").Select(h => h.Split('=')[0]).Order());
+        var first = answers[0];
+        foreach (var (raw, response) in answers.Skip(1))
+        {
+            Assert.Equal(WithoutChallenge(first.Raw), WithoutChallenge(raw));
+            Assert.Equal(Cookies(first.Response), Cookies(response));
+        }
+        var options = JsonDocument.Parse(first.Raw).RootElement;
+        Assert.Empty(options.GetProperty("allowCredentials").EnumerateArray()); // discoverable credentials: no list to give anything away
+        Assert.Equal("cmms.test", options.GetProperty("rpId").GetString());
+        Assert.Equal("required", options.GetProperty("userVerification").GetString());
+        Assert.Equal(43, options.GetProperty("challenge").GetString()!.Length); // 32 random bytes each time
+        Assert.Equal(4, answers.Select(a => JsonDocument.Parse(a.Raw).RootElement.GetProperty("challenge").GetString()).Distinct().Count());
+
+        // No sign-in without the person's own e-mail: someone else's passkey fails like a wrong one, counted against the typed address's
+        // person only (an unknown address has nobody to count against).
+        var c = fx.Client();
+        Assert.Equal(Didnt, (await Refused(await PasskeySignInAsync(c, noPasskey.Email, key), HttpStatusCode.Unauthorized)).GetProperty("title").GetString());
+        Assert.Equal(Didnt, (await Refused(await PasskeySignInAsync(c, Addr("nobody"), key), HttpStatusCode.Unauthorized)).GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(1, await FailedCountAsync(noPasskey.Id));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId));
+        // The owner's own address works with the very same passkey.
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key));
+    }
+
+    // ---------------- R31: proof before sensitive two-step changes ----------------
+
+    [SkippableFact]
+    public async Task Adding_a_passkey_needs_the_password()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey();
+
+        Assert.Contains("Enter your password.", await Bad(await CreationOptionsAsync(org.Admin, password: null)));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId)); // blank: not a guess
+        Assert.Contains("That password isn't right.", await Bad(await CreationOptionsAsync(org.Admin, password: "Wr0ng-password")));
+        Assert.Equal(1, await FailedCountAsync(org.AdminId)); // wrong: counted
+        // An answer without options of its own (the ones that asked for the password) is refused.
+        var stranger = new { rp = new { id = "cmms.test" }, user = new { id = "eA" }, challenge = "AAAA" };
+        var forged = key.Create(JsonSerializer.SerializeToElement(stranger));
+        Assert.Contains("expired", await Bad(await org.Admin.PostAsJsonAsync(Mine, new { credentialJson = forged, name = "Planted" })));
+        Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
+
         await AddAsync(org.Admin, key);
 
-        var known = await fx.Client().PostAsJsonAsync("/api/auth/passkey/options", new { email = noPasskey.Email });
-        var unknown = await fx.Client().PostAsJsonAsync("/api/auth/passkey/options", new { email = Addr("nobody") });
-        var gone = await fx.Client().PostAsJsonAsync("/api/auth/passkey/options", new { email = inactive.Email });
+        Assert.Equal(1, await PasskeyCountAsync(org.AdminId));
+    }
 
-        static string Shape(JsonElement e) => string.Join(",", e.EnumerateObject().Select(p => $"{p.Name}:{p.Value.ValueKind}").Order());
-        var a = await Ok(known);
-        foreach (var r in new[] { unknown, gone })
-        {
-            var b = await Ok(r);
-            Assert.Equal(Shape(a), Shape(b));
-            Assert.Empty(b.GetProperty("allowCredentials").EnumerateArray()); // discoverable credentials: no list to give anything away
-            Assert.Equal(a.GetProperty("rpId").GetString(), b.GetProperty("rpId").GetString());
-            Assert.Equal(a.GetProperty("userVerification").GetString(), b.GetProperty("userVerification").GetString());
-            Assert.Equal(a.GetProperty("timeout").GetInt32(), b.GetProperty("timeout").GetInt32());
-            Assert.Equal(SetsCookie(known, StateCookie), SetsCookie(r, StateCookie));
-        }
-        Assert.Empty(a.GetProperty("allowCredentials").EnumerateArray());
-        Assert.Equal("cmms.test", a.GetProperty("rpId").GetString());
-        Assert.Equal("required", a.GetProperty("userVerification").GetString());
+    [SkippableFact]
+    public async Task With_two_step_on_adding_a_passkey_needs_proof_or_a_fresh_second_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin); // org.Admin's session began at sign-up: no second step
+        using var key = new SoftPasskey();
 
-        // No sign-in without the person's own e-mail: someone else's passkey signs nobody in, and counts against nobody.
+        Assert.Contains("Enter a code from your authenticator app or a recovery code.", await Bad(await CreationOptionsAsync(org.Admin)));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId)); // a blank proof isn't counted
+        Assert.Contains("That code didn't work.", await Bad(await CreationOptionsAsync(org.Admin, code: "000000")));
+        Assert.Equal(1, await FailedCountAsync(org.AdminId)); // a wrong one is
+        Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
+
+        // Signed in just now with the code: the password alone is enough for 15 minutes.
+        var fresh = await FreshSignInAsync(org.AdminEmail, secret);
+        await AddAsync(fresh, key);
+
+        Assert.Equal(1, await PasskeyCountAsync(org.AdminId));
+    }
+
+    [SkippableFact]
+    public async Task Passkey_only_person_adds_an_authenticator_with_a_fresh_second_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey();
+        await AddAsync(org.Admin, key); // two-step is on, through the passkey only
+
+        // The session from before has no second step to show, and the person has no code to give.
+        Assert.Contains("Enter a code", await Bad(await org.Admin.PostAsync("/api/auth/me/two-step/authenticator/start", null)));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId));
+
         var c = fx.Client();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await PasskeySignInAsync(c, Addr("nobody"), key)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await PasskeySignInAsync(c, noPasskey.Email, key)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
-        Assert.Equal(0, (await UserRowAsync(org.AdminId)).AccessFailedCount);
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key)); // the passkey is the second step
+        var start = await Ok(await c.PostAsync("/api/auth/me/two-step/authenticator/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        await Ok(await c.PostAsJsonAsync("/api/auth/me/two-step/authenticator/confirm", new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+
+        var state = await Ok(await c.GetAsync("/api/auth/me/two-step"));
+        Assert.True(state.GetProperty("authenticator").GetBoolean());
+        Assert.Single(state.GetProperty("passkeys").EnumerateArray());
+    }
+
+    [SkippableFact]
+    public async Task A_session_older_than_15_minutes_needs_a_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = await FreshSignInAsync(org.AdminEmail, secret);
+        await Ok(await c.PostAsJsonAsync("/api/auth/me/two-step/recovery-codes", new { code = "" })); // fresh: no code needed
+
+        await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == org.AdminId && s.SecondStepAt != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.SecondStepAt, DateTimeOffset.UtcNow.AddMinutes(-16))));
+
+        Assert.Contains("Enter a code", await Bad(await c.PostAsJsonAsync("/api/auth/me/two-step/recovery-codes", new { code = "" })));
+        Assert.Contains("Enter a code", await Bad(await c.PostAsJsonAsync("/api/auth/me/two-step/off", new { password = AdminPassword, code = "" })));
+        Assert.Contains("Enter a code", await Bad(await c.PostAsync("/api/auth/me/two-step/authenticator/start", null)));
+        Assert.Equal(0, await FailedCountAsync(org.AdminId)); // blank proofs never count
+        await Ok(await c.PostAsJsonAsync("/api/auth/me/two-step/recovery-codes", new { code = Authenticator.Code(secret, 1) }));
+        Assert.True((await Ok(await c.GetAsync("/api/auth/me/two-step"))).GetProperty("enabled").GetBoolean());
+    }
+
+    [SkippableFact]
+    public async Task Passkey_only_person_turns_two_step_off_with_a_fresh_second_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey();
+        await AddAsync(org.Admin, key);
+        var c = fx.Client();
+        await Ok(await PasskeySignInAsync(c, org.AdminEmail, key));
+
+        Assert.Contains("That password isn't right.", await Bad(await c.PostAsJsonAsync("/api/auth/me/two-step/off", new { password = "Wr0ng-password" })));
+        await Ok(await c.PostAsJsonAsync("/api/auth/me/two-step/off", new { password = AdminPassword }));
+
+        Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
+        Assert.Null((await UserRowAsync(org.AdminId)).TwoStepEnabledAt);
     }
 
     [SkippableFact]
@@ -272,11 +403,11 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        await TwoStepOnAsync(org.Admin);
+        var (_, codes) = await TwoStepOnAsync(org.Admin);
         using var first = new SoftPasskey();
         using var second = new SoftPasskey();
-        var one = (await AddAsync(org.Admin, first, "Laptop")).GetProperty("id").GetString()!;
-        await AddAsync(org.Admin, second, "Phone");
+        var one = (await AddAsync(org.Admin, first, "Laptop", recoveryCode: codes[0])).GetProperty("id").GetString()!;
+        await AddAsync(org.Admin, second, "Phone", recoveryCode: codes[1]);
 
         await Ok(await org.Admin.DeleteAsync($"{Mine}/{one}"));
 
@@ -291,9 +422,9 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var (secret, codes) = await TwoStepOnAsync(org.Admin);
         using var key = new SoftPasskey();
-        await AddAsync(org.Admin, key);
+        await AddAsync(org.Admin, key, recoveryCode: codes[0]);
 
         await Ok(await org.Admin.PostAsJsonAsync("/api/auth/me/two-step/off", new { password = AdminPassword, code = Authenticator.Code(secret) }));
 
@@ -309,9 +440,9 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         using var key = new SoftPasskey();
-        var options = await Ok(await org.Admin.PostAsync($"{Mine}/options", null));
+        var options = await Ok(await CreationOptionsAsync(org.Admin));
         await Bad(await org.Admin.PostAsJsonAsync(Mine, new { credentialJson = key.Create(options), name = "   " }));
-        options = await Ok(await org.Admin.PostAsync($"{Mine}/options", null));
+        options = await Ok(await CreationOptionsAsync(org.Admin));
         await Bad(await org.Admin.PostAsJsonAsync(Mine, new { credentialJson = key.Create(options), name = new string('k', 61) }));
         Assert.Equal(0, await PasskeyCountAsync(org.AdminId));
         var id = (await AddAsync(org.Admin, key, new string('k', 60))).GetProperty("id").GetString()!;
@@ -450,9 +581,9 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var (secret, codes) = await TwoStepOnAsync(org.Admin);
         using var key = new SoftPasskey();
-        await AddAsync(org.Admin, key);
+        await AddAsync(org.Admin, key, recoveryCode: codes[0]);
         var during = await Ok(await org.Admin.PostAsJsonAsync("/api/auth/me/two-step/authenticator/start", new { code = Authenticator.Code(secret) }));
         await Ok(await org.Admin.DeleteAsync($"{Mine}/{key.Id}"));
 

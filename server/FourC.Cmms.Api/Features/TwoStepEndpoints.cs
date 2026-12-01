@@ -157,8 +157,13 @@ public static class TwoStepEndpoints
 
     public const string LockedOut = "Too many failed attempts. Try again in a few minutes.";
     public const string Changed = "Something changed while this was happening. Try again.";
+    public const string ProofNeeded = "Enter a code from your authenticator app or a recovery code.";
+    public const string PasswordNeeded = "Enter your password.";
 
-    private static IResult Locked() => Results.Problem(title: Translator.T(LockedOut), statusCode: StatusCodes.Status429TooManyRequests);
+    /// <summary>R31: how long after a sign-in's second step the person can make sensitive two-step changes without a code again.</summary>
+    public static readonly TimeSpan FreshFor = TimeSpan.FromMinutes(15);
+
+    internal static IResult Locked() => Results.Problem(title: Translator.T(LockedOut), statusCode: StatusCodes.Status429TooManyRequests);
 
     /// <summary>
     /// A short fingerprint of the person's second steps: the stored authenticator secret, when two-step was turned on, and (R26) their passkeys.
@@ -180,6 +185,53 @@ public static class TwoStepEndpoints
     /// <summary>The name an authenticator app shows: the e-mail address, or the full name for a shared account without a real address.</summary>
     internal static string AccountName(AppUser u) =>
         !string.IsNullOrWhiteSpace(u.Email) && u.Email.Contains('@') && !EmailOutbox.Undeliverable(u.Email) ? u.Email.Trim() : u.FullName;
+
+    /// <summary>
+    /// R31: whether this request's own session passed a second step at sign-in (a code, a recovery code, a passkey, or the setup at sign-in) in
+    /// the last <see cref="FreshFor"/>: <see cref="UserSession.SecondStepAt"/>, which only the sign-in gate sets. A session that started without a
+    /// second step (the password alone, before two-step was on) never is, however new; one signed out isn't either.
+    /// </summary>
+    internal static async Task<bool> FreshSecondStepAsync(HttpContext http, CmmsDbContext db, Guid userId, CancellationToken ct)
+    {
+        if (await Sessions.CurrentAsync(http) is not { } sessionId) return false;
+        var since = DateTimeOffset.UtcNow - FreshFor;
+        return await db.UserSessions.IgnoreQueryFilters()
+            .AnyAsync(s => s.Id == sessionId && s.UserId == userId && s.RevokedAt == null && s.SecondStepAt != null && s.SecondStepAt > since, ct);
+    }
+
+    /// <summary>
+    /// R31: proof of the person's second factor before a sensitive two-step change (adding a passkey while two-step is on, replacing the
+    /// authenticator, new recovery codes, turning two-step off). One of: a current authenticator code or an unused recovery code
+    /// (<paramref name="code"/> takes either, <paramref name="recoveryCode"/> the latter; the code's step is remembered or the recovery code
+    /// spent, saved here, and the failed-attempt count starts again); or, with neither given, a fresh second step
+    /// (<see cref="FreshSecondStepAsync"/>). Null when proven, else the refusal: locked out (429); nothing given and no fresh second step
+    /// (400 "Enter a code…", not counted: it isn't a guess); a wrong one (400, counted toward the lockout in one statement, R25).
+    /// </summary>
+    internal static async Task<IResult?> ProofAsync(HttpContext http, CmmsDbContext db, AppUser user, string? code, string? recoveryCode, UserManager<AppUser> users,
+        IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct)
+    {
+        if (await users.IsLockedOutAsync(user)) return Locked();
+        var given = !string.IsNullOrWhiteSpace(recoveryCode) ? recoveryCode : code;
+        if (string.IsNullOrWhiteSpace(given)) return await FreshSecondStepAsync(http, db, user.Id, ct) ? null : Refuse(ProofNeeded);
+        if (!await CodeRightAsync(db, user, given, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
+        await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
+        await users.ResetAccessFailedCountAsync(user);
+        return null;
+    }
+
+    /// <summary>
+    /// The person's current password before a sensitive change (turning two-step off, adding a passkey). Null when right; a blank one is refused
+    /// without counting (it isn't a guess), a wrong one is counted toward the lockout in one statement (R25). Not
+    /// <c>CheckPasswordSignInAsync</c>: a right password would reset the failed-attempt count (R24).
+    /// </summary>
+    internal static async Task<IResult?> PasswordAsync(CmmsDbContext db, AppUser user, string? password, UserManager<AppUser> users, CancellationToken ct)
+    {
+        if (await users.IsLockedOutAsync(user)) return Locked();
+        if (string.IsNullOrEmpty(password)) return Refuse(PasswordNeeded);
+        if (await users.CheckPasswordAsync(user, password)) return null;
+        await TwoStepUser.CountFailureAsync(db, user.Id, ct);
+        return Refuse(WrongPassword);
+    }
 
     /// <summary>
     /// The person's own current code (or a recovery code), counted toward their lockout when wrong, like a wrong password. Counted with
@@ -303,22 +355,16 @@ public static class TwoStepEndpoints
         });
 
         // A new secret for the authenticator app; nothing is saved until the first code is confirmed.
-        // R22: replacing the authenticator of a person who already has two-step needs a current code or an unused recovery code (spent here).
-        g.MapPost("/authenticator/start", async ([Microsoft.AspNetCore.Mvc.FromBody] StartRequest? req, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users,
-            IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct) =>
+        // R22/R31: a person who already has two-step proves their second factor first: a current code, an unused recovery code (spent here),
+        // or a fresh second step (so a person whose two-step is passkeys only can add an authenticator).
+        g.MapPost("/authenticator/start", async ([Microsoft.AspNetCore.Mvc.FromBody] StartRequest? req, HttpContext http, ITenantContext ctx, CmmsDbContext db,
+            UserManager<AppUser> users, IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
             if (user.IsServiceAccount) return Refuse(NoServiceAccounts);
-            if (user.TwoStepEnabledAt is not null)
-            {
-                if (await users.IsLockedOutAsync(user)) return Locked();
-                var proof = !string.IsNullOrWhiteSpace(req?.RecoveryCode) ? req!.RecoveryCode : req?.Code;
-                if (string.IsNullOrWhiteSpace(proof)) return Refuse(TwoStepUser.WrongCode);
-                if (!await CodeRightAsync(db, user, proof, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
-                await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
-                await users.ResetAccessFailedCountAsync(user);
-            }
+            if (await SignInGate.HasTwoStepAsync(users, user) && await ProofAsync(http, db, user, req?.Code, req?.RecoveryCode, users, dp, keys, ct) is { } refused)
+                return refused;
             return Results.Ok(await NewSetupAsync(db, user, dp, ct));
         });
 
@@ -330,15 +376,14 @@ public static class TwoStepEndpoints
             return (await ConfirmSetupAsync(db, user, req, dp, keys, mail, ct)).Answer;
         });
 
-        // New recovery codes: the old ones stop working. Needs a current code (or a recovery code).
-        g.MapPost("/recovery-codes", async (CodeRequest req, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
+        // New recovery codes: the old ones stop working. Needs proof (R31): a current code, a recovery code, or a fresh second step.
+        g.MapPost("/recovery-codes", async (CodeRequest req, HttpContext http, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, IDataProtectionProvider dp,
+            SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
             if (user.TwoStepEnabledAt is null || user.ProtectedTotpSecret is null) return Refuse(NotOn);
-            if (await users.IsLockedOutAsync(user)) return Locked();
-            if (!await CodeRightAsync(db, user, req.Code, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
-            await users.ResetAccessFailedCountAsync(user);
+            if (await ProofAsync(http, db, user, req.Code, null, users, dp, keys, ct) is { } refused) return refused;
             var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
             user.RecoveryCodeHashes = hashes;
             AuditLog.Event(db, "AppUser", user.Id, "RecoveryCodesReplaced");
@@ -348,25 +393,19 @@ public static class TwoStepEndpoints
             return Results.Ok(new { recoveryCodes = fresh });
         });
 
-        // Turn two-step off: refused while a group of the organization covers the person; needs the password and a code. Passkeys go too
-        // (they are two-step on their own).
-        g.MapPost("/off", async (OffRequest req, ITenantContext ctx, CmmsDbContext db, PermissionService perms, UserManager<AppUser> users,
+        // Turn two-step off: refused while a group of the organization covers the person; needs the password and proof (R31: a code, a recovery
+        // code, or a fresh second step, so a person whose two-step is passkeys only can turn it off too). Passkeys go too (they are two-step on
+        // their own).
+        g.MapPost("/off", async (OffRequest req, HttpContext http, ITenantContext ctx, CmmsDbContext db, PermissionService perms, UserManager<AppUser> users,
             IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
             if (user.TwoStepEnabledAt is null) return Refuse(NotOn);
             if (await TwoStepRules.RequiredAsync(db, perms, user, ct)) return Refuse(Required);
-            if (await users.IsLockedOutAsync(user)) return Locked();
-            // Not CheckPasswordSignInAsync: a right password would reset the failed-attempt count (Identity's own two-factor flag is never set),
-            // and codes could then be guessed without limit. The count is reset only once the password and the code are both right.
-            if (!await users.CheckPasswordAsync(user, req.Password ?? ""))
-            {
-                await TwoStepUser.CountFailureAsync(db, user.Id, ct); // R25: counted in one statement, like wrong codes
-                return Refuse(WrongPassword);
-            }
-            if (!await CodeRightAsync(db, user, req.Code, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
-            await users.ResetAccessFailedCountAsync(user);
+            // The count starts again only once the password and the proof are both right (R24).
+            if (await PasswordAsync(db, user, req.Password, users, ct) is { } wrongPassword) return wrongPassword;
+            if (await ProofAsync(http, db, user, req.Code, null, users, dp, keys, ct) is { } refused) return refused;
             TwoStepUser.Clear(user);
             AuditLog.Event(db, "AppUser", user.Id, "TwoStepDisabled");
             var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);

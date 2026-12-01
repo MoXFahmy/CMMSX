@@ -36,6 +36,12 @@ namespace FourC.Cmms.Core.Data.Migrations
                 type: "datetimeoffset",
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "SecondStepAt",
+                table: "UserSessions",
+                type: "datetimeoffset",
+                nullable: true);
+
             migrationBuilder.AddColumn<DateOnly>(
                 name: "LastMonthlyExportFor",
                 table: "Tenants",
@@ -219,6 +225,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
             migrationBuilder.DropColumn(
                 name: "NotAfter",
+                table: "UserSessions");
+
+            migrationBuilder.DropColumn(
+                name: "SecondStepAt",
                 table: "UserSessions");
 
             migrationBuilder.DropColumn(

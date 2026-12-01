@@ -18,9 +18,12 @@ namespace FourC.Cmms.Api.Features;
 /// <c>App:PublicUrl</c>'s host and accepted only from that site's own pages.
 /// <list type="bullet">
 /// <item>My account › Two-step sign-in: <c>/api/auth/me/passkeys</c> adds, renames and removes the person's own passkeys, each named (1–60
-/// characters, kept in the name Identity's passkey record has). A passkey is two-step on its own (§6.2), so the first one turns two-step on and
-/// removing the last one, with no authenticator and no recovery codes left, turns it off again (R30).</item>
-/// <item>Sign-in: <c>/api/auth/passkey</c>, only after the e-mail is typed (no sign-in without it). The answer is checked here with
+/// characters, kept in the name Identity's passkey record has). A passkey signs in on its own, so adding one needs the current password, and
+/// proof of the second factor when two-step is already on (R31): a stolen session can't plant one. A passkey is two-step on its own (§6.2),
+/// so the first one turns two-step on and removing the last one, with no authenticator and no recovery codes left, turns it off again (R30).</item>
+/// <item>Sign-in: <c>/api/auth/passkey</c>, only after the e-mail is typed (no sign-in without it). The request options never list anyone's
+/// passkeys (R32: discoverable credentials, the same for every address); the passkey's owner must be the typed address's person. The answer is
+/// checked here with
 /// <c>PerformPasskeyAssertionAsync</c>, never <c>PasskeySignInAsync</c>: the gate (<see cref="SignInGate"/>) signs in, told
 /// <see cref="FirstStep.Passkey"/> (only this file and the gate may say that, R30). The person's standing is checked as at the password; a
 /// failed answer counts toward the lockout like a wrong password (<see cref="TwoStepUser.CountFailureAsync"/>); a locked person is refused.</item>
@@ -49,6 +52,8 @@ public static class PasskeyEndpoints
     /// <summary>A browser's answer is a few kilobytes at most; anything far bigger isn't one.</summary>
     private const int MaxCredentialJson = 64 * 1024;
 
+    /// <summary>R31: the current password, and when two-step is already on a code or a recovery code (or none, in a fresh second step).</summary>
+    public sealed record ProofRequest(string? Password, string? Code, string? RecoveryCode);
     public sealed record AddRequest(string? CredentialJson, string? Name);
     public sealed record NameRequest(string? Name);
     public sealed record OptionsRequest(string? Email);
@@ -113,12 +118,24 @@ public static class PasskeyEndpoints
 
     // ---------------- My account ----------------
 
-    /// <summary><c>POST /api/auth/me/passkeys/options</c>: creation options for the browser (its challenge kept in Identity's own 5-minute cookie).</summary>
-    private static async Task<IResult> CreationOptionsAsync(ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, SignInManager<AppUser> signIn, CancellationToken ct)
+    /// <summary>
+    /// <c>POST /api/auth/me/passkeys/options</c> <c>{ password, code?, recoveryCode? }</c>: creation options for the browser, its challenge kept
+    /// in Identity's own 5-minute cookie. R31: a passkey signs in on its own, so the current password always, and when two-step is already on
+    /// proof of the second factor too (<see cref="TwoStepEndpoints.ProofAsync"/>: a code, a recovery code, or a fresh second step). Checked
+    /// here, before the browser asks the person to create anything: only these options let <c>POST /api/auth/me/passkeys</c> add a passkey
+    /// (Identity accepts an answer only to its own creation challenge, bound to this person), so no passkey is left on a device when the
+    /// password is wrong. A blank password or proof isn't counted; wrong ones count toward the lockout.
+    /// </summary>
+    private static async Task<IResult> CreationOptionsAsync([Microsoft.AspNetCore.Mvc.FromBody] ProofRequest? req, HttpContext http, ITenantContext ctx, CmmsDbContext db,
+        UserManager<AppUser> users, SignInManager<AppUser> signIn, IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct)
     {
         var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
         if (user is null) return Results.Unauthorized();
         if (user.IsServiceAccount) return Refuse(TwoStepEndpoints.NoServiceAccounts);
+        if (await TwoStepEndpoints.PasswordAsync(db, user, req?.Password, users, ct) is { } wrongPassword) return wrongPassword;
+        if (await SignInGate.HasTwoStepAsync(users, user)
+            && await TwoStepEndpoints.ProofAsync(http, db, user, req?.Code, req?.RecoveryCode, users, dp, keys, ct) is { } refused)
+            return refused;
         var options = await signIn.MakePasskeyCreationOptionsAsync(new PasskeyUserEntity
         {
             Id = await users.GetUserIdAsync(user), Name = TwoStepEndpoints.AccountName(user), DisplayName = user.FullName,
@@ -127,8 +144,9 @@ public static class PasskeyEndpoints
     }
 
     /// <summary>
-    /// <c>POST /api/auth/me/passkeys</c> <c>{ credentialJson, name }</c>: the browser's answer to the creation options, checked by Identity
-    /// (challenge, origin, relying party, the person verified, a key nobody has added yet). Saved with its name; two-step is on from now; the
+    /// <c>POST /api/auth/me/passkeys</c> <c>{ credentialJson, name }</c>: the browser's answer to the creation options (which needed the
+    /// password and proof, R31), checked by Identity (its own creation challenge for this person, origin, relying party, the person verified, a
+    /// key nobody has added yet). Saved with its name; two-step is on from now; the
     /// activity entry <c>PasskeyAdded</c> and the notice. A wrong name is refused before the answer is used, so it can be sent again.
     /// </summary>
     private static async Task<IResult> AddAsync(AddRequest req, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users, SignInManager<AppUser> signIn,
@@ -209,10 +227,11 @@ public static class PasskeyEndpoints
     // ---------------- Signing in ----------------
 
     /// <summary>
-    /// <c>POST /api/auth/passkey/options</c> <c>{ email }</c>: request options for the browser. For a person who can sign in they list that
-    /// person's passkeys and Identity binds the challenge to them. For an unknown address, or a person who can't sign in (switched off,
-    /// anonymised, a service account, an organization that is off), they are options for discoverable credentials bound to nobody: the same
-    /// shape as for a person without passkeys, so they tell nothing. Turned away while the address guard blocks the visitor.
+    /// <c>POST /api/auth/passkey/options</c> <c>{ email }</c>: request options for the browser. R32: always for discoverable credentials, with no
+    /// list of anyone's passkeys, whatever the address: an unknown one, a person without passkeys and a person with some get the same options
+    /// (only the challenge differs), so nobody learns whether an address has an account or passkeys. The options' cookie remembers the typed
+    /// address's person (nobody for an unknown address or a person who can't sign in: switched off, anonymised, a service account, an
+    /// organization that is off); the answer must come from that person's own passkey. Turned away while the address guard blocks the visitor.
     /// </summary>
     private static async Task<IResult> RequestOptionsAsync([Microsoft.AspNetCore.Mvc.FromBody] OptionsRequest? req, HttpContext http, CmmsDbContext db,
         UserManager<AppUser> users, SignInManager<AppUser> signIn, IDataProtectionProvider dp, SignInGuard guard, IConfiguration config, CancellationToken ct)
@@ -222,7 +241,7 @@ public static class PasskeyEndpoints
         var email = req?.Email?.Trim();
         var user = string.IsNullOrEmpty(email) || email.Length > 256 ? null : await users.FindByEmailAsync(email);
         if (user is not null && !await CanTryAsync(db, user, ct)) user = null;
-        var options = await signIn.MakePasskeyRequestOptionsAsync(user);
+        var options = await signIn.MakePasskeyRequestOptionsAsync(null); // R32: no allow list, for anyone
         WriteChallenge(http, dp, user?.Id ?? Guid.Empty, DateTimeOffset.UtcNow);
         return Results.Content(options, "application/json");
     }
@@ -270,7 +289,8 @@ public static class PasskeyEndpoints
             catch (InvalidOperationException) { return Expired(); } // Identity has no challenge under way (its cookie ran out)
         }
         else await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
-        // No sign-in without the person's own e-mail: an answer for anyone else (or for an address that can't sign in) is a failure.
+        // No sign-in without the person's own e-mail (R32): Identity found the passkey's owner from the answer's user handle; anyone but the
+        // typed address's person (or any answer for an address that can't sign in) fails like a wrong passkey, counted against that person.
         if (result is not { Succeeded: true } || expected is null || result.User.Id != expected.Id)
             return await FailedAsync(http, db, expected, guard, address, ct);
 

@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace FourC.Cmms.Core.Data.Migrations
 {
     [DbContext(typeof(CmmsDbContext))]
-    [Migration("20261201052052_ClientSecurity030")]
+    [Migration("20261201101219_ClientSecurity030")]
     partial class ClientSecurity030
     {
         /// <inheritdoc />
@@ -2083,6 +2083,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("nvarchar(512)");
 
                     b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("SecondStepAt")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("TenantId")

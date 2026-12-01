@@ -196,7 +196,7 @@ public static class SignInGate
             if (!verified) return await CompleteAsync(http, user, opts, ct);
             // A passkey was the second step (§6.4.4): one session per person asks its question on a verified ticket, answered at /finish
             // without the passkey again.
-            var begun = await BeginSessionAsync(http, user, opts, ct);
+            var begun = await BeginSessionAsync(http, user, opts, secondStep: true, ct);
             if (begun.Session is { } session) return await SignInCookieAsync(http, user, opts, session);
             await Issue(verified: true);
             return begun.Asked!;
@@ -234,7 +234,7 @@ public static class SignInGate
     /// </summary>
     private static async Task<IResult> CompleteAsync(HttpContext http, AppUser user, SignInOptions opts, CancellationToken ct)
     {
-        var begun = await BeginSessionAsync(http, user, opts, ct);
+        var begun = await BeginSessionAsync(http, user, opts, secondStep: false, ct);
         return begun.Session is { } session ? await SignInCookieAsync(http, user, opts, session) : begun.Asked!;
     }
 
@@ -244,9 +244,11 @@ public static class SignInGate
     /// <summary>
     /// The database half of <see cref="CompleteAsync"/>: the failed-attempt count starts again (R24: only here), the one-session question,
     /// the device session, the sign-in time and entry, and the language. The second step runs it inside its transaction, while it holds the
-    /// person's row, and writes the cookie only once that has committed.
+    /// person's row, and writes the cookie only once that has committed. <paramref name="secondStep"/>: this sign-in passed a second step (a
+    /// code, a recovery code, a passkey, or the setup at sign-in, i.e. a verified ticket), which the session remembers (R31: a "fresh second
+    /// step" for 15 minutes, <see cref="TwoStepEndpoints.FreshSecondStepAsync"/>).
     /// </summary>
-    private static async Task<Begun> BeginSessionAsync(HttpContext http, AppUser user, SignInOptions opts, CancellationToken ct)
+    private static async Task<Begun> BeginSessionAsync(HttpContext http, AppUser user, SignInOptions opts, bool secondStep, CancellationToken ct)
     {
         var services = http.RequestServices;
         var db = services.GetRequiredService<CmmsDbContext>();
@@ -267,7 +269,7 @@ public static class SignInGate
             }
         }
         var userAgent = http.Request.Headers.UserAgent.ToString();
-        var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, LongSignIn(opts, userAgent) ? TechnicianSignIn : Sessions.DefaultLifetime, ct);
+        var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, LongSignIn(opts, userAgent) ? TechnicianSignIn : Sessions.DefaultLifetime, ct, secondStep);
         user.LastLoginAt = DateTimeOffset.UtcNow;
         AuditLog.Event(db, "AppUser", user.Id, "SignedIn", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
         // Someone who signs in in another language than their organization's, and hasn't chosen one yet, keeps it.
@@ -343,7 +345,7 @@ public static class SignInGate
             if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true);
             // R27: the new password comes next, on the verified ticket; nothing about the password has changed yet.
             if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true);
-            var begun = await BeginSessionAsync(http, user, ticket.Options, tk);
+            var begun = await BeginSessionAsync(http, user, ticket.Options, secondStep: true, tk);
             return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
         if (outcome.CountForAddress) guard.Failed(address);
@@ -369,7 +371,7 @@ public static class SignInGate
             if (await users.IsLockedOutAsync(user)) return new Outcome(Locked(), EndTicket: true);
             if (ticket.Setup && user.ProtectedTotpSecret is null) return new Outcome(SetUpFirstAnswer(), Verified: true); // no session before the setup
             if (ticket.NewPassword) return new Outcome(await NewPasswordFirstAsync(db, user, tk), Verified: true); // nor before the new password
-            var begun = await BeginSessionAsync(http, user, opts, tk);
+            var begun = await BeginSessionAsync(http, user, opts, secondStep: true, tk);
             return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
         return await AfterAsync(http, ticket, outcome);
@@ -412,7 +414,7 @@ public static class SignInGate
             await db.SaveChangesAsync(tk);
             // A new password signs every other device out, as renewing does; one session per person then has nothing to ask.
             await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == user.Id), tk);
-            var begun = await BeginSessionAsync(http, user, ticket.Options, tk);
+            var begun = await BeginSessionAsync(http, user, ticket.Options, secondStep: true, tk);
             return new Outcome(begun.Asked, User: user, Session: begun.Session, Verified: begun.Asked is not null);
         }, ct);
         return await AfterAsync(http, ticket, outcome);

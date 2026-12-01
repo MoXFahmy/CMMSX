@@ -1513,5 +1513,7 @@
  "That passkey couldn't be added. Try again.": "تعذّرت إضافة مفتاح المرور هذا. حاول مرة أخرى.",
  "That passkey wasn't found.": "لم يُعثر على مفتاح المرور هذا.",
  "That passkey didn't work.": "لم ينجح مفتاح المرور هذا.",
- "This passkey sign-in timed out. Try again.": "انتهت مهلة تسجيل الدخول بمفتاح المرور. حاول مرة أخرى."
+ "This passkey sign-in timed out. Try again.": "انتهت مهلة تسجيل الدخول بمفتاح المرور. حاول مرة أخرى.",
+ "Enter a code from your authenticator app or a recovery code.": "أدخل رمزًا من تطبيق المصادقة أو رمز استرداد.",
+ "Enter your password.": "أدخل كلمة المرور."
 }
