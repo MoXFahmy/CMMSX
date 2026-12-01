@@ -47,6 +47,13 @@ export const maxLabel = (hours: number | null): Duration | null => (hours === nu
 /** Set when a signed-in request was refused because a session limit ended the sign-in; the sign-in page then says why (read once). */
 export const SESSION_ENDED_FLAG = 'cmx.sessionEnded';
 
+/**
+ * A request a timer makes, not the person (0.30.0, R49): still checked against the session's limits and revocation, but never counted as use,
+ * so an open tab that only polls goes idle like any other. Trusting it is safe: it can only make a session end sooner.
+ */
+export const BACKGROUND_HEADER = 'X-Background';
+export const backgroundHeaders = (background: boolean): Record<string, string> => (background ? { [BACKGROUND_HEADER]: '1' } : {});
+
 export const ENDED_HEADER = 'X-Session-Ended';
 export const LIMIT_HEADER = 'X-Session-Limit';
 

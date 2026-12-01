@@ -124,7 +124,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
     }
   }, [contact, ended, reloadQueue, rememberSubscription]);
 
-  const refresh = useCallback(async () => {
+  // `background`: a timer asked (R49), so the server doesn't count the calls as the person's use.
+  const run = useCallback(async (background: boolean) => {
     if (!(await ensureUser())) return;
     const id = user.current;
     if (!id) return;
@@ -132,7 +133,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
     try {
       const started = Date.now();
       const current = await loadBundle(id);
-      const fresh = await fetchBundle(current?.etag);
+      const fresh = await fetchBundle(current?.etag, background);
       if (fresh) {
         await saveBundle(id, fresh.data, fresh.etag);
         setBundle(fresh.data);
@@ -140,13 +141,13 @@ export function TechProvider({ children }: { children: ReactNode }) {
         setSent((s) => stillShown(s, started));
       }
       const saved = await loadPlaces(id);
-      const p = await fetchPlaces(saved?.etag);
+      const p = await fetchPlaces(saved?.etag, background);
       if (p) { await savePlaces(id, p.data, p.etag); setPlaces(p.data); } else if (saved) setPlaces(saved.data);
       const savedStock = await loadStock(id);
-      const st = await fetchStock(savedStock?.etag);
+      const st = await fetchStock(savedStock?.etag, background);
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
-      try { const s = (await fetchMe()).subscription; rememberSubscription(s); if (!stillPaused(s)) setPaused(false); } catch { /* keep what the phone knew */ }
+      try { const s = (await fetchMe(background)).subscription; rememberSubscription(s); if (!stillPaused(s)) setPaused(false); } catch { /* keep what the phone knew */ }
       await contact();
       setLastRefresh(Date.now());
       setProblem(undefined);
@@ -156,6 +157,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
       else if (e instanceof SignedOut) await ended(e);
     } finally { setBusy(false); }
   }, [contact, ended, ensureUser, rememberSubscription]);
+  const refresh = useCallback(() => run(false), [run]);
+  const refreshOnTimer = useCallback(() => run(true), [run]);
 
   /** Sends the queue; `now` skips the wait between tries (start, signal back, "Refresh now", a new change). */
   const drainNow = useCallback(async (now = false) => {
@@ -225,13 +228,13 @@ export function TechProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (phase !== 'ready') return;
     const send = window.setInterval(() => { void drainNow(); }, DRAIN_EVERY_MS);
-    const fresh = window.setInterval(() => { void refresh(); }, REFRESH_EVERY_MS);
+    const fresh = window.setInterval(() => { void refreshOnTimer(); }, REFRESH_EVERY_MS);
     const back = () => { void drainNow(true); void refresh(); };
     const gone = () => setOnline(false); // the phone lost its network: show "Offline" and hide the full-app links at once
     window.addEventListener('online', back);
     window.addEventListener('offline', gone);
     return () => { window.clearInterval(send); window.clearInterval(fresh); window.removeEventListener('online', back); window.removeEventListener('offline', gone); };
-  }, [phase, drainNow, refresh]);
+  }, [phase, drainNow, refresh, refreshOnTimer]);
 
   const add = useCallback<TechState['add']>(async (change, file) => {
     const id = user.current;

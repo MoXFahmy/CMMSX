@@ -13,6 +13,9 @@ namespace FourC.Cmms.Core.Data.Migrations
             "UPDATE OutboundEmails SET HtmlBody = N'', TextBody = N'' " +
             "WHERE EventKey IN (N'user.invite', N'user.reset', N'signup.confirm', N'operator.setup') AND Status <> 1";
 
+        /// <summary>Phones already signed in keep their exemption from session limits (0.30.0): <c>Sessions.DeviceName</c> names the Android app's sessions "Android app x.y.z".</summary>
+        public const string MarkAppSessionsSql = "UPDATE UserSessions SET AppSession = 1 WHERE DeviceName LIKE N'Android app%'";
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -203,6 +206,7 @@ namespace FourC.Cmms.Core.Data.Migrations
                 unique: true);
 
             migrationBuilder.Sql(BlankSentLinkMailSql);
+            migrationBuilder.Sql(MarkAppSessionsSql);
         }
 
         /// <inheritdoc />

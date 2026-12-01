@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { IconDownload } from '@tabler/icons-react';
 import { DataTable } from 'mantine-datatable';
 import { useTranslation } from 'react-i18next';
-import { ApiError, get, post } from '@/api/client';
+import { ApiError, getBackground, post } from '@/api/client';
 import { useAuth } from '@/auth/AuthContext';
 import { StatusChip } from '@/components/StatusChip';
 import type { Tone } from '@/components/tones';
@@ -34,7 +34,7 @@ export function DataExportSettings() {
   const limited = useAuth().me?.access?.limited === true;
   const { data, isFetching } = useQuery({
     queryKey: ['organization-exports'],
-    queryFn: () => get<OrgExport[]>('/organization-exports'),
+    queryFn: () => getBackground<OrgExport[]>('/organization-exports'),
     // Follow a copy while it is being prepared.
     refetchInterval: (q) => (q.state.data?.some((x) => x.status === 'Queued' || x.status === 'Running') ? 5_000 : false),
   });

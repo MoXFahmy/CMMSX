@@ -352,4 +352,68 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false }));
         await AssertTicketRefusedAsync(id, pending, secret);
     }
+
+    [SkippableFact]
+    public async Task Migration_marks_existing_phone_sessions_as_app_sessions()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (phone, browser) = await DbAsync(fx, async db =>
+        {
+            UserSession Row(string device) => new() { TenantId = org.Tenant, UserId = org.AdminId, DeviceName = device, CreatedAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow, AppSession = false };
+            var a = Row("Android app 1.2.3"); var b = Row("Chrome on Windows");
+            db.UserSessions.AddRange(a, b);
+            await db.SaveChangesAsync();
+            return (a.Id, b.Id);
+        });
+        await DbAsync(fx, db => db.Database.ExecuteSqlRawAsync(FourC.Cmms.Core.Data.Migrations.ClientSecurity030.MarkAppSessionsSql));
+        var rows = await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().AsNoTracking().Where(s => s.Id == phone || s.Id == browser).ToDictionaryAsync(s => s.Id));
+        Assert.True(rows[phone].AppSession);
+        Assert.False(rows[browser].AppSession);
+        Assert.StartsWith("Android app", Sessions.DeviceName(AndroidUa)); // what the SQL matches on is what the server names a phone
+    }
+
+    [SkippableFact]
+    public async Task App_session_survives_a_short_idle_limit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email, AndroidUa, remember: true);
+        await MoveBackAsync((await SessionAsync(id)).Id, TimeSpan.FromHours(3));
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Null((await SessionAsync(id)).RevokedAt);
+    }
+
+    [SkippableFact]
+    public async Task Background_requests_are_not_use()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email);
+        var s = await SessionAsync(id);
+        await MoveBackAsync(s.Id, TimeSpan.FromMinutes(5)); // 5 of 15 minutes: carries on
+        var stored = (await SessionAsync(id)).LastSeenAt;
+        var bg = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"); bg.Headers.Add("X-Background", "1");
+        await Ok(await c.SendAsync(bg));
+        Assert.Equal(stored, (await SessionAsync(id)).LastSeenAt); // a timer's request didn't renew it
+        await Ok(await c.GetAsync("/api/auth/me")); // the person's own does
+        Assert.True((await SessionAsync(id)).LastSeenAt > stored);
+    }
+
+    [SkippableFact]
+    public async Task A_tab_that_only_polls_goes_idle()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email);
+        var s = await SessionAsync(id);
+        await MoveBackAsync(s.Id, TimeSpan.FromMinutes(20)); // signed in 20 minutes ago; since then only a timer has asked
+        var bg = () => { var r = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me"); r.Headers.Add("X-Background", "1"); return r; };
+        var refused = await c.SendAsync(bg());
+        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        Assert.Equal("idle", refused.Headers.GetValues(Ended).Single());
+    }
 }

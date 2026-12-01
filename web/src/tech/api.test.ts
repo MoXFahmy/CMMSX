@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchBundle, fetchMe, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
 import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
@@ -178,5 +178,13 @@ describe('refreshProblem', () => {
     expect(isNetworkRefused()).toBe(true);
     expect(await sendChange(change())).toEqual({ kind: 'retry' });
     clearNetworkRefused();
+  });
+
+  it('marks the periodic refresh as background, and the person\'s own refresh as use (R49)', async () => {
+    const seen: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { seen.push(new Headers(init.headers).get('X-Background')); return new Response('{"jobs":[],"user":{"id":"u","fullName":"U"}}', { status: 200 }); });
+    await fetchBundle('"v1"', true); await fetchPlaces(undefined, true); await fetchStock('"v1"', true); await fetchMe(true);
+    await fetchBundle('"v1"'); await fetchMe();
+    expect(seen).toEqual(['1', '1', '1', '1', null, null]);
   });
 });

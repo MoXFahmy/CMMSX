@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { SITE_HEADER, siteHeader } from '@/components/siteSwitch';
 import { markPasswordExpired } from '@/pages/auth/signIn';
-import { endedFrom, markSessionEnded } from '@/pages/settings/sessions';
+import { backgroundHeaders, endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
 export class ApiError extends Error {
   status: number;
@@ -77,6 +77,8 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** A read a timer makes (polling), not the person: the server doesn't count it as use, so the idle limit still ends an unattended tab. */
+export const getBackground = <T>(path: string, q?: Query) => api<T>(path + toQuery(q), { headers: backgroundHeaders(true) });
 export const get = <T>(path: string, q?: Query) => api<T>(path + toQuery(q));
 /** Like {@link get}, ignoring the site switch: everything the person may see (giving people access, for example). */
 export const getAllSites = <T>(path: string, q?: Query) => api<T>(path + toQuery(q), { headers: { [SITE_HEADER]: 'all' } });

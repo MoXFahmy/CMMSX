@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DataTable } from 'mantine-datatable';
 import { IconAlertTriangle, IconCheck, IconDownload, IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
-import { api, apiBlob, get } from '@/api/client';
+import { api, apiBlob, get, getBackground } from '@/api/client';
 import type { ImportJob, ImportResult, LegacyImport, RowResult, SheetResult } from '@/api/types';
 import { fmtDateTime, fromNow, notifyError } from '@/components/utils';
 import { anyActive, canImport, fileKey, jobLabel, refreshesAll, totals, type Checked } from './importView';
@@ -112,12 +112,12 @@ export function ImportSettings() {
 
   const { data: job } = useQuery({
     queryKey: ['import-job', jobId],
-    queryFn: () => get<ImportJob>(`/import/jobs/${jobId}`),
+    queryFn: () => getBackground<ImportJob>(`/import/jobs/${jobId}`),
     enabled: !!jobId,
     refetchInterval: (q) => (q.state.data && (q.state.data.status === 'Queued' || q.state.data.status === 'Running') ? 1500 : false),
   });
   const { data: history, isFetching: historyLoading } = useQuery({
-    queryKey: ['import-jobs'], queryFn: () => get<ImportJob[]>('/import/jobs'), refetchInterval: (q) => (anyActive(q.state.data) ? 3000 : false),
+    queryKey: ['import-jobs'], queryFn: () => getBackground<ImportJob[]>('/import/jobs'), refetchInterval: (q) => (anyActive(q.state.data) ? 3000 : false),
   });
   const { data: legacy } = useQuery({ queryKey: ['import-legacy'], queryFn: () => get<LegacyImport[]>('/import/legacy') });
   // The job this page saw waiting or running: only its finish refreshes every screen.

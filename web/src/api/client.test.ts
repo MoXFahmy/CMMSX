@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, get, getAllSites, post } from './client';
+import { ApiError, get, getAllSites, getBackground, post } from './client';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -27,5 +27,13 @@ describe('api client', () => {
     await get('/sites');
     await getAllSites('/locations/hierarchy');
     expect(sent).toEqual(['cairo', 'all']);
+  });
+
+  it('marks a read a timer makes as background (0.30.0, R49), and an ordinary read as the person\'s', async () => {
+    const seen: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { seen.push(new Headers(init.headers).get('X-Background')); return new Response('{}', { status: 200 }); });
+    await getBackground('/alerts');
+    await get('/alerts');
+    expect(seen).toEqual(['1', null]);
   });
 });

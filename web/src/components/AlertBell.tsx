@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconAlertTriangle, IconBarcode, IconBell, IconClipboardText, IconFileCertificate, IconPackage, IconSignature } from '@tabler/icons-react';
-import { get } from '@/api/client';
+import { getBackground } from '@/api/client';
 
 /** Counts the signed-in user may see; null means "not for you". */
 type Alerts = { overdueWorkOrders: number | null; myOverdueWorkOrders: number | null; requestsToTriage: number | null; partsBelowReorder: number | null; waitingForMyApproval?: number | null; contractsNeedingAttention?: number | null;
@@ -13,7 +13,7 @@ type Alerts = { overdueWorkOrders: number | null; myOverdueWorkOrders: number | 
 /** Header bell: what needs attention now, each line opening the filtered list. */
 export function AlertBell() {
   const { t } = useTranslation();
-  const { data } = useQuery({ queryKey: ['alerts'], queryFn: () => get<Alerts>('/alerts'), refetchInterval: 120_000 });
+  const { data } = useQuery({ queryKey: ['alerts'], queryFn: () => getBackground<Alerts>('/alerts'), refetchInterval: 120_000 });
   const lines = [
     data?.overdueWorkOrders ? { key: 'overdue', to: '/work-orders?view=overdue', icon: IconAlertTriangle, color: 'red',
       text: t('alerts.overdue', { count: data.overdueWorkOrders, mine: data.myOverdueWorkOrders ?? 0 }) } : null,

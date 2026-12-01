@@ -22,6 +22,8 @@ public static class Sessions
     /// <summary>0.30.0: the organization's session limit ended the sign-in: <c>idle</c> (no use for the set time) or <c>max</c> (the maximum length). The web says so at sign-in.</summary>
     public const string EndedHeader = "X-Session-Ended";
     /// <summary>0.30.0: with <see cref="EndedHeader"/>, the limit that was reached in whole minutes, so the sign-in page can say "after 30 minutes".</summary>
+    /// <summary>0.30.0 (R49): the web sets this on requests a timer makes (polling); they never count as use. It can only make a session end sooner.</summary>
+    public const string BackgroundHeader = "X-Background";
     public const string LimitHeader = "X-Session-Limit";
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(10);
@@ -191,6 +193,8 @@ public static class Sessions
         }
         if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
         var touch = TouchFor(idle);
+        // A request a timer made (X-Background, 0.30.0 R49) is checked above like any other but is not the person's use: the last use stays as it was.
+        if (http.Request.Headers[BackgroundHeader] == "1") return;
         if (now - state.LastSeenAt > touch)
         {
             var expires = ExpiresAt(now, idle ?? LifetimeOf(ctx.Properties), touch, notAfter);
