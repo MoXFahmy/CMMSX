@@ -285,10 +285,10 @@ public static class OrganizationExports
             catch (Exception e) { LogFailure(log, LogLevel.Warning, "its heartbeat stopped", export.Id, e); } // a backstop: BeatAsync keeps its own failures
         }
         var ready = await EndAsync(options, storage, log, export.Id, key, size, error);
-        if (ready && export.RequestedBy == MonthlyBy && await MonthlyExports.MadeByTheJobAsync(options, export.Id))
+        if (ready && export.RequestedBy == MonthlyBy && await MonthlyExports.MadeByTheJobAsync(options, log, export.TenantId, export.Id))
         {
             // A monthly copy tells the administrators; failing to tell never undoes a finished copy.
-            try { await MonthlyExports.NotifyReadyAsync(sp, export.TenantId, CancellationToken.None); }
+            try { await MonthlyExports.NotifyReadyAsync(sp, export.TenantId, export.Id, CancellationToken.None); }
             catch (Exception e) { LogFailure(log, LogLevel.Warning, "its ready e-mail couldn't be queued", export.Id, e); }
         }
     }

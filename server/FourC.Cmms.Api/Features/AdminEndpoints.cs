@@ -347,6 +347,8 @@ public static class AdminEndpoints
             input.Settings.ListLabels = t.Settings.ListLabels ?? [];
             // The security rules (0.25.0) change only through Settings › Security, whatever this page sends.
             input.Settings.Security = t.Settings.Security ?? new();
+            // The monthly copy (0.30.0) changes only through Settings › Your data (it also sets the month it starts from), whatever this page sends.
+            input.Settings.MonthlyExport = t.Settings.MonthlyExport;
             var changed = SettingsDiff.Changes(t.Settings, input.Settings);
             if (nameBefore != t.Name) changed["name"] = new { from = nameBefore, to = t.Name };
             if (changed.Count > 0) FourC.Cmms.Core.Auditing.AuditLog.Event(db, "Tenant", t.Id, "SettingsChanged", changed);

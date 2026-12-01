@@ -206,24 +206,73 @@ public class MonthlyExportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var org = await OrgAsync(fx, emailOn: false);
         await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
         await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = true }));
-        var today = OrganizationTime.Today(DateTimeOffset.UtcNow, "Africa/Cairo");
-        Assert.Equal(new DateOnly(today.Year, today.Month, 1), await LastAsync(fx, org.Tenant));
+        var marker = (await LastAsync(fx, org.Tenant))!.Value;
+        Assert.Equal(1, marker.Day);
 
-        // The same day, and later that month: nothing. The next 1st (Cairo time): one.
-        var now = DateTimeOffset.UtcNow;
-        await RunAsync(now);
-        await RunAsync(now.AddHours(5));
-        var endOfMonth = new DateTimeOffset(today.Year, today.Month, DateTime.DaysInMonth(today.Year, today.Month), 12, 0, 0, TimeSpan.Zero);
-        await RunAsync(endOfMonth);
+        // Fixed times inside that month (Cairo is UTC+2 or +3, so noon UTC is the same day there): the 1st, the middle, the last day. Nothing.
+        var last = DateTime.DaysInMonth(marker.Year, marker.Month);
+        foreach (var day in new[] { 1, 15, last })
+            await RunAsync(new DateTimeOffset(marker.Year, marker.Month, day, 12, 0, 0, TimeSpan.Zero));
         Assert.Empty(await ExportsOfAsync(fx, org.Tenant));
-        var next = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
+        // The next 1st: one copy.
+        var next = marker.AddMonths(1);
         await RunAsync(new DateTimeOffset(next.Year, next.Month, 1, 12, 0, 0, TimeSpan.Zero));
         Assert.Single(await ExportsOfAsync(fx, org.Tenant));
         Assert.Equal(next, await LastAsync(fx, org.Tenant));
 
-        // Switching off leaves the marker; switching on again in the same month changes nothing.
+        // Switching on again changes nothing; switching off leaves the marker.
+        await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = true }));
+        Assert.Equal(next, await LastAsync(fx, org.Tenant));
         await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = false }));
         Assert.Equal(next, await LastAsync(fx, org.Tenant));
+    }
+
+    [SkippableFact]
+    public async Task The_settings_page_cant_change_the_monthly_copy()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["monthlyExport"] = true);
+        Assert.False(await DbAsync(fx, async db => (await db.Tenants.AsNoTracking().Where(t => t.Id == org.Tenant).Select(t => t.Settings).SingleAsync()).MonthlyExport));
+        Assert.Null(await LastAsync(fx, org.Tenant));
+
+        await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = true }));
+        var marker = await LastAsync(fx, org.Tenant);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["monthlyExport"] = false); // a page loaded before the switch was changed
+        Assert.True(await DbAsync(fx, async db => (await db.Tenants.AsNoTracking().Where(t => t.Id == org.Tenant).Select(t => t.Settings).SingleAsync()).MonthlyExport));
+        Assert.Equal(marker, await LastAsync(fx, org.Tenant));
+        var entries = await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == org.Tenant && a.Changes!.Contains("onthlyExport")).ToListAsync());
+        Assert.Single(entries); // only the switch's own entry
+        Assert.Contains("data.monthlyExport", entries[0].Changes);
+    }
+
+    [SkippableFact]
+    public async Task A_read_only_organization_can_switch_it_on()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await DbAsync(fx, db => db.Tenants.Where(t => t.Id == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.State, SubscriptionState.ReadOnly)));
+        SubscriptionGate.Invalidate(fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), org.Tenant);
+        Assert.True((await Ok(await org.Admin.PutAsJsonAsync(Setting, new { on = true }))).GetProperty("on").GetBoolean());
+        // The rest of Settings stays closed to it.
+        Assert.Equal(HttpStatusCode.Locked, (await org.Admin.PutAsJsonAsync("/api/settings/security/alerts", new { on = true })).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Ready_email_carries_the_new_copys_date()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await MonthlyOrgAsync(fx, emailOn: true);
+        // An older Ready monthly copy that looks newer to a "latest" lookup (ready later, expires on another date).
+        await DbAsync(fx, db => { db.OrganizationExports.Add(new OrganizationExport { TenantId = org.Tenant, RequestedAt = DateTimeOffset.UtcNow.AddDays(-30), RequestedBy = "Monthly",
+            Status = ExportStatus.Ready, ReadyAt = new DateTimeOffset(2050, 1, 3, 0, 0, 0, TimeSpan.Zero), ExpiresAt = new DateTimeOffset(2050, 1, 10, 0, 0, 0, TimeSpan.Zero) }); return db.SaveChangesAsync(); });
+        await RunAsync(new DateTimeOffset(2041, 10, 1, 9, 0, 0, TimeSpan.Zero));
+        var export = Assert.Single(await ExportsOfAsync(fx, org.Tenant), e => e.Status == ExportStatus.Queued);
+        await BuildAsync(export.Id);
+        var built = (await ExportsOfAsync(fx, org.Tenant)).Single(e => e.Id == export.Id);
+        var mail = Assert.Single(await MonthlyMailAsync(org.Tenant));
+        Assert.Contains(FourC.Cmms.Api.Infrastructure.Translator.Date(DateOnly.FromDateTime(built.ExpiresAt!.Value.UtcDateTime)), mail.TextBody);
+        Assert.DoesNotContain("10 Jan 2050", mail.TextBody);
     }
 
     [SkippableFact]

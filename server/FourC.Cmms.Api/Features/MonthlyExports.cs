@@ -48,16 +48,21 @@ public static class MonthlyExports
     /// Whether the job made the export, not a person who happens to be named "Monthly" (R63): the job's request entry in the activity log has no
     /// person behind it, while a person's always carries their id. Anything unreadable counts as a person's, so no e-mail goes out.
     /// </summary>
-    public static async Task<bool> MadeByTheJobAsync(DbContextOptions<CmmsDbContext> options, Guid exportId)
+    public static async Task<bool> MadeByTheJobAsync(DbContextOptions<CmmsDbContext> options, ILogger log, Guid tenantId, Guid exportId)
     {
         try
         {
             await using var root = new CmmsDbContext(options, new FixedTenantContext(null));
             var asked = await root.AuditEntries.IgnoreQueryFilters().AsNoTracking()
-                .Where(a => a.EntityType == "OrganizationExport" && a.EntityId == exportId && a.Action == "ExportRequested").Select(a => a.UserId).ToListAsync();
+                .Where(a => a.TenantId == tenantId && a.EntityType == "OrganizationExport" && a.EntityId == exportId && a.Action == "ExportRequested")
+                .Select(a => a.UserId).ToListAsync();
             return asked.Count == 1 && asked[0] is null;
         }
-        catch (Exception e) when (e is not OperationCanceledException) { return false; }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning("Monthly export {ExportId} of {TenantId}: who asked couldn't be read, so no e-mail goes out ({Error})", exportId, tenantId, e.GetType().Name);
+            return false;
+        }
     }
 
     /// <summary>The first day of the organization's month at <paramref name="now"/> (its own date).</summary>
@@ -86,7 +91,7 @@ public static class MonthlyExports
     /// A monthly copy is Ready: one system e-mail to the active people who hold <c>settings.manage</c> and see every site. Who is limited is decided by
     /// <see cref="AccessService"/>, the rule behind <c>me.access.limited</c> (a person tied to sites or branches), never copied.
     /// </summary>
-    public static async Task NotifyReadyAsync(IServiceProvider sp, Guid tenantId, CancellationToken ct)
+    public static async Task NotifyReadyAsync(IServiceProvider sp, Guid tenantId, Guid exportId, CancellationToken ct)
     {
         var options = sp.GetRequiredService<DbContextOptions<CmmsDbContext>>();
         var outbox = sp.GetRequiredService<EmailOutbox>();
@@ -100,8 +105,8 @@ public static class MonthlyExports
         foreach (var admin in admins)
             if (admin.UserId is { } id && !(await access.GetAsync(id, ct)).Limited) recipients.Add(admin);
         if (recipients.Count == 0) return;
-        var until = await db.OrganizationExports.AsNoTracking().Where(e => e.TenantId == tenantId && e.RequestedBy == OrganizationExports.MonthlyBy && e.Status == ExportStatus.Ready)
-            .OrderByDescending(e => e.ReadyAt).Select(e => e.ExpiresAt).FirstOrDefaultAsync(ct);
+        // The date of the copy just built, not of some earlier one.
+        var until = await db.OrganizationExports.AsNoTracking().Where(e => e.TenantId == tenantId && e.Id == exportId).Select(e => e.ExpiresAt).FirstOrDefaultAsync(ct);
         var zone = tenant.Settings.TimeZone;
         await outbox.MonthlyExportReadyAsync(db, tenant, recipients, OrganizationTime.Today(until ?? DateTimeOffset.UtcNow.Add(OrganizationExports.LinkLife), zone), ct);
         await db.SaveChangesAsync(ct);

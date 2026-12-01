@@ -13,6 +13,9 @@ public class SubscriptionGatePathTests
     [InlineData("/api/auth/two-step", true)] // the sign-in gate's second step (0.30.0)
     [InlineData("/api/auth/two-step/setup/confirm", true)]
     [InlineData("/api/settings/security/two-step", false)]
+    [InlineData("/api/settings/data/monthly-export", true)] // the monthly copy's switch (R64), this path only
+    [InlineData("/api/settings/data", false)]
+    [InlineData("/api/settings/data/monthly-export/x", false)]
     [InlineData("/api/authx", false)]
     [InlineData("/api/devices/abc", true)]
     [InlineData("/api/devicesfoo", false)]
