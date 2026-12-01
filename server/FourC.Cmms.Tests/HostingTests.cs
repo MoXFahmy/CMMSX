@@ -58,6 +58,17 @@ public class HostingTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Options_name_the_public_host_for_passkeys_or_null()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        Assert.Equal("cmms.test", (await Ok(await fx.Client().GetAsync("/api/auth/options"))).GetProperty("publicHost").GetString());
+
+        await using var unset = fx.Factory!.WithWebHostBuilder(b => b.UseSetting("App:PublicUrl", ""));
+        var options = await Ok(await unset.CreateClient().GetAsync("/api/auth/options"));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, options.GetProperty("publicHost").ValueKind);
+    }
+
+    [SkippableFact]
     public async Task Sample_data_loads_next_to_records_the_organization_already_has()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

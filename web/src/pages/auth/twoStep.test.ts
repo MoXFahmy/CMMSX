@@ -57,6 +57,10 @@ describe('passkeysOffered', () => {
     expect(passkeysOffered(chrome, 'dxvjhwlc6echh.cloudfront.net', null, true)).toBe(false);
     expect(passkeysOffered(chrome, 'other.example.com', 'cmx.cworks.com.eg', true)).toBe(false);
   });
+  it('uses the host the server names, with the port left out', () => {
+    expect(passkeysOffered(chrome, 'cmx.cworks.com.eg:443', 'cmx.cworks.com.eg', true)).toBe(true);
+    expect(passkeysOffered(chrome, 'cmx2.cworks.com.eg', 'cmx.cworks.com.eg', true)).toBe(false);
+  });
   it('is false when the browser has no WebAuthn', () => {
     expect(passkeysOffered(chrome, 'cmx.cworks.com.eg', 'cmx.cworks.com.eg', false)).toBe(false);
   });

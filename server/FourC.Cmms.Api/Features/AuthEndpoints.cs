@@ -102,7 +102,12 @@ public static class AuthEndpoints
     {
         var g = api.MapGroup("/auth").WithTags("Auth");
 
-        g.MapGet("/options", (IConfiguration config) => Results.Ok(new { allowRegistration = AllowRegistration(config) })).AllowAnonymous();
+        // publicHost (R39): the site's own host (App:PublicUrl), which the pages need to offer passkeys only there; null when unset or not an address.
+        g.MapGet("/options", (IConfiguration config) => Results.Ok(new
+        {
+            allowRegistration = AllowRegistration(config),
+            publicHost = config["App:PublicUrl"] is { Length: > 0 } url && Uri.TryCreate(url, UriKind.Absolute, out var site) ? site.Host : null,
+        })).AllowAnonymous();
 
         g.MapPost("/register", async (RegisterRequest req, HttpContext http, UserManager<AppUser> users,
             DbContextOptions<CmmsDbContext> options, IPasswordHasher<AppUser> hasher, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
