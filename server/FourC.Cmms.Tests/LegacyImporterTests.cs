@@ -34,6 +34,9 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var tenantId = Guid.CreateVersion7();
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
         await TenantProvisioning.CreateAsync(db, new PasswordHasher<AppUser>(), tenantId, "Synthetic Co", "Admin", adminEmail ?? Addr("admin"), AdminPassword, seedCategories: false);
+        // Into setup, as the import machine puts an organization before it imports: the test server's automatic jobs (PM generation, notices)
+        // leave it alone, so only the import writes to it (on CI the PM job once ran mid-test and added 83 activity lines).
+        await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow));
         return tenantId;
     }
 
