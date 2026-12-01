@@ -310,4 +310,46 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var tech = await UserAsync(fx, org.Admin, "Technician");
         Assert.Equal(HttpStatusCode.Forbidden, (await tech.Client.PostAsJsonAsync($"/api/users/{everyone.Id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false })).StatusCode);
     }
+
+    /// <summary>A person with two-step on, and a client holding a pending ticket (the password step passed, the code not yet sent).</summary>
+    private async Task<(Loop.Org Org, Guid Id, HttpClient Own, HttpClient Pending, string Secret)> PendingAsync()
+    {
+        var (org, id, email) = await PersonAsync();
+        var own = await SignInAsync(email);
+        var start = await Ok(await own.PostAsync("/api/auth/me/two-step/authenticator/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        await Ok(await own.PostAsJsonAsync("/api/auth/me/two-step/authenticator/confirm", new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+        var pending = fx.Client();
+        var asked = await pending.PostAsJsonAsync("/api/auth/login", new { email, password = Password, rememberMe = false });
+        Assert.Equal(HttpStatusCode.Forbidden, asked.StatusCode);
+        Assert.Equal("two-step", (await asked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        return (org, id, own, pending, secret);
+    }
+
+    private async Task AssertTicketRefusedAsync(Guid id, HttpClient pending, string secret)
+    {
+        // The code of the step after the one the confirmation used (the same step can't be used twice).
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastTotpStep, (long?)null)));
+        var r = await pending.PostAsJsonAsync("/api/auth/two-step", new { code = Authenticator.Code(secret) });
+        Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await pending.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Own_sign_out_everywhere_ends_a_sign_in_half_way_through()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (_, id, own, pending, secret) = await PendingAsync();
+        await Ok(await own.PostAsync("/api/auth/me/devices/sign-out-everywhere", null));
+        await AssertTicketRefusedAsync(id, pending, secret);
+    }
+
+    [SkippableFact]
+    public async Task Admin_force_out_ends_a_sign_in_half_way_through()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, _, pending, secret) = await PendingAsync();
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/users/{id}/sign-out-everywhere", new { resetTwoStep = false, mustChangePassword = false }));
+        await AssertTicketRefusedAsync(id, pending, secret);
+    }
 }

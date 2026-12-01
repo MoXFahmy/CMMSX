@@ -44,7 +44,8 @@ public static class DeviceEndpoints
         me.MapPost("/sign-out-everywhere", async (CmmsDbContext db, ITenantContext ctx, IMemoryCache cache, CancellationToken ct) =>
         {
             await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == ctx.UserId), ct);
-            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(x => x.SetProperty(u => u.SignedOutBefore, DateTimeOffset.UtcNow), ct);
+            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(x => x.SetProperty(u => u.SignedOutBefore, DateTimeOffset.UtcNow)
+                .SetProperty(u => u.SecurityStamp, Guid.NewGuid().ToString("N")), ct); // a sign-in half way through (password passed) can't finish either
             AuditLog.Event(db, "AppUser", ctx.UserId!.Value, "SignedOutEverywhere", new Dictionary<string, object?> { ["By"] = new { to = "self" } });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });
