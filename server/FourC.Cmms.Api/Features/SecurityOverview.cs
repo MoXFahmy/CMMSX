@@ -25,7 +25,7 @@ public static class SecurityOverview
 
     public sealed record PersonRef(Guid Id, string Name);
 
-    private sealed record Person(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? InvitedAt, bool TwoStep, HashSet<string> Permissions);
+    private sealed record Person(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? InvitedAt, bool Pending, bool TwoStep, HashSet<string> Permissions);
 
     public static bool Limited(HttpContext http) => Access.Of(http) is { Limited: true };
 
@@ -37,14 +37,14 @@ public static class SecurityOverview
         var tenantId = db.CurrentTenantId;
         var rows = await db.Users.AsNoTracking().People().Where(u => u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null)
             .OrderBy(u => u.FullName)
-            .Select(u => new { u.Id, u.FullName, u.CreatedAt, u.LastLoginAt, u.InvitedAt, u.TwoStepEnabledAt, u.ProtectedTotpSecret, u.RecoveryCodeHashes }).ToListAsync(ct);
+            .Select(u => new { u.Id, u.FullName, u.CreatedAt, u.LastLoginAt, u.InvitedAt, Pending = u.PasswordHash == null, u.TwoStepEnabledAt, u.ProtectedTotpSecret, u.RecoveryCodeHashes }).ToListAsync(ct);
         var ids = rows.Select(r => r.Id).ToList();
         var passkeys = (await db.Set<IdentityUserPasskey<Guid>>().AsNoTracking().Where(p => ids.Contains(p.UserId)).Select(p => p.UserId).Distinct().ToListAsync(ct)).ToHashSet();
         var people = new List<Person>(rows.Count);
         foreach (var r in rows)
         {
             var twoStep = r.TwoStepEnabledAt is not null || r.ProtectedTotpSecret is not null || r.RecoveryCodeHashes.Count > 0 || passkeys.Contains(r.Id);
-            people.Add(new Person(r.Id, r.FullName, r.CreatedAt, r.LastLoginAt, r.InvitedAt, twoStep, await perms.GetAsync(r.Id)));
+            people.Add(new Person(r.Id, r.FullName, r.CreatedAt, r.LastLoginAt, r.InvitedAt, r.Pending, twoStep, await perms.GetAsync(r.Id)));
         }
         return people;
     }
@@ -77,7 +77,7 @@ public static class SecurityOverview
         var admins = people.Where(p => TwoStepRules.IsAdministrator(p.Permissions)).Select(p => new { id = p.Id, name = p.Name, twoStep = p.TwoStep, lastSignInAt = p.LastSignInAt }).ToList();
 
         var keys = await db.ApiKeys.AsNoTracking().Where(k => k.RevokedAt == null).OrderBy(k => k.CreatedAt).ToListAsync(ct);
-        var accounts = await db.Users.AsNoTracking().Where(u => u.IsServiceAccount).Select(u => new { u.Id, u.FullName }).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var accounts = await db.Users.AsNoTracking().Where(u => u.TenantId == db.CurrentTenantId && u.IsServiceAccount).Select(u => new { u.Id, u.FullName }).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var oldBefore = now.AddDays(-OldKeyDays);
         var apiKeys = keys.Select(k => new
         {
@@ -91,7 +91,8 @@ public static class SecurityOverview
         var inactive = new List<object>();
         foreach (var p in people)
         {
-            if (p.LastSignInAt is null && p.InvitedAt is { } invited)
+            // Unused = invited and no password chosen yet (the Users list's own test); someone who chose one but never signed in counts as quiet from when the account was made.
+            if (p.LastSignInAt is null && p.Pending && p.InvitedAt is { } invited)
             {
                 if (invited < unusedInvitation) inactive.Add(new { id = p.Id, name = p.Name, lastSignInAt = (DateTimeOffset?)null, invitedAt = (DateTimeOffset?)invited, kind = "invitation" });
             }

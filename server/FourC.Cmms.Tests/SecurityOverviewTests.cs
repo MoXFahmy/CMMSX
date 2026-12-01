@@ -103,19 +103,26 @@ public class SecurityOverviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var newInvite = await PersonAsync(fx, org.Admin, "New invite", Permissions.AssetsView);
         var forgotten = await PersonAsync(fx, org.Admin, "Forgotten", Permissions.AssetsView);
         var fresh = await PersonAsync(fx, org.Admin, "Fresh", Permissions.AssetsView);
+        var accepted = await PersonAsync(fx, org.Admin, "Accepted", Permissions.AssetsView);
+        var acceptedNew = await PersonAsync(fx, org.Admin, "Accepted new", Permissions.AssetsView);
         await SetUserAsync(fx, quiet.Id, u => u.LastLoginAt = now.AddDays(-91));
         await SetUserAsync(fx, recent.Id, u => u.LastLoginAt = now.AddDays(-89));
-        await SetUserAsync(fx, oldInvite.Id, u => { u.LastLoginAt = null; u.InvitedAt = now.AddDays(-31); });
-        await SetUserAsync(fx, newInvite.Id, u => { u.LastLoginAt = null; u.InvitedAt = now.AddDays(-29); u.CreatedAt = now.AddDays(-200); });
+        await SetUserAsync(fx, oldInvite.Id, u => { u.LastLoginAt = null; u.PasswordHash = null; u.InvitedAt = now.AddDays(-31); });
+        await SetUserAsync(fx, newInvite.Id, u => { u.LastLoginAt = null; u.PasswordHash = null; u.InvitedAt = now.AddDays(-29); u.CreatedAt = now.AddDays(-200); });
         // Never signed in to and never invited: counts from when the account was made.
         await SetUserAsync(fx, forgotten.Id, u => { u.LastLoginAt = null; u.InvitedAt = null; u.CreatedAt = now.AddDays(-100); });
         await SetUserAsync(fx, fresh.Id, u => { u.LastLoginAt = null; u.InvitedAt = null; u.CreatedAt = now.AddDays(-5); });
 
+        // Chose a password from the invitation but hasn't signed in yet: not "invitation unused", but quiet like any account never signed in to.
+        await SetUserAsync(fx, accepted.Id, u => { u.LastLoginAt = null; u.InvitedAt = now.AddDays(-31); u.CreatedAt = now.AddDays(-100); });
+        await SetUserAsync(fx, acceptedNew.Id, u => { u.LastLoginAt = null; u.InvitedAt = now.AddDays(-31); u.CreatedAt = now.AddDays(-5); });
+
         var rows = (await Ok(await org.Admin.GetAsync(Overview))).GetProperty("inactive").EnumerateArray().ToDictionary(r => r.GetProperty("name").GetString()!);
-        Assert.Equal(["Forgotten", "Old invite", "Quiet"], rows.Keys.Order().ToArray());
+        Assert.Equal(["Accepted", "Forgotten", "Old invite", "Quiet"], rows.Keys.Order().ToArray());
         Assert.Equal("no-sign-in", rows["Quiet"].GetProperty("kind").GetString());
         Assert.Equal("invitation", rows["Old invite"].GetProperty("kind").GetString());
         Assert.NotEqual(JsonValueKind.Null, rows["Old invite"].GetProperty("invitedAt").ValueKind);
+        Assert.Equal("no-sign-in", rows["Accepted"].GetProperty("kind").GetString());
         Assert.Equal("no-sign-in", rows["Forgotten"].GetProperty("kind").GetString());
         Assert.Equal(JsonValueKind.Null, rows["Forgotten"].GetProperty("lastSignInAt").ValueKind);
     }
@@ -188,5 +195,31 @@ public class SecurityOverviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Forbidden, (await siteAdmin.Client.PostAsync("/api/settings/security/sign-out-uncovered", null)).StatusCode);
         // Without settings.manage it is the usual refusal.
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.Client.GetAsync(Overview)).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Another_organization_never_appears_or_is_touched()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var other = await OrgAsync(fx, emailOn: false);
+        await ServiceAccountAsync(other.Admin, "Other robot", "Viewer");
+        var otherAccount = await ServiceAccountAsync(other.Admin, "Other robot 2", "Viewer");
+        await KeyAsync(other.Admin, otherAccount, name: "Other key");
+        var otherPerson = await PersonAsync(fx, other.Admin, "Other person", Permissions.UsersManage);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "everyone" } }));
+        await Ok(await other.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "everyone" } }));
+        await SetUserAsync(fx, otherPerson.Id, u => u.LastLoginAt = DateTimeOffset.UtcNow.AddDays(-200));
+
+        var o = await Ok(await org.Admin.GetAsync(Overview));
+        Assert.Equal(1, o.GetProperty("twoStep").GetProperty("people").GetInt32());
+        Assert.Empty(o.GetProperty("apiKeys").EnumerateArray());
+        Assert.Empty(o.GetProperty("inactive").EnumerateArray());
+        Assert.Equal(["Admin"], Names(o.GetProperty("signedInWithoutTwoStep")));
+        Assert.DoesNotContain("Other", string.Join(",", Names(o.GetProperty("administrators"))));
+
+        Assert.Equal(0, (await Ok(await org.Admin.PostAsync("/api/settings/security/sign-out-uncovered", null))).GetProperty("signedOut").GetInt32());
+        Assert.Equal(HttpStatusCode.OK, (await otherPerson.Client.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await other.Admin.GetAsync("/api/auth/me")).StatusCode);
     }
 }

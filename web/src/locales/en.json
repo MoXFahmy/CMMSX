@@ -3396,6 +3396,7 @@
     "tabOverview": "Overview",
     "tabRules": "Rules",
     "intro": "Who can get into your organization, and how well it is protected.",
+    "limited": "Only administrators who see every site can open this page.",
     "loading": "Loading…",
     "twoStep": {
       "title": "Two-step sign-in",
@@ -3434,6 +3435,7 @@
       "neverSignedIn": "Never signed in",
       "deactivate": "Deactivate",
       "deactivateQuestion": "Deactivate {{name}}? They can't sign in until you turn them back on.",
+      "notFound": "That person could not be found.",
       "deactivated": "{{name}} is deactivated.",
       "none": "Everyone has signed in lately."
     },

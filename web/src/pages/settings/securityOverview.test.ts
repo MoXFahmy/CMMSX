@@ -57,5 +57,7 @@ describe('signing out the others (R56)', () => {
   });
   it('has the new words in both languages', () => {
     for (const k of ['you', 'setUpYours', 'setUpLink']) for (const tree of [en, ar]) expect(typeof lookup(tree, `securityOverview.signedIn.${k}`)).toBe('string');
+    for (const k of ['limited', 'inactive.notFound']) for (const tree of [en, ar]) expect(typeof lookup(tree, `securityOverview.${k}`)).toBe('string');
+    expect(lookup(en, 'securityOverview.limited')).toBe('Only administrators who see every site can open this page.');
   });
 });

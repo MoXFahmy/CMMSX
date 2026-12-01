@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, Group, Stack, Table, Text, Title } from '@m
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { useAuth } from '@/auth/AuthContext';
+import { P, useAuth } from '@/auth/AuthContext';
 import { get, post, put } from '@/api/client';
 import type { User } from '@/api/types';
 import { confirmAction } from '@/components/confirm';
@@ -15,8 +15,12 @@ const Names = ({ people }: { people: PersonRef[] }) => <Text fz="sm">{people.map
 export function SecurityOverview({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const meId = useAuth().me?.user.id;
-  const { data, error, isLoading } = useQuery({ queryKey: ['security-overview'], queryFn: () => get<SecurityOverviewData>('/settings/security/overview'), retry: false });
+  const { me, can } = useAuth();
+  const meId = me?.user.id;
+  // People limited to some sites can't open this page (the server refuses with 403, whose text the client replaces): they are told so, and nothing is fetched.
+  const limited = me?.access?.limited === true;
+  const canDeactivate = editable && can(P.usersManage);
+  const { data, error, isLoading } = useQuery({ queryKey: ['security-overview'], queryFn: () => get<SecurityOverviewData>('/settings/security/overview'), retry: false, enabled: !limited });
   const refresh = () => qc.invalidateQueries({ queryKey: ['security-overview'] });
 
   const signOut = useMutation({
@@ -28,7 +32,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
     try {
       // The Users tab's own update: the person as they are, not active.
       const user = (await get<User[]>('/users')).find((u) => u.id === p.id);
-      if (!user) return;
+      if (!user) throw new Error(t('securityOverview.inactive.notFound'));
       await put(`/users/${p.id}`, deactivateBody(user));
       notifySuccess(t('securityOverview.inactive.deactivated', { name: p.name }));
       await qc.invalidateQueries({ queryKey: ['users'] });
@@ -36,7 +40,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
     } catch (e) { notifyError(e); }
   });
 
-  // A limited administrator gets the server's own refusal.
+  if (limited) return <Alert color="yellow" variant="light" maw={640}>{t('securityOverview.limited')}</Alert>;
   if (error) return <Alert color="yellow" variant="light" maw={640}>{error.message}</Alert>;
   if (isLoading || !data) return <Text c="dimmed">{t('securityOverview.loading')}</Text>;
 
@@ -104,7 +108,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
             <Table.Tr key={p.id}>
               <Table.Td>{p.name}</Table.Td>
               <Table.Td><Text fz="sm" c="dimmed">{inactiveText(t, p)}</Text></Table.Td>
-              <Table.Td ta="end">{editable && <Button size="compact-xs" variant="subtle" color="red" onClick={() => deactivate(p)}>{t('securityOverview.inactive.deactivate')}</Button>}</Table.Td>
+              <Table.Td ta="end">{canDeactivate && <Button size="compact-xs" variant="subtle" color="red" onClick={() => deactivate(p)}>{t('securityOverview.inactive.deactivate')}</Button>}</Table.Td>
             </Table.Tr>))}</Table.Tbody></Table>
         )}
       </Stack></Card>
