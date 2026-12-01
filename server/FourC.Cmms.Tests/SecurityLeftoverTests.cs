@@ -260,6 +260,31 @@ public class SecurityLeftoverTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Two_step_person_below_the_rules_renewing_chooses_a_new_password_after_the_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await SignInGateTests.TwoStepOnAsync(org.Admin);
+        await Ok(await PasswordRuleTests.SetSecurity(org.Admin, min: 12)); // the password has 10 characters: below the rules (RenewalNeeded, password-rules)
+        var before = await HashAsync(org.AdminId);
+        var c = fx.Client();
+
+        // R72's other path: a renewal really is needed, so the ticket carries the new password step; nothing is saved before the code.
+        var renew = await Renew(c, org.AdminEmail, SignInGateTests.AdminPassword, "Hijacked0ne!xy");
+        await SignInGateTests.Refused(renew, HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(before, await HashAsync(org.AdminId));
+        var asked = await SignInGateTests.Refused(await SignInGateTests.CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.Forbidden, "new-password");
+        Assert.Equal("Choose a new password.", asked.GetProperty("title").GetString()); // the ticket doesn't hold the typed password, so no "rules changed"
+
+        // A password still below the rules is refused on the ticket; one that meets them signs in.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SignInGateTests.NewPasswordAsync(c, "Short0ne!x")).StatusCode);
+        await Ok(await SignInGateTests.NewPasswordAsync(c, "Renewed0ne!xyz"));
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.NotEqual(before, await HashAsync(org.AdminId));
+        Assert.Equal(1, await RenewedEventsAsync(org.AdminId));
+    }
+
+    [SkippableFact]
     public async Task Non_expired_two_step_person_renewing_is_signed_in_with_the_code_and_the_password_stays()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

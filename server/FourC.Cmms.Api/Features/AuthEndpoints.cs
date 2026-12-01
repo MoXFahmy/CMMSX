@@ -57,7 +57,7 @@ public static class AuthEndpoints
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == owner.TenantId && t.SignUpPendingSince != null, ct);
         if (tenant is null) return false;
         // Over the organization's daily cap (0.30.0): nothing is queued and the answer is the same as for a link that was sent.
-        if (!await LinkMail.AllowedAsync(db, tenant.Id, DateTimeOffset.UtcNow, config, ct, logs.CreateLogger(typeof(LinkMail)))) return true;
+        if (!await LinkMail.AllowedAsync(db, tenant.Id, DateTimeOffset.UtcNow, config, logs.CreateLogger(typeof(LinkMail)), ct)) return true;
         var token = SignUpConfirmation.NewToken();
         tenant.SignUpTokenHash = SignUpConfirmation.Hash(token);
         tenant.SignUpTokenExpires = DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife;
@@ -224,7 +224,7 @@ public static class AuthEndpoints
             // Quiet refusals (0.30.0), answered like a sent link: a link was made for this person minutes ago, or the organization is at its daily cap.
             var now = DateTimeOffset.UtcNow;
             if (await PasswordLinks.CoolingDownAsync(db, user.Id, now, ct)) return Results.Ok(new { ok = true });
-            if (!await LinkMail.AllowedAsync(db, user.TenantId, now, config, ct, logs.CreateLogger(typeof(LinkMail)))) return Results.Ok(new { ok = true });
+            if (!await LinkMail.AllowedAsync(db, user.TenantId, now, config, logs.CreateLogger(typeof(LinkMail)), ct)) return Results.Ok(new { ok = true });
             var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
             var purpose = user.PasswordHash is null ? PasswordLinkPurpose.Invite : PasswordLinkPurpose.Reset;
             var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
@@ -463,7 +463,6 @@ public static class AuthEndpoints
     private static IResult RenewFirst(string code, string message) =>
         Results.Problem(title: Translator.T(message), statusCode: 403, extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    /// <summary>For the site switch: every site the person may see (ignoring the switch), and the site this request was narrowed to.</summary>
     /// <summary>0.30.0: whether the person uses two-step, must, and should see the weekly reminder (administrators only, while the organization requires nobody).</summary>
     private static async Task<object> TwoStepStateAsync(CmmsDbContext db, PermissionService perms, AppUser user, Tenant tenant, HashSet<string> permissions, DateTimeOffset now, CancellationToken ct)
     {
@@ -475,6 +474,7 @@ public static class AuthEndpoints
         return new { enabled, required, nudge };
     }
 
+    /// <summary>For the site switch: every site the person may see (ignoring the switch), and the site this request was narrowed to.</summary>
     private static async Task<object> AccessViewAsync(CmmsDbContext db, HttpContext http)
     {
         var access = Access.Of(http) ?? UserAccess.Everything;

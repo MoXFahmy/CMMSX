@@ -270,22 +270,28 @@ public static class AccessReviews
     private static async Task RemindAsync(DbContextOptions<CmmsDbContext> options, EmailOutbox outbox, Guid tenantId, DateTimeOffset now, CancellationToken ct)
     {
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId, source: "Job"));
-        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, ct);
-        // An organization that is switched off, suspended, still waiting for its sign-up e-mail check or being deleted hears nothing.
-        if (tenant is null || !tenant.IsActive || tenant.State >= SubscriptionState.Suspended || tenant.SignUpPendingSince is not null
-            || await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, ct)) return;
-        if (await db.AccessReviews.Where(r => r.SignedOffAt != null).MaxAsync(r => r.SignedOffAt, ct) is not { } last) return;
-        var zone = tenant.Settings.TimeZone;
-        var due = DueOn(last, zone);
-        if (OrganizationTime.Today(now, zone) < due || tenant.Settings.Security.AccessReviewReminderSentFor is { } sent && sent >= due) return;
+        // The marker is saved with the organization's whole settings, so they are read with the organization's row held: an administrator's change
+        // saved meanwhile is read first and kept, never written back over with what was read before it (D5).
+        await LockedAsync(db, async tk =>
+        {
+            var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == tenantId, tk);
+            // An organization that is switched off, suspended, still waiting for its sign-up e-mail check or being deleted hears nothing.
+            if (tenant is null || !tenant.IsActive || tenant.State >= SubscriptionState.Suspended || tenant.SignUpPendingSince is not null
+                || await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, tk)) return false;
+            if (await db.AccessReviews.Where(r => r.SignedOffAt != null).MaxAsync(r => r.SignedOffAt, tk) is not { } last) return false;
+            var zone = tenant.Settings.TimeZone;
+            var due = DueOn(last, zone);
+            if (OrganizationTime.Today(now, zone) < due || tenant.Settings.Security.AccessReviewReminderSentFor is { } sent && sent >= due) return false;
 
-        var recipients = await EmailOutbox.UsersAsync(db, await EmailOutbox.UserIdsWithAnyPermissionAsync(db, [Permissions.SettingsManage], ct), ct);
-        await outbox.AccessReviewDueAsync(db, tenant, recipients, due, ct);
-        var settings = tenant.Settings;
-        settings.Security.AccessReviewReminderSentFor = due;
-        tenant.Settings = settings;
-        db.Entry(tenant).Property(t => t.Settings).IsModified = true;
-        await db.SaveChangesAsync(ct);
+            var recipients = await EmailOutbox.UsersAsync(db, await EmailOutbox.UserIdsWithAnyPermissionAsync(db, [Permissions.SettingsManage], tk), tk);
+            await outbox.AccessReviewDueAsync(db, tenant, recipients, due, tk);
+            var settings = tenant.Settings;
+            settings.Security.AccessReviewReminderSentFor = due;
+            tenant.Settings = settings;
+            db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+            await db.SaveChangesAsync(tk);
+            return true;
+        }, ct);
     }
 
     // ---------------- Anonymising (R11) ----------------

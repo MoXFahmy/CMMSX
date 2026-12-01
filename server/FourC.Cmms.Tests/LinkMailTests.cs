@@ -216,6 +216,22 @@ public class LinkMailTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Cap_logs_the_line_the_alarm_reads()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await FillCapAsync(org.Tenant);
+        var log = new ListLogger();
+
+        var allowed = await DbAsync(fx, db => LinkMail.AllowedAsync(db, org.Tenant, DateTimeOffset.UtcNow,
+            fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), log, CancellationToken.None));
+
+        Assert.False(allowed);
+        // cmms.yml's LinkEmailCapReachedMetric matches '{ $.Message = "LinkEmailCapReached*" }': this exact text, a warning, the organization's id only.
+        Assert.Equal($"Warning LinkEmailCapReached {org.Tenant} ", Assert.Single(log.Lines));
+    }
+
+    [SkippableFact]
     public async Task Admin_reset_uses_its_own_key_and_ignores_the_cap()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -230,6 +246,6 @@ public class LinkMailTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.NotNull(row.ProtectedToken);
         // Resets by an administrator don't use up the organization's allowance for Forgot password.
         await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().Where(e => e.TenantId == org.Tenant && e.EventKey == "user.reset").ExecuteDeleteAsync());
-        Assert.True(await DbAsync(fx, db => LinkMail.AllowedAsync(db, org.Tenant, DateTimeOffset.UtcNow, fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), CancellationToken.None)));
+        Assert.True(await DbAsync(fx, db => LinkMail.AllowedAsync(db, org.Tenant, DateTimeOffset.UtcNow, fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), new ListLogger(), CancellationToken.None)));
     }
 }

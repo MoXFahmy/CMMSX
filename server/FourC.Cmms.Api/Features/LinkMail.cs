@@ -40,15 +40,16 @@ public static class LinkMail
 
     /// <summary>
     /// Whether this organization may queue one more e-mail of the anonymous kinds: false once it has queued the cap (default 50) in the last
-    /// 24 hours. The caller then answers as if it had sent it. The warning carries the organization's id only.
+    /// 24 hours. The caller then answers as if it had sent it. The warning carries the organization's id only, and its text is fixed:
+    /// cmms.yml's metric filter (<c>LinkEmailCapReached*</c>) and its alarm read it.
     /// </summary>
-    public static async Task<bool> AllowedAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset now, IConfiguration config, CancellationToken ct, ILogger? log = null)
+    public static async Task<bool> AllowedAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset now, IConfiguration config, ILogger log, CancellationToken ct)
     {
         var since = now - TimeSpan.FromHours(24);
         var queued = await db.OutboundEmails.IgnoreQueryFilters().AsNoTracking()
             .CountAsync(e => e.TenantId == tenantId && e.CreatedAt >= since && AnonymousKeys.Contains(e.EventKey), ct);
         if (queued < PerOrgPerDay(config)) return true;
-        log?.LogWarning("LinkEmailCapReached {TenantId}", tenantId);
+        log.LogWarning("LinkEmailCapReached {TenantId}", tenantId);
         return false;
     }
 }

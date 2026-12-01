@@ -254,6 +254,20 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Verify_shows_the_name_signed_not_todays()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var signed = await SignedAsync(org.Admin);
+        await DbAsync(fx, db => db.Tenants.IgnoreQueryFilters().Where(t => t.Id == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, "Renamed Since")));
+
+        var verified = await Ok(await fx.Client().GetAsync($"{Verify}?code={signed.GetProperty("verificationCode").GetString()}"));
+
+        Assert.Equal("Loop Co", verified.GetProperty("organization").GetString()); // the name in the signed snapshot
+        Assert.Null(FourC.Cmms.Api.Features.TrustEndpoints.SignedName("not json"));
+    }
+
+    [SkippableFact]
     public async Task Unknown_code_404()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -387,6 +401,38 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await SignedOffAtAsync(fx, org.Tenant, again);
         await RemindAsync(new DateTimeOffset(2041, 1, 6, 12, 0, 0, TimeSpan.Zero));
         Assert.Equal(4, (await DueMailAsync(fx, org.Tenant)).Count);
+    }
+
+    [SkippableFact]
+    public async Task Reminder_keeps_a_security_change_saved_meanwhile()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await SignedAsync(org.Admin);
+        await SignedOffAtAsync(fx, org.Tenant, new DateTimeOffset(2040, 1, 10, 8, 0, 0, TimeSpan.Zero)); // due 10 April 2040
+
+        // An administrator's change, saved but not yet committed, while the daily reminder runs.
+        using var scope = fx.Factory!.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FourC.Cmms.Core.Data.CmmsDbContext>();
+        Task? reminder = null;
+        await db.InTransactionAsync(async tk =>
+        {
+            var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.Id == org.Tenant, tk);
+            var settings = tenant.Settings;
+            settings.Security.SignInAlerts = true;
+            tenant.Settings = settings;
+            db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+            await db.SaveChangesAsync(tk);
+            reminder = RemindAsync(new DateTimeOffset(2040, 4, 20, 12, 0, 0, TimeSpan.Zero));
+            await Task.Delay(1500, tk); // the reminder is waiting for the organization's row
+            return true;
+        }); // committed here
+        await reminder!;
+
+        var security = await DbAsync(fx, async d => (await d.Tenants.AsNoTracking().Where(t => t.Id == org.Tenant).Select(t => t.Settings).SingleAsync()).Security);
+        Assert.True(security.SignInAlerts); // the administrator's change stays
+        Assert.Equal(new DateOnly(2040, 4, 10), security.AccessReviewReminderSentFor); // and the reminder's marker is saved beside it
+        Assert.NotEmpty(await DueMailAsync(fx, org.Tenant));
     }
 
     [SkippableFact]

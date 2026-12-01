@@ -68,15 +68,31 @@ public static class TrustEndpoints
         var found = await (from r in db.AccessReviews.IgnoreQueryFilters().AsNoTracking()
                            where r.VerificationCode == normal && r.SignedOffAt != null && r.Fingerprint != null
                            join t in db.Tenants.IgnoreQueryFilters().AsNoTracking() on r.TenantId equals t.Id
-                           select new { t.Name, r.SignedOffByName, r.SignedOffAt, r.PeopleCount, r.Fingerprint, t.Settings }).FirstOrDefaultAsync(ct);
+                           select new { t.Name, r.Snapshot, r.SignedOffByName, r.SignedOffAt, r.PeopleCount, r.Fingerprint, t.Settings }).FirstOrDefaultAsync(ct);
         if (found is not null)
-            return Results.Ok(new { kind = "access-review", organization = found.Name, signedOffBy = found.SignedOffByName, signedOffAt = found.SignedOffAt, people = found.PeopleCount, fingerprint = found.Fingerprint, timeZone = found.Settings.TimeZone });
+            return Results.Ok(new { kind = "access-review", organization = SignedName(found.Snapshot) ?? found.Name, signedOffBy = found.SignedOffByName, signedOffAt = found.SignedOffAt, people = found.PeopleCount, fingerprint = found.Fingerprint, timeZone = found.Settings.TimeZone });
         // A finished deletion's certificate. The organization's row is gone, so nothing is joined: the record kept its own name and dates. One still being
         // deleted never verifies. The deletion record has no tenant, so there is no filter to pass.
         var deletion = await db.ClientDeletions.AsNoTracking().Where(d => d.CertificateCode == normal && d.CompletedAt != null)
             .Select(d => new { d.ClientName, d.CompletedAt, d.IrelandPurgedAt, d.DatabaseCopiesGoneBy, d.FilesNotDeleted, d.TimeZone }).FirstOrDefaultAsync(ct);
         return deletion is null ? Unknown()
             : Results.Ok(new { kind = "deletion", clientName = deletion.ClientName, deletedAt = deletion.CompletedAt, final = DeletionCertificates.IsFinal(deletion.IrelandPurgedAt, deletion.FilesNotDeleted), irelandPurgedAt = deletion.IrelandPurgedAt, databaseCopiesGoneBy = deletion.DatabaseCopiesGoneBy, timeZone = deletion.TimeZone ?? "UTC" });
+    }
+
+    /// <summary>
+    /// The organization's name as the review was signed, from its signed snapshot (what the fingerprint covers), not today's name: a later rename
+    /// doesn't change what was signed. Null when the snapshot can't be read (today's name is shown then).
+    /// </summary>
+    public static string? SignedName(string? snapshot)
+    {
+        if (string.IsNullOrEmpty(snapshot)) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(snapshot);
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && doc.RootElement.TryGetProperty("organization", out var name)
+                   && name.ValueKind == System.Text.Json.JsonValueKind.String && name.GetString() is { Length: > 0 } text ? text : null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException) { return null; }
     }
 
     private static IResult Unknown() => Results.Problem(title: Translator.T("Not found."), statusCode: StatusCodes.Status404NotFound);

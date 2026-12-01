@@ -71,6 +71,32 @@ public class TrustContactTests
 /// <summary>The public trust page's two facts and /.well-known/security.txt (0.30.0). Nothing is set up: the page is hidden and there is no contact (D9, D10).</summary>
 public class TrustTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
+    [Fact]
+    public void Verification_codes_leave_out_look_alikes()
+    {
+        // V5: read off paper and typed back, so no S/5, Z/2 or B/8 (nor 0/O, 1/I/L, U) in a new code.
+        for (var i = 0; i < 2000; i++)
+        {
+            var code = FourC.Cmms.Api.Infrastructure.VerificationCodes.New();
+            Assert.Matches("^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$", code);
+            Assert.DoesNotContain(code, c => "SZBOILU01".Contains(c));
+            Assert.Equal(code, FourC.Cmms.Api.Infrastructure.VerificationCodes.Normalise(code));
+        }
+    }
+
+    [Fact]
+    public void A_code_typed_with_a_look_alike_still_verifies()
+    {
+        static string? N(string typed) => FourC.Cmms.Api.Infrastructure.VerificationCodes.Normalise(typed);
+        Assert.Equal("V5CR-AC22-8838-K5D4", N("VSCR-ACZZ-B83B-KSD4")); // S for 5, Z for 2, B for 8
+        Assert.Equal("V5CR-AC22-8838-K5D4", N("vscr aczz b83b ksd4")); // in small letters, with spaces
+        Assert.Equal("V5CR-AC22-8838-K5D4", N("v5cr-ac22-8838-k5d4"));
+        // The shape is still checked: wrong lengths, wildcards and other characters never reach a query.
+        foreach (var bad in new[] { "", "V5CR-AC22-8838", "V5CR-AC22-8838-K5D44", "V5CR-AC22-8838-K5D%", "V5CR-AC22-8838-K5D*", "V5CR_AC22_8838_K5D4", "V5CR-AC22-8838-K5DO", "'; DROP TABLE x;--", new string('A', 41) })
+            Assert.Null(N(bad));
+        Assert.Null(FourC.Cmms.Api.Infrastructure.VerificationCodes.Normalise(null));
+    }
+
     [SkippableFact]
     public async Task Trust_info_is_anonymous()
     {
