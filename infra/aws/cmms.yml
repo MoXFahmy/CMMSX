@@ -65,6 +65,19 @@ Parameters:
     Description: >-
       Client console (0.29.4): public networks (CIDR, comma-separated) allowed to reach the operator API; everyone else
       gets 404. Public ranges only, never private or VPC ranges. Leave empty to allow any address.
+  SecurityContact:
+    Type: String
+    Default: ""
+    Description: >-
+      Trust page (0.30.0): the address (or a link) where people report a security problem. It appears on the trust page and
+      in /.well-known/security.txt. Leave empty until the owner has one: the page then says to contact CWorks and security.txt is not there.
+  TrustPagePublished:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: >-
+      Trust page (0.30.0): "true" shows the public page at /trust and links to it from the sign-in page and the security page.
+      "false" (the default) shows only "This page is coming soon", until the owner has approved the text. /trust/verify works either way.
 
   Domain:
     Type: String
@@ -170,6 +183,7 @@ Conditions:
   HasOperatorBootstrapEmail: !Not [!Equals [!Ref OperatorBootstrapEmail, ""]]
   HasOperatorNotifyEmail: !Not [!Equals [!Ref OperatorNotifyEmail, ""]]
   HasOperatorAllowedNetworks: !Not [!Equals [!Ref OperatorAllowedNetworks, ""]]
+  HasSecurityContact: !Not [!Equals [!Ref SecurityContact, ""]]
   HasPush: !Not [!Equals [!Ref PushSecretArn, ""]]
   HasMasterKeyArn: !Not [!Equals [!Ref MasterKeySecretArn, ""]]
   CreateMasterKey: !Equals [!Ref MasterKeySecretArn, ""]
@@ -971,6 +985,9 @@ Resources:
             - !If [HasOperatorBootstrapEmail, { Name: Operator__BootstrapEmail, Value: !Ref OperatorBootstrapEmail }, !Ref AWS::NoValue]
             - !If [HasOperatorNotifyEmail, { Name: Operator__NotifyEmail, Value: !Ref OperatorNotifyEmail }, !Ref AWS::NoValue]
             - !If [HasOperatorAllowedNetworks, { Name: Operator__AllowedNetworks, Value: !Ref OperatorAllowedNetworks }, !Ref AWS::NoValue]
+            # The public trust page (0.30.0): hidden until the owner approves the text; the contact is left out while empty.
+            - { Name: Trust__Published, Value: !Ref TrustPagePublished }
+            - !If [HasSecurityContact, { Name: Trust__SecurityContact, Value: !Ref SecurityContact }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
             # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.

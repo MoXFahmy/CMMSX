@@ -58,6 +58,9 @@ jobs:
       OPERATOR_BOOTSTRAP_EMAIL: ${{ vars.CMMS_OPERATOR_BOOTSTRAP_EMAIL }}
       OPERATOR_NOTIFY_EMAIL: ${{ vars.CMMS_OPERATOR_NOTIFY_EMAIL }}
       OPERATOR_ALLOWED_NETWORKS: ${{ vars.CMMS_OPERATOR_ALLOWED_NETWORKS }}
+      # Trust page (0.30.0): the security contact (empty until the owner has one) and whether /trust is published (off until the owner approves the text).
+      SECURITY_CONTACT: ${{ vars.CMMS_SECURITY_CONTACT }}
+      TRUST_PAGE_PUBLISHED: ${{ vars.CMMS_TRUST_PAGE_PUBLISHED || 'false' }}
       DOMAIN: ${{ vars.CMMS_DOMAIN }}
       DOMAIN_CERTIFICATE_ARN: ${{ vars.CMMS_DOMAIN_CERTIFICATE_ARN }}
       # Push notifications (optional): ARN of the Secrets Manager secret holding the Firebase key. See docs/DEPLOY_AWS.md.
@@ -417,6 +420,8 @@ jobs:
               OperatorBootstrapEmail="$OPERATOR_BOOTSTRAP_EMAIL" \
               OperatorNotifyEmail="$OPERATOR_NOTIFY_EMAIL" \
               OperatorAllowedNetworks="$OPERATOR_ALLOWED_NETWORKS" \
+              SecurityContact="$SECURITY_CONTACT" \
+              TrustPagePublished="$TRUST_PAGE_PUBLISHED" \
               Domain="$DOMAIN" \
               DomainCertificateArn="$DOMAIN_CERTIFICATE_ARN" \
               PushSecretArn="$PUSH_SECRET_ARN" \
@@ -468,6 +473,7 @@ jobs:
             echo "Web firewall: \`$WAF_MODE\` · e-mail confirmation on sign-up: \`$REQUIRE_EMAIL_CONFIRMATION\` · alarm address: \`$([ -n "$ALERT_EMAIL" ] && echo set || echo not set)\`"
             echo ""
             echo "Client console: first operator address \`$([ -n "$OPERATOR_BOOTSTRAP_EMAIL" ] && echo set || echo not set)\` · copy of subscription reminders \`$([ -n "$OPERATOR_NOTIFY_EMAIL" ] && echo set || echo not set)\` · allowed networks \`$([ -n "$OPERATOR_ALLOWED_NETWORKS" ] && echo set || echo not set)\`"
+            echo "Trust page: published \`$TRUST_PAGE_PUBLISHED\` · security contact \`$([ -n "$SECURITY_CONTACT" ] && echo set || echo not set)\`"
             echo "Master key: existing secret \`$([ -n "$MASTER_KEY_SECRET_ARN" ] && echo set || echo not set)\`"
             if [ "$WAF_MODE" = count ]; then
               echo ""

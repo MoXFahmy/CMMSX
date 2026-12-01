@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import en from '@/locales/en.json';
+import ar from '@/locales/ar.json';
+import { ApiError } from '@/api/client';
+import { LAST_UPDATED, deletionFacts, reviewFacts, sections, showTrustLink, trustView, verifyFailure, type TrustInfo, type VerifyDeletion, type VerifyReview } from './trust';
+
+const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
+const t = (key: string, v?: Record<string, unknown>) => `${key}|${JSON.stringify(v ?? {})}`;
+const info = (over: Partial<TrustInfo> = {}): TrustInfo => ({ published: false, securityContact: null, ...over });
+
+describe('the trust page and its links (D9)', () => {
+  it('shows "coming soon" while unpublished, and the page once published', () => {
+    expect(trustView(info())).toBe('coming-soon');
+    expect(trustView(info({ published: true }))).toBe('page');
+  });
+
+  it('shows "coming soon" when the answer is missing or failed', () => {
+    expect(trustView(undefined)).toBe('coming-soon');
+    expect(trustView(null)).toBe('coming-soon');
+  });
+
+  it('hides the sign-in footer and security page links until published', () => {
+    expect(showTrustLink(info())).toBe(false);
+    expect(showTrustLink(undefined)).toBe(false);
+    expect(showTrustLink(info({ published: true }))).toBe(true);
+  });
+});
+
+describe('the sections (§7.5)', () => {
+  const list = sections();
+
+  it('are the eight, in order', () => {
+    expect(list.map((s) => s.id)).toEqual(['where', 'encryption', 'backups', 'access', 'rights', 'subprocessors', 'ai', 'report']);
+  });
+
+  it('have every text in both languages', () => {
+    const keys = ['trust.title', 'trust.intro', 'trust.comingSoon', 'trust.lastUpdated', 'trust.verifyLink', 'trust.link', 'trust.report.noContact', 'trust.report.contact',
+      ...list.flatMap((s) => [s.title, ...s.items.map((i) => i.key)])];
+    for (const tree of [en, ar]) for (const k of keys) expect(typeof lookup(tree, k), k).toBe('string');
+    // The Arabic is its own text, not the English left in place.
+    for (const k of keys) expect(lookup(ar, k), k).not.toBe(lookup(en, k));
+  });
+
+  it('every text key is under trust.', () => {
+    for (const s of list) { expect(s.title.startsWith('trust.')).toBe(true); for (const i of s.items) expect(i.key.startsWith('trust.')).toBe(true); }
+  });
+
+  it('never says 30 days for the copies in Ireland (R65), and says 35 days (about five weeks)', () => {
+    const texts = (tree: unknown) => list.flatMap((s) => s.items.map((i) => String(lookup(tree, i.key))));
+    expect(texts(en).join('\n')).toContain('35 days (about five weeks)');
+    expect(texts(en).join('\n')).not.toMatch(/\b30 days\b/);
+  });
+
+  it('does not mention CWorks support access, which comes in 0.30.1', () => {
+    const all = JSON.stringify((en as { trust: unknown }).trust).toLowerCase() + JSON.stringify((ar as { trust: unknown }).trust);
+    expect(all).not.toContain('support access');
+    expect(all).not.toContain('الدعم الفني');
+  });
+
+  it('keeps product names in Latin script in Arabic', () => {
+    const arabic = JSON.stringify((ar as { trust: unknown }).trust);
+    for (const name of ['CMX', 'AWS', 'Anthropic', 'Firebase']) expect(arabic).toContain(name);
+  });
+
+  it('has a last-updated date', () => {
+    expect(LAST_UPDATED).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('the verify page', () => {
+  it('tells a missing record, a wait and anything else apart', () => {
+    expect(verifyFailure(new ApiError(404, 'Not found.'))).toBe('not-found');
+    expect(verifyFailure(new ApiError(429, 'Too many attempts'))).toBe('rate-limited');
+    expect(verifyFailure(new ApiError(0, 'No connection.'))).toBe('error');
+    expect(verifyFailure(new ApiError(500, 'Request failed'))).toBe('error');
+    expect(verifyFailure(new Error('x'))).toBe('error');
+  });
+
+  it('lists a review\'s facts: organization, who, when, people, fingerprint', () => {
+    const r: VerifyReview = { kind: 'access-review', organization: 'Acme', signedOffBy: 'Sam', signedOffAt: '2026-11-30T10:00:00Z', people: 4, fingerprint: 'abc123', timeZone: 'Africa/Cairo' };
+    const rows = reviewFacts(t, r);
+    expect(rows.map((x) => x.label)).toEqual(['trustVerify.review.organization|{}', 'trustVerify.review.signedOffBy|{}', 'trustVerify.review.signedOffAt|{}', 'trustVerify.review.people|{}', 'trustVerify.review.fingerprint|{}']);
+    expect(rows[0].value).toBe('Acme');
+    expect(rows[1].value).toBe('Sam');
+    expect(rows[3].value).toBe('4');
+    expect(rows[4].value).toBe('abc123');
+  });
+
+  it('lists a deletion\'s facts, with final or provisional and the Ireland purge', () => {
+    const d: VerifyDeletion = { kind: 'deletion', clientName: 'Acme', deletedAt: '2027-01-10T10:00:00Z', final: false, irelandPurgedAt: null, databaseCopiesGoneBy: '2028-01-10', timeZone: 'Africa/Cairo' };
+    const rows = deletionFacts(t, d);
+    expect(rows.map((x) => x.label)).toEqual(['trustVerify.deletion.clientName|{}', 'trustVerify.deletion.deletedAt|{}', 'trustVerify.deletion.status|{}', 'trustVerify.deletion.irelandPurgedAt|{}', 'trustVerify.deletion.databaseCopiesGoneBy|{}']);
+    expect(rows[2].value).toBe('trustVerify.deletion.provisional|{}');
+    expect(rows[3].value).toBe('trustVerify.deletion.irelandPending|{}');
+    const done = deletionFacts(t, { ...d, final: true, irelandPurgedAt: '2027-02-01T10:00:00Z' });
+    expect(done[2].value).toBe('trustVerify.deletion.final|{}');
+    expect(done[3].value).toContain('2027');
+  });
+
+  it('has its texts in both languages', () => {
+    const keys = ['title', 'intro', 'codeLabel', 'codePlaceholder', 'check', 'notFound', 'rateLimited', 'error', 'review.title', 'review.organization', 'review.signedOffBy', 'review.signedOffAt',
+      'review.people', 'review.fingerprint', 'review.note', 'deletion.title', 'deletion.clientName', 'deletion.deletedAt', 'deletion.status', 'deletion.final', 'deletion.provisional',
+      'deletion.irelandPurgedAt', 'deletion.irelandPending', 'deletion.databaseCopiesGoneBy', 'deletion.note', 'deletion.noteProvisional', 'back'].map((k) => `trustVerify.${k}`);
+    for (const tree of [en, ar]) for (const k of keys) expect(typeof lookup(tree, k), k).toBe('string');
+  });
+});

@@ -136,6 +136,8 @@ Repository variables read by the deployment workflow:
 | `CMMS_OPERATOR_BOOTSTRAP_EMAIL` | empty | Address of the first client-console operator; needs e-mail on (see [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md)) |
 | `CMMS_OPERATOR_NOTIFY_EMAIL` | empty | Gets a copy of each client's subscription reminders (30, 14 and 7 days) |
 | `CMMS_OPERATOR_ALLOWED_NETWORKS` | empty | Public address ranges (CIDR, comma-separated) allowed to reach the console's API; empty = any address |
+| `CMMS_SECURITY_CONTACT` | empty | Trust page (0.30.0): where people report a security problem (an address or a link). Empty: the trust page says to contact CWorks and `/.well-known/security.txt` is not there |
+| `CMMS_TRUST_PAGE_PUBLISHED` | `false` | `true` shows the public trust page at `/trust` and links to it from the sign-in and security pages; `false` shows only "coming soon". `/trust/verify` works either way. Set it only when the text has been approved |
 | `CMMS_DB_INSTANCE_CLASS` | `db.t3.micro` | Database size, e.g. `db.t3.small` for more memory. Changing it restarts the database (a few minutes); data is kept. |
 | `CMMS_MAIL_DOMAIN` | empty | Domain notification e-mails are sent from, e.g. `example.com` (see *Sending e-mail* below) |
 | `CMMS_MAIL_FROM_ADDRESS` | empty | Address they are sent from, on that domain, e.g. `notifications@example.com` |

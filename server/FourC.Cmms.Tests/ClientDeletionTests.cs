@@ -874,7 +874,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
             var r = await visitor.GetAsync($"{Verify}?code={Uri.EscapeDataString(typed)}");
             Assert.Equal("no-store", r.Headers.CacheControl?.ToString());
             var v = await Ok(r);
-            Assert.Equal(["clientName", "databaseCopiesGoneBy", "deletedAt", "final", "irelandPurgedAt", "kind"], v.EnumerateObject().Select(p => p.Name).Order().ToArray());
+            Assert.Equal(["clientName", "databaseCopiesGoneBy", "deletedAt", "final", "irelandPurgedAt", "kind", "timeZone"], v.EnumerateObject().Select(p => p.Name).Order().ToArray());
             Assert.Equal("deletion", v.GetProperty("kind").GetString());
             Assert.Equal(Name, v.GetProperty("clientName").GetString());
             Assert.Equal(d.CompletedAt, v.GetProperty("deletedAt").GetDateTimeOffset());

@@ -53,6 +53,8 @@ import { ConfirmEmailPage } from './pages/AuthPages';
 import { NetworkRefusedPage } from './pages/NetworkRefusedPage';
 import { isNetworkRefused, subscribeNetworkRefused } from './pages/settings/networks';
 import { RequestFeedbackPage } from './pages/work/RequestFeedbackPage';
+import { TrustPage } from './pages/trust/TrustPage';
+import { VerifyPage } from './pages/trust/VerifyPage';
 export function App() {
   const { me, loading } = useAuth();
   const location = useLocation();
@@ -69,6 +71,9 @@ export function App() {
   const path = location.pathname.replace(/\/+$/, '');
   if (path === '/set-password') return <Routes><Route path="/set-password" element={<SetPasswordPage />} /></Routes>;
   if (path === '/forgot-password') return <Routes><Route path="/forgot-password" element={<ForgotPasswordPage />} /></Routes>;
+  // The public trust page and the verification check (0.30.0) need no sign-in, and are shown the same to people who are signed in.
+  if (path === '/trust') return <Routes><Route path="/trust" element={<TrustPage />} /></Routes>;
+  if (path === '/trust/verify') return <Routes><Route path="/trust/verify" element={<VerifyPage />} /></Routes>;
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!me) {
     return (

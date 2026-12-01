@@ -12,10 +12,13 @@ import { endedText, takeSessionEnded } from './settings/sessions';
 import { hintOf, methodsOf, titleOf, usableMethods, type TwoStepMethod } from './auth/twoStep';
 import { TwoStepForm } from './auth/TwoStepForm';
 import { TwoStepSetupAtSignIn } from './auth/TwoStepSetup';
+import { showTrustLink } from './trust/trust';
+import { useTrustInfo } from './trust/useTrustInfo';
 import { PasskeyButton, useAuthOptions, usePasskeysOffered } from './auth/PasskeyButton';
 
 export function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   const { t } = useTranslation();
+  const { data: trust } = useTrustInfo(); // the footer link to the public trust page shows only once the owner has published it (0.30.0)
   return (
     <Center mih="100vh" p="md" style={{ background: 'var(--cmx-canvas)' }}>
       <Stack w="100%" maw={420} gap="lg">
@@ -25,6 +28,7 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
           {children}
         </Paper>
         <Group justify="center"><LanguageSwitch saveToAccount={false} /></Group>
+        {showTrustLink(trust) && <Text ta="center" fz="xs"><Anchor component={Link} to="/trust">{t('trust.link')}</Anchor></Text>}
         <Text c="dimmed" fz="xs" ta="center">{appVersionLabel(t)}</Text>
       </Stack>
     </Center>

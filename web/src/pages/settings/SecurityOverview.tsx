@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Group, Stack, Table, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Stack, Table, Text, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -7,6 +7,8 @@ import { get, post, put } from '@/api/client';
 import type { User } from '@/api/types';
 import { confirmAction } from '@/components/confirm';
 import { fmtDate, fmtDateTime, fromNow, notifyError, notifySuccess } from '@/components/utils';
+import { showTrustLink } from '../trust/trust';
+import { useTrustInfo } from '../trust/useTrustInfo';
 import { deactivateBody, dueColor, dueText, groupName, inactiveText, isYou, othersSignedIn, type PersonRef, type SecurityOverviewData } from './securityOverview';
 
 const Names = ({ people }: { people: PersonRef[] }) => <Text fz="sm">{people.map((p) => p.name).join(', ')}</Text>;
@@ -22,6 +24,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
   const canDeactivate = editable && can(P.usersManage);
   const { data, error, isLoading } = useQuery({ queryKey: ['security-overview'], queryFn: () => get<SecurityOverviewData>('/settings/security/overview'), retry: false, enabled: !limited });
   const refresh = () => qc.invalidateQueries({ queryKey: ['security-overview'] });
+  const { data: trust } = useTrustInfo(); // the link to the public trust page shows only once it is published (0.30.0)
 
   const signOut = useMutation({
     mutationFn: () => post('/settings/security/sign-out-uncovered'),
@@ -48,6 +51,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
   return (
     <Stack maw={900}>
       <Text c="dimmed" fz="sm">{t('securityOverview.intro')}</Text>
+      {showTrustLink(trust) && <Anchor href="/trust" target="_blank" rel="noopener" fz="sm">{t('securityOverview.trustLink')}</Anchor>}
 
       <Card><Stack gap="xs">
         <Title order={5}>{t('securityOverview.twoStep.title')}</Title>

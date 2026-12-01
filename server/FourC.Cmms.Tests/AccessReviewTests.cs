@@ -227,7 +227,7 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var body = await response.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             using var doc = JsonDocument.Parse(body);
-            Assert.Equal(["fingerprint", "kind", "organization", "people", "signedOffAt", "signedOffBy"],
+            Assert.Equal(["fingerprint", "kind", "organization", "people", "signedOffAt", "signedOffBy", "timeZone"],
                 doc.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
             Assert.Equal("access-review", doc.RootElement.GetProperty("kind").GetString());
             Assert.Equal("Loop Co", doc.RootElement.GetProperty("organization").GetString());

@@ -286,6 +286,7 @@ api.MapUnitEndpoints();
 api.MapSecurityEndpoints();
 api.MapAccessReviewEndpoints();
 api.MapTrustEndpoints();
+app.MapSecurityTxt(); // /.well-known/security.txt, only while a contact is set (0.30.0)
 api.MapActivityEndpoints();
 api.MapAnonymiseEndpoints();
 api.MapStorageEndpoints();
