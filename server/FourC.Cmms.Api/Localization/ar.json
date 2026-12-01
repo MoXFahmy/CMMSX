@@ -1500,5 +1500,6 @@
  "New recovery codes were made for your account. The old ones no longer work. If this wasn't you, contact your administrator right away.": "تم إنشاء رموز استرداد جديدة لحسابك. لم تعد الرموز القديمة تعمل. إن لم تكن أنت من فعل ذلك، فتواصل مع مسؤولك فورًا.",
  "A passkey was added to your CMX account": "تمت إضافة مفتاح مرور إلى حسابك في CMX",
  "Passkey added": "تمت إضافة مفتاح مرور",
- "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.": "تمت إضافة مفتاح مرور إلى حسابك. إن لم تكن أنت من فعل ذلك، فأزله من «حسابي» وتواصل مع مسؤولك فورًا."
+ "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.": "تمت إضافة مفتاح مرور إلى حسابك. إن لم تكن أنت من فعل ذلك، فأزله من «حسابي» وتواصل مع مسؤولك فورًا.",
+ "Something changed while this was happening. Try again.": "تغيّر شيء أثناء ذلك. حاول مرة أخرى."
 }

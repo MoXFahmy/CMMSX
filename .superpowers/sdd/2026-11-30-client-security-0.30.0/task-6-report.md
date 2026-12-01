@@ -30,7 +30,6 @@ New: `Features/TwoStepEndpoints.cs`, `Tests/TwoStepSetupTests.cs`. Changed: `Ema
 - Beyond the brief: `AuditScope.IsSensitive` now also masks names ending in `Hashes` (the generic change log would otherwise have recorded `RecoveryCodeHashes`) and `LastTotpStep` is ignored by the change log (noise on every sign-in). Both in Core, no migration.
 
 ## Concerns
-- Re-running setup while already enabled needs no current code (brief's start/confirm have none), so a hijacked session could swap the authenticator; turning off and new codes do need password/code. Task 7/12 may want to require a current code for a replacement.
 - Web activity labels for `TwoStepEnabled`, `TwoStepDisabled`, `RecoveryCodesReplaced` (web `activity.ts`, en/ar.json) are not added: no web part in this task (Task 9). `TwoStepUser.Clear` leaves passkeys to Task 8.
 - `twostep.reset`/`twostep.passkey` templates exist but nothing sends them yet (Tasks 8/12).
 
@@ -39,3 +38,13 @@ New: `Features/TwoStepEndpoints.cs`, `Tests/TwoStepSetupTests.cs`. Changed: `Ema
 - Tests added: `Replacing_the_authenticator_needs_the_current_code` (no code and wrong code refused, secret unchanged, failure counted; right code starts; confirm swaps the secret and the old secret's code stops working) and `Replacing_with_a_recovery_code_uses_it_up`. `Setup_gives_ten_codes_once` now passes a current code when replacing.
 - Command: `WT=<worktree> cmx-test "FullyQualifiedName~TwoStepSetupTests"` -> see result below.
 Result: Passed! Failed 0, Passed 15, Skipped 0, Total 15.
+
+
+## Fix round 1
+1. Lockout: `/off` (and `recovery-codes`, `authenticator/start`) check `IsLockedOutAsync` first (429 "Too many failed attempts. Try again in a few minutes."). `/off` checks the password with `users.CheckPasswordAsync` + `AccessFailedAsync` on failure (no more `CheckPasswordSignInAsync`, which reset the count), and resets the count only after password and code are both right (`recovery-codes` and `start` reset after their code is right). Test `Right_password_and_wrong_codes_still_lock_the_person_out`: 8 x right password + wrong code locks out; 9th is 429; `recovery-codes` is 429 too.
+2. Confirm: if the stored secret already equals the token's, answer 200 `recoveryCodes: null` without an activity entry or e-mail. Race safety: `ConcurrencyStamp` is renewed before the save; a concurrent second save throws `DbUpdateConcurrencyException`, which is answered "already done" if the stored secret is the token's, else "Something changed while this was happening. Try again." (new text, Arabic added). Tests `Confirming_twice_with_the_same_code_is_already_done` (one activity entry, one e-mail) and `Two_confirms_at_once_leave_working_recovery_codes` (two parallel confirms; exactly one returns codes; their keyed hashes are the stored ones; one activity entry). Deviation: the new secret's first code is verified with `lastStep = null`, not `user.LastTotpStep`, because that step belongs to the old secret (a fresh secret has no replay); a repeat is covered by the "already done" check.
+3. `Refuse` now uses `Translator.T(text)`. The language comes from the request's Accept-Language (as for every endpoint), so test `Refusals_are_in_the_persons_language` sends it and gets "لم ينجح هذا الرمز.".
+4. Setup token now carries `userId:secret:state`, state = first 16 hex of SHA-256 of the stored protected secret ("" when none). Confirm refuses ("expired") when it differs. Test `A_setup_token_from_before_two_step_was_turned_on_stops_working`.
+
+Command: `WT=<worktree> cmx-test "FullyQualifiedName~TwoStepSetupTests|FullyQualifiedName~ArabicCoverageTests"`
+Output: Passed! Failed 0, Passed 28, Skipped 0, Total 28.

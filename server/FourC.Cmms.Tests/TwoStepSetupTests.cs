@@ -191,6 +191,96 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Right_password_and_wrong_codes_still_lock_the_person_out()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await SetUpAsync(org.Admin);
+
+        for (var i = 0; i < 8; i++)
+            Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsJsonAsync($"{Base}/off", new { password = "Passw0rd!x", code = "000000" })).StatusCode);
+
+        var locked = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.LockoutEnd).SingleAsync());
+        Assert.True(locked > DateTimeOffset.UtcNow);
+        var ninth = await org.Admin.PostAsJsonAsync($"{Base}/off", new { password = "Passw0rd!x", code = "000000" });
+        Assert.Equal((HttpStatusCode)429, ninth.StatusCode);
+        Assert.Contains("Too many failed attempts", await ninth.Content.ReadAsStringAsync());
+        // Guesses made on one endpoint aren't wiped by another call that is right.
+        Assert.Equal((HttpStatusCode)429, (await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = "000000" })).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Confirming_twice_with_the_same_code_is_already_done()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (token, secret, _) = await StartAsync(org.Admin);
+        var code = Authenticator.Code(secret);
+
+        var first = await Ok(await ConfirmAsync(org.Admin, token, code));
+        var second = await Ok(await ConfirmAsync(org.Admin, token, code));
+
+        Assert.Equal(10, first.GetProperty("recoveryCodes").GetArrayLength());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, second.GetProperty("recoveryCodes").ValueKind);
+        Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().Where(a => a.EntityId == org.AdminId && a.Action == "TwoStepEnabled").ToListAsync()));
+        Assert.Single((await RowsAsync(fx, org.AdminEmail)).Where(r => r.EventKey == "twostep.on"));
+    }
+
+    [SkippableFact]
+    public async Task Two_confirms_at_once_leave_working_recovery_codes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (token, secret, _) = await StartAsync(org.Admin);
+        var code = Authenticator.Code(secret);
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => ConfirmAsync(org.Admin, token, code)));
+        var bodies = new List<System.Text.Json.JsonElement>();
+        foreach (var a in answers) bodies.Add(await Ok(a));
+
+        var withCodes = bodies.Where(b => b.GetProperty("recoveryCodes").ValueKind == System.Text.Json.JsonValueKind.Array).ToList();
+        var returned = Assert.Single(withCodes).GetProperty("recoveryCodes").EnumerateArray().Select(c => c.GetString()!).ToList();
+        var keys = fx.Factory!.Services.GetRequiredService<SecurityKeys>();
+        var stored = (await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.RecoveryCodeHashes).SingleAsync()));
+        Assert.Equal(10, stored.Count);
+        Assert.All(returned, c => Assert.Contains(RecoveryCodes.Hash(c, keys.RecoveryCodeKey), stored));
+        Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().Where(a => a.EntityId == org.AdminId && a.Action == "TwoStepEnabled").ToListAsync()));
+    }
+
+    [SkippableFact]
+    public async Task Refusals_are_in_the_persons_language()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await SetUpAsync(org.Admin);
+        // The app says which language it shows with Accept-Language; the refusal comes back in it.
+        var request = new HttpRequestMessage(HttpMethod.Post, $"{Base}/recovery-codes") { Content = JsonContent.Create(new { code = "000000" }) };
+        request.Headers.Add("Accept-Language", "ar");
+
+        var wrong = await org.Admin.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        Assert.Equal("لم ينجح هذا الرمز.", System.Text.Json.JsonDocument.Parse(await wrong.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString());
+    }
+
+    [SkippableFact]
+    public async Task A_setup_token_from_before_two_step_was_turned_on_stops_working()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (early, earlySecret, _) = await StartAsync(org.Admin); // two-step is off, so no proof was needed
+        var (other, otherSecret, _) = await StartAsync(org.Admin);
+        await Ok(await ConfirmAsync(org.Admin, other, Authenticator.Code(otherSecret, -1)));
+
+        var late = await ConfirmAsync(org.Admin, early, Authenticator.Code(earlySecret));
+
+        Assert.Equal(HttpStatusCode.BadRequest, late.StatusCode);
+        Assert.Contains("expired", await Bad(late));
+        // Still the second authenticator.
+        await Ok(await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = Authenticator.Code(otherSecret) }));
+    }
+
+    [SkippableFact]
     public async Task Turning_off_refused_while_required()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
