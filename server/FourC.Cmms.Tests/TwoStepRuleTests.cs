@@ -172,6 +172,11 @@ public class TwoStepRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoStepNudgedAt, DateTimeOffset.UtcNow.AddDays(-8))));
         Assert.True(Step(await Ok(await org.Admin.GetAsync("/api/auth/me"))).GetProperty("nudge").GetBoolean());
 
+        // An administrator who already uses two-step is exactly who should set the organization's rule.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.TwoStepEnabledAt, DateTimeOffset.UtcNow)));
+        var enabledMe = Step(await Ok(await org.Admin.GetAsync("/api/auth/me")));
+        Assert.Equal((true, true), (enabledMe.GetProperty("enabled").GetBoolean(), enabledMe.GetProperty("nudge").GetBoolean()));
+
         // Once the organization requires anybody, the banner is not needed: the sign-in itself asks.
         await Ok(await Set(org.Admin, "buyers"));
         var after = Step(await Ok(await org.Admin.GetAsync("/api/auth/me")));

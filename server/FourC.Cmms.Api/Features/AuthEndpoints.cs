@@ -477,7 +477,7 @@ public static class AuthEndpoints
         var enabled = user.TwoStepEnabledAt != null;
         var groups = tenant.Settings.Security.RequireTwoStepFor;
         var required = await TwoStepRules.RequiredAsync(db, perms, user, ct);
-        var nudge = !user.IsServiceAccount && !enabled && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
+        var nudge = !user.IsServiceAccount && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
             && (user.TwoStepNudgedAt is null || user.TwoStepNudgedAt < now.AddDays(-7));
         return new { enabled, required, nudge };
     }
