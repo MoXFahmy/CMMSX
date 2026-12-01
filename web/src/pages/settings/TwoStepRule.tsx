@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api, get, post, put } from '@/api/client';
 import type { TwoStepRule as Rule } from '@/api/types';
 import { fromNow, notifyError, notifySuccess } from '@/components/utils';
-import { groupHintKey, groupLabelKey, sameGroups, toggleGroup, toGroups, TWO_STEP_GROUPS } from './twoStepRule';
+import { countsText, groupHintKey, groupLabelKey, sameGroups, toggleGroup, toGroups, TWO_STEP_GROUPS } from './twoStepRule';
 
 type LastChanged = { key: string; userName: string | null; timestamp: string };
 
@@ -50,7 +50,7 @@ export function TwoStepRule({ editable }: { editable: boolean }) {
         <Checkbox key={g} label={t(groupLabelKey(g))} description={t(groupHintKey(g))} disabled={!editable}
           checked={groups.includes(g)} onChange={(e) => setGroups(toggleGroup(groups, g, e.currentTarget.checked))} />
       ))}
-      {counts && groups.length > 0 && <Text fz="sm" role="status">{t('twoStep.counts', { asked: counts.asked, already: counts.already })}</Text>}
+      {counts && groups.length > 0 && <Text fz="sm" role="status">{countsText(t, counts)}</Text>}
       <Text c="dimmed" fz="xs">{t('twoStep.note')}</Text>
       {row && <Text c="dimmed" fz="xs">{t('twoStep.lastChanged', { name: row.userName ?? '—', when: fromNow(row.timestamp) })}</Text>}
       {editable && <Group><Button onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty}>{t('twoStep.save')}</Button></Group>}

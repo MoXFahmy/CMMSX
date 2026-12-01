@@ -3,7 +3,7 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { ApiError, get } from '@/api/client';
 import {
-  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, markNetworkRefused, parseRanges, privateParts, refusedSignOut, subscribeNetworkRefused,
+  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, ltr, markNetworkRefused, parseRanges, privateParts, refusedSignOut, subscribeNetworkRefused,
 } from './networks';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
@@ -70,5 +70,15 @@ describe('allowed networks (0.30.0)', () => {
         'privateRange', 'lastChanged', 'refusedTitle', 'refusedBody', 'signOut', 'tryAgain']) expect(typeof lookup(tree, `networks.${k}`), k).toBe('string');
       expect(typeof lookup(tree, 'activity.actions.SignInRefusedNetwork')).toBe('string');
     }
+  });
+});
+
+describe('your address in a sentence (E2)', () => {
+  it('keeps an IPv6 address left to right inside Arabic text', () => {
+    const shown = ltr('2001:db8::1');
+    expect(shown).toBe('\u20662001:db8::1\u2069'); // left-to-right isolate … pop directional isolate
+    const sentence = String(lookup(ar, 'networks.yourAddress')).replace('{{address}}', shown);
+    expect(sentence).toContain('\u20662001:db8::1\u2069');
+    expect(String(lookup(en, 'networks.yourAddress'))).toContain('{{address}}');
   });
 });

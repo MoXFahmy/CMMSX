@@ -16,28 +16,32 @@ export type DeletionCertificate = {
   timeZone: string;
 };
 
-const inZone = (v: string | null | undefined, timeZone: string | undefined, withTime: boolean): string => {
+const inZone = (v: string | null | undefined, timeZone: string | undefined, withTime: boolean, locale: string): string => {
   if (!v) return '—';
   const d = new Date(v);
   if (Number.isNaN(d.getTime())) return v;
   const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) };
-  try { return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone }).format(d); } catch { return new Intl.DateTimeFormat('en-GB', opts).format(d); } // an unknown zone: the reader's own
+  try { return new Intl.DateTimeFormat(locale, { ...opts, timeZone }).format(d); } catch { return new Intl.DateTimeFormat(locale, opts).format(d); } // an unknown zone: the reader's own
 };
-/** A moment as the day in the client's time zone ("11 Jan 2027"). Days that are only dates (gone-by dates) are shown with `fmtDate` as they are. */
-export const fmtDateIn = (v: string | null | undefined, timeZone: string | undefined) => inZone(v, timeZone, false);
+/**
+ * A moment as the day in the client's time zone ("11 Jan 2027"). Days that are only dates (gone-by dates) are shown with `fmtDate` as they are.
+ * `locale`: English for the console; the client's pages pass the reader's (`dateLocale`).
+ */
+export const fmtDateIn = (v: string | null | undefined, timeZone: string | undefined, locale = 'en-GB') => inZone(v, timeZone, false, locale);
 /** A moment as day and time in the client's time zone. */
-export const fmtDateTimeIn = (v: string | null | undefined, timeZone: string | undefined) => inZone(v, timeZone, true);
+export const fmtDateTimeIn = (v: string | null | undefined, timeZone: string | undefined, locale = 'en-GB') => inZone(v, timeZone, true, locale);
 
 export const CERTIFICATE_KEY = (id: string) => ['operator', 'deletions', id, 'certificate'];
 
 /**
  * Where the certificate stands, in one line. The copies in Ireland go within 35 days (about five weeks): an export copy is hidden at 30 days, but
- * its locked version goes a few days later, so the text never says 30.
+ * its locked version goes a few days later, so the text never says 30. Only the FILE copies there are purged (the database snapshots in Ireland's
+ * vault expire by the "Database backups gone by" date), so it always says "file copies", as the verify page does.
  */
 export function statusLine(c: Pick<DeletionCertificate, 'final' | 'irelandPurgedAt' | 'filesNotDeleted'> & { timeZone?: string }): string {
-  if (c.final && c.irelandPurgedAt) return `Final. The copies kept in Ireland were purged on ${fmtDateIn(c.irelandPurgedAt, c.timeZone)}.`;
+  if (c.final && c.irelandPurgedAt) return `Final. The file copies kept in Ireland were purged on ${fmtDateIn(c.irelandPurgedAt, c.timeZone)}.`;
   const waiting: string[] = [];
-  if (!c.irelandPurgedAt) waiting.push('the copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks)');
+  if (!c.irelandPurgedAt) waiting.push('the file copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks)');
   if (c.filesNotDeleted > 0) waiting.push(filesText(c.filesNotDeleted));
   return `Provisional: ${waiting.join(', and ')}. The verify page shows this certificate as final once these are dealt with.`;
 }

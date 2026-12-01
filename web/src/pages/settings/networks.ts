@@ -16,6 +16,12 @@ export function parseRanges(text: string): string[] {
 /** The ranges as the text box shows them: one on each line. */
 export const joinRanges = (ranges: readonly string[]) => ranges.join('\n');
 
+/**
+ * An address inside a sentence, kept left to right (Unicode isolates): in Arabic an IPv6 address's colons and digits would otherwise be
+ * reordered by the right-to-left text around it.
+ */
+export const ltr = (text: string) => `\u2066${text}\u2069`;
+
 type Parsed = { v6: boolean; value: bigint };
 
 function parseV4(text: string): bigint | null {

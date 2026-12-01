@@ -83,7 +83,7 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
           <>
             <Text fz="sm">{signedIn.map((p) => (isYou(p, meId) ? `${p.name} (${t('securityOverview.signedIn.you')})` : p.name)).join(', ')}</Text>
             {signedIn.some((p) => isYou(p, meId)) && <Text fz="sm" c="dimmed">{t('securityOverview.signedIn.setUpYours')} <Link to="/account/two-step">{t('securityOverview.signedIn.setUpLink')}</Link></Text>}
-            {editable && othersSignedIn(signedIn, meId).length > 0 && <Group><Button color="red" variant="light" loading={signOut.isPending} onClick={() => confirmAction(t('securityOverview.signedIn.signOutQuestion'), () => signOut.mutateAsync())}>{t('securityOverview.signedIn.signOut')}</Button></Group>}
+            {editable && othersSignedIn(signedIn, meId).length > 0 && <Group><Button color="red" variant="light" loading={signOut.isPending} onClick={() => confirmAction(t('securityOverview.signedIn.signOutQuestion'), () => signOut.mutate())}>{t('securityOverview.signedIn.signOut')}</Button></Group>}
           </>
         )}
       </Stack></Card>

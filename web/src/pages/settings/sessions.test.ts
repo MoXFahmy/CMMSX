@@ -57,6 +57,14 @@ describe('session limits (0.30.0)', () => {
     expect(endedFrom(401, h({ 'X-Session-Ended': 'soon' }))).toBeNull();
   });
 
+  it('"not set" says what really happens, and doesn\'t read like the "12 hours" choice (E3)', () => {
+    for (const tree of [en, ar]) expect(String(lookup(tree, 'sessions.idleNone'))).toContain('30'); // the Android app (and a kept technician view) keep 30 days
+    expect(String(lookup(en, 'sessions.idleNone'))).toContain('12 hours unused in a browser');
+    expect(String(lookup(en, 'sessions.idleNone'))).toContain('Android app');
+    expect(String(lookup(ar, 'sessions.idleNone'))).toContain('أندرويد');
+    expect(String(lookup(en, 'sessions.idleNone'))).not.toMatch(/^Not set \(12 hours/);
+  });
+
   it('has the settings and force-out phrases in both languages', () => {
     const keys = ['title', 'intro', 'idle', 'idleHint', 'idleNone', 'max', 'maxHint', 'maxNone', 'appNote', 'lastChanged'];
     const force = ['title', 'intro', 'reset', 'resetHint', 'resetSelf', 'newPassword', 'confirm', 'done', 'action'];

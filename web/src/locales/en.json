@@ -162,7 +162,9 @@
     "passkeyNeedsEmail": "Type your e-mail first to use a passkey.",
     "passkeyCancelled": "The passkey wasn't used. Try again, or sign in with your password.",
     "setupTitle": "Set up two-step sign-in",
-    "noMethodHere": "Use your passkey on the CMX website, or sign in with a recovery code."
+    "noMethodHere": "Use your passkey on the CMX website, or sign in with a recovery code.",
+    "somethingWrong": "Something went wrong. Try again.",
+    "noConnection": "No connection. Check your signal and try again."
   },
   "status": {
     "Active": "Active",
@@ -3357,7 +3359,7 @@
     "intro": "Limit how long people stay signed in in a browser, the technician view included. Leave both empty to keep things as they are today.",
     "idle": "Sign out after no use for",
     "idleHint": "Counted from the person's last request. A change reaches people already signed in within a minute.",
-    "idleNone": "Not set (12 hours, as today)",
+    "idleNone": "Not set: as before (12 hours unused in a browser; 30 days in the Android app and in a technician view kept signed in)",
     "max": "Longest sign-in",
     "maxHint": "Counted from when the person signed in, however much they use CMX. A change reaches people already signed in within a minute.",
     "maxNone": "Not set (no maximum)",
@@ -3555,7 +3557,11 @@
       "buyers": "People who can create purchase orders.",
       "everyone": "Every person who signs in. This covers the other three."
     },
-    "counts": "{{asked}} people will be asked to set up two-step at their next sign-in; {{already}} already use it.",
+    "counts": "{{asked}}; {{already}}.",
+    "asked_one": "{{count}} person will be asked to set up two-step at their next sign-in",
+    "asked_other": "{{count}} people will be asked to set up two-step at their next sign-in",
+    "already_one": "{{count}} already uses it",
+    "already_other": "{{count}} already use it",
     "note": "People already signed in are not signed out. Service accounts and API keys are never asked.",
     "save": "Save two-step rule",
     "lastChanged": "Last changed by {{name}}, {{when}}",
@@ -3908,7 +3914,7 @@
     },
     "encryption": {
       "title": "Encryption",
-      "p1": "In transit: everything between your browser or phone and AWS CloudFront, the entry point to CMX, goes over HTTPS (TLS 1.2 or newer), and browsers are told to use HTTPS only. Plain HTTP requests are sent on to HTTPS. From CloudFront to the application the traffic travels inside AWS's private network, on a path with no public address; it is not encrypted again on that last step.",
+      "p1": "In transit: everything between your browser or phone and AWS CloudFront, the entry point to CMX, goes over HTTPS (TLS 1.2 or newer on cmx.cworks.com.eg), and browsers are told to use HTTPS only. Plain HTTP requests are sent on to HTTPS. From CloudFront to the application the traffic travels inside AWS's private network, on a path with no public address; it is not encrypted again on that last step.",
       "p2": "At rest: the database's storage is encrypted (AWS RDS encryption), and so are the buckets that hold attachments, exports and database exports (AWS S3 encryption). The buckets refuse connections that are not encrypted.",
       "p3": "The copies in Ireland are encrypted as well: the database backup copies and the backup vault use an encryption key kept for CMX in Ireland (AWS KMS, with automatic key rotation), and the Ireland buckets use S3 encryption."
     },
@@ -3952,7 +3958,7 @@
       "i1": "Export it on demand. Administrators who see every site can prepare a full copy: a readable file for each kind of record, plus your files. It can be downloaded for 7 days, and one copy can be prepared every 24 hours.",
       "i2": "Switch on a monthly export. On the 1st of each month a copy is prepared and kept for 7 days, and the administrators are e-mailed.",
       "i3": "Have your organization deleted, with a deletion certificate. CWorks deletes the organization's records and files and issues a certificate with a verification code. It shows when the deletion finished, whether CWorks has purged the file copies kept in Ireland, and the date by which the database backup copies have expired. Anyone can check it on the verify page without signing in.",
-      "p2": "After a deletion, backups expire on their own: database copies, in London and in Ireland, within about 12 months, and old file versions in London within 90 days. The file copies kept in Ireland (attachments and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion."
+      "p2": "After a deletion, backups expire on their own: database copies, in London and in Ireland, within about 12 months, and old file versions in London within 90 days. The file copies kept in Ireland (attachments, logos, import uploads and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion."
     },
     "subprocessors": {
       "title": "Sub-processors",

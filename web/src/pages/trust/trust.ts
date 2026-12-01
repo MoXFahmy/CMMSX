@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client';
 import { fmtDate } from '@/components/utils';
 import { fmtDateIn, fmtDateTimeIn } from '@/operator/certificate';
+import { dateLocale } from '@/language';
 
 /**
  * The public trust page and the verify page (0.30.0). The text awaits the owner's approval (D4, R69): the page ships hidden (D9) and
@@ -65,7 +66,7 @@ export function reviewFacts(t: T, r: VerifyReview): Fact[] {
   return [
     { label: t('trustVerify.review.organization'), value: r.organization },
     { label: t('trustVerify.review.signedOffBy'), value: r.signedOffBy },
-    { label: t('trustVerify.review.signedOffAt'), value: fmtDateTimeIn(r.signedOffAt, r.timeZone) },
+    { label: t('trustVerify.review.signedOffAt'), value: fmtDateTimeIn(r.signedOffAt, r.timeZone, dateLocale()) },
     { label: t('trustVerify.review.people'), value: String(r.people) },
     { label: t('trustVerify.review.fingerprint'), value: r.fingerprint },
   ];
@@ -75,9 +76,9 @@ export function reviewFacts(t: T, r: VerifyReview): Fact[] {
 export function deletionFacts(t: T, d: VerifyDeletion): Fact[] {
   return [
     { label: t('trustVerify.deletion.clientName'), value: d.clientName },
-    { label: t('trustVerify.deletion.deletedAt'), value: fmtDateTimeIn(d.deletedAt, d.timeZone) },
+    { label: t('trustVerify.deletion.deletedAt'), value: fmtDateTimeIn(d.deletedAt, d.timeZone, dateLocale()) },
     { label: t('trustVerify.deletion.status'), value: t(d.final ? 'trustVerify.deletion.final' : 'trustVerify.deletion.provisional') },
-    { label: t('trustVerify.deletion.irelandPurgedAt'), value: d.irelandPurgedAt ? fmtDateIn(d.irelandPurgedAt, d.timeZone) : t('trustVerify.deletion.irelandPending') },
+    { label: t('trustVerify.deletion.irelandPurgedAt'), value: d.irelandPurgedAt ? fmtDateIn(d.irelandPurgedAt, d.timeZone, dateLocale()) : t('trustVerify.deletion.irelandPending') },
     { label: t('trustVerify.deletion.databaseCopiesGoneBy'), value: fmtDate(d.databaseCopiesGoneBy) },
   ];
 }

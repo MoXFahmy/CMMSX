@@ -66,7 +66,7 @@ export function DeletionCertificatePage() {
     ['Client', c.clientName], ['Client id', c.clientId], ['Created', fmtDateIn(c.createdAt, c.timeZone)], ['Deleted', fmtDateTimeIn(c.deletedAt, c.timeZone)], ['Deleted by', c.deletedBy],
     ['Export', c.exportUsed ? 'An export was made before the deletion.' : `No export: ${c.skippedExportReason ?? 'no reason recorded'}`],
     ['London files erased', c.londonFilesErasedAt && c.filesNotDeleted === 0 ? fmtDateTimeIn(c.londonFilesErasedAt, c.timeZone) : filesText(c.filesNotDeleted)], ['London old versions gone by', fmtDate(c.londonVersionsGoneBy)],
-    ['Ireland copies purged', c.irelandPurgedAt ? fmtDateTimeIn(c.irelandPurgedAt, c.timeZone) : 'Not yet'], ['Database backups gone by', fmtDate(c.databaseCopiesGoneBy)],
+    ['File copies in Ireland purged', c.irelandPurgedAt ? fmtDateTimeIn(c.irelandPurgedAt, c.timeZone) : 'Not yet'], ['Database backups gone by', fmtDate(c.databaseCopiesGoneBy)],
   ];
   const removed = countLines(c.counts);
   return (

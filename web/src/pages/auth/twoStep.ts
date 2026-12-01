@@ -1,5 +1,8 @@
 /** Helpers for two-step sign-in (0.30.0): codes, the methods a sign-in offers, passkeys on the web only, the recovery-codes file. */
 
+import i18n from '@/i18n';
+import { ApiError } from '@/api/client';
+
 export type TwoStepMethod = 'authenticator' | 'recovery' | 'passkey';
 const METHODS: readonly TwoStepMethod[] = ['authenticator', 'recovery', 'passkey'];
 
@@ -71,15 +74,19 @@ export function codesFile(codes: string[], orgName: string, extra: { now?: Date;
   return [title, ...(orgName ? [orgName] : []), dateOf(now), '', note, '', ...codes, ''].join('\n');
 }
 
-/** The server's own words for a refusal (already in the reader's language): its `title`, not the fixed message the client keeps for a 403. */
+/**
+ * The server's own words for a refusal (already in the reader's language): its `title`, not the fixed message the client keeps for a 403. Else
+ * the message of an error made here with translated text (a plain `Error`). Never English the reader didn't choose: a browser's own text (a
+ * passkey prompt's DOMException, a TypeError) or the client's fixed messages become "no connection" or "something went wrong", translated.
+ */
 export function titleOf(e: unknown): string {
   if (e && typeof e === 'object') {
     const title = (e as { body?: { title?: unknown } }).body?.title;
     if (typeof title === 'string' && title) return title;
-    const message = (e as { message?: unknown }).message;
-    if (typeof message === 'string' && message) return message;
   }
-  return 'Something went wrong';
+  if (e instanceof ApiError) return i18n.t(e.status === 0 ? 'auth.noConnection' : 'auth.somethingWrong');
+  if (e instanceof Error && Object.getPrototypeOf(e) === Error.prototype && e.message) return e.message;
+  return i18n.t('auth.somethingWrong');
 }
 
 /** The extra line a refusal carries (the clock hint after a code from a few steps away), when it asks for one. */

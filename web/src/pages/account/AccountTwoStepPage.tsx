@@ -87,6 +87,14 @@ function AuthenticatorModal({ state, opened, onClose }: { state: MyTwoStep; open
   const [error, setError] = useState<string | null>(null);
   const [codesShown, setCodesShown] = useState(false);
   const auto = useRef(false);
+  // What the window opened as (V1). Confirming changes the person's state while the window is open, and while it closes, but its title and
+  // body stay the ones it opened with ("Set up the authenticator app", not "Replace…") until it closes; each opening starts afresh.
+  const [openedAs, setOpenedAs] = useState(state);
+  const [wasOpened, setWasOpened] = useState(false);
+  if (opened !== wasOpened) {
+    setWasOpened(opened);
+    if (opened) { setOpenedAs(state); setSetup(null); setProof(''); setError(null); setCodesShown(false); }
+  }
 
   const start = async () => {
     setLoading(true); setError(null);
@@ -96,7 +104,7 @@ function AuthenticatorModal({ state, opened, onClose }: { state: MyTwoStep; open
   };
   // Nothing to prove yet (two-step is off): the secret is made as soon as the window opens.
   useEffect(() => {
-    if (!opened) { auto.current = false; setSetup(null); setProof(''); setError(null); setCodesShown(false); return; }
+    if (!opened) { auto.current = false; return; }
     if (!state.enabled && !auto.current) { auto.current = true; void start(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
@@ -104,15 +112,15 @@ function AuthenticatorModal({ state, opened, onClose }: { state: MyTwoStep; open
   const done = async () => { notifySuccess(t('myTwoStep.authenticatorOn')); await changed(); onClose(); };
   return (
     // Once the recovery codes are on screen the window stays until they are saved: they are shown only once.
-    <Modal opened={opened} onClose={onClose} title={state.authenticator ? t('myTwoStep.replaceAuthenticator') : t('myTwoStep.setUpAuthenticator')} size="md" centered
+    <Modal opened={opened} onClose={onClose} title={openedAs.authenticator ? t('myTwoStep.replaceAuthenticator') : t('myTwoStep.setUpAuthenticator')} size="md" centered
       closeOnClickOutside={!codesShown} closeOnEscape={!codesShown} withCloseButton={!codesShown}>
       {setup ? (
         <TwoStepSetup setup={setup} orgName={me?.tenant.name} onCodes={() => { setCodesShown(true); void changed(); }} onDone={() => void done()} onRestart={() => { setSetup(null); if (!state.enabled) void start(); }}
           confirm={async (code) => (await post<{ recoveryCodes: string[] | null }>(BASE + '/authenticator/confirm', { setupToken: setup.setupToken, code })).recoveryCodes} />
-      ) : state.enabled ? (
+      ) : openedAs.enabled ? (
         <form onSubmit={(e) => { e.preventDefault(); void start(); }}>
           <Stack>
-            {state.authenticator && <Text fz="sm">{t('myTwoStep.replaceHint')}</Text>}
+            {openedAs.authenticator && <Text fz="sm">{t('myTwoStep.replaceHint')}</Text>}
             <ProofField state={state} value={proof} onChange={setProof} />
             {error && <Alert color="red" variant="light" role="alert">{error}</Alert>}
             <Group justify="flex-end">

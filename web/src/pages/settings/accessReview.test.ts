@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { canSignOff, decisionBody, decisionOf, personPath, isDeactivated, progress, printFooter, reviewTimes, sitesText, twoStepText, type ReviewFile, type ReviewRow } from './accessReview';
@@ -104,21 +105,31 @@ describe('opening the person and deciding', () => {
 });
 
 describe('the printed review shows the organization\'s days (R70)', () => {
+  // A winter date: Cairo is UTC+2 then, with no summer-time rule for this ICU's time-zone data to differ on (C3).
   const file = (timeZone?: string): Pick<ReviewFile, 'snapshot' | 'timeZone'> => ({
-    snapshot: { organization: 'Acme', reviewer: 'Sam', startedAt: '2040-06-30T20:00:00Z', signedOffAt: '2040-06-30T21:30:00Z', cmxVersion: '0.30.0', rows: [] }, timeZone,
+    snapshot: { organization: 'Acme', reviewer: 'Sam', startedAt: '2041-01-10T20:00:00Z', signedOffAt: '2041-01-10T22:30:00Z', cmxVersion: '0.30.0', rows: [] }, timeZone,
   });
 
   it('a time shortly after midnight in Cairo prints the Cairo day, not the UTC day', () => {
     const times = reviewTimes(file('Africa/Cairo'));
-    expect(times.signedOffDay).toContain('1 Jul 2040'); // 21:30 UTC on 30 June is 00:30 on 1 July in Cairo (UTC+3 in summer)
-    expect(times.signedOff).toContain('1 Jul 2040');
+    expect(times.signedOffDay).toContain('11 Jan 2041'); // 22:30 UTC on 10 January is 00:30 on 11 January in Cairo (UTC+2 in winter)
+    expect(times.signedOff).toContain('11 Jan 2041');
     expect(times.signedOff).toContain('00:30');
-    expect(times.started).toContain('30 Jun 2040'); // 23:00 in Cairo, still the 30th
-    expect(times.day('2040-06-30T21:30:00Z')).toContain('1 Jul 2040');
+    expect(times.started).toContain('10 Jan 2041'); // 22:00 in Cairo, still the 10th
+    expect(times.day('2041-01-10T22:30:00Z')).toContain('11 Jan 2041');
     expect(times.day(null)).toBe('—');
   });
 
   it('an organization in UTC prints the UTC day', () => {
-    expect(reviewTimes(file('UTC')).signedOffDay).toContain('30 Jun 2040');
+    expect(reviewTimes(file('UTC')).signedOffDay).toContain('10 Jan 2041');
+  });
+
+  it('an Arabic reader gets the dates in Arabic, still the organization\'s day (E8)', async () => {
+    try {
+      await i18n.changeLanguage('ar');
+      const arabic = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Cairo' }).format(new Date('2041-01-10T22:30:00Z'));
+      expect(reviewTimes(file('Africa/Cairo')).signedOffDay).toBe(arabic);
+      expect(arabic).not.toBe('11 Jan 2041');
+    } finally { await i18n.changeLanguage('en'); }
   });
 });

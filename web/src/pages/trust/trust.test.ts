@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { ApiError } from '@/api/client';
@@ -86,6 +87,18 @@ describe('the verify page', () => {
     expect(rows[4].value).toBe('abc123');
   });
 
+  it('dates follow the reader\'s language, in the organization\'s zone (E8)', async () => {
+    const r: VerifyReview = { kind: 'access-review', organization: 'Acme', signedOffBy: 'Sam', signedOffAt: '2027-01-10T22:30:00Z', people: 4, fingerprint: 'abc123', timeZone: 'Africa/Cairo' };
+    expect(reviewFacts(t, r)[2].value).toContain('11 Jan 2027');
+    try {
+      await i18n.changeLanguage('ar');
+      const arabic = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })
+        .format(new Date('2027-01-10T22:30:00Z'));
+      expect(reviewFacts(t, r)[2].value).toBe(arabic);
+      expect(reviewFacts(t, r)[2].value).not.toContain('Jan');
+    } finally { await i18n.changeLanguage('en'); }
+  });
+
   it('lists a deletion\'s facts, with final or provisional and the Ireland purge', () => {
     const d: VerifyDeletion = { kind: 'deletion', clientName: 'Acme', deletedAt: '2027-01-10T10:00:00Z', final: false, irelandPurgedAt: null, databaseCopiesGoneBy: '2028-01-10', timeZone: 'Africa/Cairo' };
     const rows = deletionFacts(t, d);
@@ -116,12 +129,16 @@ describe('claims that must stay accurate (fix round 1)', () => {
 
   it('says the Ireland purge covers file copies, and database copies expire in London and in Ireland', () => {
     const text = all(en);
-    expect(text).toContain('The file copies kept in Ireland (attachments and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion');
+    // Every file folder dr-purge-org.sh empties: attachments, the logo and exports (the id without dashes), import uploads (with dashes).
+    expect(text).toContain('The file copies kept in Ireland (attachments, logos, import uploads and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion');
     expect(text).toContain('database copies, in London and in Ireland, within about 12 months');
   });
 
   it('says where the web connection stops being HTTPS, and that session limits are for the web', () => {
     expect(all(en)).toContain('it is not encrypted again on that last step');
+    // TLS 1.2 is the minimum on the site's own address only; the old CloudFront address still accepts older versions.
+    expect(all(en)).toContain('TLS 1.2 or newer on cmx.cworks.com.eg');
+    expect(all(ar)).toContain('cmx.cworks.com.eg');
     expect(all(en)).toContain('The Android app keeps its own 30-day sign-in');
   });
 

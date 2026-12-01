@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from '@/api/client';
 import { codesFile, codesFileName, isPhone, looksLikeRecoveryCode, methodsOf, normaliseCode, otpauthHref, passkeysOffered, proofOf, titleOf, usableMethods } from './twoStep';
 
 describe('codes (0.30.0)', () => {
@@ -103,8 +104,21 @@ describe('phone helpers', () => {
 describe('titleOf', () => {
   it('shows the server\'s title (already in the reader\'s language), not a fixed message', () => {
     expect(titleOf({ message: 'You do not have permission to do this.', body: { title: 'Sign in on the web with your passkey.' } })).toBe('Sign in on the web with your passkey.');
-    expect(titleOf(new Error('No connection.'))).toBe('No connection.');
-    expect(titleOf('x')).toBe('Something went wrong');
+    expect(titleOf(new Error('The passkey wasn\'t used.'))).toBe('The passkey wasn\'t used.'); // made here, already translated
+    expect(titleOf('x')).toBe('Something went wrong. Try again.');
+  });
+
+  it('never shows English the reader didn\'t choose: browser errors and the client\'s fixed texts are translated (E1)', async () => {
+    const { default: i18n } = await import('@/i18n');
+    try {
+      await i18n.changeLanguage('ar');
+      const ar = (key: string) => i18n.t(key);
+      expect(titleOf(new DOMException('The operation either timed out or was not allowed.', 'SecurityError'))).toBe(ar('auth.somethingWrong'));
+      expect(titleOf(new TypeError('Failed to fetch'))).toBe(ar('auth.somethingWrong'));
+      expect(titleOf(new ApiError(0, 'No connection. Check your signal and try again.'))).toBe(ar('auth.noConnection'));
+      expect(titleOf(new ApiError(403, 'You do not have permission to do this.'))).toBe(ar('auth.somethingWrong'));
+      expect(ar('auth.somethingWrong')).not.toMatch(/[A-Za-z]/);
+    } finally { await i18n.changeLanguage('en'); }
   });
 });
 

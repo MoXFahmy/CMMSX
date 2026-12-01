@@ -1,4 +1,5 @@
 import { fmtDateIn, fmtDateTimeIn } from '@/operator/certificate';
+import { dateLocale } from '@/language';
 
 /** Quarterly access reviews (0.30.0): the shapes the server sends and the plain logic of the screens. */
 
@@ -78,11 +79,16 @@ export const personPath = (row: Pick<ReviewRow, 'personId' | 'kind'>) =>
 /** What is sent for a decision: the person leaves with "deactivate". */
 export const decisionBody = (decision: Decision, note: string) => ({ decision: decision === 'deactivated' ? 'deactivate' : decision, note: note.trim() || null });
 
-/** The review's times as the organization's own days (its time zone, not the printer's browser's): the same days the public verify page shows. */
+/**
+ * The review's times as the organization's own days (its time zone, not the printer's browser's), in the reader's language: the same days the
+ * public verify page shows.
+ */
 export function reviewTimes(file: Pick<ReviewFile, 'snapshot' | 'timeZone'>): { started: string; signedOff: string; signedOffDay: string; day: (v: string | null | undefined) => string } {
   const zone = file.timeZone;
+  const locale = dateLocale();
   return {
-    started: fmtDateTimeIn(file.snapshot.startedAt, zone), signedOff: fmtDateTimeIn(file.snapshot.signedOffAt, zone), signedOffDay: fmtDateIn(file.snapshot.signedOffAt, zone),
-    day: (v) => (v ? fmtDateIn(v, zone) : '—'),
+    started: fmtDateTimeIn(file.snapshot.startedAt, zone, locale), signedOff: fmtDateTimeIn(file.snapshot.signedOffAt, zone, locale),
+    signedOffDay: fmtDateIn(file.snapshot.signedOffAt, zone, locale),
+    day: (v) => (v ? fmtDateIn(v, zone, locale) : '—'),
   };
 }

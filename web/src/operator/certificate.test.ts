@@ -19,6 +19,12 @@ describe('deletion certificate', () => {
     expect(line).not.toContain('30 days');
   });
 
+  it('says the purge is of the file copies in Ireland (database snapshots there expire on their own)', () => {
+    expect(statusLine({ final: true, irelandPurgedAt: '2026-03-05T09:00:00Z', filesNotDeleted: 0 })).toBe('Final. The file copies kept in Ireland were purged on 5 Mar 2026.');
+    expect(statusLine({ final: false, irelandPurgedAt: null, filesNotDeleted: 0 })).toContain('the file copies kept in Ireland are still to be purged');
+    expect(statusLine({ final: false, irelandPurgedAt: null, filesNotDeleted: 0 })).not.toMatch(/the copies kept in Ireland/);
+  });
+
   it('stays provisional while files remain, even when Ireland is purged', () => {
     const line = statusLine({ final: false, irelandPurgedAt: '2026-03-05T09:00:00Z', filesNotDeleted: 2 });
     expect(line).toMatch(/^Provisional/);

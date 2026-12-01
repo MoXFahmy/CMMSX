@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError, get, put } from '@/api/client';
 import type { NetworksRule as Rule } from '@/api/types';
 import { fromNow, notifyError, notifySuccess } from '@/components/utils';
-import { joinRanges, parseRanges, privateParts } from './networks';
+import { joinRanges, ltr, parseRanges, privateParts } from './networks';
 
 type LastChanged = { key: string; userName: string | null; timestamp: string };
 
@@ -46,7 +46,7 @@ export function NetworksRule({ editable }: { editable: boolean }) {
       <Text c="dimmed" fz="sm">{t('networks.personNote')}</Text>
       <Text fz="sm" role="status">
         {data.yourAddress
-          ? t('networks.yourAddress', { address: data.yourAddress })
+          ? t('networks.yourAddress', { address: ltr(data.yourAddress) })
           : t('networks.yourAddressUnknown')}
       </Text>
       <Textarea label={t('networks.rangesLabel')} description={t('networks.rangesHint')} dir="ltr" autosize minRows={3} maxRows={10}
