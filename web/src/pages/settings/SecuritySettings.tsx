@@ -9,6 +9,7 @@ import { fromNow, handleFormError, notifySuccess } from '@/components/utils';
 import { DEFAULT_SECURITY, securityProblems } from '@/pages/auth/signIn';
 import { AlertsRule } from './AlertsRule';
 import { NetworksRule } from './NetworksRule';
+import { SessionsRule } from './SessionsRule';
 import { TwoStepRule } from './TwoStepRule';
 
 type Key = 'passwordMinLength' | 'passwordExpiryDays' | 'passwordHistory' | 'oneSessionPerUser' | 'activityRetentionMonths';
@@ -53,6 +54,7 @@ export function SecuritySettings({ editable }: { editable: boolean }) {
     <TwoStepRule editable={editable} />
     <NetworksRule editable={editable} />
     <AlertsRule editable={editable} />
+    <SessionsRule editable={editable} />
     <form onSubmit={submit}>
       <Stack>
         <Card><Stack>

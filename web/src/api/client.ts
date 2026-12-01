@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { SITE_HEADER, siteHeader } from '@/components/siteSwitch';
 import { markPasswordExpired } from '@/pages/auth/signIn';
+import { endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
 export class ApiError extends Error {
   status: number;
@@ -54,6 +55,9 @@ async function request(path: string, init?: RequestInit & { json?: unknown }): P
   catch { throw new ApiError(0, NO_CONNECTION); }
   // An expired password (0.25.0) signs the person out; the sign-in page says why and asks for a new one.
   if (res.status === 401 && res.headers.get('X-Password-Expired') === '1') markPasswordExpired();
+  // The organization's session limit ended the sign-in (0.30.0): the sign-in page says which.
+  const ended = endedFrom(res.status, res.headers);
+  if (ended) markSessionEnded(ended.kind, ended.minutes);
   // This network isn't allowed for the person's role (0.30.0): the whole page says so; the session stays, so coming back inside carries on.
   if (isNetworkRefusal(res.status, res.headers)) markNetworkRefused();
   if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('cmms:unauthorized'));

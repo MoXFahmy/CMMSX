@@ -269,8 +269,9 @@ public static class SignInGate
             }
         }
         var userAgent = http.Request.Headers.UserAgent.ToString();
+        // The organization's session limits (0.30.0) apply to every browser sign-in, the technician view included; the Android app keeps its own.
         var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, LongSignIn(opts, userAgent) ? TechnicianSignIn : Sessions.DefaultLifetime,
-            VisitorCountry.Of(http, services.GetRequiredService<IConfiguration>()), ct, secondStep);
+            VisitorCountry.Of(http, services.GetRequiredService<IConfiguration>()), await SessionLimits.OfAsync(db, user.TenantId, ct), ct, secondStep);
         user.LastLoginAt = DateTimeOffset.UtcNow;
         AuditLog.Event(db, "AppUser", user.Id, "SignedIn", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
         // The device and country are remembered, and the person told when the organization asks for it and this one is new (0.30.0, Task 11).
@@ -293,7 +294,12 @@ public static class SignInGate
     {
         var props = new AuthenticationProperties { IsPersistent = opts.RememberMe };
         props.Items[Sessions.Key] = session.Id.ToString();
-        if (LongSignIn(opts, http.Request.Headers.UserAgent.ToString())) props.ExpiresUtc = DateTimeOffset.UtcNow.Add(TechnicianSignIn);
+        var userAgent = http.Request.Headers.UserAgent.ToString();
+        if (LongSignIn(opts, userAgent)) props.ExpiresUtc = DateTimeOffset.UtcNow.Add(TechnicianSignIn);
+        // An idle limit (0.30.0) on a browser: the cookie outlasts it (twice as long, renewed as it is used), so the server's own check is what
+        // ends the sign-in, with its reason, and not the cookie running out unseen.
+        if (!session.AppSession && (await SessionLimits.OfAsync(http.RequestServices.GetRequiredService<CmmsDbContext>(), user.TenantId, http.RequestAborted)).Idle is { } idle)
+            props.ExpiresUtc = DateTimeOffset.UtcNow + idle * 2;
         await http.RequestServices.GetRequiredService<SignInManager<AppUser>>().SignInWithClaimsAsync(user, props, []);
         return Results.Ok(new { ok = true });
     }

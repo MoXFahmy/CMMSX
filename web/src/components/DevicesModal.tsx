@@ -24,6 +24,9 @@ export function DevicesModal({ opened, onClose, user }: { opened: boolean; onClo
   const signOutOthers = async () => {
     try { await post('/auth/me/devices/sign-out-others'); notifySuccess(t('devices.othersSignedOut')); await reload(); } catch (e) { notifyError(e); }
   };
+  const signOutEverywhere = async () => {
+    try { await post('/auth/me/devices/sign-out-everywhere'); notifySuccess(t('devices.everywhereSignedOut')); window.dispatchEvent(new Event('cmms:unauthorized')); } catch (e) { notifyError(e); }
+  };
   return (
     <Modal opened={opened} onClose={onClose} title={user ? t('devices.titleFor', { name: user.fullName }) : t('devices.title')} size="lg">
       <Stack>
@@ -42,6 +45,7 @@ export function DevicesModal({ opened, onClose, user }: { opened: boolean; onClo
         {!user && (data ?? []).some((d) => !d.current) && (
           <Button variant="default" color="red" onClick={() => void signOutOthers()}>{t('devices.signOutOthers')}</Button>
         )}
+        {!user && <Button variant="light" color="red" onClick={() => void signOutEverywhere()}>{t('devices.signOutEverywhere')}</Button>}
       </Stack>
     </Modal>
   );

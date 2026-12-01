@@ -19,13 +19,24 @@ public static class Sessions
     public const string RevokedHeader = "X-Session-Revoked";
     /// <summary>0.25.0: the person's password expired; the web and the phone ask for a new one (and keep the phone's queued changes).</summary>
     public const string PasswordExpiredHeader = "X-Password-Expired";
+    /// <summary>0.30.0: the organization's session limit ended the sign-in: <c>idle</c> (no use for the set time) or <c>max</c> (the maximum length). The web says so at sign-in.</summary>
+    public const string EndedHeader = "X-Session-Ended";
+    /// <summary>0.30.0: with <see cref="EndedHeader"/>, the limit that was reached in whole minutes, so the sign-in page can say "after 30 minutes".</summary>
+    public const string LimitHeader = "X-Session-Limit";
     private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(10);
     /// <summary>How long an ordinary sign-in lasts without use (sliding); the Android app and technician view get 30 days.</summary>
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromHours(12);
 
-    /// <summary>The latest the sign-in can run out: last use (known to within <see cref="TouchEvery"/>) plus its lifetime.</summary>
-    private static DateTimeOffset ExpiresAt(DateTimeOffset seen, TimeSpan lifetime) => seen + lifetime + TouchEvery;
+    /// <summary>How often the last use is written: every 10 minutes, or a tenth of a short idle limit (0.30.0), so the limit is honoured to within 10%.</summary>
+    public static TimeSpan TouchFor(TimeSpan? idle) => idle is { } i && i / 10 < TouchEvery ? i / 10 : TouchEvery;
+
+    /// <summary>The latest the sign-in can run out: last use (known to within the touch interval) plus its lifetime, never past the maximum length.</summary>
+    private static DateTimeOffset ExpiresAt(DateTimeOffset seen, TimeSpan lifetime, TimeSpan touch, DateTimeOffset? notAfter)
+    {
+        var at = seen + lifetime + touch;
+        return notAfter is { } n && n < at ? n : at;
+    }
 
     /// <summary>
     /// Whether to reissue a long sign-in's cookie now, so its 30 days count from the last use. The cookie handler alone only
@@ -37,7 +48,7 @@ public static class Sessions
     private static TimeSpan LifetimeOf(AuthenticationProperties p) =>
         p.ExpiresUtc is { } e && p.IssuedUtc is { } i && e > i ? e - i : DefaultLifetime;
 
-    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired);
+    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle);
     private static string CacheKey(Guid id) => $"session:{id}";
 
     public static bool IsAndroidApp(string? userAgent) => userAgent?.Contains("4CCMMS-Android/", StringComparison.Ordinal) == true;
@@ -56,18 +67,24 @@ public static class Sessions
     }
 
     /// <summary>
-    /// A new device session, saved. <paramref name="country"/>: the two letters the edge named for the visitor (<see cref="VisitorCountry"/>), kept
+    /// A new device session, saved. <paramref name="limits"/> (0.30.0): the organization's session rules. The Android app (recognised here, once, by its
+    /// user agent: <see cref="UserSession.AppSession"/>) is exempt; any other session ends at <c>now + limits.Max</c> whatever its use
+    /// (<see cref="UserSession.NotAfter"/>), and when an idle limit is set its sliding lifetime is that limit. <paramref name="country"/>: the two letters the edge named for the visitor (<see cref="VisitorCountry"/>), kept
     /// for the new-country alert; null = unknown. <paramref name="secondStep"/>: this sign-in passed a second step (0.30.0, R31), so the session
     /// remembers when (<see cref="UserSession.SecondStepAt"/>).
     /// </summary>
     public static async Task<UserSession> StartAsync(CmmsDbContext db, Guid userId, Guid tenantId, string? userAgent, TimeSpan lifetime, string? country,
-        CancellationToken ct = default, bool secondStep = false)
+        SessionLimits limits, CancellationToken ct = default, bool secondStep = false)
     {
         var now = DateTimeOffset.UtcNow;
+        var app = IsAndroidApp(userAgent);
+        var notAfter = !app && limits.Max is { } max ? now + max : (DateTimeOffset?)null;
+        if (!app && limits.Idle is { } idle) lifetime = idle;
         var s = new UserSession
         {
-            TenantId = tenantId, UserId = userId, DeviceName = DeviceName(userAgent), CreatedAt = now, LastSeenAt = now, ExpiresAt = ExpiresAt(now, lifetime),
-            Country = country, SecondStepAt = secondStep ? now : null,
+            TenantId = tenantId, UserId = userId, DeviceName = DeviceName(userAgent), CreatedAt = now, LastSeenAt = now,
+            ExpiresAt = ExpiresAt(now, lifetime, TouchFor(app ? null : limits.Idle), notAfter),
+            Country = country, SecondStepAt = secondStep ? now : null, AppSession = app, NotAfter = notAfter,
         };
         db.UserSessions.Add(s);
         await db.SaveChangesAsync(ct);
@@ -125,7 +142,8 @@ public static class Sessions
                 await RejectAsync(ctx);
                 return;
             }
-            var adopted = await StartAsync(db, userId, tenantId, http.Request.Headers.UserAgent.ToString(), LifetimeOf(ctx.Properties), VisitorCountry.Of(http, http.RequestServices.GetRequiredService<IConfiguration>()), ct);
+            var adopted = await StartAsync(db, userId, tenantId, http.Request.Headers.UserAgent.ToString(), LifetimeOf(ctx.Properties), VisitorCountry.Of(http, http.RequestServices.GetRequiredService<IConfiguration>()),
+                await SessionLimits.OfAsync(db, tenantId, ct), ct);
             ctx.Properties.Items[Key] = adopted.Id.ToString();
             ctx.ShouldRenew = true;
             return;
@@ -134,13 +152,13 @@ public static class Sessions
         {
             e.AbsoluteExpirationRelativeToNow = CacheFor;
             var session = await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid && s.UserId == userId)
-                .Select(s => new { Active = s.RevokedAt == null, s.LastSeenAt }).FirstOrDefaultAsync(ct);
+                .Select(s => new { Active = s.RevokedAt == null, s.LastSeenAt, s.AppSession, s.NotAfter, s.CreatedAt }).FirstOrDefaultAsync(ct);
             if (session is null) return null;
             // Password expiry reaches devices already signed in (0.25.0), checked with the session's cached state.
             var changed = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordChangedAt).FirstOrDefaultAsync(ct);
             var rules = await PasswordRules.SettingsAsync(db, tenantId, ct);
             var expired = rules.PasswordExpiryDays > 0 && changed is { } set && set.AddDays(rules.PasswordExpiryDays) <= DateTimeOffset.UtcNow;
-            return new State(session.Active, session.LastSeenAt, expired);
+            return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle);
         });
         if (state is not { Active: true })
         {
@@ -154,10 +172,23 @@ public static class Sessions
             return;
         }
         var now = DateTimeOffset.UtcNow;
-        if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
-        if (now - state.LastSeenAt > TouchEvery)
+        // The organization's session limits (0.30.0) end browser sessions; the Android app keeps its own lifetime. The cookie is left in place,
+        // as for a signed-out device, so every later request says why and the web's sign-in page can tell the person.
+        var idle = state.AppSession ? null : state.Idle;
+        var ended = state.AppSession ? null : state.NotAfter is { } notAfter && now >= notAfter ? "max" : idle is { } most && now - state.LastSeenAt > most ? "idle" : null;
+        if (ended is not null)
         {
-            var expires = ExpiresAt(now, LifetimeOf(ctx.Properties));
+            ctx.RejectPrincipal();
+            http.Response.Headers[EndedHeader] = ended;
+            var reached = ended == "max" ? state.NotAfter!.Value - state.CreatedAt : idle!.Value;
+            http.Response.Headers[LimitHeader] = ((long)Math.Round(reached.TotalMinutes)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return;
+        }
+        if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
+        var touch = TouchFor(idle);
+        if (now - state.LastSeenAt > touch)
+        {
+            var expires = ExpiresAt(now, idle ?? LifetimeOf(ctx.Properties), touch, state.AppSession ? null : state.NotAfter);
             await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid)
                 .ExecuteUpdateAsync(x => x.SetProperty(s => s.LastSeenAt, now).SetProperty(s => s.ExpiresAt, expires), ct);
             cache.Remove(CacheKey(sid));

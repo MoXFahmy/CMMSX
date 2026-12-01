@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, post } from '@/api/client';
 import { appVersionLabel, fromNow, handleFormError, notifyError } from '@/components/utils';
 import { PASSWORD_EXPIRED_FLAG, cardFor, endsSteps, signInStep } from './auth/signIn';
+import { endedText, takeSessionEnded } from './settings/sessions';
 import { hintOf, methodsOf, titleOf, usableMethods, type TwoStepMethod } from './auth/twoStep';
 import { TwoStepForm } from './auth/TwoStepForm';
 import { TwoStepSetupAtSignIn } from './auth/TwoStepSetup';
@@ -147,6 +148,8 @@ export function LoginPage() {
   const passkeys = usePasskeysOffered();
   const [busy, setBusy] = useState(false);
   const [expired] = useState(takeExpiredNotice);
+  // 0.30.0: an organization's session limit ended the sign-in (idle or maximum length).
+  const [limitEnded] = useState(takeSessionEnded);
   // 0.25.0: a new password first (expired, or the organization's rules changed), or confirming another device's session.
   const [renew, setRenew] = useState<{ creds: Credentials; message: string } | null>(null);
   // `ticket`: the question came from a pending sign-in (a second step passed), so it is answered there; else the password is sent again.
@@ -361,6 +364,7 @@ export function LoginPage() {
           {ended && <Alert color="red" variant="light">{ended}</Alert>}
           {presetEmail && <Alert color="teal" variant="light">{t('auth.passwordSaved')}</Alert>}
           {expired && <Alert color="yellow" variant="light">{t('auth.passwordExpiredNotice')}</Alert>}
+          {limitEnded && <Alert color="yellow" variant="light">{endedText(t, limitEnded.kind, limitEnded.minutes)}</Alert>}
           <TextInput label={t('auth.email')} type="email" autoComplete="username" required {...form.getInputProps('email')} />
           <PasswordInput label={t('auth.password')} autoComplete="current-password" required {...form.getInputProps('password')} />
           <Anchor component={Link} to="/forgot-password" fz="sm" ta="end">{t('auth.forgotLink')}</Anchor>

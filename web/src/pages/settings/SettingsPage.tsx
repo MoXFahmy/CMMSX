@@ -16,8 +16,9 @@ import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChecklistsCard } from '@/pages/assets/AssetChecklists';
 import { DataTable } from 'mantine-datatable';
-import { IconDevices, IconEdit, IconKey, IconMailForward, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
+import { IconDevices, IconEdit, IconLogout, IconKey, IconMailForward, IconPlus, IconTrash, IconUserOff } from '@tabler/icons-react';
 import { DevicesModal } from '@/components/DevicesModal';
+import { ForceOutModal } from '@/components/ForceOutModal';
 import { AnonymiseModal } from '@/components/AnonymiseModal';
 import { TargetsEditor, timeZones } from './TargetsEditor';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
@@ -388,7 +389,7 @@ function UserSettings() {
   const { data: seats } = useQuery({ queryKey: ['users', 'seats'], queryFn: () => get<Seats>('/users/seats') });
   // Every site and place the editor may see, whatever site the header switch is on.
   const { data: h } = useQuery({ queryKey: ['hierarchy', 'all-sites'], queryFn: () => getAllSites<Hierarchy>('/locations/hierarchy'), staleTime: 60_000 });
-  const { terms } = useAuth();
+  const { terms, me } = useAuth();
   const siteName = (id: string) => h?.sites.find((s) => s.id === id)?.name;
   // Every place the editor can see, labelled with its site and path.
   const placeOptions = (h?.sites ?? []).flatMap((s) => locationOptions(h!.locations, s.id).map((o) => ({ value: o.value, label: `${s.name} › ${o.label}` })));
@@ -396,6 +397,7 @@ function UserSettings() {
   const [pwUser, setPwUser] = useState<User | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const [devicesUser, setDevicesUser] = useState<User | null>(null);
+  const [forceOutUser, setForceOutUser] = useState<User | null>(null);
   const blank = { fullName: '', email: '', jobTitle: '', phone: '', isActive: true, roleIds: [] as string[], password: '', invite: true, purchaseApprovalLimit: '' as number | '',
     siteIds: [] as string[], locationIds: [] as string[] };
   const form = useForm({ initialValues: blank });
@@ -474,6 +476,7 @@ function UserSettings() {
             {u.invited && u.isActive && <ActionIcon variant="subtle" color="gray" loading={inviting.includes(u.id)} onClick={() => void resendInvite(u)} aria-label={t('settings.resendInvite')} title={t('settings.resendInvite')}><IconMailForward size={16} /></ActionIcon>}
             <ActionIcon variant="subtle" color="gray" onClick={() => setPwUser(u)} aria-label={t('settings.resetPassword')}><IconKey size={16} /></ActionIcon>
             <ActionIcon variant="subtle" color="gray" onClick={() => setDevicesUser(u)} aria-label={t('devices.title')}><IconDevices size={16} /></ActionIcon>
+            <ActionIcon variant="subtle" color="red" onClick={() => setForceOutUser(u)} aria-label={t('forceOut.action')} title={t('forceOut.action')}><IconLogout size={16} /></ActionIcon>
             {/* 0.25.0: an inactive sign-in (with or without an employee record) can be anonymised. */}
             {!u.isActive && <ActionIcon variant="subtle" color="gray" onClick={() => setAnonymiseUser(u.id)} aria-label={t('anonymise.action')}><IconUserOff size={16} /></ActionIcon>}
           </Group>)) },
@@ -510,6 +513,7 @@ function UserSettings() {
         </Stack></form>
       </Modal>
       <DevicesModal opened={!!devicesUser} onClose={() => setDevicesUser(null)} user={devicesUser ?? undefined} />
+      <ForceOutModal user={forceOutUser} self={forceOutUser?.id === me?.user.id} onClose={() => setForceOutUser(null)} />
     </Card>
   );
 }

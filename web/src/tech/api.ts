@@ -3,6 +3,7 @@ import type { Subscription } from '@/subscription';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
+import { endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 
 /** Thrown when the server can't be reached, doesn't answer in time, or answers 5xx (the phone keeps working from its copy). */
 export class Offline extends Error {}
@@ -45,6 +46,8 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(init?.headers ?? {}) } }); }
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
+  const ended = endedFrom(res.status, res.headers);
+  if (ended) markSessionEnded(ended.kind, ended.minutes); // a session limit (0.30.0): the sign-in page says which
   if (res.status === 401) throw new SignedOut(res.headers.get('X-Session-Revoked') === '1', res.headers.get('X-Password-Expired') === '1');
   if (isNetworkRefusal(res.status, res.headers)) { markNetworkRefused(); throw new NetworkRefused(); }
   if (res.status >= 500) throw new ServerError();

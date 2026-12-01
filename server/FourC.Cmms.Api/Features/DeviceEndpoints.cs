@@ -1,7 +1,9 @@
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -38,6 +40,16 @@ public static class DeviceEndpoints
             return Results.Ok(new { ok = true });
         });
 
+        // Every device including this one (0.30.0): this request is the last that works, and the next says the sign-in ended.
+        me.MapPost("/sign-out-everywhere", async (CmmsDbContext db, ITenantContext ctx, IMemoryCache cache, CancellationToken ct) =>
+        {
+            await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == ctx.UserId), ct);
+            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(x => x.SetProperty(u => u.SignedOutBefore, DateTimeOffset.UtcNow), ct);
+            AuditLog.Event(db, "AppUser", ctx.UserId!.Value, "SignedOutEverywhere", new Dictionary<string, object?> { ["By"] = new { to = "self" } });
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { ok = true });
+        });
+
         var users = api.MapGroup("/users/{userId:guid}/devices").WithTags("Devices").RequirePermission(Permissions.UsersManage);
 
         // An administrator looking at their own devices sees which one they're on.
@@ -48,6 +60,8 @@ public static class DeviceEndpoints
             if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
             return Results.Ok(await ListAsync(db, userId, await Sessions.CurrentAsync(http), ct));
         });
+
+        api.MapPost("/users/{userId:guid}/sign-out-everywhere", ForceOutAsync).WithTags("Devices").RequirePermission(Permissions.UsersManage);
 
         users.MapPost("/{id:guid}/sign-out", async (Guid userId, Guid id, CmmsDbContext db, IMemoryCache cache, HttpContext http, CancellationToken ct) =>
         {
@@ -61,6 +75,44 @@ public static class DeviceEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });
         });
+    }
+
+    public sealed record ForceOutRequest(bool ResetTwoStep, bool MustChangePassword);
+
+    public const string OwnTwoStep = "Ask another administrator to reset your two-step sign-in.";
+
+    /// <summary>
+    /// <c>POST /api/users/{userId}/sign-out-everywhere</c> (0.30.0, §6.7): an administrator ends every session of a person within their access, and
+    /// any sign-in half way through (a new security stamp and <c>SignedOutBefore</c>). Optionally resets their two-step (R2: everything, passkeys
+    /// included, so they can sign in and set it up again; they are e-mailed) and makes them choose a new password at the next sign-in. Resetting
+    /// your own two-step is refused: someone else must, or it is the way round a stolen session.
+    /// </summary>
+    private static async Task<IResult> ForceOutAsync(Guid userId, [Microsoft.AspNetCore.Mvc.FromBody] ForceOutRequest? req, HttpContext http, CmmsDbContext db, ITenantContext ctx, IMemoryCache cache,
+        UserManager<AppUser> um, EmailOutbox mail, CancellationToken ct)
+    {
+        var resetTwoStep = req?.ResetTwoStep == true;
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == db.CurrentTenantId, ct);
+        if (user is null) return Results.NotFound();
+        if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
+        if (resetTwoStep && userId == ctx.UserId) throw new DomainException(OwnTwoStep);
+        var now = DateTimeOffset.UtcNow;
+        await Sessions.RevokeAsync(db, cache, db.UserSessions.Where(s => s.UserId == userId), ct);
+        user.SignedOutBefore = now;
+        user.SecurityStamp = Guid.NewGuid().ToString("N"); // a pending ticket (between the password and the second step) is refused too
+        var changes = new Dictionary<string, object?>();
+        if (req?.MustChangePassword == true) { user.MustChangePassword = true; changes["MustChangePassword"] = new { to = true }; }
+        AuditLog.Event(db, "AppUser", userId, "SignedOutEverywhere", changes.Count == 0 ? null : changes);
+        if (resetTwoStep)
+        {
+            TwoStepUser.Clear(user);
+            await SignInGate.ClearPasskeysAsync(um, user);
+            AuditLog.Event(db, "AppUser", userId, "TwoStepReset");
+            var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
+            var actor = await db.Users.AsNoTracking().Where(u => u.Id == ctx.UserId).Select(u => u.FullName).FirstOrDefaultAsync(ct);
+            await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.ResetByAdmin, actor, ct);
+        }
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { ok = true });
     }
 
     /// <summary>A device signed out, on the person's record in the activity log (0.25.0); who did it is the entry's person.</summary>

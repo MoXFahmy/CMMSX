@@ -19,6 +19,13 @@ public static class SecurityEndpoints
 
     public sealed record AlertsInput(bool On);
 
+    public sealed record SessionsInput(int? IdleMinutes, int? MaxSessionHours);
+
+    public const string IdleChoice = "Choose how long a sign-in may go unused from the list.";
+    public const string MaxChoice = "Choose the longest a sign-in may last from the list.";
+
+    private static object SessionsView(SecuritySettings s) => new { idleMinutes = s.IdleMinutes, maxSessionHours = s.MaxSessionHours };
+
     private static IResult TwoStepProblem() => new Validator().When(true, "requireFor", "Choose who must use two-step sign-in from the list.").Problem();
 
     private static async Task<object> TwoStepViewAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct)
@@ -139,6 +146,34 @@ public static class SecurityEndpoints
                 await db.SaveChangesAsync(ct);
             }
             return Results.Ok(new { on = i.On });
+        });
+
+        // How long browser sign-ins may go unused and last in all (0.30.0), saved on their own. Empty = today's behaviour; the Android app is exempt.
+        g.MapGet("/sessions", async (CmmsDbContext db, CancellationToken ct) =>
+            SessionsView(await PasswordRules.SettingsAsync(db, db.CurrentTenantId!.Value, ct)));
+
+        g.MapPut("/sessions", async (SessionsInput i, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var v = new Validator()
+                .When(i.IdleMinutes is { } m && !SessionLimits.IdleChoices.Contains(m), "idleMinutes", IdleChoice)
+                .When(i.MaxSessionHours is { } h && !SessionLimits.MaxChoices.Contains(h), "maxSessionHours", MaxChoice);
+            if (!v.IsValid) return v.Problem();
+            var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
+            var settings = tenant.Settings;
+            var security = settings.Security;
+            var changes = new Dictionary<string, object?>();
+            if (security.IdleMinutes != i.IdleMinutes) changes["security.idleMinutes"] = new { from = security.IdleMinutes, to = i.IdleMinutes };
+            if (security.MaxSessionHours != i.MaxSessionHours) changes["security.maxSessionHours"] = new { from = security.MaxSessionHours, to = i.MaxSessionHours };
+            if (changes.Count > 0)
+            {
+                security.IdleMinutes = i.IdleMinutes;
+                security.MaxSessionHours = i.MaxSessionHours;
+                tenant.Settings = settings;
+                db.Entry(tenant).Property(t => t.Settings).IsModified = true;
+                AuditLog.Event(db, "Tenant", tenant.Id, "SettingsChanged", changes);
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.Ok(SessionsView(security));
         });
 
         // How many people a choice would ask to set it up, before it is saved.

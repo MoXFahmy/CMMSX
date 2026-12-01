@@ -1625,7 +1625,9 @@
     "signOut": "Sign out",
     "signedOut": "{{name}} signed out.",
     "othersSignedOut": "All other devices signed out.",
-    "signOutOthers": "Sign out all other devices"
+    "signOutOthers": "Sign out all other devices",
+    "signOutEverywhere": "Sign out everywhere, including here",
+    "everywhereSignedOut": "Signed out everywhere."
   },
   "offline": {
     "title": "You're offline",
@@ -3335,6 +3337,43 @@
     "noAddress": "CMX keeps only the country of a sign-in, never an address. People without an e-mail address are not e-mailed; the change still appears in the activity log.",
     "lastChanged": "Last changed by {{name}}, {{when}}"
   },
+  "session": {
+    "dur": {
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "endedIdle": "You were signed out after {{duration}} without use. Sign in again.",
+    "endedIdleAny": "You were signed out because CMX wasn't used for a while. Sign in again.",
+    "endedMax": "Your sign-in reached the longest it may last, {{duration}}. Sign in again.",
+    "endedMaxAny": "Your sign-in reached the longest it may last. Sign in again."
+  },
+  "sessions": {
+    "title": "Sign-in length",
+    "intro": "Limit how long people stay signed in in a browser, the technician view included. Leave both empty to keep things as they are today.",
+    "idle": "Sign out after no use for",
+    "idleHint": "Counted from the person's last request. A change reaches people already signed in within a minute.",
+    "idleNone": "Not set (12 hours, as today)",
+    "max": "Longest sign-in",
+    "maxHint": "Counted from when the person signed in, however much they use CMX. A change reaches people already signed in within a minute.",
+    "maxNone": "Not set (no maximum)",
+    "appNote": "The Android app keeps its own 30 days and isn't affected by either.",
+    "lastChanged": "Last changed by {{name}}, {{when}}"
+  },
+  "forceOut": {
+    "action": "Sign out everywhere",
+    "title": "Sign {{name}} out everywhere",
+    "intro": "Ends every sign-in this person has, in every browser and on every phone, and any sign-in still in progress. Changes still waiting on a phone stay there.",
+    "reset": "Also reset their two-step sign-in",
+    "resetHint": "Removes their authenticator app, recovery codes and passkeys, and e-mails them. They set it up again at their next sign-in.",
+    "resetSelf": "Ask another administrator to reset your two-step sign-in.",
+    "newPassword": "Make them choose a new password at their next sign-in",
+    "confirm": "Sign out everywhere",
+    "done": "{{name}} was signed out everywhere."
+  },
   "networks": {
     "title": "Allowed networks",
     "intro": "Choose the public address ranges your office users may use CMX from. Leave it empty to allow every network. Ranges look like 203.0.113.0/24; write one on each line.",
@@ -3409,6 +3448,8 @@
       "LockedOut": "Locked out",
       "SignedOut": "Signed out",
       "DeviceSignedOut": "Device signed out",
+      "SignedOutEverywhere": "Signed out everywhere",
+      "TwoStepReset": "Two-step sign-in reset",
       "TwoStepEnabled": "Two-step sign-in turned on",
       "TwoStepDisabled": "Two-step sign-in turned off",
       "RecoveryCodesReplaced": "Recovery codes replaced",
