@@ -1,0 +1,499 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Json;
+using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using static FourC.Cmms.Tests.Loop;
+
+namespace FourC.Cmms.Tests;
+
+/// <summary>
+/// The sign-in gate (0.30.0): a person with two-step (or required to have it) gets a 5-minute ticket, not a session; the second step, the
+/// setup at sign-in and the one-session question all run on that ticket; wrong codes count toward the person's lockout, atomically.
+/// </summary>
+public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
+{
+    private const string AdminPassword = "Passw0rd!x";
+    private const string Ticket = SignInGate.CookieName;
+    private const string AndroidUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 4CCMMS-Android/0.30.0";
+    private const string WrongCodeText = "That code didn't work.";
+
+    private static Task<HttpResponseMessage> PasswordAsync(HttpClient c, string email, string password = AdminPassword, bool remember = false, bool technician = false, bool endOthers = false) =>
+        c.PostAsJsonAsync("/api/auth/login", new { email, password, rememberMe = remember, technician, endOtherSessions = endOthers });
+
+    private static Task<HttpResponseMessage> CodeAsync(HttpClient c, string? code = null, string? recoveryCode = null) =>
+        c.PostAsJsonAsync("/api/auth/two-step", new { code, recoveryCode });
+
+    /// <summary>Asserts the status (and the problem's code when given) and returns the body.</summary>
+    private static async Task<JsonElement> Refused(HttpResponseMessage r, HttpStatusCode status, string? code = null)
+    {
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.True(r.StatusCode == status, $"expected {(int)status}, got {(int)r.StatusCode}: {body}");
+        var json = JsonDocument.Parse(body).RootElement.Clone();
+        if (code is not null) Assert.Equal(code, json.GetProperty("code").GetString());
+        return json;
+    }
+
+    private static bool SetsCookie(HttpResponseMessage r, string name) =>
+        r.Headers.TryGetValues("Set-Cookie", out var values) && values.Any(v => v.StartsWith(name + "=", StringComparison.Ordinal) && !v.StartsWith(name + "=;", StringComparison.Ordinal));
+
+    private static HttpClient Raw(ApiFixture f, string ticket) => OperatorAuthTests.Raw(f, $"{Ticket}={ticket}");
+
+    /// <summary>Turns two-step on for the signed-in person with this step's code, so sign-in codes use the next step.</summary>
+    private static async Task<(string Secret, string[] Codes)> TwoStepOnAsync(HttpClient signedIn)
+    {
+        var start = await Ok(await signedIn.PostAsync("/api/auth/me/two-step/authenticator/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        var done = await Ok(await signedIn.PostAsJsonAsync("/api/auth/me/two-step/authenticator/confirm",
+            new { setupToken = start.GetProperty("setupToken").GetString(), code = Authenticator.Code(secret) }));
+        return (secret, [.. done.GetProperty("recoveryCodes").EnumerateArray().Select(c => c.GetString()!)]);
+    }
+
+    /// <summary>A six-digit code that is no step's within twelve of now: wrong, and without the clock hint.</summary>
+    private static string WrongCode(string secret)
+    {
+        var key = Authenticator.Decode(secret);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var near = Enumerable.Range(-12, 25).Select(k => Totp.Compute(key, now + k * Totp.PeriodSeconds)).ToHashSet();
+        return new[] { "000000", "111111", "222222", "333333", "444444", "555555" }.First(c => !near.Contains(c));
+    }
+
+    private Task ForgetLastCodeAsync(Guid userId) =>
+        DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).ExecuteUpdateAsync(s => s.SetProperty(u => u.LastTotpStep, (long?)null)));
+
+    private Task<(int Failed, DateTimeOffset? LockoutEnd, long? LastStep, int CodesLeft)> StateAsync(Guid userId) => DbAsync(fx, async db =>
+    {
+        var u = await db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.Id == userId);
+        return (u.AccessFailedCount, u.LockoutEnd, u.LastTotpStep, u.RecoveryCodeHashes.Count);
+    });
+
+    private Task<List<FourC.Cmms.Core.Auditing.AuditEntry>> EventsAsync(Guid userId) =>
+        DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.EntityType == "AppUser" && a.EntityId == userId).ToListAsync());
+
+    private Task<int> ActiveSessionsAsync(Guid userId) =>
+        DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.UserId == userId && s.RevokedAt == null));
+
+    [SkippableFact]
+    public async Task No_two_step_signs_in_as_before()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        // Sign-up went through the gate too: a device session and a sign-in entry from the start.
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "SignedIn");
+
+        var c = fx.Client();
+        var r = await PasswordAsync(c, org.AdminEmail);
+
+        await Ok(r);
+        Assert.False(SetsCookie(r, Ticket));
+        Assert.True(SetsCookie(r, "cmms.auth"));
+        await Ok(await c.GetAsync("/api/auth/me"));
+    }
+
+    [SkippableFact]
+    public async Task Two_step_person_gets_a_ticket_not_a_session()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+
+        var first = await PasswordAsync(c, org.AdminEmail);
+
+        var body = await Refused(first, HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(["authenticator", "recovery"], body.GetProperty("methods").EnumerateArray().Select(m => m.GetString()!).ToArray());
+        Assert.False(SetsCookie(first, "cmms.auth"));
+        var header = first.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith(Ticket + "=", StringComparison.Ordinal));
+        Assert.Contains("path=/api/auth/two-step", header, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("httponly", header, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("samesite=strict", header, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        // The ticket opens nothing but the second step, even sent as the app's own cookie.
+        var ticket = OperatorAuthTests.CookieValue(first, Ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await OperatorAuthTests.Raw(fx, $"cmms.auth={ticket}").GetAsync("/api/auth/me")).StatusCode);
+
+        var done = await CodeAsync(c, Authenticator.Code(secret, 1));
+
+        await Ok(done);
+        Assert.True(SetsCookie(done, "cmms.auth"));
+        await Ok(await c.GetAsync("/api/auth/me"));
+        // The ticket ended with the sign-in.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(c, Authenticator.Code(secret, 1))).StatusCode);
+        Assert.Equal(0, (await StateAsync(org.AdminId)).Failed);
+    }
+
+    [SkippableFact]
+    public async Task Recovery_code_signs_in_once()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (_, codes) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+
+        await Ok(await CodeAsync(c, recoveryCode: codes[0]));
+        await Ok(await c.GetAsync("/api/auth/me"));
+
+        var d = fx.Client();
+        await Refused(await PasswordAsync(d, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        Assert.Contains(WrongCodeText, await Bad(await CodeAsync(d, recoveryCode: codes[0])));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await d.GetAsync("/api/auth/me")).StatusCode);
+        // Another unused code still works, typed any way.
+        await Ok(await CodeAsync(d, recoveryCode: codes[1].ToLowerInvariant().Replace("-", "")));
+
+        Assert.Equal(8, (await StateAsync(org.AdminId)).CodesLeft);
+        var events = await EventsAsync(org.AdminId);
+        Assert.Equal(2, events.Count(e => e.Action == "RecoveryCodeUsed"));
+        Assert.Single(events, e => e.Action == "TwoStepFailed");
+        Assert.All(events, e => Assert.DoesNotContain(codes[0], e.Changes ?? ""));
+    }
+
+    [SkippableFact]
+    public async Task Required_person_must_set_up_first()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync("/api/settings/security/two-step", new { requireFor = new[] { "administrators" } }));
+        var c = fx.Client();
+
+        var first = await PasswordAsync(c, org.AdminEmail);
+
+        await Refused(first, HttpStatusCode.Forbidden, "two-step-setup");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        // The setup can't be skipped: no finishing, and no code step, before it is done.
+        var ticket = OperatorAuthTests.CookieValue(first, Ticket);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, ticket).PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await CodeAsync(Raw(fx, ticket), "123456")).StatusCode);
+
+        var start = await Ok(await c.PostAsync("/api/auth/two-step/setup/start", null));
+        var secret = start.GetProperty("secret").GetString()!;
+        var token = start.GetProperty("setupToken").GetString()!;
+        Assert.Contains("otpauth://", start.GetProperty("uri").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = token, code = WrongCode(secret) })).StatusCode);
+        var done = await Ok(await c.PostAsJsonAsync("/api/auth/two-step/setup/confirm", new { setupToken = token, code = Authenticator.Code(secret) }));
+
+        Assert.Equal(10, done.GetProperty("recoveryCodes").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode); // the codes are shown first
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false }));
+        var me = await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.True(me.GetProperty("twoStep").GetProperty("enabled").GetBoolean());
+        Assert.True(me.GetProperty("twoStep").GetProperty("required").GetBoolean());
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "TwoStepEnabled");
+        // The ticket is spent.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = false })).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Ticket_expires_after_5_minutes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+        var real = OperatorAuthTests.CookieValue(await PasswordAsync(c, org.AdminEmail), Ticket);
+        var format = fx.Factory!.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(SignInGate.PendingScheme).TicketDataFormat;
+        var issued = format.Unprotect(real)!;
+        var sixAgo = DateTimeOffset.UtcNow.AddMinutes(-6);
+        string Forge(DateTimeOffset expires)
+        {
+            var claims = issued.Principal.Claims.Select(cl => cl.Type == SignInGate.PasswordAtClaim
+                ? new Claim(cl.Type, sixAgo.UtcTicks.ToString(CultureInfo.InvariantCulture)) : new Claim(cl.Type, cl.Value));
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, SignInGate.PendingScheme));
+            return format.Protect(new AuthenticationTicket(principal, new AuthenticationProperties { IssuedUtc = sixAgo, ExpiresUtc = expires }, SignInGate.PendingScheme));
+        }
+        var code = Authenticator.Code(secret, 1);
+
+        // Issued six minutes ago: the cookie has run out...
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(Raw(fx, Forge(sixAgo + SignInGate.PendingLife)), code)).StatusCode);
+        // ...and the time inside it is checked too, whatever the cookie says.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await CodeAsync(Raw(fx, Forge(DateTimeOffset.UtcNow.AddMinutes(4))), code)).StatusCode);
+
+        // Neither spent the code or counted: the real ticket, with the same code, works.
+        Assert.Equal(0, (await StateAsync(org.AdminId)).Failed);
+        await Ok(await CodeAsync(c, code));
+    }
+
+    [SkippableFact]
+    public async Task Ticket_from_before_a_password_change_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        // Meanwhile the password is renewed in another browser.
+        var other = fx.Client();
+        await Refused(await other.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Renewed0ne!x", rememberMe = false }),
+            HttpStatusCode.Forbidden, "two-step");
+        var before = await StateAsync(org.AdminId);
+        var code = Authenticator.Code(secret, 1);
+
+        var stale = await CodeAsync(c, code);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        Assert.Equal(before, await StateAsync(org.AdminId)); // nothing spent, nothing counted
+        // The ticket that came with the new password works with that same code.
+        await Ok(await CodeAsync(other, code));
+    }
+
+    [SkippableFact]
+    public async Task Wrong_codes_lock_the_person()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var wrong = WrongCode(secret);
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+
+        for (var i = 1; i <= 7; i++)
+        {
+            Assert.Contains(WrongCodeText, await Bad(await CodeAsync(c, wrong)));
+            if (i is 3 or 6)
+            {
+                // R24: a fresh, right password between the guesses never wipes them.
+                await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+                Assert.Equal(i, (await StateAsync(org.AdminId)).Failed);
+            }
+        }
+        var eighth = await CodeAsync(c, wrong);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, eighth.StatusCode);
+        Assert.Contains("Too many failed attempts", await eighth.Content.ReadAsStringAsync());
+        Assert.True((await StateAsync(org.AdminId)).LockoutEnd > DateTimeOffset.UtcNow);
+        // Locked: the right password is turned away too.
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await PasswordAsync(fx.Client(), org.AdminEmail)).StatusCode);
+        var events = await EventsAsync(org.AdminId);
+        Assert.Equal(8, events.Count(e => e.Action == "TwoStepFailed"));
+        Assert.Single(events, e => e.Action == "LockedOut");
+        Assert.All(events, e => Assert.DoesNotContain(wrong, e.Changes ?? ""));
+    }
+
+    [SkippableFact]
+    public async Task Wrong_codes_sent_at_once_are_all_counted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var wrong = WrongCode(secret);
+
+        // R25: making new codes needs a code; five wrong ones at once all count...
+        var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => org.Admin.PostAsJsonAsync("/api/auth/me/two-step/recovery-codes", new { code = wrong })));
+        Assert.All(answers, a => Assert.Equal(HttpStatusCode.BadRequest, a.StatusCode));
+        Assert.Equal(5, (await StateAsync(org.AdminId)).Failed);
+
+        // ...and so do wrong codes at sign-in, sent together on one ticket.
+        var ticket = OperatorAuthTests.CookieValue(await PasswordAsync(fx.Client(), org.AdminEmail), Ticket);
+        var more = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => CodeAsync(Raw(fx, ticket), wrong)));
+        Assert.All(more, a => Assert.Equal(HttpStatusCode.BadRequest, a.StatusCode));
+        Assert.Equal(7, (await StateAsync(org.AdminId)).Failed);
+
+        // The counter itself: eight at once lock the person exactly once.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.AccessFailedCount, 0)));
+        var counted = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => DbAsync(fx, db => TwoStepUser.CountFailureAsync(db, org.AdminId, default))));
+        Assert.Single(counted, r => r.LockedByThis);
+        var state = await StateAsync(org.AdminId);
+        Assert.Equal(0, state.Failed);
+        Assert.True(state.LockoutEnd > DateTimeOffset.UtcNow.AddMinutes(9));
+    }
+
+    [SkippableFact]
+    public async Task Clock_far_off_is_refused_with_a_hint()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+
+        var late = await Refused(await CodeAsync(c, Authenticator.Code(secret, -2)), HttpStatusCode.BadRequest);
+
+        Assert.Equal(WrongCodeText, late.GetProperty("title").GetString());
+        Assert.Equal("check-time", late.GetProperty("hint").GetString());
+        Assert.Equal(1, (await StateAsync(org.AdminId)).Failed); // counted once
+        Assert.Single(await EventsAsync(org.AdminId), e => e.Action == "TwoStepFailed");
+        // A plain wrong code carries no hint; the right code still works.
+        var plain = await Refused(await CodeAsync(c, WrongCode(secret)), HttpStatusCode.BadRequest);
+        Assert.False(plain.TryGetProperty("hint", out _));
+        await Ok(await CodeAsync(c, Authenticator.Code(secret, 1)));
+    }
+
+    [SkippableFact]
+    public async Task Same_code_twice()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = fx.Client();
+        var ticket = OperatorAuthTests.CookieValue(await PasswordAsync(c, org.AdminEmail), Ticket);
+        var code = Authenticator.Code(secret, 1);
+
+        await Ok(await CodeAsync(c, code));
+        var second = await CodeAsync(Raw(fx, ticket), code); // a double tap, or a second tab
+
+        Assert.Contains(WrongCodeText, await Bad(second));
+        await Ok(await c.GetAsync("/api/auth/me")); // the first sign-in lives on
+        Assert.Equal(0, (await StateAsync(org.AdminId)).Failed); // a repeat isn't a guess
+
+        // Both at the very same moment: one sign-in, never two.
+        await ForgetLastCodeAsync(org.AdminId);
+        var again = OperatorAuthTests.CookieValue(await PasswordAsync(fx.Client(), org.AdminEmail), Ticket);
+        var sessions = await ActiveSessionsAsync(org.AdminId);
+        var both = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => CodeAsync(Raw(fx, again), Authenticator.Code(secret))));
+        var winner = Assert.Single(both, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(both, r => r.StatusCode == HttpStatusCode.BadRequest);
+        Assert.Equal(sessions + 1, await ActiveSessionsAsync(org.AdminId));
+        await Ok(await OperatorAuthTests.Raw(fx, $"cmms.auth={OperatorAuthTests.CookieValue(winner, "cmms.auth")}").GetAsync("/api/auth/me"));
+    }
+
+    [SkippableFact]
+    public async Task One_session_question_comes_after_the_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await PasswordRuleTests.SetSecurity(org.Admin, oneSession: true));
+        var (secret, _) = await TwoStepOnAsync(org.Admin); // org.Admin is the other device, still signed in
+        var c = fx.Client();
+        var first = await PasswordAsync(c, org.AdminEmail);
+        await Refused(first, HttpStatusCode.Forbidden, "two-step"); // the code comes first
+        var unverified = OperatorAuthTests.CookieValue(first, Ticket);
+
+        var asked = await Refused(await CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.Conflict, "other-session");
+
+        Assert.False(string.IsNullOrEmpty(asked.GetProperty("device").GetString()));
+        await Ok(await org.Admin.GetAsync("/api/auth/me")); // asking ended nothing
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        // The ticket from before the code can't answer the question.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Raw(fx, unverified).PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = true })).StatusCode);
+
+        await Ok(await c.PostAsJsonAsync("/api/auth/two-step/finish", new { endOtherSessions = true })); // no code again
+
+        await Ok(await c.GetAsync("/api/auth/me"));
+        var ended = await org.Admin.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, ended.StatusCode);
+        Assert.Equal("1", ended.Headers.GetValues("X-Session-Revoked").Single());
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "OtherSessionsEnded");
+    }
+
+    [SkippableFact]
+    public async Task Renewing_an_expired_password_still_asks_two_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        await Ok(await PasswordRuleTests.SetSecurity(org.Admin, expiry: 30));
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.PasswordChangedAt, DateTimeOffset.UtcNow.AddDays(-31))));
+        var c = fx.Client();
+
+        var login = await PasswordAsync(c, org.AdminEmail);
+        await Refused(login, HttpStatusCode.Forbidden, "password-expired");
+        Assert.False(SetsCookie(login, Ticket));
+        var renew = await c.PostAsJsonAsync("/api/auth/renew-password", new { email = org.AdminEmail, password = AdminPassword, newPassword = "Renewed0ne!x", rememberMe = false });
+
+        await Refused(renew, HttpStatusCode.Forbidden, "two-step");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        await Ok(await CodeAsync(c, Authenticator.Code(secret, 1)));
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Contains(await EventsAsync(org.AdminId), e => e.Action == "PasswordRenewed");
+    }
+
+    [SkippableFact]
+    public async Task Admin_reset_password_forces_renewal()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
+        var c = fx.Client();
+
+        var login = await PasswordAsync(c, person.Email, Password);
+
+        var body = await Refused(login, HttpStatusCode.Forbidden, "password-reset-by-admin");
+        Assert.Equal("An administrator reset your password. Choose a new one.", body.GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+        await Ok(await c.PostAsJsonAsync("/api/auth/renew-password", new { email = person.Email, password = Password, newPassword = "Renewed0ne!x", rememberMe = false }));
+        await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.False(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).Select(u => u.MustChangePassword).SingleAsync()));
+        await Ok(await PasswordAsync(fx.Client(), person.Email, "Renewed0ne!x"));
+    }
+
+    [SkippableFact]
+    public async Task Phone_sign_in_same_rule()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var phone = fx.Client();
+        phone.DefaultRequestHeaders.UserAgent.ParseAdd(AndroidUa);
+
+        var body = await Refused(await PasswordAsync(phone, org.AdminEmail, remember: true, technician: true), HttpStatusCode.Forbidden, "two-step");
+        var done = await CodeAsync(phone, Authenticator.Code(secret, 1));
+
+        var methods = body.GetProperty("methods").EnumerateArray().Select(m => m.GetString()!).ToArray();
+        Assert.Equal(["authenticator", "recovery"], methods);
+        Assert.DoesNotContain("passkey", methods);
+        await Ok(done);
+        var cookie = done.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("cmms.auth=", StringComparison.Ordinal));
+        var expires = DateTimeOffset.Parse(cookie.Split(';').Select(p => p.Trim()).Single(p => p.StartsWith("expires=", StringComparison.OrdinalIgnoreCase))["expires=".Length..], CultureInfo.InvariantCulture);
+        Assert.True(expires >= DateTimeOffset.UtcNow.AddDays(29));
+        var session = await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().AsNoTracking().Where(s => s.UserId == org.AdminId).OrderByDescending(s => s.CreatedAt).FirstAsync());
+        Assert.Equal("Android app 0.30.0", session.DeviceName);
+        Assert.True(session.ExpiresAt >= DateTimeOffset.UtcNow.AddDays(30));
+        await Ok(await phone.GetAsync("/api/auth/me"));
+    }
+
+    [SkippableFact]
+    public async Task Another_organizations_cookie_in_the_browser_changes_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var other = await OrgAsync(fx, emailOn: false); // this browser is signed in to another organization
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, _) = await TwoStepOnAsync(org.Admin);
+        var c = other.Admin;
+
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        Assert.Contains(WrongCodeText, await Bad(await CodeAsync(c, WrongCode(secret))));
+        await Ok(await CodeAsync(c, Authenticator.Code(secret, 1)));
+
+        var me = await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Equal(org.AdminId, me.GetProperty("user").GetProperty("id").GetGuid());
+        // Everything about this sign-in is filed under the person's own organization.
+        var events = (await EventsAsync(org.AdminId)).Where(e => e.Action is "TwoStepFailed" or "SignedIn").ToList();
+        Assert.NotEmpty(events);
+        Assert.All(events, e => Assert.Equal(org.Tenant, e.TenantId));
+    }
+
+    [SkippableFact]
+    public async Task Read_only_organization_signs_in_with_two_step()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, codes) = await TwoStepOnAsync(org.Admin);
+        await DbAsync(fx, async db =>
+        {
+            (await db.Tenants.FirstAsync(t => t.Id == org.Tenant)).EndsOn = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
+            return await db.SaveChangesAsync();
+        });
+        using (var scope = fx.Factory!.Services.CreateScope())
+            Assert.Equal(SubscriptionState.ReadOnly, await Subscriptions.ApplyAsync(scope.ServiceProvider, org.Tenant, DateTimeOffset.UtcNow, "CMX", null, CancellationToken.None));
+        var c = fx.Client();
+        var d = fx.Client();
+
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        await Ok(await CodeAsync(c, Authenticator.Code(secret, 1)));
+        await Refused(await PasswordAsync(d, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+        await Ok(await CodeAsync(d, recoveryCode: codes[0]));
+
+        await Ok(await c.GetAsync("/api/auth/me"));
+        await Ok(await d.GetAsync("/api/auth/me"));
+    }
+}

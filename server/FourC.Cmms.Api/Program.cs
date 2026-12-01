@@ -34,8 +34,9 @@ services.AddIdentityCore<AppUser>(o =>
         o.User.RequireUniqueEmail = true;
         o.Password.RequiredLength = 8;
         o.Password.RequireNonAlphanumeric = false;
-        o.Lockout.MaxFailedAccessAttempts = 8;
-        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+        // 8 tries, 10 minutes; wrong codes and passwords at sign-in are counted with the same numbers (TwoStepUser.CountFailureAsync, 0.30.0).
+        o.Lockout.MaxFailedAccessAttempts = TwoStepUser.MaxFailedAttempts;
+        o.Lockout.DefaultLockoutTimeSpan = TwoStepUser.LockFor;
         // 0.30.0: store schema 3 adds the passkeys table (passkey sign-in ships in 0.30.0). CmmsDbContext pins the same version in its model.
         o.Stores.SchemaVersion = CmmsDbContext.IdentitySchema;
     })
@@ -61,6 +62,8 @@ services.AddApiKeyLimits(builder.Configuration);
 services.AddAbuseLimits(builder.Configuration);
 // The client console's operators (0.29.4): their own cookie schemes and policies, never a client's; and the optional network allow-list.
 services.AddOperatorAuth(builder.Configuration);
+// The sign-in gate's pending ticket (0.30.0): cookie cmx.2step on /api/auth/two-step only, 5 minutes, between the password and the second step.
+services.AddSignInGate();
 services.ConfigureApplicationCookie(o =>
 {
     o.Cookie.Name = "cmms.auth";
@@ -247,6 +250,7 @@ var release = (typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflec
 api.MapGet("/health", () => Results.Ok(new { status = "ok", version, release })).AllowAnonymous();
 api.MapAuthEndpoints();
 api.MapTwoStepEndpoints();
+api.MapSignInGateEndpoints();
 api.MapSiteEndpoints();
 api.MapLocationEndpoints();
 api.MapAssetEndpoints();

@@ -5,7 +5,6 @@ using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,8 +17,6 @@ public static class AuthEndpoints
     /// <param name="EndOtherSessions">With one session per person on (0.25.0): sign in here and end the person's other sessions.</param>
     public sealed record LoginRequest(string Email, string Password, bool RememberMe, bool Technician = false, bool EndOtherSessions = false);
 
-    /// <summary>How long "Keep me signed in" lasts on a technician device (Android app or technician view) without use.</summary>
-    private static readonly TimeSpan TechnicianSignIn = TimeSpan.FromDays(30);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
     /// <summary>Signing in with a new password after the old one expired or no longer meets the rules (0.25.0).</summary>
     public sealed record RenewPasswordRequest(string Email, string Password, string NewPassword, bool RememberMe, bool Technician = false, bool EndOtherSessions = false);
@@ -72,23 +69,34 @@ public static class AuthEndpoints
     /// <summary>Self-service sign-up of new organizations: closed unless Auth:AllowRegistration=true (0.29.4; CWorks creates every organization).</summary>
     private static bool AllowRegistration(IConfiguration config) => config.GetValue("Auth:AllowRegistration", false);
 
+    private enum PasswordCheck { Right, Wrong, Locked }
+
     /// <summary>
     /// Checks a known person's password. Failures reach the activity log (0.25.0), with the device and never the password. A
     /// locked account's further tries aren't written: only the try that locked it, so no one can flood the log with an address.
+    /// <para>0.30.0: a right password no longer resets the failed-attempt count (R24). Identity's <c>CheckPasswordSignInAsync</c> did, because
+    /// its own two-factor flag is never set; with a second step to come, alternating fresh password sign-ins with code guesses would then have
+    /// had no limit. The count starts again in <see cref="SignInGate.CompleteAsync"/>, once every step this sign-in needs has passed. A wrong
+    /// password is counted in one statement (<see cref="TwoStepUser.CountFailureAsync"/>, R25), so guesses sent together all count.</para>
     /// </summary>
-    private static async Task<Microsoft.AspNetCore.Identity.SignInResult> CheckPasswordAsync(HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn,
-        CmmsDbContext db, AppUser user, string? password, SignInGuard guard, string address, CancellationToken ct)
+    private static async Task<PasswordCheck> CheckPasswordAsync(HttpContext http, UserManager<AppUser> users, CmmsDbContext db, AppUser user, string? password,
+        SignInGuard guard, string address, CancellationToken ct)
     {
-        var wasLocked = await users.IsLockedOutAsync(user);
-        var result = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
-        if (!result.Succeeded) guard.Failed(address); // a locked account counts too
-        if (!result.Succeeded && !wasLocked)
+        if (await users.IsLockedOutAsync(user))
         {
-            AuditLog.Event(db, "AppUser", user.Id, result.IsLockedOut ? "LockedOut" : "SignInFailed", Device(http), user.TenantId, user.Id, user.FullName);
-            await db.SaveChangesAsync(ct);
+            guard.Failed(address); // a locked account counts too
+            return PasswordCheck.Locked;
         }
-        return result;
+        if (await users.CheckPasswordAsync(user, password ?? "")) return PasswordCheck.Right;
+        guard.Failed(address);
+        var failed = await TwoStepUser.CountFailureAsync(db, user.Id, ct);
+        AuditLog.Event(db, "AppUser", user.Id, failed.LockedByThis ? "LockedOut" : "SignInFailed", Device(http), user.TenantId, user.Id, user.FullName);
+        await db.SaveChangesAsync(ct);
+        return failed.Locked ? PasswordCheck.Locked : PasswordCheck.Wrong;
     }
+
+    private const string TooManyAttempts = "Too many failed attempts. Try again in a few minutes.";
+    private const string InvalidSignIn = "Invalid email or password.";
 
     public static void MapAuthEndpoints(this RouteGroupBuilder api)
     {
@@ -96,7 +104,7 @@ public static class AuthEndpoints
 
         g.MapGet("/options", (IConfiguration config) => Results.Ok(new { allowRegistration = AllowRegistration(config) })).AllowAnonymous();
 
-        g.MapPost("/register", async (RegisterRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn,
+        g.MapPost("/register", async (RegisterRequest req, HttpContext http, UserManager<AppUser> users,
             DbContextOptions<CmmsDbContext> options, IPasswordHasher<AppUser> hasher, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (!AllowRegistration(config))
@@ -133,12 +141,14 @@ public static class AuthEndpoints
             }
             var (_, admin) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct);
             var user = await users.FindByIdAsync(admin.Id.ToString());
-            await signIn.SignInAsync(user!, isPersistent: true);
-            return Results.Ok(new { ok = true });
-        }).AllowAnonymous().RequireRateLimiting(AbuseLimits.SignUp); // per visitor address (0.29.0)
+            // Through the gate like every sign-in (0.30.0): a brand-new organization requires nothing, so this is a session at once.
+            return await SignInGate.AfterFirstStepAsync(http, user!, new SignInOptions(RememberMe: true, Technician: false, EndOtherSessions: false), FirstStep.Password, ct);
+        }).AllowAnonymous().SignsIn().RequireRateLimiting(AbuseLimits.SignUp); // per visitor address (0.29.0)
 
-        g.MapPost("/login", async (LoginRequest req, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, CmmsDbContext db,
-            Microsoft.Extensions.Caching.Memory.IMemoryCache cache, SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
+        // The order (0.30.0): guard, person, standing, password, suspended, sign-up pending, (allowed networks, Task 10), renew first, then the
+        // gate, which asks for the second step or signs in.
+        g.MapPost("/login", async (LoginRequest req, HttpContext http, UserManager<AppUser> users, CmmsDbContext db,
+            SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
             var address = VisitorAddress.Of(http, config); // kept in memory only (0.29.0)
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
@@ -147,22 +157,24 @@ public static class AuthEndpoints
             if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
-                return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+                return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             }
-            var result = await CheckPasswordAsync(http, users, signIn, db, user, req.Password, guard, address, ct);
-            if (result.IsLockedOut) return Results.Problem(title: Translator.T("Too many failed attempts. Try again in a few minutes."), statusCode: 429);
-            if (!result.Succeeded) return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+            var check = await CheckPasswordAsync(http, users, db, user, req.Password, guard, address, ct);
+            if (check == PasswordCheck.Locked) return Results.Problem(title: Translator.T(TooManyAttempts), statusCode: 429);
+            if (check == PasswordCheck.Wrong) return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting; // right password, address not yet confirmed (not a failure)
-            // The organization's password rules (0.25.0): an expired password, or one shorter than today's minimum, is renewed first.
+            // The organization's password rules (0.25.0): an administrator's reset (0.30.0), an expired password, or one shorter than today's
+            // minimum, is renewed first.
             var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
+            if (user.MustChangePassword) return RenewFirst("password-reset-by-admin", PasswordRules.ResetByAdmin);
             if (PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow)) return RenewFirst("password-expired", PasswordRules.Expired);
             if ((req.Password ?? "").Length < rules.PasswordMinLength) return RenewFirst("password-rules", PasswordRules.RulesChanged);
-            return await CompleteSignInAsync(http, db, users, signIn, cache, user, req.RememberMe, req.Technician, req.EndOtherSessions, ct);
-        }).AllowAnonymous();
+            return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, ct);
+        }).AllowAnonymous().SignsIn();
 
         // The e-mailed link (0.29.0): confirms the owner's address once, then signs them in as sign-up did before.
-        g.MapPost("/confirm-email", async (ConfirmEmailRequest req, UserManager<AppUser> users, SignInManager<AppUser> signIn, CmmsDbContext lookup,
+        g.MapPost("/confirm-email", async (ConfirmEmailRequest req, HttpContext http, UserManager<AppUser> users, CmmsDbContext lookup,
             DbContextOptions<CmmsDbContext> options, CancellationToken ct) =>
         {
             var bad = () => Results.Problem(title: Translator.T(BadLink), statusCode: 400);
@@ -180,9 +192,9 @@ public static class AuthEndpoints
             var ownerId = await db.Users.Where(u => !u.IsServiceAccount).OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
             var owner = await users.FindByIdAsync(ownerId.ToString());
             if (owner is null) return bad();
-            await signIn.SignInAsync(owner, isPersistent: true);
-            return Results.Ok(new { ok = true });
-        }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
+            // Through the gate (0.30.0): no requirement can exist yet for a brand-new organization, but the gate still decides.
+            return await SignInGate.AfterFirstStepAsync(http, owner, new SignInOptions(RememberMe: true, Technician: false, EndOtherSessions: false), FirstStep.EmailLink, ct);
+        }).AllowAnonymous().SignsIn().RequireRateLimiting(AbuseLimits.Confirm);
 
         // Always "ok": it never says whether an address has an account. Only a still-pending owner gets a (fresh) link.
         g.MapPost("/resend-confirmation", async (ResendConfirmationRequest req, UserManager<AppUser> users, DbContextOptions<CmmsDbContext> options,
@@ -266,7 +278,8 @@ public static class AuthEndpoints
         }).AllowAnonymous().RequireRateLimiting(AbuseLimits.Confirm);
 
         // A new password in place of an expired one, or one that no longer meets the rules; then signed in as usual (0.25.0).
-        g.MapPost("/renew-password", async (RenewPasswordRequest req, HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, CmmsDbContext db,
+        // 0.30.0: an administrator's reset is renewed here too, and the gate then still asks for the second step.
+        g.MapPost("/renew-password", async (RenewPasswordRequest req, HttpContext http, UserManager<AppUser> users, CmmsDbContext db,
             Microsoft.Extensions.Caching.Memory.IMemoryCache cache, SignInGuard guard, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct) =>
         {
             var address = VisitorAddress.Of(http, config); // kept in memory only (0.29.0)
@@ -276,11 +289,11 @@ public static class AuthEndpoints
             if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
-                return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+                return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             }
-            var result = await CheckPasswordAsync(http, users, signIn, db, user, req.Password, guard, address, ct); // logged like signing in (0.26.1)
-            if (result.IsLockedOut) return Results.Problem(title: Translator.T("Too many failed attempts. Try again in a few minutes."), statusCode: 429);
-            if (!result.Succeeded) return Results.Problem(title: Translator.T("Invalid email or password."), statusCode: 401);
+            var check = await CheckPasswordAsync(http, users, db, user, req.Password, guard, address, ct); // logged like signing in (0.26.1)
+            if (check == PasswordCheck.Locked) return Results.Problem(title: Translator.T(TooManyAttempts), statusCode: 429);
+            if (check == PasswordCheck.Wrong) return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
             if (standing.Suspended) return SubscriptionEnded(); // only the right password learns why (0.29.4)
             if (await PendingGateAsync(db, user, config, mail, logs, ct) is { } waiting) return waiting;
             var v = new Validator();
@@ -290,6 +303,7 @@ public static class AuthEndpoints
             if (!v.IsValid) return v.Problem();
             user.PasswordHash = users.PasswordHasher.HashPassword(user, req.NewPassword!);
             user.SecurityStamp = Guid.NewGuid().ToString("N");
+            user.MustChangePassword = false; // an administrator's reset is answered (0.30.0)
             await PasswordRules.RecordAsync(db, user, ct);
             await PasswordLinks.EndAllAsync(db, user.Id, DateTimeOffset.UtcNow, ct); // a link e-mailed earlier can't undo this password
             AuditLog.Event(db, "AppUser", user.Id, "PasswordRenewed", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
@@ -297,8 +311,8 @@ public static class AuthEndpoints
             // A new password signs every other device out (their sign-ins ended with the old one); one session per person then
             // doesn't ask about this very browser's expired session.
             await Sessions.RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == user.Id), ct);
-            return await CompleteSignInAsync(http, db, users, signIn, cache, user, req.RememberMe, req.Technician, req.EndOtherSessions, ct);
-        }).AllowAnonymous();
+            return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, ct);
+        }).AllowAnonymous().SignsIn();
 
         g.MapPost("/logout", async (HttpContext http, SignInManager<AppUser> signIn, CmmsDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, ITenantContext ctx,
             CancellationToken ct) =>
@@ -405,13 +419,13 @@ public static class AuthEndpoints
     }
 
     /// <summary>Whether a person's organization lets them try a password, and whether it is suspended (0.29.4).</summary>
-    private readonly record struct OrgStanding(bool CanTry, bool Suspended);
+    internal readonly record struct OrgStanding(bool CanTry, bool Suspended);
 
     /// <summary>
     /// A switched-on organization lets people sign in. A suspended one (its subscription ended) still has their password checked, so only
     /// the right password hears why it can't sign in; any other organization that is off answers like an unknown address.
     /// </summary>
-    private static async Task<OrgStanding> StandingAsync(CmmsDbContext db, AppUser? user, CancellationToken ct)
+    internal static async Task<OrgStanding> StandingAsync(CmmsDbContext db, AppUser? user, CancellationToken ct)
     {
         if (user is null) return new(false, false);
         var t = await db.Tenants.AsNoTracking().Where(x => x.Id == user.TenantId).Select(x => new { x.IsActive, x.State }).FirstOrDefaultAsync(ct);
@@ -420,55 +434,16 @@ public static class AuthEndpoints
         return new(t.IsActive || suspended, suspended);
     }
 
-    private static IResult SubscriptionEnded() =>
+    internal static IResult SubscriptionEnded() =>
         Results.Problem(title: Translator.T(SubscriptionGate.EndedRefusal), statusCode: 403, extensions: new Dictionary<string, object?> { ["code"] = SubscriptionGate.EndedCode });
 
     /// <summary>The device a sign-in event came from, as the device list names it (no address is kept).</summary>
-    private static Dictionary<string, object?> Device(HttpContext http) =>
+    internal static Dictionary<string, object?> Device(HttpContext http) =>
         new() { ["Device"] = new { to = Sessions.DeviceName(http.Request.Headers.UserAgent.ToString()) } };
 
     /// <summary>"Choose a new password first" (0.25.0): no sign-in; the sign-in page shows new-password fields.</summary>
     private static IResult RenewFirst(string code, string message) =>
         Results.Problem(title: Translator.T(message), statusCode: 403, extensions: new Dictionary<string, object?> { ["code"] = code });
-
-    /// <summary>
-    /// Signs a person in once their password checks out: every sign-in is a device they (or an administrator) can sign out later.
-    /// </summary>
-    private static async Task<IResult> CompleteSignInAsync(HttpContext http, CmmsDbContext db, UserManager<AppUser> users, SignInManager<AppUser> signIn,
-        Microsoft.Extensions.Caching.Memory.IMemoryCache cache, AppUser user, bool rememberMe, bool technician, bool endOtherSessions, CancellationToken ct)
-    {
-        var now = DateTimeOffset.UtcNow;
-        // One session per person (0.25.0): another device still signed in is named, and ended only when the person says so.
-        if ((await PasswordRules.SettingsAsync(db, user.TenantId, ct)).OneSessionPerUser)
-        {
-            var others = db.UserSessions.IgnoreQueryFilters().Where(s => s.UserId == user.Id && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now));
-            if (await others.OrderByDescending(s => s.LastSeenAt).Select(s => new { s.DeviceName, s.LastSeenAt }).FirstOrDefaultAsync(ct) is { } other)
-            {
-                if (!endOtherSessions)
-                    return Results.Problem(title: Translator.T("You're signed in on another device."), statusCode: 409,
-                        extensions: new Dictionary<string, object?> { ["code"] = "other-session", ["device"] = other.DeviceName, ["lastSeenAt"] = other.LastSeenAt });
-                await Sessions.RevokeAsync(db, cache, others, ct);
-                AuditLog.Event(db, "AppUser", user.Id, "OtherSessionsEnded", Device(http), user.TenantId, user.Id, user.FullName);
-            }
-        }
-        var userAgent = http.Request.Headers.UserAgent.ToString();
-        var longSignIn = rememberMe && (technician || Sessions.IsAndroidApp(userAgent));
-        var session = await Sessions.StartAsync(db, user.Id, user.TenantId, userAgent, longSignIn ? TechnicianSignIn : Sessions.DefaultLifetime, ct);
-        var props = new AuthenticationProperties { IsPersistent = rememberMe };
-        props.Items[Sessions.Key] = session.Id.ToString();
-        if (longSignIn) props.ExpiresUtc = DateTimeOffset.UtcNow.Add(TechnicianSignIn);
-        await signIn.SignInWithClaimsAsync(user, props, []);
-        user.LastLoginAt = DateTimeOffset.UtcNow;
-        AuditLog.Event(db, "AppUser", user.Id, "SignedIn", Device(http), user.TenantId, user.Id, user.FullName);
-        // Someone who signs in in another language than their organization's, and hasn't chosen one yet, keeps it.
-        if (user.Language is null)
-        {
-            var orgLanguage = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct)).Settings.DefaultLanguage;
-            if (Translator.CurrentLanguage != Languages.Effective(null, orgLanguage)) user.Language = Translator.CurrentLanguage;
-        }
-        await users.UpdateAsync(user);
-        return Results.Ok(new { ok = true });
-    }
 
     /// <summary>For the site switch: every site the person may see (ignoring the switch), and the site this request was narrowed to.</summary>
     /// <summary>0.30.0: whether the person uses two-step, must, and should see the weekly reminder (administrators only, while the organization requires nobody).</summary>

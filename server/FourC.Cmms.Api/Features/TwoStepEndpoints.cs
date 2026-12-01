@@ -93,6 +93,38 @@ public static class TwoStepUser
     public static bool UseRecoveryCode(AppUser u, string? code, SecurityKeys keys) =>
         RecoveryCodes.TryUse(u.RecoveryCodeHashes, code, keys.RecoveryCodeKey);
 
+    /// <summary>Wrong passwords or codes in a row before a person is locked out, and for how long (Identity's options are set from these).</summary>
+    public const int MaxFailedAttempts = 8;
+    public static readonly TimeSpan LockFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>One wrong attempt counted: whether the person is locked out now, and whether this attempt is the one that locked them.</summary>
+    public readonly record struct FailedAttempt(bool Locked, bool LockedByThis);
+
+    /// <summary>
+    /// Counts one wrong password or code for a person (R25), in one SQL statement: SQL Server reads every column's old value on the right of
+    /// <c>SET</c>, so attempts sent together each add one and exactly one of them reaches the limit. Identity's <c>AccessFailedAsync</c> reads,
+    /// adds and saves with the concurrency stamp, and drops the attempts that lose the race. Like Identity, the eighth locks the person for
+    /// 10 minutes and starts the count again. The concurrency stamp is renewed, so a save of an older copy of the person fails instead of
+    /// writing an old count back. Nothing about the attempt itself (the code, the password) is kept anywhere.
+    /// </summary>
+    public static async Task<FailedAttempt> CountFailureAsync(CmmsDbContext db, Guid userId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var until = now + LockFor;
+        var stamp = Guid.NewGuid().ToString();
+        var rows = await db.Database.SqlQuery<int>($"""
+            UPDATE AspNetUsers SET
+                LockoutEnd = CASE WHEN AccessFailedCount + 1 >= {MaxFailedAttempts} THEN {until} ELSE LockoutEnd END,
+                AccessFailedCount = CASE WHEN AccessFailedCount + 1 >= {MaxFailedAttempts} THEN 0 ELSE AccessFailedCount + 1 END,
+                ConcurrencyStamp = {stamp}
+            OUTPUT CASE WHEN inserted.LockoutEnabled = 1 AND inserted.LockoutEnd > {now} THEN 1 ELSE 0 END
+                 + CASE WHEN inserted.LockoutEnabled = 1 AND deleted.AccessFailedCount + 1 >= {MaxFailedAttempts} THEN 2 ELSE 0 END AS Value
+            WHERE Id = {userId}
+            """).ToListAsync(ct);
+        var flags = rows.Count == 0 ? 0 : rows[0];
+        return new FailedAttempt(Locked: (flags & 1) != 0, LockedByThis: (flags & 2) != 0);
+    }
+
     /// <summary>Takes two-step away: secret, recovery codes, when it was switched on, and the last code step. Passkeys are removed separately.</summary>
     public static void Clear(AppUser u)
     {
@@ -135,13 +167,81 @@ public static class TwoStepEndpoints
     private static string AccountName(AppUser u) =>
         !string.IsNullOrWhiteSpace(u.Email) && u.Email.Contains('@') && !EmailOutbox.Undeliverable(u.Email) ? u.Email.Trim() : u.FullName;
 
-    /// <summary>The person's own current code (or a recovery code), counted toward their lockout when wrong, like a wrong password.</summary>
-    private static async Task<bool> CodeRightAsync(AppUser user, string? code, UserManager<AppUser> users, IDataProtectionProvider dp, SecurityKeys keys)
+    /// <summary>
+    /// The person's own current code (or a recovery code), counted toward their lockout when wrong, like a wrong password. Counted with
+    /// <see cref="TwoStepUser.CountFailureAsync"/> (R25), so wrong codes sent together all count.
+    /// </summary>
+    private static async Task<bool> CodeRightAsync(CmmsDbContext db, AppUser user, string? code, UserManager<AppUser> users, IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct)
     {
         if (await users.IsLockedOutAsync(user)) return false;
         if (TwoStepUser.Verify(user, code, dp, DateTimeOffset.UtcNow, out _) || TwoStepUser.UseRecoveryCode(user, code, keys)) return true;
-        await users.AccessFailedAsync(user);
+        await TwoStepUser.CountFailureAsync(db, user.Id, ct);
         return false;
+    }
+
+    /// <summary>
+    /// A new authenticator secret for <paramref name="user"/> and the setup token that carries it (10 minutes, bound to the person and to the
+    /// authenticator they have now). Nothing is saved until <see cref="ConfirmSetupAsync"/>. Used from My account and at sign-in (0.30.0).
+    /// </summary>
+    internal static object NewSetup(AppUser user, IDataProtectionProvider dp)
+    {
+        var secret = Totp.NewSecret();
+        var token = SetupProtector(dp).Protect($"{user.Id:N}:{Convert.ToBase64String(secret)}:{State(user)}", SetupLife);
+        return new { setupToken = token, secret = Base32.Encode(secret), uri = Totp.Uri("CMX", AccountName(user), secret) };
+    }
+
+    /// <summary>
+    /// Saves the secret of a setup token once its first code is right: two-step on, recovery codes when the person had none, the activity
+    /// entry and the notice. <paramref name="user"/> is the tracked person. Returns the answer and whether the secret is now the person's (also
+    /// when it already was: a double tap or a second tab answers "done" without codes, logging or e-mailing again).
+    /// </summary>
+    internal static async Task<(IResult Answer, bool Done)> ConfirmSetupAsync(CmmsDbContext db, AppUser user, ConfirmRequest req, IDataProtectionProvider dp,
+        SecurityKeys keys, EmailOutbox mail, CancellationToken ct)
+    {
+        byte[] secret;
+        string state;
+        try
+        {
+            var parts = SetupProtector(dp).Unprotect(req.SetupToken ?? "").Split(':');
+            if (parts.Length != 3 || parts[0] != user.Id.ToString("N")) return (Refuse(SetupExpired), false);
+            secret = Convert.FromBase64String(parts[1]);
+            state = parts[2];
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return (Refuse(SetupExpired), false); }
+        // Taken before the stored secret is opened: opening it may protect it again with a newer key, which changes the fingerprint, not the factor.
+        var current = State(user);
+        // Already done with this very secret (a double tap, a second tab): answer "done" without logging or e-mailing again.
+        if (await HasSecretAsync(user, secret, dp)) return (Results.Ok(new { recoveryCodes = (string[]?)null }), true);
+        // A token from before the person's two-step changed (turned on elsewhere meanwhile) no longer works: it never proved the current factor.
+        if (state != current) return (Refuse(SetupExpired), false);
+        var now = DateTimeOffset.UtcNow;
+        // The new secret has never been used, so no earlier step can be a replay of it.
+        if (!Totp.Verify(secret, req.Code, now, null, out var step)) return (Refuse(TwoStepUser.WrongCode), false);
+
+        var hadCodes = user.RecoveryCodeHashes.Count > 0;
+        string[]? codes = null;
+        user.ProtectedTotpSecret = TwoStepUser.ProtectSecret(dp, secret);
+        user.TwoStepEnabledAt ??= now;
+        user.LastTotpStep = step;
+        if (!hadCodes)
+        {
+            var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
+            user.RecoveryCodeHashes = hashes;
+            codes = fresh;
+        }
+        user.ConcurrencyStamp = Guid.NewGuid().ToString(); // two confirms at once: the second save fails instead of overwriting the first's codes
+        // The person is named: at sign-in (0.30.0) nobody is signed in yet for the entry to take them from.
+        AuditLog.Event(db, "AppUser", user.Id, "TwoStepEnabled", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
+        var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
+        await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.TurnedOn, null, ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another confirm got there first: if it set this same secret up, this one is "already done"; otherwise the person tries again.
+            var now2 = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == user.Id, ct);
+            return now2 is not null && await HasSecretAsync(now2, secret, dp) ? (Results.Ok(new { recoveryCodes = (string[]?)null }), true) : (Refuse(Changed), false);
+        }
+        return (Results.Ok(new { recoveryCodes = codes }), true);
     }
 
     /// <summary>Whether the person's stored authenticator is this very secret.</summary>
@@ -188,13 +288,11 @@ public static class TwoStepEndpoints
                 if (await users.IsLockedOutAsync(user)) return Locked();
                 var proof = !string.IsNullOrWhiteSpace(req?.RecoveryCode) ? req!.RecoveryCode : req?.Code;
                 if (string.IsNullOrWhiteSpace(proof)) return Refuse(TwoStepUser.WrongCode);
-                if (!await CodeRightAsync(user, proof, users, dp, keys)) return Refuse(TwoStepUser.WrongCode);
+                if (!await CodeRightAsync(db, user, proof, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
                 await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
                 await users.ResetAccessFailedCountAsync(user);
             }
-            var secret = Totp.NewSecret();
-            var token = SetupProtector(dp).Protect($"{user.Id:N}:{Convert.ToBase64String(secret)}:{State(user)}", SetupLife);
-            return Results.Ok(new { setupToken = token, secret = Base32.Encode(secret), uri = Totp.Uri("CMX", AccountName(user), secret) });
+            return Results.Ok(NewSetup(user, dp));
         });
 
         g.MapPost("/authenticator/confirm", async (ConfirmRequest req, ITenantContext ctx, CmmsDbContext db, IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
@@ -202,47 +300,7 @@ public static class TwoStepEndpoints
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
             if (user.IsServiceAccount) return Refuse(NoServiceAccounts);
-            byte[] secret;
-            string state;
-            try
-            {
-                var parts = SetupProtector(dp).Unprotect(req.SetupToken ?? "").Split(':');
-                if (parts.Length != 3 || parts[0] != user.Id.ToString("N")) return Refuse(SetupExpired);
-                secret = Convert.FromBase64String(parts[1]);
-                state = parts[2];
-            }
-            catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return Refuse(SetupExpired); }
-            // Already done with this very secret (a double tap, a second tab): answer "done" without logging or e-mailing again.
-            if (await HasSecretAsync(user, secret, dp)) return Results.Ok(new { recoveryCodes = (string[]?)null });
-            // A token from before the person's two-step changed (turned on elsewhere meanwhile) no longer works: it never proved the current factor.
-            if (state != State(user)) return Refuse(SetupExpired);
-            var now = DateTimeOffset.UtcNow;
-            // The new secret has never been used, so no earlier step can be a replay of it.
-            if (!Totp.Verify(secret, req.Code, now, null, out var step)) return Refuse(TwoStepUser.WrongCode);
-
-            var hadCodes = user.RecoveryCodeHashes.Count > 0;
-            string[]? codes = null;
-            user.ProtectedTotpSecret = TwoStepUser.ProtectSecret(dp, secret);
-            user.TwoStepEnabledAt ??= now;
-            user.LastTotpStep = step;
-            if (!hadCodes)
-            {
-                var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
-                user.RecoveryCodeHashes = hashes;
-                codes = fresh;
-            }
-            user.ConcurrencyStamp = Guid.NewGuid().ToString(); // two confirms at once: the second save fails instead of overwriting the first's codes
-            AuditLog.Event(db, "AppUser", user.Id, "TwoStepEnabled");
-            var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
-            await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.TurnedOn, null, ct);
-            try { await db.SaveChangesAsync(ct); }
-            catch (DbUpdateConcurrencyException)
-            {
-                // Another confirm got there first: if it set this same secret up, this one is "already done"; otherwise the person tries again.
-                var now2 = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
-                return now2 is not null && await HasSecretAsync(now2, secret, dp) ? Results.Ok(new { recoveryCodes = (string[]?)null }) : Refuse(Changed);
-            }
-            return Results.Ok(new { recoveryCodes = codes });
+            return (await ConfirmSetupAsync(db, user, req, dp, keys, mail, ct)).Answer;
         });
 
         // New recovery codes: the old ones stop working. Needs a current code (or a recovery code).
@@ -252,7 +310,7 @@ public static class TwoStepEndpoints
             if (user is null) return Results.Unauthorized();
             if (user.TwoStepEnabledAt is null || user.ProtectedTotpSecret is null) return Refuse(NotOn);
             if (await users.IsLockedOutAsync(user)) return Locked();
-            if (!await CodeRightAsync(user, req.Code, users, dp, keys)) return Refuse(TwoStepUser.WrongCode);
+            if (!await CodeRightAsync(db, user, req.Code, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
             await users.ResetAccessFailedCountAsync(user);
             var (fresh, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
             user.RecoveryCodeHashes = hashes;
@@ -276,10 +334,10 @@ public static class TwoStepEndpoints
             // and codes could then be guessed without limit. The count is reset only once the password and the code are both right.
             if (!await users.CheckPasswordAsync(user, req.Password ?? ""))
             {
-                await users.AccessFailedAsync(user);
+                await TwoStepUser.CountFailureAsync(db, user.Id, ct); // R25: counted in one statement, like wrong codes
                 return Refuse(WrongPassword);
             }
-            if (!await CodeRightAsync(user, req.Code, users, dp, keys)) return Refuse(TwoStepUser.WrongCode);
+            if (!await CodeRightAsync(db, user, req.Code, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
             await users.ResetAccessFailedCountAsync(user);
             TwoStepUser.Clear(user);
             AuditLog.Event(db, "AppUser", user.Id, "TwoStepDisabled");

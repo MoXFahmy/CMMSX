@@ -10,6 +10,8 @@ public class SubscriptionGatePathTests
     [InlineData("/api/auth/change-password", true)]
     [InlineData("/API/Auth/x", true)]
     [InlineData("/api/auth/me/two-step/authenticator/start", true)]
+    [InlineData("/api/auth/two-step", true)] // the sign-in gate's second step (0.30.0)
+    [InlineData("/api/auth/two-step/setup/confirm", true)]
     [InlineData("/api/settings/security/two-step", false)]
     [InlineData("/api/authx", false)]
     [InlineData("/api/devices/abc", true)]

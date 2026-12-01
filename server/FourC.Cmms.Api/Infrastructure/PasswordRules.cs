@@ -15,6 +15,8 @@ public static class PasswordRules
 {
     public const string Expired = "Your password has expired. Choose a new one.";
     public const string RulesChanged = "Your organization's password rules changed. Choose a new password.";
+    /// <summary>0.30.0: an administrator reset the password (<c>AppUser.MustChangePassword</c>); the next sign-in chooses a new one.</summary>
+    public const string ResetByAdmin = "An administrator reset your password. Choose a new one.";
     private const string Recent = "You used this password recently. Choose another one.";
     /// <summary>How many hashes are kept per person (the largest history an organization can ask for).</summary>
     public const int Kept = 24;

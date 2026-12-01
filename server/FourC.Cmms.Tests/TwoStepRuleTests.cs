@@ -55,8 +55,9 @@ public class TwoStepRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
-        await Ok(await Set(org.Admin, "everyone"));
+        // Made (and signed in) before the rule: since 0.30.0's sign-in gate, a covered person's sign-in asks for two-step first.
         var service = await PersonAsync(fx, org.Admin, await RoleAsync(org.Admin, "Robot", Permissions.UsersManage), "robot");
+        await Ok(await Set(org.Admin, "everyone"));
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == service.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsServiceAccount, true)));
         var (admin, robot) = await DbAsync(fx, async db =>
         {

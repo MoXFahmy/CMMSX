@@ -1501,5 +1501,10 @@
  "A passkey was added to your CMX account": "تمت إضافة مفتاح مرور إلى حسابك في CMX",
  "Passkey added": "تمت إضافة مفتاح مرور",
  "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.": "تمت إضافة مفتاح مرور إلى حسابك. إن لم تكن أنت من فعل ذلك، فأزله من «حسابي» وتواصل مع مسؤولك فورًا.",
- "Something changed while this was happening. Try again.": "تغيّر شيء أثناء ذلك. حاول مرة أخرى."
+ "Something changed while this was happening. Try again.": "تغيّر شيء أثناء ذلك. حاول مرة أخرى.",
+ "Enter the code from your authenticator app.": "أدخل الرمز من تطبيق المصادقة.",
+ "Set up two-step sign-in to continue.": "اضبط تسجيل الدخول بخطوتين للمتابعة.",
+ "Your sign-in timed out. Enter your e-mail and password again.": "انتهت مهلة تسجيل الدخول. أدخل بريدك الإلكتروني وكلمة المرور مرة أخرى.",
+ "Check that the time on your phone is set automatically, then try again.": "تأكد من ضبط الوقت على هاتفك تلقائيًا، ثم حاول مرة أخرى.",
+ "An administrator reset your password. Choose a new one.": "أعاد أحد المسؤولين تعيين كلمة المرور. اختر كلمة جديدة."
 }

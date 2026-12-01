@@ -1,0 +1,207 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace FourC.Cmms.Tests;
+
+/// <summary>
+/// Every path to a client session goes through the sign-in gate (0.30.0, design §6.4.5). This reads the API's source (comments and string
+/// contents blanked) and finds every place that signs a cookie in, starts a device session or makes a session row:
+/// <c>SignInAsync(</c> (Identity's and the HTTP context's), <c>SignInWithClaimsAsync(</c>, <c>PasskeySignInAsync(</c>, Identity's other
+/// <c>…SignInAsync(</c> shortcuts (password, two-factor, external login), <c>Sessions.StartAsync(</c>, <c>new UserSession</c> and
+/// <c>UserSessions.Add(</c>. They are allowed only in:
+/// <list type="bullet">
+/// <item><c>Features/SignInGate.cs</c>: the gate itself;</item>
+/// <item><c>Infrastructure/Sessions.cs</c>: the device session's own code, which also adopts cookies signed in before 0.4.0;</item>
+/// <item><c>Features/Console/</c>: the operators' own cookie schemes only (the first argument names <c>OperatorAuth.Scheme</c> or
+/// <c>OperatorAuth.PendingScheme</c>), and the console's own <c>SignInAsync</c> handler declaration.</item>
+/// </list>
+/// <para><b>What this does NOT see.</b> A sign-in reached through a delegate, reflection or a helper named otherwise in another assembly, and
+/// <c>RefreshSignInAsync</c> (it only re-issues the cookie of the person already signed in on that request, and refuses anyone else).</para>
+/// </summary>
+public partial class SignInPathGuardTests
+{
+    [GeneratedRegex(@"\b(?:SignInAsync|SignInWithClaimsAsync|PasskeySignInAsync|PasswordSignInAsync|TwoFactorSignInAsync|TwoFactorAuthenticatorSignInAsync|TwoFactorRecoveryCodeSignInAsync|ExternalLoginSignInAsync)\s*\(|\bSessions\s*\.\s*StartAsync\s*\(|\bnew\s+UserSession\b|\bUserSessions\s*\.\s*Add(?:Range)?\s*\(")]
+    private static partial Regex Starts();
+
+    [GeneratedRegex(@"^\s*OperatorAuth\s*\.\s*(?:Scheme|PendingScheme)\s*$")] private static partial Regex OperatorScheme();
+    [GeneratedRegex(@"\bTask\s*<\s*IResult\s*>\s+$")] private static partial Regex Declaration();
+
+    /// <summary>One place: the file, the line, what it calls, whether it is a method declaration, and the call's first argument.</summary>
+    public sealed record Hit(string File, int Line, string Text, bool Declaration, string FirstArgument);
+
+    [Fact]
+    public void Only_the_gate_starts_app_sessions()
+    {
+        var hits = Sources().SelectMany(s => Scan(s.Relative, File.ReadAllText(s.Path))).ToList();
+
+        var outside = hits.Where(h => !Allowed(h)).Select(h => $"{h.File}:{h.Line}: {h.Text}").ToList();
+        Assert.True(outside.Count == 0, "Only Features/SignInGate.cs may sign a person in or start a session:\n" + string.Join("\n", outside));
+        // The scan sees what it should: the gate's own sign-in, the adoption of old cookies, and the console's.
+        Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Features/SignInGate.cs" && h.Text.StartsWith("SignInWithClaimsAsync", StringComparison.Ordinal));
+        Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Infrastructure/Sessions.cs" && h.Text.StartsWith("new UserSession", StringComparison.Ordinal));
+        Assert.Contains(hits, h => h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_scan_skips_comments_and_strings_but_not_code()
+    {
+        const string source = """
+            // await signIn.SignInAsync(user, true);
+            /* Sessions.StartAsync(db, id); */
+            var text = "await http.SignInAsync(x)";
+            var url = "https://cmx.example"; await signIn.SignInWithClaimsAsync(user, props, []);
+            var hole = $"{(ok ? "a" : "b")}"; await http.SignInAsync(OperatorAuth.Scheme, p);
+            await http.SignInAsync(IdentityConstants.ApplicationScheme, p);
+            """;
+
+        var hits = Scan("FourC.Cmms.Api/Features/Console/X.cs", source);
+
+        Assert.Equal([4, 5, 6], hits.Select(h => h.Line));
+        Assert.Equal([false, true, false], hits.Select(Allowed));
+    }
+
+    private static bool Allowed(Hit h)
+    {
+        if (h.File is "FourC.Cmms.Api/Features/SignInGate.cs" or "FourC.Cmms.Api/Infrastructure/Sessions.cs") return true;
+        if (!h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal)) return false;
+        if (!h.Text.StartsWith("SignInAsync", StringComparison.Ordinal)) return false;
+        return h.Declaration || OperatorScheme().IsMatch(h.FirstArgument);
+    }
+
+    private static IEnumerable<Hit> Scan(string file, string source)
+    {
+        var code = CodeOnly(source);
+        foreach (Match m in Starts().Matches(code))
+        {
+            var line = 1 + code.AsSpan(0, m.Index).Count('\n');
+            var lineStart = code.LastIndexOf('\n', Math.Max(0, m.Index - 1)) + 1;
+            var before = lineStart <= m.Index ? code[lineStart..m.Index] : "";
+            var argument = m.Value.EndsWith('(') ? FirstArgument(code, m.Index + m.Length) : "";
+            // "await http.SignInAsync(" and "signIn.SignInAsync(" both read as "SignInAsync".
+            yield return new Hit(file, line, Regex.Replace(m.Value, @"\s+", " ").TrimEnd('(').TrimEnd(), Declaration().IsMatch(before), argument);
+        }
+    }
+
+    /// <summary>The call's first argument (up to the first top-level comma or the closing bracket).</summary>
+    private static string FirstArgument(string code, int start)
+    {
+        var depth = 0;
+        for (var i = start; i < code.Length; i++)
+        {
+            var c = code[i];
+            if (c is '(' or '[' or '{') depth++;
+            else if (c is ')' or ']' or '}') { if (depth == 0) return code[start..i]; depth--; }
+            else if (c == ',' && depth == 0) return code[start..i];
+        }
+        return code[start..];
+    }
+
+    /// <summary>The source with comments removed and string and character literals emptied, new lines kept (so line numbers stay right).</summary>
+    internal static string CodeOnly(string s)
+    {
+        var o = new StringBuilder(s.Length);
+        var i = 0;
+        Code(s, ref i, o, inHole: false);
+        return o.ToString();
+    }
+
+    private static char At(string s, int i) => i < s.Length ? s[i] : '\0';
+
+    /// <summary>Copies code from <paramref name="i"/>; inside an interpolation hole it stops after the hole's closing brace.</summary>
+    private static void Code(string s, ref int i, StringBuilder o, bool inHole)
+    {
+        var depth = 0;
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (c == '/' && At(s, i + 1) == '/') { while (i < s.Length && s[i] != '\n') i++; continue; }
+            if (c == '/' && At(s, i + 1) == '*')
+            {
+                i += 2;
+                while (i < s.Length && !(s[i] == '*' && At(s, i + 1) == '/')) { if (s[i] == '\n') o.Append('\n'); i++; }
+                i += 2;
+                continue;
+            }
+            if (c == '\'')
+            {
+                i++;
+                while (i < s.Length && s[i] != '\'' && s[i] != '\n') { if (s[i] == '\\') i++; i++; }
+                i++;
+                o.Append("' '");
+                continue;
+            }
+            if (c == '"')
+            {
+                var start = i;
+                var prefix = 0;
+                while (start - prefix - 1 >= 0 && s[start - prefix - 1] is '@' or '$') prefix++;
+                var marks = s.Substring(start - prefix, prefix);
+                String(s, ref i, o, verbatim: marks.Contains('@'), interpolated: marks.Contains('$'));
+                continue;
+            }
+            if (inHole)
+            {
+                if (c == '{') depth++;
+                else if (c == '}') { if (depth == 0) { i++; return; } depth--; }
+            }
+            o.Append(c);
+            i++;
+        }
+    }
+
+    /// <summary>Skips one string literal starting at its first quote, writing <c>""</c> (and its new lines) in its place.</summary>
+    private static void String(string s, ref int i, StringBuilder o, bool verbatim, bool interpolated)
+    {
+        var quotes = 0;
+        while (At(s, i + quotes) == '"') quotes++;
+        if (quotes >= 3)
+        {
+            // A raw string: ends at the same number of quotes.
+            i += quotes;
+            var close = new string('"', quotes);
+            var end = s.IndexOf(close, i, StringComparison.Ordinal);
+            end = end < 0 ? s.Length : end;
+            o.Append('"').Append('\n', s.AsSpan(i, end - i).Count('\n')).Append('"');
+            i = Math.Min(s.Length, end + quotes);
+            return;
+        }
+        i++; // the opening quote
+        o.Append('"');
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (c == '\n') { o.Append('\n'); if (!verbatim) { i++; break; } }
+            if (verbatim && c == '"' && At(s, i + 1) == '"') { i += 2; continue; }
+            if (!verbatim && c == '\\') { i += 2; continue; }
+            if (c == '"') { i++; break; }
+            if (interpolated && c == '{')
+            {
+                if (At(s, i + 1) == '{') { i += 2; continue; }
+                i++;
+                Code(s, ref i, o, inHole: true);
+                continue;
+            }
+            i++;
+        }
+        o.Append('"');
+    }
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION"))) dir = dir.Parent;
+        Assert.True(dir is not null, "VERSION not found above the test's folder");
+        return dir!.FullName;
+    }
+
+    private static IEnumerable<(string Relative, string Path)> Sources()
+    {
+        var server = Path.Combine(Root(), "server");
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(server, "FourC.Cmms.Api"), "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var relative = Path.GetRelativePath(server, file).Replace('\\', '/');
+            if (relative.Contains("/bin/") || relative.Contains("/obj/")) continue;
+            yield return (relative, file);
+        }
+    }
+}

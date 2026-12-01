@@ -20,7 +20,7 @@ public class DeviceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         return body.Length == 0 ? default : JsonDocument.Parse(body).RootElement.Clone();
     }
 
-    /// <summary>Registers an organization (that client is signed in, the old way, without a device session) and returns its e-mail.</summary>
+    /// <summary>Registers an organization (that client is signed in, through the sign-in gate since 0.30.0, with a device session) and returns its e-mail.</summary>
     private async Task<(HttpClient Admin, string Email)> RegisterAsync()
     {
         var c = fx.Client();
@@ -90,15 +90,39 @@ public class DeviceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(before, after);
     }
 
+    /// <summary>
+    /// A client holding a sign-in cookie without a device session, like one from 0.3.x: since 0.30.0 every sign-in goes through the gate and
+    /// gets a session, so the old cookie is made here the way 0.3.x made it (the person's claims, no session id).
+    /// </summary>
+    private async Task<HttpClient> OldCookieAsync(string email)
+    {
+        using var scope = fx.Factory!.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<FourC.Cmms.Core.Identity.AppUser>>();
+        var user = (await users.FindByEmailAsync(email))!;
+        var principal = await scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.IUserClaimsPrincipalFactory<FourC.Cmms.Core.Identity.AppUser>>().CreateAsync(user);
+        var scheme = Microsoft.AspNetCore.Identity.IdentityConstants.ApplicationScheme;
+        var format = scope.ServiceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>>().Get(scheme).TicketDataFormat;
+        var now = DateTimeOffset.UtcNow;
+        var cookie = format.Protect(new Microsoft.AspNetCore.Authentication.AuthenticationTicket(principal,
+            new Microsoft.AspNetCore.Authentication.AuthenticationProperties { IssuedUtc = now, ExpiresUtc = now.AddHours(12), IsPersistent = true }, scheme));
+        var jar = new CookieContainer();
+        jar.Add(new Uri("http://localhost"), new Cookie("cmms.auth", cookie));
+        return fx.Factory.CreateDefaultClient(new Microsoft.AspNetCore.Mvc.Testing.Handlers.CookieContainerHandler(jar));
+    }
+
     [SkippableFact]
     public async Task Sign_ins_from_before_the_upgrade_are_adopted_as_devices()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
-        var (admin, _) = await RegisterAsync(); // signed in without a device session, like a cookie from 0.3.x
-        var d = Assert.Single(await DevicesAsync(admin));
+        var (_, email) = await RegisterAsync(); // a device of its own, from the gate
+        var old = await OldCookieAsync(email);
+
+        var first = await DevicesAsync(old);
+
+        var d = Assert.Single(first, x => x.GetProperty("current").GetBoolean());
         Assert.Equal("Browser", d.GetProperty("deviceName").GetString()); // the test client sends no user agent
-        Assert.True(d.GetProperty("current").GetBoolean());
-        Assert.Single(await DevicesAsync(admin)); // adopted once, not on every request
+        Assert.Equal(2, first.Count); // sign-up's device and the adopted one
+        Assert.Equal(2, (await DevicesAsync(old)).Count); // adopted once, not on every request
     }
 
     [SkippableFact]
