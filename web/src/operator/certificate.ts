@@ -1,4 +1,3 @@
-import { fmtDate } from './clients';
 
 /** What `GET /api/operator/deletions/{id}/certificate` answers (DeletionCertificates.cs). Dates are ISO times, except the "gone by" days (yyyy-MM-dd). */
 export type DeletionCertificate = {
