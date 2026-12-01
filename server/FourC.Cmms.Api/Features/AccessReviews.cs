@@ -30,6 +30,7 @@ public static class AccessReviews
     public const string DecisionChoice = "Choose Keep, Changed or Deactivate.";
     public const string DeactivatedHere = "This person was deactivated in this review. To bring them back, make them active again on the Users page.";
     public const string NoteLabel = "Note";
+    public const string Unreadable = "This review's saved data can't be read, so nothing was changed. Contact CWorks.";
     public const string EventKey = "access.review.due";
 
     public sealed record DecisionInput(string? Decision, string? Note);
@@ -86,14 +87,15 @@ public static class AccessReviews
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         var all = await db.AccessReviews.AsNoTracking().OrderByDescending(r => r.StartedAt).ToListAsync(ct);
-        return Results.Ok(all.Select(r => View(r, AccessReviewRows.Read(r.Rows))));
+        return Results.Ok(all.Select(r => View(r, AccessReviewRows.TryRead(r.Rows) ?? new AccessReviewRows.Stored([], null))));
     }
 
     private static async Task<IResult> GetAsync(Guid id, HttpContext http, CmmsDbContext db, PermissionService perms, CancellationToken ct)
     {
         if (SecurityOverview.Limited(http)) return SecurityOverview.Refused();
         var review = await db.AccessReviews.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
-        return review is null ? NotFound() : Results.Ok(await PresentAsync(db, perms, review, ct));
+        if (review is null) return NotFound();
+        return AccessReviewRows.TryRead(review.Rows) is null ? Refusal(Unreadable) : Results.Ok(await PresentAsync(db, perms, review, ct));
     }
 
     /// <summary>
@@ -130,6 +132,7 @@ public static class AccessReviews
             await db.SaveChangesAsync(tk);
             return (started, true);
         }, ct);
+        if (AccessReviewRows.TryRead(review.Rows) is null) return Refusal(Unreadable);
         var view = await PresentAsync(db, perms, review, ct);
         return created ? Results.Created($"/api/settings/security/access-reviews/{review.Id}", view) : Results.Ok(view);
     }
@@ -151,7 +154,7 @@ public static class AccessReviews
             var review = await db.AccessReviews.FirstOrDefaultAsync(r => r.Id == id, tk);
             if (review is null) return NotFound();
             if (review.SignedOffAt is not null) return Refusal(AlreadySigned);
-            var stored = AccessReviewRows.Read(review.Rows);
+            if (AccessReviewRows.TryRead(review.Rows) is not { } stored) return Refusal(Unreadable); // never saved over
             var rows = AccessReviewRows.Merge(await AccessReviewRows.BuildAsync(db, perms, tk), stored.Rows);
             if (rows.FirstOrDefault(r => r.PersonId == personId) is not { } row) return NotFound();
             if (row.Decision == AccessReviewRows.Deactivated) return Refusal(DeactivatedHere);
@@ -187,7 +190,7 @@ public static class AccessReviews
             var review = await db.AccessReviews.FirstOrDefaultAsync(r => r.Id == id, tk);
             if (review is null) return NotFound();
             if (review.SignedOffAt is not null) return Refusal(AlreadySigned);
-            var stored = AccessReviewRows.Read(review.Rows);
+            if (AccessReviewRows.TryRead(review.Rows) is not { } stored) return Refusal(Unreadable); // never saved over
             var rows = AccessReviewRows.Merge(await AccessReviewRows.BuildAsync(db, perms, tk), stored.Rows);
             var left = rows.Count(r => r.Decision is null);
             if (left > 0) return Refusal(left == 1 ? OneLeft : string.Format(CultureInfo.InvariantCulture, ManyLeft, left));
@@ -221,7 +224,7 @@ public static class AccessReviews
         var review = await db.AccessReviews.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
         if (review is null) return NotFound();
         if (review.SignedOffAt is null || review.Snapshot is null) return Refusal(NotSigned);
-        var rewritten = AccessReviewRows.Read(review.Rows).RewrittenByAnonymisingOn;
+        var rewritten = AccessReviewRows.TryRead(review.Rows)?.RewrittenByAnonymisingOn;
         var json = new StringBuilder().Append("{\"snapshot\":").Append(review.Snapshot)
             .Append(",\"fingerprint\":\"").Append(review.Fingerprint).Append("\",\"verificationCode\":\"").Append(review.VerificationCode).Append('"');
         if (rewritten is not null) json.Append(",\"rewrittenByAnonymisingOn\":\"").Append(rewritten).Append('"');
@@ -288,43 +291,51 @@ public static class AccessReviews
     /// shown beside the download). Returns how many reviews change; with <paramref name="apply"/> false nothing is changed. Names are matched as text
     /// only when no one else has the same name (<paramref name="names"/> is empty then), the person's own rows by their id.
     /// </summary>
-    internal static async Task<int> AnonymiseAsync(CmmsDbContext db, Guid tenantId, Guid? userId, IReadOnlyCollection<string> names, IReadOnlyCollection<string> emails,
+    public static async Task<int> AnonymiseAsync(CmmsDbContext db, Guid tenantId, Guid? userId, IReadOnlyCollection<string> names, IReadOnlyCollection<string> emails,
         string placeholder, DateOnly today, bool apply, CancellationToken ct)
     {
         var reviews = await (apply ? db.AccessReviews : db.AccessReviews.AsNoTracking()).Where(r => r.TenantId == tenantId).ToListAsync(ct);
         var changed = 0;
         foreach (var r in reviews)
         {
-            var touched = false;
-            // The names kept beside the review: by the person's id.
-            var known = names.ToList();
-            if (userId is { } uid && r.StartedById == uid) { known.Add(r.StartedByName); if (apply) r.StartedByName = placeholder; touched = true; }
-            if (userId is { } sid && r.SignedOffById == sid && r.SignedOffByName is { } signer) { known.Add(signer); if (apply) r.SignedOffByName = placeholder; touched = true; }
+            // The columns beside the review (StartedByName, SignedOffByName) are rewritten by the generic name pass before this runs; here they only
+            // decide whether the review is marked as rewritten. Everything inside is matched by the person's id: rows by personId, the snapshot's
+            // reviewer by SignedOffById, so a shared or changed name never leaves them behind.
+            var touched = userId is { } uid && (r.StartedById == uid || r.SignedOffById == uid);
+            var signer = userId is { } sid && r.SignedOffById == sid;
 
-            var stored = AccessReviewRows.Read(r.Rows);
-            var rows = stored.Rows.Select(x => x.PersonId == userId ? x with { Name = placeholder, Email = x.Email is null ? null : AuditScope.Masked } : x).ToList();
-            var text = AccessReviewRows.Write(stored with { Rows = rows });
-            var rewrittenRows = AnonymiseEndpoints.Rewrite(text, own: false, known, emails, placeholder);
-            var snapshot = r.Snapshot is null ? null : AnonymiseEndpoints.Rewrite(SnapshotWithIds(r.Snapshot, userId, placeholder), own: false, known, emails, placeholder);
-            var rowsChanged = rewrittenRows != AccessReviewRows.Write(stored);
+            AccessReviewRows.Stored? stored = null;
+            try { stored = AccessReviewRows.Read(r.Rows); }
+            catch (UnreadableReviewException) { } // never overwritten: its rows stay as they are
+            var rowsChanged = false;
+            string? rewrittenRows = null;
+            if (stored is not null)
+            {
+                var rows = stored.Rows.Select(x => x.PersonId == userId ? x with { Name = placeholder, Email = x.Email is null ? null : AuditScope.Masked } : x).ToList();
+                rewrittenRows = AnonymiseEndpoints.Rewrite(AccessReviewRows.Write(stored with { Rows = rows }), own: false, names, emails, placeholder);
+                rowsChanged = rewrittenRows != AccessReviewRows.Write(stored);
+            }
+            var snapshot = r.Snapshot is null ? null : AnonymiseEndpoints.Rewrite(SnapshotWithIds(r.Snapshot, userId, signer, placeholder), own: false, names, emails, placeholder);
             var snapshotChanged = snapshot is not null && !JsonNode.DeepEquals(JsonNode.Parse(r.Snapshot!), JsonNode.Parse(snapshot));
             if (!touched && !rowsChanged && !snapshotChanged) continue;
             changed++;
             if (!apply) continue;
             // Even when only the names beside the review changed, the file says it was rewritten.
-            r.Rows = AccessReviewRows.Write(AccessReviewRows.Read(rewrittenRows) with { RewrittenByAnonymisingOn = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
+            if (rewrittenRows is not null)
+                r.Rows = AccessReviewRows.Write(AccessReviewRows.Read(rewrittenRows) with { RewrittenByAnonymisingOn = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) });
             if (snapshot is not null) r.Snapshot = snapshot;
         }
         return changed;
     }
 
-    /// <summary>The snapshot keeps each row's id: the person's own row has its name and address replaced by id, whatever else they were known by.</summary>
-    private static string SnapshotWithIds(string snapshot, Guid? userId, string placeholder)
+    /// <summary>The snapshot keeps each row's id, and the reviewer is the one who signed (by id): the person's own row has its name and address replaced by id, whatever else they were known by.</summary>
+    private static string SnapshotWithIds(string snapshot, Guid? userId, bool signer, string placeholder)
     {
         if (userId is not { } uid) return snapshot;
         try
         {
             if (JsonNode.Parse(snapshot) is not JsonObject root || root["rows"] is not JsonArray rows) return snapshot;
+            if (signer && root["reviewer"] is not null) root["reviewer"] = placeholder;
             foreach (var row in rows.OfType<JsonObject>())
             {
                 if (row["personId"]?.GetValue<string>() != uid.ToString()) continue;

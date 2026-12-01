@@ -342,18 +342,19 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == second.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.Language, "ar")));
         await SignedAsync(org.Admin);
 
+        // Dates are far in the future so a daily run of the platform job at the real time (another test's) can never fire this reminder early.
         // Signed at 21:30 UTC on 30 June: it is already 1 July in Cairo (UTC+3 in summer), so it falls due on 1 October, not 30 September.
-        var signedAt = new DateTimeOffset(2026, 6, 30, 21, 30, 0, TimeSpan.Zero);
+        var signedAt = new DateTimeOffset(2040, 6, 30, 21, 30, 0, TimeSpan.Zero);
         var cairo = TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo");
-        Assert.Equal(new DateOnly(2026, 7, 1), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(signedAt, cairo).DateTime));
+        Assert.Equal(new DateOnly(2040, 7, 1), DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(signedAt, cairo).DateTime));
         await SignedOffAtAsync(fx, org.Tenant, signedAt);
 
         // 30 September, midday in Cairo: due tomorrow, nothing yet (a UTC date would already call it due).
-        await RemindAsync(new DateTimeOffset(2026, 9, 30, 10, 0, 0, TimeSpan.Zero));
+        await RemindAsync(new DateTimeOffset(2040, 9, 30, 10, 0, 0, TimeSpan.Zero));
         Assert.Empty(await DueMailAsync(fx, org.Tenant));
 
         // 00:30 on 1 October in Cairo (21:30 UTC on the 30th): due today.
-        var due = new DateTimeOffset(2026, 9, 30, 21, 30, 0, TimeSpan.Zero);
+        var due = new DateTimeOffset(2040, 9, 30, 21, 30, 0, TimeSpan.Zero);
         await RemindAsync(due);
         await RemindAsync(due.AddDays(3)); // overdue now, still the one reminder
         var mail = await DueMailAsync(fx, org.Tenant);
@@ -362,15 +363,15 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.DoesNotContain(tech.Email, mail.Select(m => m.To));
         var english = mail.Single(m => m.To == org.AdminEmail);
         Assert.Contains("access review", english.Subject, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("1 Oct 2026", english.Text);
+        Assert.Contains("1 Oct 2040", english.Text);
         var arabic = mail.Single(m => m.To == second.Email);
         Assert.DoesNotContain("access review", arabic.Subject, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(new DateOnly(2026, 10, 1), await DbAsync(fx, db => SentForAsync(org.Tenant)));
+        Assert.Equal(new DateOnly(2040, 10, 1), await DbAsync(fx, db => SentForAsync(org.Tenant)));
 
         // A newer review moves the due date, and the next quarter's reminder is sent once more.
-        var again = new DateTimeOffset(2026, 10, 5, 8, 0, 0, TimeSpan.Zero);
+        var again = new DateTimeOffset(2040, 10, 5, 8, 0, 0, TimeSpan.Zero);
         await SignedOffAtAsync(fx, org.Tenant, again);
-        await RemindAsync(new DateTimeOffset(2027, 1, 6, 12, 0, 0, TimeSpan.Zero));
+        await RemindAsync(new DateTimeOffset(2041, 1, 6, 12, 0, 0, TimeSpan.Zero));
         Assert.Equal(4, (await DueMailAsync(fx, org.Tenant)).Count);
     }
 
@@ -382,11 +383,11 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
         await SignedAsync(org.Admin);
         // 21:30 UTC on 30 June is already 1 July in Cairo: due on 1 October, not 30 September (R58).
-        await SignedOffAtAsync(fx, org.Tenant, new DateTimeOffset(2026, 6, 30, 21, 30, 0, TimeSpan.Zero));
+        await SignedOffAtAsync(fx, org.Tenant, new DateTimeOffset(2040, 6, 30, 21, 30, 0, TimeSpan.Zero));
         var review = (await Ok(await org.Admin.GetAsync("/api/settings/security/overview"))).GetProperty("accessReview");
-        Assert.Equal("2026-10-01", review.GetProperty("dueOn").GetString());
-        Assert.Equal(new DateOnly(2026, 10, 1), AccessReviews.DueOn(new DateTimeOffset(2026, 6, 30, 21, 30, 0, TimeSpan.Zero), "Africa/Cairo"));
-        Assert.Equal(new DateOnly(2026, 9, 30), AccessReviews.DueOn(new DateTimeOffset(2026, 6, 30, 21, 30, 0, TimeSpan.Zero), "UTC"));
+        Assert.Equal("2040-10-01", review.GetProperty("dueOn").GetString());
+        Assert.Equal(new DateOnly(2040, 10, 1), AccessReviews.DueOn(new DateTimeOffset(2040, 6, 30, 21, 30, 0, TimeSpan.Zero), "Africa/Cairo"));
+        Assert.Equal(new DateOnly(2040, 9, 30), AccessReviews.DueOn(new DateTimeOffset(2040, 6, 30, 21, 30, 0, TimeSpan.Zero), "UTC"));
     }
 
     // ---------------- Anonymising (R11) ----------------
@@ -435,6 +436,59 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(JsonValueKind.Null, (await Ok(await org.Admin.GetAsync($"{Reviews}/{open}"))).GetProperty("signedOffAt").ValueKind);
         var stored = await DbAsync(fx, db => db.AccessReviews.IgnoreQueryFilters().Where(r => r.TenantId == org.Tenant).Select(r => r.Rows + r.Snapshot).ToListAsync());
         Assert.All(stored, text => { Assert.DoesNotContain("Karim Saad", text); Assert.DoesNotContain("Zainab Reviewer", text); });
+    }
+
+    [SkippableFact]
+    public async Task Anonymising_the_signer_removes_the_name_when_another_person_has_it_too()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var signer = await UserAsync(fx, org.Admin, "Administrator", name: "Sam Twin");
+        var twin = await UserAsync(fx, org.Admin, "Technician", name: "Sam Twin");
+        var id = await StartAndDecideAsync(signer.Client);
+        var signed = await Ok(await signer.Client.PostAsync($"{Reviews}/{id}/sign-off", null));
+
+        // Counting is by review, once each, and the same before and after: what the preview says is what is done.
+        using (var scope = fx.Factory!.Services.CreateScope())
+        {
+            await using var bound = new FourC.Cmms.Core.Data.CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<FourC.Cmms.Core.Data.CmmsDbContext>>(),
+                new FourC.Cmms.Core.Common.FixedTenantContext(org.Tenant));
+            var before = await AccessReviews.AnonymiseAsync(bound, org.Tenant, signer.Id, [], [signer.Email], "Former user X", Today, apply: false, CancellationToken.None);
+            Assert.Equal(1, before);
+            Assert.Equal(before, await AccessReviews.AnonymiseAsync(bound, org.Tenant, signer.Id, [], [signer.Email], "Former user X", Today, apply: true, CancellationToken.None));
+            await bound.SaveChangesAsync();
+        }
+
+        var download = await (await org.Admin.GetAsync($"{Reviews}/{id}/json")).Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(download);
+        var snapshot = doc.RootElement.GetProperty("snapshot");
+        Assert.Equal("Former user X", snapshot.GetProperty("reviewer").GetString());
+        var rows = snapshot.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("Former user X", rows.Single(r => r.GetProperty("personId").GetGuid() == signer.Id).GetProperty("name").GetString());
+        // The other Sam Twin keeps their name and address.
+        var other = rows.Single(r => r.GetProperty("personId").GetGuid() == twin.Id);
+        Assert.Equal("Sam Twin", other.GetProperty("name").GetString());
+        Assert.Equal(twin.Email, other.GetProperty("email").GetString());
+        Assert.DoesNotContain(signer.Email, download);
+        Assert.Equal(signed.GetProperty("fingerprint").GetString(), doc.RootElement.GetProperty("fingerprint").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Corrupt_rows_refuse_a_change_and_are_left_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var review = Id(await Ok(await org.Admin.PostAsync(Reviews, null)));
+        await Ok(await Decide(org.Admin, review, org.AdminId, "keep"));
+        const string broken = "{ not json";
+        await DbAsync(fx, db => db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == review).ExecuteUpdateAsync(s => s.SetProperty(r => r.Rows, broken)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Decide(org.Admin, review, org.AdminId, "changed")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsync($"{Reviews}/{review}/sign-off", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.GetAsync($"{Reviews}/{review}")).StatusCode);
+        Assert.Equal(broken, await DbAsync(fx, db => db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == review).Select(r => r.Rows).SingleAsync()));
+        // The list still loads (the review shows no counts).
+        Assert.Single((await Ok(await org.Admin.GetAsync(Reviews))).EnumerateArray());
     }
 }
 

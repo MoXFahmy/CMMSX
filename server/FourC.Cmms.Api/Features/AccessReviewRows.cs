@@ -22,6 +22,9 @@ public sealed record ReviewRow(Guid PersonId, string Kind, string Name, string? 
 /// <summary>What is signed: the rows with who signed and when. Its JSON text is what the fingerprint covers.</summary>
 public sealed record ReviewSnapshot(string Organization, string Reviewer, DateTimeOffset StartedAt, DateTimeOffset SignedOffAt, string CmxVersion, List<ReviewRow> Rows);
 
+/// <summary>A review's saved rows can't be read. Carries nothing from the data.</summary>
+public sealed class UnreadableReviewException : Exception;
+
 /// <summary>Building the rows of an access review, keeping the decisions through changes, and the signed snapshot's text and fingerprint.</summary>
 public static class AccessReviewRows
 {
@@ -37,6 +40,7 @@ public static class AccessReviewRows
     /// </summary>
     public sealed record Stored(List<ReviewRow> Rows, string? RewrittenByAnonymisingOn);
 
+    /// <summary>The stored rows. Unreadable data throws <see cref="UnreadableReviewException"/>: it is never treated as "no rows", which a later save would write over.</summary>
     public static Stored Read(string json)
     {
         try
@@ -44,9 +48,16 @@ public static class AccessReviewRows
             using var doc = JsonDocument.Parse(json);
             return doc.RootElement.ValueKind == JsonValueKind.Array
                 ? new Stored(doc.RootElement.Deserialize<List<ReviewRow>>(Json) ?? [], null)
-                : doc.RootElement.Deserialize<Stored>(Json) ?? new Stored([], null);
+                : doc.RootElement.Deserialize<Stored>(Json) ?? throw new UnreadableReviewException();
         }
-        catch (JsonException) { return new Stored([], null); }
+        catch (JsonException) { throw new UnreadableReviewException(); }
+    }
+
+    /// <summary>The stored rows, or null when they can't be read (the caller refuses to change the review).</summary>
+    public static Stored? TryRead(string json)
+    {
+        try { return Read(json); }
+        catch (UnreadableReviewException) { return null; }
     }
 
     public static string Write(Stored stored) => JsonSerializer.Serialize(stored, Json);
