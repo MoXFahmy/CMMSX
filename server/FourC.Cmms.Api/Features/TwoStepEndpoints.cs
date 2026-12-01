@@ -115,6 +115,7 @@ public static class TwoStepEndpoints
     public const string NoServiceAccounts = "Service accounts can't use two-step sign-in.";
 
     public sealed record ConfirmRequest(string? SetupToken, string? Code);
+    public sealed record StartRequest(string? Code, string? RecoveryCode);
     public sealed record CodeRequest(string? Code);
     public sealed record OffRequest(string? Password, string? Code);
 
@@ -154,11 +155,20 @@ public static class TwoStepEndpoints
         });
 
         // A new secret for the authenticator app; nothing is saved until the first code is confirmed.
-        g.MapPost("/authenticator/start", async (ITenantContext ctx, CmmsDbContext db, IDataProtectionProvider dp, CancellationToken ct) =>
+        // R22: replacing the authenticator of a person who already has two-step needs a current code or an unused recovery code (spent here).
+        g.MapPost("/authenticator/start", async ([Microsoft.AspNetCore.Mvc.FromBody] StartRequest? req, ITenantContext ctx, CmmsDbContext db, UserManager<AppUser> users,
+            IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct) =>
         {
-            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
             if (user.IsServiceAccount) return Refuse(NoServiceAccounts);
+            if (user.TwoStepEnabledAt is not null)
+            {
+                var proof = !string.IsNullOrWhiteSpace(req?.RecoveryCode) ? req!.RecoveryCode : req?.Code;
+                if (string.IsNullOrWhiteSpace(proof)) return Refuse(TwoStepUser.WrongCode);
+                if (!await CodeRightAsync(user, proof, users, dp, keys)) return Refuse(TwoStepUser.WrongCode);
+                await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
+            }
             var secret = Totp.NewSecret();
             var token = SetupProtector(dp).Protect($"{user.Id:N}:{Convert.ToBase64String(secret)}", SetupLife);
             return Results.Ok(new { setupToken = token, secret = Base32.Encode(secret), uri = Totp.Uri("CMX", AccountName(user), secret) });

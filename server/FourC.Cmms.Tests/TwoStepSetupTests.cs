@@ -41,9 +41,9 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
     private const string Base = "/api/auth/me/two-step";
 
-    private static async Task<(string Token, string Secret, string Uri)> StartAsync(HttpClient c)
+    private static async Task<(string Token, string Secret, string Uri)> StartAsync(HttpClient c, string? code = null)
     {
-        var r = await Ok(await c.PostAsync($"{Base}/authenticator/start", null));
+        var r = await Ok(code is null ? await c.PostAsync($"{Base}/authenticator/start", null) : await c.PostAsJsonAsync($"{Base}/authenticator/start", new { code }));
         return (r.GetProperty("setupToken").GetString()!, r.GetProperty("secret").GetString()!, r.GetProperty("uri").GetString()!);
     }
 
@@ -98,8 +98,8 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Empty(state.GetProperty("passkeys").EnumerateArray());
 
         // Setting the authenticator up again (a new phone) keeps the codes: they aren't shown a second time.
-        var (token, again, _) = await StartAsync(org.Admin);
-        var second = await Ok(await ConfirmAsync(org.Admin, token, Authenticator.Code(again, 1)));
+        var (token, again, _) = await StartAsync(org.Admin, Authenticator.Code(secret));
+        var second = await Ok(await ConfirmAsync(org.Admin, token, Authenticator.Code(again, -1)));
         Assert.Equal(System.Text.Json.JsonValueKind.Null, second.GetProperty("recoveryCodes").ValueKind);
         Assert.Equal(10, (await Ok(await org.Admin.GetAsync(Base))).GetProperty("recoveryCodesLeft").GetInt32());
         _ = secret;
@@ -149,6 +149,45 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.BadRequest, junk.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, swapped.StatusCode);
         Assert.False((await Ok(await org.Admin.GetAsync(Base))).GetProperty("enabled").GetBoolean());
+    }
+
+    [SkippableFact]
+    public async Task Replacing_the_authenticator_needs_the_current_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (old, _) = await SetUpAsync(org.Admin);
+        var before = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => new { u.ProtectedTotpSecret, u.AccessFailedCount }).SingleAsync());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsync($"{Base}/authenticator/start", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsJsonAsync($"{Base}/authenticator/start", new { code = "000000" })).StatusCode);
+        var after = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => new { u.ProtectedTotpSecret, u.AccessFailedCount }).SingleAsync());
+        Assert.Equal(before.ProtectedTotpSecret, after.ProtectedTotpSecret);
+        Assert.True(after.AccessFailedCount > before.AccessFailedCount); // the wrong code counted
+
+        var started = await Ok(await org.Admin.PostAsJsonAsync($"{Base}/authenticator/start", new { code = Authenticator.Code(old) }));
+        var fresh = started.GetProperty("secret").GetString()!;
+        Assert.NotEqual(old, fresh);
+        Assert.Equal(before.ProtectedTotpSecret, (await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.ProtectedTotpSecret).SingleAsync())));
+        var done = await Ok(await ConfirmAsync(org.Admin, started.GetProperty("setupToken").GetString()!, Authenticator.Code(fresh, -1)));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, done.GetProperty("recoveryCodes").ValueKind);
+
+        // The old phone's codes stop working; the new one's work.
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = Authenticator.Code(old, 1) })).StatusCode);
+        await Ok(await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = Authenticator.Code(fresh, 1) }));
+    }
+
+    [SkippableFact]
+    public async Task Replacing_with_a_recovery_code_uses_it_up()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (_, codes) = await SetUpAsync(org.Admin);
+
+        await Ok(await org.Admin.PostAsJsonAsync($"{Base}/authenticator/start", new { recoveryCode = codes![0] }));
+
+        Assert.Equal(9, (await Ok(await org.Admin.GetAsync(Base))).GetProperty("recoveryCodesLeft").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsJsonAsync($"{Base}/authenticator/start", new { recoveryCode = codes[0] })).StatusCode);
     }
 
     [SkippableFact]
