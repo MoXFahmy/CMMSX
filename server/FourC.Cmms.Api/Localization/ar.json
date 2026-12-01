@@ -1472,7 +1472,7 @@
  "Files: {0}": "الملفات: {0}",
  "{0} attached files couldn't be found, so they aren't included.": "تعذّر العثور على {0} من الملفات المرفقة، لذلك لم تُضمَّن.",
  "Left out on purpose": "ما تُرك عمدًا",
- "Passwords, sign-in stamps, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links).": "كلمات المرور، وأختام تسجيل الدخول، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول).",
+ "Passwords, sign-in stamps, two-step sign-in secrets and passkeys, signed-in devices, password and feedback links, API key codes and the texts of e-mails (they can hold sign-in links).": "كلمات المرور، وأختام تسجيل الدخول، وأسرار تسجيل الدخول بخطوتين ومفاتيح المرور، والأجهزة المسجَّل الدخول منها، وروابط كلمات المرور والتقييم، ورموز مفاتيح الواجهة البرمجية، ونصوص الرسائل الإلكترونية (فقد تحتوي على روابط تسجيل الدخول).",
  "CWorks' own records of moving your data from 4CSQL: its checks, its imports and the backups it uploaded.": "سجلات CWorks الخاصة بنقل بياناتك من 4CSQL: عمليات الفحص والاستيراد والنسخ الاحتياطية التي رفعتها.",
  "Records deleted in CMX are included too, marked as deleted.": "وتُضمَّن أيضًا السجلات المحذوفة في CMX، مع الإشارة إلى أنها محذوفة.",
  "The asset isn't at this location or below it.": "الأصل ليس في هذا المكان ولا فيما تحته.",
@@ -1508,5 +1508,10 @@
  "Check that the time on your phone is set automatically, then try again.": "تأكد من ضبط الوقت على هاتفك تلقائيًا، ثم حاول مرة أخرى.",
  "An administrator reset your password. Choose a new one.": "أعاد أحد المسؤولين تعيين كلمة المرور. اختر كلمة جديدة.",
  "Choose a new password.": "اختر كلمة مرور جديدة.",
- "Sign in on the web with your passkey, or use a recovery code.": "سجّل الدخول على الويب بمفتاح المرور، أو استخدم رمز استرداد."
+ "Sign in on the web with your passkey, or use a recovery code.": "سجّل الدخول على الويب بمفتاح المرور، أو استخدم رمز استرداد.",
+ "Give the passkey a name of up to 60 characters.": "سمِّ مفتاح المرور باسم لا يزيد على 60 حرفًا.",
+ "That passkey couldn't be added. Try again.": "تعذّرت إضافة مفتاح المرور هذا. حاول مرة أخرى.",
+ "That passkey wasn't found.": "لم يُعثر على مفتاح المرور هذا.",
+ "That passkey didn't work.": "لم ينجح مفتاح المرور هذا.",
+ "This passkey sign-in timed out. Try again.": "انتهت مهلة تسجيل الدخول بمفتاح المرور. حاول مرة أخرى."
 }

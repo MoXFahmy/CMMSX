@@ -36,7 +36,7 @@ public static class AuthEndpoints
     /// pending organization instead: it is in use, so it is never removed as an unconfirmed sign-up, nor asked for a link if the setting
     /// comes back on. The log line carries its id only (no name, no address).
     /// </summary>
-    private static async Task<IResult?> PendingGateAsync(CmmsDbContext db, AppUser user, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct)
+    internal static async Task<IResult?> PendingGateAsync(CmmsDbContext db, AppUser user, IConfiguration config, EmailOutbox mail, ILoggerFactory logs, CancellationToken ct)
     {
         if (!await db.Tenants.AnyAsync(t => t.Id == user.TenantId && t.SignUpPendingSince != null, ct)) return null;
         if (SignUpConfirmation.Required(config, mail))

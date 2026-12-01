@@ -16,6 +16,9 @@ namespace FourC.Cmms.Tests;
 /// <item><c>Features/Console/</c>: the operators' own cookie schemes only (the first argument names <c>OperatorAuth.Scheme</c> or
 /// <c>OperatorAuth.PendingScheme</c>), and the console's own <c>SignInAsync</c> handler declaration.</item>
 /// </list>
+/// <para>R30: a passkey is a second step of its own, so <c>FirstStep.Passkey</c> (what <c>SignInGate.AfterFirstStepAsync</c> is told when a
+/// passkey proved the person) may be named only in <c>Features/PasskeyEndpoints.cs</c>, after the passkey's answer has been checked, and in the
+/// gate itself. Anywhere else it would let a person past the second step without one.</para>
 /// <para><b>What this does NOT see.</b> A sign-in reached through a delegate, reflection or a helper named otherwise in another assembly, and
 /// <c>RefreshSignInAsync</c> (it only re-issues the cookie of the person already signed in on that request, and refuses anyone else).</para>
 /// </summary>
@@ -23,6 +26,12 @@ public partial class SignInPathGuardTests
 {
     [GeneratedRegex(@"\b(?:SignInAsync|SignInWithClaimsAsync|PasskeySignInAsync|PasswordSignInAsync|TwoFactorSignInAsync|TwoFactorAuthenticatorSignInAsync|TwoFactorRecoveryCodeSignInAsync|ExternalLoginSignInAsync)\s*\(|\b(?:Typed)?Results\s*\.\s*SignIn\s*\(|\bSessions\s*\.\s*StartAsync\s*\(|\bnew\s+UserSession\b|\bUserSessions\s*\.\s*Add(?:Range)?\s*\(")]
     private static partial Regex Starts();
+
+    /// <summary>R30: telling the gate a passkey proved the person.</summary>
+    [GeneratedRegex(@"\bFirstStep\s*\.\s*Passkey\b")]
+    private static partial Regex PasskeyStep();
+
+    private const string PasskeyStepText = "FirstStep.Passkey";
 
     [GeneratedRegex(@"^\s*OperatorAuth\s*\.\s*(?:Scheme|PendingScheme)\s*$")] private static partial Regex OperatorScheme();
     [GeneratedRegex(@"\bTask\s*<\s*IResult\s*>\s+$")] private static partial Regex Declaration();
@@ -41,6 +50,7 @@ public partial class SignInPathGuardTests
         Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Features/SignInGate.cs" && h.Text.StartsWith("SignInWithClaimsAsync", StringComparison.Ordinal));
         Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Infrastructure/Sessions.cs" && h.Text.StartsWith("new UserSession", StringComparison.Ordinal));
         Assert.Contains(hits, h => h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal));
+        Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Features/PasskeyEndpoints.cs" && h.Text == PasskeyStepText);
     }
 
     [Fact]
@@ -90,8 +100,36 @@ public partial class SignInPathGuardTests
         Assert.True(Allowed(Assert.Single(Scan("FourC.Cmms.Api/Features/SignInGate.cs", line))));
     }
 
+    /// <summary>R30: a passkey sign-in is the gate's second step, so only the passkey's own endpoints and the gate may say one happened.</summary>
+    [Theory]
+    [InlineData("return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Passkey, newPassword, ct);")]
+    [InlineData("var how = FirstStep . Passkey;")]
+    public void A_passkey_step_is_caught_outside_the_passkey_endpoints(string line)
+    {
+        foreach (var file in new[] { "FourC.Cmms.Api/Features/AuthEndpoints.cs", "FourC.Cmms.Api/Features/TwoStepEndpoints.cs", "FourC.Cmms.Api/Features/Console/ConsoleClientEndpoints.cs" })
+        {
+            var hit = Assert.Single(Scan(file, line));
+            Assert.Equal(PasskeyStepText, hit.Text);
+            Assert.False(Allowed(hit), $"{line} in {file}");
+        }
+        Assert.True(Allowed(Assert.Single(Scan("FourC.Cmms.Api/Features/PasskeyEndpoints.cs", line))));
+        Assert.True(Allowed(Assert.Single(Scan("FourC.Cmms.Api/Features/SignInGate.cs", line))));
+        // The password and the e-mailed link are other first steps; in a comment or a string it is nothing.
+        Assert.Empty(Scan("FourC.Cmms.Api/Features/AuthEndpoints.cs", "await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, ct); // not FirstStep.Passkey"));
+        Assert.Empty(Scan("FourC.Cmms.Api/Features/AuthEndpoints.cs", "var s = \"FirstStep.Passkey\";"));
+    }
+
+    /// <summary>The passkey's endpoints may tell the gate about a passkey, but sign nobody in themselves.</summary>
+    [Fact]
+    public void The_passkey_endpoints_start_no_session_themselves()
+    {
+        foreach (var line in new[] { "await signIn.PasskeySignInAsync(json);", "await signIn.SignInWithClaimsAsync(user, props, []);", "await http.SignInAsync(SignInGate.PendingScheme, p);" })
+            Assert.False(Allowed(Assert.Single(Scan("FourC.Cmms.Api/Features/PasskeyEndpoints.cs", line))), line);
+    }
+
     private static bool Allowed(Hit h)
     {
+        if (h.Text == PasskeyStepText) return h.File is "FourC.Cmms.Api/Features/PasskeyEndpoints.cs" or "FourC.Cmms.Api/Features/SignInGate.cs";
         if (h.File is "FourC.Cmms.Api/Features/SignInGate.cs" or "FourC.Cmms.Api/Infrastructure/Sessions.cs") return true;
         if (!h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal)) return false;
         if (!h.Text.StartsWith("SignInAsync", StringComparison.Ordinal)) return false;
@@ -101,14 +139,15 @@ public partial class SignInPathGuardTests
     private static IEnumerable<Hit> Scan(string file, string source)
     {
         var code = CodeOnly(source);
-        foreach (Match m in Starts().Matches(code))
+        foreach (Match m in Starts().Matches(code).Concat(PasskeyStep().Matches(code)).OrderBy(m => m.Index))
         {
             var line = 1 + code.AsSpan(0, m.Index).Count('\n');
             var lineStart = code.LastIndexOf('\n', Math.Max(0, m.Index - 1)) + 1;
             var before = lineStart <= m.Index ? code[lineStart..m.Index] : "";
             var argument = m.Value.EndsWith('(') ? FirstArgument(code, m.Index + m.Length) : "";
             // "await http.SignInAsync(" and "signIn.SignInAsync(" both read as "SignInAsync".
-            yield return new Hit(file, line, Regex.Replace(m.Value, @"\s+", " ").TrimEnd('(').TrimEnd(), Declaration().IsMatch(before), argument);
+            var text = PasskeyStep().IsMatch(m.Value) ? PasskeyStepText : Regex.Replace(m.Value, @"\s+", " ").TrimEnd('(').TrimEnd();
+            yield return new Hit(file, line, text, Declaration().IsMatch(before), argument);
         }
     }
 

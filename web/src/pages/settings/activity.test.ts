@@ -72,3 +72,17 @@ describe('4CSQL import in the activity log (0.29.7)', () => {
     expect(canFilterBySameChange('3f2c9a1e-8c1d-4a55-9f60-0d0c7e5a1b11')).toBe(true);
   });
 });
+
+describe('two-step sign-in and passkeys in the activity log (0.30.0)', () => {
+  it('labels every two-step action the server writes, in both languages', () => {
+    const actions = ['TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed',
+      'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey'];
+    for (const a of actions) {
+      expect(ACTIONS).toContain(a);
+      expect((en as { activity: { actions: Record<string, string> } }).activity.actions[a]).toBeTruthy();
+      expect((ar as { activity: { actions: Record<string, string> } }).activity.actions[a]).toBeTruthy();
+    }
+    expect(en.activity.actions.SignedInWithPasskey).toBe('Signed in with a passkey');
+    expect(ar.activity.actions.SignedInWithPasskey).toBe('تسجيل دخول بمفتاح مرور');
+  });
+});

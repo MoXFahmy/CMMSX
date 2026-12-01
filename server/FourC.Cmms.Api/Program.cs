@@ -45,6 +45,9 @@ services.AddIdentityCore<AppUser>(o =>
     .AddClaimsPrincipalFactory<AppClaimsFactory>()
     .AddDefaultTokenProviders();
 
+// Passkeys (0.30.0): bound to App:PublicUrl's host (the request's when it isn't set), the person always verified, the page's origin the site's own.
+services.AddOptions<IdentityPasskeyOptions>().Configure<IConfiguration>(PasskeyEndpoints.Configure);
+
 // The master key and the keys derived from it (0.30.0); a master key shorter than 32 characters stops the start.
 var securityKeys = SecurityKeys.FromConfig(builder.Configuration);
 services.AddSingleton(securityKeys);
@@ -250,6 +253,7 @@ var release = (typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflec
 api.MapGet("/health", () => Results.Ok(new { status = "ok", version, release })).AllowAnonymous();
 api.MapAuthEndpoints();
 api.MapTwoStepEndpoints();
+api.MapPasskeyEndpoints();
 api.MapSignInGateEndpoints();
 api.MapSiteEndpoints();
 api.MapLocationEndpoints();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using FourC.Cmms.Api.Infrastructure;
@@ -125,7 +126,8 @@ public static class TwoStepUser
         return new FailedAttempt(Locked: (flags & 1) != 0, LockedByThis: (flags & 2) != 0);
     }
 
-    /// <summary>Takes two-step away: secret, recovery codes, when it was switched on, and the last code step. Passkeys are removed separately.</summary>
+    /// <summary>Takes two-step away: secret, recovery codes, when it was switched on, and the last code step. Passkeys are removed separately
+    /// (<see cref="SignInGate.ClearPasskeysAsync"/>).</summary>
     public static void Clear(AppUser u)
     {
         u.ProtectedTotpSecret = null;
@@ -158,13 +160,25 @@ public static class TwoStepEndpoints
 
     private static IResult Locked() => Results.Problem(title: Translator.T(LockedOut), statusCode: StatusCodes.Status429TooManyRequests);
 
-    /// <summary>A short fingerprint of the stored authenticator secret (none = empty): a setup token only works while it is unchanged.</summary>
-    private static string State(AppUser u) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(u.ProtectedTotpSecret ?? "")))[..16];
+    /// <summary>
+    /// A short fingerprint of the person's second steps: the stored authenticator secret, when two-step was turned on, and (R26) their passkeys.
+    /// A setup token only works while it is unchanged, so one taken before a passkey was added (or removed), or before two-step was turned on
+    /// any other way, no longer does: it never proved the factor the person has now. Read before the stored secret is opened (opening it may
+    /// protect it again with a newer key).
+    /// </summary>
+    private static async Task<string> StateAsync(CmmsDbContext db, AppUser u, CancellationToken ct)
+    {
+        var secret = u.ProtectedTotpSecret ?? "";
+        var on = u.TwoStepEnabledAt?.UtcTicks.ToString(CultureInfo.InvariantCulture) ?? "";
+        var passkeys = await db.Set<IdentityUserPasskey<Guid>>().AsNoTracking().Where(p => p.UserId == u.Id).Select(p => p.CredentialId).ToListAsync(ct);
+        var text = string.Join("|", [secret, on, .. passkeys.Select(Convert.ToBase64String).Order(StringComparer.Ordinal)]);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
+    }
 
     private static ITimeLimitedDataProtector SetupProtector(IDataProtectionProvider dp) => dp.CreateProtector(SetupPurpose).ToTimeLimitedDataProtector();
 
     /// <summary>The name an authenticator app shows: the e-mail address, or the full name for a shared account without a real address.</summary>
-    private static string AccountName(AppUser u) =>
+    internal static string AccountName(AppUser u) =>
         !string.IsNullOrWhiteSpace(u.Email) && u.Email.Contains('@') && !EmailOutbox.Undeliverable(u.Email) ? u.Email.Trim() : u.FullName;
 
     /// <summary>
@@ -181,12 +195,14 @@ public static class TwoStepEndpoints
 
     /// <summary>
     /// A new authenticator secret for <paramref name="user"/> and the setup token that carries it (10 minutes, bound to the person and to the
-    /// authenticator they have now). Nothing is saved until <see cref="ConfirmSetupAsync"/>. Used from My account and at sign-in (0.30.0).
+    /// second steps they have now, <see cref="StateAsync"/>). Nothing is saved until <see cref="ConfirmSetupAsync"/>. Used from My account and
+    /// at sign-in (0.30.0).
     /// </summary>
-    internal static object NewSetup(AppUser user, IDataProtectionProvider dp)
+    internal static async Task<object> NewSetupAsync(CmmsDbContext db, AppUser user, IDataProtectionProvider dp, CancellationToken ct)
     {
+        var state = await StateAsync(db, user, ct);
         var secret = Totp.NewSecret();
-        var token = SetupProtector(dp).Protect($"{user.Id:N}:{Convert.ToBase64String(secret)}:{State(user)}", SetupLife);
+        var token = SetupProtector(dp).Protect($"{user.Id:N}:{Convert.ToBase64String(secret)}:{state}", SetupLife);
         return new { setupToken = token, secret = Base32.Encode(secret), uri = Totp.Uri("CMX", AccountName(user), secret) };
     }
 
@@ -217,10 +233,11 @@ public static class TwoStepEndpoints
         if (ReadSetupToken(user, req.SetupToken, dp) is not { } read) return (Refuse(SetupExpired), false);
         var (secret, state) = read;
         // Taken before the stored secret is opened: opening it may protect it again with a newer key, which changes the fingerprint, not the factor.
-        var current = State(user);
+        var current = await StateAsync(db, user, ct);
         // Already done with this very secret (a double tap, a second tab): answer "done" without logging or e-mailing again.
         if (await HasSecretAsync(user, secret, dp)) return (Results.Ok(new { recoveryCodes = (string[]?)null }), true);
-        // A token from before the person's two-step changed (turned on elsewhere meanwhile) no longer works: it never proved the current factor.
+        // A token from before the person's two-step changed (turned on elsewhere meanwhile, a passkey added or removed) no longer works: it never
+        // proved the current factor.
         if (state != current) return (Refuse(SetupExpired), false);
         var now = DateTimeOffset.UtcNow;
         // The new secret has never been used, so no earlier step can be a replay of it.
@@ -269,17 +286,19 @@ public static class TwoStepEndpoints
     {
         var g = api.MapGroup("/auth/me/two-step").WithTags("Auth").RequireAuthorization();
 
-        g.MapGet("/", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, CancellationToken ct) =>
+        g.MapGet("/", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, UserManager<AppUser> users, CancellationToken ct) =>
         {
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
             if (user is null) return Results.Unauthorized();
+            var passkeys = users.SupportsUserPasskey ? await users.GetPasskeysAsync(user) : new List<UserPasskeyInfo>();
             return Results.Ok(new
             {
                 enabled = user.TwoStepEnabledAt != null,
                 required = await TwoStepRules.RequiredAsync(db, perms, user, ct),
                 authenticator = user.ProtectedTotpSecret != null,
                 recoveryCodesLeft = user.RecoveryCodeHashes.Count,
-                passkeys = Array.Empty<object>(), // Task 8 fills this in
+                // Their names and when they were added (PasskeyEndpoints adds, renames and removes them); never a key.
+                passkeys = passkeys.OrderBy(p => p.CreatedAt).Select(PasskeyEndpoints.View).ToArray(),
             });
         });
 
@@ -300,7 +319,7 @@ public static class TwoStepEndpoints
                 await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
                 await users.ResetAccessFailedCountAsync(user);
             }
-            return Results.Ok(NewSetup(user, dp));
+            return Results.Ok(await NewSetupAsync(db, user, dp, ct));
         });
 
         g.MapPost("/authenticator/confirm", async (ConfirmRequest req, ITenantContext ctx, CmmsDbContext db, IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
@@ -329,7 +348,8 @@ public static class TwoStepEndpoints
             return Results.Ok(new { recoveryCodes = fresh });
         });
 
-        // Turn two-step off: refused while a group of the organization covers the person; needs the password and a code.
+        // Turn two-step off: refused while a group of the organization covers the person; needs the password and a code. Passkeys go too
+        // (they are two-step on their own).
         g.MapPost("/off", async (OffRequest req, ITenantContext ctx, CmmsDbContext db, PermissionService perms, UserManager<AppUser> users,
             IDataProtectionProvider dp, SecurityKeys keys, EmailOutbox mail, CancellationToken ct) =>
         {
@@ -351,6 +371,7 @@ public static class TwoStepEndpoints
             AuditLog.Event(db, "AppUser", user.Id, "TwoStepDisabled");
             var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
             await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.TurnedOff, null, ct);
+            await SignInGate.ClearPasskeysAsync(users, user); // Identity saves the person (and the above) with each passkey it removes
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });
         });

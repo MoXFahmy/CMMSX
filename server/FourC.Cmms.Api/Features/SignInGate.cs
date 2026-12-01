@@ -53,8 +53,8 @@ public static class SignInGate
     public const string SetupClaim = "setup";
     /// <summary>
     /// The person must choose a new password before signing in (R27): their password expired, no longer meets the organization's rules, or an
-    /// administrator reset it, and they have two-step, so the new one is saved only once the second step has passed. Passkey sign-in (Task 8)
-    /// sets it too.
+    /// administrator reset it, and they have two-step, so the new one is saved only once the second step has passed. A passkey sign-in sets it
+    /// too when the password expired or an administrator reset it (§6.4.7): the passkey proved the person, so no old password is asked.
     /// </summary>
     public const string NewPasswordClaim = "newPassword";
     /// <summary>When the setup at sign-in started (UTC ticks), on a setup ticket: from then the ticket lasts <see cref="SetupTicketLife"/> (R28).</summary>
@@ -94,6 +94,17 @@ public static class SignInGate
 
     private static async Task<bool> HasPasskeyAsync(UserManager<AppUser> users, AppUser user) =>
         users.SupportsUserPasskey && (await users.GetPasskeysAsync(user)).Count > 0;
+
+    /// <summary>
+    /// Removes every passkey the person has (0.30.0): when they turn two-step off, and when an administrator (or CWorks support) resets it.
+    /// Identity saves the person with each removal; one it can't save (the person no longer passes Identity's own checks) stays in the
+    /// context, so the caller's next save carries it.
+    /// </summary>
+    public static async Task ClearPasskeysAsync(UserManager<AppUser> users, AppUser user)
+    {
+        if (!users.SupportsUserPasskey) return;
+        foreach (var passkey in await users.GetPasskeysAsync(user)) await users.RemovePasskeyAsync(user, passkey.CredentialId);
+    }
 
     // ---------------- Set-up ----------------
 
@@ -177,9 +188,18 @@ public static class SignInGate
                 await Issue(verified);
                 return SetUpFirstAnswer();
             }
-            if (!newPassword) return await CompleteAsync(http, user, opts, ct);
-            await IssueTicketAsync(http, new Ticket(user.Id, DateTimeOffset.UtcNow, user.SecurityStamp ?? "", opts, Verified: true, Setup: false, NewPassword: true));
-            return await NewPasswordFirstAsync(db, user, ct);
+            if (newPassword)
+            {
+                await IssueTicketAsync(http, new Ticket(user.Id, DateTimeOffset.UtcNow, user.SecurityStamp ?? "", opts, Verified: true, Setup: false, NewPassword: true));
+                return await NewPasswordFirstAsync(db, user, ct);
+            }
+            if (!verified) return await CompleteAsync(http, user, opts, ct);
+            // A passkey was the second step (§6.4.4): one session per person asks its question on a verified ticket, answered at /finish
+            // without the passkey again.
+            var begun = await BeginSessionAsync(http, user, opts, ct);
+            if (begun.Session is { } session) return await SignInCookieAsync(http, user, opts, session);
+            await Issue(verified: true);
+            return begun.Asked!;
         }
 
         var methods = await MethodsAsync(http, users, user);
@@ -411,7 +431,7 @@ public static class SignInGate
     }
 
     /// <summary>
-    /// <c>POST /api/auth/two-step/setup/start</c>: a new authenticator secret, as in My account (<see cref="TwoStepEndpoints.NewSetup"/>), for the
+    /// <c>POST /api/auth/two-step/setup/start</c>: a new authenticator secret, as in My account (<see cref="TwoStepEndpoints.NewSetupAsync"/>), for the
     /// person on a setup ticket who has no authenticator yet. R29: on a verified ticket, or for a person with no second step at all (else the
     /// password alone would replace a second step the person has). Nothing is saved. The first start gives the ticket 15 minutes from then
     /// (R28); later starts don't move it.
@@ -430,7 +450,7 @@ public static class SignInGate
         if (await users.IsLockedOutAsync(user)) return await EndTicketAsync(http, Locked());
         // R28: installing an authenticator app takes time; the ticket lasts 15 minutes from the first start.
         if (ticket.SetupStartedAt is null) await IssueTicketAsync(http, ticket with { SetupStartedAt = DateTimeOffset.UtcNow });
-        return Results.Ok(TwoStepEndpoints.NewSetup(user, dp));
+        return Results.Ok(await TwoStepEndpoints.NewSetupAsync(db, user, dp, ct));
     }
 
     /// <summary>
