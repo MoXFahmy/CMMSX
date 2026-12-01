@@ -1,4 +1,4 @@
-# Client console (0.29.4)
+# Client console (0.29.4, updated in 0.30.0)
 
 The console is where CWorks runs CMX as a subscription service. From it, CWorks staff (called **operators**) create each client's
 organization, set how many people the client pays for, see how much the client uses, and end access cleanly when a subscription
@@ -25,7 +25,7 @@ Sign-up is closed. See [Public sign-up is closed](#public-sign-up-is-closed).
 9. [Helping a client that is locked out](#helping-a-client-that-is-locked-out)
 10. [Export a client's data](#export-a-clients-data)
 11. [Delete a client](#delete-a-client)
-12. [The Ireland purge](#the-ireland-purge)
+12. [The Ireland purge](#the-ireland-purge) (the deletion certificate is under *Delete a client*)
 13. [Public sign-up is closed](#public-sign-up-is-closed)
 14. [Settings](#settings)
 15. [After the first deploy](#after-the-first-deploy)
@@ -74,8 +74,8 @@ Good to know:
 
 | Role | Can |
 |---|---|
-| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, upload 4CSQL backups, check and import them, import Excel workbooks, press Go live, mark the Ireland purge done, add and manage operators, reset another operator's sign-in. |
-| **Support** | See the client list, each client page (its Data import section, progress and reports included), usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Nothing else. |
+| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, upload 4CSQL backups, check and import them, import Excel workbooks, press Go live, mark the Ireland purge done, add and manage operators, reset another operator's sign-in, reset a client administrator's two-step, clear a client's allowed networks, e-mail a deletion certificate. |
+| **Support** | See the client list, each client page (its Data import section, progress and reports included), usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Print a deletion certificate. Nothing else. |
 
 An Owner cannot demote or deactivate themselves, and the last active Owner cannot be demoted or deactivated by anyone.
 
@@ -122,6 +122,20 @@ Use capital letters for the address, as shown. Run these only on the real databa
 - A **session lasts 8 hours** at most and ends after **30 minutes** without use.
 - Operators are separate from every client account. A client password never opens the console, and an operator password never
   opens a client.
+
+### Renewing recovery codes
+
+From 0.30.0 recovery codes are stored as **keyed hashes**: the codes are checked with a key that lives outside the database (the
+master key, [SECURITY_AND_BACKUPS.md](SECURITY_AND_BACKUPS.md#14-the-master-key-and-the-key-ring-0300)), so a copy of the database
+cannot show or test them. An operator who set up before 0.30.0 holds codes in the old format. They keep working, but the console
+shows a yellow banner at the top: "Your recovery codes use an old format. Make new ones."
+
+1. Press **Make new recovery codes** in the banner.
+2. Type the 6-digit code from the authenticator app. (A wrong code changes nothing and counts toward the lockout.)
+3. All ten new codes are shown **once**. Save them, tick **I've saved these**, and press **Done**. The ten old codes stop working.
+
+The banner goes once the codes are new. The operator log records `OperatorRecoveryCodesRenewed`. An operator who lost both phone and
+codes cannot do this: use **Reset sign-in** as above.
 
 ## Limiting where the console can be reached from
 
@@ -296,7 +310,8 @@ rest have the defaults below ([DEPLOY_AWS.md](DEPLOY_AWS.md#the-4csql-import-029
 ## Helping a client that is locked out
 
 Two buttons on a client's page, for Owners only (Support can look but not press them). Each asks you to confirm first and
-writes an entry to the operator log and to the client's own activity log, as CWorks.
+writes an entry to the operator log and to the client's own activity log, as CWorks. What the client's administrators can do for
+themselves, and the whole table of ways back in, is in [CLIENT_SECURITY.md](CLIENT_SECURITY.md#if-someone-is-locked-out).
 
 ### A client's administrator lost their phone
 
@@ -310,8 +325,9 @@ Administrators.
 - At their next sign-in with that password they set two-step up again if the organization requires it for administrators;
   otherwise they go straight in.
 - They are e-mailed that two-step was reset by CWorks support (nothing is sent to an account with no e-mail address).
-- It only works on a person who is one of the client's administrators (a user manager or settings manager). Anyone else is
-  refused, so it can't be used to take over an ordinary account.
+- It only works on a person who is one of the client's administrators: anyone who can manage users or manage settings, the same
+  people the client's "Administrators" two-step group covers. Anyone else is refused, so it can't be used to take over an ordinary
+  account. The client page lists the same people under Administrators.
 
 Ask them to check it is really them before you press it, for example by calling the number you already have for the client.
 
@@ -338,7 +354,12 @@ tokens, push tokens, API key hashes, or e-mail texts.
   hours** (a copy that failed does not count). Asking sooner is refused, in the console and in the client's settings, with
   "A copy was prepared in the last 24 hours. You can prepare another one after …" and the time.
 - The finished zip is kept privately and can be downloaded for **7 days**. Like every other file it is replicated to the Ireland
-  copy, where it stays until the client is deleted and purged (the purge covers it).
+  copy. From 0.30.0 the zip is tagged as an export, and the Ireland copy expires by itself **within 35 days (about five weeks)**,
+  once `setup.sh` has been run after 0.30.0 (it no longer waits for the client to be deleted and purged). Never tell a client
+  "30 days": the copy is hidden at 30 days and its locked version goes at about 35.
+- A client can also have a copy **made on the 1st of every month** (Settings › Your data › *Prepare a copy every month*, off by
+  default). The same rules apply. The first copy comes on the next 1st, not the day it is switched on; a read-only client may
+  switch it on; the administrators are e-mailed when it is ready ([CLIENT_SECURITY.md](CLIENT_SECURITY.md#monthly-copies-of-your-data)).
 - Large organizations: the zip is built in the server's temporary disk and then uploaded to S3 in one piece, so the size is
   limited by the temporary disk and by S3's single-upload limit of **5 GB**. If an export fails for size, tell a developer.
 
@@ -379,6 +400,26 @@ line and e-mail) before the client's rows go.
 
 **Mark as purged** (below) is for a deletion that has finished. Open the **Deletions** list to see which are still running.
 
+### The deletion certificate
+
+Every finished deletion has a **Certificate** button on its card in the **Deletions** list (any operator). It opens a print page
+(print, or Save as PDF) with a verification code. It shows: the client's name and id; when it was created and deleted; who deleted it
+(CWorks); the records removed by kind; the export used, or the reason there was none; when the London files were erased; when the
+old file versions in London are gone; when the Ireland file copies were purged; and when the database copies are gone. Dates use the
+client's own time zone.
+
+- **Provisional or final.** It is provisional until an Owner has pressed **Mark as purged** (after the Ireland purge below) **and**
+  no file was left behind. Files the storage refused to delete are not retried yet: the certificate then says "N files could not be
+  erased" and stays provisional until a developer deals with them. Tell the client the Ireland copies go **within 35 days (about
+  five weeks)**.
+- **E-mail it.** An Owner presses **E-mail** and types the address at that moment. CMX queues a system e-mail with the same text and
+  the verify link. **The address is not kept**: it lives only in the queued e-mail, is blanked once the e-mail is sent or fails for
+  good, and is never written to the operator log (which records `EmailedDeletionCertificate` and the deletion's id only).
+  Support can read the certificate but not e-mail it.
+- **Verify.** Anyone can confirm the code at `/trust/verify` ([CLIENT_SECURITY.md](CLIENT_SECURITY.md#verifying-a-code)). It shows the
+  same summary and whether it is final.
+- An older deletion gets its code the first time its certificate is opened.
+
 ## The Ireland purge
 
 Files are copied to Ireland on purpose, and the app cannot delete them there. That is the protection against mistakes and attacks.
@@ -400,7 +441,8 @@ bash dr-purge-org.sh <organization-id> --yes --also-london      # and London's o
   names the app's stack (default `cmms-app`).
 - **Do the first real run as a dry run on a throwaway organization**, created and deleted just for the test.
 
-Afterwards an Owner presses **Mark as purged** on the deletion record, which saves the date.
+Afterwards an Owner presses **Mark as purged** on the deletion record, which saves the date and, when no file was left behind, makes the
+[deletion certificate](#the-deletion-certificate) final.
 
 ## Public sign-up is closed
 

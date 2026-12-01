@@ -1,7 +1,7 @@
 # Security and backups: runbook
 
 This page is for the owner of CMX and whoever is on call. It says what protects CMX on AWS, what each alarm e-mail means and
-what to do about it, and how to get data back. It describes release 0.29.0 and later. How the stacks are deployed is in
+what to do about it, and how to get data back. It describes release 0.29.0 and later (client security controls are in [CLIENT_SECURITY.md](CLIENT_SECURITY.md)). How the stacks are deployed is in
 [DEPLOY_AWS.md](DEPLOY_AWS.md).
 
 You do not need to be a cloud specialist to follow it. Commands are for **AWS CloudShell** (the `>_` icon in the AWS console
@@ -25,6 +25,7 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 | Every three months | [The quarterly rehearsal](#9-the-quarterly-rehearsal) |
 | A client was deleted from the console | [Deleting a client](#11-deleting-a-client-0294) |
 | The database is nearly full, or an import says there is no room | [Room in the database](#13-room-in-the-database-and-the-4csql-import-0297) |
+| The master key, the key ring, or recovery codes stopped working | [The master key and the key ring](#14-the-master-key-and-the-key-ring-0300) |
 
 ## 1. What protects CMX
 
@@ -33,8 +34,9 @@ ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 | **Web firewall** (AWS WAF, stack `cmms-edge`, N. Virginia) | In front of CloudFront. Blocks known bad addresses, SQL injection and known exploit patterns, and stops floods: more than 300 sign-in, sign-up or e-mail-link requests in 5 minutes from one address, more than 100 requester-answer-link requests, or more than 6,000 requests of any kind. A blocked visitor sees a short page in English and Arabic ("Too many requests from your network"). The managed body-size and cross-site-scripting body rules only count, so uploads, Excel imports and long texts are not blocked. VPN and hosting addresses are counted, not blocked. |
 | **Count mode, then block mode** | The firewall starts in `count` (it records what it would block and blocks nothing). After a day or two with no real users caught, set `CMMS_WAF_MODE` to `block` ([DEPLOY_AWS.md](DEPLOY_AWS.md#move-the-web-firewall-to-block)). |
 | **Internal load balancer** | The load balancer has no public address. Only CloudFront reaches it, through a CloudFront VPC origin, so nobody can go around the firewall. The app task's security group only admits the load balancer. |
-| **Limits in the app** (per visitor address, in memory only; an IPv6 visitor counts by its /64 network, the block one home or server gets) | 20 wrong passwords in 15 minutes (successful sign-ins do not count), 5 sign-ups an hour, 10 e-mail-link resends an hour, 20 link confirmations in 15 minutes, 30 requester answer-link tries in 15 minutes. A refused request gets "Too many attempts from your network. Try again in N minutes." and a `Retry-After` header. The per-account lockout still applies. API keys keep their own limit. |
+| **Limits in the app** (per visitor address, in memory only; an IPv6 visitor counts by its /64 network, the block one home or server gets) | 20 wrong passwords in 15 minutes (successful sign-ins do not count), 5 sign-ups an hour, 10 e-mail-link resends an hour, 20 link confirmations in 15 minutes, 30 requester answer-link tries in 15 minutes, 30 tries of the public verify page in 15 minutes (0.30.0). A refused request gets "Too many attempts from your network. Try again in N minutes." and a `Retry-After` header. The per-account lockout still applies. API keys keep their own limit. |
 | **No addresses stored** | The visitor's address (from CloudFront's `CloudFront-Viewer-Address` header) feeds the limits only, in memory. It is never written to the database, the activity log or the application log. For that reason an alarm e-mail never says which address attacked; the firewall's sampled requests do (see [sign-in attack](#3-alarms-and-e-mails)). |
+| **Master key and key ring** (0.30.0) | One secret in Secrets Manager (the master key) sits outside the database. Two keys are derived from it: one for the client recovery codes (stored only as keyed hashes) and one that encrypts the data-protection key ring, which protects the authenticator secrets and the one-time link tokens kept on queued e-mails. A copy of the database alone therefore cannot open them. See [section 14](#14-the-master-key-and-the-key-ring-0300). |
 | **Browser security headers** | Every response carries a content security policy, HSTS (over HTTPS), frame protection, `nosniff`, a referrer policy and a permissions policy. Downloads of uploaded files keep their stricter policy, so an upload can never run as a page. The policy is in `server/FourC.Cmms.Api/Infrastructure/SecurityHeaders.cs`; each exception is commented there. If a page suddenly looks broken, the browser's console shows which source the policy refused. |
 | **E-mail check on sign-up** | When switched on (`CMMS_REQUIRE_EMAIL_CONFIRMATION`, and only while e-mail is set up), a new organization's owner cannot sign in until they click the link in the confirmation e-mail (valid 48 hours). The e-mail is sent whatever the e-mail allow-list says, because it goes only to the address that signed up. Organizations never confirmed within **7 days** are deleted with everything in them, once a day; each deletion is logged with the organization's id only. People an administrator adds, imported people, existing organizations and service accounts are never asked. |
 | **Deploy-pipeline guard** | GitHub is on the internet, so the pipeline is treated as untrusted for backups. The role CloudFormation deploys with is explicitly denied: deleting recovery points or shortening their life; deleting the Ireland vault or changing any of its settings (access policy, lock, notifications); deleting the Ireland database backup copies; deleting, disabling or rewriting the policy of the Ireland encryption key; bypassing Object Lock; writing, deleting or reconfiguring anything in the Ireland buckets (objects, versions, lifecycle, replication, Object Lock, versioning, ownership, ACLs, policy, encryption, public access); creating, changing or deleting the recovery stack `cmms-dr`; stopping or changing CloudTrail; and writing to the trail bucket. What the pipeline needs keeps working: copying files and exports into Ireland (S3 replication), copying snapshots into the Ireland vault (AWS Backup) and the database's continuous copy (RDS, with the Ireland key). |
@@ -124,6 +126,9 @@ raw JSON: look for `state`, `status`, `severity`, `type` and `title`. Alarm name
 | `cmms-app-native-export-error` | An export reported `BackupExport status=ERROR` | Sundays only. Read the log line in `/ecs/cmms-app` for the reason. The app tries again every hour that Sunday until it works (or gives up after 3 hours of waiting on one try). Common causes: the option group or its role was changed, the bucket is missing. Fix, then wait for the next try, or restart the service to try at once (an export is due on a Sunday from 02:00 UTC until one has succeeded). On any other day the next Sunday tries again. |
 | `cmms-app-native-export-missing` | No successful export in the last calendar week (Monday to Sunday, UTC); fires **the Monday after a missed Sunday** | The week was missed, so the newest `.bak` is more than a week old. Fix the cause as above. The alarm stays on until a week that contains a successful export has ended, so it can still show on the next Monday after you fixed it. The other layers (snapshots, point-in-time) were not affected. |
 | `cmms-app-files-replication-failed` | S3 failed to copy one or more uploaded files to Ireland (`cmms-dr-files-<account>`) in 5 minutes | The London copy is fine; the Ireland copy of those files is missing. S3 console, the files bucket (output `FilesBucketName`), *Metrics*, *Replication metrics* shows when. Usual causes: the Ireland bucket was changed or removed by hand, or the replication role (`cmms-app-ReplicationRole-…`) was changed. Fix the cause, then copy the failed files once with an S3 Batch Replication job limited to objects whose replication status is *Failed* (as in [section 8](#8-one-time-steps-after-the-first-deploy), step 1). The alarm stays on until a file copies successfully again (the next upload). |
+| `cmms-app-ses-bounce-rate` (0.30.0) | SES's reputation bounce rate is 5 % or more (hourly maximum) | SES is e-mailing addresses that do not exist, often after a client was imported with wrong addresses or someone is using a sign-in page to send to made-up ones. At 10 % AWS can pause sending. SES console, *Reputation metrics*, then find the cause; stop it before the rate climbs. |
+| `cmms-app-ses-complaint-rate` (0.30.0) | SES's reputation complaint rate is 0.1 % or more | People mark CMX e-mail as spam. AWS's own warning line. Look at which e-mail it is (SES console, *Reputation metrics*) and at whether a client invited people who did not expect it. |
+| `cmms-app-link-email-cap-reached` (0.30.0) | The app logged `LinkEmailCapReached` in the last hour: an organization asked for 50 link e-mails in a day (`Mail:LinkEmailsPerOrgPerDay`) | Someone is using that organization's sign-in page to send password-reset or confirmation e-mails to strangers, or a person keeps pressing Forgot password. The app stops queuing more for that organization for 24 hours and still answers "ok" to the visitor. The log line carries the organization's id only: find it in the console. Invitations sent by an administrator or the console are not counted. |
 | `cmms-app-exports-replication-failed` | S3 failed to copy the weekly export (`native/cmms-<date>.bak`) to Ireland (`cmms-dr-backups-<account>`) | The London export is fine; Ireland lacks that week's copy. Same causes and fix as above, on the export bucket (output `BackupsBucketName`). The alarm stays on until the next export copies, a week later, unless you copy the failed one with Batch Replication. |
 | `cmms-cloudfront-errors` (N. Virginia, topic `cmms-edge-alerts`; from 0.29.1) | CloudFront answered 5 percent or more of requests with a 5xx error, in 3 of the last 5 minutes | The app or its load balancer is failing for visitors, or an origin is down. Check `cmms-app-site-errors` and open the site yourself. It is created once the app stack reports a `DistributionId`; with no traffic it stays quiet. |
 | `cmms-waf-blocking` (N. Virginia, topic `cmms-edge-alerts`) | More than 1,000 requests blocked in 5 minutes | An attack, or a rule catching real users. Check *Sampled requests* on the web ACL. If real users are caught, go back to `count` ([DEPLOY_AWS.md](DEPLOY_AWS.md#move-the-web-firewall-to-block)). In `count` mode nothing is blocked, so this alarm cannot fire; look at the counted requests instead. |
@@ -337,11 +342,19 @@ pipeline does not have.
 4. **Variables for a rebuild into Ireland itself.** RDS cannot copy automated backups into the region they are already in, so set
    `CMMS_IRELAND_DB_COPY` to `hourly-snapshots` for that deploy. (Rebuilding in a third region keeps `replication`.) Check
    `CMMS_DB_MAJOR_ENGINE_VERSION` against the restored engine version.
-   **Master key (0.30.0).** Before creating the app stack in the new region, promote the master-key replica there: Secrets Manager,
-   the secret `cmms-app` made (it has a replica in `eu-west-1`), *Promote to standalone secret*, and set the GitHub variable
-   `CMMS_MASTER_KEY_SECRET_ARN` to the promoted secret's ARN. Never let the rebuilt stack generate a new key: the restored database
-   holds recovery codes (and, from 0.30.0 on, other protected values) that only the old key can read. When the new region is
-   Ireland itself, the secret already is the replica's copy there: promote it the same way and set the variable.
+   **Master key (0.30.0).** Never let the rebuilt stack make a new master key: the restored database holds recovery codes, authenticator
+   secrets and link tokens that only the old key opens. The key is a Secrets Manager secret whose description is "CMX master key
+   (cmms-app)" (logical name `SecurityKeySecret` in `infra/aws/cmms.yml`), replicated to Ireland by the app stack. Before the deploy
+   in step 5: in the Ireland console, Secrets Manager, region `eu-west-1`, open that secret (it shows as a replica), choose
+   *Promote to standalone secret*, and copy its ARN into the GitHub variable `CMMS_MASTER_KEY_SECRET_ARN`. The deploy passes it to the
+   stack as `MasterKeySecretArn`; the stack then creates no new key and the app reads this one. To find it:
+   ```bash
+   aws secretsmanager list-secrets --region eu-west-1 --query "SecretList[?Description=='CMX master key (cmms-app)'].[Name,ARN,PrimaryRegion]" --output table
+   ```
+   A rebuild **in Ireland itself** uses the same step (the secret there is the replica, promoted the same way). A rebuild in a
+   third region reads the Ireland secret by its ARN; check that the first task starts. If the secret cannot be found,
+   stop: without it every administrator's second step stops working (recovery codes and authenticator secrets cannot be read),
+   and the operators' too. Leave `CMMS_MASTER_KEY_SECRET_ARN` set afterwards, so later deploys keep using that secret.
 5. **Deploy.** If you use your own domain (`CMMS_DOMAIN`), first **free it from the old distribution**: CloudFront refuses a second
    distribution with the same name, and the old London distribution still holds it (CloudFront is global, so this works while
    London is down). CloudFront console, *Distributions*, the one whose description is `CMX (cmms-app, eu-west-2)`, *Edit*,
@@ -536,9 +549,10 @@ that a restore works before the day you need it.
 9. **Size and cost.** Read the last value of the database size measurement against the 10 GB cap and the month's AWS bill
    against the $30 to $50 this release adds.
 10. **The master key replica.** In Ireland the master-key secret exists as a replica (Secrets Manager, region `eu-west-1`) and its
-    status is *In sync*; `CMMS_MASTER_KEY_SECRET_ARN` is only set during a rebuild.
-    **Rebuild in Ireland, on paper once a year.** Read section 5 against the current templates and fix this page where it has
-    drifted.
+    status is *In sync*; `CMMS_MASTER_KEY_SECRET_ARN` is set only after a rebuild (the command in [section 5](#5-rebuild-in-ireland),
+    step 4, finds the secret). Never print the secret's value.
+    **Rebuild in Ireland, on paper once a year.** Read section 5 (step 4 especially) against the current templates and fix this
+    page where it has drifted.
 11. **The lock decision.** After a quarter of clean runs, decide whether to stay in governance mode or move to compliance mode.
     Compliance mode cannot be undone; write the decision down either way.
 
@@ -587,12 +601,20 @@ undone from the app.
 | Database copies (RDS automated backups, the daily and monthly snapshots in the London and Ireland vaults, the weekly native `.bak` exports) | About **12 months**: the longest copy is the monthly snapshot. The console counts 365 days (`Operator:DatabaseBackupDays`) and shows the date on the deletion record. A restore from a copy older than the deletion brings the organization back. |
 | London file versions (the bucket keeps old versions) | **90 days**. |
 
-**Export copies.** A client's data export zip is stored in its own folder of the files bucket, so it is replicated to the Ireland copy like every other file, and stays there until the client is deleted and the Ireland purge is run (the purge covers it). To keep that from piling up, each organization can prepare **one copy every 24 hours** (a copy that failed does not count); a new request earlier is refused with a message saying when the next can be asked for.
+**Export copies.** A client's data export zip is stored in its own folder of the files bucket and replicated to Ireland like every other
+file. From 0.30.0 each zip is tagged `cmx-kind=export` when it is uploaded, and the Ireland files bucket has the lifecycle rule
+`expire-export-copies-after-30-days` (in `infra/aws/dr.yml`): the copy is hidden at 30 days, and its locked version goes when its 35-day
+Object Lock ends, so an export copy is gone from Ireland **within 35 days (about five weeks)**. It no longer waits for the client's
+deletion or the Ireland purge. Say "within 35 days (about five weeks)", never "30 days", to clients. The rule goes live when
+`deploy/aws/setup.sh` is run once after 0.30.0 is live ([section 14](#14-the-master-key-and-the-key-ring-0300)); until then export copies
+still stay in Ireland until the purge. Each organization can prepare **one copy every 24 hours** (a copy that failed does not count),
+and from 0.30.0 it can also have one made on the 1st of every month ([CLIENT_SECURITY.md](CLIENT_SECURITY.md#monthly-copies-of-your-data)). The
+export still holds all attachments, so the monthly copies of a big client are big: they are the reason for the rule.
 
 **Manual: the Ireland file copies.** The recovery bucket in Ireland has Object Lock, and deletions in London are not copied there, so
 the deleted client's files stay in Ireland until the AWS administrator runs `deploy/aws/dr-purge-org.sh <organization-id>` in
 CloudShell. It does a dry run unless given `--yes`, and removes London's old versions too with `--also-london`. Mark the purge
-done on the deletion record afterwards. Do the first real run as a dry run on a throwaway organization. Details in
+done on the deletion record afterwards: that is what turns the client's **deletion certificate** from provisional to final (it also needs that no file was left behind; [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#the-deletion-certificate)). Do the first real run as a dry run on a throwaway organization. Details in
 [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#the-ireland-purge).
 
 **What is kept:** the deletion record (name, dates, counts, who deleted it, no client records) and the operator log, which can
@@ -607,12 +629,13 @@ own origin (uploads download with a stricter policy and never run as pages). Do 
 
 ### Known hardening still to do
 
-- Recovery-code hashes are plain SHA-256, without a salt. The codes are long and random, so guessing is not practical, but a
-  salted slow hash is better.
-- The data-protection key ring is stored unencrypted in the same database. Someone with a copy of the database can therefore
-  read the operators' authenticator secrets. Keep database copies and exports under the controls above.
-- Client invitation and password-reset e-mails keep their links in the stored e-mail bodies until the e-mail records are cleaned
-  up. The links are single use and expire (7 days and 1 hour), but they are readable by anyone who can read the database.
+The three items listed here in 0.29.4 were closed in 0.30.0: recovery codes are keyed hashes, the data-protection key ring is
+encrypted with a key outside the database, and queued link e-mails no longer keep their link ([section 14](#14-the-master-key-and-the-key-ring-0300)).
+What is left:
+
+- The old plain keys stay in a database until about a month after 0.30.0 starts, and operators' recovery codes made before 0.30.0 stay
+  in the old format until each operator makes new ones. Database copies made before then still hold them.
+- The console's own sign-in is as in 0.29.4: no passkeys, and no "remember this device".
 
 ## 13. Room in the database and the 4CSQL import (0.29.7)
 
@@ -650,3 +673,71 @@ before the database gets near that, not at the limit.** Smaller clients take far
 **What stays out of the database.** A client's 4CSQL backup is in the imports bucket, never in the database, never copied to
 Ireland, deleted after 7 days. The restored copy of it lives only inside the import machine's own SQL Server and goes with the
 task.
+
+## 14. The master key and the key ring (0.30.0)
+
+**What it is.** One long random value, the **master key**, lives in AWS Secrets Manager (a secret whose description is "CMX master key
+(cmms-app)"; logical name `SecurityKeySecret` in `infra/aws/cmms.yml`). The app reads it as the setting `Security:MasterKey`, from
+the task's secrets, never from a plain environment variable. Two keys are derived from it (HKDF-SHA-256, each with its own label):
+
+| Derived key | Protects |
+|---|---|
+| Recovery-code key | The client people's and the console operators' recovery codes, stored only as keyed hashes (HMAC-SHA-256) |
+| Key-ring key | The ASP.NET data-protection key ring in the database (table `DataProtectionKeys`), which in turn protects the authenticator secrets of client people and operators and the one-time link tokens kept on queued e-mails |
+
+There is no separate `Security:KeyRingKey` or `Security:HashKey`. The master key must be at least 32 characters, or the app does not
+start and says so.
+
+**It is created and replicated for you.** The app stack generates it once (64 characters), keeps it when the stack is removed or
+replaced (`Retain`), and replicates it to Ireland (`eu-west-1`). The task and the execution role may read it. Its value is never in a log, an
+output or this documentation; do not open it without a reason.
+
+**What losing it means.** Without the master key every second step of every client and operator stops working: recovery codes cannot
+be checked, authenticator secrets cannot be read, and so on. The data itself is not lost. This is why a rebuild in Ireland promotes the
+replica ([section 5](#5-rebuild-in-ireland), step 4) and why the rehearsal checks it ([section 9](#9-the-quarterly-rehearsal), item 10).
+**Changing** the key does the same: do not rotate it. If it must change, every person makes new recovery codes and sets up the
+authenticator app again.
+
+**Turning it on later (deployments outside AWS).** With no master key, the app starts, warns in its log outside development, and
+keys recovery codes from a fixed constant, which protects nothing; the key ring stays unencrypted. Setting a master key later is
+supported, with two consequences. Client recovery codes made **before** it was set stop verifying (they were keyed with the constant), so
+those people make new ones (they can still sign in with the authenticator app). The key ring is encrypted from then on, as below.
+
+**The key ring, step by step.** Keys already in the database stay readable. When 0.30.0 first starts with a master key:
+
+1. The app makes **one encrypted key** that becomes the default **two days later**, so an older version still answering, a rollback
+   or a second task starting at the same moment sees nothing change.
+2. Once an encrypted key has been the default for **30 days**, at the next start the app protects every stored authenticator secret
+   and queued link token again under it, and **revokes the plain keys**. If any value cannot be read or saved, nothing is revoked and
+   the app logs a warning with the count (never the values).
+
+Until step 2, a copy of the database still holds the old plain keys: the benefit of the key ring is complete about a month after
+the release, and backups made before then keep the old keys until they expire.
+
+**Operators.** Operators whose recovery codes are in the old format see a banner in the console ("Your recovery codes use an old format")
+and press **Make new recovery codes**, with a current authenticator code. Old-format codes keep working for sign-in until then
+([CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#renewing-recovery-codes)).
+
+**Link e-mails.** Invitations, password resets, sign-up confirmations and the console's setup links are stored with a placeholder and
+the token **encrypted** in a separate column. The sender fills it in when it sends and erases it once the e-mail is sent or given up.
+The 0.30.0 migration blanks the text of link e-mails already sent or failed, since the link in them is a key (pending ones are left to be sent). Strangers can trigger three kinds (forgot
+password, resend confirmation, sign-up); each organization may queue **50 a day** of them (`Mail:LinkEmailsPerOrgPerDay`), beyond
+which nothing is queued, the visitor still sees "ok", and the `cmms-app-link-email-cap-reached` alarm fires. A person gets one
+Forgot-password link per 5 minutes. Invitations from an administrator or the console are not capped.
+
+**One-time step after 0.30.0 is live: run `setup.sh`.** The Ireland rule that expires export copies (`expire-export-copies-after-30-days`
+in `infra/aws/dr.yml`) is part of the recovery stack, which the pipeline may not change. In CloudShell, in the app's region, run
+`bash setup.sh` once, after reading the change set it prints. It changes only that rule. Until it runs, Ireland keeps export copies as before
+(the deploy workflow prints a warning that `dr.yml` differs). `deploy/aws/bootstrap.yml` needs **no change** in 0.30.0: the deploy role
+already creates and replicates secrets, and nothing needs the bootstrap step again.
+
+**Verification codes in links.** The public verify page takes its code in the address (`/trust/verify?code=…`). No CloudFront or load
+balancer access logs are configured in `infra/aws/cmms.yml`, and the app logs request lines only at warning level, so the code is not
+written to those logs; the web firewall's sampled requests (N. Virginia) show requests for a short time. A code only confirms a summary
+(an organization's name, a date, a count, a fingerprint); it opens nothing. The page is rate-limited per address (30 tries in 15 minutes)
+and its answers are never cached.
+
+**Deploy at a quiet hour.** The 0.30.0 database change adds tables and columns, and rebuilds nothing large. The app pauses only for the
+length of the migration. A local database that applied an older, unreleased `ClientSecurity030` migration needs that row removed from
+`__EFMigrationsHistory` and its tables dropped first (development machines only).
+
