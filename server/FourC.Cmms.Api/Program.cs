@@ -246,6 +246,7 @@ var release = (typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflec
     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0.0.0-dev").Split('+')[0];
 api.MapGet("/health", () => Results.Ok(new { status = "ok", version, release })).AllowAnonymous();
 api.MapAuthEndpoints();
+api.MapTwoStepEndpoints();
 api.MapSiteEndpoints();
 api.MapLocationEndpoints();
 api.MapAssetEndpoints();

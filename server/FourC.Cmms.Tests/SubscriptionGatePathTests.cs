@@ -9,6 +9,8 @@ public class SubscriptionGatePathTests
     [Theory]
     [InlineData("/api/auth/change-password", true)]
     [InlineData("/API/Auth/x", true)]
+    [InlineData("/api/auth/me/two-step/authenticator/start", true)]
+    [InlineData("/api/settings/security/two-step", false)]
     [InlineData("/api/authx", false)]
     [InlineData("/api/devices/abc", true)]
     [InlineData("/api/devicesfoo", false)]

@@ -617,6 +617,15 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
             org => EmailTemplates.PasswordReset(org, Link($"/set-password?token={LinkMail.TokenSlot}") ?? $"/set-password?token={LinkMail.TokenSlot}"), "AppUser", user.Id, ct,
             ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 
+    /// <summary>
+    /// A plain notice that a person's two-step sign-in changed (0.30.0): a system e-mail in their language, with no link and no token. Nothing is
+    /// queued for an address that can't be sent to (shared workshop accounts). Queued on <paramref name="db"/>: the caller saves.
+    /// </summary>
+    public Task TwoStepNoticeAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, TwoStepNotice kind, string? actorName, CancellationToken ct) =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), TwoStepUser.EventKey(kind), [new EmailRecipient(user.Email, user.FullName, user.Id)],
+            org => EmailTemplates.TwoStepChanged(org, kind, actorName), "AppUser", user.Id, ct,
+            ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true);
+
     internal static async Task<List<EmailRecipient>> UsersAsync(CmmsDbContext db, IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.Users.AsNoTracking().People().Where(u => ids.Contains(u.Id) && u.IsActive && u.TenantId == db.CurrentTenantId)
             .Select(u => new EmailRecipient(u.Email, u.FullName, u.Id)).ToListAsync(ct);

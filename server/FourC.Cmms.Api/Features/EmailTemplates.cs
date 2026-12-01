@@ -73,6 +73,27 @@ public static class EmailTemplates
         "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.",
         link, "Choose a new password");
 
+    /// <summary>A plain notice that a person's two-step sign-in changed (0.30.0): no link, no token. <paramref name="actorName"/> is the administrator who reset it.</summary>
+    public static EmailContent TwoStepChanged(string org, TwoStepNotice kind, string? actorName)
+    {
+        var facts = new List<(string, string?)> { ("Organization", org) };
+        if (kind == TwoStepNotice.ResetByAdmin) facts.Add(("Reset by", actorName));
+        return kind switch
+        {
+            TwoStepNotice.TurnedOn => Layout(org, "Two-step sign-in was turned on for your CMX account", "Two-step sign-in is on", facts,
+                "Two-step sign-in was turned on for your account. From now on, signing in needs a code from your authenticator app. If this wasn't you, contact your administrator right away.",
+                null, ""),
+            TwoStepNotice.TurnedOff => Layout(org, "Two-step sign-in was turned off for your CMX account", "Two-step sign-in is off", facts,
+                "Two-step sign-in was turned off for your account. If this wasn't you, change your password and contact your administrator right away.", null, ""),
+            TwoStepNotice.ResetByAdmin => Layout(org, "Your CMX two-step sign-in was reset", "Two-step sign-in was reset", facts,
+                "An administrator reset two-step sign-in for your account. You may need to set it up again the next time you sign in.", null, ""),
+            TwoStepNotice.CodesReplaced => Layout(org, "Your CMX recovery codes were replaced", "New recovery codes", facts,
+                "New recovery codes were made for your account. The old ones no longer work. If this wasn't you, contact your administrator right away.", null, ""),
+            _ => Layout(org, "A passkey was added to your CMX account", "Passkey added", facts,
+                "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.", null, ""),
+        };
+    }
+
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",

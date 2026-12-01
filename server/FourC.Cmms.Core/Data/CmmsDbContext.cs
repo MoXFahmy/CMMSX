@@ -1428,7 +1428,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         [nameof(TenantEntity.RowVersion), nameof(TenantEntity.UpdatedAt), nameof(TenantEntity.UpdatedById), nameof(TenantEntity.CreatedAt), nameof(TenantEntity.CreatedById), "Path", "Depth",
          // A sign-in's bookkeeping on the user (0.25.0: sign-ins are logged as events of their own).
          nameof(AppUser.LastLoginAt), nameof(AppUser.AccessFailedCount), nameof(AppUser.ConcurrencyStamp), nameof(AppUser.SecurityStamp),
-         nameof(AppUser.NormalizedEmail), nameof(AppUser.NormalizedUserName), nameof(AppUser.LockoutEnd)];
+         nameof(AppUser.NormalizedEmail), nameof(AppUser.NormalizedUserName), nameof(AppUser.LockoutEnd),
+         // Two-step bookkeeping (0.30.0): the last code step changes at every sign-in; two-step changes are logged as events of their own.
+         nameof(AppUser.LastTotpStep)];
 
     /// <summary>Who this context acts for (0.25.0: hand-written change entries take it).</summary>
     public ITenantContext Actor => tenant;

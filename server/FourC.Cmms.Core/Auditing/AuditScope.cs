@@ -104,7 +104,7 @@ public static class AuditScope
 
     /// <summary>Fields whose values never reach the log: hashes, stamps, tokens and secrets.</summary>
     public static bool IsSensitive(string property) =>
-        SensitiveNames.Contains(property) || property.EndsWith("Hash", StringComparison.Ordinal)
+        SensitiveNames.Contains(property) || property.EndsWith("Hash", StringComparison.Ordinal) || property.EndsWith("Hashes", StringComparison.Ordinal)
         || property.Contains("Token", StringComparison.Ordinal) || property.Contains("Secret", StringComparison.Ordinal)
         || property.Contains("Password", StringComparison.Ordinal) || property.Contains("ApiKey", StringComparison.Ordinal);
 }
