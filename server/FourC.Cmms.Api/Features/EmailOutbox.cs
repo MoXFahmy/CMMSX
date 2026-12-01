@@ -612,8 +612,8 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
             ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 
     /// <summary>The link a person who forgot their password uses to choose a new one (0.29.4); a system e-mail like <see cref="InvitationAsync"/>.</summary>
-    public Task PasswordResetAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct) =>
-        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), "user.reset", [new EmailRecipient(user.Email, user.FullName, user.Id)],
+    public Task PasswordResetAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.Tenant tenant, AppUser user, string token, CancellationToken ct, string eventKey = "user.reset") =>
+        QueueAsync(db, new FixedTenantContext(tenant.Id, source: "Web"), eventKey, [new EmailRecipient(user.Email, user.FullName, user.Id)],
             org => EmailTemplates.PasswordReset(org, Link($"/set-password?token={LinkMail.TokenSlot}") ?? $"/set-password?token={LinkMail.TokenSlot}"), "AppUser", user.Id, ct,
             ignoreToggles: true, ignoreEnabled: true, keepActor: true, system: true, linkToken: token);
 

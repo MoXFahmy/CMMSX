@@ -179,7 +179,11 @@ public static class AnonymiseEndpoints
         var reason = Translator.T(AnonymisedMail);
         var changed = apply ? await rows.ExecuteUpdateAsync(s => s.SetProperty(m => m.ToAddress, address).SetProperty(m => m.ToName, p.Placeholder)
                 .SetProperty(m => m.Status, m => m.Status == EmailStatus.Pending ? EmailStatus.Failed : m.Status)
-                .SetProperty(m => m.LastError, m => m.Status == EmailStatus.Pending ? reason : m.LastError), ct)
+                .SetProperty(m => m.LastError, m => m.Status == EmailStatus.Pending ? reason : m.LastError)
+                // A link e-mail that will never be sent keeps no token (0.30.0).
+                .SetProperty(m => m.ProtectedToken, m => m.Status == EmailStatus.Pending ? null : m.ProtectedToken)
+                .SetProperty(m => m.HtmlBody, m => m.Status == EmailStatus.Pending && LinkMail.LinkKeys.Contains(m.EventKey) ? "" : m.HtmlBody)
+                .SetProperty(m => m.TextBody, m => m.Status == EmailStatus.Pending && LinkMail.LinkKeys.Contains(m.EventKey) ? "" : m.TextBody), ct)
             : await rows.CountAsync(ct);
         // Mail they set going carries their address as its Reply-To (0.26.1): it leaves the rows still in the log. Mail queued afterwards has none.
         var replies = db.OutboundEmails.IgnoreQueryFilters().Where(m => m.TenantId == p.TenantId && m.ReplyTo != null && emails.Contains(m.ReplyTo.Trim()));

@@ -93,6 +93,27 @@ public class AnonymiseTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Anonymising_ends_a_waiting_link_email_without_its_token()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var karim = await UserAsync(fx, org.Admin, "Administrator", name: "Karim Saad");
+        var employee = await PersonAsync(org.Admin, "E-013", "Karim Saad", karim.Id);
+        await Ok(await org.Admin.PostAsync($"/api/users/{karim.Id}/invite", null)); // a reset link waits in the queue
+        var waiting = Assert.Single(await RowsAsync(fx, karim.Email));
+        Assert.NotNull(waiting.ProtectedToken);
+
+        await Deactivate(employee, karim.Id);
+        await Ok(await Anonymise(org.Admin, new { employeeId = employee, confirm = "E-013" }));
+
+        var row = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == waiting.Id));
+        Assert.Equal(FourC.Cmms.Core.Notifications.EmailStatus.Failed, row.Status);
+        Assert.Null(row.ProtectedToken);
+        Assert.Equal("", row.TextBody);
+        Assert.Equal("", row.HtmlBody);
+    }
+
+    [SkippableFact]
     public async Task Anonymising_clears_reply_to_on_queued_mail()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

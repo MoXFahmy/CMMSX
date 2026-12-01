@@ -483,7 +483,7 @@ public static class AdminEndpoints
     {
         var tenant = await db.Tenants.FirstAsync(t => t.Id == user.TenantId, ct);
         var token = await PasswordLinks.IssueAsync(db, user, purpose, now, ct);
-        await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct) : mail.PasswordResetAsync(db, tenant, user, token, ct));
+        await (purpose == PasswordLinkPurpose.Invite ? mail.InvitationAsync(db, tenant, user, token, ct) : mail.PasswordResetAsync(db, tenant, user, token, ct, eventKey: "user.reset.admin"));
     }
 
     private static async Task<Validator> ValidateUserAsync(UserInput i, Guid? id, CmmsDbContext db, UserManager<AppUser> um, CancellationToken ct)

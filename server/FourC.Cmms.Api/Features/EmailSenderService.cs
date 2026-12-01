@@ -126,6 +126,9 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
     /// </summary>
     private static void ForgetKeyText(OutboundEmail row)
     {
-        if (LinkMail.IsLinkKey(row.EventKey)) row.ProtectedToken = null;
+        if (!LinkMail.IsLinkKey(row.EventKey)) return;
+        row.ProtectedToken = null;
+        // A row queued before 0.30.0 (or by a 0.29.x task during the deploy) holds its raw token in the text: not kept either.
+        if (!row.HtmlBody.Contains(LinkMail.TokenSlot) && !row.TextBody.Contains(LinkMail.TokenSlot)) { row.HtmlBody = ""; row.TextBody = ""; }
     }
 }

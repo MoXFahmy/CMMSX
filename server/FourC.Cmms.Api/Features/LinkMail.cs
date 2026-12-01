@@ -20,7 +20,7 @@ public static class LinkMail
     public static readonly string[] AnonymousKeys = ["user.reset", "user.invite.self", "signup.confirm"];
 
     /// <summary>Every e-mail whose link is a key: the sender forgets the token once the row is done.</summary>
-    public static readonly string[] LinkKeys = ["user.invite", "user.invite.self", "user.reset", "signup.confirm", OperatorAuth.SetupEventKey];
+    public static readonly string[] LinkKeys = ["user.invite", "user.invite.self", "user.reset", "user.reset.admin", "signup.confirm", OperatorAuth.SetupEventKey];
 
     public static bool IsLinkKey(string eventKey) => LinkKeys.Contains(eventKey);
 

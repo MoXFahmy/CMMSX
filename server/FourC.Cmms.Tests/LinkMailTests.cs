@@ -192,4 +192,44 @@ public class LinkMailTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(3, rows.Count); // the invitation and two resends, none held back
         Assert.All(rows, r => Assert.Equal("user.invite", r.EventKey));
     }
+
+    [SkippableFact]
+    public async Task Rows_queued_before_0_30_0_are_blanked_once_sent()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var to = Addr("legacy");
+        var id = await DbAsync(fx, async db =>
+        {
+            var m = new OutboundEmail { TenantId = org.Tenant, EventKey = "user.reset", ToAddress = to, Subject = "s", HtmlBody = "<a href=\"x?token=abc\">", TextBody = "x?token=abc" };
+            db.OutboundEmails.Add(m);
+            await db.SaveChangesAsync();
+            return m.Id;
+        });
+
+        while (await Sender.RunOnceAsync() > 0) { }
+
+        var row = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == id));
+        Assert.Equal(EmailStatus.Sent, row.Status);
+        Assert.Equal("", row.TextBody);
+        Assert.Equal("", row.HtmlBody);
+    }
+
+    [SkippableFact]
+    public async Task Admin_reset_uses_its_own_key_and_ignores_the_cap()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var person = await UserAsync(fx, org.Admin, "Technician");
+        await FillCapAsync(org.Tenant);
+
+        await Ok(await org.Admin.PostAsync($"/api/users/{person.Id}/invite", null));
+
+        var row = Assert.Single(await RowsAsync(fx, person.Email));
+        Assert.Equal("user.reset.admin", row.EventKey);
+        Assert.NotNull(row.ProtectedToken);
+        // Resets by an administrator don't use up the organization's allowance for Forgot password.
+        await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().Where(e => e.TenantId == org.Tenant && e.EventKey == "user.reset").ExecuteDeleteAsync());
+        Assert.True(await DbAsync(fx, db => LinkMail.AllowedAsync(db, org.Tenant, DateTimeOffset.UtcNow, fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), CancellationToken.None)));
+    }
 }
