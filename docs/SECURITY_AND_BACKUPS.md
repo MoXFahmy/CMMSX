@@ -337,6 +337,11 @@ pipeline does not have.
 4. **Variables for a rebuild into Ireland itself.** RDS cannot copy automated backups into the region they are already in, so set
    `CMMS_IRELAND_DB_COPY` to `hourly-snapshots` for that deploy. (Rebuilding in a third region keeps `replication`.) Check
    `CMMS_DB_MAJOR_ENGINE_VERSION` against the restored engine version.
+   **Master key (0.30.0).** Before creating the app stack in the new region, promote the master-key replica there: Secrets Manager,
+   the secret `cmms-app` made (it has a replica in `eu-west-1`), *Promote to standalone secret*, and set the GitHub variable
+   `CMMS_MASTER_KEY_SECRET_ARN` to the promoted secret's ARN. Never let the rebuilt stack generate a new key: the restored database
+   holds recovery codes (and, from 0.30.0 on, other protected values) that only the old key can read. When the new region is
+   Ireland itself, the secret already is the replica's copy there: promote it the same way and set the variable.
 5. **Deploy.** If you use your own domain (`CMMS_DOMAIN`), first **free it from the old distribution**: CloudFront refuses a second
    distribution with the same name, and the old London distribution still holds it (CloudFront is global, so this works while
    London is down). CloudFront console, *Distributions*, the one whose description is `CMX (cmms-app, eu-west-2)`, *Edit*,
@@ -530,7 +535,9 @@ that a restore works before the day you need it.
    `cmms-trail-<account>` (or in your own trail's bucket if `CreateTrail` is `false`).
 9. **Size and cost.** Read the last value of the database size measurement against the 10 GB cap and the month's AWS bill
    against the $30 to $50 this release adds.
-10. **Rebuild in Ireland, on paper once a year.** Read section 5 against the current templates and fix this page where it has
+10. **The master key replica.** In Ireland the master-key secret exists as a replica (Secrets Manager, region `eu-west-1`) and its
+    status is *In sync*; `CMMS_MASTER_KEY_SECRET_ARN` is only set during a rebuild.
+    **Rebuild in Ireland, on paper once a year.** Read section 5 against the current templates and fix this page where it has
     drifted.
 11. **The lock decision.** After a quarter of clean runs, decide whether to stay in governance mode or move to compliance mode.
     Compliance mode cannot be undone; write the decision down either way.

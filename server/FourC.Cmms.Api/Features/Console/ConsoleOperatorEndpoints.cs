@@ -131,7 +131,7 @@ public static class ConsoleOperatorEndpoints
                 right = Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step);
                 if (right) op.LastTotpStep = step; // this code, and every earlier one, never works again
             }
-            else right = RecoveryCodes.TryUse(op.RecoveryCodeHashes, req.RecoveryCode, keys.RecoveryCodeKey);
+            else right = RecoveryCodes.TryUse(op.RecoveryCodeHashes, req.RecoveryCode, keys.RecoveryCodeKey, allowLegacy: true);
             if (!right)
             {
                 var locked = OperatorAuth.CountFailure(op, now);

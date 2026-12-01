@@ -82,6 +82,13 @@ Parameters:
     Description: >-
       ARN of a Secrets Manager secret (in this region) holding the Firebase service account key file, for push
       notifications to the Android app. You create the secret yourself; leave empty for no push.
+  MasterKeySecretArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$"
+    Description: >-
+      ARN of an existing master-key secret, e.g. the promoted Ireland replica after a disaster rebuild; empty = create one.
+      Never let a rebuilt stack create a new key: every recovery code and protected value made under the old one would be lost.
   AnthropicSecretArn:
     Type: String
     Default: ""
@@ -164,6 +171,10 @@ Conditions:
   HasOperatorNotifyEmail: !Not [!Equals [!Ref OperatorNotifyEmail, ""]]
   HasOperatorAllowedNetworks: !Not [!Equals [!Ref OperatorAllowedNetworks, ""]]
   HasPush: !Not [!Equals [!Ref PushSecretArn, ""]]
+  HasMasterKeyArn: !Not [!Equals [!Ref MasterKeySecretArn, ""]]
+  CreateMasterKey: !Equals [!Ref MasterKeySecretArn, ""]
+  # Secrets Manager refuses a replica in the secret's own Region, so a stack in Ireland keeps no replica of its own.
+  InIreland: !Equals [!Ref "AWS::Region", eu-west-1]
   HasAi: !Not [!Equals [!Ref AnthropicSecretArn, ""]]
   CopyByReplication: !Equals [!Ref IrelandDatabaseCopy, replication]
   CopyByHourlySnapshots: !Equals [!Ref IrelandDatabaseCopy, hourly-snapshots]
@@ -333,6 +344,7 @@ Resources:
   # derived from it unreadable. Replicated to Ireland, so a rebuild in the recovery region can still read it.
   SecurityKeySecret:
     Type: AWS::SecretsManager::Secret
+    Condition: CreateMasterKey
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
@@ -342,8 +354,7 @@ Resources:
         GenerateStringKey: masterKey
         PasswordLength: 64
         ExcludePunctuation: true
-      ReplicaRegions:
-        - Region: eu-west-1
+      ReplicaRegions: !If [InIreland, !Ref "AWS::NoValue", [{ Region: eu-west-1 }]]
 
   DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
@@ -795,7 +806,7 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource:
                   - !Ref DatabaseSecret
-                  - !Ref SecurityKeySecret
+                  - !If [HasMasterKeyArn, !Ref MasterKeySecretArn, !Ref SecurityKeySecret]
                   - !Ref ImportMachineSqlSecret
                   - !If [HasPush, !Ref PushSecretArn, !Ref AWS::NoValue]
                   - !If [HasAi, !Ref AnthropicSecretArn, !Ref AWS::NoValue]
@@ -972,7 +983,7 @@ Resources:
             - { Name: Database__User, ValueFrom: !Sub "${DatabaseSecret}:username::" }
             - { Name: Database__Password, ValueFrom: !Sub "${DatabaseSecret}:password::" }
             # The master key (0.30.0), from its own secret. Never in an environment variable.
-            - { Name: Security__MasterKey, ValueFrom: !Sub "${SecurityKeySecret}:masterKey::" }
+            - { Name: Security__MasterKey, ValueFrom: !If [HasMasterKeyArn, !Sub "${MasterKeySecretArn}:masterKey::", !Sub "${SecurityKeySecret}:masterKey::"] }
             # Push notifications (0.11.0): the Firebase key, from the secret you created. Never in an environment variable.
             - !If [HasPush, { Name: Push__ServiceAccountJson, ValueFrom: !Ref PushSecretArn }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the Claude API key, from the secret you created. Never in an environment variable.

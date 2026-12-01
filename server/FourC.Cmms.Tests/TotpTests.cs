@@ -121,11 +121,23 @@ public class TotpTests
         const string code = "ABCD-EFGH";
         var list = new List<string> { RecoveryCodes.LegacyHash(code) };
         Assert.True(RecoveryCodes.HasLegacy(list));
-        Assert.True(RecoveryCodes.TryUse(list, code, KeyA));
-        Assert.False(RecoveryCodes.TryUse(list, code, KeyA));
+        Assert.True(RecoveryCodes.TryUse(list, code, KeyA, allowLegacy: true));
+        Assert.False(RecoveryCodes.TryUse(list, code, KeyA, allowLegacy: true));
         Assert.Empty(list);
         // The legacy form is the plain SHA-256 of the normal form.
         Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData("ABCDEFGH"u8.ToArray())), RecoveryCodes.LegacyHash(code));
+    }
+
+    [Fact]
+    public void Legacy_hashes_are_refused_unless_allowed()
+    {
+        const string code = "ABCD-EFGH";
+        var list = new List<string> { RecoveryCodes.LegacyHash(code), RecoveryCodes.Hash("WXYZ-2345", KeyA) };
+        Assert.False(RecoveryCodes.TryUse(list, code, KeyA)); // keyed-only by default
+        Assert.False(RecoveryCodes.TryUse(list, code, KeyA, allowLegacy: false));
+        Assert.Equal(2, list.Count);
+        Assert.True(RecoveryCodes.TryUse(list, "WXYZ-2345", KeyA)); // keyed ones work without the switch
+        Assert.True(RecoveryCodes.TryUse(list, code, KeyA, allowLegacy: true));
     }
 
     [Fact]
@@ -135,7 +147,7 @@ public class TotpTests
         foreach (var typed in new[] { "abcd-efgh", "abcdefgh", " abcd efgh ", "ABCD-EFGH", "AbCd-eFgH" })
         {
             Assert.True(RecoveryCodes.TryUse([RecoveryCodes.Hash(code, KeyA)], typed, KeyA), typed);
-            Assert.True(RecoveryCodes.TryUse([RecoveryCodes.LegacyHash(code)], typed, KeyA), $"legacy {typed}");
+            Assert.True(RecoveryCodes.TryUse([RecoveryCodes.LegacyHash(code)], typed, KeyA, allowLegacy: true), $"legacy {typed}");
         }
     }
 }

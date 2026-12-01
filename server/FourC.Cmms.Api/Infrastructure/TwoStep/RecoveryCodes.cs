@@ -45,9 +45,10 @@ public static class RecoveryCodes
 
     /// <summary>
     /// Uses <paramref name="code"/> if it is one of <paramref name="hashes"/>: removes it (it never works again) and says true. <c>v2:</c> entries
-    /// are matched by <paramref name="key"/>, un-prefixed ones by the legacy hash.
+    /// are matched by <paramref name="key"/>; un-prefixed (pre-0.30.0) ones by the legacy hash only when <paramref name="allowLegacy"/>
+    /// (the operator console passes true; the default is keyed-only, for every newer caller).
     /// </summary>
-    public static bool TryUse(List<string> hashes, string? code, byte[] key)
+    public static bool TryUse(List<string> hashes, string? code, byte[] key, bool allowLegacy = false)
     {
         if (string.IsNullOrWhiteSpace(code) || code.Length > 40) return false;
         var keyed = Encoding.ASCII.GetBytes(Hash(code, key));
@@ -56,7 +57,9 @@ public static class RecoveryCodes
         // Every stored hash is compared in constant time, so the time taken doesn't say which, or how much of one, matched.
         for (var i = 0; i < hashes.Count; i++)
         {
-            var against = hashes[i].StartsWith(Prefix, StringComparison.Ordinal) ? keyed : legacy;
+            var isKeyed = hashes[i].StartsWith(Prefix, StringComparison.Ordinal);
+            if (!isKeyed && !allowLegacy) continue;
+            var against = isKeyed ? keyed : legacy;
             if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(hashes[i]), against) && match < 0) match = i;
         }
         if (match < 0) return false;

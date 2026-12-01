@@ -62,6 +62,9 @@ jobs:
       DOMAIN_CERTIFICATE_ARN: ${{ vars.CMMS_DOMAIN_CERTIFICATE_ARN }}
       # Push notifications (optional): ARN of the Secrets Manager secret holding the Firebase key. See docs/DEPLOY_AWS.md.
       PUSH_SECRET_ARN: ${{ vars.CMMS_PUSH_SECRET_ARN }}
+      # Master key (optional, 0.30.0): ARN of an existing master-key secret, e.g. the promoted Ireland replica after a disaster rebuild.
+      # Empty = the stack creates one. See docs/SECURITY_AND_BACKUPS.md section 5.
+      MASTER_KEY_SECRET_ARN: ${{ vars.CMMS_MASTER_KEY_SECRET_ARN }}
       # AI assistant (optional): ARN of the Secrets Manager secret holding the Claude API key. See docs/AI_ASSISTANT.md.
       ANTHROPIC_SECRET_ARN: ${{ vars.CMMS_ANTHROPIC_SECRET_ARN }}
       # Security and backups (0.29.0). The alert address is required; the rest have safe defaults.
@@ -417,6 +420,7 @@ jobs:
               Domain="$DOMAIN" \
               DomainCertificateArn="$DOMAIN_CERTIFICATE_ARN" \
               PushSecretArn="$PUSH_SECRET_ARN" \
+              MasterKeySecretArn="$MASTER_KEY_SECRET_ARN" \
               AnthropicSecretArn="$ANTHROPIC_SECRET_ARN" \
               BoundaryPolicyArn="$BOUNDARY_ARN" \
               WebAclArn="$WEB_ACL_ARN" \
@@ -464,6 +468,7 @@ jobs:
             echo "Web firewall: \`$WAF_MODE\` · e-mail confirmation on sign-up: \`$REQUIRE_EMAIL_CONFIRMATION\` · alarm address: \`$([ -n "$ALERT_EMAIL" ] && echo set || echo not set)\`"
             echo ""
             echo "Client console: first operator address \`$([ -n "$OPERATOR_BOOTSTRAP_EMAIL" ] && echo set || echo not set)\` · copy of subscription reminders \`$([ -n "$OPERATOR_NOTIFY_EMAIL" ] && echo set || echo not set)\` · allowed networks \`$([ -n "$OPERATOR_ALLOWED_NETWORKS" ] && echo set || echo not set)\`"
+            echo "Master key: existing secret \`$([ -n "$MASTER_KEY_SECRET_ARN" ] && echo set || echo not set)\`"
             if [ "$WAF_MODE" = count ]; then
               echo ""
               echo "The web firewall is only counting. After a day or two with no real users caught, set CMMS_WAF_MODE to block and re-run."
