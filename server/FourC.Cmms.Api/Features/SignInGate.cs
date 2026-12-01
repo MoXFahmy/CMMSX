@@ -342,8 +342,13 @@ public static class SignInGate
             // Nothing to check a code against (the setup at sign-in of a person with no second step yet): not a guess.
             if (!await HasTwoStepAsync(users, user)) return new Outcome(Results.Problem(title: Translator.T(TwoStepEndpoints.NotOn), statusCode: StatusCodes.Status400BadRequest));
             var hint = false;
-            var right = recovery ? TwoStepUser.UseRecoveryCode(user, req!.RecoveryCode, keys) : TwoStepUser.Verify(user, req?.Code, dp, DateTimeOffset.UtcNow, out hint);
-            if (!right)
+            var check = recovery
+                ? TwoStepUser.UseRecoveryCode(user, req!.RecoveryCode, keys) ? TwoStepUser.CodeCheck.Right : TwoStepUser.CodeCheck.Wrong
+                : TwoStepUser.Verify(user, req?.Code, dp, DateTimeOffset.UtcNow, TwoStepUser.Log(http), out hint);
+            // R76: the authenticator secret can't be opened on this server. Refused, but not a guess: not logged as a failure or counted, and the
+            // ticket stays, so a recovery code can be used.
+            if (check == TwoStepUser.CodeCheck.Unavailable) return new Outcome(TwoStepUser.Unavailable());
+            if (check != TwoStepUser.CodeCheck.Right)
             {
                 AuditLog.Event(db, "AppUser", user.Id, "TwoStepFailed", AuthEndpoints.Device(http), user.TenantId, user.Id, user.FullName);
                 await db.SaveChangesAsync(tk);

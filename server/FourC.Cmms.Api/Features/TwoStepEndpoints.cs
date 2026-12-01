@@ -14,7 +14,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>What changed about a person's two-step sign-in, for the plain notice they are e-mailed (0.30.0).</summary>
-public enum TwoStepNotice { TurnedOn, TurnedOff, ResetByAdmin, CodesReplaced, PasskeyAdded }
+public enum TwoStepNotice { TurnedOn, TurnedOff, ResetByAdmin, CodesReplaced, PasskeyAdded, AuthenticatorReplaced }
 
 /// <summary>
 /// What every part of the server does with a client person's two-step data (0.30.0): checks a code, uses a recovery code, clears it all.
@@ -24,6 +24,19 @@ public enum TwoStepNotice { TurnedOn, TurnedOff, ResetByAdmin, CodesReplaced, Pa
 public static class TwoStepUser
 {
     public const string WrongCode = "That code didn't work.";
+    /// <summary>R76: the person's authenticator secret can't be opened on this server, so a code can't be checked. Not their mistake: not counted.</summary>
+    public const string CodeUnavailable = "Your authenticator code can't be checked right now. Use a recovery code, or try again later.";
+    public const string CodeUnavailableCode = "code-unavailable";
+
+    /// <summary>What checking an authenticator code found: right, wrong (a guess, counted), or unavailable (R76: the stored secret can't be opened here; not counted).</summary>
+    public enum CodeCheck { Right, Wrong, Unavailable }
+
+    /// <summary>The refusal for <see cref="CodeCheck.Unavailable"/>: 400 with its own code, so the sign-in stays on the code card, where a recovery code still works.</summary>
+    public static IResult Unavailable() => Results.Problem(title: Translator.T(CodeUnavailable), statusCode: StatusCodes.Status400BadRequest,
+        extensions: new Dictionary<string, object?> { ["code"] = CodeUnavailableCode });
+
+    /// <summary>Where an unreadable secret is logged.</summary>
+    public static ILogger Log(HttpContext http) => http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(TwoStepUser).FullName!);
 
     /// <summary>The notice's event key in the outbox.</summary>
     public static string EventKey(TwoStepNotice kind) => kind switch
@@ -32,6 +45,7 @@ public static class TwoStepUser
         TwoStepNotice.TurnedOff => "twostep.off",
         TwoStepNotice.ResetByAdmin => "twostep.reset",
         TwoStepNotice.CodesReplaced => "twostep.codes",
+        TwoStepNotice.AuthenticatorReplaced => "twostep.authenticator",
         _ => "twostep.passkey",
     };
 
@@ -55,24 +69,31 @@ public static class TwoStepUser
     /// <summary>
     /// Whether <paramref name="code"/> is the person's current authenticator code (this step or one either side, never twice): remembers its step
     /// on <paramref name="u"/> (the caller saves). <paramref name="clockHint"/> is set when a wrong code is one from 2 to 10 steps away, which means
-    /// the phone's clock is off.
+    /// the phone's clock is off. A six-digit code for a secret this server can't open (R76: a key ring key it can't read) is
+    /// <see cref="CodeCheck.Unavailable"/>, logged with the person's id only: the code is refused (fail closed) but it isn't a guess, so the caller
+    /// doesn't count it. Anything that isn't six digits is simply wrong, so a recovery code typed here is counted as before.
     /// </summary>
-    public static bool Verify(AppUser u, string? code, IDataProtectionProvider dp, DateTimeOffset now, out bool clockHint)
+    public static CodeCheck Verify(AppUser u, string? code, IDataProtectionProvider dp, DateTimeOffset now, ILogger log, out bool clockHint)
     {
         clockHint = false;
-        if (u.ProtectedTotpSecret is null) return false;
+        if (u.ProtectedTotpSecret is null) return CodeCheck.Wrong;
+        if (code?.Trim() is not { Length: Totp.Digits } digits || !digits.All(char.IsAsciiDigit)) return CodeCheck.Wrong;
         byte[] secret;
         try { secret = Secret(dp, u); }
-        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException) { return false; }
+        catch (Exception e) when (e is CryptographicException or FormatException or ArgumentException)
+        {
+            log.LogWarning("The authenticator secret of person {UserId} can't be opened on this server ({Error}); their code was refused and not counted.", u.Id, e.GetType().Name);
+            return CodeCheck.Unavailable;
+        }
         try
         {
             if (Totp.Verify(secret, code, now, u.LastTotpStep, out var step))
             {
                 u.LastTotpStep = step;
-                return true;
+                return CodeCheck.Right;
             }
             clockHint = LooksLikeAnotherTime(secret, code, now);
-            return false;
+            return CodeCheck.Wrong;
         }
         finally { CryptographicOperations.ZeroMemory(secret); }
     }
@@ -213,7 +234,9 @@ public static class TwoStepEndpoints
         if (await users.IsLockedOutAsync(user)) return Locked();
         var given = !string.IsNullOrWhiteSpace(recoveryCode) ? recoveryCode : code;
         if (string.IsNullOrWhiteSpace(given)) return await FreshSecondStepAsync(http, db, user.Id, ct) ? null : Refuse(ProofNeeded);
-        if (!await CodeRightAsync(db, user, given, users, dp, keys, ct)) return Refuse(TwoStepUser.WrongCode);
+        var check = await CodeRightAsync(db, user, given, users, dp, keys, TwoStepUser.Log(http), ct);
+        if (check == TwoStepUser.CodeCheck.Unavailable) return TwoStepUser.Unavailable();
+        if (check != TwoStepUser.CodeCheck.Right) return Refuse(TwoStepUser.WrongCode);
         await db.SaveChangesAsync(ct); // the code's step, or the spent recovery code
         await users.ResetAccessFailedCountAsync(user);
         return null;
@@ -235,14 +258,17 @@ public static class TwoStepEndpoints
 
     /// <summary>
     /// The person's own current code (or a recovery code), counted toward their lockout when wrong, like a wrong password. Counted with
-    /// <see cref="TwoStepUser.CountFailureAsync"/> (R25), so wrong codes sent together all count.
+    /// <see cref="TwoStepUser.CountFailureAsync"/> (R25), so wrong codes sent together all count. A code that can't be checked here (R76) isn't.
     /// </summary>
-    private static async Task<bool> CodeRightAsync(CmmsDbContext db, AppUser user, string? code, UserManager<AppUser> users, IDataProtectionProvider dp, SecurityKeys keys, CancellationToken ct)
+    private static async Task<TwoStepUser.CodeCheck> CodeRightAsync(CmmsDbContext db, AppUser user, string? code, UserManager<AppUser> users, IDataProtectionProvider dp,
+        SecurityKeys keys, ILogger log, CancellationToken ct)
     {
-        if (await users.IsLockedOutAsync(user)) return false;
-        if (TwoStepUser.Verify(user, code, dp, DateTimeOffset.UtcNow, out _) || TwoStepUser.UseRecoveryCode(user, code, keys)) return true;
+        if (await users.IsLockedOutAsync(user)) return TwoStepUser.CodeCheck.Wrong;
+        var check = TwoStepUser.Verify(user, code, dp, DateTimeOffset.UtcNow, log, out _);
+        if (check == TwoStepUser.CodeCheck.Right || TwoStepUser.UseRecoveryCode(user, code, keys)) return TwoStepUser.CodeCheck.Right;
+        if (check == TwoStepUser.CodeCheck.Unavailable) return check;
         await TwoStepUser.CountFailureAsync(db, user.Id, ct);
-        return false;
+        return TwoStepUser.CodeCheck.Wrong;
     }
 
     /// <summary>
@@ -296,6 +322,7 @@ public static class TwoStepEndpoints
         if (!Totp.Verify(secret, req.Code, now, null, out var step)) return (Refuse(TwoStepUser.WrongCode), false);
 
         var hadCodes = user.RecoveryCodeHashes.Count > 0;
+        var replacing = user.ProtectedTotpSecret is not null; // a new phone: the person is told it changed, not that two-step was turned on (D8)
         string[]? codes = null;
         user.ProtectedTotpSecret = TwoStepUser.ProtectSecret(dp, secret);
         user.TwoStepEnabledAt ??= now;
@@ -310,7 +337,7 @@ public static class TwoStepEndpoints
         // The person is named: at sign-in (0.30.0) nobody is signed in yet for the entry to take them from.
         AuditLog.Event(db, "AppUser", user.Id, "TwoStepEnabled", tenantId: user.TenantId, userId: user.Id, userName: user.FullName);
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
-        await mail.TwoStepNoticeAsync(db, tenant, user, TwoStepNotice.TurnedOn, null, ct);
+        await mail.TwoStepNoticeAsync(db, tenant, user, replacing ? TwoStepNotice.AuthenticatorReplaced : TwoStepNotice.TurnedOn, null, ct);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException)
         {

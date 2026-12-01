@@ -365,6 +365,9 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       Description: !Sub "CMX master key (${AWS::StackName})"
+      # NEVER edit GenerateSecretString (its template, key name, length or character rules): CloudFormation answers any change to it by
+      # generating a NEW value, which rotates the master key in place. The data-protection key ring and every recovery code would then be
+      # unreadable: everyone is signed out, two-step codes and recovery codes stop working, and e-mailed links die.
       GenerateSecretString:
         SecretStringTemplate: "{}"
         GenerateStringKey: masterKey

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace FourC.Cmms.Tests;
 
@@ -22,10 +23,10 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private const string MasterB = "key-ring-test-master-key-b-0123456789-abcdef";
 
     /// <summary>A throw-away data-protection ring kept in <paramref name="dir"/>; encrypted when <paramref name="keys"/> is configured.</summary>
-    private static ServiceProvider Ring(string dir, SecurityKeys keys)
+    private static ServiceProvider Ring(string dir, SecurityKeys keys, ListLogger? log = null)
     {
         var services = new ServiceCollection();
-        services.AddLogging();
+        services.AddLogging(b => { if (log is not null) b.AddProvider(new ListLoggerProvider(log)); });
         services.AddSingleton(keys);
         services.AddDataProtection().SetApplicationName("FourC.Cmms.Test").PersistKeysToFileSystem(new DirectoryInfo(dir)).ProtectKeysWithMasterKey(keys);
         return services.BuildServiceProvider();
@@ -33,12 +34,21 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
     private static string NewDir() => Path.Combine(Path.GetTempPath(), "cmx-ring-" + Guid.NewGuid().ToString("N"));
 
-    /// <summary>A ring already in use serves one more value from its old state before it takes a new key as its default (a host that has just started has no old state).</summary>
-    private static async Task Warm(IDataProtector protector)
+    /// <summary>The key a protected value was made with (its header: four magic bytes, then the key's id).</summary>
+    private static Guid KeyOf(byte[] protectedValue) => new(protectedValue.AsSpan(4, 16));
+
+    /// <summary>
+    /// Waits until <paramref name="protector"/>'s ring protects with <paramref name="key"/>. A ring already in use takes a new key as its default
+    /// in the background, serving its old default meanwhile; asking until it has (not a fixed delay) keeps this steady on a slow, loaded machine.
+    /// </summary>
+    private static async Task UntilDefault(IDataProtector protector, Guid key)
     {
-        protector.Protect("refresh");
-        await Task.Delay(100);
-        protector.Protect("refresh");
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (KeyOf(protector.Protect([1])) != key)
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException($"The ring never took key {key} as its default.");
+            await Task.Delay(20);
+        }
     }
 
     private static string AllKeyText(string dir) => string.Concat(Directory.GetFiles(dir, "*.xml").Select(File.ReadAllText));
@@ -88,8 +98,8 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         await Task.Delay(30); // later than the plain key's activation
         var now = DateTimeOffset.UtcNow;
-        ring.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90));
-        await Warm(ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("warm"));
+        var key = ring.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90));
+        await UntilDefault(ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("warm"), key.KeyId);
     }
 
     private static List<XElement> Stored(string dir) => Directory.GetFiles(dir, "*.xml").Select(f => XElement.Parse(File.ReadAllText(f))).ToList();
@@ -146,10 +156,13 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Single(Stored(dir), e => e.Name == "key" && e.Descendants("cmxEncryptedKey").Any());
 
         // Until the activation date the default is the plain key: an old value needs no move, and a rolled-back version can read what is made now.
-        await Warm(protector);
-        var fresh = protector.Protect("made today");
-        protector.DangerousUnprotect(Convert.FromBase64String(Convert.ToBase64String(WebEncodersDecode(before))), false, out var migrate, out _);
+        // Asked of a host that has just started (it reads every key, the pending one included, with no earlier state to serve from).
+        using var started = Ring(dir, Keys(MasterA));
+        var afterStart = (IPersistedDataProtector)started.GetRequiredService<IDataProtectionProvider>().CreateProtector("t");
+        var fresh = afterStart.Protect("made today");
+        afterStart.DangerousUnprotect(Convert.FromBase64String(Convert.ToBase64String(WebEncodersDecode(before))), false, out var migrate, out _);
         Assert.False(migrate);
+        Assert.DoesNotContain(KeyOf(WebEncodersDecode(fresh)), encrypted.Select(e => Guid.Parse((string)e.Attribute("id")!)));
         using var oldVersion = Ring(dir, Keys(null)); // no master key: cannot read the encrypted key
         Assert.Equal("made today", oldVersion.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Unprotect(fresh));
     }
@@ -192,6 +205,17 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(again, op.ProtectedTotpSecret); // and once only
     }
 
+    /// <summary>
+    /// Values other tests of this class left in its database (protected with other rings) would stop the move, and so the revoking: the tests
+    /// that run the move clear them first, so they don't depend on the order the tests run in or on another test's clean-up.
+    /// </summary>
+    private static async Task ClearOtherProtectedValuesAsync(CmmsDbContext db)
+    {
+        await db.Operators.Where(o => o.ProtectedTotpSecret != null).ExecuteUpdateAsync(s => s.SetProperty(o => o.ProtectedTotpSecret, (string?)null));
+        await db.Users.IgnoreQueryFilters().Where(u => u.ProtectedTotpSecret != null).ExecuteUpdateAsync(s => s.SetProperty(u => u.ProtectedTotpSecret, (string?)null));
+        await db.OutboundEmails.IgnoreQueryFilters().Where(m => m.ProtectedToken != null).ExecuteUpdateAsync(s => s.SetProperty(m => m.ProtectedToken, (string?)null));
+    }
+
     [SkippableFact]
     public async Task Plain_keys_are_revoked_after_30_days_and_values_move_first()
     {
@@ -201,6 +225,7 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var email = $"{Guid.NewGuid():N}@test.local";
         using var scope = fx.Factory!.Services.CreateScope();
         await using var db = OperatorAuth.PlatformDb(scope.ServiceProvider);
+        await ClearOtherProtectedValuesAsync(db);
         using (var plainRing = Ring(dir, Keys(null)))
             db.Operators.Add(new Operator { Email = email, NormalizedEmail = email.ToUpperInvariant(), FullName = "K", ProtectedTotpSecret = OperatorAuth.ProtectSecret(plainRing.GetRequiredService<IDataProtectionProvider>(), secret) });
         await db.SaveChangesAsync();
@@ -243,15 +268,59 @@ public class KeyRingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var email = $"{Guid.NewGuid():N}@test.local";
         using var scope = fx.Factory!.Services.CreateScope();
         await using var db = OperatorAuth.PlatformDb(scope.ServiceProvider);
+        await ClearOtherProtectedValuesAsync(db);
         db.Operators.Add(new Operator { Email = email, NormalizedEmail = email.ToUpperInvariant(), FullName = "K", ProtectedTotpSecret = Convert.ToBase64String(RandomNumberGenerator.GetBytes(60)) });
         await db.SaveChangesAsync();
-        using (var plainRing = Ring(dir, Keys(null))) plainRing.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("x");
+        try
+        {
+            using (var plainRing = Ring(dir, Keys(null))) plainRing.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("x");
+            using var ring = Ring(dir, Keys(MasterA));
+            await ActivateEncryptedKey(ring);
+            Assert.Equal(0, await KeyRingProtection.RevokePlainKeysAsync(ring, db, DateTimeOffset.UtcNow.AddDays(31)));
+            Assert.DoesNotContain(Stored(dir), e => e.Name == "revocation");
+        }
+        finally { await db.Operators.Where(o => o.Email == email).ExecuteDeleteAsync(); }
+    }
+
+    [Fact]
+    public void Stored_decryptor_name_keeps_one_assembly_version()
+    {
+        var dir = NewDir();
         using var ring = Ring(dir, Keys(MasterA));
-        await ActivateEncryptedKey(ring);
-        Assert.Equal(0, await KeyRingProtection.RevokePlainKeysAsync(ring, db, DateTimeOffset.UtcNow.AddDays(31)));
-        Assert.DoesNotContain(Stored(dir), e => e.Name == "revocation");
-        db.Operators.Remove(await db.Operators.SingleAsync(o => o.Email == email));
-        await db.SaveChangesAsync();
+        ring.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("v"); // the ring's first key, encrypted
+
+        var stored = (string)Assert.Single(Stored(dir).SelectMany(e => e.Descendants()), e => e.Name.LocalName == "encryptedSecret").Attribute("decryptorType")!;
+
+        // R76: every release writes (and so can read) the same name, so a rollback to an older release still opens keys a newer one made.
+        Assert.Equal(typeof(KeyRingDecryptor).AssemblyQualifiedName, stored);
+        Assert.Contains("FourC.Cmms.Api, Version=1.0.0.0,", stored);
+        // The release number is still the VERSION file's, where /api/health reads it (the informational version, not the assembly's).
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "VERSION"))) root = root.Parent;
+        Assert.Equal(File.ReadAllText(Path.Combine(root!.FullName, "VERSION")).Trim(), AppRelease.Number);
+    }
+
+    [Fact]
+    public async Task Encrypted_keys_without_a_master_key_are_logged_loudly()
+    {
+        var dir = NewDir();
+        using (var encrypted = Ring(dir, Keys(MasterA))) encrypted.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("v");
+        var log = new ListLogger();
+        using var noKey = Ring(dir, Keys(null), log);
+
+        await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(noKey);
+
+        var line = Assert.Single(log.Lines, l => l.StartsWith("Critical ", StringComparison.Ordinal));
+        Assert.Contains("encrypted keys, but Security:MasterKey is not set", line);
+
+        // A plain ring without a master key is today's case: nothing to say.
+        var quiet = new ListLogger();
+        using (var plain = Ring(NewDir(), Keys(null), quiet))
+        {
+            plain.GetRequiredService<IDataProtectionProvider>().CreateProtector("t").Protect("v");
+            await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(plain);
+        }
+        Assert.DoesNotContain(quiet.Lines, l => l.StartsWith("Critical ", StringComparison.Ordinal));
     }
 
     [SkippableFact]

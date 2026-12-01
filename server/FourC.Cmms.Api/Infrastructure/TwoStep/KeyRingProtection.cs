@@ -124,10 +124,18 @@ public static class KeyRingProtection
     /// encrypted key that becomes the default two days from now (<see cref="ActivationDelay"/>), expiring 90 days after that. Until then the default
     /// stays the plain key, so a rolling deployment, an automatic rollback or a second task starting at the same time sees nothing change. A restart
     /// within the two days makes no second key (a pending key counts). A ring with no key yet needs nothing: its first key is made encrypted.
+    /// Without a master key it changes nothing, but says so loudly (R76) when the ring already holds encrypted keys: this host can't open them.
     /// </summary>
     public static Task EnsureEncryptedDefaultKeyAsync(IServiceProvider services, DateTimeOffset? now = null)
     {
-        if (services.GetRequiredService<SecurityKeys>().KeyRingKey is null) return Task.CompletedTask;
+        if (services.GetRequiredService<SecurityKeys>().KeyRingKey is null)
+        {
+            if (ReadKeys(services).Any(k => k.Encrypted && !k.Revoked))
+                services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(KeyRingProtection).FullName!).LogCritical(
+                    "The data-protection key ring holds encrypted keys, but {Setting} is not set on this host, so it can't open them: sign-ins, two-step " +
+                    "codes and e-mailed links made under those keys won't work here. Set {Setting} to the master key the other hosts use.", SecurityKeys.Setting, SecurityKeys.Setting);
+            return Task.CompletedTask;
+        }
         var at = now ?? DateTimeOffset.UtcNow;
         var keys = ReadKeys(services);
         bool Usable(StoredKey k) => !k.Revoked && k.Expiration > at;

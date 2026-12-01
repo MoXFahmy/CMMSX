@@ -131,6 +131,38 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_secret_this_server_cannot_open_is_refused_but_not_counted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (secret, codes) = await TwoStepOnAsync(org.Admin);
+        // R76: the stored secret is under a key this server can't read (a rollback, another master key): here, bytes no key ever protected.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.ProtectedTotpSecret, Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(80)))));
+        var c = fx.Client();
+        await Refused(await PasswordAsync(c, org.AdminEmail), HttpStatusCode.Forbidden, "two-step");
+
+        // Fail closed, but not a guess: not counted, no TwoStepFailed entry, and the ticket stays.
+        for (var i = 0; i < TwoStepUser.MaxFailedAttempts + 1; i++)
+        {
+            var body = await Refused(await CodeAsync(c, Authenticator.Code(secret, 1)), HttpStatusCode.BadRequest, TwoStepUser.CodeUnavailableCode);
+            Assert.Equal(TwoStepUser.CodeUnavailable, body.GetProperty("title").GetString());
+        }
+        Assert.Equal(0, (await StateAsync(org.AdminId)).Failed);
+        Assert.Null((await StateAsync(org.AdminId)).LockoutEnd);
+        Assert.False(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AnyAsync(a => a.EntityId == org.AdminId && a.Action == "TwoStepFailed")));
+
+        // A recovery code still works on the same ticket (it doesn't depend on the key ring).
+        await Ok(await CodeAsync(c, recoveryCode: codes[0]));
+        await Ok(await c.GetAsync("/api/auth/me"));
+
+        // My account's proof says the same, uncounted; a recovery code there works too.
+        var asked = await c.PostAsJsonAsync("/api/auth/me/two-step/recovery-codes", new { code = Authenticator.Code(secret, 1) });
+        Assert.Equal(TwoStepUser.CodeUnavailable, (await Refused(asked, HttpStatusCode.BadRequest, TwoStepUser.CodeUnavailableCode)).GetProperty("title").GetString());
+        Assert.Equal(0, (await StateAsync(org.AdminId)).Failed);
+    }
+
+    [SkippableFact]
     public async Task Recovery_code_signs_in_once()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

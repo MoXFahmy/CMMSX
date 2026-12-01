@@ -32,8 +32,25 @@ internal static class Authenticator
     }
 
     /// <summary>The code the phone shows <paramref name="steps"/> 30-second steps from now (a code is never accepted twice, so a test asks for the next one).</summary>
-    public static string Code(string base32, int steps = 0) =>
-        Totp.Compute(Decode(base32), DateTimeOffset.UtcNow.ToUnixTimeSeconds() + steps * Totp.PeriodSeconds);
+    /// <summary>How much of the current step must be left before a code from an earlier step is made.</summary>
+    private static readonly TimeSpan Margin = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// The code the authenticator shows <paramref name="steps"/> steps from now. A code is made before the request is sent and checked a moment
+    /// later. For this step or a later one a new step beginning in between does no harm (the server still takes it), but a code from an earlier
+    /// step would then be two steps old and refused. So for those, when the current step is in its last seconds, this first waits for the next
+    /// step, and the server checks the code in the same step it was made in.
+    /// </summary>
+    public static string Code(string base32, int steps = 0)
+    {
+        if (steps < 0)
+        {
+            var period = TimeSpan.FromSeconds(Totp.PeriodSeconds);
+            var left = period - TimeSpan.FromMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % (long)period.TotalMilliseconds);
+            if (left < Margin) Thread.Sleep(left + TimeSpan.FromMilliseconds(100));
+        }
+        return Totp.Compute(Decode(base32), DateTimeOffset.UtcNow.ToUnixTimeSeconds() + steps * Totp.PeriodSeconds);
+    }
 }
 
 /// <summary>Setting up two-step sign-in for yourself, making new recovery codes and turning it off (0.30.0).</summary>
@@ -175,6 +192,12 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // The old phone's codes stop working; the new one's work.
         Assert.Equal(HttpStatusCode.BadRequest, (await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = Authenticator.Code(old, 1) })).StatusCode);
         await Ok(await org.Admin.PostAsJsonAsync($"{Base}/recovery-codes", new { code = Authenticator.Code(fresh, 1) }));
+
+        // The person is told the authenticator changed, not that two-step was turned on again (D8).
+        var notices = (await RowsAsync(fx, org.AdminEmail)).Where(r => r.EventKey.StartsWith("twostep.")).ToList();
+        Assert.Single(notices, r => r.EventKey == "twostep.on"); // the first setup
+        var changed = Assert.Single(notices, r => r.EventKey == "twostep.authenticator");
+        Assert.Contains("authenticator app was changed", changed.Subject);
     }
 
     [SkippableFact]
@@ -444,16 +467,37 @@ public class TwoStepSetupTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var secret = Totp.NewSecret();
         var user = new AppUser { FullName = "T", ProtectedTotpSecret = TwoStepUser.ProtectSecret(provider, secret) };
         var now = DateTimeOffset.UtcNow;
+        var log = new ListLogger();
 
-        Assert.False(TwoStepUser.Verify(user, Totp.Compute(secret, now.ToUnixTimeSeconds() + 5 * Totp.PeriodSeconds), provider, now, out var late));
+        Assert.Equal(TwoStepUser.CodeCheck.Wrong, TwoStepUser.Verify(user, Totp.Compute(secret, now.ToUnixTimeSeconds() + 5 * Totp.PeriodSeconds), provider, now, log, out var late));
         Assert.True(late);
-        Assert.False(TwoStepUser.Verify(user, "000000", provider, now, out var junk) && junk);
+        Assert.Equal(TwoStepUser.CodeCheck.Wrong, TwoStepUser.Verify(user, "000000", provider, now, log, out var junk));
         Assert.False(junk);
 
         var code = Totp.Compute(secret, now.ToUnixTimeSeconds());
-        Assert.True(TwoStepUser.Verify(user, code, provider, now, out _));
+        Assert.Equal(TwoStepUser.CodeCheck.Right, TwoStepUser.Verify(user, code, provider, now, log, out _));
         Assert.NotNull(user.LastTotpStep);
-        Assert.False(TwoStepUser.Verify(user, code, provider, now, out _)); // the same code, twice
+        Assert.Equal(TwoStepUser.CodeCheck.Wrong, TwoStepUser.Verify(user, code, provider, now, log, out _)); // the same code, twice
+        Assert.Empty(log.Lines);
+    }
+
+    [Fact]
+    public void A_secret_under_a_key_this_server_lacks_is_unavailable_not_wrong()
+    {
+        // R76: protected by another ring (a newer release's key after a rollback, another master key): this server can't open it.
+        var secret = Totp.NewSecret();
+        var user = new AppUser { Id = Guid.NewGuid(), FullName = "T", ProtectedTotpSecret = TwoStepUser.ProtectSecret(DataProtectionProvider.Create("another-ring"), secret) };
+        var here = DataProtectionProvider.Create("two-step-unit-test");
+        var now = DateTimeOffset.UtcNow;
+        var log = new ListLogger();
+
+        Assert.Equal(TwoStepUser.CodeCheck.Unavailable, TwoStepUser.Verify(user, Totp.Compute(secret, now.ToUnixTimeSeconds()), here, now, log, out var hint));
+        Assert.False(hint);
+        var line = Assert.Single(log.Lines);
+        Assert.StartsWith($"Warning The authenticator secret of person {user.Id} can't be opened", line); // the person's id only
+        // Something that isn't a six-digit code (a recovery code typed here) is simply wrong, and counted as before.
+        Assert.Equal(TwoStepUser.CodeCheck.Wrong, TwoStepUser.Verify(user, "ABCD-2345", here, now, log, out _));
+        Assert.Single(log.Lines);
     }
 
     [Fact]

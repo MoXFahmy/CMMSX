@@ -63,6 +63,23 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
     private static Task<HttpResponseMessage> DeleteAsync(HttpClient c, Guid client, string? confirmName, string? reason = null) =>
         c.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"/api/operator/clients/{client}") { Content = JsonContent.Create(new { confirmName, skipExportReason = reason }) });
 
+    [Fact]
+    public void Final_certificate_says_the_file_copies_in_Ireland_were_purged()
+    {
+        var at = new DateTimeOffset(2027, 3, 5, 9, 0, 0, TimeSpan.Zero);
+        var day = new DateOnly(2027, 3, 5);
+        var facts = new DeletionCertificates.Facts("ABCD-EFGH-JKLM-NPQR", true, "Gone Co", Guid.NewGuid(), at.AddYears(-1), at.AddDays(-30), "CWorks",
+            JsonSerializer.Deserialize<JsonElement>("{}"), true, null, at.AddDays(-30), 0, day.AddDays(60), at, day.AddMonths(12), "UTC");
+
+        var mail = EmailTemplates.DeletionCertificate(facts, "https://cmms.test/trust/verify?code=x");
+
+        // Only the file copies are purged; Ireland's database snapshots expire by "Database backups gone by" (A4).
+        Assert.Contains("The file copies kept in Ireland were purged on 5 Mar 2027.", mail.Text);
+        Assert.Contains("File copies in Ireland purged: 5 Mar 2027", mail.Text);
+        Assert.DoesNotContain("Ireland copies purged", mail.Text + mail.Html);
+        Assert.DoesNotContain("The copies kept in Ireland", mail.Text + mail.Html);
+    }
+
     /// <summary>The deletion a 202 started, once the background worker has finished it.</summary>
     private async Task<Guid> DeletedAsync(HttpResponseMessage r)
     {
@@ -812,6 +829,8 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Contains(Name, mail.Text);
         Assert.DoesNotContain("30 days", mail.Text);
         Assert.Contains("about five weeks", mail.Text); // provisional: the Ireland copies are still to go
+        Assert.Contains("the file copies kept in Ireland are still to be purged", mail.Text); // the files: database snapshots there expire on their own (A4)
+        Assert.DoesNotContain("Ireland copies purged", mail.Text);
         Assert.Contains("provisional", mail.Text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("final certificate", mail.Text, StringComparison.OrdinalIgnoreCase); // no promise of a second e-mail
         // The e-mail is the recipient's only copy: every row of the certificate is in it.
@@ -819,7 +838,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         var cert = await Ok(await owner.GetAsync(CertificateUrl(id)));
         foreach (var row in new[] { "Client id: " + client, "Created:", "Deleted:", "Deleted by: CWorks", "No export: Contract over", "Records removed:", "London files erased:",
             "London old versions gone by: " + rec.LondonFileVersionsGoneBy.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture),
-            "Ireland copies purged: Not yet", "Database backups gone by: " + rec.DatabaseCopiesGoneBy.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), "Status: Provisional" })
+            "File copies in Ireland purged: Not yet", "Database backups gone by: " + rec.DatabaseCopiesGoneBy.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture), "Status: Provisional" })
             Assert.Contains(row, mail.Text);
         foreach (var kind in cert.GetProperty("counts").EnumerateObject().Where(k => k.Value.GetInt64() > 0))
             Assert.Contains($"{kind.Value.GetInt64():N0} {kind.Name}", mail.Text);
