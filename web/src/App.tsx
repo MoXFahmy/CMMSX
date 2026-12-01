@@ -59,6 +59,10 @@ export function App() {
   const { me, loading } = useAuth();
   const location = useLocation();
   const networkRefused = useSyncExternalStore(subscribeNetworkRefused, isNetworkRefused);
+  // The public trust page and the verification check (0.30.0) need no sign-in, and are shown the same to people who are signed in, also outside their allowed networks (R59).
+  const trustPath = location.pathname.replace(/\/+$/, '');
+  if (trustPath === '/trust') return <Routes><Route path="/trust" element={<TrustPage />} /></Routes>;
+  if (trustPath === '/trust/verify') return <Routes><Route path="/trust/verify" element={<VerifyPage />} /></Routes>;
   // An office user outside the organization's allowed networks (0.30.0): the whole page says so, with a sign-out button.
   if (networkRefused) return <NetworkRefusedPage />;
   // The technician view's start page works without a connection or a sign-in check (the Android app opens here).
@@ -71,9 +75,6 @@ export function App() {
   const path = location.pathname.replace(/\/+$/, '');
   if (path === '/set-password') return <Routes><Route path="/set-password" element={<SetPasswordPage />} /></Routes>;
   if (path === '/forgot-password') return <Routes><Route path="/forgot-password" element={<ForgotPasswordPage />} /></Routes>;
-  // The public trust page and the verification check (0.30.0) need no sign-in, and are shown the same to people who are signed in.
-  if (path === '/trust') return <Routes><Route path="/trust" element={<TrustPage />} /></Routes>;
-  if (path === '/trust/verify') return <Routes><Route path="/trust/verify" element={<VerifyPage />} /></Routes>;
   if (loading) return <Center h="100vh"><Loader /></Center>;
   if (!me) {
     return (

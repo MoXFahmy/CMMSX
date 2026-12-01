@@ -228,8 +228,11 @@ public static class AccessReviews
         if (review is null) return NotFound();
         if (review.SignedOffAt is null || review.Snapshot is null) return Refusal(NotSigned);
         var rewritten = AccessReviewRows.TryRead(review.Rows)?.RewrittenByAnonymisingOn;
+        // The organization's time zone rides beside the signed snapshot (outside what the fingerprint covers), so the printed page shows the same days as the verify page (R70).
+        var zone = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings.TimeZone;
         var json = new StringBuilder().Append("{\"snapshot\":").Append(review.Snapshot)
-            .Append(",\"fingerprint\":\"").Append(review.Fingerprint).Append("\",\"verificationCode\":\"").Append(review.VerificationCode).Append('"');
+            .Append(",\"fingerprint\":\"").Append(review.Fingerprint).Append("\",\"verificationCode\":\"").Append(review.VerificationCode).Append('"')
+            .Append(",\"timeZone\":").Append(System.Text.Json.JsonSerializer.Serialize(zone ?? "UTC"));
         if (rewritten is not null) json.Append(",\"rewrittenByAnonymisingOn\":\"").Append(rewritten).Append('"');
         json.Append('}');
         http.Response.Headers.CacheControl = "no-store";

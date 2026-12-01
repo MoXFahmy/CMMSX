@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Api.Features;
 using Microsoft.AspNetCore.Hosting;
 using static FourC.Cmms.Tests.Loop;
 
@@ -16,6 +17,55 @@ public sealed class TrustPublishedFixture : ApiFixture
         b.UseSetting("Trust:Published", "true");
         b.UseSetting("Trust:SecurityContact", Contact);
     }
+}
+
+/// <summary>A contact is set but the page is not published (D9): security.txt answers, without a line pointing at the hidden page.</summary>
+public sealed class TrustContactOnlyFixture : ApiFixture
+{
+    protected override void Configure(IWebHostBuilder b) => b.UseSetting("Trust:SecurityContact", "https://security.trust-test.example/report");
+}
+
+public class TrustContactOnlyTests(TrustContactOnlyFixture fx) : IClassFixture<TrustContactOnlyFixture>
+{
+    [SkippableFact]
+    public async Task Security_txt_has_no_policy_line_while_the_page_is_hidden()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var text = await (await fx.Client().GetAsync("/.well-known/security.txt")).Content.ReadAsStringAsync();
+        Assert.Contains("Contact: https://security.trust-test.example/report", text);
+        Assert.Contains("Canonical: https://cmms.test/.well-known/security.txt", text);
+        Assert.DoesNotContain("Policy:", text);
+    }
+}
+
+/// <summary>Which contacts count (no host needed).</summary>
+public class TrustContactTests
+{
+    [Theory]
+    [InlineData("team@trust-test.example", "mailto:team@trust-test.example")]
+    [InlineData("  team@trust-test.example ", "mailto:team@trust-test.example")]
+    [InlineData("mailto:team@trust-test.example", "mailto:team@trust-test.example")]
+    [InlineData("MAILTO:team@trust-test.example", "MAILTO:team@trust-test.example")]
+    [InlineData("https://security.trust-test.example/report", "https://security.trust-test.example/report")]
+    [InlineData("tel:+20 100", null)]
+    [InlineData("tel:+20100000000", "tel:+20100000000")]
+    public void A_usable_contact_becomes_a_link(string raw, string? expected) => Assert.Equal(expected, TrustEndpoints.ContactUri(raw));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("http://insecure.trust-test.example")]
+    [InlineData("ftp://x.example/a")]
+    [InlineData("team@trust-test.example\nPolicy: https://evil.example")]
+    [InlineData("team@trust\u0007test.example")]
+    [InlineData("two words@trust-test.example")]
+    [InlineData("not a contact")]
+    public void Anything_else_is_no_contact(string? raw) => Assert.Null(TrustEndpoints.ContactUri(raw));
+
+    [Fact]
+    public void An_existing_mailto_is_not_doubled() => Assert.DoesNotContain("mailto:mailto:", TrustEndpoints.ContactUri("mailto:team@trust-test.example"));
 }
 
 /// <summary>The public trust page's two facts and /.well-known/security.txt (0.30.0). Nothing is set up: the page is hidden and there is no contact (D9, D10).</summary>
@@ -78,7 +128,7 @@ public class TrustPublishedTests(TrustPublishedFixture fx) : IClassFixture<Trust
         Assert.Contains($"Contact: mailto:{TrustPublishedFixture.Contact}", lines);
         Assert.Contains("Preferred-Languages: en, ar", lines);
         Assert.Contains("Canonical: https://cmms.test/.well-known/security.txt", lines);
-        Assert.Contains("Policy: https://cmms.test/trust", lines);
+        Assert.Contains("Policy: https://cmms.test/trust", lines); // the page is published in this host
         var expires = lines.Single(l => l.StartsWith("Expires: ", StringComparison.Ordinal))["Expires: ".Length..];
         Assert.EndsWith("Z", expires);
         var at = DateTimeOffset.Parse(expires, CultureInfo.InvariantCulture);

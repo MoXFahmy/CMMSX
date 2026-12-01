@@ -68,6 +68,8 @@ Parameters:
   SecurityContact:
     Type: String
     Default: ""
+    AllowedPattern: "^$|^[^@\\s:/]+@[^@\\s:/]+\\.[^@\\s:/]+$|^mailto:[^@\\s:/]+@[^@\\s:/]+\\.[^@\\s:/]+$|^https://\\S+$|^tel:\\+?[0-9()\\-.]{3,}$"
+    ConstraintDescription: "An e-mail address, or a mailto, https or tel link"
     Description: >-
       Trust page (0.30.0): the address (or a link) where people report a security problem. It appears on the trust page and
       in /.well-known/security.txt. Leave empty until the owner has one: the page then says to contact CWorks and security.txt is not there.

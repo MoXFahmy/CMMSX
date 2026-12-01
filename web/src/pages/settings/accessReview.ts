@@ -1,3 +1,5 @@
+import { fmtDateIn, fmtDateTimeIn } from '@/operator/certificate';
+
 /** Quarterly access reviews (0.30.0): the shapes the server sends and the plain logic of the screens. */
 
 export type ReviewKey = { prefix: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; readOnly: boolean };
@@ -19,6 +21,8 @@ export type Review = {
 export type ReviewFile = {
   snapshot: { organization: string; reviewer: string; startedAt: string; signedOffAt: string; cmxVersion: string; rows: ReviewRow[] };
   fingerprint: string; verificationCode: string; rewrittenByAnonymisingOn?: string;
+  /** The organization's time zone (IANA), beside the signed snapshot: the printed page shows the same days as the public verify page (R70). */
+  timeZone?: string;
 };
 
 export type Decision = 'keep' | 'changed' | 'deactivated';
@@ -73,3 +77,12 @@ export const personPath = (row: Pick<ReviewRow, 'personId' | 'kind'>) =>
 
 /** What is sent for a decision: the person leaves with "deactivate". */
 export const decisionBody = (decision: Decision, note: string) => ({ decision: decision === 'deactivated' ? 'deactivate' : decision, note: note.trim() || null });
+
+/** The review's times as the organization's own days (its time zone, not the printer's browser's): the same days the public verify page shows. */
+export function reviewTimes(file: Pick<ReviewFile, 'snapshot' | 'timeZone'>): { started: string; signedOff: string; signedOffDay: string; day: (v: string | null | undefined) => string } {
+  const zone = file.timeZone;
+  return {
+    started: fmtDateTimeIn(file.snapshot.startedAt, zone), signedOff: fmtDateTimeIn(file.snapshot.signedOffAt, zone), signedOffDay: fmtDateIn(file.snapshot.signedOffAt, zone),
+    day: (v) => (v ? fmtDateIn(v, zone) : '—'),
+  };
+}

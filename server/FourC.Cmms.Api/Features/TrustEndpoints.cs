@@ -37,16 +37,28 @@ public static class TrustEndpoints
         http.Response.Headers.CacheControl = "no-store";
         if (Contact(config) is not { } contact) return Results.NotFound();
         var origin = config["App:PublicUrl"] is { Length: > 0 } url ? url.TrimEnd('/') : $"{http.Request.Scheme}://{http.Request.Host}";
-        var uri = contact.Contains("://", StringComparison.Ordinal) || contact.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || contact.StartsWith("tel:", StringComparison.OrdinalIgnoreCase)
-            ? contact : $"mailto:{contact}";
         var expires = DateTimeOffset.UtcNow.AddDays(365).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
-        var text = $"Contact: {uri}\nExpires: {expires}\nPreferred-Languages: en, ar\nCanonical: {origin}/.well-known/security.txt\nPolicy: {origin}/trust\n";
+        var text = $"Contact: {ContactUri(contact)}\nExpires: {expires}\nPreferred-Languages: en, ar\nCanonical: {origin}/.well-known/security.txt\n";
+        // The policy is the trust page: no line points at it while it is hidden (D9, R71).
+        if (config.GetValue<bool>("Trust:Published")) text += $"Policy: {origin}/trust\n";
         return Results.Text(text, "text/plain", System.Text.Encoding.UTF8);
     }
 
-    /// <summary>The configured contact, or null when none is set (or it holds a line break, which would let a setting add lines to the file).</summary>
-    private static string? Contact(IConfiguration config) =>
-        config["Trust:SecurityContact"]?.Trim() is { Length: > 0 } c && !c.Any(char.IsControl) ? c : null;
+    /// <summary>The configured contact, or null when none is set or it isn't a usable one (see <see cref="ContactUri"/>).</summary>
+    private static string? Contact(IConfiguration config) => ContactUri(config["Trust:SecurityContact"]) is { } uri ? config["Trust:SecurityContact"]!.Trim() : null;
+
+    /// <summary>
+    /// A contact as the <c>Contact:</c> link: <c>mailto:</c>, <c>https:</c> and <c>tel:</c> links as they are, a bare e-mail address with <c>mailto:</c> in front.
+    /// Anything else (another scheme such as <c>javascript:</c>, a control character, spaces, nothing at all) is no contact, so a setting can't add lines
+    /// to the file or put a script link on the page.
+    /// </summary>
+    public static string? ContactUri(string? raw)
+    {
+        var c = raw?.Trim();
+        if (string.IsNullOrEmpty(c) || c.Length > 200 || c.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch))) return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(c, @"^(mailto:[^@:/]+@[^@:/]+\.[^@:/]+|https://[^/]\S*|tel:\+?[0-9()\-.]{3,})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return c;
+        return System.Text.RegularExpressions.Regex.IsMatch(c, @"^[^@:/]+@[^@:/]+\.[^@:/]+$") ? $"mailto:{c}" : null;
+    }
 
     private static async Task<IResult> VerifyAsync(string? code, HttpContext http, CmmsDbContext db, CancellationToken ct)
     {

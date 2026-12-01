@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { ApiError } from '@/api/client';
-import { LAST_UPDATED, deletionFacts, reviewFacts, sections, showTrustLink, trustView, verifyFailure, type TrustInfo, type VerifyDeletion, type VerifyReview } from './trust';
+import { LAST_UPDATED, contactHref, deletionFacts, reviewFacts, sections, showTrustLink, trustView, verifyFailure, type TrustInfo, type VerifyDeletion, type VerifyReview } from './trust';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
 const t = (key: string, v?: Record<string, unknown>) => `${key}|${JSON.stringify(v ?? {})}`;
@@ -102,5 +102,45 @@ describe('the verify page', () => {
       'review.people', 'review.fingerprint', 'review.note', 'deletion.title', 'deletion.clientName', 'deletion.deletedAt', 'deletion.status', 'deletion.final', 'deletion.provisional',
       'deletion.irelandPurgedAt', 'deletion.irelandPending', 'deletion.databaseCopiesGoneBy', 'deletion.note', 'deletion.noteProvisional', 'back'].map((k) => `trustVerify.${k}`);
     for (const tree of [en, ar]) for (const k of keys) expect(typeof lookup(tree, k), k).toBe('string');
+  });
+});
+
+describe('claims that must stay accurate (fix round 1)', () => {
+  const all = (tree: unknown) => sections().flatMap((s) => s.items.map((i) => String(lookup(tree, i.key)))).join('\n');
+
+  it('does not say a quarterly recovery rehearsal has happened, and does not call the continuous copy locked', () => {
+    expect(all(en)).not.toContain('is rehearsed every quarter');
+    expect(all(en)).toContain('plans to rehearse');
+    expect(all(en)).toContain('The backup vault and the buckets in Ireland are locked');
+  });
+
+  it('says the Ireland purge covers file copies, and database copies expire in London and in Ireland', () => {
+    const text = all(en);
+    expect(text).toContain('The file copies kept in Ireland (attachments and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion');
+    expect(text).toContain('database copies, in London and in Ireland, within about 12 months');
+  });
+
+  it('says where the web connection stops being HTTPS, and that session limits are for the web', () => {
+    expect(all(en)).toContain('it is not encrypted again on that last step');
+    expect(all(en)).toContain('The Android app keeps its own 30-day sign-in');
+  });
+
+  it('lists loading data into a client among the console abilities', () => {
+    expect(sections().find((s) => s.id === 'access')!.items.filter((i) => i.key.startsWith('trust.access2.'))).toHaveLength(7);
+    expect(all(en)).toContain('4CSQL backup');
+    expect(all(en)).toContain('import Excel workbooks');
+  });
+});
+
+describe('the contact link', () => {
+  it('links an e-mail address, mailto, https and tel contacts', () => {
+    expect(contactHref('team@trust-test.example')).toBe('mailto:team@trust-test.example');
+    expect(contactHref('mailto:team@trust-test.example')).toBe('mailto:team@trust-test.example');
+    expect(contactHref('https://security.trust-test.example/report')).toBe('https://security.trust-test.example/report');
+    expect(contactHref('tel:+20100000000')).toBe('tel:+20100000000');
+  });
+
+  it('refuses everything else', () => {
+    for (const c of [null, undefined, '', '  ', 'javascript:alert(1)', 'http://x.example', 'data:text/html,x', 'two words@x.example', 'a@b.example\nx', 'not a contact']) expect(contactHref(c), String(c)).toBeNull();
   });
 });

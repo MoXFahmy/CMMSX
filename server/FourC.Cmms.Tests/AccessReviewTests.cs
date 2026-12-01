@@ -175,6 +175,20 @@ public class AccessReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private static string Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
     [SkippableFact]
+    public async Task Download_and_verify_carry_the_organizations_time_zone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        var signed = await SignedAsync(org.Admin);
+        // The printed page and the public verify page format the sign-off time in this zone (R70), so they show the same day.
+        var file = JsonDocument.Parse(await (await org.Admin.GetAsync($"{Reviews}/{Id(signed)}/json")).Content.ReadAsStringAsync()).RootElement;
+        Assert.Equal("Africa/Cairo", file.GetProperty("timeZone").GetString());
+        var verified = await Ok(await fx.Client().GetAsync($"{Verify}?code={signed.GetProperty("verificationCode").GetString()}"));
+        Assert.Equal("Africa/Cairo", verified.GetProperty("timeZone").GetString());
+    }
+
+    [SkippableFact]
     public async Task Signed_off_snapshot_fingerprint_matches_download()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

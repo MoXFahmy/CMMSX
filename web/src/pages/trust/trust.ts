@@ -34,7 +34,7 @@ export function sections(): TrustSection[] {
     section('where', [p('where', 1), p('where', 2), p('where', 3)]),
     section('encryption', [p('encryption', 1), p('encryption', 2), p('encryption', 3)]),
     section('backups', [p('backups', 1), ...range(6).map((n) => li('backups', n)), p('backups', 2), p('backups', 3)]),
-    section('access', [p('access', 1), ...range(7).map((n) => li('access', n)), p('access', 2), ...range(5).map((n) => li('access2', n)), p('access', 3)]),
+    section('access', [p('access', 1), ...range(7).map((n) => li('access', n)), p('access', 2), ...range(7).map((n) => li('access2', n)), p('access', 3)]),
     section('rights', [p('rights', 1), ...range(3).map((n) => li('rights', n)), p('rights', 2)]),
     section('subprocessors', [p('subprocessors', 1), ...range(3).map((n) => li('subprocessors', n)), p('subprocessors', 2)]),
     section('ai', [p('ai', 1), ...range(4).map((n) => li('ai', n)), p('ai', 2)]),
@@ -80,4 +80,15 @@ export function deletionFacts(t: T, d: VerifyDeletion): Fact[] {
     { label: t('trustVerify.deletion.irelandPurgedAt'), value: d.irelandPurgedAt ? fmtDateIn(d.irelandPurgedAt, d.timeZone) : t('trustVerify.deletion.irelandPending') },
     { label: t('trustVerify.deletion.databaseCopiesGoneBy'), value: fmtDate(d.databaseCopiesGoneBy) },
   ];
+}
+
+/**
+ * The link for the security contact: `mailto:`, `https:` and `tel:` links as they are, a bare e-mail address as `mailto:`. Anything else gets no
+ * link (the server drops it anyway, so this is a second guard against a `javascript:` link).
+ */
+export function contactHref(contact: string | null | undefined): string | null {
+  const c = contact?.trim();
+  if (!c || /[\s\u0000-\u001f\u007f]/.test(c)) return null;
+  if (/^(mailto:[^@:/]+@[^@:/]+\.[^@:/]+|https:\/\/\S+|tel:\+?[0-9()\-.]{3,})$/i.test(c)) return c;
+  return /^[^@:/]+@[^@:/]+\.[^@:/]+$/.test(c) ? `mailto:${c}` : null;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { canSignOff, decisionBody, decisionOf, personPath, isDeactivated, progress, printFooter, sitesText, twoStepText, type ReviewRow } from './accessReview';
+import { canSignOff, decisionBody, decisionOf, personPath, isDeactivated, progress, printFooter, reviewTimes, sitesText, twoStepText, type ReviewFile, type ReviewRow } from './accessReview';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
 const t = (key: string, v?: Record<string, unknown>) => `${key}|${JSON.stringify(v ?? {})}`;
@@ -100,5 +100,25 @@ describe('opening the person and deciding', () => {
     expect(decisionBody('deactivated', ' left the company ')).toEqual({ decision: 'deactivate', note: 'left the company' });
     expect(decisionBody('keep', '  ')).toEqual({ decision: 'keep', note: null });
     expect(decisionBody('changed', 'role moved')).toEqual({ decision: 'changed', note: 'role moved' });
+  });
+});
+
+describe('the printed review shows the organization\'s days (R70)', () => {
+  const file = (timeZone?: string): Pick<ReviewFile, 'snapshot' | 'timeZone'> => ({
+    snapshot: { organization: 'Acme', reviewer: 'Sam', startedAt: '2040-06-30T20:00:00Z', signedOffAt: '2040-06-30T21:30:00Z', cmxVersion: '0.30.0', rows: [] }, timeZone,
+  });
+
+  it('a time shortly after midnight in Cairo prints the Cairo day, not the UTC day', () => {
+    const times = reviewTimes(file('Africa/Cairo'));
+    expect(times.signedOffDay).toContain('1 Jul 2040'); // 21:30 UTC on 30 June is 00:30 on 1 July in Cairo (UTC+3 in summer)
+    expect(times.signedOff).toContain('1 Jul 2040');
+    expect(times.signedOff).toContain('00:30');
+    expect(times.started).toContain('30 Jun 2040'); // 23:00 in Cairo, still the 30th
+    expect(times.day('2040-06-30T21:30:00Z')).toContain('1 Jul 2040');
+    expect(times.day(null)).toBe('—');
+  });
+
+  it('an organization in UTC prints the UTC day', () => {
+    expect(reviewTimes(file('UTC')).signedOffDay).toContain('30 Jun 2040');
   });
 });

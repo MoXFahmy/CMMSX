@@ -5,8 +5,7 @@ import { IconPrinter } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { get } from '@/api/client';
-import { fmtDate, fmtDateTime } from '@/components/utils';
-import { decisionOf, printFooter, sitesText, twoStepText, type ReviewFile } from '@/pages/settings/accessReview';
+import { decisionOf, printFooter, reviewTimes, sitesText, twoStepText, type ReviewFile } from '@/pages/settings/accessReview';
 
 /**
  * The signed access review on paper (0.30.0; the browser's Save as PDF): organization, reviewer, dates, every row with its decision, the
@@ -20,16 +19,17 @@ export function AccessReviewPrintPage() {
   useEffect(() => {
     if (!data || printed.current) return;
     printed.current = true;
-    document.title = `${t('accessReviews.printTitle')} ${fmtDate(data.snapshot.signedOffAt)}`;
+    document.title = `${t('accessReviews.printTitle')} ${reviewTimes(data).signedOffDay}`;
     const h = setTimeout(() => window.print(), 400);
     return () => clearTimeout(h);
   }, [data, t]);
   if (error) return <Center h={300}><Text c="dimmed">{error.message}</Text></Center>;
   if (!data) return <Center h={300}><Loader /></Center>;
   const { snapshot: s } = data;
+  const times = reviewTimes(data); // the organization's days, as the verify page shows them
   const meta: [string, string][] = [
     [t('accessReviews.printOrganization'), s.organization], [t('accessReviews.printReviewer'), s.reviewer],
-    [t('accessReviews.printStarted'), fmtDateTime(s.startedAt)], [t('accessReviews.printSignedOff'), fmtDateTime(s.signedOffAt)],
+    [t('accessReviews.printStarted'), times.started], [t('accessReviews.printSignedOff'), times.signedOff],
     [t('accessReviews.printPeople'), String(s.rows.length)], [t('accessReviews.printVersion'), s.cmxVersion],
   ];
   return (
@@ -53,7 +53,7 @@ export function AccessReviewPrintPage() {
               <Table.Td>{r.roles.join(', ')}</Table.Td>
               <Table.Td>{sitesText(t, r)}</Table.Td>
               <Table.Td>{twoStepText(t, r)}</Table.Td>
-              <Table.Td>{r.lastSignInAt ? fmtDate(r.lastSignInAt) : '—'}</Table.Td>
+              <Table.Td>{times.day(r.lastSignInAt)}</Table.Td>
               <Table.Td>{d ? t(`accessReviews.${d}`) : '—'}{r.note && <Text fz="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{r.note}</Text>}</Table.Td>
             </Table.Tr>
           );

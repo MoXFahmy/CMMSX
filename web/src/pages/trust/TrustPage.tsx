@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { appVersionLabel, fmtDate } from '@/components/utils';
-import { LAST_UPDATED, sections, trustView, type TrustInfo, type TrustItem } from './trust';
+import { LAST_UPDATED, contactHref, sections, trustView, type TrustInfo, type TrustItem } from './trust';
 import { useTrustInfo } from './useTrustInfo';
 
 /** The frame the two public trust pages share: the name, the language switch (this device only), and the page itself. */
@@ -40,10 +40,10 @@ function Items({ items }: { items: TrustItem[] }) {
 /** "How to report a security problem": the contact if the owner set one, otherwise CWorks through the usual support route (D10). */
 function Report({ info, items }: { info: TrustInfo; items: TrustItem[] }) {
   const { t } = useTranslation();
-  const contact = info.securityContact;
-  // The contact sits inside its sentence ("Write to …."), in the reader's language.
+  const contact = contactHref(info.securityContact) ? info.securityContact : null; // a contact the page can't make a safe link of is no contact
+  // The contact sits inside its sentence ("Contact us at …"), in the reader's language.
   const [before, after = ''] = t('trust.report.contact', { contact: '\u0001' }).split('\u0001');
-  const href = !contact ? null : /^[a-z][a-z0-9+.-]*:/i.test(contact) ? contact : contact.includes('@') ? `mailto:${contact}` : null;
+  const href = contactHref(contact);
   return (
     <>
       <Items items={items} />

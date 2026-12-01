@@ -3906,7 +3906,7 @@
     },
     "encryption": {
       "title": "Encryption",
-      "p1": "In transit: everything between your browser or phone and CMX goes over HTTPS (TLS 1.2 or newer), and browsers are told to use HTTPS only. Plain HTTP requests are sent on to HTTPS.",
+      "p1": "In transit: everything between your browser or phone and AWS CloudFront, the entry point to CMX, goes over HTTPS (TLS 1.2 or newer), and browsers are told to use HTTPS only. Plain HTTP requests are sent on to HTTPS. From CloudFront to the application the traffic travels inside AWS's private network, on a path with no public address; it is not encrypted again on that last step.",
       "p2": "At rest: the database's storage is encrypted (AWS RDS encryption), and so are the buckets that hold attachments, exports and database exports (AWS S3 encryption). The buckets refuse connections that are not encrypted.",
       "p3": "The copies in Ireland are encrypted as well: the database backup copies and the backup vault use an encryption key kept for CMX in Ireland (AWS KMS, with automatic key rotation), and the Ireland buckets use S3 encryption."
     },
@@ -3919,16 +3919,16 @@
       "i4": "Monthly database snapshot: kept 12 months, in London and in Ireland.",
       "i5": "Weekly full database export: kept 90 days, in London and in Ireland.",
       "i6": "Attachments: every new file and file version is copied to Ireland. Replaced and deleted versions are kept 90 days in London and a year in Ireland.",
-      "p2": "The copies in Ireland are locked (AWS Backup Vault Lock and S3 Object Lock). The deployment pipeline cannot delete them or shorten their life; only the AWS account administrator can lift a lock.",
-      "p3": "Recovery targets. With London healthy: we aim to lose at most 5 minutes of data and to be back within 2 hours. If the whole London region is lost: at most about 15 minutes of data, and back within 8 hours, restoring from Ireland. These are targets, not guarantees. Recovery is rehearsed every quarter, and an automatic restore test runs every month."
+      "p2": "The backup vault and the buckets in Ireland are locked (AWS Backup Vault Lock and S3 Object Lock). The deployment pipeline cannot delete their contents or shorten their life; only the AWS account administrator can lift a lock.",
+      "p3": "Recovery targets. With London healthy: we aim to lose at most 5 minutes of data and to be back within 2 hours. If the whole London region is lost: at most about 15 minutes of data, and back within 8 hours, restoring from Ireland. These are targets, not guarantees. An automatic restore test runs every month, and CWorks plans to rehearse a recovery from Ireland every quarter."
     },
     "access": {
       "title": "Access controls you have",
-      "p1": "Each organization's administrators can turn on these controls (Settings › Security):",
+      "p1": "These controls are available to each organization. Administrators set them up, mostly under Settings › Security:",
       "i1": "Two-step sign-in: an authenticator app, recovery codes, and passkeys on the web. It can be required for groups of people you choose.",
       "i2": "Allowed networks: office users can use CMX only from the networks you list.",
       "i3": "Sign-in alerts: people are e-mailed when their account is used from a new device or a new country.",
-      "i4": "Session limits: people are signed out after a time without use, and after a maximum session length you choose.",
+      "i4": "Session limits: on the web, people are signed out after a time without use, and after a maximum session length you choose. The Android app keeps its own 30-day sign-in.",
       "i5": "The security page: who has two-step sign-in, who the administrators are, API keys, and accounts nobody uses.",
       "i6": "Quarterly access reviews: go through everyone who can sign in, record a decision for each person, and sign off. The signed review has a verification code that anyone can check on the verify page.",
       "i7": "An activity log of sign-ins and changes.",
@@ -3940,15 +3940,17 @@
       "i2": "clear a client's allowed networks;",
       "i3": "sign a client's administrators out everywhere;",
       "i4": "prepare a copy of a client's data (an export) and download it;",
-      "i5": "delete a client and issue a deletion certificate."
+      "i5": "delete a client and issue a deletion certificate;",
+      "i6": "create a client and load its records from a 4CSQL backup while the client is being set up;",
+      "i7": "import Excel workbooks into an active client."
     },
     "rights": {
       "title": "Your rights over your data",
       "p1": "Your data is yours. You can:",
       "i1": "Export it on demand. Administrators who see every site can prepare a full copy: a readable file for each kind of record, plus your files. It can be downloaded for 7 days, and one copy can be prepared every 24 hours.",
       "i2": "Switch on a monthly export. On the 1st of each month a copy is prepared and kept for 7 days, and the administrators are e-mailed.",
-      "i3": "Have your organization deleted, with a deletion certificate. CWorks deletes the organization's records and files and issues a certificate with a verification code. It shows when the deletion finished, whether the copies kept in Ireland have been purged, and the date by which the database backup copies are gone. Anyone can check it on the verify page without signing in.",
-      "p2": "After a deletion, backup copies expire on their own: database copies in about 12 months, and old file versions in London in 90 days. The copies kept in Ireland, export copies included, are purged by CWorks within 35 days (about five weeks) of the deletion."
+      "i3": "Have your organization deleted, with a deletion certificate. CWorks deletes the organization's records and files and issues a certificate with a verification code. It shows when the deletion finished, whether CWorks has purged the file copies kept in Ireland, and the date by which the database backup copies have expired. Anyone can check it on the verify page without signing in.",
+      "p2": "After a deletion, backups expire on their own: database copies, in London and in Ireland, within about 12 months, and old file versions in London within 90 days. The file copies kept in Ireland (attachments and export copies) are purged by CWorks within 35 days (about five weeks) of the deletion."
     },
     "subprocessors": {
       "title": "Sub-processors",
@@ -3970,7 +3972,7 @@
     "report": {
       "title": "Reporting a security problem",
       "p1": "If you think you have found a security problem in CMX, please tell us.",
-      "contact": "Write to {{contact}}.",
+      "contact": "Contact us at {{contact}}.",
       "noContact": "Contact CWorks the way you contact them for any other support request, and say that it is about security."
     }
   },
@@ -4000,8 +4002,8 @@
       "status": "Status",
       "final": "Final",
       "provisional": "Provisional",
-      "irelandPurgedAt": "Copies in Ireland purged",
-      "irelandPending": "Not yet (within 35 days (about five weeks) of the deletion)",
+      "irelandPurgedAt": "File copies in Ireland purged",
+      "irelandPending": "Not yet; due within 35 days (about five weeks) of the deletion",
       "databaseCopiesGoneBy": "Database copies gone by",
       "note": "This certificate is genuine and final: every step is done.",
       "noteProvisional": "This certificate is genuine but provisional: some steps are still to be done. It shows as final once they are."
