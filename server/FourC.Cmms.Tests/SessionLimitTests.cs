@@ -464,6 +464,32 @@ public class SessionLimitTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task An_anonymous_call_leaves_the_limit_for_a_signed_in_call_to_report()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, id, email) = await PersonAsync();
+        await Ok(await LimitsAsync(org.Admin, 15, null));
+        var c = await SignInAsync(email);
+        await MoveBackAsync((await SessionAsync(id)).Id, TimeSpan.FromMinutes(30));
+
+        // R78: the app's start-up burst sends anonymous calls with the cookie too (the trust link, the sign-in options): answered, not ended there.
+        foreach (var path in new[] { "/api/trust/info", "/api/auth/options", "/api/health" })
+        {
+            var anonymous = await c.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, anonymous.StatusCode);
+            Assert.False(anonymous.Headers.Contains(Ended));
+        }
+        Assert.Null((await SessionAsync(id)).RevokedAt);
+
+        // The first call that needs the sign-in ends it and says why.
+        var first = await c.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.Equal("idle", first.Headers.GetValues(Ended).Single());
+        Assert.Equal("15", first.Headers.GetValues(Sessions.LimitHeader).Single());
+        Assert.NotNull((await SessionAsync(id)).RevokedAt);
+    }
+
+    [SkippableFact]
     public async Task Background_requests_are_not_use()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

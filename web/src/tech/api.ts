@@ -46,7 +46,7 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(init?.headers ?? {}) } }); }
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
-  const ended = endedFrom(res.status, res.headers);
+  const ended = endedFrom(res.headers);
   if (ended) markSessionEnded(ended.kind, ended.minutes); // a session limit (0.30.0): the sign-in page says which
   if (res.status === 401) throw new SignedOut(res.headers.get('X-Session-Revoked') === '1', res.headers.get('X-Password-Expired') === '1');
   if (isNetworkRefusal(res.status, res.headers)) { markNetworkRefused(); throw new NetworkRefused(); }

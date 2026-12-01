@@ -127,6 +127,16 @@ public static class Sessions
     }
 
     /// <summary>
+    /// Whether a limit-ended session is ended for good on this request (R77, R78): an /api endpoint of the app's own that requires a sign-in.
+    /// Routing runs before authentication (WebApplication adds it first), so the endpoint is known here. Not a path outside /api, not an
+    /// endpoint marked anonymous or with no authorization at all, not one that didn't match (no endpoint), and not the console's.
+    /// </summary>
+    private static bool EndsHere(HttpContext http) =>
+        http.Request.Path.StartsWithSegments("/api") && !http.Request.Path.StartsWithSegments("/api/operator")
+        && http.GetEndpoint() is { } endpoint && endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is null
+        && endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>() is not null;
+
+    /// <summary>
     /// Runs on every request with an auth cookie (after the security-stamp check). A cookie without a session (signed in
     /// before 0.4.0, or by sign-up) becomes a device; a signed-out device is refused with <see cref="RevokedHeader"/>.
     /// </summary>
@@ -186,9 +196,11 @@ public static class Sessions
         var ended = notAfter is { } last && now > last ? "max" : idle is { } most && now - state.LastSeenAt > most ? "idle" : null;
         if (ended is not null)
         {
-            // R77: only an /api request ends it and says why. A page load (the app's HTML, any path outside /api: nobody reads its headers) is
-            // refused without revoking and with the cached state untouched, so the app's first API call still meets the limit and is told why.
-            if (!http.Request.Path.StartsWithSegments("/api"))
+            // R77, R78: only a request that needs the person signed in ends it and says why. A page load (the app's HTML, any path outside
+            // /api: nobody reads its headers), an anonymous /api call (sent in the same start-up burst as /api/auth/me: the trust link,
+            // the sign-in options) and a console request are refused without revoking and with the cached state untouched, so the app's
+            // first signed-in call still meets the limit and is told why.
+            if (!EndsHere(http))
             {
                 ctx.RejectPrincipal();
                 return;

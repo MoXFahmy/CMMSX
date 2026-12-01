@@ -57,9 +57,11 @@ export const backgroundHeaders = (background: boolean): Record<string, string> =
 export const ENDED_HEADER = 'X-Session-Ended';
 export const LIMIT_HEADER = 'X-Session-Limit';
 
-/** The kind and limit a refused request's headers name, or null when the sign-in didn't end because of a limit. */
-export function endedFrom(status: number, headers: { get(name: string): string | null }): { kind: EndedKind; minutes: number | null } | null {
-  if (status !== 401) return null;
+/**
+ * The kind and limit a response's headers name, or null when the sign-in didn't end because of a limit. Read on ANY response (R78): the server
+ * only ends a session on a call that needs the sign-in (a 401), but whichever response says so first is enough to tell the person why.
+ */
+export function endedFrom(headers: { get(name: string): string | null }): { kind: EndedKind; minutes: number | null } | null {
   const kind = headers.get(ENDED_HEADER);
   if (kind !== 'idle' && kind !== 'max') return null;
   const n = Number(headers.get(LIMIT_HEADER));

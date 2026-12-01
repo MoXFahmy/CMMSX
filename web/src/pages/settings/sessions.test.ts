@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { get } from '@/api/client';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { IDLE_MINUTES, MAX_HOURS, durationOf, endedFrom, endedMessage, endedText, idleLabel, maxLabel } from './sessions';
+import { IDLE_MINUTES, MAX_HOURS, durationOf, endedFrom, endedMessage, endedText, idleLabel, maxLabel, takeSessionEnded } from './sessions';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
 const plural = /_(zero|one|two|few|many|other)$/;
@@ -50,11 +51,32 @@ describe('session limits (0.30.0)', () => {
 
   it('reads the reason from a refused request', () => {
     const h = (o: Record<string, string>) => ({ get: (n: string) => o[n] ?? null });
-    expect(endedFrom(401, h({ 'X-Session-Ended': 'idle', 'X-Session-Limit': '30' }))).toEqual({ kind: 'idle', minutes: 30 });
-    expect(endedFrom(401, h({ 'X-Session-Ended': 'max' }))).toEqual({ kind: 'max', minutes: null });
-    expect(endedFrom(401, h({ 'X-Session-Revoked': '1' }))).toBeNull();
-    expect(endedFrom(403, h({ 'X-Session-Ended': 'idle' }))).toBeNull();
-    expect(endedFrom(401, h({ 'X-Session-Ended': 'soon' }))).toBeNull();
+    expect(endedFrom(h({ 'X-Session-Ended': 'idle', 'X-Session-Limit': '30' }))).toEqual({ kind: 'idle', minutes: 30 });
+    expect(endedFrom(h({ 'X-Session-Ended': 'max' }))).toEqual({ kind: 'max', minutes: null });
+    expect(endedFrom(h({ 'X-Session-Revoked': '1' }))).toBeNull();
+    expect(endedFrom(h({ 'X-Session-Ended': 'soon' }))).toBeNull();
+  });
+
+  it('reads the reason from any response, a 200 included (R78)', async () => {
+    // An anonymous call in the start-up burst (the trust link, the sign-in options) can be the one that carries it.
+    const ok = new Response('{}', { status: 200, headers: { 'X-Session-Ended': 'idle', 'X-Session-Limit': '15' } });
+    expect(endedFrom(ok.headers)).toEqual({ kind: 'idle', minutes: 15 });
+    expect(endedFrom(new Response('{}', { status: 403, headers: { 'X-Session-Ended': 'max', 'X-Session-Limit': '480' } }).headers)).toEqual({ kind: 'max', minutes: 480 });
+    expect(endedFrom(new Response('{}', { status: 200 }).headers)).toBeNull();
+
+    // The client marks it from a 200 too, and the sign-in page reads it once.
+    const stored = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => { stored.set(k, v); }, removeItem: (k: string) => { stored.delete(k); },
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"allowRegistration":false}', {
+      status: 200, headers: { 'Content-Type': 'application/json', 'X-Session-Ended': 'idle', 'X-Session-Limit': '15' },
+    })));
+    try {
+      await get('/auth/options');
+      expect(takeSessionEnded()).toEqual({ kind: 'idle', minutes: 15 });
+      expect(takeSessionEnded()).toBeNull(); // read once
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('"not set" says what really happens, and doesn\'t read like the "12 hours" choice (E3)', () => {
