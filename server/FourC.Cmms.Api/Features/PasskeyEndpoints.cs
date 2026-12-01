@@ -315,14 +315,15 @@ public static class PasskeyEndpoints
         }
 
         var json = req?.CredentialJson is { Length: > 0 and <= MaxCredentialJson } given ? given : null;
-        var answered = json is null ? null : AnsweredChallengeHash(json);
-        if (answered is null)
+        var (reading, answered) = json is null ? (AnswerReading.NotAnAnswer, null) : AnsweredChallenge(json);
+        if (reading == AnswerReading.NotAnAnswer)
         {
             await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
             return await FailedAsync(http, db, expected, guard, address, ct); // not an answer at all: like a wrong passkey
         }
-        // R36: the answer is to these options' own challenge, or it is no answer to them. Compared in constant time.
-        if (!CryptographicOperations.FixedTimeEquals(answered, challenge.Hash))
+        // R36: the answer is to these options' own challenge, or it is no answer to them (also when it names something twice, so that what
+        // CMX read and what Identity would read could differ). Compared in constant time.
+        if (reading == AnswerReading.Ambiguous || !CryptographicOperations.FixedTimeEquals(answered, challenge.Hash))
         {
             await http.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
             return Expired();
@@ -395,13 +396,27 @@ public static class PasskeyEndpoints
         catch (FormatException) { return null; }
     }
 
+    /// <summary>How an answer's own challenge reads: not an answer at all, ambiguous (a name given twice), or read.</summary>
+    private enum AnswerReading { NotAnAnswer, Ambiguous, Read }
+
     /// <summary>
-    /// The hash of the challenge an answer says it answers (<c>response.clientDataJSON</c>'s <c>challenge</c>), or null when it isn't an answer
-    /// at all. Read only to match it with CMX's cookie; Identity checks the rest, the signature over this very text included. Names are read
-    /// without regard to case, as Identity reads them.
+    /// The hash of the challenge an answer says it answers (<c>response.clientDataJSON</c>'s <c>challenge</c>). Read only to match it with
+    /// CMX's cookie; Identity checks the rest, the signature over this very client data included. Names are read without regard to case, as
+    /// Identity reads them. R36: the credential JSON around the client data isn't signed, and a reader that takes the first of two same-named
+    /// properties and one that takes the last would read different challenges; so an object that gives a name twice (compared without regard
+    /// to case: the answer itself, its <c>response</c>, the decoded client data) is <see cref="AnswerReading.Ambiguous"/> and refused, whatever
+    /// Identity would make of it. A browser never sends one.
     /// </summary>
-    private static byte[]? AnsweredChallengeHash(string credentialJson)
+    private static (AnswerReading Reading, byte[]? Hash) AnsweredChallenge(string credentialJson)
     {
+        static bool NamesRepeat(JsonElement e)
+        {
+            if (e.ValueKind != JsonValueKind.Object) return false;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in e.EnumerateObject())
+                if (!seen.Add(p.Name)) return true;
+            return false;
+        }
         static JsonElement? Prop(JsonElement e, string name, JsonValueKind kind)
         {
             if (e.ValueKind != JsonValueKind.Object) return null;
@@ -412,12 +427,16 @@ public static class PasskeyEndpoints
         try
         {
             using var credential = JsonDocument.Parse(credentialJson);
-            if (Prop(credential.RootElement, "response", JsonValueKind.Object) is not { } response
-                || Prop(response, "clientDataJSON", JsonValueKind.String) is not { } clientData) return null;
+            if (NamesRepeat(credential.RootElement)) return (AnswerReading.Ambiguous, null);
+            if (Prop(credential.RootElement, "response", JsonValueKind.Object) is not { } response) return (AnswerReading.NotAnAnswer, null);
+            if (NamesRepeat(response)) return (AnswerReading.Ambiguous, null);
+            if (Prop(response, "clientDataJSON", JsonValueKind.String) is not { } clientData) return (AnswerReading.NotAnAnswer, null);
             using var client = JsonDocument.Parse(Base64Url.DecodeFromChars(clientData.GetString()));
-            return Prop(client.RootElement, "challenge", JsonValueKind.String) is { } challenge ? ChallengeHash(challenge.GetString()) : null;
+            if (NamesRepeat(client.RootElement)) return (AnswerReading.Ambiguous, null);
+            return Prop(client.RootElement, "challenge", JsonValueKind.String) is { } challenge && ChallengeHash(challenge.GetString()) is { } hash
+                ? (AnswerReading.Read, hash) : (AnswerReading.NotAnAnswer, null);
         }
-        catch (Exception e) when (e is JsonException or FormatException) { return null; }
+        catch (Exception e) when (e is JsonException or FormatException) { return (AnswerReading.NotAnAnswer, null); }
     }
 
     private static ITimeLimitedDataProtector ChallengeProtector(IDataProtectionProvider dp) => dp.CreateProtector(ChallengePurpose).ToTimeLimitedDataProtector();

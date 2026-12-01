@@ -92,11 +92,12 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("required", selection.GetProperty("residentKey").GetString());
         Assert.Equal("required", selection.GetProperty("userVerification").GetString());
 
+        var before = DateTimeOffset.UtcNow.AddSeconds(-5);
         var added = await AddAsync(org.Admin, key, "  MacBook Touch ID ");
 
         Assert.Equal(key.Id, added.GetProperty("id").GetString());
         Assert.Equal("MacBook Touch ID", added.GetProperty("name").GetString());
-        Assert.True(added.GetProperty("createdAt").GetDateTimeOffset() > DateTimeOffset.UtcNow.AddMinutes(-1));
+        Assert.True(added.GetProperty("createdAt").GetDateTimeOffset() >= before); // from when it was added, however slow the machine
         var state = await Ok(await org.Admin.GetAsync("/api/auth/me/two-step"));
         Assert.True(state.GetProperty("enabled").GetBoolean()); // a passkey is two-step on its own (§6.2)
         var listed = Assert.Single(state.GetProperty("passkeys").EnumerateArray());
@@ -608,6 +609,62 @@ public class PasskeyTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
         Assert.False(SetsCookie(replay, "cmms.auth"));
         Assert.Equal(0, await FailedCountAsync(org.AdminId)); // not a guess
+    }
+
+    /// <summary>
+    /// R36: the outer credential JSON isn't signed, so a name given twice could make CMX read one <c>response</c> (or <c>clientDataJSON</c>)
+    /// and Identity another. A captured answer with a forged first copy naming newer options' challenge is refused, whatever the casing.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_captured_answer_with_a_name_given_twice_is_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        using var key = new SoftPasskey(counts: false);
+        await AddAsync(org.Admin, key);
+        var raw = fx.Factory!.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var (options, first) = await RawOptionsAsync(raw, org.AdminEmail);
+        var answer = key.Get(options);
+        await Ok(await RawAnswerAsync(raw, answer, first[IdentityConstants.TwoFactorUserIdScheme], first[StateCookie])); // the person signs in
+
+        // A client data naming the newer options' challenge (unsigned, so only CMX's reading could be fooled by it).
+        static string FakeClientData(string challenge) =>
+            System.Buffers.Text.Base64Url.EncodeToString(System.Text.Encoding.UTF8.GetBytes($$"""{"type":"webauthn.get","challenge":"{{challenge}}"}"""));
+        Func<string, string>[] forgeries =
+        [
+            b => // a whole extra "response" first
+            {
+                var fake = System.Text.Json.Nodes.JsonNode.Parse(answer)!["response"]!.DeepClone().AsObject();
+                fake["clientDataJSON"] = FakeClientData(b);
+                return "{\"response\":" + fake.ToJsonString() + "," + answer.TrimStart()[1..];
+            },
+            b => // the same as "Response"
+            {
+                var fake = System.Text.Json.Nodes.JsonNode.Parse(answer)!["response"]!.DeepClone().AsObject();
+                fake["clientDataJSON"] = FakeClientData(b);
+                return "{\"Response\":" + fake.ToJsonString() + "," + answer.TrimStart()[1..];
+            },
+            b => // a second "clientDataJSON" first, inside the real "response"
+            {
+                var root = System.Text.Json.Nodes.JsonNode.Parse(answer)!.AsObject();
+                var response = root["response"]!.ToJsonString();
+                root.Remove("response");
+                var doubled = "{\"clientDataJSON\":\"" + FakeClientData(b) + "\"," + response[1..];
+                return "{\"response\":" + doubled + "," + root.ToJsonString()[1..];
+            },
+        ];
+
+        var outcomes = new List<string>();
+        foreach (var forge in forgeries)
+        {
+            var (laterOptions, later) = await RawOptionsAsync(raw, org.AdminEmail); // anyone can ask for options for the address
+            var forged = forge(laterOptions.GetProperty("challenge").GetString()!);
+            var replay = await RawAnswerAsync(raw, forged, first[IdentityConstants.TwoFactorUserIdScheme], later[StateCookie]);
+            outcomes.Add($"{(int)replay.StatusCode} signed-in={SetsCookie(replay, "cmms.auth")}");
+        }
+
+        Assert.Equal(["401 signed-in=False", "401 signed-in=False", "401 signed-in=False"], outcomes);
+        Assert.Equal(0, await FailedCountAsync(org.AdminId)); // refused like an answer to other options: not a guess
     }
 
     /// <summary>R36: options are used in order: an older answer, captured and held back, is refused once a newer one has signed the person in.</summary>

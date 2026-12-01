@@ -145,8 +145,8 @@ internal sealed class SoftPasskey : IDisposable
         w.WriteInt32(1); w.WriteInt32(2);
         w.WriteInt32(3); w.WriteInt32(-7);
         w.WriteInt32(-1); w.WriteInt32(1);
-        w.WriteInt32(-2); w.WriteByteString(q.X);
-        w.WriteInt32(-3); w.WriteByteString(q.Y);
+        w.WriteInt32(-2); w.WriteByteString(q.X!);
+        w.WriteInt32(-3); w.WriteByteString(q.Y!);
         w.WriteEndMap();
         return w.Encode();
     }
