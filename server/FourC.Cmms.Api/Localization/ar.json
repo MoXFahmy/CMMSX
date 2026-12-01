@@ -1229,6 +1229,7 @@
  "You used this password recently. Choose another one.": "استخدمت كلمة المرور هذه مؤخرًا. اختر كلمة أخرى.",
  "Your password has expired. Choose a new one.": "انتهت صلاحية كلمة المرور. اختر كلمة جديدة.",
  "Your organization's password rules changed. Choose a new password.": "تغيّرت قواعد كلمات المرور في مؤسستك. اختر كلمة مرور جديدة.",
+ "Your password hasn't expired. Use Change password instead.": "لم تنتهِ صلاحية كلمة المرور. استخدم «تغيير كلمة المرور» بدلًا من ذلك.",
  "Enter a minimum length from 8 to 64.": "أدخل حدًا أدنى للطول من 8 إلى 64.",
  "Enter 0 (never) or 30 to 730 days.": "أدخل 0 (أبدًا) أو من 30 إلى 730 يومًا.",
  "Enter 0 to 24.": "أدخل من 0 إلى 24.",

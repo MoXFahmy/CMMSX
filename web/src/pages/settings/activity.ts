@@ -3,8 +3,8 @@ import type { TFunction } from 'i18next';
 export type Change = { from?: unknown; to?: unknown };
 export type Changes = Record<string, Change>;
 
-/** "PasswordHash" → "Password Hash", "SiteId" → "Site". */
-export const humanizeField = (k: string) => k.replace(/^settings\./, '').replace(/^security\./, '').replace(/Id$/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
+/** "PasswordHash" → "Password Hash", "SiteId" → "Site", "site.workOrderNumberPrefix" → "Work Order Number Prefix". */
+export const humanizeField = (k: string) => k.replace(/^(settings|security|site)\./, '').replace(/Id$/, '').replace(/([a-z])([A-Z])/g, '$1 $2')
   .replace(/^./, (c) => c.toUpperCase());
 
 /** A changed value as text: ∅ for nothing, … for an id, the value otherwise (masked values stay "••••"). */

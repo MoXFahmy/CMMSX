@@ -174,9 +174,7 @@ public static class AuthEndpoints
             // minimum, is renewed first.
             var rules = await PasswordRules.SettingsAsync(db, user.TenantId, ct);
             var opts = new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions);
-            (string Code, string Message)? renew = user.MustChangePassword ? ("password-reset-by-admin", PasswordRules.ResetByAdmin)
-                : PasswordRules.IsExpired(user, rules, DateTimeOffset.UtcNow) ? ("password-expired", PasswordRules.Expired)
-                : (req.Password ?? "").Length < rules.PasswordMinLength ? ("password-rules", PasswordRules.RulesChanged) : null;
+            var renew = PasswordRules.RenewalNeeded(user, rules, req.Password, DateTimeOffset.UtcNow);
             // R27: with two-step, the second step comes first and the new password after it (POST /auth/two-step/new-password).
             if (renew is not null && await SignInGate.HasTwoStepAsync(users, user)) return await SignInGate.AfterFirstStepAsync(http, user, opts, FirstStep.Password, newPassword: true, ct);
             if (renew is { } r) return RenewFirst(r.Code, r.Message);
@@ -311,6 +309,11 @@ public static class AuthEndpoints
             // second step, then to POST /auth/two-step/new-password. Nothing changes: no new password, no device signed out.
             if (await SignInGate.HasTwoStepAsync(users, user))
                 return await SignInGate.AfterFirstStepAsync(http, user, new SignInOptions(req.RememberMe, req.Technician, req.EndOtherSessions), FirstStep.Password, newPassword: true, ct);
+            // 0.30.0 (0.25.0-2): only for a password that has to be renewed (reset, expired, below today's rules). With the password alone, anyone
+            // else would be signing the owner out of every device and changing their password; that's Change password, which asks for it again.
+            // A person with two-step went by above: nothing changes there until the code has passed.
+            if (PasswordRules.RenewalNeeded(user, await PasswordRules.SettingsAsync(db, user.TenantId, ct), req.Password, DateTimeOffset.UtcNow) is null)
+                return RenewFirst(PasswordRules.NotExpiredCode, PasswordRules.NotExpired);
             var v = new Validator();
             foreach (var pv in users.PasswordValidators)
                 foreach (var e in (await pv.ValidateAsync(users, user, req.NewPassword ?? "")).Errors) v.Add("newPassword", e.Description);

@@ -90,10 +90,12 @@ public static class AnonymiseEndpoints
     private static async Task<Person?> FindAsync(CmmsDbContext db, Guid? employeeId, Guid? userId, CancellationToken ct)
     {
         var tenantId = db.CurrentTenantId!.Value;
+        // A person who left may have been deleted from the list (0.30.0, 0.25.0-3): their record still carries their name, so they are found too.
+        var employees = db.Employees.IgnoreQueryFilters().Where(x => x.TenantId == tenantId);
         Employee? e = null;
-        if (employeeId is { } eid && (e = await db.Employees.FirstOrDefaultAsync(x => x.Id == eid, ct)) is null) return null;
+        if (employeeId is { } eid && (e = await employees.FirstOrDefaultAsync(x => x.Id == eid, ct)) is null) return null;
         // A sign-in that belongs to an employee is anonymised as that employee.
-        if (e is null && userId is { } linked) e = await db.Employees.FirstOrDefaultAsync(x => x.UserId == linked, ct);
+        if (e is null && userId is { } linked) e = await employees.FirstOrDefaultAsync(x => x.UserId == linked, ct);
         // A named employee brings only their own linked sign-in; a sign-in sent with them is ignored (0.26.1).
         var uid = employeeId is not null ? e!.UserId : e?.UserId ?? userId;
         var u = uid is { } id ? await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, ct) : null;
@@ -110,7 +112,7 @@ public static class AnonymiseEndpoints
 
     private static string? Blocked(Person p) =>
         (p.Employee?.AnonymisedAt ?? (p.Employee is null ? p.User?.AnonymisedAt : null)) is not null ? Already
-        : p.Employee is { IsActive: true } || (p.Employee is null && p.User is { IsActive: true }) ? Inactive
+        : p.Employee is { IsActive: true, IsDeleted: false } || (p.Employee is null && p.User is { IsActive: true }) ? Inactive // deleted counts as having left
         : p.User is { IsActive: true } ? SignInActive
         : null;
 

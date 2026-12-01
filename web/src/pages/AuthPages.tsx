@@ -245,6 +245,8 @@ export function LoginPage() {
       // The new password is saved before the one-session question, so confirming signs in with it.
       // Every other next card too (0.30.0): the second step, setting up the authenticator (the new password is already saved by then),
       // a new password after the second step, no usable method here, the subscription having ended.
+      // The password didn't need renewing after all (the rules changed meanwhile): back to the first card with the server's words, to sign in as usual.
+      if (e instanceof ApiError && signInStep(e.status, e.body) === 'not-expired') { restart(titleOf(e)); return; }
       const answered = e instanceof ApiError && cardFor(signInStep(e.status, e.body)) !== null;
       if (!answered || !next(e, { ...renew.creds, password: v.newPassword })) handleFormError(renewForm, e);
     } finally { setBusy(false); }

@@ -146,7 +146,10 @@ public static class UserAccessRules
         if (target.LocationIds.Count > 0)
         {
             var ids = target.LocationIds;
-            var places = await db.Locations.AllSites().AsNoTracking().Where(l => ids.Contains(l.Id)).Select(l => new { l.SiteId, l.Path }).ToListAsync(ct);
+            // Places deleted since they were given still say where they were (0.30.0, 0.9.1-3): a person whose places are all gone, all inside the
+            // editor's own, is the editor's to change. Not "AllSites" alone, which leaves deleted places out.
+            var places = await db.Locations.IgnoreQueryFilters().AsNoTracking().Where(l => l.TenantId == target.TenantId && ids.Contains(l.Id))
+                .Select(l => new { l.SiteId, l.Path }).ToListAsync(ct);
             return places.Count > 0 && places.All(p => Access.Covers(editor, p.SiteId, p.Path)) ? null : Outside;
         }
         if (target.SiteIds.Count == 0 || editor.Branches is not null) return Outside; // every site, or whole sites: more than the editor's

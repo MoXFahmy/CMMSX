@@ -49,14 +49,16 @@ public static class ActivityEndpoints
         g.MapGet("/export", ([AsParameters] ActivityFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
             ListExport.FileAsync(http, db, "activity", (page, size) => ListAsync(db, f, page, size, ct, ListExport.MaxRows), ct));
 
-        // Who last changed each settings key ("settings.timeZone", "security.passwordMinLength"…), for the settings pages.
-        g.MapGet("/last-changed", async (string entityType, [Microsoft.AspNetCore.Mvc.FromQuery] string[] keys, CmmsDbContext db, CancellationToken ct) =>
+        // Who last changed each settings key ("settings.timeZone", "security.passwordMinLength"…), for the settings pages. A site's own settings
+        // ("site.workOrderNumberPrefix", 0.30.0) are asked for with the site's id as entityId.
+        g.MapGet("/last-changed", async (string entityType, Guid? entityId, [Microsoft.AspNetCore.Mvc.FromQuery] string[] keys, CmmsDbContext db, CancellationToken ct) =>
         {
             var rows = new List<object>();
             foreach (var key in keys.Where(k => !string.IsNullOrWhiteSpace(k)).Distinct().Take(50))
             {
-                var quoted = $"\"{key}\"";
-                var last = await db.AuditEntries.AsNoTracking().Where(a => a.EntityType == entityType && a.Changes != null && a.Changes.Contains(quoted))
+                // "settings.*": any setting of that kind (a page as a whole); else the one key. Keys are stored quoted inside the JSON of changes.
+                var quoted = key.EndsWith(".*", StringComparison.Ordinal) ? $"\"{key[..^1]}" : $"\"{key}\"";
+                var last = await db.AuditEntries.AsNoTracking().Where(a => a.EntityType == entityType && (entityId == null || a.EntityId == entityId) && a.Changes != null && a.Changes.Contains(quoted))
                     .OrderByDescending(a => a.Timestamp).Select(a => new { a.UserName, a.Timestamp }).FirstOrDefaultAsync(ct);
                 if (last is not null) rows.Add(new { Key = key, last.UserName, last.Timestamp });
             }

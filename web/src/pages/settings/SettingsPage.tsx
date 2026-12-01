@@ -1,4 +1,5 @@
 import { AiSettings } from './AiSettings';
+import { LAST_CHANGED, useLastChanged } from './useLastChanged';
 import { AiUsageSettings } from './AiUsageSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { ActivityLog } from './ActivityLog';
@@ -134,6 +135,8 @@ function OrganizationSettings() {
   const { can, refresh } = useAuth();
   const qc = useQueryClient();
   const editable = can(P.settingsManage);
+  // "Last changed by", from the activity log (0.30.0): any of the organization's settings on this page.
+  const lastChanged = useLastChanged('Tenant', ['settings.*'], { enabled: editable });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const form = useForm<{ name: string; settings: TenantSettings }>({ initialValues: { name: '', settings: {} as TenantSettings } });
   useEffect(() => { if (data) { form.setValues({ name: data.name, settings: data.settings }); form.resetDirty(); } /* eslint-disable-next-line */ }, [data]);
@@ -149,7 +152,7 @@ function OrganizationSettings() {
       // E-mail settings belong to the Notifications tab: keep what is saved now, not what this form loaded.
       const now = await get<{ settings: TenantSettings }>('/settings');
       await put('/settings', { ...v, settings: { ...v.settings, emailEnabled: now.settings.emailEnabled, disabledEmails: now.settings.disabledEmails, emailRecipients: now.settings.emailRecipients } });
-      notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] });
+      notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
     } catch (e) { handleFormError(form, e); }
   });
   // Each term in English and in Arabic: whoever reads CMX in Arabic sees the organization's Arabic names.
@@ -166,6 +169,7 @@ function OrganizationSettings() {
       <Stack maw={760}>
         <Card><Stack>
           <Title order={5}>{t('settings.organization')}</Title>
+          {lastChanged && <Text c="dimmed" fz="xs" data-testid="settings-last-changed">{lastChanged}</Text>}
           <TextInput label={t('auth.organizationName')} disabled={!editable} {...form.getInputProps('name')} />
           <LogoSetting editable={editable} version={data.settings.logoVersion ?? null} onChange={async () => { await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); }} />
           <SimpleGrid cols={2}>

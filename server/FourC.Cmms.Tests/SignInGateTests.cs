@@ -21,19 +21,19 @@ namespace FourC.Cmms.Tests;
 /// </summary>
 public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
-    private const string AdminPassword = "Passw0rd!x";
+    internal const string AdminPassword = "Passw0rd!x";
     private const string Ticket = SignInGate.CookieName;
     private const string AndroidUa = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 4CCMMS-Android/0.30.0";
     private const string WrongCodeText = "That code didn't work.";
 
-    private static Task<HttpResponseMessage> PasswordAsync(HttpClient c, string email, string password = AdminPassword, bool remember = false, bool technician = false, bool endOthers = false) =>
+    internal static Task<HttpResponseMessage> PasswordAsync(HttpClient c, string email, string password = AdminPassword, bool remember = false, bool technician = false, bool endOthers = false) =>
         c.PostAsJsonAsync("/api/auth/login", new { email, password, rememberMe = remember, technician, endOtherSessions = endOthers });
 
-    private static Task<HttpResponseMessage> CodeAsync(HttpClient c, string? code = null, string? recoveryCode = null) =>
+    internal static Task<HttpResponseMessage> CodeAsync(HttpClient c, string? code = null, string? recoveryCode = null) =>
         c.PostAsJsonAsync("/api/auth/two-step", new { code, recoveryCode });
 
     /// <summary>Asserts the status (and the problem's code when given) and returns the body.</summary>
-    private static async Task<JsonElement> Refused(HttpResponseMessage r, HttpStatusCode status, string? code = null)
+    internal static async Task<JsonElement> Refused(HttpResponseMessage r, HttpStatusCode status, string? code = null)
     {
         var body = await r.Content.ReadAsStringAsync();
         Assert.True(r.StatusCode == status, $"expected {(int)status}, got {(int)r.StatusCode}: {body}");
@@ -48,7 +48,7 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private static HttpClient Raw(ApiFixture f, string ticket) => OperatorAuthTests.Raw(f, $"{Ticket}={ticket}");
 
     /// <summary>Turns two-step on for the signed-in person with this step's code, so sign-in codes use the next step.</summary>
-    private static async Task<(string Secret, string[] Codes)> TwoStepOnAsync(HttpClient signedIn)
+    internal static async Task<(string Secret, string[] Codes)> TwoStepOnAsync(HttpClient signedIn)
     {
         var start = await Ok(await signedIn.PostAsync("/api/auth/me/two-step/authenticator/start", null));
         var secret = start.GetProperty("secret").GetString()!;
@@ -390,7 +390,7 @@ public class SignInGateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private Task<string?> HashAsync(Guid userId) =>
         DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordHash).SingleAsync());
 
-    private static Task<HttpResponseMessage> NewPasswordAsync(HttpClient c, string password) =>
+    internal static Task<HttpResponseMessage> NewPasswordAsync(HttpClient c, string password) =>
         c.PostAsJsonAsync("/api/auth/two-step/new-password", new { password });
 
     [SkippableFact]

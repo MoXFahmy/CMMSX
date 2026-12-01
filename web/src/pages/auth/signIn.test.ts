@@ -21,6 +21,10 @@ describe('sign-in answers (0.25.0)', () => {
     expect(signInStep(403, { code: 'password-reset-by-admin' })).toBe('renew');
     expect(signInStep(403, { code: 'email-unconfirmed' })).toBe('unconfirmed');
     expect(signInStep(403, { code: 'subscription-ended' })).toBe('ended');
+    // The renewal page for a password that hasn't expired (0.25.0-2): not a card of its own, the page goes back to signing in.
+    expect(signInStep(403, { code: 'password-not-expired' })).toBe('not-expired');
+    expect(cardFor('not-expired')).toBeNull();
+    expect(signInStep(400, { code: 'password-not-expired' })).toBe('error');
     // Only a 403 carries these: the same word in another status is an error.
     expect(signInStep(401, { code: 'two-step' })).toBe('error');
     expect(signInStep(400, { code: 'new-password' })).toBe('error');

@@ -294,6 +294,8 @@ public class PasswordLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var token = await TokenAsync(person.Email);
         Assert.True(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));
 
+        // The renewal page is for a password that has to be renewed: here, an administrator's reset.
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
         await Ok(await anon.PostAsJsonAsync("/api/auth/renew-password", new { email = person.Email, password = Password, newPassword = "Renewed0ne!x", rememberMe = false }));
 
         Assert.False(await DbAsync(fx, db => db.PasswordLinks.IgnoreQueryFilters().AnyAsync(l => l.UserId == person.Id && l.UsedAt == null)));

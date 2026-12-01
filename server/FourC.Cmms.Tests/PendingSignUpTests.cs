@@ -146,7 +146,8 @@ public class PendingSignUpTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var c = fx.Client();
         await Ok(await c.PostAsJsonAsync("/api/auth/login", new { email = used.AdminEmail, password = "Passw0rd!x", rememberMe = false }));
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/auth/me")).StatusCode);
-        // Signing in with a new password releases it too.
+        // Signing in with a new password releases it too (the renewal page is for a password that has to be renewed: here, an administrator's reset).
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == renewed.AdminId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true)));
         await Ok(await fx.Client().PostAsJsonAsync("/api/auth/renew-password",
             new { email = renewed.AdminEmail, password = "Passw0rd!x", newPassword = "Renewed0!pass", rememberMe = false }));
 

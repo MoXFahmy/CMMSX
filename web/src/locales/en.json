@@ -1619,6 +1619,7 @@
     "titleFor": "Signed-in devices · {{name}}",
     "hint": "Phones and browsers signed in to this account. Signing one out stops it within a minute; changes still waiting on that phone stay there until someone signs in on it again.",
     "none": "No devices.",
+    "loadFailed": "Couldn't load the devices. Try again.",
     "thisDevice": "This device",
     "seen": "Last used {{last}} · signed in {{first}}",
     "country": "Country: {{country}}",
@@ -3576,6 +3577,7 @@
     "system": "System",
     "more": "+{{count}} more",
     "noDetails": "No field changes recorded.",
+    "lastChanged": "Last changed by {{name}}, {{when}}",
     "sameChange": "Show everything this action changed",
     "sameChangeFilter": "One action's changes",
     "sources": {

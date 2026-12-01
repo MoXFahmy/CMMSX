@@ -1520,6 +1520,12 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             {
                 var from = p.OriginalValue; var to = p.CurrentValue;
                 if (Equals(from, to) || (p.Metadata.GetValueComparer() is { } cmp && cmp.Equals(from, to))) continue;
+                // A site's own settings (0.30.0): one line per setting that changed ("site.workOrderNumberPrefix"), not the whole block.
+                if (entity is Site && p.Metadata.Name == nameof(Site.Settings) && from is not null && to is not null)
+                {
+                    foreach (var (key, change) in SettingsKeys.Diff(from, to, "site")) changes[key] = change;
+                    continue;
+                }
                 changes[p.Metadata.Name] = new { from = Value(p, from), to = Value(p, to) };
             }
             if (changes.Count == 0) action = "None";

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, parseChanges } from './activity';
+import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, humanizeField, parseChanges } from './activity';
+import { newest } from './useLastChanged';
 
 const t = ((key: string, o?: Record<string, unknown>) => (key === 'activity.more' ? `+${o?.count} more` : key)) as never;
 
@@ -84,5 +85,28 @@ describe('two-step sign-in and passkeys in the activity log (0.30.0)', () => {
     }
     expect(en.activity.actions.SignedInWithPasskey).toBe('Signed in with a passkey');
     expect(ar.activity.actions.SignedInWithPasskey).toBe('تسجيل دخول بمفتاح مرور');
+  });
+});
+
+describe('a site\'s settings are logged one by one (0.30.0)', () => {
+  it('reads "site.<setting>" like the organization\'s settings keys', () => {
+    expect(humanizeField('site.workOrderNumberPrefix')).toBe('Work Order Number Prefix');
+    expect(humanizeField('site.defaultStoreId')).toBe('Default Store');
+    expect(humanizeField('settings.timeZone')).toBe('Time Zone');
+    expect(humanizeField('security.passwordMinLength')).toBe('Password Min Length');
+    const line = changeSummary({ 'site.emailSenderName': { from: null, to: 'Alpha' }, 'site.workOrderNumberPrefix': { from: 'A-WO-', to: 'A-JOB-' } }, t);
+    expect(line).toBe('Email Sender Name: ∅ → Alpha · Work Order Number Prefix: A-WO- → A-JOB-');
+  });
+
+  it('"Last changed by" names the newest change among a page\'s settings', () => {
+    expect(newest(undefined)).toBeUndefined();
+    expect(newest([])).toBeUndefined();
+    const rows = [
+      { key: 'site.emailSenderName', userName: 'Mona', timestamp: '2026-12-01T08:00:00Z' },
+      { key: 'site.workOrderNumberPrefix', userName: 'Karim', timestamp: '2026-12-01T09:30:00Z' },
+    ];
+    expect(newest(rows)?.userName).toBe('Karim');
+    expect((en as { activity: { lastChanged: string } }).activity.lastChanged).toContain('{{name}}');
+    expect((ar as { activity: { lastChanged: string } }).activity.lastChanged).toContain('{{name}}');
   });
 });

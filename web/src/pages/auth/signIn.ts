@@ -6,7 +6,7 @@ import type { SecuritySettings } from '@/api/types';
  * authenticator app first (`two-step-setup`), no way to pass the second step on this device (`two-step-unavailable`), and a new password
  * chosen after the second step, without the old one (`new-password`).
  */
-export type SignInStep = 'done' | 'renew' | 'other-session' | 'unconfirmed' | 'ended' | 'two-step' | 'two-step-setup' | 'two-step-unavailable' | 'new-password' | 'error';
+export type SignInStep = 'done' | 'renew' | 'other-session' | 'unconfirmed' | 'ended' | 'two-step' | 'two-step-setup' | 'two-step-unavailable' | 'new-password' | 'not-expired' | 'error';
 
 function codeOf(body: unknown): string | undefined {
   return body && typeof body === 'object' && 'code' in body && typeof (body as { code: unknown }).code === 'string' ? (body as { code: string }).code : undefined;
@@ -18,6 +18,8 @@ export function signInStep(status: number, body: unknown): SignInStep {
   // An administrator's reset (0.30.0) is renewed with the old password, like an expired one.
   if (status === 403 && (code === 'password-expired' || code === 'password-rules' || code === 'password-reset-by-admin')) return 'renew';
   if (status === 403 && (code === 'two-step' || code === 'two-step-setup' || code === 'two-step-unavailable' || code === 'new-password')) return code;
+  // The renewal page was used for a password that doesn't need renewing (its rules changed meanwhile): sign in as usual (0.30.0).
+  if (status === 403 && code === 'password-not-expired') return 'not-expired';
   if (status === 403 && code === 'email-unconfirmed') return 'unconfirmed';
   if (status === 403 && code === 'subscription-ended') return 'ended';
   if (status === 409 && code === 'other-session') return 'other-session';

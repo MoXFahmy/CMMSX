@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { LAST_CHANGED, useLastChanged } from './useLastChanged';
 import { ActionIcon, Badge, Button, Card, ColorSwatch, Group, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { IconArrowDown, IconArrowUp, IconRestore } from '@tabler/icons-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { put } from '@/api/client';
 import type { ListKey, ListLabel, ListLabels } from '@/api/types';
@@ -39,6 +41,8 @@ function rowsOf(list: ListKey, labels: ListLabels | undefined): Row[] {
 export function ListsSettings({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const { me, refresh } = useAuth();
+  const qc = useQueryClient();
+  const lastChanged = useLastChanged('Tenant', ['settings.listLabels'], { enabled: editable });
   const saved = me?.tenant.settings.listLabels;
   const [draft, setDraft] = useState<Record<ListKey, Row[]>>(() => Object.fromEntries(LISTS.map((l) => [l.key, rowsOf(l.key, saved)])) as Record<ListKey, Row[]>);
   const [saving, setSaving] = useState(false);
@@ -66,6 +70,7 @@ export function ListsSettings({ editable }: { editable: boolean }) {
       }));
       await put('/settings/lists', { listLabels });
       await refresh();
+      await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
       notifySuccess(t('common.saved'));
     } catch (e) { notifyError(e); } finally { setSaving(false); }
   };
@@ -74,7 +79,8 @@ export function ListsSettings({ editable }: { editable: boolean }) {
   return (
     <Stack>
       <Group justify="space-between" wrap="wrap">
-        <div><Title order={5}>{t('lists.title')}</Title><Text fz="sm" c="dimmed">{t('lists.hint')}</Text></div>
+        <div><Title order={5}>{t('lists.title')}</Title><Text fz="sm" c="dimmed">{t('lists.hint')}</Text>
+          {lastChanged && <Text fz="xs" c="dimmed">{lastChanged}</Text>}</div>
         {editable && <Button loading={saving} onClick={save}>{t('common.save')}</Button>}
       </Group>
       <SimpleGrid cols={{ base: 1, lg: 2 }}>
