@@ -28,6 +28,18 @@ public class AppUser : IdentityUser<Guid>
     /// <summary>When this sign-in was anonymised (0.25.0): closed for good, its e-mail freed and its name replaced.</summary>
     public DateTimeOffset? AnonymisedAt { get; set; }
     public string? LegacyRef { get; set; }
+    /// <summary>0.30.0: the authenticator-app secret, protected with the data-protection keys; null = two-step sign-in is off for this person.</summary>
+    public string? ProtectedTotpSecret { get; set; }
+    /// <summary>When two-step sign-in was switched on.</summary>
+    public DateTimeOffset? TwoStepEnabledAt { get; set; }
+    /// <summary>The 30-second step of the last code accepted, so a code is never used twice.</summary>
+    public long? LastTotpStep { get; set; }
+    /// <summary>SHA-256 hashes of the recovery codes not yet used.</summary>
+    public List<string> RecoveryCodeHashes { get; set; } = [];
+    /// <summary>An administrator reset the password: the next sign-in must choose a new one.</summary>
+    public bool MustChangePassword { get; set; }
+    /// <summary>When this person was last reminded to set up two-step sign-in; null = never.</summary>
+    public DateTimeOffset? TwoStepNudgedAt { get; set; }
     /// <summary>Largest purchase order (base currency) this user may approve; null = no limit (legacy authorization limit).</summary>
     public decimal? PurchaseApprovalLimit { get; set; }
     /// <summary>E-mail events (keys from <c>EmailEvents</c>) this user doesn't want.</summary>

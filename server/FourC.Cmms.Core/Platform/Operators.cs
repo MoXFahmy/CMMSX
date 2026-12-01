@@ -94,4 +94,6 @@ public class ClientDeletion : Entity
     /// copies are gone by can be counted from the day it completed.
     /// </summary>
     public string? TimeZone { get; set; }
+    /// <summary>0.30.0: the deletion certificate's verification code (XXXX-XXXX-XXXX-XXXX), shown on the certificate and checkable by the client.</summary>
+    public string? CertificateCode { get; set; }
 }

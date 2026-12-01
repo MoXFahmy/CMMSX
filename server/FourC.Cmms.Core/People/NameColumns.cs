@@ -45,6 +45,9 @@ public static class NameColumns
         (typeof(AiDiagnosis), nameof(AiDiagnosis.CreatedByName), nameof(AiDiagnosis.CreatedById)),
         (typeof(ApiKey), nameof(ApiKey.CreatedByName), nameof(ApiKey.CreatedById)),
         (typeof(FourC.Cmms.Core.Imports.ImportJob), nameof(FourC.Cmms.Core.Imports.ImportJob.UserName), nameof(FourC.Cmms.Core.Imports.ImportJob.UserId)),
+        // 0.30.0: who started and signed off an access review (the signed copy is frozen with its own fingerprint, but a person who leaves can still be anonymised).
+        (typeof(AccessReview), nameof(AccessReview.StartedByName), nameof(AccessReview.StartedById)),
+        (typeof(AccessReview), nameof(AccessReview.SignedOffByName), nameof(AccessReview.SignedOffById)),
         // A client administrator's name, or "CWorks" when an operator asked from the console (0.29.4).
         (typeof(FourC.Cmms.Core.Platform.OrganizationExport), nameof(FourC.Cmms.Core.Platform.OrganizationExport.RequestedBy), null),
     ];

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Identity;
 using System.Linq.Expressions;
 using System.Text.Json;
 using FourC.Cmms.Core.Assets;
@@ -135,6 +136,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     /// <summary>Stock reserved for open work per part and store (a view; read-only).</summary>
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
+    public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<TechAction> TechActions => Set<TechAction>();
     public DbSet<StockTransaction> StockTransactions => Set<StockTransaction>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
@@ -167,6 +170,14 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     {
         base.OnModelCreating(b);
 
+        // Identity store schema 3 (the passkeys table, see DesignTimeFactory.IdentitySchema) also narrows a few existing columns (the login and
+        // token keys to 128, the phone number to 256). CMX keeps those as they are: only the passkeys table is wanted.
+        b.Entity<IdentityUserLogin<Guid>>().Property(x => x.LoginProvider).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserLogin<Guid>>().Property(x => x.ProviderKey).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserToken<Guid>>().Property(x => x.LoginProvider).Metadata.SetMaxLength(null);
+        b.Entity<IdentityUserToken<Guid>>().Property(x => x.Name).Metadata.SetMaxLength(null);
+        b.Entity<AppUser>().Property(x => x.PhoneNumber).Metadata.SetMaxLength(null);
+
         b.Entity<Tenant>(e =>
         {
             e.Property(x => x.Name).HasMaxLength(200);
@@ -189,6 +200,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.LegacyRef).HasMaxLength(200);
             e.HasIndex(x => x.TenantId);
             e.HasMany(x => x.Roles).WithOne().HasForeignKey(x => x.UserId);
+            e.Property(x => x.ProtectedTotpSecret).HasMaxLength(500);
+            e.Property(x => x.RecoveryCodeHashes).HasConversion(JsonConverter<List<string>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<string>>());
             e.Property(x => x.EmailOptOuts).HasDefaultValueSql("'[]'");
             e.Property(x => x.SiteIds).HasDefaultValueSql("'[]'");
             e.Property(x => x.LocationIds).HasDefaultValueSql("'[]'");
@@ -230,6 +243,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.FromName).HasMaxLength(200);
             e.Property(x => x.ReplyTo).HasMaxLength(320);
             e.Property(x => x.Subject).HasMaxLength(300);
+            e.Property(x => x.ProtectedToken).HasMaxLength(1000);
             e.Property(x => x.EntityType).HasMaxLength(40);
             e.Property(x => x.LastError).HasMaxLength(1000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
@@ -456,6 +470,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.SkippedExportReason).HasMaxLength(500);
             e.Property(x => x.IrelandPurgedBy).HasMaxLength(200);
             e.Property(x => x.TimeZone).HasMaxLength(100);
+            e.Property(x => x.CertificateCode).HasMaxLength(19);
+            e.HasIndex(x => x.CertificateCode).IsUnique().HasFilter("[CertificateCode] IS NOT NULL");
             e.HasIndex(x => x.ClientId);
         });
 
@@ -1178,7 +1194,25 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<UserSession>(e =>
         {
             e.Property(x => x.DeviceName).HasMaxLength(120); e.Property(x => x.PushToken).HasMaxLength(512);
+            e.Property(x => x.Country).HasMaxLength(2);
             e.HasIndex(x => new { x.TenantId, x.UserId });
+        });
+        b.Entity<KnownDevice>(e =>
+        {
+            e.Property(x => x.DeviceKeyHash).HasMaxLength(64);
+            e.Property(x => x.DeviceName).HasMaxLength(120);
+            e.Property(x => x.LastCountry).HasMaxLength(2);
+            e.HasIndex(x => new { x.UserId, x.DeviceKeyHash }).IsUnique();
+            e.HasIndex(x => x.TenantId);
+        });
+        b.Entity<AccessReview>(e =>
+        {
+            e.Property(x => x.StartedByName).HasMaxLength(200);
+            e.Property(x => x.SignedOffByName).HasMaxLength(200);
+            e.Property(x => x.Fingerprint).HasMaxLength(64);
+            e.Property(x => x.VerificationCode).HasMaxLength(19);
+            e.HasIndex(x => x.VerificationCode).IsUnique().HasFilter("[VerificationCode] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.StartedAt });
         });
         b.Entity<StockReservation>(e => { e.HasNoKey(); e.ToView(Reservations.ViewName); e.Property(x => x.Reserved).HasPrecision(18, 3); });
 

@@ -36,6 +36,8 @@ services.AddIdentityCore<AppUser>(o =>
         o.Password.RequireNonAlphanumeric = false;
         o.Lockout.MaxFailedAccessAttempts = 8;
         o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(10);
+        // 0.30.0: store schema 3 adds the passkeys table (for passkey sign-in later); nothing in 0.30.0 uses passkeys yet.
+        o.Stores.SchemaVersion = DesignTimeFactory.IdentitySchema;
     })
     .AddEntityFrameworkStores<CmmsDbContext>()
     .AddSignInManager()

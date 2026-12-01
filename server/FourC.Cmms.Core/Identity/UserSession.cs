@@ -22,4 +22,10 @@ public class UserSession : Entity, ITenantOwned
     public DateTimeOffset? ExpiresAt { get; set; }
     /// <summary>The phone app's Firebase token for push notifications (0.11.0); signing the device out removes it.</summary>
     public string? PushToken { get; set; }
+    /// <summary>0.30.0: the country the sign-in came from (two letters, from the edge), for the new-country alert; null = unknown.</summary>
+    public string? Country { get; set; }
+    /// <summary>0.30.0: the latest the sign-in may last whatever its use (the organization's maximum session length); null = no maximum.</summary>
+    public DateTimeOffset? NotAfter { get; set; }
+    /// <summary>0.30.0: a sign-in from the phone app (idle limits don't apply to it).</summary>
+    public bool AppSession { get; set; }
 }
