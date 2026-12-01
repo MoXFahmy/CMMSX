@@ -1,7 +1,8 @@
-# CMX: CWorks support access (design)
+# CMX 0.30.1: CWorks support access (design)
 
-**Draft, 1 Dec 2026. Not yet approved by the owner.** Choices the owner made are marked **(owner)**; everything else is Claude's call
-and is marked **(my call)** so the owner can check it while reading. Nothing is built. Release number: proposed in section 11.
+**Approved by the owner on 1 Dec 2026 ("Approve as 0.30.1").** Choices the owner made are marked **(owner)**; everything else is
+Claude's call and is marked **(my call)**; the owner read and approved them with the document. Nothing is built. It is built as
+**0.30.1**, after 0.30.0 is live (section 11).
 
 ## 1. Why
 
@@ -307,6 +308,7 @@ every permission:
 
 - **After 0.30.0 is live**, because it changes the same sign-in code (`Sessions.ValidateAsync`, the login checks), Settings › Security and
   the access review that 0.30.0 is building now. Building it in parallel would mean a hard merge in the sign-in path.
-- **Proposed number: 0.30.1**, right after 0.30.0 and before 0.31.0 (Ask CMX), like the 0.29.x client-readiness releases. It is a
-  medium release (roughly 10 to 12 build tasks). The owner decides the number and the order.
+- **0.30.1 (owner, 1 Dec 2026)**, right after 0.30.0 and before 0.31.0 (Ask CMX), like the 0.29.x client-readiness releases. It is a
+  medium release (roughly 10 to 12 build tasks).
+- **The build plan is written once 0.30.0 is merged**, against the code as merged (section 10), on this branch rebased onto main.
 - The owner's go-ahead for an unattended 0.30.0 release does not cover it; building, merging and releasing it each need the owner's word.
