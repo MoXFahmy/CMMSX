@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countLines, looksLikeAddress, statusLine } from './certificate';
+import { countLines, fmtDateIn, fmtDateTimeIn, looksLikeAddress, statusLine } from './certificate';
 import { verifyLink } from '@/pages/settings/accessReview';
 
 describe('deletion certificate', () => {
@@ -25,6 +25,15 @@ describe('deletion certificate', () => {
     expect(line).toContain('2 files could not be erased');
     expect(line).not.toContain('Ireland are still');
     expect(statusLine({ final: false, irelandPurgedAt: null, filesNotDeleted: 1 })).toContain('1 file could not be erased');
+  });
+
+  it('shows a moment in the clients own zone, whatever the readers zone is', () => {
+    // 22:30 UTC on 10 Jan is 00:30 on 11 Jan in Cairo (UTC+2 in winter), and still 10 Jan in UTC.
+    expect(fmtDateIn('2027-01-10T22:30:00Z', 'Africa/Cairo')).toBe('11 Jan 2027');
+    expect(fmtDateIn('2027-01-10T22:30:00Z', 'UTC')).toBe('10 Jan 2027');
+    expect(fmtDateTimeIn('2027-01-10T22:30:00Z', 'Africa/Cairo')).toContain('00:30');
+    expect(statusLine({ final: true, irelandPurgedAt: '2027-01-10T22:30:00Z', filesNotDeleted: 0, timeZone: 'Africa/Cairo' })).toContain('11 Jan 2027');
+    expect(fmtDateIn('2027-01-10T22:30:00Z', 'Not/AZone')).toMatch(/Jan 2027/); // an unknown zone doesn't break the page
   });
 
   it('lists what was removed, biggest first, leaving out empty kinds', () => {

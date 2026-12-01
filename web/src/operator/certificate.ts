@@ -13,7 +13,21 @@ export type DeletionCertificate = {
   /** Null while some files could not be erased (filesNotDeleted > 0). */
   londonFilesErasedAt: string | null; filesNotDeleted: number; londonVersionsGoneBy: string;
   irelandPurgedAt: string | null; databaseCopiesGoneBy: string;
+  /** The client's own time zone (IANA): the certificate's dates are the days and times there, whatever the reader's zone. */
+  timeZone: string;
 };
+
+const inZone = (v: string | null | undefined, timeZone: string | undefined, withTime: boolean): string => {
+  if (!v) return '—';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return v;
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric', ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}) };
+  try { return new Intl.DateTimeFormat('en-GB', { ...opts, timeZone }).format(d); } catch { return new Intl.DateTimeFormat('en-GB', opts).format(d); } // an unknown zone: the reader's own
+};
+/** A moment as the day in the client's time zone ("11 Jan 2027"). Days that are only dates (gone-by dates) are shown with `fmtDate` as they are. */
+export const fmtDateIn = (v: string | null | undefined, timeZone: string | undefined) => inZone(v, timeZone, false);
+/** A moment as day and time in the client's time zone. */
+export const fmtDateTimeIn = (v: string | null | undefined, timeZone: string | undefined) => inZone(v, timeZone, true);
 
 export const CERTIFICATE_KEY = (id: string) => ['operator', 'deletions', id, 'certificate'];
 
@@ -21,8 +35,8 @@ export const CERTIFICATE_KEY = (id: string) => ['operator', 'deletions', id, 'ce
  * Where the certificate stands, in one line. The copies in Ireland go within 35 days (about five weeks): an export copy is hidden at 30 days, but
  * its locked version goes a few days later, so the text never says 30.
  */
-export function statusLine(c: Pick<DeletionCertificate, 'final' | 'irelandPurgedAt' | 'filesNotDeleted'>): string {
-  if (c.final && c.irelandPurgedAt) return `Final. The copies kept in Ireland were purged on ${fmtDate(c.irelandPurgedAt)}.`;
+export function statusLine(c: Pick<DeletionCertificate, 'final' | 'irelandPurgedAt' | 'filesNotDeleted'> & { timeZone?: string }): string {
+  if (c.final && c.irelandPurgedAt) return `Final. The copies kept in Ireland were purged on ${fmtDateIn(c.irelandPurgedAt, c.timeZone)}.`;
   const waiting: string[] = [];
   if (!c.irelandPurgedAt) waiting.push('the copies kept in Ireland are still to be purged, within 35 days of the deletion (about five weeks)');
   if (c.filesNotDeleted > 0) waiting.push(filesText(c.filesNotDeleted));

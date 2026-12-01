@@ -731,7 +731,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         Assert.Equal(JsonValueKind.Object, c.GetProperty("counts").ValueKind);
         // Every field of the contract, and no more.
         Assert.Equal(["clientId", "clientName", "code", "counts", "createdAt", "databaseCopiesGoneBy", "deletedAt", "deletedBy", "exportUsed", "filesNotDeleted", "final",
-            "irelandPurgedAt", "londonFilesErasedAt", "londonVersionsGoneBy", "skippedExportReason"], c.EnumerateObject().Select(p => p.Name).Order().ToArray());
+            "irelandPurgedAt", "londonFilesErasedAt", "londonVersionsGoneBy", "skippedExportReason", "timeZone"], c.EnumerateObject().Select(p => p.Name).Order().ToArray());
     }
 
     [SkippableFact]

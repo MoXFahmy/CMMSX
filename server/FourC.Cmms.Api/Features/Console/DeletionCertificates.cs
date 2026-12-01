@@ -100,7 +100,7 @@ public static class DeletionCertificates
         {
             code, final = f.Final, clientName = f.ClientName, clientId = f.ClientId, createdAt = f.CreatedAt, deletedAt = f.DeletedAt, deletedBy = f.DeletedBy,
             counts = f.Counts, exportUsed = f.ExportUsed, skippedExportReason = f.SkippedExportReason, londonFilesErasedAt = f.LondonFilesErasedAt, filesNotDeleted = f.FilesNotDeleted,
-            londonVersionsGoneBy = f.LondonVersionsGoneBy, irelandPurgedAt = f.IrelandPurgedAt, databaseCopiesGoneBy = f.DatabaseCopiesGoneBy,
+            londonVersionsGoneBy = f.LondonVersionsGoneBy, irelandPurgedAt = f.IrelandPurgedAt, databaseCopiesGoneBy = f.DatabaseCopiesGoneBy, timeZone = f.TimeZone,
         });
     }
 

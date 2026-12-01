@@ -6,8 +6,8 @@ import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/PageHeader';
 import { verifyLink } from '@/pages/settings/accessReview';
 import { operatorApi, errorText } from './api';
-import { CERTIFICATE_KEY, countLines, filesText, looksLikeAddress, statusLine, type DeletionCertificate } from './certificate';
-import { fmtDate, fmtDateTime } from './clients';
+import { CERTIFICATE_KEY, countLines, filesText, fmtDateIn, fmtDateTimeIn, looksLikeAddress, statusLine, type DeletionCertificate } from './certificate';
+import { fmtDate } from './clients';
 import { done, useOperator } from './ui';
 
 /** An Owner types the address now; it is sent to the server once and is not kept (the server blanks it as soon as the e-mail is sent). */
@@ -63,10 +63,10 @@ export function DeletionCertificatePage() {
   const c = q.data;
   const owner = me?.role === 'Owner';
   const rows: [string, string][] = [
-    ['Client', c.clientName], ['Client id', c.clientId], ['Created', fmtDate(c.createdAt)], ['Deleted', fmtDateTime(c.deletedAt)], ['Deleted by', c.deletedBy],
+    ['Client', c.clientName], ['Client id', c.clientId], ['Created', fmtDateIn(c.createdAt, c.timeZone)], ['Deleted', fmtDateTimeIn(c.deletedAt, c.timeZone)], ['Deleted by', c.deletedBy],
     ['Export', c.exportUsed ? 'An export was made before the deletion.' : `No export: ${c.skippedExportReason ?? 'no reason recorded'}`],
-    ['London files erased', c.londonFilesErasedAt && c.filesNotDeleted === 0 ? fmtDateTime(c.londonFilesErasedAt) : filesText(c.filesNotDeleted)], ['London old versions gone by', fmtDate(c.londonVersionsGoneBy)],
-    ['Ireland copies purged', c.irelandPurgedAt ? fmtDateTime(c.irelandPurgedAt) : 'Not yet'], ['Database backups gone by', fmtDate(c.databaseCopiesGoneBy)],
+    ['London files erased', c.londonFilesErasedAt && c.filesNotDeleted === 0 ? fmtDateTimeIn(c.londonFilesErasedAt, c.timeZone) : filesText(c.filesNotDeleted)], ['London old versions gone by', fmtDate(c.londonVersionsGoneBy)],
+    ['Ireland copies purged', c.irelandPurgedAt ? fmtDateTimeIn(c.irelandPurgedAt, c.timeZone) : 'Not yet'], ['Database backups gone by', fmtDate(c.databaseCopiesGoneBy)],
   ];
   const removed = countLines(c.counts);
   return (
