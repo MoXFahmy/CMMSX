@@ -87,3 +87,8 @@ export function hintOf(e: unknown): string | null {
   const body = e && typeof e === 'object' ? (e as { body?: { hint?: unknown; detail?: unknown } }).body : undefined;
   return body?.hint === 'check-time' && typeof body.detail === 'string' && body.detail ? body.detail : null;
 }
+
+/** The offered methods that can be used here: a passkey only where passkeys are offered (not the CloudFront address, not a browser without them). */
+export function usableMethods(methods: TwoStepMethod[], passkeysHere: boolean): TwoStepMethod[] {
+  return methods.filter((m) => m !== 'passkey' || passkeysHere);
+}

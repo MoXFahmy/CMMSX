@@ -24,6 +24,27 @@ export function signInStep(status: number, body: unknown): SignInStep {
   return 'error';
 }
 
+/** The card a step shows (the login page's own stages). */
+export type Card = 'renew' | 'unconfirmed' | 'ended' | 'other-session' | 'code' | 'setup' | 'new-password' | 'unavailable';
+
+/** Where any answer that isn't done or a plain error leads, from whichever step it came (password, renewing, a code, a passkey). */
+export function cardFor(step: SignInStep): Card | null {
+  switch (step) {
+    case 'renew': return 'renew';
+    case 'unconfirmed': return 'unconfirmed';
+    case 'ended': return 'ended';
+    case 'other-session': return 'other-session';
+    case 'two-step': return 'code';
+    case 'two-step-setup': return 'setup';
+    case 'new-password': return 'new-password';
+    case 'two-step-unavailable': return 'unavailable';
+    default: return null;
+  }
+}
+
+/** These two are shown on the first card, so they end any step in progress (a pending sign-in, the one-session question, renewing). */
+export const endsSteps = (card: Card | null) => card === 'unconfirmed' || card === 'ended';
+
 /** Set when a signed-in request was refused because the password expired; the sign-in page then says why. */
 export const PASSWORD_EXPIRED_FLAG = 'cmx.passwordExpired';
 

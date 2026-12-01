@@ -7,8 +7,8 @@ import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, post } from '@/api/client';
 import { appVersionLabel, fromNow, handleFormError, notifyError } from '@/components/utils';
-import { PASSWORD_EXPIRED_FLAG, signInStep } from './auth/signIn';
-import { hintOf, methodsOf, titleOf, type TwoStepMethod } from './auth/twoStep';
+import { PASSWORD_EXPIRED_FLAG, cardFor, endsSteps, signInStep } from './auth/signIn';
+import { hintOf, methodsOf, titleOf, usableMethods, type TwoStepMethod } from './auth/twoStep';
 import { TwoStepForm } from './auth/TwoStepForm';
 import { TwoStepSetupAtSignIn } from './auth/TwoStepSetup';
 import { PasskeyButton, useAuthOptions, usePasskeysOffered } from './auth/PasskeyButton';
@@ -188,10 +188,12 @@ export function LoginPage() {
     const body = (e.body ?? {}) as { title?: string; device?: string; lastSeenAt?: string };
     const message = body.title ?? e.message; // a 403's own message is a fixed one; the title is the server's, in the reader's language
     setNotice(null);
+    // The first card's own notices end any step in progress, so they can be seen.
+    if (endsSteps(cardFor(step))) { setTicket(null); setOther(null); setRenew(null); }
     if (step === 'renew') { setRenew({ creds, message }); return true; }
     if (step === 'unconfirmed') { setUnconfirmed(message); return true; }
     if (step === 'ended') { setEnded(message); return true; }
-    if (step === 'other-session') { setOther({ creds, device: body.device ?? '', lastSeenAt: body.lastSeenAt, ticket: viaTicket }); return true; }
+    if (step === 'other-session') { setRenew(null); setOther({ creds, device: body.device ?? '', lastSeenAt: body.lastSeenAt, ticket: viaTicket }); return true; }
     if (step === 'two-step') { setWho(creds); setRenew(null); setTicket({ name: 'code', methods: methodsOf(e.body), message, error: null, hint: null }); return true; }
     if (step === 'two-step-setup') { setWho(creds); setRenew(null); setTicket({ name: 'setup', message }); return true; }
     if (step === 'new-password') { setWho(creds); setRenew(null); chooseForm.reset(); setTicket({ name: 'new-password', message }); return true; }
@@ -234,10 +236,10 @@ export function LoginPage() {
       await after();
     } catch (e) {
       // The new password is saved before the one-session question, so confirming signs in with it.
-      if (e instanceof ApiError && signInStep(e.status, e.body) === 'other-session') { setRenew(null); next(e, { ...renew.creds, password: v.newPassword }); }
-      // With two-step the second step comes first, and the new password after it (0.30.0).
-      else if (e instanceof ApiError && signInStep(e.status, e.body) === 'two-step') next(e, renew.creds);
-      else handleFormError(renewForm, e);
+      // Every other next card too (0.30.0): the second step, setting up the authenticator (the new password is already saved by then),
+      // a new password after the second step, no usable method here, the subscription having ended.
+      const answered = e instanceof ApiError && cardFor(signInStep(e.status, e.body)) !== null;
+      if (!answered || !next(e, { ...renew.creds, password: v.newPassword })) handleFormError(renewForm, e);
     } finally { setBusy(false); }
   });
   const submitNewPassword = chooseForm.onSubmit(async (v) => {
@@ -264,14 +266,27 @@ export function LoginPage() {
     );
   }
 
+  // Nothing offered can be used here (a passkey-only person on the CloudFront address or in a browser without passkeys): say where it can.
+  const usable = ticket?.name === 'code' ? usableMethods(ticket.methods, passkeys) : [];
+  if (ticket?.name === 'code' && usable.length === 0) {
+    return (
+      <AuthFrame title={t('auth.twoStepTitle')} subtitle={who.email}>
+        <Stack>
+          <Alert color="red" variant="light" role="alert">{t('auth.noMethodHere')}</Alert>
+          <Button variant="default" onClick={() => restart()} fullWidth>{t('auth.backToSignIn')}</Button>
+        </Stack>
+      </AuthFrame>
+    );
+  }
+
   if (ticket?.name === 'code') {
-    const passkeyButton = ticket.methods.includes('passkey')
+    const passkeyButton = usable.includes('passkey')
       ? <PasskeyButton email={who.email} rememberMe={who.rememberMe} technician={technician} label={t('auth.passkeyInstead')}
           onSignedIn={after} onProblem={(e) => onTicketRefusal(e, (message, hint) => setTicket({ ...ticket, error: message, hint }))} />
       : null;
     return (
       <AuthFrame title={t('auth.twoStepTitle')} subtitle={who.email}>
-        <TwoStepForm methods={ticket.methods} busy={busy} error={ticket.error} hint={ticket.hint} intro={ticket.message} passkey={passkeyButton}
+        <TwoStepForm methods={usable} busy={busy} error={ticket.error} hint={ticket.hint} intro={ticket.message} passkey={passkeyButton}
           onBack={() => restart()}
           onSubmit={(answer) => void ticketPost('/auth/two-step', answer, (message, hint) => setTicket({ ...ticket, error: message, hint }))} />
       </AuthFrame>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codesFile, codesFileName, isPhone, looksLikeRecoveryCode, methodsOf, normaliseCode, otpauthHref, passkeysOffered, proofOf, titleOf } from './twoStep';
+import { codesFile, codesFileName, isPhone, looksLikeRecoveryCode, methodsOf, normaliseCode, otpauthHref, passkeysOffered, proofOf, titleOf, usableMethods } from './twoStep';
 
 describe('codes (0.30.0)', () => {
   it('normaliseCode keeps the digits, at most six', () => {
@@ -105,5 +105,13 @@ describe('titleOf', () => {
     expect(titleOf({ message: 'You do not have permission to do this.', body: { title: 'Sign in on the web with your passkey.' } })).toBe('Sign in on the web with your passkey.');
     expect(titleOf(new Error('No connection.'))).toBe('No connection.');
     expect(titleOf('x')).toBe('Something went wrong');
+  });
+});
+
+describe('usableMethods', () => {
+  it('drops the passkey where passkeys are not offered, leaving nothing for a passkey-only person', () => {
+    expect(usableMethods(['passkey'], false)).toEqual([]);
+    expect(usableMethods(['authenticator', 'recovery', 'passkey'], false)).toEqual(['authenticator', 'recovery']);
+    expect(usableMethods(['passkey', 'recovery'], true)).toEqual(['passkey', 'recovery']);
   });
 });

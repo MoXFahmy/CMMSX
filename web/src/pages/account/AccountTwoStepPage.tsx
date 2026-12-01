@@ -10,7 +10,8 @@ import { fmtDateTime, notifySuccess } from '@/components/utils';
 import { RecoveryCodes, TwoStepSetup, type SetupData } from '../auth/TwoStepSetup';
 import { usePasskeysOffered } from '../auth/PasskeyButton';
 import { proofOf, titleOf } from '../auth/twoStep';
-import { credentialToJson, passkeyDeclined, toCreateOptions, type CreationOptionsJson } from '../auth/webauthn';
+import { passkeyDeclined } from '../auth/webauthn';
+import { addPasskey, startAuthenticator } from './steps';
 
 type Passkey = { id: string; name: string; createdAt: string };
 type MyTwoStep = { enabled: boolean; required: boolean; authenticator: boolean; recoveryCodesLeft: number; passkeys: Passkey[] };
@@ -89,7 +90,7 @@ function AuthenticatorModal({ state, opened, onClose }: { state: MyTwoStep; open
 
   const start = async () => {
     setLoading(true); setError(null);
-    try { setSetup(await post<SetupData>(BASE + '/authenticator/start', proofOf(proof))); }
+    try { setSetup(await startAuthenticator<SetupData>(BASE, proof, { post }, () => setProof(''))); }
     catch (e) { setError(titleOf(e)); }
     finally { setLoading(false); }
   };
@@ -173,15 +174,8 @@ function AddPasskeyModal({ state, opened, onClose }: { state: MyTwoStep; opened:
   const [proof, setProof] = useState('');
   useEffect(() => { if (!opened) { setName(''); setPassword(''); setProof(''); } }, [opened]);
   const add = async () => {
-    const clean = name.trim();
-    if (!clean || clean.length > 60) throw new Error(t('myTwoStep.passkeyNameRule'));
-    // The password and proof are checked here, before the browser asks the person to make anything.
-    const options = await post<CreationOptionsJson>('/auth/me/passkeys/options', { password, ...proofOf(proof) });
-    let cred: Credential | null;
-    try { cred = await navigator.credentials.create({ publicKey: toCreateOptions(options) }); }
-    catch (e) { if (passkeyDeclined(e)) throw new Error(t('myTwoStep.passkeyDeclined')); throw e; }
-    if (!cred) throw new Error(t('myTwoStep.passkeyDeclined'));
-    await post('/auth/me/passkeys', { credentialJson: JSON.stringify(credentialToJson(cred as PublicKeyCredential)), name: clean });
+    const clean = await addPasskey({ name, password, proof, nameRule: t('myTwoStep.passkeyNameRule'), declined: t('myTwoStep.passkeyDeclined') },
+      { post, create: (publicKey) => navigator.credentials.create({ publicKey }), isDeclined: passkeyDeclined }, () => setProof(''));
     notifySuccess(t('myTwoStep.passkeyAdded', { name: clean }));
     await changed();
     onClose();

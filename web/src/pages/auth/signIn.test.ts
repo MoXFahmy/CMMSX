@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SECURITY, securityProblems, signInStep } from './signIn';
+import { DEFAULT_SECURITY, cardFor, endsSteps, securityProblems, signInStep } from './signIn';
 
 describe('sign-in answers (0.25.0)', () => {
   it('signInStep maps each answer', () => {
@@ -24,6 +24,26 @@ describe('sign-in answers (0.25.0)', () => {
     // Only a 403 carries these: the same word in another status is an error.
     expect(signInStep(401, { code: 'two-step' })).toBe('error');
     expect(signInStep(400, { code: 'new-password' })).toBe('error');
+  });
+
+  it('every next answer leads to a card, whichever step it came from (renewing included)', () => {
+    const card = (code: string, status = 403) => cardFor(signInStep(status, { code }));
+    expect(card('two-step-setup')).toBe('setup'); // renew-password saved the new password, then asks for the setup
+    expect(card('two-step')).toBe('code');
+    expect(card('new-password')).toBe('new-password');
+    expect(card('two-step-unavailable')).toBe('unavailable');
+    expect(card('subscription-ended')).toBe('ended');
+    expect(card('email-unconfirmed')).toBe('unconfirmed');
+    expect(card('other-session', 409)).toBe('other-session');
+    expect(card('nothing')).toBeNull();
+    expect(cardFor('done')).toBeNull();
+  });
+
+  it('the first card\'s notices end the steps in progress', () => {
+    expect(endsSteps('ended')).toBe(true);
+    expect(endsSteps('unconfirmed')).toBe(true);
+    expect(endsSteps('code')).toBe(false);
+    expect(endsSteps(null)).toBe(false);
   });
 
   it('securityProblems checks the ranges', () => {
