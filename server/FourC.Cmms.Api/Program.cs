@@ -44,8 +44,13 @@ services.AddIdentityCore<AppUser>(o =>
     .AddClaimsPrincipalFactory<AppClaimsFactory>()
     .AddDefaultTokenProviders();
 
-// Sign-in cookies are encrypted with keys kept in the database, so sessions survive restarts and redeployments.
-services.AddDataProtection().SetApplicationName("FourC.Cmms").PersistKeysToDbContext<CmmsDbContext>();
+// The master key and the keys derived from it (0.30.0); a master key shorter than 32 characters stops the start.
+var securityKeys = SecurityKeys.FromConfig(builder.Configuration);
+services.AddSingleton(securityKeys);
+
+// Sign-in cookies are encrypted with keys kept in the database, so sessions survive restarts and redeployments. The keys themselves are
+// encrypted with a key from the master key (0.30.0), so the table alone opens nothing.
+services.AddDataProtection().SetApplicationName("FourC.Cmms").PersistKeysToDbContext<CmmsDbContext>().ProtectKeysWithMasterKey(securityKeys);
 
 // A request carrying an API key (0.26.0) is signed in by the key, never by a cookie it also carries; everything else by the cookie.
 services.AddAuthentication(ApiKeyAuth.Smart)
@@ -77,8 +82,6 @@ services.ConfigureApplicationCookie(o =>
 });
 services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(5));
 
-// The master key and the keys derived from it (0.30.0); a master key shorter than 32 characters stops the start.
-services.AddSingleton(SecurityKeys.FromConfig(builder.Configuration));
 services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 services.AddSingleton<PermissionService>();
@@ -188,6 +191,8 @@ if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
     if (await FourC.Cmms.Core.Services.DatabaseSettings.EnsureReadCommittedSnapshotAsync(db))
         app.Logger.LogInformation("Turned on READ_COMMITTED_SNAPSHOT: reads no longer wait for other people's unsaved work.");
     await FourC.Cmms.Core.Services.DueBackfill.RunAsync(db);
+    // A key ring made before 0.30.0 holds its keys in plain text: with a master key set, the keys made from now on are encrypted.
+    await KeyRingProtection.EnsureEncryptedDefaultKeyAsync(app.Services);
     // Brands, models and units from the texts records carry (0.21.0): builds the starting lists on upgrade, then a few queries.
     await FourC.Cmms.Core.Services.ReferenceLists.ReconcileAllAsync(db, failed: (tenant, e) =>
         app.Logger.LogError(e, "Couldn't build the brand, model and unit lists for organization {Tenant}; it keeps working without them.", tenant));

@@ -255,6 +255,21 @@ public static class OperatorAuth
     public static byte[] UnprotectSecret(IDataProtectionProvider protection, string protectedSecret) =>
         protection.CreateProtector(TotpPurpose).Unprotect(Convert.FromBase64String(protectedSecret));
 
+    /// <summary>
+    /// Opens <paramref name="op"/>'s authenticator secret. When the key ring has moved on (a new default key, as when 0.30.0 starts encrypting
+    /// the ring) the same secret is protected again with the current key on the tracked operator, to be kept by the caller's next save; the
+    /// secret itself never changes.
+    /// </summary>
+    public static byte[] UnprotectSecret(IDataProtectionProvider protection, Operator op)
+    {
+        var protector = protection.CreateProtector(TotpPurpose);
+        var stored = Convert.FromBase64String(op.ProtectedTotpSecret!);
+        if (protector is not IPersistedDataProtector persisted) return protector.Unprotect(stored);
+        var secret = persisted.DangerousUnprotect(stored, ignoreRevocationErrors: false, out var requiresMigration, out _);
+        if (requiresMigration) op.ProtectedTotpSecret = ProtectSecret(protection, secret);
+        return secret;
+    }
+
     // ---------------- Setup links ----------------
 
     /// <summary>

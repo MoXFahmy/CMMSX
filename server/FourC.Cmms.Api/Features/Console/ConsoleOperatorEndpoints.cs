@@ -128,7 +128,7 @@ public static class ConsoleOperatorEndpoints
             bool right;
             if (!string.IsNullOrWhiteSpace(req.Code))
             {
-                right = Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step);
+                right = Totp.Verify(OperatorAuth.UnprotectSecret(protection, op), req.Code, now, op.LastTotpStep, out var step);
                 if (right) op.LastTotpStep = step; // this code, and every earlier one, never works again
             }
             else right = RecoveryCodes.TryUse(op.RecoveryCodeHashes, req.RecoveryCode, keys.RecoveryCodeKey, allowLegacy: true);
@@ -207,7 +207,7 @@ public static class ConsoleOperatorEndpoints
         {
             var op = await OperatorAuth.LockAsync(db, id, tk);
             if (op is not { IsActive: true, TotpConfirmedAt: not null, ProtectedTotpSecret: not null } || op.LockedUntil > now) return null;
-            if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step))
+            if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op), req.Code, now, op.LastTotpStep, out var step))
             {
                 OperatorAuth.CountFailure(op, now);
                 await db.SaveChangesAsync(tk);
@@ -287,7 +287,7 @@ public static class ConsoleOperatorEndpoints
         {
             if (await HoldSetupOperatorAsync(db, id, req.Token!, now, tk) is not { } op) return (BadLink, (string[]?)null);
             if (op.PasswordHash is null || op.ProtectedTotpSecret is null) return ("Choose a password first.", null);
-            if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op.ProtectedTotpSecret), req.Code, now, op.LastTotpStep, out var step)) return (WrongCode, null);
+            if (!Totp.Verify(OperatorAuth.UnprotectSecret(protection, op), req.Code, now, op.LastTotpStep, out var step)) return (WrongCode, null);
             var (recovery, hashes) = RecoveryCodes.New(keys.RecoveryCodeKey);
             op.LastTotpStep = step;
             op.TotpConfirmedAt = now;
