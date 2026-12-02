@@ -121,6 +121,16 @@ you hold in the console. The account has no password, is never listed among the 
 count as a user. Nothing you change is hidden: each change shows in the client's activity log and on each record's History as
 **CWorks (your name)**, for example "CWorks (Mona)".
 
+A few places look a person up by their account instead of keeping the name written with the change. There the account's own name,
+**CWorks support**, shows without yours:
+- the e-mail a person gets when an administrator signs them out everywhere with **Reset two-step** (who reset it);
+- an asset's **Created by** and **Updated by**, and **Transferred by** in its transfers;
+- a work request's **Requester** when none is typed in, and **Decided by**;
+- **Uploaded by** on a record's attachments and in **Settings › Storage**;
+- the activity log's person filter, by design: choose **CWorks support** there to see every visit and change.
+
+The activity log's lines and each record's History always name you.
+
 ### How to open one
 1. Open the client's page and press **Open client**.
 2. Optionally type a **reason**, up to 200 characters. The client sees it, so write it for them. The dialog repeats what happens next.
@@ -147,7 +157,7 @@ The client cannot refuse, limit or end a visit. They see it, and can raise it wi
 |---|---|
 | Active | Yes, full access. |
 | Ending soon | Yes, full access. |
-| Being set up from 4CSQL (before **Go live**) | Yes, full access, **unless a 4CSQL import is running** into it: then you can look but not change (the app says "A 4CSQL import is running into this organization. Changes open when it ends."). Checks and imports waiting to start do not count. |
+| Being set up from 4CSQL (before **Go live**) | Yes, full access, **unless a 4CSQL import is running** into it: then you can look but not change (the app says "A 4CSQL import is running into this organization. Changes open when it ends."). Checks, and imports still queued or waiting for the night window, do not count. |
 | Read-only | Yes, but you can look only, not change, as for the client's own people. |
 | Suspended | Cannot open. Reactivate first. |
 | Due for deletion | Cannot open. |
@@ -158,8 +168,8 @@ A sign-up that has not been confirmed cannot be opened either.
 ### Rules while you are inside
 - **Opening replaces this browser's own client sign-in.** The browser holds one client sign-in. If it was signed in to a CMX
   organization (its own or another client), that sign-in ends. One console session has one open visit: opening another client ends
-  the first visit, and an old tab of the first client reloads to the app's start page instead of saving into the wrong
-  organization.
+  the first visit. A tab that belongs to another sign-in (an old tab of the first client, or of the browser's own earlier sign-in)
+  is refused before anything is saved, and reloads to the app's start page under the sign-in the browser holds now.
 - **CWorks' allowed networks apply to the whole visit** (see [Limiting where the console can be reached from](#limiting-where-the-console-can-be-reached-from)),
   on every request, not only when you open it. The **client's own** two-step, allowed networks, one-session-per-person,
   session-length and password rules do **not** stop the visit; they still apply to the client's own people.

@@ -120,8 +120,10 @@ CWorks console. Nothing is set up on your side and nothing is counted as a user.
   **CWorks support visit ended** (how it ended and how many minutes it lasted: they left, signed out of the console, the console
   session ran out, their sign-in was reset or they were deactivated, they opened another client, they were outside CWorks' allowed
   networks, or your organization was suspended or deleted).
-- **Every change shows as "CWorks (name)"**, for example "CWorks (Mona)", in the activity log, in each record's History tab and in
-  the fields that show who last changed something. The source column reads **CWorks**.
+- **Every change shows as "CWorks (name)"**, for example "CWorks (Mona)", in the activity log and in each record's History tab. A few
+  screens look the person up instead of keeping their name, and show **CWorks support** there (an asset's Created by and Updated by,
+  for example). The source column reads **Web**, as for any change made in the browser; only the visit's start line reads **CWorks**.
+  To see everything CWorks did, use the person filter, below.
 - **Find the visits.** In **Settings › Activity log**, choose the person **CWorks support**. Open it from **Settings › Security** with
   **See visits**. The account appears nowhere else: it is not in Settings › Users, in pickers or in lists of people.
 - **The e-mail.** The people who can manage settings get an e-mail when a visit begins, naming the person, the time and the reason.
