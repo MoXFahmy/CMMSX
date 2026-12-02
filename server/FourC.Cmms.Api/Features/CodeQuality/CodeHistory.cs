@@ -29,6 +29,13 @@ public sealed record LastJob(Guid Id, string Number, string Title, DateTimeOffse
 public sealed record CodeHistoryDto(List<HistoryRow> Asset, List<HistoryRow> Model, List<HistoryRow> Category, List<HistoryRow> Organization, List<LastJob> LastJobs);
 
 /// <summary>
+/// The phone's code history (0.31.0), shared by its jobs: each tier's rows once per asset, model key (<see cref="HistoryKey.ModelKey"/>) and
+/// category, the organization's rows once, and each asset's last jobs. A job's tiers are the entries under its own keys.
+/// </summary>
+public sealed record CodeHistoryBundle(Dictionary<Guid, List<HistoryRow>> Assets, Dictionary<string, List<HistoryRow>> Models,
+    Dictionary<Guid, List<HistoryRow>> Categories, List<HistoryRow> Organization, Dictionary<Guid, List<LastJob>> LastJobs);
+
+/// <summary>
 /// 0.31.0: the failure codes used on past, finished work, in tiers (the asset, its model, its category, the organization),
 /// which the suggestion rule (<see cref="CodeSuggest"/>) and the completion and past checks read.
 /// </summary>
@@ -161,20 +168,117 @@ public static class CodeHistory
     /// <summary>The newest <see cref="LastJobsCount"/> finished jobs on the asset, with their code names in the viewer's language.</summary>
     public static async Task<List<LastJob>> LastJobsAsync(IQueryable<WorkOrder> done, Guid assetId, Guid? exclude, CancellationToken ct)
     {
-        var ar = Bilingual.Arabic;
         var rows = await done.Where(w => w.AssetId == assetId && w.Id != exclude)
             .OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(LastJobsCount)
-            .Select(w => new
-            {
-                w.Id, w.Number, Title = ar && w.TitleAr != null ? w.TitleAr : w.Title, CompletedAt = w.CompletedAt!.Value,
-                SymptomId = w.SymptomId, SymptomCode = w.Symptom != null ? w.Symptom.Code : null, SymptomName = w.Symptom != null ? (ar && w.Symptom.NameAr != null ? w.Symptom.NameAr : w.Symptom.Name) : null,
-                CauseId = w.FailureCodeId, CauseCode = w.FailureCode != null ? w.FailureCode.Code : null, CauseName = w.FailureCode != null ? (ar && w.FailureCode.NameAr != null ? w.FailureCode.NameAr : w.FailureCode.Name) : null,
-                RemedyId = w.RemedyId, RemedyCode = w.Remedy != null ? w.Remedy.Code : null, RemedyName = w.Remedy != null ? (ar && w.Remedy.NameAr != null ? w.Remedy.NameAr : w.Remedy.Name) : null,
-            }).ToListAsync(ct);
-        CodeName? Name(Guid? id, string? code, string? name) => id is { } i && code is not null ? new CodeName(i, code, name ?? code) : null;
-        return rows.Select(r => new LastJob(r.Id, r.Number, r.Title, r.CompletedAt,
-            Name(r.SymptomId, r.SymptomCode, r.SymptomName), Name(r.CauseId, r.CauseCode, r.CauseName), Name(r.RemedyId, r.RemedyCode, r.RemedyName))).ToList();
+            .Select(LastJobRow.From(Bilingual.Arabic)).ToListAsync(ct);
+        return rows.Select(r => r.ToLastJob()).ToList();
     }
+
+    /// <summary>A last job as read from the database (shared by <see cref="LastJobsAsync"/> and <see cref="BundleAsync"/>).</summary>
+    private sealed class LastJobRow
+    {
+        public Guid Id { get; init; }
+        public Guid? AssetId { get; init; }
+        public string Number { get; init; } = "";
+        public string Title { get; init; } = "";
+        public DateTimeOffset CompletedAt { get; init; }
+        public Guid? SymptomId { get; init; }
+        public string? SymptomCode { get; init; }
+        public string? SymptomName { get; init; }
+        public Guid? CauseId { get; init; }
+        public string? CauseCode { get; init; }
+        public string? CauseName { get; init; }
+        public Guid? RemedyId { get; init; }
+        public string? RemedyCode { get; init; }
+        public string? RemedyName { get; init; }
+
+        /// <summary>The title and code names in the viewer's language (<paramref name="ar"/>), else English.</summary>
+        public static System.Linq.Expressions.Expression<Func<WorkOrder, LastJobRow>> From(bool ar) => w => new LastJobRow
+        {
+            Id = w.Id, AssetId = w.AssetId, Number = w.Number, Title = ar && w.TitleAr != null ? w.TitleAr : w.Title, CompletedAt = w.CompletedAt!.Value,
+            SymptomId = w.SymptomId, SymptomCode = w.Symptom != null ? w.Symptom.Code : null, SymptomName = w.Symptom != null ? (ar && w.Symptom.NameAr != null ? w.Symptom.NameAr : w.Symptom.Name) : null,
+            CauseId = w.FailureCodeId, CauseCode = w.FailureCode != null ? w.FailureCode.Code : null, CauseName = w.FailureCode != null ? (ar && w.FailureCode.NameAr != null ? w.FailureCode.NameAr : w.FailureCode.Name) : null,
+            RemedyId = w.RemedyId, RemedyCode = w.Remedy != null ? w.Remedy.Code : null, RemedyName = w.Remedy != null ? (ar && w.Remedy.NameAr != null ? w.Remedy.NameAr : w.Remedy.Name) : null,
+        };
+
+        public LastJob ToLastJob()
+        {
+            static CodeName? Name(Guid? id, string? code, string? name) => id is { } i && code is not null ? new CodeName(i, code, name ?? code) : null;
+            return new LastJob(Id, Number, Title, CompletedAt, Name(SymptomId, SymptomCode, SymptomName), Name(CauseId, CauseCode, CauseName), Name(RemedyId, RemedyCode, RemedyName));
+        }
+    }
+
+    /// <summary>
+    /// The phone's code history for its jobs' keys (0.31.0), from <paramref name="done"/> (the viewer's finished work, see <see cref="Done"/>):
+    /// for each key, row for row what <c>code-history</c> answers. One query per tier takes the newest <see cref="TierCap"/> jobs of every
+    /// asset, model and category at once, with the filters and order of <see cref="NearbyAsync"/>; each key's tiers are then built from its
+    /// three parts with <see cref="Build"/>, as the endpoint builds them. The organization's rows are read once, and every asset's last jobs in
+    /// one query. Nothing is excluded: the phone's jobs are open, so none of them is in the history. Keys with no rows get no entry.
+    /// </summary>
+    public static async Task<CodeHistoryBundle> BundleAsync(IQueryable<WorkOrder> done, IReadOnlyList<HistoryKey> keys, CancellationToken ct)
+    {
+        keys = keys.Distinct().ToList();
+        var assetIds = keys.Where(k => k.AssetId is not null).Select(k => k.AssetId!.Value).Distinct().ToList();
+        var categoryIds = keys.Where(k => k.CategoryId is not null).Select(k => k.CategoryId!.Value).Distinct().ToList();
+        var models = keys.Where(k => k.ModelKey is not null).ToList();
+
+        // EF can't translate GroupBy(..).SelectMany(g => g.Take(n)), so each tier takes its distinct keys and, for each, the newest jobs under
+        // the same filter as NearbyAsync (one query: CROSS APPLY ... TOP(200)).
+        var byAsset = (assetIds.Count == 0 ? [] : await done.Where(w => w.AssetId != null && assetIds.Contains(w.AssetId.Value)).Select(w => w.AssetId).Distinct()
+            .SelectMany(a => done.Where(w => w.AssetId == a).OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(TierCap))
+            .Select(AsJob).ToListAsync(ct)).ToLookup(j => j.AssetId);
+        var byCategory = (categoryIds.Count == 0 ? [] : await done.Where(w => w.Asset!.CategoryId != null && categoryIds.Contains(w.Asset.CategoryId.Value)).Select(w => w.Asset!.CategoryId).Distinct()
+            .SelectMany(c => done.Where(w => w.Asset!.CategoryId == c).OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(TierCap))
+            .Select(AsJob).ToListAsync(ct)).ToLookup(j => j.CategoryId);
+        // Models: each category, maker and model (trimmed and case-insensitive, compared in SQL as NearbyAsync does) is one key.
+        var makers = models.Select(k => k.Manufacturer!.Trim().ToLowerInvariant()).Distinct().ToList();
+        var modelNames = models.Select(k => k.Model!.Trim().ToLowerInvariant()).Distinct().ToList();
+        var modelCategories = models.Select(k => k.CategoryId!.Value).Distinct().ToList();
+        var byModel = (models.Count == 0 ? [] : await done.Where(w => w.Asset!.CategoryId != null && modelCategories.Contains(w.Asset.CategoryId.Value)
+                && w.Asset.Manufacturer != null && w.Asset.Model != null
+                && makers.Contains(w.Asset.Manufacturer.Trim().ToLower()) && modelNames.Contains(w.Asset.Model.Trim().ToLower()))
+            .Select(w => new { w.Asset!.CategoryId, Maker = w.Asset.Manufacturer!.Trim().ToLower(), Model = w.Asset.Model!.Trim().ToLower() }).Distinct()
+            .SelectMany(k => done.Where(w => w.Asset!.CategoryId == k.CategoryId && w.Asset.Manufacturer != null && w.Asset.Model != null
+                    && w.Asset.Manufacturer.Trim().ToLower() == k.Maker && w.Asset.Model.Trim().ToLower() == k.Model)
+                .OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(TierCap))
+            .Select(AsJob).ToListAsync(ct)).ToLookup(j => j.CategoryId);
+        var organization = await OrganizationRowsAsync(done, null, ct);
+
+        var bundle = new CodeHistoryBundle([], [], [], organization, []);
+        foreach (var key in keys)
+        {
+            var nearby = new Dictionary<Guid, HistoryJob>();
+            void Add(IEnumerable<HistoryJob> jobs) { foreach (var j in jobs) nearby.TryAdd(j.Id, j); }
+            if (key.AssetId is { } asset) Add(byAsset[asset]);
+            if (key.ModelKey is not null)
+            {
+                var (maker, model) = (key.Manufacturer!.Trim().ToLowerInvariant(), key.Model!.Trim().ToLowerInvariant());
+                Add(byModel[key.CategoryId].Where(j => SqlSame(j.Manufacturer, maker) && SqlSame(j.Model, model)));
+            }
+            if (key.CategoryId is { } category) Add(byCategory[category]);
+            var tiers = Build(nearby.Values, organization, key, null);
+            // A key's asset and category tiers come from those parts alone, so every key with that asset or category has the same ones.
+            if (key.AssetId is { } a && tiers.Asset.Count > 0) bundle.Assets.TryAdd(a, [.. tiers.Asset]);
+            if (key.ModelKey is { } m && tiers.Model.Count > 0) bundle.Models.TryAdd(m, [.. tiers.Model]);
+            if (key.CategoryId is { } c && tiers.Category.Count > 0) bundle.Categories.TryAdd(c, [.. tiers.Category]);
+        }
+
+        if (assetIds.Count > 0)
+        {
+            var last = await done.Where(w => w.AssetId != null && assetIds.Contains(w.AssetId.Value)).Select(w => w.AssetId).Distinct()
+                .SelectMany(a => done.Where(w => w.AssetId == a).OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(LastJobsCount))
+                .Select(LastJobRow.From(Bilingual.Arabic)).ToListAsync(ct);
+            foreach (var g in last.GroupBy(r => r.AssetId!.Value))
+                bundle.LastJobs[g.Key] = g.OrderByDescending(r => r.CompletedAt).ThenByDescending(r => new System.Data.SqlTypes.SqlGuid(r.Id)).Select(r => r.ToLastJob()).ToList();
+        }
+        return bundle;
+    }
+
+    /// <summary>
+    /// Whether a stored maker or model is the one SQL Server matched in <see cref="NearbyAsync"/>: its trim removes spaces only, and the
+    /// database compares case-insensitively.
+    /// </summary>
+    private static bool SqlSame(string? stored, string wanted) => stored is not null && string.Equals(stored.Trim(' '), wanted, StringComparison.OrdinalIgnoreCase);
 
     /// <summary><c>GET /api/work-orders/{id}/code-history</c>: the tiers for a work order, from the work the viewer can see.</summary>
     public static void Map(RouteGroupBuilder api) =>

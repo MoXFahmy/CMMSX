@@ -1550,6 +1550,9 @@
     "rule": {
       "notes": "Describe the work that was done.",
       "failureCode": "Choose a cause for breakdown work.",
+      "symptom": "Choose a symptom for this work.",
+      "cause": "Choose a cause for this work.",
+      "remedy": "Choose a remedy for this work.",
       "labour": "Log hours on this job before completing.",
       "allSteps": "Tick every checklist step before completing.",
       "photos": "Take a photo for: {{steps}}",

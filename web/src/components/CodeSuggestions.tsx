@@ -14,10 +14,12 @@ import { rankCodes, reasonKey, type CodeKind, type CodeSuggestion, type Confiden
  * accessible name. Nothing is ever chosen for the person: a chip only fills the field when clicked. Without `onPick` the chips
  * are read-only (the code check panel). Right to left in Arabic.
  */
-export function CodeSuggestions({ suggestions, names, onPick, selected }: {
+export function CodeSuggestions({ suggestions, names, onPick, selected, touch }: {
   suggestions: CodeSuggestion[]; names: Record<string, string>; onPick?: (id: string) => void;
   /** The field's current code: its chip shows as chosen. */
   selected?: string | null;
+  /** On the phone (no hover): a press also shows the reason. */
+  touch?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   if (suggestions.length === 0) return null;
@@ -44,7 +46,7 @@ export function CodeSuggestions({ suggestions, names, onPick, selected }: {
             </UnstyledButton>
             : <Badge component="button" type="button" variant={variant} size="md" tt="none" leftSection={check} style={{ cursor: 'pointer' }}
               data-confidence={s.confidence} aria-label={label} aria-pressed={chosen} onClick={() => onPick(s.codeId)}>{name}</Badge>;
-        return <Tooltip key={s.codeId} label={reason} withArrow>{chip}</Tooltip>;
+        return <Tooltip key={s.codeId} label={reason} withArrow events={touch ? { hover: true, focus: true, touch: true } : undefined}>{chip}</Tooltip>;
       })}
     </Group>
   );

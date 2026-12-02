@@ -1,4 +1,5 @@
 import type { HoldReason, WorkOrderStatus, WorkPriority, WorkType } from '@/api/types';
+import type { HistoryRow } from '@/components/codeSuggest';
 
 /** A job as the phone keeps it (GET /api/tech/bundle). */
 /** A job's checklist step; 0.13.0 adds its type, answer, level and follow-up (optional: a copy from an older server has none). */
@@ -17,6 +18,8 @@ export type TechJob = {
   accessWindows?: { start: string; end: string; note?: string | null }[]; onlyWhenStopped?: boolean;
   /** What was seen, what was wrong, what was done (0.14.0). */
   symptomId?: string | null; failureCodeId?: string | null; remedyId?: string | null;
+  /** 0.31.0: where the job's code history is kept in the bundle (its asset, model and category); missing from older servers. */
+  historyKey?: { assetId: string | null; modelKey: string | null; categoryId: string | null } | null;
   /** downSince: when the asset's open stop began (as of the last refresh); empty while it runs. */
   asset?: { id: string; assetNumber: string; name: string; notesToTechnician?: string | null; downSince?: string | null } | null;
   /** The job's own stop on the asset's downtime log (as of the last refresh): completing the job ends it and fills the downtime. */
@@ -82,7 +85,17 @@ export type TechBundle = {
   /** Symptoms and remedies (0.14.0), and the codes most often recorded together, for ordering offline. */
   symptoms?: { id: string; code: string; name: string }[]; remedies?: { id: string; code: string; name: string }[];
   codePairs?: import('@/components/codes').CodePairs;
-  completionRules: { notes: boolean; labour: boolean; allSteps: boolean; failureCodeOnBreakdown: boolean; holdNote?: boolean; readings?: boolean };
+  /** requiredCodes (0.31.0): the codes completing needs; an older server sends only failureCodeOnBreakdown. */
+  completionRules: { notes: boolean; labour: boolean; allSteps: boolean; failureCodeOnBreakdown: boolean; holdNote?: boolean; readings?: boolean;
+    requiredCodes?: import('@/api/types').RequiredCodes | null };
+  /**
+   * The code history behind the suggestion chips (0.31.0), shared by the jobs: rows per asset, model key and category (a job reads the
+   * entries under its historyKey), the organization's rows, and each asset's last finished jobs. A key with no history has no entry.
+   */
+  codeHistory?: {
+    assets: Record<string, HistoryRow[]>; models: Record<string, HistoryRow[]>; categories: Record<string, HistoryRow[]>;
+    organization: HistoryRow[]; lastJobs: Record<string, import('@/api/types').LastJob[]>;
+  };
   /** The measurement points the jobs' steps use (0.13.0): the phone judges a reading as it is typed. */
   points?: TechPoint[];
   /** What this person may do on the phone (0.11.0). */
