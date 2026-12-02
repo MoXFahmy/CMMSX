@@ -2395,7 +2395,64 @@
       "model": "{{count}} من {{of}} أعمال على هذا الطراز",
       "category": "{{count}} من {{of}} أعمال على هذا النوع من الأصول",
       "organization": "{{count}} من {{of}} أعمال في المؤسسة"
-    }
+    },
+    "suggested": "مقترح",
+    "suggestionLabel": "{{code}}، {{level}}: {{reason}}",
+    "aiConfidence": "الذكاء الاصطناعي، ثقة {{level}}",
+    "aiPicked": "أدخله الذكاء الاصطناعي",
+    "lastTime": "آخر مرة على هذا الأصل",
+    "lastTimeOn": "آخر مرة على {{asset}}",
+    "lastTimeFolded_zero": "آخر مرة: لا توجد أعمال",
+    "lastTimeFolded_one": "آخر مرة: عمل واحد",
+    "lastTimeFolded_two": "آخر مرة: عملان",
+    "lastTimeFolded_few": "آخر مرة: {{count}} أعمال",
+    "lastTimeFolded_many": "آخر مرة: {{count}} عملًا",
+    "lastTimeFolded_other": "آخر مرة: {{count}} عمل"
+  },
+  "codeCheck": {
+    "title": "فحص الرموز",
+    "panelTitle": "رموز تنتظر الفحص",
+    "allToCheck": "كل الرموز التي تنتظر الفحص",
+    "reasons": "أسباب فحص الرموز",
+    "filter": {
+      "flagged": "عليها علامة",
+      "reviewed": "تمت مراجعتها",
+      "any": "عليها علامة أو تمت مراجعتها"
+    },
+    "status": {
+      "Flagged": "عليها علامة",
+      "Confirmed": "مؤكَّدة",
+      "Changed": "مُصحَّحة",
+      "Cleared": "أُزيلت العلامة"
+    },
+    "reason": {
+      "Missing": "عطل بلا سبب، أو عَرَض بلا معالجة",
+      "UnusualPair": "لم يُسجَّل هذا التركيب من قبل على هذا النوع من الأصول",
+      "PassedOver": "تم تجاوز اقتراح قوي",
+      "CatchAll": "استُخدم رمز عام شامل",
+      "NoNotes": "رموز بلا ملاحظات"
+    },
+    "tag": {
+      "Missing": "رمز ناقص",
+      "UnusualPair": "تركيب غير مألوف",
+      "PassedOver": "اقتراح متجاوَز",
+      "CatchAll": "رمز عام",
+      "NoNotes": "بلا ملاحظات"
+    },
+    "source": {
+      "Completion": "وُضعت العلامة عند الإكمال",
+      "PastCheck": "وضعها فحص الأعمال السابقة",
+      "Manual": "صحّحها مشرف"
+    },
+    "wasFlagged": "كانت عليها علامة: {{reasons}}",
+    "confirm": "الرموز صحيحة",
+    "correct": "صحّح الرموز",
+    "correctAction": "تصحيح الرموز",
+    "correctTitle": "تصحيح الرموز · {{number}}",
+    "correctHint": "يتغيّر العَرَض والسبب والمعالجة فقط. تبقى الحالة والتواريخ والتكاليف والملاحظات كما هي، ويُسجَّل التغيير في سجل النشاط.",
+    "confirmed": "تم تأكيد الرموز",
+    "corrected": "تم تصحيح الرموز",
+    "paretoHelp": "«عليها علامة وتنتظر الفحص» يعدّ كل الأعمال المكتملة في الفترة، أما عمود «عليها علامة» فيعدّ الأعطال في كل شريط فقط، لذا قد يختلف الرقمان."
   },
   "costs": {
     "tab": "التكاليف",

@@ -2319,7 +2319,60 @@
       "model": "{{count}} of {{of}} jobs on this model",
       "category": "{{count}} of {{of}} jobs on this kind of asset",
       "organization": "{{count}} of {{of}} jobs in the organization"
-    }
+    },
+    "suggested": "Suggested",
+    "suggestionLabel": "{{code}}, {{level}}: {{reason}}",
+    "aiConfidence": "AI, {{level}} confidence",
+    "aiPicked": "Filled in by AI",
+    "lastTime": "Last time on this asset",
+    "lastTimeOn": "Last time on {{asset}}",
+    "lastTimeFolded_one": "Last time: {{count}} job",
+    "lastTimeFolded_other": "Last time: {{count}} jobs"
+  },
+  "codeCheck": {
+    "title": "Code check",
+    "panelTitle": "Codes to check",
+    "allToCheck": "All codes to check",
+    "reasons": "Code check reasons",
+    "filter": {
+      "flagged": "Flagged",
+      "reviewed": "Reviewed",
+      "any": "Flagged or reviewed"
+    },
+    "status": {
+      "Flagged": "Flagged",
+      "Confirmed": "Confirmed",
+      "Changed": "Corrected",
+      "Cleared": "Cleared"
+    },
+    "reason": {
+      "Missing": "A breakdown without a cause, or a symptom without a remedy",
+      "UnusualPair": "This combination has never been recorded on this kind of asset",
+      "PassedOver": "A strong suggestion was passed over",
+      "CatchAll": "A catch-all code was used",
+      "NoNotes": "Codes without notes"
+    },
+    "tag": {
+      "Missing": "Missing code",
+      "UnusualPair": "Unusual pair",
+      "PassedOver": "Passed over",
+      "CatchAll": "Catch-all",
+      "NoNotes": "No notes"
+    },
+    "source": {
+      "Completion": "Flagged when completed",
+      "PastCheck": "Flagged by the past check",
+      "Manual": "Corrected by a supervisor"
+    },
+    "wasFlagged": "Was flagged: {{reasons}}",
+    "confirm": "Codes are right",
+    "correct": "Correct the codes",
+    "correctAction": "Correct codes",
+    "correctTitle": "Correct codes · {{number}}",
+    "correctHint": "Only the symptom, cause and remedy change. The status, dates, costs and notes stay as they are, and the change is recorded in the activity log.",
+    "confirmed": "Codes confirmed",
+    "corrected": "Codes corrected",
+    "paretoHelp": "\"Flagged, still to check\" counts all work completed in the period. The Flagged column counts only each bar's breakdowns, so the two can differ."
   },
   "costs": {
     "tab": "Costs",

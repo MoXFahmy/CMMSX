@@ -80,6 +80,7 @@ export function apiQuery(list: ListKey, params: URLSearchParams, can: Can): ApiQ
         dueFrom: p('dueFrom'), dueTo: p('dueTo'), source: p('source'), completedFrom: p('completedFrom'),
         cancelReasonId: p('cancelReasonId'), onlyWhenStopped: p('onlyWhenStopped'), groupId: p('groupId'),
         completedTo: p('completedTo'), symptomId: p('symptomId'), causeId: p('causeId'), remedyId: p('remedyId'), inFailureTree: p('inFailureTree'),
+        codeCheck: p('codeCheck'), // 0.31.0: flagged, reviewed or any
         status: statuses ?? undefined, ...sorted,
       });
     }

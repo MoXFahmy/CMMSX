@@ -9,13 +9,14 @@ import { useTranslation } from 'react-i18next';
 import { WorkOrderUnits } from './WorkOrderUnits';
 import { SlaText } from '@/components/SlaBadge';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconEdit, IconPrinter, IconInfoCircle, IconMessage, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconTrash, IconX, IconLock, IconShieldCheck, IconArrowBackUp, IconSparkles, IconCoin } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconEdit, IconPrinter, IconInfoCircle, IconMessage, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconTrash, IconX, IconLock, IconShieldCheck, IconArrowBackUp, IconSparkles, IconCoin, IconListCheck } from '@tabler/icons-react';
 import { del, get, post } from '@/api/client';
 import { HOLD_REASONS, type ActivityItem, type Lookup, type WorkOrderDetail, type WorkOrderStatus } from '@/api/types';
-import { CodeSelect } from '@/components/CodeSelect';
+import { SuggestedCodeFields, useCodeHistory, type AiCodePicks } from '@/components/CodeSuggestions';
+import { LastJobsStrip } from '@/components/LastJobsStrip';
 import { DiagnosisPanel } from '@/components/DiagnosisPanel';
 import { aiOn, useAiStatus } from '@/components/aiStatus';
-import { applyReport, reportHints, type AiReportResult } from '@/components/aiReport';
+import { aiCodeConfidence, applyReport, reportHints, type AiReportResult } from '@/components/aiReport';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { Attachments } from '@/components/Attachments';
@@ -42,6 +43,8 @@ import { downFor } from '@/components/downtime';
 import { pick, safetyText } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
+import { CodeCheckPanel } from './CodeCheckPanel';
+import { CorrectCodesModal } from './CorrectCodesModal';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={2}><Text className="cmx-label">{label}</Text><Text fz="sm" fw={500} style={{ whiteSpace: 'pre-wrap' }}>{children === undefined || children === null || children === '' ? '—' : children}</Text></Stack>;
@@ -59,6 +62,7 @@ export function WorkOrderDetailPage() {
   const [completeOpen, complete] = useDisclosure();
   const [holdOpen, hold] = useDisclosure();
   const [costCentreOpened, costCentre] = useDisclosure();
+  const [correctOpen, correct] = useDisclosure();
   const [noteFor, setNoteFor] = useState<WorkOrderStatus | null>(null);
   const { data: w, isLoading, error } = useQuery({ queryKey: ['work-order', id], queryFn: () => get<WorkOrderDetail>(`/work-orders/${id}`) });
   const currency = me?.tenant.settings.currency ?? 'USD';
@@ -78,6 +82,8 @@ export function WorkOrderDetailPage() {
   const canPlan = can(P.woEdit) && can(P.inventoryView) && isOpen;
   // Planned hours are part of editing the work order and need no inventory permission.
   const canPlanHours = can(P.woEdit) && isOpen;
+  // Codes can be corrected on finished work without reopening it, flagged or not (0.31.0).
+  const canCorrect = can(P.woClose) && (w.status === 'Completed' || w.status === 'Closed');
   const move = async (to: WorkOrderStatus) => {
     if (to === 'Completed') return complete.open();
     if (to === 'OnHold') return hold.open();
@@ -106,12 +112,13 @@ export function WorkOrderDetailPage() {
           {primary.map((s) => { const Icon = transitionIcon[s] ?? IconCheck; return (
             <Button key={s} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
               onClick={() => move(s)}>{label(s)}</Button>); })}
-          {(can(P.woEdit) || can(P.woDelete) || can(P.woCreate) || secondary.length > 0) && (
+          {(can(P.woEdit) || can(P.woDelete) || can(P.woCreate) || canCorrect || secondary.length > 0) && (
             <Menu position="bottom-end">
               <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
                 {can(P.woEdit) && !locked && <Menu.Item leftSection={<IconEdit size={16} />} component={Link} to={`/work-orders/${w.id}/edit`}>{t('common.edit')}</Menu.Item>}
                 {can(P.woEdit) && <Menu.Item leftSection={<IconCoin size={16} />} onClick={costCentre.open}>{t('costCentres.change')}</Menu.Item>}
+                {canCorrect && <Menu.Item leftSection={<IconListCheck size={16} />} onClick={correct.open}>{t('codeCheck.correctAction')}</Menu.Item>}
                 {/* A PM round's asset list can't be set from the form, so rounds aren't duplicated. */}
                 {can(P.woCreate) && w.assets.length === 0 && <Menu.Item leftSection={<IconCopy size={16} />} component={Link} to={`/work-orders/new?copyFrom=${w.id}`}>{t('wo.duplicate')}</Menu.Item>}
                 {secondary.map((s) => <Menu.Item key={s} color={s === 'Cancelled' ? 'red' : undefined} leftSection={s === 'Cancelled' ? <IconX size={16} /> : <IconRefresh size={16} />} onClick={() => move(s)}>{label(s)}</Menu.Item>)}
@@ -142,6 +149,7 @@ export function WorkOrderDetailPage() {
           <Grid gutter="lg">
             <Grid.Col span={{ base: 12, md: 8 }}>
               <Stack gap="lg">
+                <CodeCheckPanel w={w} canReview={can(P.woClose)} onCorrect={correct.open} onDone={refresh} />
                 {w.group && <GroupCard group={w.group} canComment={canExec} onChange={refresh} />}
                 <DiagnosisPanel kind="work-order" id={w.id} hasAsset={!!w.assetId} canRun={can(P.woExecute)} canPlan={canPlan}
                   plannedPartIds={w.plannedParts.map((p) => p.partId)} onPlanned={refresh} />
@@ -274,6 +282,7 @@ export function WorkOrderDetailPage() {
         <Tabs.Panel value="files"><Card><Attachments entityType="WorkOrder" entityId={w.id} canEdit={canExec} /></Card></Tabs.Panel>
       </Tabs>
       <CompleteModal opened={completeOpen} onClose={complete.close} w={w} onDone={refresh} />
+      {canCorrect && <CorrectCodesModal w={w} opened={correctOpen} onClose={correct.close} onDone={refresh} />}
       <ChangeCostCentreModal ids={[w.id]} current={w.costCentreId} opened={costCentreOpened} onClose={costCentre.close} />
       <HoldModal opened={holdOpen} onClose={hold.close} w={w} onDone={refresh} />
       {noteFor && <StatusNoteModal to={noteFor} onClose={() => setNoteFor(null)} w={w} onDone={refresh} />}
@@ -465,13 +474,17 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
   const { data: ai } = useAiStatus();
   const [filling, setFilling] = useState(false);
   const [aiHints, setAiHints] = useState<string[] | null>(null);
-  useEffect(() => { if (opened) { form.setValues(defaults()); form.clearErrors(); setAiHints(null); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
+  const [aiCodes, setAiCodes] = useState<AiCodePicks>({});
+  // Suggestions and the asset's last jobs (0.31.0): fetched once per opening; the chips rank causes with the symptom chosen here.
+  const { data: history } = useCodeHistory(w.id, opened);
+  useEffect(() => { if (opened) { form.setValues(defaults()); form.clearErrors(); setAiHints(null); setAiCodes({}); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [opened]);
   const fillFromNotes = async () => {
     setFilling(true);
     try {
       const r = await post<AiReportResult>('/ai/report', { workOrderId: w.id, notes: form.values.completionNotes });
       form.setValues(applyReport(form.values, r));
       setAiHints(reportHints(r, t));
+      setAiCodes(aiCodeConfidence(r));
     } catch (e) { notifyError(e); } finally { setFilling(false); }
   };
   const calcDowntime = () => { const { actualStart: s, actualEnd: e } = form.values; if (s && e && e > s) form.setFieldValue('downtimeHours', Math.round(((e.getTime() - s.getTime()) / 36e5) * 100) / 100); };
@@ -507,14 +520,11 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
           <Textarea label={t('wo.causeNotes')} autosize minRows={2} {...form.getInputProps('causeNotes')} />
           <Textarea label={t('wo.preventionNotes')} autosize minRows={2} {...form.getInputProps('preventionNotes')} />
         </SimpleGrid>
-        <SimpleGrid cols={{ base: 1, sm: 3 }}>
-          <CodeSelect path="/symptoms" label={t('codes.symptom')} value={form.values.symptomId} onChange={(v) => form.setFieldValue('symptomId', v)}
-            current={w.symptom ?? null} error={form.errors.symptomId} />
-          <CodeSelect path="/failure-codes" label={t('codes.cause')} value={form.values.failureCodeId} onChange={(v) => form.setFieldValue('failureCodeId', v)}
-            current={w.failureCode ?? null} pairing="symptomCause" pairedWith={w.symptomId} error={form.errors.failureCodeId} />
-          <CodeSelect path="/remedies" label={t('codes.remedy')} value={form.values.remedyId} onChange={(v) => form.setFieldValue('remedyId', v)}
-            current={w.remedy ?? null} pairing="causeRemedy" pairedWith={form.values.failureCodeId} error={form.errors.remedyId} />
-        </SimpleGrid>
+        <LastJobsStrip jobs={history?.lastJobs ?? []} asset={w.asset?.assetNumber} newTab />
+        <SuggestedCodeFields history={history} ai={aiCodes} onChange={(field, value) => form.setFieldValue(field, value)}
+          values={{ symptomId: form.values.symptomId, failureCodeId: form.values.failureCodeId, remedyId: form.values.remedyId }}
+          current={{ symptom: w.symptom, failureCode: w.failureCode, remedy: w.remedy }}
+          errors={{ symptomId: form.errors.symptomId, failureCodeId: form.errors.failureCodeId, remedyId: form.errors.remedyId }} />
         {w.assetId && w.downtime && (
           <Alert color="gray" variant="light" title={t('wo.assetWasDown')}>
             {w.downtime.endedAt

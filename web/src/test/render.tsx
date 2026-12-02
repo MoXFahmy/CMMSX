@@ -9,6 +9,9 @@ export const renderHtml = (node: ReactNode) => renderToStaticMarkup(
   <MantineProvider><QueryClientProvider client={new QueryClient()}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider></MantineProvider>,
 );
 
+/** The markup without the style tags Mantine adds on the server: '' when a component renders nothing. */
+export const withoutStyles = (html: string) => html.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+
 /** The text of the button that is shown pressed (aria-pressed="true"), or null. */
 export const pressed = (html: string) => {
   const m = html.match(/<button[^>]*aria-pressed="true"[^>]*>([\s\S]*?)<\/button>/);
