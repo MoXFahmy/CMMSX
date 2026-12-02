@@ -182,6 +182,34 @@ public class CodeCheckReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Unknown_filter_value_lists_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await BreakdownAsync(org.Admin, org.Site);
+        Assert.Empty(await ListedAsync(org.Admin, "nonsense"));
+    }
+
+    [SkippableFact]
+    public async Task Cancelled_work_is_off_the_list_and_skipped_by_bulk_confirm()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var kept = await BreakdownAsync(org.Admin, org.Site);
+        var cancelled = await BreakdownAsync(org.Admin, org.Site); // reopened and then cancelled: its Flagged row stays
+        await DbAsync(fx, async db =>
+        {
+            (await db.WorkOrders.IgnoreQueryFilters().SingleAsync(w => w.Id == cancelled)).Status = WorkOrderStatus.Cancelled;
+            return await db.SaveChangesAsync();
+        });
+        foreach (var value in new[] { "flagged", "any" }) Assert.Equal([kept], await ListedAsync(org.Admin, value));
+        var result = await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders/code-check/confirm", new { ids = new[] { kept, cancelled } }));
+        Assert.Equal(1, result.GetProperty("confirmed").GetInt32());
+        Assert.Equal([cancelled], result.GetProperty("skipped").EnumerateArray().Select(x => x.GetProperty("id").GetGuid()));
+        Assert.Equal(CodeCheckStatus.Flagged, (await RowAsync(cancelled))!.Status);
+    }
+
+    [SkippableFact]
     public async Task List_is_empty_when_switched_off()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

@@ -109,4 +109,47 @@ public class RequiredCodesTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await CompleteAsync(org, wo, new { clearSymptom = true, symptomId = symptom }));
         Assert.Null((await LoadAsync(wo)).SymptomId);
     }
+
+    /// <summary>A linked downtime stop makes the asset "down" for the rule, as it does when the stop ends on completion.</summary>
+    private async Task<(Loop.Org Org, Guid Wo)> WorkWithStopAsync(bool assigned = false)
+    {
+        var org = await OrgAsync(fx, emailOn: false);
+        Guid? assignee = assigned ? (await EmployeeAsync(org.Admin, $"ME{Guid.NewGuid():N}"[..8], userId: org.AdminId)).Id : null;
+        await TestSettings.SetSettingsAsync(org.Admin, x => x["requiredCodes"] = new System.Text.Json.Nodes.JsonObject
+        {
+            ["symptom"] = true, ["cause"] = false, ["remedy"] = false, ["whenAssetWasDown"] = true,
+            ["workTypes"] = new System.Text.Json.Nodes.JsonArray("Breakdown"),
+        });
+        var asset = await Pm12.AssetAsync(org.Admin, org.Site, "Press " + Guid.NewGuid().ToString("N")[..6]);
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new
+        {
+            title = "Fix", siteId = org.Site, assetId = asset, type = "Corrective", priority = "High", tasks = Array.Empty<string>(), assetIsDown = true,
+            assigneeIds = assignee is { } a ? new[] { a } : null,
+        })));
+        Assert.NotNull((await LoadAsync(wo)).DowntimeEventId);
+        return (org, wo);
+    }
+
+    [SkippableFact]
+    public async Task Linked_stop_counts_as_down_for_the_web()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, wo) = await WorkWithStopAsync();
+        // The web always sends assetWasDown; a linked stop still makes the symptom required.
+        var errors = JsonDocument.Parse(await Bad(await CompleteAsync(org, wo, new { assetWasDown = false }))).RootElement.GetProperty("errors");
+        Assert.Equal("Choose a symptom for this work.", errors.GetProperty("symptomId")[0].GetString());
+        Assert.Equal(WorkOrderStatus.Open, (await LoadAsync(wo)).Status);
+        var symptom = await CodeAsync(org.Admin, "/api/symptoms", "SY1");
+        await Ok(await CompleteAsync(org, wo, new { assetWasDown = false, symptomId = symptom }));
+    }
+
+    [SkippableFact]
+    public async Task Linked_stop_counts_as_down_for_the_phone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, wo) = await WorkWithStopAsync(assigned: true);
+        var answer = await ActAsync(org.Admin, "status.change", new { status = "Completed", completionNotes = "Done" }, wo);
+        Assert.Equal("rejected", Status(answer));
+        Assert.Contains("Choose a symptom for this work.", Message(answer));
+    }
 }

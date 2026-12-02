@@ -91,7 +91,8 @@ public static class CodeCheckEndpoints
             var confirmed = 0;
             foreach (var w in orders)
             {
-                if (rows.GetValueOrDefault(w.Id) is { Status: CodeCheckStatus.Flagged } row) { Review(row, w, CodeCheckStatus.Confirmed, ctx, now); confirmed++; }
+                // Only finished work is on the list; a job reopened and then cancelled is skipped.
+                if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && rows.GetValueOrDefault(w.Id) is { Status: CodeCheckStatus.Flagged } row) { Review(row, w, CodeCheckStatus.Confirmed, ctx, now); confirmed++; }
                 else skipped.Add(new BulkSkip(w.Id, w.Number, "Nothing to confirm."));
             }
             skipped.AddRange(ids.Except(orders.Select(o => o.Id)).Select(missing => new BulkSkip(missing, "", "Not found.")));

@@ -683,9 +683,9 @@ public static class WorkOrderEndpoints
                 .Select(a => a.WorkOrderTaskId!.Value).ToListAsync(ct)).ToHashSet();
             foreach (var problem in StepRules.CompletionProblems(await db.WorkOrderTasks.Where(t => t.WorkOrderId == w.Id).ToListAsync(ct), withPhotos, settings.RequireReadingSteps))
                 v.Add("tasks", problem);
-            // The codes the organization asks for (0.31.0): what is sent, else what the work order already has; a cleared symptom counts as none.
+            // The codes the organization asks for (0.31.0): a linked downtime stop counts as down (Downtime.OnCompletedAsync sets it); what is sent, else what the work order already has; a cleared symptom counts as none.
             foreach (var (field, message) in FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Missing(FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Effective(settings),
-                w.Type, input.AssetWasDown ?? w.AssetWasDown, input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId,
+                w.Type, w.DowntimeEventId is not null || (input.AssetWasDown ?? w.AssetWasDown), input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId,
                 input.FailureCodeId ?? w.FailureCodeId, input.RemedyId ?? w.RemedyId))
                 v.Add(field, message);
             // Cause and remedy (0.14.0): a phone's codes are accepted even if made inactive since its list was sent.
@@ -821,13 +821,15 @@ public static class WorkOrderEndpoints
         if (f.InFailureTree == true) q = ReportEndpoints.InFailureTree(q);
         if (f.CodeCheck?.ToLowerInvariant() is { Length: > 0 } cc)
         {
+            // Only finished work is on the list: a job reopened and then cancelled keeps its row but is no longer one to check (0.31.0).
             var checks = (await SlaQueries.SettingsAsync(db, ct)).CodeCheckEnabled ? db.WorkOrderCodeChecks.AsNoTracking() : db.WorkOrderCodeChecks.Where(_ => false);
+            q = q.Where(w => w.Status == WorkOrderStatus.Completed || w.Status == WorkOrderStatus.Closed);
             q = cc switch
             {
                 "flagged" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status == CodeCheckStatus.Flagged)),
                 "reviewed" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && (c.Status == CodeCheckStatus.Confirmed || c.Status == CodeCheckStatus.Changed))),
                 "any" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status != CodeCheckStatus.Cleared)),
-                _ => q,
+                _ => q.Where(_ => false), // an unknown value matches nothing, as a switched-off check does
             };
         }
         if (f.RemedyId is { Length: > 0 } re) q = re == "none" ? q.Where(w => w.RemedyId == null) : Guid.TryParse(re, out var reId) ? q.Where(w => w.RemedyId == reId) : q;
