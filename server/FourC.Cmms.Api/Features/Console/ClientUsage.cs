@@ -41,7 +41,7 @@ public static class ClientUsage
         // Actions as the organization's own AI usage page counts them: calls that reached Claude.
         var aiActions = await calls.CountAsync(c => c.Result == AiResult.Answered || c.Result == AiResult.Refused, ct);
         var aiCost = await calls.SumAsync(c => (decimal?)c.EstimatedCost, ct) ?? 0;
-        var devices = await db.UserSessions.AsNoTracking().CountAsync(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now), ct);
+        var devices = await db.UserSessions.AsNoTracking().CountAsync(s => s.RevokedAt == null && s.SupportVisitId == null && (s.ExpiresAt == null || s.ExpiresAt > now), ct);
         return new UsageFigures(seats.Office, seats.Technicians, seats.Requesters, active, lastSignIn, storage, workOrders, aiActions, aiCost, devices);
     }
 

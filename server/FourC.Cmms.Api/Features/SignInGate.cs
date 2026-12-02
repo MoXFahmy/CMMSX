@@ -528,7 +528,7 @@ public static class SignInGate
     /// </summary>
     private static async Task<IResult?> RefusalAsync(HttpContext http, CmmsDbContext db, AppUser? user, Ticket ticket, CancellationToken ct)
     {
-        if (user is null || !user.IsActive || user.IsServiceAccount || user.AnonymisedAt is not null) return TimedOut();
+        if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || user.AnonymisedAt is not null) return TimedOut();
         var standing = await AuthEndpoints.StandingAsync(db, user, ct);
         if (!standing.CanTry) return TimedOut();
         if (standing.Suspended) return AuthEndpoints.SubscriptionEnded();

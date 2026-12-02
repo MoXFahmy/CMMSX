@@ -46,7 +46,7 @@ public static class AdminEndpoints
 
         users.MapGet("/", async (CmmsDbContext db, CancellationToken ct) =>
         {
-            var rows = await db.Users.AsNoTracking().Where(u => u.TenantId == db.CurrentTenantId).OrderBy(u => u.FullName)
+            var rows = await db.Users.AsNoTracking().People().Where(u => u.TenantId == db.CurrentTenantId).OrderBy(u => u.FullName)
                 .Select(u => new
                 {
                     u.Id, u.FullName, u.Email, u.JobTitle, u.Phone, u.IsActive, u.IsServiceAccount, u.AnonymisedAt, u.LastLoginAt, u.CreatedAt, u.PurchaseApprovalLimit, u.SiteIds, u.LocationIds,
@@ -100,7 +100,7 @@ public static class AdminEndpoints
         users.MapPut("/{id:guid}", async (Guid id, UserInput input, CmmsDbContext db, UserManager<AppUser> um, ITenantContext ctx, HttpContext http, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == db.CurrentTenantId, ct);
-            if (user is null) return Results.NotFound();
+            if (user is null || user.IsSupportAccount) return Results.NotFound(); // the hidden support account is not a person to edit (0.30.1)
             var editor = Access.Of(http) ?? UserAccess.Everything;
             if (await UserAccessRules.OutsideAsync(db, editor, user, ct) is { } outside) throw new DomainException(outside);
             if (user.AnonymisedAt is not null) throw new DomainException(AnonymiseEndpoints.Closed);
@@ -135,7 +135,7 @@ public static class AdminEndpoints
         users.MapPost("/{id:guid}/invite", async (Guid id, CmmsDbContext db, EmailOutbox mail, HttpContext http, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == db.CurrentTenantId, ct);
-            if (user is null) return Results.NotFound();
+            if (user is null || user.IsSupportAccount) return Results.NotFound(); // the hidden support account is not a person to edit (0.30.1)
             if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
             if (user.AnonymisedAt is not null) throw new DomainException(AnonymiseEndpoints.Closed);
             if (user.IsServiceAccount) throw new DomainException(ServiceAccountEndpoints.NoPassword);
@@ -155,7 +155,7 @@ public static class AdminEndpoints
         users.MapPost("/{id:guid}/password", async (Guid id, PasswordInput input, CmmsDbContext db, UserManager<AppUser> um, HttpContext http, CancellationToken ct) =>
         {
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.TenantId == db.CurrentTenantId, ct);
-            if (user is null) return Results.NotFound();
+            if (user is null || user.IsSupportAccount) return Results.NotFound(); // the hidden support account is not a person to edit (0.30.1)
             if (await UserAccessRules.OutsideAsync(db, Access.Of(http) ?? UserAccess.Everything, user, ct) is { } outside) throw new DomainException(outside);
             if (user.AnonymisedAt is not null) throw new DomainException(AnonymiseEndpoints.Closed);
             if (user.IsServiceAccount) throw new DomainException(ServiceAccountEndpoints.NoPassword);

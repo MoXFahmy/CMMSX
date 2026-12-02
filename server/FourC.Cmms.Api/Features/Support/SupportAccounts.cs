@@ -1,3 +1,5 @@
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
@@ -17,6 +19,20 @@ public static class SupportAccounts
 
     /// <summary>The name changes made during a visit are recorded under, for example "CWorks (Mona)".</summary>
     public static string ActorName(string operatorName) => $"CWorks ({operatorName})";
+
+    /// <summary>The refusal (403) the person's own two-step, passkey and password endpoints give the support account.</summary>
+    public const string NotHere = "Not available in a CWorks support visit.";
+
+    /// <summary>Makes the endpoints it is added to refuse the support account with <see cref="NotHere"/>: they are the person's own sign-in settings.</summary>
+    public static TBuilder NotForSupport<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
+        builder.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            if (http.RequestServices.GetRequiredService<ITenantContext>().UserId is { } userId
+                && await http.RequestServices.GetRequiredService<CmmsDbContext>().Users.AsNoTracking().AnyAsync(u => u.Id == userId && u.IsSupportAccount, http.RequestAborted))
+                return Results.Problem(title: Translator.T(NotHere), statusCode: StatusCodes.Status403Forbidden);
+            return await next(context);
+        });
 
     /// <summary>The made-up address the account carries (sign-in names must be unique); nothing is ever sent to it.</summary>
     private static string EmailOf(Guid id) => $"support-{id}@support.invalid";

@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -159,7 +160,7 @@ public static class AuthEndpoints
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
             var standing = await StandingAsync(db, user, ct);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
+            if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
@@ -197,7 +198,7 @@ public static class AuthEndpoints
             if (tenant is null) return bad();
             tenant.SignUpPendingSince = null; tenant.SignUpTokenHash = null; tenant.SignUpTokenExpires = null;
             await db.SaveChangesAsync(ct);
-            var ownerId = await db.Users.Where(u => !u.IsServiceAccount).OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
+            var ownerId = await db.Users.People().OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
             var owner = await users.FindByIdAsync(ownerId.ToString());
             if (owner is null) return bad();
             // Through the gate (0.30.0): no requirement can exist yet for a brand-new organization, but the gate still decides.
@@ -294,7 +295,7 @@ public static class AuthEndpoints
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
             var standing = await StandingAsync(db, user, ct);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
+            if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
@@ -413,7 +414,7 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(ct);
             await signIn.RefreshSignInAsync(user);
             return Results.Ok(new { ok = true });
-        }).RequireAuthorization();
+        }).RequireAuthorization().NotForSupport();
     }
 
     /// <summary>
@@ -469,7 +470,7 @@ public static class AuthEndpoints
         var enabled = user.TwoStepEnabledAt != null;
         var groups = tenant.Settings.Security.RequireTwoStepFor;
         var required = await TwoStepRules.RequiredAsync(db, perms, user, ct);
-        var nudge = !user.IsServiceAccount && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
+        var nudge = !user.IsServiceAccount && !user.IsSupportAccount && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
             && (user.TwoStepNudgedAt is null || user.TwoStepNudgedAt < now.AddDays(-7));
         return new { enabled, required, nudge };
     }

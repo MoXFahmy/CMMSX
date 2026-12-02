@@ -68,7 +68,7 @@ public static class AccessReviewRows
     public static async Task<List<ReviewRow>> BuildAsync(CmmsDbContext db, PermissionService perms, CancellationToken ct)
     {
         var tenantId = db.CurrentTenantId ?? throw new InvalidOperationException("No organization in context.");
-        var users = await db.Users.AsNoTracking().Where(u => u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null)
+        var users = await db.Users.AsNoTracking().Where(u => u.TenantId == tenantId && u.IsActive && u.AnonymisedAt == null && !u.IsSupportAccount)
             .Select(u => new { u.Id, u.FullName, u.Email, u.IsServiceAccount, u.CreatedAt, u.LastLoginAt, u.SiteIds, u.LocationIds, u.TwoStepEnabledAt, u.ProtectedTotpSecret, u.RecoveryCodeHashes })
             .ToListAsync(ct);
         var ids = users.Select(u => u.Id).ToList();

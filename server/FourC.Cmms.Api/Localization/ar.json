@@ -1553,5 +1553,6 @@
  "{0} more people need a decision before you can sign off.": "يحتاج {0} أشخاص آخرون إلى قرار قبل أن تتمكن من الاعتماد.",
  "Choose Keep, Changed or Deactivate.": "اختر الإبقاء أو التعديل أو الإيقاف.",
  "This person was deactivated in this review. To bring them back, make them active again on the Users page.": "تم إيقاف هذا الشخص في هذه المراجعة. لإعادته، فعّله من جديد في صفحة المستخدمين.",
- "This review's saved data can't be read, so nothing was changed. Contact CWorks.": "تعذّرت قراءة البيانات المحفوظة لهذه المراجعة، لذلك لم يتم تغيير أي شيء. تواصل مع CWorks."
+ "This review's saved data can't be read, so nothing was changed. Contact CWorks.": "تعذّرت قراءة البيانات المحفوظة لهذه المراجعة، لذلك لم يتم تغيير أي شيء. تواصل مع CWorks.",
+ "Not available in a CWorks support visit.": "غير متاح أثناء زيارة دعم CWorks."
 }

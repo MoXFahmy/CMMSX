@@ -98,7 +98,7 @@ public static class AnonymiseEndpoints
         if (e is null && userId is { } linked) e = await employees.Where(x => x.UserId == linked).OrderBy(x => x.IsDeleted).ThenByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct); // a live record before a deleted one (it keeps its link)
         // A named employee brings only their own linked sign-in; a sign-in sent with them is ignored (0.26.1).
         var uid = employeeId is not null ? e!.UserId : e?.UserId ?? userId;
-        var u = uid is { } id ? await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId, ct) : null;
+        var u = uid is { } id ? await db.Users.FirstOrDefaultAsync(x => x.Id == id && x.TenantId == tenantId && !x.IsSupportAccount, ct) : null; // the support account is nobody to anonymise (0.30.1)
         if (e is null && u is null) return null;
         var arabic = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenantId, ct)).Settings.DefaultLanguage == Languages.Arabic;
         var code = e?.Code.Trim() ?? u!.Id.ToString("N")[..6];
@@ -127,7 +127,7 @@ public static class AnonymiseEndpoints
             .Where(e => e.TenantId == p.TenantId && e.Id != employeeId && (userId == null || e.UserId != userId) && names.Contains(e.FullName.Trim()))
             .Select(e => e.FullName.Trim() + " (" + e.Code + ")").ToListAsync(ct);
         var users = await db.Users.AsNoTracking()
-            .Where(u => u.TenantId == p.TenantId && u.Id != userId && names.Contains(u.FullName.Trim()))
+            .Where(u => u.TenantId == p.TenantId && u.Id != userId && !u.IsSupportAccount && names.Contains(u.FullName.Trim()))
             .Select(u => u.FullName.Trim() + " (" + u.Email + ")").ToListAsync(ct);
         return [.. employees.Concat(users).Distinct().Order()];
     }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -363,7 +364,7 @@ public static class TwoStepEndpoints
 
     public static void MapTwoStepEndpoints(this RouteGroupBuilder api)
     {
-        var g = api.MapGroup("/auth/me/two-step").WithTags("Auth").RequireAuthorization();
+        var g = api.MapGroup("/auth/me/two-step").WithTags("Auth").RequireAuthorization().NotForSupport(); // the support account (0.30.1) has no two-step of its own
 
         g.MapGet("/", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, UserManager<AppUser> users, CancellationToken ct) =>
         {
