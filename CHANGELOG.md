@@ -4,6 +4,53 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.30.2] - 2026-12-02
+
+CWorks support access, polish. Closes the follow-ups left by 0.30.1 so that no old tab saves under the wrong person, no visit stays
+open after it can no longer be used, and the small wrong messages are gone. **Nothing for a client to set up.** One small database
+change (a nullable column on visits, one migration), applied when the new version starts. **Phones get the technician-view change
+with the deploy and need nothing installed**: the Android app shows the cloud's technician view.
+
+### For everyone
+- **An old tab is checked person by person.** Since 0.30.1 a tab left over from another sign-in was refused after Open client. Now
+  every client tab, in the office web and in the technician view, also says which person it loaded, and the server refuses it when the
+  browser now holds someone else's sign-in (ordinary sign-in to ordinary sign-in too). The tab shows "This tab belongs to another
+  sign-in. It will reload." and reloads onto whoever is signed in now. The same person signing in again in another tab changes
+  nothing. Tabs still running the 0.30.1 page keep their 0.30.1 protection until they reload.
+- **A technician's queued change is only ever sent as the person who made it.** On a phone shared by two people, a change queued
+  by the first stays on the Sync page for them, untouched, if the second has signed in since; it is never sent as the second person
+  and never lost. The check now happens before the server reads the change.
+- **System e-mails no longer say "Change your e-mail settings in CMX."** These are the e-mails that settings can't turn off:
+  sign-up confirmation, invitation, password reset, two-step and sign-in notices, access review due, monthly copy ready,
+  subscription reminders and the CWorks support visit e-mail. E-mails people can turn off keep the line.
+
+### For CWorks
+- **A failed Open client no longer leaves a visit open.** If the sign-in into the client's app does not finish (or the console tab
+  is closed meanwhile), the visit ends at once. The Visits list shows it as **Open didn't finish**, and the client's log shows a
+  started and an ended line, as for any visit.
+- **A visit ends when it can no longer be used.** Suspending a client ends its open visits at once (**Client suspended or deleted**),
+  and so does a request on a visit whose sign-in was signed out. Before, these waited for the hourly closing. If ending a visit fails
+  after an operator was deactivated or reset, or after a suspension, the change still stands and the console no longer shows an error.
+- **A live visit is no longer ended near the 30-minute mark** because the client's session looked unused for a minute while you
+  were using the console.
+- **The language stays with the visit.** Every visit opens in the client's default language, a language you pick inside it lasts until
+  the visit ends, and it is never saved on the client's shared CWorks support account or passed to the next operator.
+- **The console is always English and left to right**, whatever language the browser last used in a client's app. The client app keeps
+  its remembered language.
+- **No test e-mail in a visit.** **Settings › Notifications** does not offer "Send me a test e-mail" while you are in as CWorks
+  support, and the server refuses it ("CWorks support has no e-mail address to send a test to. Ask one of the organization's
+  administrators to send it.").
+- **Look-only during an import now covers every running state.** While a 4CSQL import into a client is Starting, Running or
+  Stopping, a visit can look but not change. Imports still waiting to start do not count.
+- The strip across the top replaces the client's banner for you, and **Leave** from it is tested.
+
+### Good to know
+- A request that sends no check headers (API keys and other callers) is not checked, as before.
+- **Log out** from an old tab reloads the tab onto whoever is signed in now, instead of signing out (accepted in 0.30.1).
+- Guides updated: [docs/CLIENT_CONSOLE.md](docs/CLIENT_CONSOLE.md#opening-a-client),
+  [docs/SECURITY_AND_ACTIVITY.md](docs/SECURITY_AND_ACTIVITY.md#cworks-support-visits) and
+  [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#sharing-a-phone-and-old-tabs).
+
 ## [0.30.1] - 2026-12-02
 
 CWorks support access. CWorks staff can now open a client's organization from the console to help, and the client is told every
