@@ -1,6 +1,6 @@
 # CMX 0.31.0: Clean failure codes (design)
 
-Status: written 2 Dec 2026 on branch `feature/code-quality-0.31.0` (cut from main `3029904`, tag `v0.30.2`). This is the first release of the Maximo parity roadmap after it was re-sorted (artifact version 10). There it is called "Work intelligence" and it was 0.32.0 before the re-sort. Decisions marked **(owner)** are the owner's. Everything else is the designer's call and open to correction.
+Status: APPROVED by the owner 2 Dec 2026 ("Approved, write plan"). Written 2 Dec 2026 on branch `feature/code-quality-0.31.0` (cut from main `3029904`, tag `v0.30.2`). This is the first release of the Maximo parity roadmap after it was re-sorted (artifact version 10). There it is called "Work intelligence" and it was 0.32.0 before the re-sort. Decisions marked **(owner)** are the owner's. Everything else is the designer's call and open to correction.
 
 ## Why
 
