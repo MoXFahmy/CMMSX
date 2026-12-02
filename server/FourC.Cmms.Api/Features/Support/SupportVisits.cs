@@ -34,6 +34,9 @@ public static class SupportVisits
     public const string ImportRunning = "A 4CSQL import is running into this organization. Changes open when it ends.";
     public const string ImportRunningCode = "support-import-running";
 
+    /// <summary>Why "Send me a test e-mail" is refused in a visit: the support account has no address to send it to.</summary>
+    public const string NoTestEmail = "CWorks support has no e-mail address to send a test to. Ask one of the organization's administrators to send it.";
+
     /// <summary>Why saving the client's allowed networks in a visit needs the tick (<c>confirmClientNetworks</c>).</summary>
     public const string ConfirmClientNetworks = "Confirm that this list includes the client's office networks.";
 

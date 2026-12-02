@@ -26,8 +26,10 @@ public static class EmailEndpoints
             });
         }).RequireAuthorization();
 
-        g.MapPost("/test", async (CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
+        g.MapPost("/test", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
         {
+            // The test goes to the signed-in person's own address; CWorks support has none.
+            if (Support.SupportVisits.Of(http) is not null) throw new DomainException(Support.SupportVisits.NoTestEmail);
             if (await mail.TestAsync(db, ctx, ct) is { } error) throw new DomainException(error);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { queued = true });
