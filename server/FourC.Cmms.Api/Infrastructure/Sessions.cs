@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features;
 using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
@@ -54,10 +56,10 @@ public static class Sessions
     private static TimeSpan LifetimeOf(AuthenticationProperties p) =>
         p.ExpiresUtc is { } e && p.IssuedUtc is { } i && e > i ? e - i : DefaultLifetime;
 
+    /// <param name="Support">0.30.1: the CWorks support visit the session belongs to (<see cref="UserSession.SupportVisitId"/>) and what decides
+    /// whether it goes on, read with the session's cached state.</param>
     private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle, TimeSpan? Max,
-        Visit? Support);
-    /// <summary>0.30.1: the CWorks support visit a session belongs to (<see cref="UserSession.SupportVisitId"/>), read with the session's cached state.</summary>
-    private sealed record Visit(Guid Id, Guid OperatorId, string OperatorName, Guid OperatorSessionId, DateTimeOffset? EndedAt);
+        SupportVisits.Check? Support);
     private static string CacheKey(Guid id) => $"session:{id}";
 
     public static bool IsAndroidApp(string? userAgent) => userAgent?.Contains("4CCMMS-Android/", StringComparison.Ordinal) == true;
@@ -141,6 +143,50 @@ public static class Sessions
         && endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAuthorizeData>() is not null;
 
     /// <summary>
+    /// CWorks' rules for a request of a support visit (0.30.1, spec §6.3), in place of the organization's: in order, the console session the
+    /// visit was opened from can still be used (<see cref="SupportVisits.Check.ConsoleUsable"/>), the request comes from CWorks' allowed
+    /// networks (<see cref="NetworkAllowList"/>, when set), and the client is still open to it (switched on, below Suspended, not being
+    /// deleted). The first that fails ends the visit with its reason (<see cref="SupportVisits.EndAsync"/>, which signs this session out and
+    /// writes both end lines) and refuses the request with <see cref="RevokedHeader"/>. Otherwise the request is marked as the visit's, and
+    /// working in the client counts as using the console: its session's last use is written at most once a minute, as the console writes it,
+    /// so an hour inside a client doesn't trip the console's 30-minute idle limit. A timer's request (<see cref="BackgroundHeader"/>) is checked
+    /// like any other but isn't the operator working, so an open client tab doesn't keep the console signed in. Like every session's, the
+    /// state checked is at most 60 seconds old.
+    /// </summary>
+    private static async Task<bool> SupportAllowsAsync(CookieValidatePrincipalContext ctx, CmmsDbContext db, IMemoryCache cache, Guid sid, SupportVisits.Check visit,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var http = ctx.HttpContext;
+        if (visit.EndedAt is not null)
+        {
+            // Ended already (its end signs this session out; the cached state was a moment behind): refused, and signed out in case that failed.
+            await RevokeAsync(db, cache, db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid), ct);
+            await RejectAsync(ctx);
+            return false;
+        }
+        var how = !visit.ConsoleUsable(now) ? visit.ConsoleEnd
+            : !http.RequestServices.GetRequiredService<NetworkAllowList>().Allows(VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>())) ? SupportVisitEnds.Network
+            : !visit.ClientAvailable ? SupportVisitEnds.ClientUnavailable
+            : null;
+        if (how is not null)
+        {
+            await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visit.Id), how, ct);
+            await RejectAsync(ctx);
+            return false;
+        }
+        // Every request of a support visit names its visit: the changes it makes are the operator's ("CWorks (Mona)", whatever the claims
+        // say after a security-stamp refresh), and the web compares the header with the visit it loaded.
+        http.Items[SupportVisits.ItemKey] = new SupportRequest(visit.Id, SupportAccounts.ActorName(visit.OperatorName));
+        http.Response.Headers[SupportVisits.VisitHeader] = visit.Id.ToString();
+        if (http.Request.Headers[BackgroundHeader] != "1" && now - visit.ConsoleLastSeenAt >= OperatorAuth.TouchEvery)
+        {
+            await db.OperatorSessions.Where(s => s.Id == visit.OperatorSessionId).ExecuteUpdateAsync(x => x.SetProperty(s => s.LastSeenAt, now), ct);
+            cache.Remove(CacheKey(sid)); // the next request reads the new last use
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Runs on every request with an auth cookie (after the security-stamp check). A cookie without a session (signed in
     /// before 0.4.0, or by sign-up) becomes a device; a signed-out device is refused with <see cref="RevokedHeader"/>.
     /// </summary>
@@ -173,33 +219,33 @@ public static class Sessions
             var session = await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid && s.UserId == userId)
                 .Select(s => new { Active = s.RevokedAt == null, s.LastSeenAt, s.AppSession, s.NotAfter, s.CreatedAt, s.SupportVisitId }).FirstOrDefaultAsync(ct);
             if (session is null) return null;
-            // A support visit's session (0.30.1) works only with its visit: its changes are recorded under the visit's operator.
-            Visit? visit = null;
+            // A support visit's session (0.30.1) works only with its visit, and by CWorks' rules instead of the organization's (spec §6.3, §6.6):
+            // no idle or maximum limit and no password expiry; the visit's console session, network and client decide (SupportAllowsAsync).
             if (session.SupportVisitId is { } visitId)
             {
-                visit = await db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visitId)
-                    .Select(v => new Visit(v.Id, v.OperatorId, v.OperatorName, v.OperatorSessionId, v.EndedAt)).FirstOrDefaultAsync(ct);
-                if (visit is null) return null;
+                var visit = await SupportVisits.Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visitId)).FirstOrDefaultAsync(ct);
+                return visit is null ? null : new State(session.Active, session.LastSeenAt, false, session.AppSession, session.NotAfter, session.CreatedAt, null, null, visit);
             }
             // Password expiry reaches devices already signed in (0.25.0), checked with the session's cached state.
             var changed = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordChangedAt).FirstOrDefaultAsync(ct);
             var rules = await PasswordRules.SettingsAsync(db, tenantId, ct);
             var expired = rules.PasswordExpiryDays > 0 && changed is { } set && set.AddDays(rules.PasswordExpiryDays) <= DateTimeOffset.UtcNow;
             return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max,
-                visit);
+                null);
         });
         if (state is not { Active: true })
         {
             await RejectAsync(ctx);
             return;
         }
+        var now = DateTimeOffset.UtcNow;
+        if (state.Support is { } support && !await SupportAllowsAsync(ctx, db, cache, sid, support, now, ct)) return;
         if (state.PasswordExpired)
         {
             ctx.RejectPrincipal();
             http.Response.Headers[PasswordExpiredHeader] = "1";
             return;
         }
-        var now = DateTimeOffset.UtcNow;
         // The organization's session limits (0.30.0) end browser sessions; the Android app keeps its own lifetime. The cookie is left in place,
         // as for a signed-out device, so every later request says why and the web's sign-in page can tell the person.
         // The maximum is the organization's current one, counted from when the session started (so it reaches sessions started before it was set).
@@ -225,13 +271,6 @@ public static class Sessions
             var reached = ended == "max" ? max!.Value : idle!.Value;
             http.Response.Headers[LimitHeader] = ((long)Math.Round(reached.TotalMinutes)).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return;
-        }
-        if (state.Support is { } support)
-        {
-            // Every request of a support visit names its visit: the changes it makes are the operator's ("CWorks (Mona)", whatever the claims
-            // say after a security-stamp refresh), and the web compares the header with the visit it loaded.
-            http.Items[SupportVisits.ItemKey] = new SupportRequest(support.Id, SupportAccounts.ActorName(support.OperatorName));
-            http.Response.Headers[SupportVisits.VisitHeader] = support.Id.ToString();
         }
         if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
         var touch = TouchFor(idle);
