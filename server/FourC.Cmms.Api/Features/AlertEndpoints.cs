@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -45,7 +46,9 @@ public static class AlertEndpoints
             if (mine.Contains(Permissions.ContractsView))
                 // Contracts in their alert window (0.17.0), the ones the person's sites let them see.
                 contracts = await ContractEndpoints.NeedingAttention(db.Contracts, await ContractEndpoints.TodayAsync(db, ct)).CountAsync(ct);
-            return Results.Ok(new { OverdueWorkOrders = overdue, MyOverdueWorkOrders = myOverdue, RequestsToTriage = triage, PartsBelowReorder = lowStock, WaitingForMyApproval = approvals,
+            // 0.30.1: the CWorks people inside the organization now, for the banner (the web leaves the operator's own name out).
+            var visitors = await SupportVisits.ActiveNamesAsync(db, db.CurrentTenantId!.Value, DateTimeOffset.UtcNow, ct);
+            return Results.Ok(new { SupportVisits = visitors, OverdueWorkOrders = overdue, MyOverdueWorkOrders = myOverdue, RequestsToTriage = triage, PartsBelowReorder = lowStock, WaitingForMyApproval = approvals,
                 ContractsNeedingAttention = contracts, UnitsEndingLife = endingLife });
         }).WithTags("Alerts").RequireAuthorization();
     }

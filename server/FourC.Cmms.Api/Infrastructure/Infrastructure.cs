@@ -33,7 +33,7 @@ public sealed class HttpTenantContext(IHttpContextAccessor accessor) : ITenantCo
     private ClaimsPrincipal? User => accessor.HttpContext?.User;
     public Guid? TenantId => Guid.TryParse(User?.FindFirstValue(ClaimNames.TenantId), out var t) ? t : null;
     public Guid? UserId => Guid.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var u) ? u : null;
-    public string? UserName => User?.FindFirstValue(ClaimNames.FullName) ?? User?.Identity?.Name;
+    public string? UserName => (accessor.HttpContext is { } http ? Features.Support.SupportVisits.Of(http)?.ActorName : null) ?? User?.FindFirstValue(ClaimNames.FullName) ?? User?.Identity?.Name; // a support visit's operator first (0.30.1)
     private AccessScope? Scope => accessor.HttpContext?.Items[Access.ScopeKey] as AccessScope;
     public IReadOnlyList<Guid>? SiteIds => Scope?.SiteIds;
     public IReadOnlyList<string>? BranchPaths => Scope?.BranchPaths;
@@ -101,10 +101,18 @@ public sealed class PermissionService(IMemoryCache cache, IServiceScopeFactory s
     {
         using var scope = scopes.CreateScope();
         var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
-        var tenantId = await db.Users.Where(u => u.Id == userId && u.IsActive).Select(u => (Guid?)u.TenantId).FirstOrDefaultAsync();
-        if (tenantId is null) return [];
+        var row = await db.Users.Where(u => u.Id == userId && u.IsActive).Select(u => new { u.TenantId, u.IsSupportAccount }).FirstOrDefaultAsync();
+        if (row is null) return [];
+        var tenantId = (Guid?)row.TenantId;
         var key = $"perm:{userId}:{Versions.GetValueOrDefault(tenantId.Value)}";
         if (cache.TryGetValue(key, out HashSet<string>? cached)) return cached!;
+        // The support account (0.30.1) has no roles but every permission, including those added by later releases.
+        if (row.IsSupportAccount)
+        {
+            var all = Permissions.All.Select(p => p.Code).ToHashSet();
+            cache.Set(key, all, TimeSpan.FromMinutes(5));
+            return all;
+        }
         var roles = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && db.UserRoles.Any(ur => ur.UserId == userId && ur.RoleId == r.Id))
             .Select(r => new { r.IsSystem, r.Permissions }).ToListAsync();
         // The system Administrator role always has every permission, including those added by later releases.

@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Support;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Claims;
@@ -84,6 +85,8 @@ public static class OrgNetworks
 
     internal static async Task<bool> RefusedAsync(HttpContext http, CmmsDbContext db, Guid tenantId, Guid userId, CancellationToken ct)
     {
+        // A CWorks support visit (0.30.1) is never refused by the client's list: CWorks' own allowed networks apply to it instead.
+        if (SupportVisits.Of(http) is not null) return false;
         var services = http.RequestServices;
         var rule = await RuleAsync(db, services.GetRequiredService<IMemoryCache>(), tenantId, ct, Log(http));
         if (!rule.Restricted) return false;
@@ -161,7 +164,7 @@ public static class OrgNetworks
     /// address must be inside a list that isn't empty. When CMX can't tell the address, a list can't be saved at all (Review Focus 3): it
     /// could lock everyone out, the saver first.
     /// </summary>
-    internal static (List<IPNetwork>? Networks, Validator Problems) Check(IEnumerable<string>? ranges, IPAddress? yours)
+    internal static (List<IPNetwork>? Networks, Validator Problems) Check(IEnumerable<string>? ranges, IPAddress? yours, bool skipOwnAddress = false)
     {
         var v = new Validator();
         var networks = new List<IPNetwork>();
@@ -176,7 +179,7 @@ public static class OrgNetworks
             if (seen.Add(Canonical(n))) networks.Add(Unmapped(n));
         }
         if (networks.Count > MostRanges) v.Add("ranges", "Enter at most 50 address ranges.");
-        if (v.IsValid && networks.Count > 0)
+        if (v.IsValid && networks.Count > 0 && !skipOwnAddress)
         {
             if (yours is null) v.Add("ranges", CantTell);
             else if (!new NetworkAllowList(networks).Allows(yours)) v.Add("ranges", "Your own address isn't in this list. Add the range you are on now, or you would lock yourself out.");

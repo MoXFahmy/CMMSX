@@ -13,7 +13,7 @@ export type TrustInfo = { published: boolean; securityContact: string | null };
 export const TRUST_INFO_KEY = ['trust-info'];
 
 /** The day the text was last reviewed against the stack (a constant, so the owner sees it in the draft). */
-export const LAST_UPDATED = '2026-12-01';
+export const LAST_UPDATED = '2026-12-02';
 
 /** "coming-soon" until the owner publishes the page (and while the answer is missing); the verify page never asks. */
 export const trustView = (info: TrustInfo | null | undefined): 'coming-soon' | 'page' => (info?.published === true ? 'page' : 'coming-soon');
@@ -35,7 +35,7 @@ export function sections(): TrustSection[] {
     section('where', [p('where', 1), p('where', 2), p('where', 3)]),
     section('encryption', [p('encryption', 1), p('encryption', 2), p('encryption', 3)]),
     section('backups', [p('backups', 1), ...range(6).map((n) => li('backups', n)), p('backups', 2), p('backups', 3)]),
-    section('access', [p('access', 1), ...range(7).map((n) => li('access', n)), p('access', 2), ...range(7).map((n) => li('access2', n)), p('access', 3)]),
+    section('access', [p('access', 1), ...range(7).map((n) => li('access', n)), p('access', 2), ...range(7).map((n) => li('access2', n)), p('access', 3), p('access', 4)]),
     section('rights', [p('rights', 1), ...range(3).map((n) => li('rights', n)), p('rights', 2)]),
     section('subprocessors', [p('subprocessors', 1), ...range(3).map((n) => li('subprocessors', n)), p('subprocessors', 2)]),
     section('ai', [p('ai', 1), ...range(4).map((n) => li('ai', n)), p('ai', 2)]),

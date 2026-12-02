@@ -34,4 +34,6 @@ public class UserSession : Entity, ITenantOwned
     /// before two-step was on). For 15 minutes after it, the person can make sensitive two-step changes without a code again.
     /// </summary>
     public DateTimeOffset? SecondStepAt { get; set; }
+    /// <summary>0.30.1: the CWorks support visit this sign-in belongs to; null for every ordinary sign-in.</summary>
+    public Guid? SupportVisitId { get; set; }
 }

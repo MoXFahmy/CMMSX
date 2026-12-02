@@ -108,6 +108,8 @@ public static class SecurityOverview
             inactive,
             signedInWithoutTwoStep = await SignedInWithoutTwoStepAsync(db, people, groups, now, ct),
             accessReview = await AccessReviewAsync(db, now, ct),
+            // 0.30.1: the hidden CWorks support account's id (null until the first visit), for the Settings > Security line.
+            supportAccountId = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == db.CurrentTenantId && u.IsSupportAccount).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct),
         };
     }
 

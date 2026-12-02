@@ -3569,6 +3569,22 @@
     "nudgeLink": "Open the setting",
     "nudgeDismiss": "Remind me next week"
   },
+  "support": {
+    "strip": "You're in {{client}} as CWorks support ({{name}})",
+    "leave": "Leave",
+    "banner": "CWorks support ({{names}}) is working in your organization.",
+    "settingsLine": "CWorks support can open your organization to help you. Every visit and change is in your activity log.",
+    "seeVisits": "See visits",
+    "networksTick": "I've checked that this list includes the client's office networks. If it doesn't, their office users can't sign in.",
+    "reviewVisits": "CWorks support visits",
+    "reviewNone": "No visits in this period.",
+    "reviewOperator": "Who",
+    "reviewStarted": "Started",
+    "reviewEnded": "Ended",
+    "reviewReason": "Reason",
+    "reviewChanges": "Changes",
+    "reviewOpen": "Not ended"
+  },
   "activity": {
     "title": "Activity log",
     "intro": "Every change and sign-in in your organization, newest first. Masked values show as ••••.",
@@ -3591,7 +3607,8 @@
       "Phone": "Phone",
       "Import": "Import",
       "Job": "Automatic",
-      "API": "API"
+      "API": "API",
+      "CWorks": "CWorks"
     },
     "actions": {
       "Created": "Created",
@@ -3632,7 +3649,9 @@
       "AccessReviewStarted": "Access review started",
       "AccessReviewRowDecided": "Access review: decision made",
       "AccessReviewDeactivated": "Deactivated in an access review",
-      "AccessReviewSignedOff": "Access review signed off"
+      "AccessReviewSignedOff": "Access review signed off",
+      "SupportVisitStarted": "CWorks support visit started",
+      "SupportVisitEnded": "CWorks support visit ended"
     },
     "types": {
       "WorkOrder": "Work order",
@@ -3941,7 +3960,8 @@
       "i6": "Quarterly access reviews: go through everyone who can sign in, record a decision for each person, and sign off. The signed review has a verification code that anyone can check on the verify page.",
       "i7": "An activity log of sign-ins and changes.",
       "p2": "CWorks runs CMX through a separate operator console with its own sign-in. Today it can:",
-      "p3": "The console also manages plans, suspensions and administrators' invitations. Every change made in it is written to an operator log kept by CWorks."
+      "p3": "The console also manages plans, suspensions and administrators' invitations. Every change made in it is written to an operator log kept by CWorks.",
+      "p4": "CWorks staff can also open a client's organization to help. Every visit and every change is shown to the client, in a banner, in the activity log and by e-mail to the administrators, and a visit needs the CWorks person's own two-step sign-in."
     },
     "access2": {
       "i1": "reset a client administrator's two-step sign-in;",

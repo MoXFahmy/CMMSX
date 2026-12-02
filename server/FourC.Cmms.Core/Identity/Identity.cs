@@ -25,6 +25,11 @@ public class AppUser : IdentityUser<Guid>
     /// or phone; it can't sign in, gets no e-mail or push, and is never chosen as a person.
     /// </summary>
     public bool IsServiceAccount { get; set; }
+    /// <summary>
+    /// 0.30.1: the organization's one hidden CWorks support account: no password, no roles, every permission; support visits act as it.
+    /// Never listed, chosen or e-mailed as a person.
+    /// </summary>
+    public bool IsSupportAccount { get; set; }
     /// <summary>When this sign-in was anonymised (0.25.0): closed for good, its e-mail freed and its name replaced.</summary>
     public DateTimeOffset? AnonymisedAt { get; set; }
     public string? LegacyRef { get; set; }
@@ -174,6 +179,6 @@ public static class Permissions
 
 public static class AppUserQueries
 {
-    /// <summary>People only: service accounts (0.26.0) are left out wherever a person is chosen, e-mailed or listed as one.</summary>
-    public static IQueryable<AppUser> People(this IQueryable<AppUser> users) => users.Where(u => !u.IsServiceAccount);
+    /// <summary>People only: service accounts (0.26.0) and the support account (0.30.1) are left out wherever a person is chosen, e-mailed or listed as one.</summary>
+    public static IQueryable<AppUser> People(this IQueryable<AppUser> users) => users.Where(u => !u.IsServiceAccount && !u.IsSupportAccount);
 }

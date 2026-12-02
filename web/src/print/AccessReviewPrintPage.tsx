@@ -5,6 +5,7 @@ import { IconPrinter } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { get } from '@/api/client';
+import { SupportVisitsSection } from '@/pages/settings/SupportVisitsSection';
 import { decisionOf, printFooter, reviewTimes, sitesText, twoStepText, type ReviewFile } from '@/pages/settings/accessReview';
 
 /**
@@ -59,6 +60,7 @@ export function AccessReviewPrintPage() {
           );
         })}</Table.Tbody>
       </Table>
+      <SupportVisitsSection visits={s.supportVisits} when={times.at} compact />
       <div style={{ marginTop: 16, borderTop: '1px solid #ccc', paddingTop: 8 }}>
         <Text fz="xs" c="dimmed">{t('accessReviews.verificationCode')}</Text>
         <Text fz="xs" ff="monospace">{data.verificationCode}</Text>

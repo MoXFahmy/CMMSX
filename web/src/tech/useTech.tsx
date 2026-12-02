@@ -12,6 +12,7 @@ import i18n from '@/i18n';
 import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
 import type { Subscription } from '@/subscription';
+import type { Support } from '@/support';
 
 /** starting → ready; or why the technician view can't show jobs. */
 export type Phase = 'starting' | 'ready' | 'signedOut' | 'passwordExpired' | 'revoked' | 'locked' | 'noCopy';
@@ -33,6 +34,8 @@ type TechState = {
   lastRefresh?: number; notes: Note[]; busy: boolean;
   /** The organization's subscription as the server last said (0.29.4); unknown until it has been reached. */
   subscription?: Subscription;
+  /** 0.30.1: the CWorks operator's own support session (the strip), and the operators of CWorks support visits open now (the banner), as `/auth/me` last said. */
+  support?: Support | null; supportVisits?: string[];
   /** The last send was refused because the subscription is read-only: the waiting changes are kept for after renewal. */
   paused: boolean;
   /** Why the last refresh failed, when it wasn't just missing signal ('server': the server failed). */
@@ -69,6 +72,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const [fetchedAt, setFetchedAt] = useState<number>();
   const [subscription, setSubscription] = useState<Subscription>();
   const [paused, setPaused] = useState(false);
+  const [support, setSupport] = useState<Support | null>();
+  const [supportVisits, setSupportVisits] = useState<string[]>();
   const draining = useRef(false);
   const user = useRef<string | undefined>(undefined);
   /** Whether the server has confirmed who is signed in since the view opened (not yet after an offline start). */
@@ -95,6 +100,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
   /** What the server says about the subscription is kept, so the banner shows on an offline start too. */
   const rememberSubscription = useCallback((s: Subscription | undefined) => { setSubscription(s); void setMeta('subscription', s); }, []);
 
+  /** What `/auth/me` says about CWorks support (0.30.1). Not kept for an offline start: a visit is only meaningful while connected. */
+  const rememberSupport = useCallback((m: { support?: Support | null; supportVisits?: string[] }) => { setSupport(m.support ?? null); setSupportVisits(m.supportVisits ?? []); }, []);
+
   /** The server answered: the phone is online. */
   const contact = useCallback(async () => { setOnline(true); await setMeta('lastContactAt', Date.now()); }, []);
 
@@ -107,7 +115,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
     try {
       const { me } = await confirmUser(identity);
       confirmed.current = true;
-      rememberSubscription(me.subscription);
+      rememberSubscription(me.subscription); rememberSupport(me);
       if (!me.employeeId) { window.location.replace('/'); return false; }
       if (me.userId !== user.current) {
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
@@ -122,7 +130,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       else if (e instanceof SignedOut) await ended(e);
       return false;
     }
-  }, [contact, ended, reloadQueue, rememberSubscription]);
+  }, [contact, ended, reloadQueue, rememberSubscription, rememberSupport]);
 
   // `background`: a timer asked (R49), so the server doesn't count the calls as the person's use.
   const run = useCallback(async (background: boolean) => {
@@ -147,7 +155,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       const st = await fetchStock(savedStock?.etag, background);
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
-      try { const s = (await fetchMe(background)).subscription; rememberSubscription(s); if (!stillPaused(s)) setPaused(false); } catch { /* keep what the phone knew */ }
+      try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
       await contact();
       setLastRefresh(Date.now());
       setProblem(undefined);
@@ -156,7 +164,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);
       else if (e instanceof SignedOut) await ended(e);
     } finally { setBusy(false); }
-  }, [contact, ended, ensureUser, rememberSubscription]);
+  }, [contact, ended, ensureUser, rememberSubscription, rememberSupport]);
   const refresh = useCallback(() => run(false), [run]);
   const refreshOnTimer = useCallback(() => run(true), [run]);
 
@@ -193,7 +201,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
         // Records who is signed in before anything else (wiping someone else's copy), even if this goes on to the full app.
         const { me } = await confirmUser(identity);
         confirmed.current = true;
-        rememberSubscription(me.subscription);
+        rememberSubscription(me.subscription); rememberSupport(me);
         if (!me.employeeId || localStorage.getItem(MODE_KEY) === 'full') { window.location.replace('/'); return; }
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
         await contact();
@@ -272,8 +280,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (queue.length === 0) setPaused(false); }, [queue.length]);
 
   const sent = useMemo(() => stillShown(sentRaw, fetchedAt), [sentRaw, fetchedAt]);
-  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, paused, refresh, drainNow, add, retry, discard, signOut }),
-    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, paused, refresh, drainNow, add, retry, discard, signOut]);
+  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, refresh, drainNow, add, retry, discard, signOut }),
+    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, refresh, drainNow, add, retry, discard, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

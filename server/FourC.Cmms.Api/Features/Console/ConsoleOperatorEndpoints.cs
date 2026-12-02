@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Platform;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -174,7 +176,8 @@ public static class ConsoleOperatorEndpoints
         return OperatorAuth.Problem(message, StatusCodes.Status401Unauthorized);
     }
 
-    private static async Task<IResult> SignOutAsync(HttpContext http, CancellationToken ct)
+    /// <summary>Ends this console session, and with it every client visit opened from it (0.30.1: <see cref="SupportVisitEnds.ConsoleSignedOut"/>).</summary>
+    private static async Task<IResult> SignOutAsync(HttpContext http, IMemoryCache cache, CancellationToken ct)
     {
         var signedIn = await http.AuthenticateAsync(OperatorAuth.Scheme);
         if (signedIn.Succeeded && Guid.TryParse(signedIn.Principal?.FindFirstValue(OperatorAuth.SessionClaim), out var sessionId))
@@ -182,6 +185,7 @@ public static class ConsoleOperatorEndpoints
             var now = DateTimeOffset.UtcNow;
             await using var db = OperatorAuth.PlatformDb(http.RequestServices);
             await db.OperatorSessions.Where(s => s.Id == sessionId && s.RevokedAt == null).ExecuteUpdateAsync(x => x.SetProperty(s => s.RevokedAt, now), ct);
+            await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.OperatorSessionId == sessionId), SupportVisitEnds.ConsoleSignedOut, ct);
         }
         await http.SignOutAsync(OperatorAuth.Scheme);
         await http.SignOutAsync(OperatorAuth.PendingScheme);
@@ -365,18 +369,20 @@ public static class ConsoleOperatorEndpoints
 
     /// <summary>
     /// A new role or active state. Never your own demotion or deactivation, and never the last active Owner: the active owners' rows are held
-    /// for the change, so two owners demoting each other at once can't leave none. Deactivating ends the operator's sessions at once; a new
-    /// role applies to their next request.
+    /// for the change, so two owners demoting each other at once can't leave none. Deactivating ends the operator's sessions at once, and
+    /// then their client visits (0.30.1: <see cref="SupportVisitEnds.OperatorChanged"/>); a new role applies to their next request.
     /// </summary>
-    private static async Task<IResult> ChangeAsync(Guid id, OperatorChangeRequest req, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> ChangeAsync(Guid id, OperatorChangeRequest req, HttpContext http, IMemoryCache cache, CancellationToken ct)
     {
         if (req.Role is not { } role || !Enum.IsDefined(role) || req.IsActive is not { } active) return OperatorAuth.Problem("Choose a role and whether the operator is active.");
         var meId = OperatorAuth.Id(http.User);
         if (id == meId && (role != OperatorRole.Owner || !active)) return OperatorAuth.Problem("You can't change your own role or deactivate yourself.");
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        return await db.InTransactionAsync<IResult>(async tk =>
+        var deactivated = false;
+        var result = await db.InTransactionAsync<IResult>(async tk =>
         {
+            deactivated = false; // a retry starts again
             await LockOwnersAsync(db, tk);
             var op = await OperatorAuth.LockAsync(db, id, tk);
             if (op is null) return OperatorAuth.Problem("Operator not found.", StatusCodes.Status404NotFound);
@@ -393,9 +399,17 @@ public static class ConsoleOperatorEndpoints
             OperatorLog.Add(db, me.FullName, me.Id, "OperatorChanged", null, null,
                 new { operatorId = id, fullName = op.FullName, before, after = new { role = role.ToString(), isActive = active } });
             await db.SaveChangesAsync(tk);
+            deactivated = !active;
             return Results.Ok(new { ok = true });
         }, ct);
+        // After the commit, so the change stands whatever happens here: a visit left open is refused at its next request, or closed within the hour.
+        if (deactivated) await EndVisitsAsync(db, cache, id, ct);
+        return result;
     }
+
+    /// <summary>Ends every open client visit of an operator who was deactivated or whose sign-in was reset (0.30.1, spec §6.3).</summary>
+    private static Task<int> EndVisitsAsync(CmmsDbContext db, IMemoryCache cache, Guid operatorId, CancellationToken ct) =>
+        SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.OperatorId == operatorId), SupportVisitEnds.OperatorChanged, ct);
 
     /// <summary>Holds the rows of the active owners until the transaction ends, so two owners changing or resetting each other at once take turns.</summary>
     private static Task LockOwnersAsync(CmmsDbContext db, CancellationToken ct)
@@ -425,17 +439,20 @@ public static class ConsoleOperatorEndpoints
 
     /// <summary>
     /// Starts another operator's sign-in again (a lost phone): password, authenticator, recovery codes and any lockout are cleared under the
-    /// operator's row lock, every session ends, and a fresh 24-hour setup link goes to their own address. Never your own; only an active operator.
+    /// operator's row lock, every session ends, and a fresh 24-hour setup link goes to their own address; then their client visits end (0.30.1:
+    /// <see cref="SupportVisitEnds.OperatorChanged"/>). Never your own; only an active operator.
     /// </summary>
-    private static async Task<IResult> ResetSignInAsync(Guid id, HttpContext http, EmailOutbox outbox, CancellationToken ct)
+    private static async Task<IResult> ResetSignInAsync(Guid id, HttpContext http, EmailOutbox outbox, IMemoryCache cache, CancellationToken ct)
     {
         var meId = OperatorAuth.Id(http.User);
         if (id == meId) return OperatorAuth.Problem("You can't reset your own sign-in. Ask another owner.");
         if (!outbox.Available) return OperatorAuth.Problem(NoEmail);
         var now = DateTimeOffset.UtcNow;
         await using var db = OperatorAuth.PlatformDb(http.RequestServices);
-        return await db.InTransactionAsync<IResult>(async tk =>
+        var reset = false;
+        var result = await db.InTransactionAsync<IResult>(async tk =>
         {
+            reset = false; // a retry starts again
             // The owners' rows are held, as when changing a role: two owners resetting each other at once can't leave nobody set up.
             await LockOwnersAsync(db, tk);
             var me = await db.Operators.AsNoTracking().FirstOrDefaultAsync(o => o.Id == meId, tk);
@@ -454,7 +471,11 @@ public static class ConsoleOperatorEndpoints
             await OperatorAuth.SendSetupLinkAsync(db, op, now, http.RequestServices, tk);
             OperatorLog.Add(db, me!.FullName, me.Id, "OperatorSignInReset", null, null, new { operatorId = op.Id, fullName = op.FullName });
             await db.SaveChangesAsync(tk);
+            reset = true;
             return Results.Ok(new { ok = true });
         }, ct);
+        // After the commit, as for a deactivation.
+        if (reset) await EndVisitsAsync(db, cache, id, ct);
+        return result;
     }
 }

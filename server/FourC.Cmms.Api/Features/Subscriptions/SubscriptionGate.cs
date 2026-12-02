@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Tenancy;
@@ -74,8 +75,18 @@ public static class SubscriptionGate
                 await http.Response.WriteAsJsonAsync(new { title = Translator.T(EndedRefusal), status = 403, code = EndedCode }, options: null, contentType: "application/problem+json");
                 return;
             }
+            // CWorks support (0.30.1): the setup stage doesn't stop it, but a running 4CSQL import does (it can look, not change).
+            if (SupportVisits.Of(http) is not null)
+            {
+                if (!Allowed(http.Request.Path) && await SupportVisits.ImportRunningAsync(http.RequestServices.GetRequiredService<CmmsDbContext>(), tenantId, http.RequestAborted))
+                {
+                    http.Response.StatusCode = StatusCodes.Status423Locked;
+                    await http.Response.WriteAsJsonAsync(new { title = Translator.T(SupportVisits.ImportRunning), status = 423, code = SupportVisits.ImportRunningCode }, options: null, contentType: "application/problem+json");
+                    return;
+                }
+            }
             // Being set up from 4CSQL (0.29.7): the same paths as read-only. Read-only and suspended, checked first, win.
-            if (standing.InSetup && !Allowed(http.Request.Path))
+            else if (standing.InSetup && !Allowed(http.Request.Path))
             {
                 http.Response.StatusCode = StatusCodes.Status423Locked;
                 http.Response.Headers["X-Subscription"] = "setup";

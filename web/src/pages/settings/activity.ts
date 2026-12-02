@@ -78,11 +78,18 @@ export function recordPath(type: string, id: string): string | null {
   }
 }
 
-export const SOURCES = ['Web', 'Phone', 'Import', 'API', 'Job'] as const;
+export const SOURCES = ['Web', 'Phone', 'Import', 'API', 'Job', 'CWorks'] as const;
 export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'SignedIn', 'SignInFailed', 'LockedOut', 'SignedOut', 'DeviceSignedOut', 'SignedOutEverywhere', 'TwoStepReset',
   'TwoStepEnabled', 'TwoStepDisabled', 'RecoveryCodesReplaced', 'RecoveryCodeUsed', 'TwoStepFailed', 'PasskeyAdded', 'PasskeyRemoved', 'SignedInWithPasskey', 'SignInRefusedNetwork', 'NewDeviceSignIn',
   'OtherSessionsEnded', 'PasswordChanged', 'PasswordRenewed', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset', 'Anonymised',
   'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive',
-  'AccessReviewStarted', 'AccessReviewRowDecided', 'AccessReviewDeactivated', 'AccessReviewSignedOff'] as const;
+  'AccessReviewStarted', 'AccessReviewRowDecided', 'AccessReviewDeactivated', 'AccessReviewSignedOff',
+  'SupportVisitStarted', 'SupportVisitEnded'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',
   'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview'] as const;
+
+/** The person the page was linked with (`?userId=`, e.g. "See visits" in Settings › Security opens the CWorks support account), or null. */
+export function personFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get('userId');
+  return id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
+}

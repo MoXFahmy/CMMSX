@@ -1768,6 +1768,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsServiceAccount")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsSupportAccount")
+                        .HasColumnType("bit");
+
                     b.Property<string>("JobTitle")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -1881,6 +1884,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex(new[] { "TenantId" }, "IX_AspNetUsers_SupportAccount")
+                        .IsUnique()
+                        .HasFilter("[IsSupportAccount] = 1");
 
                     b.ToTable("AspNetUsers", (string)null);
                 });
@@ -2087,6 +2094,9 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<DateTimeOffset?>("SecondStepAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("SupportVisitId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
@@ -4046,6 +4056,52 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("TenantId", "RequestedAt");
 
                     b.ToTable("OrganizationExports");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Platform.SupportVisit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("EndedHow")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("OperatorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OperatorName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OperatorSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UserSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OperatorSessionId");
+
+                    b.HasIndex("TenantId", "StartedAt");
+
+                    b.ToTable("SupportVisits");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Platform.UsageDay", b =>

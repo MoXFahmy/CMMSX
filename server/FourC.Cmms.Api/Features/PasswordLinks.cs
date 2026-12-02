@@ -56,7 +56,7 @@ public static class PasswordLinks
     /// </summary>
     public static async Task<bool> UsableAsync(CmmsDbContext db, AppUser? user, CancellationToken ct)
     {
-        if (user is null || !user.IsActive || user.IsServiceAccount || user.AnonymisedAt is not null) return false;
+        if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || user.AnonymisedAt is not null) return false;
         return await db.Tenants.AsNoTracking().AnyAsync(t => t.Id == user.TenantId && t.IsActive && t.State < SubscriptionState.Suspended && t.SignUpPendingSince == null, ct);
     }
 }

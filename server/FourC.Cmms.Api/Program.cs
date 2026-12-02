@@ -227,6 +227,7 @@ app.UseOperatorNetworkAllowList(); // before sign-in: outside the allowed networ
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
+FourC.Cmms.Api.Features.Support.SupportVisitGuard.UseSupportVisitGuard(app); // a tab of another sign-in is refused before anything runs (0.30.1)
 app.UseSiteAccess();
 app.UseRateLimiter();
 app.UseApiKeyRules();

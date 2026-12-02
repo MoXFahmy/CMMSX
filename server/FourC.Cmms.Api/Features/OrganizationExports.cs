@@ -78,12 +78,13 @@ public static class OrganizationExports
     /// 0.30.0: sign-in credentials never leave CMX; the table's owned data, the public keys and attestations, would otherwise be silently dropped
     /// while the ids went out), and (0.29.7) CWorks' own
     /// records of moving the client's data from 4CSQL: its checks and imports (a check's report never reaches the client; the rows carry operator
-    /// ids, the machine's task, raw errors) and its uploaded backups (storage keys, upload ids). A deletion still removes them: they stay in
+    /// ids, the machine's task, raw errors) and its uploaded backups (storage keys, upload ids), and (0.30.1) the support visits (CWorks' operators' names and sessions; the client's own
+    /// activity log carries the visits). The hidden support account's row is left out of <c>AppUser.json</c> too. A deletion still removes them: they stay in
     /// <see cref="OrganizationTables.Discover"/>.
     /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
         [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(KnownDevice), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
-            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup)];
+            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(SupportVisit)];
 
     /// <summary>Columns left out of every table.</summary>
     private static readonly HashSet<string> SecretNames = new(StringComparer.Ordinal)
@@ -493,7 +494,9 @@ public static class OrganizationExports
     /// <summary>One table's rows as a JSON array, in key order, read and written one at a time; how many there were.</summary>
     private static async Task<int> WriteRowsAsync<T>(CmmsDbContext db, Guid tenantId, Table table, Stream output, CancellationToken ct) where T : class
     {
-        var rows = InKeyOrder(OrganizationTables.RowsOf<T>(db, table.Type, tenantId), table.Type).AsNoTracking();
+        var source = OrganizationTables.RowsOf<T>(db, table.Type, tenantId);
+        if (typeof(T) == typeof(AppUser)) source = (IQueryable<T>)((IQueryable<AppUser>)source).Where(u => !u.IsSupportAccount); // 0.30.1: CWorks' own hidden account is not the client's data
+        var rows = InKeyOrder(source, table.Type).AsNoTracking();
         await using var w = new Utf8JsonWriter(output, WriterOptions);
         w.WriteStartArray();
         var count = 0;

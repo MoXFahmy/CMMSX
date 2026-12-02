@@ -5,6 +5,7 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -311,6 +312,41 @@ public static class SignInGate
         return Results.Ok(new { ok = true });
     }
 
+    /// <summary>
+    /// 0.30.1: the client session of a CWorks support visit (spec §6.3), for the console's Open client, which has saved <paramref name="visit"/>
+    /// and calls this last: the console starts no session itself (<c>SignInPathGuardTests</c>). The organization's hidden support
+    /// <paramref name="account"/> gets a device session tied to the visit, with none of the organization's session limits (the console
+    /// session's own rules govern a visit) and the console session's 8 hours as its lifetime, and this browser gets the app's cookie for it: a
+    /// browser-session cookie, carrying the session's id in its properties, which replaces any client sign-in the browser held. A person's
+    /// sign-in steps don't apply: no one-session question, no sign-in alert, no last sign-in time and no <c>SignedIn</c> entry (the visit's
+    /// own entries, written by the caller, say who went in). Only for that: it throws unless, as saved, <paramref name="account"/> is its
+    /// organization's support account and <paramref name="visit"/> is an open visit to the same organization with no session yet; and only the
+    /// console's Open client calls it (<c>SignInPathGuardTests</c>).
+    /// </summary>
+    public static async Task<UserSession> StartSupportVisitAsync(HttpContext http, AppUser account, SupportVisit visit, CancellationToken ct)
+    {
+        var services = http.RequestServices;
+        // A context of the client's own: the console request's context would take its organization and site limits from whatever client
+        // cookie the browser also sends.
+        await using var db = new CmmsDbContext(services.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(account.TenantId, account.Id, source: "Console"));
+        // Read back, not taken from the objects passed in: this skips every sign-in step, so it must never sign in anyone else.
+        var isSupport = await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == account.Id && u.TenantId == account.TenantId && u.IsSupportAccount, ct);
+        var isOpen = await db.SupportVisits.IgnoreQueryFilters()
+            .AnyAsync(v => v.Id == visit.Id && v.TenantId == account.TenantId && v.EndedAt == null && v.UserSessionId == null, ct);
+        if (!isSupport || !isOpen)
+            throw new InvalidOperationException("A support visit's session is only for the organization's support account and an open visit without one.");
+        var session = await Sessions.StartAsync(db, account.Id, account.TenantId, http.Request.Headers.UserAgent.ToString(), OperatorAuth.SessionLife, null,
+            new SessionLimits(null, null), ct);
+        session.SupportVisitId = visit.Id;
+        visit.UserSessionId = session.Id;
+        db.SupportVisits.Attach(visit).Property(v => v.UserSessionId).IsModified = true;
+        await db.SaveChangesAsync(ct); // the session and the visit name each other in one save
+        var props = new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow + OperatorAuth.SessionLife };
+        props.Items[Sessions.Key] = session.Id.ToString();
+        await services.GetRequiredService<SignInManager<AppUser>>().SignInWithClaimsAsync(account, props, []);
+        return session;
+    }
+
     // ---------------- The steps on the ticket ----------------
 
     /// <summary>What a step on the ticket decided, inside its transaction; the cookies are written after it commits.</summary>
@@ -528,7 +564,7 @@ public static class SignInGate
     /// </summary>
     private static async Task<IResult?> RefusalAsync(HttpContext http, CmmsDbContext db, AppUser? user, Ticket ticket, CancellationToken ct)
     {
-        if (user is null || !user.IsActive || user.IsServiceAccount || user.AnonymisedAt is not null) return TimedOut();
+        if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || user.AnonymisedAt is not null) return TimedOut();
         var standing = await AuthEndpoints.StandingAsync(db, user, ct);
         if (!standing.CanTry) return TimedOut();
         if (standing.Suspended) return AuthEndpoints.SubscriptionEnded();

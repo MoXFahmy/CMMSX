@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -106,6 +107,7 @@ public static class PasskeyEndpoints
         me.MapPut("/{id}", RenameAsync);
         me.MapDelete("/{id}", DeleteAsync);
         me.MapPost("/{id}/remove", RemoveWithProofAsync);
+        me.NotForSupport(); // 0.30.1: the support account has no passkeys of its own
 
         // Signing in: acts for nobody (SignsIn), whoever the browser may still be signed in as.
         var signIn = api.MapGroup("/auth/passkey").WithTags("Auth").AllowAnonymous().SignsIn();
@@ -277,7 +279,7 @@ public static class PasskeyEndpoints
 
     /// <summary>Whether the person may try to sign in at all (as <c>/auth/login</c> decides before the password).</summary>
     private static async Task<bool> CanTryAsync(CmmsDbContext db, AppUser user, CancellationToken ct) =>
-        user is { IsActive: true, IsServiceAccount: false, AnonymisedAt: null } && (await AuthEndpoints.StandingAsync(db, user, ct)).CanTry;
+        user is { IsActive: true, IsServiceAccount: false, IsSupportAccount: false, AnonymisedAt: null } && (await AuthEndpoints.StandingAsync(db, user, ct)).CanTry;
 
     /// <summary>
     /// <c>POST /api/auth/passkey</c> <c>{ credentialJson, rememberMe }</c>. In order: the address guard; the options' cookie (none, or run out:

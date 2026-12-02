@@ -1,4 +1,4 @@
-# Security and the activity log (0.25.0)
+# Security and the activity log (0.25.0, updated in 0.30.1)
 
 An organization can set its own password rules, allow each person only one signed-in device at a time, anonymise people who
 have left, and see every change and sign-in in one **activity log**. **Settings › Storage** shows the space files take.
@@ -105,6 +105,40 @@ default). Older changes are deleted in the background (checked about every hour,
 record's History tab. Newer changes are never touched, and other organizations' settings don't affect yours.
 
 The settings pages show who last changed a security setting and when.
+
+## CWorks support visits
+
+CWorks staff can open your organization to help you, for example to fix a setting or finish a data import. They go in as a hidden
+account called **CWorks support**, with full administrator access. You cannot refuse or end a visit, but you always see it, and
+everything they do is in your activity log under their own name. A visit needs the CWorks person's own two-step sign-in to the
+CWorks console. Nothing is set up on your side and nothing is counted as a user.
+
+- **The banner.** While anyone from CWorks is inside, everyone signed in sees "CWorks support ({names}) is working in your
+  organization." It names each person inside. On the office web it shows within about 2 minutes; in the technician view at its next
+  refresh. It goes when the last visit ends.
+- **Two activity-log lines for each visit.** **CWorks support visit started** (the person's name and the reason they gave, if any) and
+  **CWorks support visit ended** (how it ended and how many minutes it lasted: they left, signed out of the console, the console
+  session ran out, their sign-in was reset or they were deactivated, they opened another client, they were outside CWorks' allowed
+  networks, or your organization was suspended or deleted).
+- **Every change shows as "CWorks (name)"**, for example "CWorks (Mona)", in the activity log and in each record's History tab. A few
+  screens look the person up instead of keeping their name, and show **CWorks support** there (an asset's Created by and Updated by,
+  for example). The source column reads **Web**, as for any change made in the browser; only the visit's start line reads **CWorks**.
+  To see everything CWorks did, use the person filter, below.
+- **Find the visits.** In **Settings › Activity log**, choose the person **CWorks support**. Open it from **Settings › Security** with
+  **See visits**. The account appears nowhere else: it is not in Settings › Users, in pickers or in lists of people.
+- **The e-mail.** The people who can manage settings get an e-mail when a visit begins, naming the person, the time and the reason.
+  **At most one a day** (in your organization's time zone), however many visits there are. **None** while your organization is
+  being set up from 4CSQL, and none for an internal organization.
+- **Settings › Security.** A line says "CWorks support can open your organization to help you. Every visit and change is in your
+  activity log." with a **See visits** link (it appears after the first visit).
+- **Your own rules.** Your two-step, allowed networks, one-session-per-person, session-length and password rules do not stop a visit
+  (CWorks' own network rules apply to it instead). They still apply to your people. With full administrator access a CWorks person can also set a person's
+  password and sign in as them. Setting it is logged as "CWorks (name)", and your sign-in alerts, if on, tell the person about
+  the new device.
+- **Allowed networks.** When CWorks saves your list of allowed networks they must tick that it includes your office networks.
+- **The access review** has a **CWorks support visits** section: the visits since the previous signed-off review (the last 90
+  days for a first review), each with who, when it started and ended, the reason and the number of changes made. It is kept in
+  the signed snapshot.
 
 ## Storage
 

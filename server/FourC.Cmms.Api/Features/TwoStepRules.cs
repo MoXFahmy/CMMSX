@@ -49,10 +49,10 @@ public static class TwoStepRules
     public static async Task<TwoStepGroups> GroupsAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct) =>
         (await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstOrDefaultAsync(ct))?.Security.RequireTwoStepFor ?? TwoStepGroups.None;
 
-    /// <summary>Whether this person must use two-step. Service accounts (API keys) never do.</summary>
+    /// <summary>Whether this person must use two-step. Service accounts (API keys) and the support account never do.</summary>
     public static async Task<bool> RequiredAsync(CmmsDbContext db, PermissionService perms, AppUser user, CancellationToken ct)
     {
-        if (user.IsServiceAccount) return false;
+        if (user.IsServiceAccount || user.IsSupportAccount) return false;
         var groups = await GroupsAsync(db, user.TenantId, ct);
         if (groups == TwoStepGroups.None) return false;
         return groups.HasFlag(TwoStepGroups.Everyone) || Covers(groups, await perms.GetAsync(user.Id));

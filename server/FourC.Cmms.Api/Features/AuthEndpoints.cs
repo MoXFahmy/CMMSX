@@ -1,10 +1,13 @@
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -159,7 +162,7 @@ public static class AuthEndpoints
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
             var standing = await StandingAsync(db, user, ct);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
+            if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
@@ -197,7 +200,7 @@ public static class AuthEndpoints
             if (tenant is null) return bad();
             tenant.SignUpPendingSince = null; tenant.SignUpTokenHash = null; tenant.SignUpTokenExpires = null;
             await db.SaveChangesAsync(ct);
-            var ownerId = await db.Users.Where(u => !u.IsServiceAccount).OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
+            var ownerId = await db.Users.People().OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
             var owner = await users.FindByIdAsync(ownerId.ToString());
             if (owner is null) return bad();
             // Through the gate (0.30.0): no requirement can exist yet for a brand-new organization, but the gate still decides.
@@ -294,7 +297,7 @@ public static class AuthEndpoints
             if (guard.IsBlocked(address, out var retryAfter)) return AbuseLimits.Refuse(http, retryAfter);
             var user = string.IsNullOrWhiteSpace(req.Email) ? null : await users.FindByEmailAsync(req.Email.Trim());
             var standing = await StandingAsync(db, user, ct);
-            if (user is null || !user.IsActive || user.IsServiceAccount || !standing.CanTry)
+            if (user is null || !user.IsActive || user.IsServiceAccount || user.IsSupportAccount || !standing.CanTry)
             {
                 guard.Failed(address); // an unknown address counts like a wrong password
                 return Results.Problem(title: Translator.T(InvalidSignIn), statusCode: 401);
@@ -335,7 +338,10 @@ public static class AuthEndpoints
         g.MapPost("/logout", async (HttpContext http, SignInManager<AppUser> signIn, CmmsDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, ITenantContext ctx,
             CancellationToken ct) =>
         {
-            if (ctx.UserId is { } who && ctx.TenantId is { } tid)
+            // Signing out of a CWorks support visit (0.30.1) ends the visit as Leave does, with its own end lines in both logs.
+            if (SupportVisits.Of(http) is { } visit)
+                await SupportVisits.EndAsync(db, cache, db.SupportVisits.Where(v => v.Id == visit.VisitId), SupportVisitEnds.Left, ct);
+            else if (ctx.UserId is { } who && ctx.TenantId is { } tid)
             {
                 AuditLog.Event(db, "AppUser", who, "SignedOut", Device(http), tid);
                 await db.SaveChangesAsync(ct);
@@ -353,6 +359,10 @@ public static class AuthEndpoints
             var permissions = await perms.GetAsync(user.Id);
             // The home page and menu of all the person's roles (0.22.0).
             var roles = await db.UserRoles.AsNoTracking().Where(r => r.UserId == user.Id).Select(r => r.Role!).ToListAsync();
+            // 0.30.1: this request's CWorks support visit, for the operator's strip; null for everyone else.
+            var visit = SupportVisits.Of(http) is { } request
+                ? await db.SupportVisits.AsNoTracking().Where(v => v.Id == request.VisitId).Select(v => new { visitId = v.Id, clientId = v.TenantId, clientName = tenant.Name, operatorName = v.OperatorName }).FirstOrDefaultAsync()
+                : null;
             return Results.Ok(new
             {
                 user = new
@@ -368,7 +378,19 @@ public static class AuthEndpoints
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
                 twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
+                support = visit,
+                supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),
             });
+        }).RequireAuthorization();
+
+        // 0.30.1: Leave, in a CWorks support visit: the visit ends, this browser's client sign-in goes, and the web returns to the client's page
+        // in the console. Not found for anyone else.
+        g.MapPost("/support/leave", async (HttpContext http, CmmsDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, CancellationToken ct) =>
+        {
+            if (SupportVisits.Of(http) is not { } visit || db.CurrentTenantId is not { } clientId) return Results.NotFound();
+            await SupportVisits.EndAsync(db, cache, db.SupportVisits.Where(v => v.Id == visit.VisitId), SupportVisitEnds.Left, ct);
+            await http.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return Results.Ok(new { clientId });
         }).RequireAuthorization();
 
         // The administrator's weekly reminder was shown (0.30.0): quiet for 7 days.
@@ -413,7 +435,7 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(ct);
             await signIn.RefreshSignInAsync(user);
             return Results.Ok(new { ok = true });
-        }).RequireAuthorization();
+        }).RequireAuthorization().NotForSupport();
     }
 
     /// <summary>
@@ -469,7 +491,7 @@ public static class AuthEndpoints
         var enabled = user.TwoStepEnabledAt != null;
         var groups = tenant.Settings.Security.RequireTwoStepFor;
         var required = await TwoStepRules.RequiredAsync(db, perms, user, ct);
-        var nudge = !user.IsServiceAccount && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
+        var nudge = !user.IsServiceAccount && !user.IsSupportAccount && groups == TwoStepGroups.None && permissions.Contains(Permissions.SettingsManage)
             && (user.TwoStepNudgedAt is null || user.TwoStepNudgedAt < now.AddDays(-7));
         return new { enabled, required, nudge };
     }

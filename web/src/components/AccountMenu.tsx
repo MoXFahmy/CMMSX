@@ -1,0 +1,40 @@
+import { Box, Menu } from '@mantine/core';
+import { Link } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { IconDeviceMobile, IconDevices, IconKey, IconLogout, IconMail, IconShieldLock } from '@tabler/icons-react';
+import { LanguageSwitch } from './LanguageSwitch';
+import { appVersionLabel } from './utils';
+
+/**
+ * The user menu's items (the avatar at the top right). In a CWorks support visit (<c>inVisit</c>, 0.30.1) the account's address (the hidden
+ * account's internal one) and its own settings (password, e-mail notifications, devices, two-step: all refused in a visit) are left out; the
+ * language switch and Log out stay, and dark mode is the header's own button.
+ */
+export function AccountMenuItems({ email, inVisit, techView, onPassword, onEmail, onDevices, onLogout }: {
+  email: string | null | undefined; inVisit: boolean; techView: boolean;
+  onPassword: () => void; onEmail: () => void; onDevices: () => void; onLogout: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {!inVisit && <Menu.Label>{email}</Menu.Label>}
+      <Box px="sm" py={6}><LanguageSwitch /></Box>
+      {!inVisit && (
+        <>
+          <Menu.Item leftSection={<IconKey size={16} />} onClick={onPassword}>{t('common.changePassword')}</Menu.Item>
+          <Menu.Item leftSection={<IconMail size={16} />} onClick={onEmail}>{t('email.myTitle')}</Menu.Item>
+          <Menu.Item leftSection={<IconDevices size={16} />} onClick={onDevices}>{t('devices.title')}</Menu.Item>
+          <Menu.Item leftSection={<IconShieldLock size={16} />} component={Link} to="/account/two-step">{t('twoStep.title')}</Menu.Item>
+        </>
+      )}
+      {techView && (
+        <Menu.Item leftSection={<IconDeviceMobile size={16} />} component="a" href="/tech/"
+          onClick={() => { try { localStorage.removeItem('cmms.tech.mode'); } catch { /* private mode */ } }}>{t('tech.title')}</Menu.Item>
+      )}
+      <Menu.Divider />
+      <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={onLogout}>{t('common.logout')}</Menu.Item>
+      <Menu.Divider />
+      <Menu.Label>{appVersionLabel(t)}</Menu.Label>
+    </>
+  );
+}

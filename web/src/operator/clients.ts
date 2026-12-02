@@ -25,10 +25,13 @@ export type ExportStatus = 'Queued' | 'Running' | 'Ready' | 'Failed' | 'Expired'
 export type ClientExport = { id: string; requestedAt: string; requestedBy: string; status: ExportStatus; size: number | null; readyAt: string | null; expiresAt: string | null; downloadedAt: string | null };
 export type LogEntry = { id: string; at: string; operatorName: string; action: string; clientId: string | null; clientName: string | null; changes: unknown; reason: string | null };
 
+/** One CWorks support visit (0.30.1); endedAt and endedHow are null while the operator is still inside. */
+export type ClientVisit = { operatorName: string; startedAt: string; endedAt: string | null; endedHow: string | null; reason: string | null };
+
 export type ClientDetail = {
   id: string; name: string; slug: string; kind: PlanKind; state: ClientState; startsOn: string | null; endsOn: string | null; notes: string | null;
   defaultLanguage: string; suspendedManually: boolean; stateChangedAt: string | null; setupSince: string | null; wentLiveAt: string | null; readOnlyUntil: string | null; deletionDueOn: string | null;
-  officeLimit: number | null; technicianLimit: number | null; usage: UsageFigures; admins: ClientAdmin[]; history: HistoryMonth[]; exports: ClientExport[]; log: LogEntry[];
+  officeLimit: number | null; technicianLimit: number | null; usage: UsageFigures; admins: ClientAdmin[]; history: HistoryMonth[]; exports: ClientExport[]; log: LogEntry[]; visits: ClientVisit[];
 };
 
 export type DeletionRecord = {

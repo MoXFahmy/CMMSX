@@ -1,4 +1,4 @@
-import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor, Box } from '@mantine/core';
+import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import { useEffect, useState } from 'react';
 import { useForm } from '@mantine/form';
@@ -6,17 +6,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DevicesModal } from './DevicesModal';
-import { LanguageSwitch } from './LanguageSwitch';
+import { AccountMenuItems } from './AccountMenu';
 import { useOnline } from './useOnline';
-import { appVersionLabel } from '@/components/utils';
-import { AlertBell } from '@/components/AlertBell';
+import { AlertBell, useAlerts } from '@/components/AlertBell';
 import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
+import { SupportBanner } from '@/components/SupportBanner';
+import { SupportStrip } from '@/components/SupportStrip';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconLogout, IconKey, IconMoon, IconSun, IconChevronDown, IconUsers, IconMail, IconDeviceMobile, IconDevices, IconShieldLock, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
@@ -28,6 +29,7 @@ type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; an
 export function AppLayout() {
   const { t } = useTranslation();
   const { me, can, terms } = useAuth();
+  const { data: alerts } = useAlerts(); // the bell's own query: the CWorks support banner reads the names from it
   const [opened, { toggle, close }] = useDisclosure();
   const [pwOpen, pw] = useDisclosure();
   const [mailOpen, mailPrefs] = useDisclosure();
@@ -128,20 +130,8 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <Menu.Label>{me?.user.email}</Menu.Label>
-                <Box px="sm" py={6}><LanguageSwitch /></Box>
-                <Menu.Item leftSection={<IconKey size={16} />} onClick={pw.open}>{t('common.changePassword')}</Menu.Item>
-                <Menu.Item leftSection={<IconMail size={16} />} onClick={mailPrefs.open}>{t('email.myTitle')}</Menu.Item>
-                <Menu.Item leftSection={<IconDevices size={16} />} onClick={devices.open}>{t('devices.title')}</Menu.Item>
-                <Menu.Item leftSection={<IconShieldLock size={16} />} component={Link} to="/account/two-step">{t('twoStep.title')}</Menu.Item>
-                {me?.employeeId && (
-                  <Menu.Item leftSection={<IconDeviceMobile size={16} />} component="a" href="/tech/"
-                    onClick={() => { try { localStorage.removeItem('cmms.tech.mode'); } catch { /* private mode */ } }}>{t('tech.title')}</Menu.Item>
-                )}
-                <Menu.Divider />
-                <Menu.Item color="red" leftSection={<IconLogout size={16} />} onClick={logout}>{t('common.logout')}</Menu.Item>
-                <Menu.Divider />
-                <Menu.Label>{appVersionLabel(t)}</Menu.Label>
+                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId}
+                  onPassword={pw.open} onEmail={mailPrefs.open} onDevices={devices.open} onLogout={logout} />
               </Menu.Dropdown>
             </Menu>
           </Group>
@@ -179,7 +169,8 @@ export function AppLayout() {
         </div>
       </AppShell.Navbar>
       <AppShell.Main>
-        <SubscriptionBanner subscription={me?.subscription} />
+        {me?.support ? <SupportStrip support={me.support} /> : <SupportBanner names={alerts?.supportVisits ?? me?.supportVisits} />}
+        <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} />
         <TwoStepNudge />
         {!online && (
           <Alert color="orange" icon={<IconCloudOff size={18} />} mb="md" title={t('offline.title')}>

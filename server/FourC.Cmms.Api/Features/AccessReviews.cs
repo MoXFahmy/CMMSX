@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -38,7 +40,8 @@ public static class AccessReviews
     /// <summary>A review as the screens and the API show it. <see cref="Rows"/> is left out of the list.</summary>
     public sealed record ReviewView(Guid Id, DateTimeOffset StartedAt, string StartedByName, bool SignedOff, DateTimeOffset? SignedOffAt, string? SignedOffByName,
         int PeopleCount, int Total, int Decided, string? Fingerprint, string? VerificationCode, string? RewrittenByAnonymisingOn,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ReviewRow>? Rows = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ReviewRow>? Rows = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ReviewVisit>? SupportVisits = null);
 
     // ---------------- Due date (R58) ----------------
 
@@ -58,10 +61,10 @@ public static class AccessReviews
         g.MapGet("/{id:guid}/json", DownloadAsync);
     }
 
-    private static ReviewView View(AccessReview r, AccessReviewRows.Stored stored, List<ReviewRow>? rows = null) => new(
+    private static ReviewView View(AccessReview r, AccessReviewRows.Stored stored, List<ReviewRow>? rows = null, List<ReviewVisit>? visits = null) => new(
         r.Id, r.StartedAt, r.StartedByName, r.SignedOffAt is not null, r.SignedOffAt, r.SignedOffByName,
         r.SignedOffAt is not null ? r.PeopleCount : stored.Rows.Count, stored.Rows.Count, stored.Rows.Count(x => x.Decision is not null),
-        r.Fingerprint, r.VerificationCode, stored.RewrittenByAnonymisingOn, rows);
+        r.Fingerprint, r.VerificationCode, stored.RewrittenByAnonymisingOn, rows, visits);
 
     /// <summary>The review's rows, or null when they can't be read; then only the review's and organization's ids are logged, never any content.</summary>
     private static AccessReviewRows.Stored? ReadOrLog(ILoggerFactory logs, AccessReview r)
@@ -81,9 +84,30 @@ public static class AccessReviews
     private static async Task<ReviewView> PresentAsync(CmmsDbContext db, PermissionService perms, AccessReview r, CancellationToken ct)
     {
         var stored = AccessReviewRows.Read(r.Rows);
-        if (r.SignedOffAt is not null) return View(r, stored, stored.Rows);
+        if (r.SignedOffAt is not null) return View(r, stored, stored.Rows, SignedVisits(r));
         var rows = AccessReviewRows.Merge(await AccessReviewRows.BuildAsync(db, perms, ct), stored.Rows);
-        return View(r, stored with { Rows = rows }, rows);
+        return View(r, stored with { Rows = rows }, rows, await VisitsAsync(db, r, DateTimeOffset.UtcNow, ct));
+    }
+
+    /// <summary>
+    /// The CWorks support visits of the review's period (0.30.1): from the previous signed-off review's sign-off (else 90 days before this review
+    /// began) to <paramref name="to"/> (now, or the sign-off).
+    /// </summary>
+    private static async Task<List<ReviewVisit>> VisitsAsync(CmmsDbContext db, AccessReview r, DateTimeOffset to, CancellationToken ct)
+    {
+        var before = await db.AccessReviews.AsNoTracking().Where(x => x.Id != r.Id && x.SignedOffAt != null && x.SignedOffAt < to).MaxAsync(x => x.SignedOffAt, ct);
+        return await SupportNotice.ReviewVisitsAsync(db, before ?? r.StartedAt.AddDays(-SupportNotice.FirstReviewDays), to, ct);
+    }
+
+    /// <summary>What was signed: the visits frozen in the snapshot (none for a review signed before 0.30.1 or whose snapshot can't be read).</summary>
+    private static List<ReviewVisit> SignedVisits(AccessReview r)
+    {
+        try
+        {
+            if (r.Snapshot is null || JsonNode.Parse(r.Snapshot) is not JsonObject root || root["supportVisits"] is not JsonArray visits) return [];
+            return visits.Deserialize<List<ReviewVisit>>(AccessReviewRows.Json) ?? [];
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return []; }
     }
 
     private static async Task<IResult> ListAsync(HttpContext http, CmmsDbContext db, CancellationToken ct)
@@ -201,7 +225,8 @@ public static class AccessReviews
             var now = DateTimeOffset.UtcNow;
             var organization = await db.Tenants.AsNoTracking().Where(t => t.Id == review.TenantId).Select(t => t.Name).FirstAsync(tk);
             var reviewer = ctx.UserName ?? "";
-            var (snapshot, fingerprint) = AccessReviewRows.Sign(new ReviewSnapshot(organization, reviewer, review.StartedAt, now, AppRelease.Number, rows));
+            var visits = await VisitsAsync(db, review, now, tk);
+            var (snapshot, fingerprint) = AccessReviewRows.Sign(new ReviewSnapshot(organization, reviewer, review.StartedAt, now, AppRelease.Number, rows, visits));
             review.SignedOffAt = now;
             review.SignedOffById = ctx.UserId;
             review.SignedOffByName = reviewer;
@@ -212,7 +237,7 @@ public static class AccessReviews
             review.Rows = AccessReviewRows.Write(new AccessReviewRows.Stored(AccessReviewRows.Ordered(rows), null));
             AuditLog.Event(db, "AccessReview", id, "AccessReviewSignedOff", new { people = rows.Count });
             await db.SaveChangesAsync(tk);
-            return Results.Ok(View(review, AccessReviewRows.Read(review.Rows), AccessReviewRows.Read(review.Rows).Rows));
+            return Results.Ok(View(review, AccessReviewRows.Read(review.Rows), AccessReviewRows.Read(review.Rows).Rows, visits));
         }, ct);
     }
 

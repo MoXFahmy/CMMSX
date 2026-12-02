@@ -111,6 +111,22 @@ public static class EmailTemplates
             devicesLink, "See your devices");
     }
 
+    /// <summary>
+    /// CWorks support opened the organization (0.30.1): when (the organization's time zone), who, and why when they said. Every change they make
+    /// shows in the activity log as CWorks (operator).
+    /// </summary>
+    public static EmailContent SupportVisitStarted(string org, string operatorName, DateTimeOffset at, string? reason, string? timeZone = null)
+    {
+        var zone = FourC.Cmms.Core.Work.Sla.Zone(timeZone);
+        var culture = Translator.CurrentLanguage == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.InvariantCulture;
+        var when = $"{TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM yyyy HH:mm", culture)} ({zone.Id})";
+        var lines = new List<string> { Translator.T($"CWorks support ({operatorName}) opened your CMX organization at {when} to help you.") };
+        if (!string.IsNullOrWhiteSpace(reason)) lines.Add(Translator.T($"Reason: {reason}"));
+        lines.Add(Translator.T($"Every change they make is listed in your activity log as CWorks ({operatorName})."));
+        return Layout(org, "CWorks support opened your CMX organization", "CWorks support opened your CMX organization",
+            [("Organization", org)], string.Join("\n", lines), null, "");
+    }
+
     /// <summary>The quarterly access review has fallen due (0.30.0): sent to the people who manage settings, once for each due date.</summary>
     public static EmailContent AccessReviewDue(string org, DateOnly dueOn, string? link) => Layout(org,
         "Your CMX access review is due", "Your access review is due",

@@ -52,10 +52,14 @@ describe('the sections (§7.5)', () => {
     expect(texts(en).join('\n')).not.toMatch(/\b30 days\b/);
   });
 
-  it('does not mention CWorks support access, which comes in 0.30.1', () => {
-    const all = JSON.stringify((en as { trust: unknown }).trust).toLowerCase() + JSON.stringify((ar as { trust: unknown }).trust);
-    expect(all).not.toContain('support access');
-    expect(all).not.toContain('الدعم الفني');
+  it('says in one paragraph that CWorks staff can open an organization and that the client sees every visit (0.30.1)', () => {
+    const access = sections().find((s) => s.id === 'access')!;
+    expect(access.items.filter((i) => i.key === 'trust.access.p4')).toHaveLength(1);
+    const text = String(lookup(en, 'trust.access.p4'));
+    expect(text).toContain('open a client');
+    expect(text).toContain('Every visit and every change is shown to the client');
+    expect(text).toContain('two-step');
+    expect(String(lookup(ar, 'trust.access.p4'))).toContain('CWorks');
   });
 
   it('keeps product names in Latin script in Arabic', () => {

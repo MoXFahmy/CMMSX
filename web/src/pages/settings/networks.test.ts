@@ -3,7 +3,7 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { ApiError, get } from '@/api/client';
 import {
-  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, ltr, markNetworkRefused, parseRanges, privateParts, refusedSignOut, subscribeNetworkRefused,
+  clearNetworkRefused, isNetworkRefusal, isNetworkRefused, isPrivate, joinRanges, ltr, markNetworkRefused, needsClientNetworksTick, networksBody, parseRanges, privateParts, refusedSignOut, subscribeNetworkRefused,
 } from './networks';
 
 const lookup = (tree: unknown, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
@@ -80,5 +80,17 @@ describe('your address in a sentence (E2)', () => {
     const sentence = String(lookup(ar, 'networks.yourAddress')).replace('{{address}}', shown);
     expect(sentence).toContain('\u20662001:db8::1\u2069');
     expect(String(lookup(en, 'networks.yourAddress'))).toContain('{{address}}');
+  });
+});
+
+describe('networks form in a CWorks support visit (0.30.1)', () => {
+  it('asks for the tick only in a visit and only for a list that has entries', () => {
+    expect(needsClientNetworksTick(true, ['203.0.113.0/24'])).toBe(true);
+    expect(needsClientNetworksTick(true, [])).toBe(false);
+    expect(needsClientNetworksTick(false, ['203.0.113.0/24'])).toBe(false);
+  });
+  it('sends confirmClientNetworks with the save', () => {
+    expect(networksBody(['203.0.113.0/24'], true, true)).toEqual({ ranges: ['203.0.113.0/24'], coverApiKeys: true, confirmClientNetworks: true });
+    expect(networksBody([], true, false)).toEqual({ ranges: [], coverApiKeys: false, confirmClientNetworks: false });
   });
 });

@@ -27,6 +27,16 @@ describe('subscriptionBanner (0.29.4)', () => {
     expect(subscriptionBanner({ state: 'Active', endsOn: null, readOnlyUntil: null }, day)).toBeNull();
   });
 
+  it('shows no setup banner in a CWorks support visit (0.30.1): support can change things, and sees its own strip', () => {
+    expect(subscriptionBanner(sub('Active', true), day, true)).toBeNull();
+    expect(subscriptionBanner(sub('EndingSoon', true), day, true)).toBeNull();
+    // Read-only stays, in a visit too.
+    expect(subscriptionBanner(sub('ReadOnly', true), day, true)).toBe('Your CMX subscription ended on 1 Mar. You can view and export your data until 15 Mar. Contact CWorks to renew.');
+    expect(subscriptionBanner(sub('ReadOnly'), day, true)).toContain('Your CMX subscription ended');
+    // The organization's own people still see the setup banner.
+    expect(subscriptionBanner(sub('Active', true), day, false)).toContain('moving your data from 4CSQL');
+  });
+
   it('read-only banner wins over setup', () => {
     expect(subscriptionBanner(sub('ReadOnly', true), day)).toBe('Your CMX subscription ended on 1 Mar. You can view and export your data until 15 Mar. Contact CWorks to renew.');
   });

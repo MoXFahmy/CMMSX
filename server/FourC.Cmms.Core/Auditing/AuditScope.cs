@@ -80,6 +80,8 @@ public static class AuditScope
         typeof(FourC.Cmms.Core.Platform.OperatorSession), typeof(FourC.Cmms.Core.Platform.OperatorLogEntry), typeof(FourC.Cmms.Core.Platform.ClientDeletion),
         // 0.29.7: the console's 4CSQL backups and check/import jobs (the operator log records what operators did with them).
         typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob),
+        // 0.30.1
+        typeof(FourC.Cmms.Core.Platform.SupportVisit),
     };
 
     /// <summary>The record type a child row belongs to ("WorkOrder" for a labour line); null for a record of its own.</summary>

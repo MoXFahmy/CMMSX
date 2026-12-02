@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, humanizeField, parseChanges } from './activity';
+import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, humanizeField, parseChanges, personFromSearch } from './activity';
 import { newest } from './useLastChanged';
 
 const t = ((key: string, o?: Record<string, unknown>) => (key === 'activity.more' ? `+${o?.count} more` : key)) as never;
@@ -108,5 +108,27 @@ describe('a site\'s settings are logged one by one (0.30.0)', () => {
     expect(newest(rows)?.userName).toBe('Karim');
     expect((en as { activity: { lastChanged: string } }).activity.lastChanged).toContain('{{name}}');
     expect((ar as { activity: { lastChanged: string } }).activity.lastChanged).toContain('{{name}}');
+  });
+});
+
+describe('CWorks support lines in the activity log (0.30.1)', () => {
+  it('has labels in both languages for the visit actions and the CWorks source', () => {
+    expect(ACTIONS).toContain('SupportVisitStarted');
+    expect(ACTIONS).toContain('SupportVisitEnded');
+    expect(SOURCES).toContain('CWorks');
+    for (const tree of [en, ar]) {
+      const a = tree.activity.actions as Record<string, string>;
+      expect(a.SupportVisitStarted).toBeTruthy();
+      expect(a.SupportVisitEnded).toBeTruthy();
+      expect((tree.activity.sources as Record<string, string>).CWorks).toBeTruthy();
+    }
+    expect(en.activity.actions.SupportVisitStarted).toBe('CWorks support visit started');
+    expect(en.activity.actions.SupportVisitEnded).toBe('CWorks support visit ended');
+    expect(en.activity.sources.CWorks).toBe('CWorks');
+  });
+  it('the person filter opens on the support account when the page is linked with it', () => {
+    expect(personFromSearch('?userId=11111111-1111-1111-1111-111111111111')).toBe('11111111-1111-1111-1111-111111111111');
+    expect(personFromSearch('?userId=nope')).toBeNull();
+    expect(personFromSearch('')).toBeNull();
   });
 });
