@@ -1,0 +1,627 @@
+[
+  {
+    "name": "asset_tier_high",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 4,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S1",
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "High",
+        "tier": "Asset",
+        "count": 4,
+        "of": 5
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 5
+      }
+    ]
+  },
+  {
+    "name": "falls_to_model_when_asset_thin",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 5,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S1",
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C2",
+        "confidence": "High",
+        "tier": "Model",
+        "count": 5,
+        "of": 6
+      },
+      {
+        "codeId": "C1",
+        "confidence": "Low",
+        "tier": "Model",
+        "count": 1,
+        "of": 6
+      }
+    ]
+  },
+  {
+    "name": "category_caps_at_medium",
+    "history": {
+      "asset": [],
+      "model": [],
+      "category": [
+        {
+          "symptomId": null,
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 5,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Category",
+        "count": 5,
+        "of": 6
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Low",
+        "tier": "Category",
+        "count": 1,
+        "of": 6
+      }
+    ]
+  },
+  {
+    "name": "organization_only",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C9",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [
+        {
+          "symptomId": "S1",
+          "causeId": "C9",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "category": [
+        {
+          "symptomId": "S1",
+          "causeId": "C9",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "organization": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ]
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Organization",
+        "count": 1,
+        "of": 1
+      }
+    ]
+  },
+  {
+    "name": "cause_conditioned_on_symptom",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 4,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C3",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S2",
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C2",
+        "confidence": "High",
+        "tier": "Asset",
+        "count": 3,
+        "of": 4
+      },
+      {
+        "codeId": "C3",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 4
+      }
+    ]
+  },
+  {
+    "name": "cause_without_symptom_counts_all",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 4,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C3",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 4,
+        "of": 8
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 3,
+        "of": 8
+      },
+      {
+        "codeId": "C3",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 8
+      }
+    ]
+  },
+  {
+    "name": "remedy_conditioned_on_cause",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": "R1",
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": "R2",
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C2",
+          "remedyId": "R3",
+          "count": 5,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Remedy",
+    "symptomId": null,
+    "causeId": "C1",
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "R1",
+        "confidence": "High",
+        "tier": "Asset",
+        "count": 3,
+        "of": 4
+      },
+      {
+        "codeId": "R2",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 4
+      }
+    ]
+  },
+  {
+    "name": "symptom_never_conditioned",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Symptom",
+    "symptomId": "S2",
+    "causeId": "C1",
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "S1",
+        "confidence": "High",
+        "tier": "Asset",
+        "count": 3,
+        "of": 4
+      },
+      {
+        "codeId": "S2",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 4
+      }
+    ]
+  },
+  {
+    "name": "inactive_left_out_but_counted",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 4,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S1",
+    "causeId": null,
+    "inactive": [
+      "C1"
+    ],
+    "expect": [
+      {
+        "codeId": "C2",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 1,
+        "of": 5
+      }
+    ]
+  },
+  {
+    "name": "tie_broken_by_last_used",
+    "history": {
+      "asset": [
+        {
+          "symptomId": null,
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-03-05T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-04-01T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 2,
+        "of": 4
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 2,
+        "of": 4
+      }
+    ]
+  },
+  {
+    "name": "high_needs_three",
+    "history": {
+      "asset": [
+        {
+          "symptomId": null,
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 2,
+        "of": 3
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 1,
+        "of": 3
+      }
+    ]
+  },
+  {
+    "name": "empty_history",
+    "history": {
+      "asset": [],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": []
+  },
+  {
+    "name": "at_most_three",
+    "history": {
+      "asset": [
+        {
+          "symptomId": null,
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 6,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 5,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C3",
+          "remedyId": null,
+          "count": 4,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C4",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": null,
+          "causeId": "C5",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": null,
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 6,
+        "of": 20
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 5,
+        "of": 20
+      },
+      {
+        "codeId": "C3",
+        "confidence": "Low",
+        "tier": "Asset",
+        "count": 4,
+        "of": 20
+      }
+    ]
+  }
+]
