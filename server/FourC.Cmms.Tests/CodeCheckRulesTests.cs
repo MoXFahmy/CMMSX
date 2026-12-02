@@ -85,8 +85,10 @@ public class CodeCheckRulesTests
         Assert.Equal((C2, SuggestConfidence.High), (outcome.Cause!.CodeId, outcome.Cause.Confidence));
 
         // The same share in the category tier is only medium: choosing otherwise is fine.
-        var category = new CodeHistoryTiers([], [], [Row(null, C2, null, 3), Row(null, C1, null, 1)], []);
-        Assert.Empty(Reasons(Input(c: C1, history: category)));
+        var category = new CodeHistoryTiers([], [], [Row(null, C2, null, 3), Row(null, Guid.NewGuid(), null, 1)], []); // C1 is outside the list shown
+        var medium = CodeCheckRules.Evaluate(Input(c: C1, history: category));
+        Assert.Equal(SuggestConfidence.Medium, medium.Cause!.Confidence);
+        Assert.Empty(medium.Reasons);
 
         // Choosing the high suggestion itself is fine.
         Assert.Empty(Reasons(Input(c: C2, history: asset)));
