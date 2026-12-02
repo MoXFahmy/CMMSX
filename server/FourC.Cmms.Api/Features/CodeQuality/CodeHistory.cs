@@ -268,8 +268,11 @@ public static class CodeHistory
             var last = await done.Where(w => w.AssetId != null && assetIds.Contains(w.AssetId.Value)).Select(w => w.AssetId).Distinct()
                 .SelectMany(a => done.Where(w => w.AssetId == a).OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(LastJobsCount))
                 .Select(LastJobRow.From(Bilingual.Arabic)).ToListAsync(ct);
-            foreach (var g in last.GroupBy(r => r.AssetId!.Value))
-                bundle.LastJobs[g.Key] = g.OrderByDescending(r => r.CompletedAt).ThenByDescending(r => new System.Data.SqlTypes.SqlGuid(r.Id)).Select(r => r.ToLastJob()).ToList();
+            // In the keys' order, not the order SQL returns the rows in, so the phone bundle's bytes (and its ETag) are the same for the same data.
+            var lastByAsset = last.ToLookup(r => r.AssetId!.Value);
+            foreach (var a in assetIds)
+                if (lastByAsset[a].Any())
+                    bundle.LastJobs[a] = lastByAsset[a].OrderByDescending(r => r.CompletedAt).ThenByDescending(r => new System.Data.SqlTypes.SqlGuid(r.Id)).Select(r => r.ToLastJob()).ToList();
         }
         return bundle;
     }

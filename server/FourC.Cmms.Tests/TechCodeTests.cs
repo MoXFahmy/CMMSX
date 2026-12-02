@@ -140,6 +140,33 @@ public class TechCodeTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Bundle_bytes_and_etag_are_the_same_for_the_same_data()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var s1 = await CodeAsync(org.Admin, "/api/symptoms", "S1");
+        var category = await CategoryAsync(org.Admin, "PMP");
+        // Several assets, each with finished work, so the last jobs of more than one asset are in the bundle.
+        for (var i = 0; i < 6; i++)
+        {
+            var pump = await PumpAsync(org.Admin, org.Site, category, $"Pump {i}", "Grundfos", $"CR{i % 3}");
+            await AddDoneAsync(org, org.Site, pump, DateTimeOffset.UtcNow.AddDays(-5 - i), _ => (s1, null, null), count: 2);
+            await JobAsync(org, pump);
+        }
+        async Task<(byte[] Bytes, string? ETag)> GetAsync()
+        {
+            var answer = await org.Admin.GetAsync("/api/tech/bundle");
+            Assert.True(answer.IsSuccessStatusCode);
+            return (await answer.Content.ReadAsByteArrayAsync(), answer.Headers.ETag?.Tag);
+        }
+        var (first, second) = (await GetAsync(), await GetAsync());
+        Assert.NotNull(first.ETag);
+        Assert.Equal(first.ETag, second.ETag);
+        Assert.True(first.Bytes.AsSpan().SequenceEqual(second.Bytes), "The bundle's bytes changed between two builds over the same data.");
+        Assert.Equal(6, JsonDocument.Parse(first.Bytes).RootElement.GetProperty("codeHistory").GetProperty("lastJobs").EnumerateObject().Count());
+    }
+
+    [SkippableFact]
     public async Task Bundle_carries_code_history_once_per_key()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
