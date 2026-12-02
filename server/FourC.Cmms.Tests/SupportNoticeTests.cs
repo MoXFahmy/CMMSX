@@ -67,9 +67,76 @@ public class SupportNoticeTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await db.SaveChangesAsync();
             var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == org.Tenant);
             await SupportNotice.QueueAsync(db, sp.GetRequiredService<EmailOutbox>(), tenant, "Mona", null, at, CancellationToken.None);
+            // The rows are stamped with the real clock; the visits here are in March.
+            await db.OutboundEmails.IgnoreQueryFilters().Where(e => e.TenantId == org.Tenant && e.EventKey == SupportNotice.EventKey).ExecuteUpdateAsync(s => s.SetProperty(e => e.CreatedAt, at));
         }
 
         Assert.Equal(expected, (await VisitMailsAsync(fx, org.Tenant, org.AdminEmail)).Count);
+    }
+
+    [SkippableFact]
+    public async Task A_visit_whose_email_was_not_queued_does_not_silence_the_day()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        Assert.Single(await VisitMailsAsync(fx, org.Tenant, org.AdminEmail));
+        // The first visit's e-mail never got queued.
+        await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().Where(e => e.TenantId == org.Tenant && e.EventKey == SupportNotice.EventKey).ExecuteDeleteAsync());
+
+        await Ok(await OpenAsync(c, org.Tenant));
+
+        Assert.Single(await VisitMailsAsync(fx, org.Tenant, org.AdminEmail));
+    }
+
+    [SkippableTheory]
+    [InlineData("console-expired")]
+    [InlineData("console-signed-out")]
+    [InlineData("client-session-revoked")]
+    [InlineData("client-suspended")]
+    public async Task Only_live_visits_are_named(string how)
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var owner = await ConsoleAsync(fx, OperatorRole.Owner);
+        var support = await ConsoleAsync(fx, OperatorRole.Support);
+        await Ok(await OpenAsync(owner, org.Tenant));
+        await Ok(await OpenAsync(support, org.Tenant));
+        Assert.Equal(2, (await Ok(await org.Admin.GetAsync("/api/alerts"))).GetProperty("supportVisits").GetArrayLength());
+
+        await DbAsync(fx, async db =>
+        {
+            var visit = await db.SupportVisits.IgnoreQueryFilters().SingleAsync(v => v.TenantId == org.Tenant && v.OperatorName == "Owner Person");
+            switch (how)
+            {
+                case "console-expired":
+                    await db.OperatorSessions.Where(s => s.Id == visit.OperatorSessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+                    break;
+                case "console-signed-out":
+                    await db.OperatorSessions.Where(s => s.Id == visit.OperatorSessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTimeOffset.UtcNow));
+                    break;
+                case "client-session-revoked":
+                    await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == visit.UserSessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTimeOffset.UtcNow));
+                    break;
+                default:
+                    await db.Tenants.Where(t => t.Id == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false));
+                    break;
+            }
+            return 0;
+        });
+
+        if (how == "client-suspended")
+        {
+            // A switched-off client refuses its people too; the names are read for the admin's next visit of the page, so check the rule itself.
+            var names = await DbAsync(fx, db => SupportVisits.ActiveNamesAsync(db, org.Tenant, DateTimeOffset.UtcNow, CancellationToken.None));
+            Assert.Empty(names);
+            return;
+        }
+        Assert.Equal(["Support Person"], Names(await Ok(await org.Admin.GetAsync("/api/alerts"))));
+        Assert.Equal(["Support Person"], Names(await Ok(await org.Admin.GetAsync("/api/auth/me"))));
+
+        static string[] Names(JsonElement e) => [.. e.GetProperty("supportVisits").EnumerateArray().Select(n => n.GetString()!)];
     }
 
     [SkippableTheory]

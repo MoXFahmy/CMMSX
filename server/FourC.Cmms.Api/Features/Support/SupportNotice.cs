@@ -23,17 +23,19 @@ public static class SupportNotice
 
     /// <summary>
     /// A system e-mail to the active people who hold <c>settings.manage</c> that CWorks support opened the organization (each in their own
-    /// language, else the organization's). None for an internal organization, one still in setup, or when another visit of this organization began
-    /// earlier the same day in its time zone. <paramref name="db"/> is bound to the organization; the e-mails are saved here.
+    /// language, else the organization's). None for an internal organization, one still in setup, or when an e-mail about a visit was already queued
+    /// the same day in its time zone. <paramref name="db"/> is bound to the organization; the e-mails are saved here.
     /// </summary>
     public static async Task QueueAsync(CmmsDbContext db, EmailOutbox outbox, Tenant tenant, string operatorName, string? reason, DateTimeOffset at, CancellationToken ct)
     {
         if (!outbox.Available || tenant.Kind == PlanKind.Internal || tenant.SetupSince != null) return;
         var zone = tenant.Settings.TimeZone;
         var today = SubscriptionRules.Today(zone, at);
-        var earlier = await db.SupportVisits.IgnoreQueryFilters().AsNoTracking()
-            .Where(v => v.TenantId == tenant.Id && v.StartedAt < at && v.StartedAt >= at.AddDays(-2)).Select(v => v.StartedAt).ToListAsync(ct);
-        if (earlier.Any(s => SubscriptionRules.Today(zone, s) == today)) return;
+        // One a day counts e-mails, not visits: a visit whose e-mail failed to queue must not silence the rest of the day.
+        var sent = await db.OutboundEmails.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.TenantId == tenant.Id && e.EventKey == EventKey && e.CreatedAt >= at.AddDays(-2) && e.CreatedAt <= at.AddDays(2))
+            .Select(e => e.CreatedAt).ToListAsync(ct);
+        if (sent.Any(c => SubscriptionRules.Today(zone, c) == today)) return;
 
         var ids = await EmailOutbox.UserIdsWithPermissionAsync(db, Permissions.SettingsManage, ct);
         var admins = await db.Users.AsNoTracking().People()

@@ -38,12 +38,12 @@ public static class SupportVisits
 
     /// <summary>
     /// The operators now inside the organization (the banner, 0.30.1): the open visits whose console session can still be used
-    /// (<see cref="Check.ConsoleUsable"/>), by name, each once, in order.
+    /// (<see cref="Check.StaleEnd"/> is null: console session usable, operator active, client session not over, client open), by name, each once, in order.
     /// </summary>
     public static async Task<string[]> ActiveNamesAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken ct)
     {
         var open = await Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.TenantId == tenantId && v.EndedAt == null)).ToListAsync(ct);
-        return open.Where(v => v.ConsoleUsable(now)).Select(v => v.OperatorName).Distinct().Order(StringComparer.CurrentCulture).ToArray();
+        return open.Where(v => v.StaleEnd(now) is null).Select(v => v.OperatorName).Distinct().Order(StringComparer.CurrentCulture).ToArray();
     }
 
     /// <summary>Whether a 4CSQL import is running into the organization (starting, running or stopping; a check, or one still waiting, is not).</summary>
