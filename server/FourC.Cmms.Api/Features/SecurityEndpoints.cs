@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -16,7 +17,7 @@ public static class SecurityEndpoints
 
     public sealed record TwoStepInput(string[]? RequireFor);
 
-    public sealed record NetworksInput(string[]? Ranges, bool CoverApiKeys);
+    public sealed record NetworksInput(string[]? Ranges, bool CoverApiKeys, bool ConfirmClientNetworks = false);
 
     public sealed record AlertsInput(bool On);
 
@@ -105,8 +106,11 @@ public static class SecurityEndpoints
 
         g.MapPut("/networks", async (NetworksInput i, HttpContext http, CmmsDbContext db, IMemoryCache cache, IConfiguration config, CancellationToken ct) =>
         {
-            var (networks, problems) = OrgNetworks.Check(i.Ranges, OrgNetworks.PublicAddress(http));
-            if (networks is null) return problems.Problem();
+            // In a CWorks visit (0.30.1) the address is CWorks', not the client's: the own-address rule is skipped, and a list needs the tick instead.
+            var visit = SupportVisits.Of(http) is not null;
+            var (networks, problems) = OrgNetworks.Check(i.Ranges, OrgNetworks.PublicAddress(http), skipOwnAddress: visit);
+            if (visit && networks is { Count: > 0 } && !i.ConfirmClientNetworks) problems.Add("confirmClientNetworks", SupportVisits.ConfirmClientNetworks);
+            if (networks is null || !problems.IsValid) return problems.Problem();
             var tenant = await db.Tenants.FirstAsync(t => t.Id == db.CurrentTenantId, ct);
             var settings = tenant.Settings;
             var security = settings.Security;

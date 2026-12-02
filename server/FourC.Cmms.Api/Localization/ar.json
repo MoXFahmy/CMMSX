@@ -1,5 +1,6 @@
 {
  "\"Every Nth\" must be between 2 and 1000.": "يجب أن تكون قيمة \"كل N مرة\" بين 2 و1000.",
+ "A 4CSQL import is running into this organization. Changes open when it ends.": "يجري استيراد 4CSQL إلى هذه المؤسسة الآن. تُفتح التغييرات عند انتهائه.",
  "A change needs an id and a type.": "يحتاج التغيير إلى معرّف ونوع.",
  "A chosen technician wasn't found.": "لم يُعثر على أحد الفنيين المختارين.",
  "A column name is too long.": "اسم العمود طويل جدًا.",
@@ -127,6 +128,7 @@
  "Completion %": "نسبة الإنجاز %",
  "Completion targets met": "تحقق أهداف الإنجاز",
  "Compliance": "الالتزام",
+ "Confirm that this list includes the client's office networks.": "أكّد أن هذه القائمة تتضمن شبكات مكاتب العميل.",
  "Contact": "جهة الاتصال",
  "Corrective": "تصحيحية",
  "Cost": "التكلفة",

@@ -2,6 +2,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,18 @@ public static class SupportVisits
     /// another client a tab still showing the first visit sees a different id and reloads instead of saving into the wrong organization.
     /// </summary>
     public const string VisitHeader = "X-Support-Visit";
+
+    /// <summary>What support is told while a 4CSQL import runs into the client (423, <see cref="ImportRunningCode"/>): it can look, not change.</summary>
+    public const string ImportRunning = "A 4CSQL import is running into this organization. Changes open when it ends.";
+    public const string ImportRunningCode = "support-import-running";
+
+    /// <summary>Why saving the client's allowed networks in a visit needs the tick (<c>confirmClientNetworks</c>).</summary>
+    public const string ConfirmClientNetworks = "Confirm that this list includes the client's office networks.";
+
+    /// <summary>Whether a 4CSQL import is running into the organization (starting, running or stopping; a check, or one still waiting, is not).</summary>
+    public static Task<bool> ImportRunningAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct) =>
+        db.LegacyImportJobs.IgnoreQueryFilters().AnyAsync(j => j.TenantId == tenantId && j.Kind == LegacyJobKind.Import
+            && (j.Status == LegacyJobStatus.Starting || j.Status == LegacyJobStatus.Running || j.Status == LegacyJobStatus.Stopping), ct);
 
     /// <summary>This request's support visit, or null for anyone else's request.</summary>
     public static SupportRequest? Of(HttpContext http) => http.Items.TryGetValue(ItemKey, out var item) ? item as SupportRequest : null;
