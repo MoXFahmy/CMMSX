@@ -3,7 +3,7 @@ import { SITE_HEADER, siteHeader } from '@/components/siteSwitch';
 import { markPasswordExpired } from '@/pages/auth/signIn';
 import { backgroundHeaders, endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
-import { SUPPORT_VISIT_HEADER, getLoadedVisit, visitChanged } from '@/support';
+import { EXPECTED_VISIT_HEADER, expectedVisit, isVisitChanged } from '@/support';
 export class ApiError extends Error {
   status: number;
   fieldErrors: Record<string, string>;
@@ -50,6 +50,11 @@ async function request(path: string, init?: RequestInit & { json?: unknown }): P
   headers.set('Accept-Language', i18n.language || 'en'); // the server answers messages in it
   // The site switch: work in one site at a time (unless the call asked for every site, see getAllSites).
   for (const [k, v] of Object.entries(siteHeader())) if (!headers.has(k)) headers.set(k, v);
+  // Which sign-in this page loaded (0.30.1, R22): once /auth/me has answered, every call names its CWorks support visit, or "none". The server
+  // refuses a call whose sign-in is now another (the browser's one cookie changed under this tab) before anything runs. Never on the console's
+  // paths (its own API goes through operator/api.ts anyway).
+  const expected = path.startsWith('/operator') ? undefined : expectedVisit();
+  if (expected !== undefined) headers.set(EXPECTED_VISIT_HEADER, expected);
   let res: Response;
   // No answer at all (no signal, or the connection dropped): say so, not the browser's "Failed to fetch".
   try { res = await fetch(`/api${path}`, { ...init, headers, body, credentials: 'same-origin' }); }
@@ -61,11 +66,13 @@ async function request(path: string, init?: RequestInit & { json?: unknown }): P
   if (ended) markSessionEnded(ended.kind, ended.minutes);
   // This network isn't allowed for the person's role (0.30.0): the whole page says so; the session stays, so coming back inside carries on.
   if (isNetworkRefusal(res.status, res.headers)) markNetworkRefused();
-  // A CWorks support visit changed under this tab (0.30.1): the browser's one cookie now belongs to another visit, so this page must not save
-  // into it. Reload from the top. Only the client app's calls: the console's own API (/api/operator) goes through operator/api.ts, not here.
-  if (!path.startsWith('/operator') && visitChanged(getLoadedVisit(), res.headers.get(SUPPORT_VISIT_HEADER))) { window.location.assign('/'); return new Promise<Response>(() => undefined); }
   if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('cmms:unauthorized'));
-  if (!res.ok) throw await parseError(res);
+  if (!res.ok) {
+    const error = await parseError(res);
+    // This tab belongs to another sign-in now (0.30.1): nothing ran on the server. Reload from the top, onto whoever is signed in, with no error.
+    if (expected !== undefined && isVisitChanged(res.status, error.body)) { window.location.assign('/'); return new Promise<Response>(() => undefined); }
+    throw error;
+  }
   return res;
 }
 
