@@ -357,4 +357,65 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync("/api/auth/support/leave", null)).StatusCode);
         await Ok(await org.Admin.GetAsync("/api/auth/me")); // still signed in
     }
+
+    private static async Task<JsonElement> MeUserAsync(HttpClient c) => (await Ok(await c.GetAsync("/api/auth/me"))).GetProperty("user");
+
+    [SkippableFact]
+    public async Task Visit_language_stays_on_the_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+
+        Assert.Equal("ar", Assert.Single(await VisitsAsync(fx, org.Tenant)).Language);
+        var account = await AccountAsync(fx, org.Tenant);
+        Assert.Null(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == account).Select(u => u.Language).SingleAsync()));
+        var user = await MeUserAsync(c);
+        Assert.Equal("ar", user.GetProperty("language").GetString());
+        Assert.Equal("ar", user.GetProperty("languageChoice").GetString());
+
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = (string?)null }));
+
+        user = await MeUserAsync(c);
+        Assert.Equal("en", user.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, user.GetProperty("languageChoice").ValueKind);
+        Assert.Null(Assert.Single(await VisitsAsync(fx, org.Tenant)).Language);
+    }
+
+    [SkippableFact]
+    public async Task A_new_visit_opens_in_the_default()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+        await Ok(await c.PostAsync("/api/auth/support/leave", null));
+
+        await Ok(await OpenAsync(c, org.Tenant));
+        var again = await MeUserAsync(c);
+        Assert.Equal("en", again.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, again.GetProperty("languageChoice").ValueKind);
+
+        var second = await ConsoleAsync(fx, OperatorRole.Support);
+        await Ok(await OpenAsync(second, org.Tenant));
+        var other = await MeUserAsync(second);
+        Assert.Equal("en", other.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("languageChoice").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task People_keep_their_own_language()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+
+        await Ok(await org.Admin.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+
+        Assert.Equal("ar", await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.Language).SingleAsync()));
+        Assert.Equal("ar", (await MeUserAsync(org.Admin)).GetProperty("languageChoice").GetString());
+    }
 }

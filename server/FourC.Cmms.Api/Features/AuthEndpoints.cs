@@ -361,14 +361,16 @@ public static class AuthEndpoints
             var roles = await db.UserRoles.AsNoTracking().Where(r => r.UserId == user.Id).Select(r => r.Role!).ToListAsync();
             // 0.30.1: this request's CWorks support visit, for the operator's strip; null for everyone else.
             var visit = SupportVisits.Of(http) is { } request
-                ? await db.SupportVisits.AsNoTracking().Where(v => v.Id == request.VisitId).Select(v => new { visitId = v.Id, clientId = v.TenantId, clientName = tenant.Name, operatorName = v.OperatorName }).FirstOrDefaultAsync()
+                ? await db.SupportVisits.AsNoTracking().Where(v => v.Id == request.VisitId).Select(v => new { visitId = v.Id, clientId = v.TenantId, clientName = tenant.Name, operatorName = v.OperatorName, language = v.Language }).FirstOrDefaultAsync()
                 : null;
+            // 0.30.2: in a visit the language belongs to the visit, never to the organization's shared support account.
+            var choice = visit is not null ? visit.language : user.Language;
             return Results.Ok(new
             {
                 user = new
                 {
                     user.Id, user.FullName, user.Email, user.JobTitle,
-                    Language = Languages.Effective(user.Language, tenant.Settings.DefaultLanguage), LanguageChoice = user.Language,
+                    Language = Languages.Effective(choice, tenant.Settings.DefaultLanguage), LanguageChoice = choice,
                 },
                 // The technician view is for people linked to an employee record.
                 employeeId = await db.Employees.AsNoTracking().Where(e => e.UserId == user.Id && e.IsActive).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(),
@@ -378,7 +380,7 @@ public static class AuthEndpoints
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
                 twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
-                support = visit,
+                support = visit is null ? null : new { visit.visitId, visit.clientId, visit.clientName, visit.operatorName },
                 supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),
             });
         }).RequireAuthorization();
@@ -402,11 +404,15 @@ public static class AuthEndpoints
         }).RequireAuthorization();
 
         // A person's language; null goes back to the organization's default.
-        g.MapPut("/me/language", async (LanguageInput input, ITenantContext ctx, CmmsDbContext db, CancellationToken ct) =>
+        g.MapPut("/me/language", async (LanguageInput input, HttpContext http, ITenantContext ctx, CmmsDbContext db, CancellationToken ct) =>
         {
             if (input.Language is not null && !Languages.IsSupported(input.Language))
                 return new Validator().When(true, "language", "Choose a language CMX has.").Problem();
-            await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Language, input.Language), ct);
+            // 0.30.2: in a support visit the choice goes on the visit; everyone else's goes on their own account.
+            if (SupportVisits.Of(http) is { } request)
+                await db.SupportVisits.Where(v => v.Id == request.VisitId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Language, input.Language), ct);
+            else
+                await db.Users.Where(u => u.Id == ctx.UserId).ExecuteUpdateAsync(s => s.SetProperty(u => u.Language, input.Language), ct);
             return Results.Ok(new { ok = true });
         }).RequireAuthorization();
 

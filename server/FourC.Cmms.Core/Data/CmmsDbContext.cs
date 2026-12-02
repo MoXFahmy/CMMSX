@@ -463,6 +463,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.OperatorName).HasMaxLength(200);
             e.Property(x => x.EndedHow).HasMaxLength(30);
             e.Property(x => x.Reason).HasMaxLength(200);
+            e.Property(x => x.Language).HasMaxLength(5);
             e.HasIndex(x => new { x.TenantId, x.StartedAt });
             e.HasIndex(x => x.OperatorSessionId);
         });

@@ -22,6 +22,8 @@ public class SupportVisit : Entity, ITenantOwned
     public string? EndedHow { get; set; }
     /// <summary>Why the operator went in (optional, at most 200 characters); shown to the client.</summary>
     public string? Reason { get; set; }
+    /// <summary>The language the operator chose inside this visit (0.30.2); null means the organization's default. It lives on the visit, not on the shared support account.</summary>
+    public string? Language { get; set; }
 }
 
 /// <summary>How a support visit ended; stored as text in <see cref="SupportVisit.EndedHow"/>.</summary>
