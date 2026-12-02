@@ -130,6 +130,30 @@ public static class SupportVisits
         return ended;
     }
 
+    /// <summary>
+    /// Runs <paramref name="open"/> (the console's Open client sign-in) for the saved visit <paramref name="visitId"/>. If it fails for any
+    /// reason, a cancelled request included, the visit is ended as <see cref="SupportVisitEnds.OpenFailed"/> so it is not left open with no
+    /// session; that end runs on its own platform context and ignores the request's cancellation. A failure of that end is logged (ids only)
+    /// and the first error is rethrown.
+    /// </summary>
+    public static async Task OpenOrEndAsync(IServiceProvider sp, IMemoryCache cache, Guid visitId, Func<Task> open)
+    {
+        try { await open(); }
+        catch
+        {
+            try
+            {
+                await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
+                await EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visitId), SupportVisitEnds.OpenFailed, CancellationToken.None);
+            }
+            catch (Exception end)
+            {
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("SupportVisits").LogError("SupportVisitOpenEndFailed {VisitId} ({Error})", visitId, end.GetType().Name);
+            }
+            throw;
+        }
+    }
+
     private sealed record Open(Guid Id, Guid TenantId, Guid OperatorId, string OperatorName, DateTimeOffset StartedAt, Guid? UserSessionId);
 
     /// <summary>

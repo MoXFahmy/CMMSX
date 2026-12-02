@@ -43,6 +43,7 @@ describe('Visits', () => {
     expect(visitEnd('OpenedAnother')).toBe('Opened another client');
     expect(visitEnd('Network')).toBe("Outside CWorks' networks");
     expect(visitEnd('ClientUnavailable')).toBe('Client suspended or deleted');
+    expect(visitEnd('OpenFailed')).toBe("Open didn't finish");
     expect(visitEnd(null)).toBe('Still inside');
   });
   it('shows the reason and an empty note', () => {

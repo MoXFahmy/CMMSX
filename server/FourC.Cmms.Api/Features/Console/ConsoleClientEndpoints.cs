@@ -576,7 +576,7 @@ public static class ConsoleClientEndpoints
         OperatorLog.Add(db, me.FullName, me.Id, "ClientOpened", id, tenant.Name, null, reason);
         AuditLog.Event(db, "AppUser", account.Id, "SupportVisitStarted", new { operatorName = me.FullName, reason }, id, account.Id, SupportAccounts.ActorName(me.FullName));
         if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
-        await SignInGate.StartSupportVisitAsync(http, account, visit, ct);
+        await SupportVisits.OpenOrEndAsync(sp, cache, visit.Id, () => SignInGate.StartSupportVisitAsync(http, account, visit, ct));
         try { await SupportNotice.QueueAsync(db, sp.GetRequiredService<EmailOutbox>(), tenant, me.FullName, reason, visit.StartedAt, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

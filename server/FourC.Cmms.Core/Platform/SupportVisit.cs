@@ -34,4 +34,6 @@ public static class SupportVisitEnds
     public const string OpenedAnother = nameof(OpenedAnother);
     public const string Network = nameof(Network);
     public const string ClientUnavailable = nameof(ClientUnavailable);
+    /// <summary>The console's Open client saved the visit but its client sign-in did not finish (an error, or the console tab closed).</summary>
+    public const string OpenFailed = nameof(OpenFailed);
 }

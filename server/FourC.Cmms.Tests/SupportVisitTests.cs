@@ -323,6 +323,31 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
         Assert.Equal(0, await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.UserId == supportA.Id || s.UserId == supportB.Id)));
     }
 
+    /// <summary>Review Focus 4: a start that fails (or is cancelled when the console tab closes) ends its visit instead of leaving it open with no session.</summary>
+    [SkippableTheory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(OperationCanceledException))]
+    public async Task A_failed_start_ends_the_visit(Type failure)
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        var visit = Assert.Single(await VisitsAsync(fx, org.Tenant));
+        var cache = fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+
+        using var scope = fx.Factory.Services.CreateScope();
+        await Assert.ThrowsAsync(failure, () => SupportVisits.OpenOrEndAsync(scope.ServiceProvider, cache, visit.Id, () => throw (Exception)Activator.CreateInstance(failure)!));
+
+        var ended = Assert.Single(await VisitsAsync(fx, org.Tenant));
+        Assert.Equal(SupportVisitEnds.OpenFailed, ended.EndedHow);
+        Assert.NotNull(ended.EndedAt);
+        Assert.Contains(SupportVisitEnds.OpenFailed, Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == org.Tenant && a.Action == "SupportVisitEnded").ToListAsync())).Changes);
+        Assert.Contains(SupportVisitEnds.OpenFailed, Assert.Single(await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == org.Tenant && e.Action == "ClientVisitEnded").ToListAsync())).Changes);
+        Assert.NotNull(await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == ended.UserSessionId).Select(s => s.RevokedAt).SingleAsync()));
+        Assert.Equal(0, await DbAsync(fx, db => db.SupportVisits.IgnoreQueryFilters().CountAsync(v => v.TenantId == org.Tenant && v.EndedAt == null)));
+    }
+
     [SkippableFact]
     public async Task Leave_is_not_for_people()
     {
