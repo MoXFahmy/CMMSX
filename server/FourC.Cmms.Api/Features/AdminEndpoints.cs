@@ -46,7 +46,7 @@ public static class AdminEndpoints
 
         users.MapGet("/", async (CmmsDbContext db, CancellationToken ct) =>
         {
-            var rows = await db.Users.AsNoTracking().People().Where(u => u.TenantId == db.CurrentTenantId).OrderBy(u => u.FullName)
+            var rows = await db.Users.AsNoTracking().Where(u => u.TenantId == db.CurrentTenantId && !u.IsSupportAccount).OrderBy(u => u.FullName) // service accounts stay (the API-keys picker reads them); the support account never does (0.30.1)
                 .Select(u => new
                 {
                     u.Id, u.FullName, u.Email, u.JobTitle, u.Phone, u.IsActive, u.IsServiceAccount, u.AnonymisedAt, u.LastLoginAt, u.CreatedAt, u.PurchaseApprovalLimit, u.SiteIds, u.LocationIds,

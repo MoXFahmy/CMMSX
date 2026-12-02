@@ -35,6 +35,10 @@ public class SupportHiddenTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.DoesNotContain(support.Id, Ids(await Ok(await org.Admin.GetAsync("/api/users"))));
         Assert.DoesNotContain(support.Id, Ids(await Ok(await org.Admin.GetAsync("/api/users/lookup"))));
         Assert.Contains(org.AdminId, Ids(await Ok(await org.Admin.GetAsync("/api/users"))));
+        // A service account is still listed (the API-keys picker reads it from here).
+        var robot = await UserAsync(fx, org.Admin, "Technician", name: "Robot");
+        await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == robot.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsServiceAccount, true)));
+        Assert.Contains(robot.Id, Ids(await Ok(await org.Admin.GetAsync("/api/users"))));
         Assert.Equal(seatsBefore, (await Ok(await org.Admin.GetAsync("/api/users/seats"))).GetRawText());
     }
 
@@ -45,17 +49,26 @@ public class SupportHiddenTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var org = await OrgAsync(fx);
         var support = await SupportOf(org);
         var id = support.Id;
+        var now = DateTimeOffset.UtcNow;
+        var deviceId = await DbAsync(fx, async db =>
+        {
+            var session = new UserSession { TenantId = org.Tenant, UserId = id, DeviceName = "Chrome on Windows", CreatedAt = now, LastSeenAt = now, ExpiresAt = now.AddHours(8) };
+            db.UserSessions.Add(session);
+            await db.SaveChangesAsync();
+            return session.Id;
+        });
         var edit = new { fullName = "Changed", email = Addr("changed"), isActive = true, roleIds = Array.Empty<Guid>() };
 
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PutAsJsonAsync($"/api/users/{id}", edit)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync($"/api/users/{id}/invite", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsJsonAsync($"/api/users/{id}/password", new { password = "Passw0rd!new" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.GetAsync($"/api/users/{id}/devices")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync($"/api/users/{id}/devices/{Guid.NewGuid()}/sign-out", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync($"/api/users/{id}/devices/{deviceId}/sign-out", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync($"/api/users/{id}/sign-out-everywhere", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.GetAsync($"/api/anonymise/preview?userId={id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsJsonAsync("/api/anonymise", new { userId = id, confirm = "x" })).StatusCode);
 
+        Assert.Null(await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().Where(x => x.Id == deviceId).Select(x => x.RevokedAt).SingleAsync()));
         // Nothing changed: still the hidden account, active, not anonymised.
         var row = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == id));
         Assert.Equal(SupportAccounts.FullName, row.FullName);
