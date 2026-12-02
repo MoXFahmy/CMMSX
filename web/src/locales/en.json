@@ -2313,7 +2313,13 @@
     "remedy": "Remedy",
     "symptomHint": "What did you see?",
     "notRecorded": "Not recorded",
-    "inFailureTree": "In the failure tree"
+    "inFailureTree": "In the failure tree",
+    "reason": {
+      "asset": "{{count}} of the last {{of}} jobs on this asset",
+      "model": "{{count}} of {{of}} jobs on this model",
+      "category": "{{count}} of {{of}} jobs on this kind of asset",
+      "organization": "{{count}} of {{of}} jobs in the organization"
+    }
   },
   "costs": {
     "tab": "Costs",

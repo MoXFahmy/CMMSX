@@ -2389,7 +2389,13 @@
     "remedy": "المعالجة",
     "symptomHint": "ماذا لاحظت؟",
     "notRecorded": "غير مسجّل",
-    "inFailureTree": "ضمن شجرة الأعطال"
+    "inFailureTree": "ضمن شجرة الأعطال",
+    "reason": {
+      "asset": "{{count}} من آخر {{of}} أعمال على هذا الأصل",
+      "model": "{{count}} من {{of}} أعمال على هذا الطراز",
+      "category": "{{count}} من {{of}} أعمال على هذا النوع من الأصول",
+      "organization": "{{count}} من {{of}} أعمال في المؤسسة"
+    }
   },
   "costs": {
     "tab": "التكاليف",

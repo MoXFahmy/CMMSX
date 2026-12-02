@@ -623,5 +623,108 @@
         "of": 20
       }
     ]
+  },
+  {
+    "name": "conditioning_forces_fall_through",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [
+        {
+          "symptomId": "S2",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S2",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 1,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S2",
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "High",
+        "tier": "Model",
+        "count": 3,
+        "of": 4
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Low",
+        "tier": "Model",
+        "count": 1,
+        "of": 4
+      }
+    ]
+  },
+  {
+    "name": "high_at_exactly_sixty",
+    "history": {
+      "asset": [
+        {
+          "symptomId": "S1",
+          "causeId": "C1",
+          "remedyId": null,
+          "count": 3,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        },
+        {
+          "symptomId": "S1",
+          "causeId": "C2",
+          "remedyId": null,
+          "count": 2,
+          "lastUsed": "2026-01-10T00:00:00Z"
+        }
+      ],
+      "model": [],
+      "category": [],
+      "organization": []
+    },
+    "kind": "Cause",
+    "symptomId": "S1",
+    "causeId": null,
+    "inactive": [],
+    "expect": [
+      {
+        "codeId": "C1",
+        "confidence": "High",
+        "tier": "Asset",
+        "count": 3,
+        "of": 5
+      },
+      {
+        "codeId": "C2",
+        "confidence": "Medium",
+        "tier": "Asset",
+        "count": 2,
+        "of": 5
+      }
+    ]
   }
 ]
