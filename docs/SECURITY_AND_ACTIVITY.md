@@ -133,7 +133,7 @@ CWorks console. Nothing is set up on your side and nothing is counted as a user.
   activity log." with a **See visits** link (it appears after the first visit).
 - **Old tabs.** The browser holds one sign-in at a time. After CWorks opens your organization, or after anyone signs in as someone
   else in the same browser, an old tab still open from before no longer belongs to the sign-in the browser holds. From 0.30.2 each
-  tab, on the office web and in the technician view, says which visit and which person it loaded, and the server refuses a request
+  office-web tab says which visit and which person it loaded, the technician view says which person, and the server refuses a request
   from a tab that no longer matches, before anything is saved. The tab shows "This tab belongs to another sign-in. It will reload."
   and reloads onto whoever is signed in now. The same person signing in again in another tab refuses nothing. Callers that send no
   such headers (API keys, for example) are not checked.

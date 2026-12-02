@@ -170,8 +170,9 @@ A sign-up that has not been confirmed cannot be opened either: the console answe
   organization (its own or another client), that sign-in ends. One console session has one open visit: opening another client ends
   the first visit.
 - **Old tabs are refused.** A tab that belongs to another sign-in (an old tab of the first client, or of the browser's own earlier
-  sign-in) is refused before anything is saved, and reloads to the app's start page under the sign-in the browser holds now. Each tab
-  says which visit and which person it loaded, so a tab is refused when either is no longer the one the browser holds. The same
+  sign-in) is refused before anything is saved, and reloads to the app's start page under the sign-in the browser holds now. Each
+  office-web tab says which visit and which person it loaded (the technician view says which person), so a tab is refused when
+  either is no longer the one the browser holds. The same
   person signing in again does not refuse their other tabs.
 - **The language belongs to the visit.** Every visit opens in the client's default language, so you see what the client sees. A
   language you pick inside the visit lasts until the visit ends. It is never saved on the CWorks support account, so it does not
