@@ -1,4 +1,4 @@
-# Client console (0.29.4, updated in 0.30.0)
+# Client console (0.29.4, updated in 0.30.1)
 
 The console is where CWorks runs CMX as a subscription service. From it, CWorks staff (called **operators**) create each client's
 organization, set how many people the client pays for, see how much the client uses, and end access cleanly when a subscription
@@ -16,19 +16,20 @@ Sign-up is closed. See [Public sign-up is closed](#public-sign-up-is-closed).
 
 1. [The first operator](#the-first-operator)
 2. [Operator roles](#operator-roles)
-3. [How operators sign in](#how-operators-sign-in)
-4. [Limiting where the console can be reached from](#limiting-where-the-console-can-be-reached-from)
-5. [Plans and user types](#plans-and-user-types)
-6. [The subscription cycle](#the-subscription-cycle)
-7. [What read-only means](#what-read-only-means)
-8. [Data import](#data-import)
-9. [Helping a client that is locked out](#helping-a-client-that-is-locked-out)
-10. [Export a client's data](#export-a-clients-data)
-11. [Delete a client](#delete-a-client)
-12. [The Ireland purge](#the-ireland-purge) (the deletion certificate is under *Delete a client*)
-13. [Public sign-up is closed](#public-sign-up-is-closed)
-14. [Settings](#settings)
-15. [After the first deploy](#after-the-first-deploy)
+3. [Opening a client](#opening-a-client)
+4. [How operators sign in](#how-operators-sign-in)
+5. [Limiting where the console can be reached from](#limiting-where-the-console-can-be-reached-from)
+6. [Plans and user types](#plans-and-user-types)
+7. [The subscription cycle](#the-subscription-cycle)
+8. [What read-only means](#what-read-only-means)
+9. [Data import](#data-import)
+10. [Helping a client that is locked out](#helping-a-client-that-is-locked-out)
+11. [Export a client's data](#export-a-clients-data)
+12. [Delete a client](#delete-a-client)
+13. [The Ireland purge](#the-ireland-purge) (the deletion certificate is under *Delete a client*)
+14. [Public sign-up is closed](#public-sign-up-is-closed)
+15. [Settings](#settings)
+16. [After the first deploy](#after-the-first-deploy)
 
 ## The first operator
 
@@ -74,8 +75,8 @@ Good to know:
 
 | Role | Can |
 |---|---|
-| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, upload 4CSQL backups, check and import them, import Excel workbooks, press Go live, mark the Ireland purge done, add and manage operators, reset another operator's sign-in, reset a client administrator's two-step, clear a client's allowed networks, e-mail a deletion certificate. |
-| **Support** | See the client list, each client page (its Data import section, progress and reports included), usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Print a deletion certificate. Nothing else. |
+| **Owner** | Everything: create clients, change plans and dates, suspend and reactivate, export, delete, upload 4CSQL backups, check and import them, import Excel workbooks, press Go live, mark the Ireland purge done, add and manage operators, reset another operator's sign-in, reset a client administrator's two-step, clear a client's allowed networks, e-mail a deletion certificate, and open a client. |
+| **Support** | See the client list, each client page (its Data import section, progress and reports included, and its Visits), usage, the deletion records and the operator log. Resend an administrator's invitation. Sign a client's administrator out everywhere. Print a deletion certificate. **Open a client** (full administrator access inside it; see [Opening a client](#opening-a-client)). Nothing else in the console. |
 
 An Owner cannot demote or deactivate themselves, and the last active Owner cannot be demoted or deactivated by anyone.
 
@@ -111,6 +112,88 @@ case that fits:
   ```
 
 Use capital letters for the address, as shown. Run these only on the real database, and only when it is the last Owner.
+
+## Opening a client
+
+**Open client** takes you into a client's organization to help. It is on each client's page, for **Owners and Support alike**.
+Inside, you work as a hidden account called **CWorks support** with **full administrator access** on every site, whatever role
+you hold in the console. The account has no password, is never listed among the client's people or in any picker, and does not
+count as a user. Nothing you change is hidden: each change shows in the client's activity log and on each record's History as
+**CWorks (your name)**, for example "CWorks (Mona)".
+
+### How to open one
+1. Open the client's page and press **Open client**.
+2. Optionally type a **reason**, up to 200 characters. The client sees it, so write it for them. The dialog repeats what happens next.
+3. Press **Open client**. The page reloads into the client's app. A strip across the top reads "You're in {client} as CWorks support
+   ({your name})", with **Leave**.
+4. Press **Leave** when you are done. You return to the client's page in the console.
+
+The client page's **Visits** list shows the last 20 visits: operator, start, end, how it ended and the reason. The operator log
+holds two entries for each visit: **ClientOpened** (with the reason) and **ClientVisitEnded**.
+
+### What the client sees
+| Where | What |
+|---|---|
+| The app, for everyone signed in | A banner: "CWorks support ({names}) is working in your organization." It names everyone inside at that moment. It appears within about 2 minutes on the office web, and at the next refresh in the technician view. It goes when the last visit ends. |
+| Activity log | Two lines, **CWorks support visit started** (with the operator's name and the reason) and **CWorks support visit ended** (how it ended and minutes), plus every change made in between as **CWorks (name)**. |
+| E-mail | The organization's administrators (everyone who can manage settings) get an e-mail naming the operator, the time and the reason, **at most once a day** per organization (the organization's own time zone). **None** while the organization is being set up from 4CSQL, and **none** for an Internal organization. |
+| Settings › Security | A line saying CWorks support can open the organization, and a **See visits** link. |
+| The access review | A **CWorks support visits** section (see [SECURITY_AND_ACTIVITY.md](SECURITY_AND_ACTIVITY.md#cworks-support-visits)). |
+
+The client cannot refuse, limit or end a visit. They see it, and can raise it with CWorks.
+
+### Which stages you can open
+| Client's stage | Open client |
+|---|---|
+| Active | Yes, full access. |
+| Ending soon | Yes, full access. |
+| Being set up from 4CSQL (before **Go live**) | Yes, full access, **unless a 4CSQL import is running** into it: then you can look but not change (the app says "A 4CSQL import is running into this organization. Changes open when it ends."). Checks and imports waiting to start do not count. |
+| Read-only | Yes, but you can look only, not change, as for the client's own people. |
+| Suspended | Cannot open. Reactivate first. |
+| Due for deletion | Cannot open. |
+| Being deleted | Gone: cannot open. |
+
+A sign-up that has not been confirmed cannot be opened either.
+
+### Rules while you are inside
+- **Opening replaces this browser's own client sign-in.** The browser holds one client sign-in. If it was signed in to a CMX
+  organization (its own or another client), that sign-in ends. One console session has one open visit: opening another client ends
+  the first visit, and an old tab of the first client reloads to the app's start page instead of saving into the wrong
+  organization.
+- **CWorks' allowed networks apply to the whole visit** (see [Limiting where the console can be reached from](#limiting-where-the-console-can-be-reached-from)),
+  on every request, not only when you open it. The **client's own** two-step, allowed networks, one-session-per-person,
+  session-length and password rules do **not** stop the visit; they still apply to the client's own people.
+- **Saving a list of the client's allowed networks** (Settings › Security) needs a tick: "I've checked that this list includes the client's
+  office networks. If it doesn't, their office users can't sign in." The check that the list includes your own address is skipped, because
+  your address is CWorks', not the client's. Clearing the list needs no tick.
+- **The account has no sign-in settings of its own**: two-step, passkeys, password and devices are refused ("Not available in a
+  CWorks support visit.").
+- **The Android app is not used for visits.** A visit is a browser session started from the console.
+
+### How a visit ends
+The visit ends the moment any of these happens. Its client session is signed out, and both end entries are written.
+
+| Shown in Visits as | Meaning |
+|---|---|
+| Left | You pressed **Leave** (or signed out inside the client). |
+| Signed out of the console | You signed out of the console. |
+| Console session ended | The console session ran past its **8 hours**, or sat **30 minutes** without use. Working inside the client counts as use (written at most once a minute); a page timer on its own does not. |
+| Operator reset or deactivated | An Owner deactivated you, or reset your sign-in, since the session began. |
+| Opened another client | You opened a different client from the same console session. |
+| Outside CWorks' networks | A request came from outside CWorks' allowed networks. |
+| Client suspended or deleted | The client was suspended, switched off or deleted during the visit. |
+
+A visit nobody is using, or that a request was not there to end, is closed by an hourly job, so it never stays open.
+
+### What you should know before giving this to staff
+These are accepted, by design:
+- **A CWorks person can take over a client account.** Full administrator access includes setting a client person's password and
+  signing in as them; from then on their actions show as that person. Setting the password is logged as "CWorks (name)", and the
+  client's sign-in alerts (if it turned them on) e-mail the person about the new device.
+- **Support can do more inside a client than in the console.** For example, inside a client Support can reset an administrator's
+  two-step or download the organization's export, though the console's own **Reset two-step** and export buttons are Owner-only.
+  Give **Support** to people you would trust with a client's administrator role.
+- **The client cannot refuse or end a visit.**
 
 ## How operators sign in
 

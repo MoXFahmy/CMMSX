@@ -3960,7 +3960,8 @@
       "i6": "Quarterly access reviews: go through everyone who can sign in, record a decision for each person, and sign off. The signed review has a verification code that anyone can check on the verify page.",
       "i7": "An activity log of sign-ins and changes.",
       "p2": "CWorks runs CMX through a separate operator console with its own sign-in. Today it can:",
-      "p3": "The console also manages plans, suspensions and administrators' invitations. Every change made in it is written to an operator log kept by CWorks."
+      "p3": "The console also manages plans, suspensions and administrators' invitations. Every change made in it is written to an operator log kept by CWorks.",
+      "p4": "CWorks staff can also open a client's organization to help. Every visit and every change is shown to the client, in a banner, in the activity log and by e-mail to the administrators, and a visit needs the CWorks person's own two-step sign-in."
     },
     "access2": {
       "i1": "reset a client administrator's two-step sign-in;",

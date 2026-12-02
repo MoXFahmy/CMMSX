@@ -4,6 +4,44 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.30.1] - 2026-12-02
+
+CWorks support access. CWorks staff can now open a client's organization from the console to help, and the client is told every
+time. **Nothing changes for a client until CWorks opens it**, and nothing is set up on the client's side. One database change
+(a column on users, a column on sessions and a table of visits, one migration), applied when the new version starts. Full guides:
+[docs/CLIENT_CONSOLE.md](docs/CLIENT_CONSOLE.md#opening-a-client) and
+[docs/SECURITY_AND_ACTIVITY.md](docs/SECURITY_AND_ACTIVITY.md#cworks-support-visits).
+
+### For CWorks
+- **Open client** on each client's page, for **Owners and Support**. The browser goes into the client's app as a hidden account,
+  **CWorks support**, with full administrator access on every site. An optional **reason** (up to 200 characters) is shown to the
+  client. A strip at the top shows who and where, with **Leave**.
+- **Every change shows as "CWorks (your name)"** in the client's activity log and on each record's History.
+- **The client page lists the last 20 visits** (who, start, end, how it ended, reason); the operator log records **ClientOpened** and
+  **ClientVisitEnded**.
+- **Stages.** Active, Ending soon and being set up: full access, except while a 4CSQL import is running into the client (look only).
+  Read-only: look only. Suspended, due for deletion or being deleted: cannot open.
+- **A visit ends** when you leave, sign out of the console, the console session runs out (8 hours, or 30 minutes without use;
+  working in the client counts as use), you are deactivated or reset, you open another client, a request comes from outside CWorks'
+  allowed networks, or the client is suspended or deleted. Both logs record how.
+- **Opening replaces the browser's own client sign-in**, and CWorks' allowed networks apply to the whole visit. The client's own
+  two-step, network, session and password rules do not stop a visit. Saving a client's allowed networks inside a visit needs a tick.
+- **Not for the Android app.**
+
+### For client administrators
+- A **banner** tells everyone signed in that CWorks support is working in the organization, naming who.
+- The activity log has **CWorks support visit started** and **CWorks support visit ended**, and the person filter has **CWorks support**.
+- The administrators get **an e-mail, at most once a day**; none while the organization is being set up and none for internal organizations.
+- **Settings › Security** says CWorks support can open the organization, with a **See visits** link. The quarterly access review has a
+  **CWorks support visits** section.
+- The trust page (still hidden until the owner publishes it) has a paragraph on this.
+
+### Good to know
+- A client **cannot refuse or end a visit**. They see it and can raise it with CWorks.
+- With full administrator access, a CWorks person can set a client person's password and sign in as them; it is logged as "CWorks (name)".
+- **Support can do more inside a client than in the console**, for example reset an administrator's two-step or download the
+  organization's export. Give Support to people you would trust as a client's administrator.
+
 ## [0.30.0] - 2026-12-02
 
 Client security controls. Each organization can now ask for two-step sign-in, limit where office users sign in from, be told about
