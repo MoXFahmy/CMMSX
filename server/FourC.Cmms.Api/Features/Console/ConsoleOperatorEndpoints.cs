@@ -372,7 +372,7 @@ public static class ConsoleOperatorEndpoints
     /// for the change, so two owners demoting each other at once can't leave none. Deactivating ends the operator's sessions at once, and
     /// then their client visits (0.30.1: <see cref="SupportVisitEnds.OperatorChanged"/>); a new role applies to their next request.
     /// </summary>
-    private static async Task<IResult> ChangeAsync(Guid id, OperatorChangeRequest req, HttpContext http, IMemoryCache cache, CancellationToken ct)
+    private static async Task<IResult> ChangeAsync(Guid id, OperatorChangeRequest req, HttpContext http, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct)
     {
         if (req.Role is not { } role || !Enum.IsDefined(role) || req.IsActive is not { } active) return OperatorAuth.Problem("Choose a role and whether the operator is active.");
         var meId = OperatorAuth.Id(http.User);
@@ -403,13 +403,23 @@ public static class ConsoleOperatorEndpoints
             return Results.Ok(new { ok = true });
         }, ct);
         // After the commit, so the change stands whatever happens here: a visit left open is refused at its next request, or closed within the hour.
-        if (deactivated) await EndVisitsAsync(db, cache, id, ct);
+        if (deactivated) await EndVisitsAsync(db, cache, id, logs, ct);
         return result;
     }
 
-    /// <summary>Ends every open client visit of an operator who was deactivated or whose sign-in was reset (0.30.1, spec §6.3).</summary>
-    private static Task<int> EndVisitsAsync(CmmsDbContext db, IMemoryCache cache, Guid operatorId, CancellationToken ct) =>
-        SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.OperatorId == operatorId), SupportVisitEnds.OperatorChanged, ct);
+    /// <summary>
+    /// Ends every open client visit of an operator who was deactivated or whose sign-in was reset (0.30.1, spec §6.3). It runs after the
+    /// change committed, so a failure (0.30.2) is logged (the operator's id and the exception type) and the committed answer still goes out:
+    /// a visit left open is refused at its next request, or closed within the hour.
+    /// </summary>
+    private static async Task EndVisitsAsync(CmmsDbContext db, IMemoryCache cache, Guid operatorId, ILoggerFactory logs, CancellationToken ct)
+    {
+        try { await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.OperatorId == operatorId), SupportVisitEnds.OperatorChanged, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logs.CreateLogger(nameof(ConsoleOperatorEndpoints)).LogError("SupportVisitEndFailed {OperatorId} ({Error})", operatorId, ex.GetType().Name);
+        }
+    }
 
     /// <summary>Holds the rows of the active owners until the transaction ends, so two owners changing or resetting each other at once take turns.</summary>
     private static Task LockOwnersAsync(CmmsDbContext db, CancellationToken ct)
@@ -442,7 +452,7 @@ public static class ConsoleOperatorEndpoints
     /// operator's row lock, every session ends, and a fresh 24-hour setup link goes to their own address; then their client visits end (0.30.1:
     /// <see cref="SupportVisitEnds.OperatorChanged"/>). Never your own; only an active operator.
     /// </summary>
-    private static async Task<IResult> ResetSignInAsync(Guid id, HttpContext http, EmailOutbox outbox, IMemoryCache cache, CancellationToken ct)
+    private static async Task<IResult> ResetSignInAsync(Guid id, HttpContext http, EmailOutbox outbox, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct)
     {
         var meId = OperatorAuth.Id(http.User);
         if (id == meId) return OperatorAuth.Problem("You can't reset your own sign-in. Ask another owner.");
@@ -475,7 +485,7 @@ public static class ConsoleOperatorEndpoints
             return Results.Ok(new { ok = true });
         }, ct);
         // After the commit, as for a deactivation.
-        if (reset) await EndVisitsAsync(db, cache, id, ct);
+        if (reset) await EndVisitsAsync(db, cache, id, logs, ct);
         return result;
     }
 }

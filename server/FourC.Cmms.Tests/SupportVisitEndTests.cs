@@ -4,6 +4,7 @@ using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Platform;
+using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -215,20 +216,70 @@ public class SupportVisitEndTests(ApiFixture fx, OperatorNetworkFixture net) : I
         await AssertEndedAsync(net, org.Tenant, SupportVisitEnds.Network);
     }
 
-    /// <summary>Review Focus 2: suspension signs everyone out at once; the hourly job writes the visit's end.</summary>
+    /// <summary>Suspension from the console ends the client's visits as it commits (0.30.2): nobody has to wait for the hourly job.</summary>
     [SkippableFact]
-    public async Task Suspension_mid_visit_ends_it()
+    public async Task Suspension_ends_visits_at_once()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         var (c, _) = await InsideAsync(fx, org);
 
         await Ok(await c.PostAsJsonAsync($"/api/operator/clients/{org.Tenant}/suspend", new { reason = "Unpaid invoice" }));
-        await AssertRefusedAsync(c);
 
-        Assert.True(await CloseStaleAsync(fx) >= 1);
         await AssertEndedAsync(fx, org.Tenant, SupportVisitEnds.ClientUnavailable);
         Assert.Equal("CWorks (Owner Person)", Assert.Single(await ClientEndLinesAsync(fx, org.Tenant)).UserName);
+        await AssertRefusedAsync(c);
+        Assert.Equal(0, await CloseStaleAsync(fx));
+        await AssertEndedAsync(fx, org.Tenant, SupportVisitEnds.ClientUnavailable); // still one line in each log
+    }
+
+    /// <summary>
+    /// Review Focus 5: a suspension whose hook missed (its sessions signed out and the client switched off, nothing ended the visit): the
+    /// visit's own next request ends it, without the hourly job.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_signed_out_support_session_ends_its_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (c, _) = await InsideAsync(fx, org);
+        var visit = await VisitAsync(fx, org.Tenant);
+        await DbAsync(fx, async db =>
+        {
+            await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == visit.UserSessionId).ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTimeOffset.UtcNow));
+            return await db.Tenants.Where(t => t.Id == org.Tenant)
+                .ExecuteUpdateAsync(t => t.SetProperty(x => x.State, SubscriptionState.Suspended).SetProperty(x => x.IsActive, false));
+        });
+        Forget(fx, visit);
+
+        await AssertRefusedAsync(c);
+
+        await AssertEndedAsync(fx, org.Tenant, SupportVisitEnds.ClientUnavailable); // before any CloseStaleAsync
+    }
+
+    /// <summary>
+    /// The console's last use is written (by the operator working in the console) after the client session's cached state was read: the visit
+    /// is checked again from the database before it ends for an idle console, so a stale cache doesn't end a live visit near the 30-minute mark.
+    /// </summary>
+    [SkippableFact]
+    public async Task Console_use_after_the_cache_filled_keeps_the_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (c, _) = await InsideAsync(fx, org);
+        var visit = await VisitAsync(fx, org.Tenant);
+        await SetConsoleAsync(fx, visit, lastSeen: DateTimeOffset.UtcNow.AddMinutes(-30).AddSeconds(3));
+        using var poll = new HttpRequestMessage(HttpMethod.Get, "/api/work-orders");
+        poll.Headers.Add(Sessions.BackgroundHeader, "1");
+        await Ok(await c.SendAsync(poll)); // fills the cache with a console last use 29 min 57 s old
+
+        // The operator uses the console: written straight to the database, the cached state untouched.
+        await DbAsync(fx, db => db.OperatorSessions.Where(s => s.Id == visit.OperatorSessionId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, DateTimeOffset.UtcNow)));
+        await Task.Delay(TimeSpan.FromSeconds(4)); // the cached last use is now over 30 minutes old
+
+        await Ok(await c.GetAsync("/api/work-orders"));
+        Assert.Null((await VisitAsync(fx, org.Tenant)).EndedAt);
     }
 
     /// <summary>A client whose deletion has started gets nothing written into it while its rows go; the operator log keeps the visit's end.</summary>
@@ -246,9 +297,9 @@ public class SupportVisitEndTests(ApiFixture fx, OperatorNetworkFixture net) : I
             return await db.UserSessions.IgnoreQueryFilters().Where(s => s.TenantId == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(x => x.RevokedAt, DateTimeOffset.UtcNow));
         });
         Forget(fx, await VisitAsync(fx, org.Tenant));
-        await AssertRefusedAsync(c);
 
-        Assert.True(await CloseStaleAsync(fx) >= 1);
+        Assert.True(await CloseStaleAsync(fx) >= 1); // before any request of the session could end it (it would, 0.30.2)
+        await AssertRefusedAsync(c);
 
         Assert.Equal(SupportVisitEnds.ClientUnavailable, (await VisitAsync(fx, org.Tenant)).EndedHow);
         Assert.Contains(SupportVisitEnds.ClientUnavailable, Assert.Single(await EndLinesAsync(fx, org.Tenant)).Changes);

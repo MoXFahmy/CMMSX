@@ -164,6 +164,17 @@ public static class Sessions
             await RejectAsync(ctx);
             return false;
         }
+        if (!visit.ConsoleUsable(now))
+        {
+            // The cached check may be a minute behind: the operator's use of the console since then (written without clearing this cache) must
+            // count, or a live visit ends near the 30-minute mark. The decision is made on the database's own check.
+            var fresh = await SupportVisits.Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visit.Id)).FirstOrDefaultAsync(ct);
+            if (fresh is { EndedAt: null } && fresh.ConsoleUsable(now))
+            {
+                cache.Remove(CacheKey(sid));
+                visit = fresh;
+            }
+        }
         var how = !visit.ConsoleUsable(now) ? visit.ConsoleEnd
             : !http.RequestServices.GetRequiredService<NetworkAllowList>().Allows(VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>())) ? SupportVisitEnds.Network
             : !visit.ClientAvailable ? SupportVisitEnds.ClientUnavailable
@@ -233,12 +244,20 @@ public static class Sessions
             return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max,
                 null);
         });
+        var now = DateTimeOffset.UtcNow;
         if (state is not { Active: true })
         {
+            // A support visit whose session is signed out or whose client was switched off ends with its refused request (0.30.2), not at the
+            // hourly closing. The cached check isn't trusted for that: the visit is read again, and only a visit that is over is ended.
+            if (state?.Support is { } over)
+            {
+                var fresh = await SupportVisits.Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == over.Id)).FirstOrDefaultAsync(ct);
+                if (fresh is { EndedAt: null } && fresh.StaleEnd(now) is { } how)
+                    await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == fresh.Id), how, ct);
+            }
             await RejectAsync(ctx);
             return;
         }
-        var now = DateTimeOffset.UtcNow;
         if (state.Support is { } support && !await SupportAllowsAsync(ctx, db, cache, sid, support, now, ct)) return;
         if (state.PasswordExpired)
         {
