@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { confirmAction } from '@/components/confirm';
 import { PageHeader } from '@/components/PageHeader';
 import { fmtDate, fmtDateTime, fromNow, notifyError, notifySuccess } from '@/components/utils';
+import { SupportVisitsSection } from './SupportVisitsSection';
 import { canSignOff, decisionBody, decisionOf, personPath, progress, sitesText, twoStepText, type Decision, type Review, type ReviewRow } from './accessReview';
 import { saveBlob } from './ImportSettings';
 
@@ -130,6 +131,7 @@ export function AccessReviewPage() {
             </>
           )}
         </Stack></Card>
+        <SupportVisitsSection visits={review.supportVisits} when={fmtDateTime} />
         {rows.map((r) => (
           <RowCard key={r.personId} row={r} editable={open} isMe={r.personId === me?.user.id} busy={decide.isPending} onDecide={(row, decision, note) => decide.mutate({ row, decision, note })} />
         ))}

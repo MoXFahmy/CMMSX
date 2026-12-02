@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 import type { Me, Terminology } from '@/api/types';
 import i18n from '@/i18n';
+import { setLoadedVisit } from '@/support';
 import { applyLanguage, pickLanguage } from '@/language';
 import { applyListLabels } from '@/components/listLabels';
 
@@ -24,7 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { i18n: lang } = useTranslation(); // re-render when the language changes, for the terms
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['me'],
-    queryFn: () => get<Me>('/auth/me').catch(() => null),
+    queryFn: () => get<Me>('/auth/me').then((m) => { setLoadedVisit(m?.support?.visitId); return m; }).catch(() => null),
     staleTime: 5 * 60_000,
   });
   useEffect(() => {

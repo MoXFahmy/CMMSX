@@ -8,12 +8,17 @@ import { getBackground } from '@/api/client';
 /** Counts the signed-in user may see; null means "not for you". */
 type Alerts = { overdueWorkOrders: number | null; myOverdueWorkOrders: number | null; requestsToTriage: number | null; partsBelowReorder: number | null; waitingForMyApproval?: number | null; contractsNeedingAttention?: number | null;
   /** 0.24.0: serial units reaching the end of their life within 30 days. */
-  unitsEndingLife?: number | null };
+  unitsEndingLife?: number | null;
+  /** 0.30.1: the operators of CWorks support visits open in this organization now. */
+  supportVisits?: string[] };
+
+/** The alerts, polled every 2 minutes. One query for the page: the bell and the CWorks support banner share it (no second poll). */
+export const useAlerts = () => useQuery({ queryKey: ['alerts'], queryFn: () => getBackground<Alerts>('/alerts'), refetchInterval: 120_000 });
 
 /** Header bell: what needs attention now, each line opening the filtered list. */
 export function AlertBell() {
   const { t } = useTranslation();
-  const { data } = useQuery({ queryKey: ['alerts'], queryFn: () => getBackground<Alerts>('/alerts'), refetchInterval: 120_000 });
+  const { data } = useAlerts();
   const lines = [
     data?.overdueWorkOrders ? { key: 'overdue', to: '/work-orders?view=overdue', icon: IconAlertTriangle, color: 'red',
       text: t('alerts.overdue', { count: data.overdueWorkOrders, mine: data.myOverdueWorkOrders ?? 0 }) } : null,

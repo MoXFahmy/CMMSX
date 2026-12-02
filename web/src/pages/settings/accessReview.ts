@@ -5,6 +5,9 @@ import { dateLocale } from '@/language';
 
 export type ReviewKey = { prefix: string; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; readOnly: boolean };
 
+/** One CWorks support visit in a review's period (0.30.1); `changes` is how many changes it made. */
+export type ReviewVisit = { operatorName: string; startedAt: string; endedAt: string | null; reason: string | null; changes: number };
+
 /** One person or service account in a review. `allSites` true means no site limit (and `sites` is empty). */
 export type ReviewRow = {
   personId: string; kind: 'person' | 'service-account' | string; name: string; email: string | null; type: string; roles: string[]; sites: string[]; branches: string[];
@@ -16,11 +19,13 @@ export type ReviewRow = {
 export type Review = {
   id: string; startedAt: string; startedByName: string; signedOff: boolean; signedOffAt: string | null; signedOffByName: string | null; peopleCount: number;
   total: number; decided: number; fingerprint: string | null; verificationCode: string | null; rewrittenByAnonymisingOn: string | null; rows?: ReviewRow[];
+  /** 0.30.1: the CWorks support visits of the period (an empty list for a review signed before 0.30.1). */
+  supportVisits?: ReviewVisit[];
 };
 
 /** The signed review as the JSON download carries it. */
 export type ReviewFile = {
-  snapshot: { organization: string; reviewer: string; startedAt: string; signedOffAt: string; cmxVersion: string; rows: ReviewRow[] };
+  snapshot: { organization: string; reviewer: string; startedAt: string; signedOffAt: string; cmxVersion: string; rows: ReviewRow[]; supportVisits?: ReviewVisit[] };
   fingerprint: string; verificationCode: string; rewrittenByAnonymisingOn?: string;
   /** The organization's time zone (IANA), beside the signed snapshot: the printed page shows the same days as the public verify page (R70). */
   timeZone?: string;
@@ -83,12 +88,13 @@ export const decisionBody = (decision: Decision, note: string) => ({ decision: d
  * The review's times as the organization's own days (its time zone, not the printer's browser's), in the reader's language: the same days the
  * public verify page shows.
  */
-export function reviewTimes(file: Pick<ReviewFile, 'snapshot' | 'timeZone'>): { started: string; signedOff: string; signedOffDay: string; day: (v: string | null | undefined) => string } {
+export function reviewTimes(file: Pick<ReviewFile, 'snapshot' | 'timeZone'>): { started: string; signedOff: string; signedOffDay: string; day: (v: string | null | undefined) => string; at: (v: string) => string } {
   const zone = file.timeZone;
   const locale = dateLocale();
   return {
     started: fmtDateTimeIn(file.snapshot.startedAt, zone, locale), signedOff: fmtDateTimeIn(file.snapshot.signedOffAt, zone, locale),
     signedOffDay: fmtDateIn(file.snapshot.signedOffAt, zone, locale),
     day: (v) => (v ? fmtDateIn(v, zone, locale) : '—'),
+    at: (v) => fmtDateTimeIn(v, zone, locale),
   };
 }

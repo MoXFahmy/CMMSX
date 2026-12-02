@@ -3753,6 +3753,22 @@
     "nudgeLink": "فتح الإعداد",
     "nudgeDismiss": "ذكّرني الأسبوع القادم"
   },
+  "support": {
+    "strip": "أنت داخل {{client}} بصفتك دعم CWorks ({{name}})",
+    "leave": "مغادرة",
+    "banner": "دعم CWorks ({{names}}) يعمل حاليًا في مؤسستك.",
+    "settingsLine": "يمكن لدعم CWorks فتح مؤسستك لمساعدتك. كل زيارة وكل تغيير مسجّل في سجل النشاط.",
+    "seeVisits": "عرض الزيارات",
+    "networksTick": "تحققت من أن هذه القائمة تشمل شبكات مكاتب العميل. إن لم تشملها، فلن يتمكن مستخدمو مكاتبه من تسجيل الدخول.",
+    "reviewVisits": "زيارات دعم CWorks",
+    "reviewNone": "لا توجد زيارات في هذه الفترة.",
+    "reviewOperator": "من",
+    "reviewStarted": "بدأت",
+    "reviewEnded": "انتهت",
+    "reviewReason": "السبب",
+    "reviewChanges": "التغييرات",
+    "reviewOpen": "لم تنتهِ بعد"
+  },
   "activity": {
     "title": "سجل النشاط",
     "intro": "كل تغيير وتسجيل دخول في مؤسستك، الأحدث أولًا. القيم المخفية تظهر هكذا ••••.",
@@ -3775,7 +3791,8 @@
       "Phone": "الهاتف",
       "Import": "الاستيراد",
       "Job": "تلقائي",
-      "API": "الواجهة البرمجية"
+      "API": "الواجهة البرمجية",
+      "CWorks": "CWorks"
     },
     "actions": {
       "Created": "إنشاء",
@@ -3816,7 +3833,9 @@
       "AccessReviewStarted": "بدء مراجعة صلاحيات الوصول",
       "AccessReviewRowDecided": "مراجعة صلاحيات الوصول: اتخاذ قرار",
       "AccessReviewDeactivated": "إيقاف عبر مراجعة صلاحيات الوصول",
-      "AccessReviewSignedOff": "اعتماد مراجعة صلاحيات الوصول"
+      "AccessReviewSignedOff": "اعتماد مراجعة صلاحيات الوصول",
+      "SupportVisitStarted": "بدء زيارة دعم CWorks",
+      "SupportVisitEnded": "انتهاء زيارة دعم CWorks"
     },
     "types": {
       "WorkOrder": "أمر عمل",

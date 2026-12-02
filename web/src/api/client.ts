@@ -3,6 +3,7 @@ import { SITE_HEADER, siteHeader } from '@/components/siteSwitch';
 import { markPasswordExpired } from '@/pages/auth/signIn';
 import { backgroundHeaders, endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
+import { SUPPORT_VISIT_HEADER, getLoadedVisit, visitChanged } from '@/support';
 export class ApiError extends Error {
   status: number;
   fieldErrors: Record<string, string>;
@@ -60,6 +61,9 @@ async function request(path: string, init?: RequestInit & { json?: unknown }): P
   if (ended) markSessionEnded(ended.kind, ended.minutes);
   // This network isn't allowed for the person's role (0.30.0): the whole page says so; the session stays, so coming back inside carries on.
   if (isNetworkRefusal(res.status, res.headers)) markNetworkRefused();
+  // A CWorks support visit changed under this tab (0.30.1): the browser's one cookie now belongs to another visit, so this page must not save
+  // into it. Reload from the top. Only the client app's calls: the console's own API (/api/operator) goes through operator/api.ts, not here.
+  if (!path.startsWith('/operator') && visitChanged(getLoadedVisit(), res.headers.get(SUPPORT_VISIT_HEADER))) { window.location.assign('/'); return new Promise<Response>(() => undefined); }
   if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('cmms:unauthorized'));
   if (!res.ok) throw await parseError(res);
   return res;

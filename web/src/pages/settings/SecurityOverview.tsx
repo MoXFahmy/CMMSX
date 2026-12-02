@@ -122,6 +122,11 @@ export function SecurityOverview({ editable }: { editable: boolean }) {
         <Group><Badge variant="light" color={dueColor(accessReview)} size="lg">{dueText(t, accessReview)}</Badge></Group>
         {accessReview.lastSignedOffAt && <Text c="dimmed" fz="xs">{t('securityOverview.review.lastSigned', { date: fmtDate(accessReview.lastSignedOffAt) })}</Text>}
       </Stack></Card>
+
+      <Card><Stack gap="xs">
+        <Text fz="sm">{t('support.settingsLine')}</Text>
+        {data.supportAccountId && <Anchor component={Link} to={`/settings/activity?userId=${data.supportAccountId}`} fz="sm">{t('support.seeVisits')}</Anchor>}
+      </Stack></Card>
     </Stack>
   );
 }

@@ -133,3 +133,9 @@ export function refusedSignOut(pathname: string): { wipePhone: boolean; to: stri
   const tech = pathname === '/tech' || pathname.startsWith('/tech/');
   return tech ? { wipePhone: true, to: '/login?next=%2Ftech%2F' } : { wipePhone: false, to: '/login' };
 }
+
+/** In a CWorks support visit (0.30.1) a list with entries must be ticked as checked against the client's office networks: CWorks could otherwise lock their office out. */
+export const needsClientNetworksTick = (inVisit: boolean, ranges: readonly string[]) => inVisit && ranges.length > 0;
+
+/** What the allowed-networks save sends: `confirmClientNetworks` always rides along (the server asks for it only in a visit). */
+export const networksBody = (ranges: string[], cover: boolean, confirmed: boolean) => ({ ranges, coverApiKeys: ranges.length > 0 && cover, confirmClientNetworks: confirmed });

@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import type { Subscription } from '@/subscription';
+import type { Support } from '@/support';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
@@ -58,11 +59,11 @@ const title = async (res: Response) => { try { return ((await res.json()) as { t
 
 /** Who is signed in (throws Offline or SignedOut). */
 /** `background`: the call is made by a timer, not the person (R49), so the server doesn't count it as use. */
-export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription }> {
+export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription; support?: Support | null; supportVisits?: string[] }> {
   const res = await call('/auth/me', { headers: backgroundHeaders(background) }, QUICK_MS);
   if (!res.ok) throw new Error(await title(res));
-  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription };
-  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription };
+  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription; support?: Support | null; supportVisits?: string[] };
+  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription, support: me.support, supportVisits: me.supportVisits };
 }
 
 /** My jobs, or null when the phone's copy (etag) is still current. */

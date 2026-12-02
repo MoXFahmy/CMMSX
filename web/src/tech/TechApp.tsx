@@ -21,6 +21,8 @@ import { StatusChip } from '@/components/StatusChip';
 import { JobPage } from './JobPage';
 import { PausedNotice } from './PausedNotice';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
+import { SupportBanner } from '@/components/SupportBanner';
+import { SupportStrip } from '@/components/SupportStrip';
 import { DayPage } from './DayPage';
 import { PlacePage } from './PlacePage';
 import { ScanPage } from './ScanPage';
@@ -113,7 +115,7 @@ export function TechApp() {
 }
 
 function TechShell() {
-  const { phase, subscription } = useTech();
+  const { phase, subscription, support, supportVisits } = useTech();
   const locked = useLock(phase === 'ready');
   usePush(phase === 'ready');
   if (phase !== 'ready') return <PhaseScreen phase={phase} />;
@@ -125,6 +127,7 @@ function TechShell() {
         <SyncStrip />
       </div>
       <Box p="sm" maw={720} mx="auto">
+        {support ? <SupportStrip support={support} mb="sm" /> : <SupportBanner names={supportVisits} mb="sm" />}
         <SubscriptionBanner subscription={subscription} mb="sm" />
         <Routes>
           <Route path="/tech" element={<MyJobsPage />} />

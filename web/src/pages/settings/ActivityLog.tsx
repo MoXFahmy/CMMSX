@@ -6,25 +6,26 @@ import { useQuery } from '@tanstack/react-query';
 import { IconDownload, IconSearch, IconX } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { DataTable } from 'mantine-datatable';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 import type { ActivityRow } from '@/api/types';
 import { exportUrl } from '@/components/list/ListTools';
 import type { ListColumn } from '@/components/list/types';
 import { fmtDateTime } from '@/components/utils';
-import { ACTIONS, RECORD_TYPES, SOURCES, canFilterBySameChange, changeSummary, humanizeField, parseChanges, recordPath, showValue } from './activity';
+import { ACTIONS, RECORD_TYPES, SOURCES, canFilterBySameChange, changeSummary, humanizeField, parseChanges, personFromSearch, recordPath, showValue } from './activity';
 
 const PAGE_SIZE = 50;
 
-export const sourceColor = (s?: string) => (s === 'Phone' ? 'grape' : s === 'Import' ? 'orange' : s === 'API' ? 'cyan' : s === 'Job' ? 'gray' : 'blue');
+export const sourceColor = (s?: string) => (s === 'Phone' ? 'grape' : s === 'Import' ? 'orange' : s === 'API' ? 'cyan' : s === 'Job' ? 'gray' : s === 'CWorks' ? 'violet' : 'blue');
 
 /** Settings › Activity log (0.25.0): every change and security event, filtered, with what one action changed and an export. */
 export function ActivityLog() {
   const { t } = useTranslation();
+  const { search: linked } = useLocation();
   const [page, setPage] = useState(1);
   const [range, setRange] = useState<[string | null, string | null]>([null, null]);
-  const [userId, setUserId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(() => personFromSearch(linked));
   const [source, setSource] = useState<string | null>(null);
   const [entityType, setEntityType] = useState<string | null>(null);
   const [action, setAction] = useState<string | null>(null);

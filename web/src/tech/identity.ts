@@ -4,9 +4,10 @@
  * who is really signed in: if it is someone else, the previous person's copy is wiped (their queue stays, for them).
  */
 import type { Subscription } from '@/subscription';
+import type { Support } from '@/support';
 
 export type IdentityDeps = {
-  fetchMe(): Promise<{ userId: string; fullName: string; employeeId?: string | null; subscription?: Subscription }>;
+  fetchMe(): Promise<{ userId: string; fullName: string; employeeId?: string | null; subscription?: Subscription; support?: Support | null; supportVisits?: string[] }>;
   getMeta<T>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;
   wipeCopy(userId: string): Promise<void>;

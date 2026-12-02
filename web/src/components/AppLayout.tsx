@@ -9,10 +9,12 @@ import { DevicesModal } from './DevicesModal';
 import { LanguageSwitch } from './LanguageSwitch';
 import { useOnline } from './useOnline';
 import { appVersionLabel } from '@/components/utils';
-import { AlertBell } from '@/components/AlertBell';
+import { AlertBell, useAlerts } from '@/components/AlertBell';
 import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
+import { SupportBanner } from '@/components/SupportBanner';
+import { SupportStrip } from '@/components/SupportStrip';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
@@ -28,6 +30,7 @@ type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; an
 export function AppLayout() {
   const { t } = useTranslation();
   const { me, can, terms } = useAuth();
+  const { data: alerts } = useAlerts(); // the bell's own query: the CWorks support banner reads the names from it
   const [opened, { toggle, close }] = useDisclosure();
   const [pwOpen, pw] = useDisclosure();
   const [mailOpen, mailPrefs] = useDisclosure();
@@ -179,6 +182,7 @@ export function AppLayout() {
         </div>
       </AppShell.Navbar>
       <AppShell.Main>
+        {me?.support ? <SupportStrip support={me.support} /> : <SupportBanner names={alerts?.supportVisits ?? me?.supportVisits} />}
         <SubscriptionBanner subscription={me?.subscription} />
         <TwoStepNudge />
         {!online && (

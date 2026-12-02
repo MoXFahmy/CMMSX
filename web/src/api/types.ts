@@ -1,6 +1,7 @@
 import type { HomeCard } from '@/pages/home/cards';
 import type { SlaState } from '@/components/sla';
 import type { WorkingDay } from '@/components/workingHours';
+import type { Support } from '@/support';
 
 export type Paged<T> = { items: T[]; total: number; page: number; pageSize: number };
 export type AssetStatus = 'Active' | 'Inactive' | 'InStorage' | 'UnderRepair' | 'Disposed';
@@ -79,6 +80,10 @@ export type Me = {
   home?: { cards: HomeCard[]; hiddenModules: string[] };
   /** The organization's subscription (0.29.4); the app shows a banner while it is read-only. */
   subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null; setup?: boolean };
+  /** 0.30.1: set only on a CWorks operator's own support session. */
+  support?: Support | null;
+  /** 0.30.1: the operators of CWorks support visits open in this organization now (everyone signed in gets it). */
+  supportVisits?: string[];
   /** 0.30.0: whether this person uses two-step, must, and should see the weekly reminder to administrators. */
   twoStep?: { enabled: boolean; required: boolean; nudge: boolean };
 };

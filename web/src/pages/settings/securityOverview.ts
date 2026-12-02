@@ -10,6 +10,8 @@ export type SecurityOverviewData = {
   inactive: { id: string; name: string; lastSignInAt: string | null; invitedAt: string | null; kind: 'no-sign-in' | 'invitation' }[];
   signedInWithoutTwoStep: PersonRef[];
   accessReview: AccessReview;
+  /** 0.30.1: the organization's CWorks support account, for "See visits" (null until CWorks has ever opened it). */
+  supportAccountId?: string | null;
 };
 export type AccessReview = { lastSignedOffAt: string | null; dueOn: string | null; overdue: boolean };
 
