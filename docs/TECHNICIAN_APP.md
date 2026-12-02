@@ -24,7 +24,7 @@ shows the open work orders that employee is assigned to (up to 300, earliest due
 | See my jobs, steps, parts, notes for the technician | Yes (from the last copy) |
 | Tick steps, enter readings and remarks | Yes |
 | Log hours, add comments, take photos or pick them from the gallery | Yes (photos are shrunk to 1600 px) |
-| Start, put on hold, complete with signatures, cause and remedy | Yes (causes and remedies most used together first) |
+| Start, put on hold, complete with signatures, symptom, cause and remedy | Yes (causes and remedies most used together first, with suggestions) |
 | Scan or type an asset/location number; meter readings; raise a request (with what you saw) | Yes |
 | Use parts on a job, give them back, look up stock, count a store, receive a delivery | Yes (see *Parts and stock*) |
 | Mark the asset stopped or back running, add a PM checklist, attach a video or document | Yes |
@@ -135,6 +135,33 @@ When the organization switched the AI assistant on (Settings â€º Organization â€
 
 Offline the button says it needs a connection and the notes stay; completing never needs AI. On a server older than 0.15.0
 the button doesn't show. See [AI_ASSISTANT.md](AI_ASSISTANT.md).
+
+## Symptom, cause and remedy on the completion sheet (0.31.0)
+
+The completion sheet's **Symptom**, **Cause** and **Remedy** fields now help you choose, all from the copy of your jobs the
+phone already keeps, so it works the same offline.
+
+- **Suggestion chips.** Under each field, after *Suggested*, up to three codes taken from past work on this asset, then
+  this model, this kind of asset and the whole organization. Tap a chip to fill the field; nothing is ever filled in for you.
+  The chip shows how sure CMX is: a **filled** chip is high confidence, an **outlined** one medium, and **plain grey text**
+  low. Press a chip to read the reason ("4 of the last 6 jobs on this asset"). In Arabic the chips run right to left.
+- **Causes follow the symptom you pick.** The cause list and the cause chips go by the symptom chosen on this sheet, not
+  the one the job had when it was raised, and the remedy list and chips go by the cause chosen. Change the symptom and they
+  re-order at once.
+- **Clearing a symptom works.** If the job already had a symptom and you clear the field, completing the job clears it
+  (before, the old symptom stayed).
+- **Last time: n jobs.** A folded line above the codes. Tap it to see the asset's last finished jobs and the codes they got
+  (plain lines: the phone has no work order pages to open).
+- **Required codes.** If the organization requires codes for this kind of work, the fields are marked required and
+  completing says which is missing: "Choose a symptom for this work.", "Choose a cause for this work." (for breakdown work
+  "Choose a cause for breakdown work."), "Choose a remedy for this work." The messages are the same as on the web, and the
+  server checks again. If you mark the asset as down, a rule that applies when the asset was down counts it.
+- **Fill with AI** now shows how sure the AI was of each code it filled in: a violet mark, filled, outlined or light for
+  high, medium or low. Check before completing, as before.
+
+A flag from the code check (see [FAILURE_ANALYSIS.md](FAILURE_ANALYSIS.md#the-code-check-0310)) never stops you completing.
+The phone gets all this with the server, with nothing to install; a phone that hasn't refreshed its copy of the jobs since the
+deploy shows no chips until it does (every 15 minutes while online).
 
 ## Safety
 
