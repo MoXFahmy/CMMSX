@@ -37,8 +37,9 @@ public class EmailFooterTests
         var mail = Build(name);
         Assert.DoesNotContain(Line, mail.Text);
         Assert.DoesNotContain(Line, mail.Html);
-        Assert.Contains(Org, mail.Text);
-        Assert.Contains(Org, mail.Html);
+        // The footer is the last line of the text and the closing paragraph of the HTML: it is the organization's name alone.
+        Assert.EndsWith(Org, mail.Text.TrimEnd());
+        Assert.EndsWith($">{Org}</p></body></html>", mail.Html);
     }
 
     [Fact]

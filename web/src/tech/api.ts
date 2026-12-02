@@ -37,7 +37,7 @@ const UPLOAD_MS = 60_000;
 /** A file upload's time limit: a minute, plus time for the file at about 50 kB/s (a 50 MB video gets about 18 minutes). */
 export const uploadTimeoutMs = (bytes: number) => UPLOAD_MS + Math.ceil(bytes / 50);
 
-/** Who this page loaded as (0.30.2): sent on every call so a tab whose cookie now belongs to someone else is refused (409 visit-changed). */
+/** Who this page loaded as (0.30.2): sent on its calls after it knows who is signed in, so a tab whose cookie now belongs to someone else is refused (409 visit-changed). */
 let techUser: string | undefined;
 export const setTechUser = (id: string | undefined) => { techUser = id; };
 
@@ -146,7 +146,7 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
 /** Signs this device out on the server (throws Offline when that can't be done now). */
 /** The phone's Firebase token for push notifications (0.11.0); ignored when there is no signal (sent again next start). */
 export async function sendPushToken(token: string): Promise<void> {
-  try { await call('/tech/push-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }, SEND_MS); } catch { /* next start */ }
+  try { await call('/tech/push-token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }, SEND_MS, { reloadOnChanged: false }); } catch { /* next start */ }
 }
 
 /** The AI report (0.15.0): suggestions for the completion sheet from the notes (needs a connection; throws Offline, or the server's reason). */

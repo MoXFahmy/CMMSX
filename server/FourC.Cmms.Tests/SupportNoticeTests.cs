@@ -113,6 +113,7 @@ public class SupportNoticeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var rows = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == org.Tenant && e.EventKey == SupportNotice.EventKey).ToListAsync());
         Assert.Equal(org.AdminEmail, Assert.Single(rows).ToAddress, ignoreCase: true);
         Assert.NotEqual(Guid.Empty, robot);
+        Assert.True(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == org.Tenant && u.IsSupportAccount)));
     }
 
     [SkippableTheory]

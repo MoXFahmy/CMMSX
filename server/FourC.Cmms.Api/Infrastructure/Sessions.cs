@@ -247,7 +247,7 @@ public static class Sessions
         var now = DateTimeOffset.UtcNow;
         if (state is not { Active: true })
         {
-            // A support visit whose session is signed out or whose client was switched off ends with its refused request (0.30.2), not at the
+            // This branch runs for a session that is no longer active (signed out; suspension reaches it because it signs sessions out). A support visit ends with its refused request (0.30.2), not at the
             // hourly closing. The cached check isn't trusted for that: the visit is read again, and only a visit that is over is ended.
             if (state?.Support is { } over)
             {

@@ -16,8 +16,9 @@ public static class Subscriptions
     /// <summary>
     /// Brings one organization's state in line with its dates (or its manual suspension). On a change: sets the state, the day it changed and
     /// whether the organization is switched on; ends every session, and then every open CWorks support visit (0.30.2), when it becomes suspended; moves PM schedules forward when it returns
-    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now. It all
-    /// happens in one transaction under the organization's row lock, and an organization whose deletion has started (0.29.7) is left as it
+    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now. The state change
+    /// happens in one transaction under the organization's row lock; ending the visits comes after the commit, and a failure there is logged
+    /// and the suspension stands (the hourly closing ends them then). An organization whose deletion has started (0.29.7) is left as it
     /// is: never switched back on, nothing written for it, while its rows go (the deletion's claim takes the same lock, so one waits for the
     /// other).
     /// </summary>

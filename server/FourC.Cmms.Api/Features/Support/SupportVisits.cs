@@ -115,9 +115,9 @@ public static class SupportVisits
 
     /// <summary>
     /// The hourly closing (from <see cref="PlatformJobs"/>, "Closing ended support visits"): ends every open visit that is over but that no
-    /// request was there to end (<see cref="Check.StaleEnd"/>), through <see cref="EndAsync"/>, so its end lines are written. That is how a visit
-    /// ends when its client is suspended (suspension signs every session out at once, <see cref="Subscriptions.ApplyAsync"/>), or when the
-    /// operator simply walks away. Safe to repeat: a visit already ended writes nothing. Returns how many visits it ended.
+    /// request was there to end (<see cref="Check.StaleEnd"/>), through <see cref="EndAsync"/>, so its end lines are written. This is the fallback:
+    /// suspension ends its client's visits at once (<see cref="Subscriptions.ApplyAsync"/>), and the closing ends them only when that failed,
+    /// or when the operator simply walks away. Safe to repeat: a visit already ended writes nothing. Returns how many visits it ended.
     /// </summary>
     public static async Task<int> CloseStaleAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)
     {

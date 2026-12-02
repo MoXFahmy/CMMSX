@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setTechUser, fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { setTechUser, fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
 import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
@@ -238,5 +238,13 @@ describe('the technician view names the person it loaded (0.30.2)', () => {
     answer(409, { code: 'visit-changed' });
     await expect(fetchBundle()).rejects.toBeInstanceOf(Offline);
     expect(assign).toHaveBeenCalledWith('/tech/');
+  });
+
+  it('does not reload on 409 visit-changed for the push token, and does not throw', async () => {
+    const assign = browser();
+    setTechUser('u1');
+    answer(409, { code: 'visit-changed' });
+    await expect(sendPushToken('tok')).resolves.toBeUndefined();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

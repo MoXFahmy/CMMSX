@@ -180,6 +180,10 @@ public class SupportVisitGuardTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Refused(await CreateAsync(org.Admin, org, "Pump from another person's tab", "none", other.Id.ToString()));
         await Refused(await GetAsync(org.Admin, "/api/auth/me", "none", other.Id.ToString()));
         Assert.Equal(0, await AssetsNamedAsync(fx, org.Tenant, "Pump from another person's tab"));
+
+        // The technician view's own request shape: the person alone, no visit header.
+        await Refused(await GetAsync(org.Admin, "/api/auth/me", null, other.Id.ToString()));
+        await Ok(await GetAsync(org.Admin, "/api/auth/me", null, org.AdminId.ToString()));
     }
 
     [SkippableFact]

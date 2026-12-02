@@ -268,15 +268,15 @@ public class SupportVisitEndTests(ApiFixture fx, OperatorNetworkFixture net) : I
         var org = await OrgAsync(fx, emailOn: false);
         var (c, _) = await InsideAsync(fx, org);
         var visit = await VisitAsync(fx, org.Tenant);
-        await SetConsoleAsync(fx, visit, lastSeen: DateTimeOffset.UtcNow.AddMinutes(-30).AddSeconds(3));
+        await SetConsoleAsync(fx, visit, lastSeen: DateTimeOffset.UtcNow.AddMinutes(-30).AddSeconds(15));
         using var poll = new HttpRequestMessage(HttpMethod.Get, "/api/work-orders");
         poll.Headers.Add(Sessions.BackgroundHeader, "1");
-        await Ok(await c.SendAsync(poll)); // fills the cache with a console last use 29 min 57 s old
+        await Ok(await c.SendAsync(poll)); // fills the cache with a console last use 29 min 45 s old
 
         // The operator uses the console: written straight to the database, the cached state untouched.
         await DbAsync(fx, db => db.OperatorSessions.Where(s => s.Id == visit.OperatorSessionId)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, DateTimeOffset.UtcNow)));
-        await Task.Delay(TimeSpan.FromSeconds(4)); // the cached last use is now over 30 minutes old
+        await Task.Delay(TimeSpan.FromSeconds(16)); // the cached last use is now over 30 minutes old (the 60 s cache entry is still live)
 
         await Ok(await c.GetAsync("/api/work-orders"));
         Assert.Null((await VisitAsync(fx, org.Tenant)).EndedAt);
