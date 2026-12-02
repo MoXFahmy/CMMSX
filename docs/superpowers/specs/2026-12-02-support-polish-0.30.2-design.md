@@ -22,7 +22,7 @@ Status: written 2 Dec 2026 on branch `feature/support-polish` (cut from main `12
 
 - No change to owner decisions D1–D5 of 0.30.1 (always allowed, full access, Owners and Support, identity actions, one hidden account per organization).
 - No new features for support (no look-only mode, no client consent, no per-operator accounts).
-- No change to how the Android app or API keys are checked: a request without the new header is not checked, as today.
+- No change for API keys or any other caller that sends no header: a request without the new header is not checked, as today. (The Android app is not such a caller: it is a shell around the cloud's technician view, `mobile/capacitor.config.ts` `server.url` → `/tech/`, so phones get item 2 with the deploy, nothing to install. 0.30.1's note that "the Android app sends no header", ruling R22, was already inaccurate: its full-app pages have sent `X-Expected-Visit` since 0.30.1.)
 - No rework of the deferred minors marked "leave" below.
 
 ## Anti-goals (a failure even if it technically works)
@@ -69,7 +69,9 @@ Status: written 2 Dec 2026 on branch `feature/support-polish` (cut from main `12
 - Any other tech call answered 409 `visit-changed` reloads the technician view from `/tech/`, where the identity check runs again.
 - No stored person yet (first sign-in on the phone): no header.
 
-**Not covered, on purpose:** the Android app and API keys send no header and are not checked (as in 0.30.1). A 0.30.1 page still open after the deploy sends only `X-Expected-Visit` and keeps exactly today's protection until it reloads.
+**Phones are covered (designer's call).** The Android app runs this same technician view inside its WebView, so from the deploy every phone sends `X-Expected-User`. That is where queued changes and shared-phone person switches really happen, which is what this item protects. Leaving phones out would need a switch on the app's user agent (`4CCMMS-Android/`) for no gain. The order of calls makes a reload loop impossible: `confirmUser` (whose `/auth/me` sends no header) runs before anything is fetched or sent, at start-up and in `ensureUser`. A phone whose stored person and cookie differ gets one 409 → reload → `confirmUser` switches to the signed-in person (wiping the previous copy, keeping their queue), after which the headers match. A phone still running the precached 0.30.1 technician page sends no new header until its page updates: today's behaviour.
+
+**Not covered, on purpose:** API keys and other callers that send no header are not checked (as in 0.30.1). A 0.30.1 page still open after the deploy sends only `X-Expected-Visit` and keeps exactly today's protection until it reloads. Log out from an old tab reloads onto whoever is signed in now instead of signing out (accepted in 0.30.1, ruling R26).
 
 ### 3. A failed Open client
 
@@ -139,7 +141,7 @@ The console (`/operator`) is English only. At start-up on an `/operator` path th
 
 ## Docs and release
 
-- `CHANGELOG.md` 0.30.2 section; `docs/CLIENT_CONSOLE.md` "Opening a client" (language per visit, no test e-mail in a visit, a failed open ends its visit, suspension ends visits at once, "Open didn't finish"); `docs/SECURITY_AND_ACTIVITY.md` (old tabs now checked person by person, office web and technician view); `docs/TECHNICIAN_APP.md` if it describes who a queued change is sent as. (No doc describes the e-mail footer today.)
+- `CHANGELOG.md` 0.30.2 section; `docs/CLIENT_CONSOLE.md` "Opening a client" (language per visit, no test e-mail in a visit, a failed open ends its visit, suspension ends visits at once, "Open didn't finish"); `docs/SECURITY_AND_ACTIVITY.md` (old tabs now checked person by person, office web and technician view); `docs/TECHNICIAN_APP.md` (a tab or phone whose sign-in changed reloads onto the person signed in now; a queued change is only ever sent as the person who made it, now checked before the server reads it); the release notes say phones get this with the deploy. (No doc describes the e-mail footer today.)
 - `VERSION` 0.30.2 through `scripts/release.sh 0.30.2` only after the owner's word.
 
 ## Testing
@@ -147,7 +149,19 @@ The console (`/operator`) is English only. At start-up on an `/operator` path th
 - Server (xUnit, existing support test classes): the guard with `X-Expected-User` (match, mismatch, absent, console path, anonymous, together with `X-Expected-Visit`); failed open (forced failure in the session start → visit ended `OpenFailed`, both log lines, no open visit left); suspension ends visits; a request on a signed-out support session ends its visit; the 30-minute cache case; visit language (set in a visit → visit row, not the account; `/me` reports it; a new visit starts at the default; ordinary people unchanged; the migration clears support accounts' language); test e-mail refused in a visit; footers (system e-mails without the line, an ordinary one with it); the minors' tests above.
 - Web (vitest): both headers sent after `/auth/me`, none before, none on `/operator`; the technician view's header rules (none on `fetchMe`, the change's own user on a queued change, 409 `visit-changed` → `otherUser` for a change and a reload for other calls); the console start-up ignores `cmx.language`; the test button hidden in a visit; strip Leave and strip-replaces-banner.
 - Gate before release: CI's exact Release build, full server suite in halves, web build and tests, the usual config and shell checks.
-- Visual check on the local stack: a visit in Arabic then English across a reload, then a second operator's visit opens in the default; the console after an Arabic visit is English and left to right; Settings › Notifications in a visit; the support e-mail in Mailpit (no settings line).
+- Visual check on the local stack: a visit in Arabic then English across a reload, then a second operator's visit opens in the default; the console after an Arabic visit is English and left to right; Settings › Notifications in a visit; the support e-mail in Mailpit (no settings line); two tabs, then an ordinary sign-in as another person in one → the other reloads on its next action; the technician view at `/tech/` in desktop Chrome (the same page the phone runs): a change queued offline as person A, then signed in as B in another tab → A's change stays queued, the view reloads onto B.
+- Phone check (the owner's, after release, as for earlier technician-view changes; there is no Android emulator on the Mac): a change made offline goes out when signal returns; signing out and in as another person on the same phone keeps the first person's queued change for them and shows the second person's jobs.
+
+## Designer's calls (for the owner to check)
+
+1. Phones get item 2 with the deploy (they run the same technician view); the owner's phone check follows the release.
+2. A failed Open client ends its visit with a new reason, shown in the console as "Open didn't finish".
+3. Suspension ends the client's visits at once; deletion needs no hook (it only happens from Suspended).
+4. The `X-Support-Visit` response header stays (tests and tracing), only its comments change.
+5. The test e-mail button is hidden in a visit and the server refuses it there, instead of sending to the operator's own address (that address would show in the client's e-mail log).
+6. All nine system e-mails lose the settings line, not only the support one; the footer keeps the organization's name.
+7. The migration also clears any language 0.30.1 visits saved on the support accounts.
+8. The minors triage above: twelve taken, four closed with no change, the rest left.
 
 ## Left to the builder
 
