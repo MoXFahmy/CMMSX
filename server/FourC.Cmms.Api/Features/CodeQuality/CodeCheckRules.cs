@@ -21,16 +21,18 @@ public static class CodeCheckRules
     public static CodeCheckOutcome Evaluate(CodeCheckInput i)
     {
         // Each kind's top suggestion, conditioned as on the page: the cause on the chosen symptom, the remedy on the chosen cause.
-        CodeSuggestion? Top(CodeKind kind) => CodeSuggest.Rank(i.History, kind, i.SymptomId, i.CauseId, i.Inactive, max: 1).FirstOrDefault();
-        var (symptom, cause, remedy) = (Top(CodeKind.Symptom), Top(CodeKind.Cause), Top(CodeKind.Remedy));
-        var chosen = new (Guid? Code, CodeSuggestion? Top)[] { (i.SymptomId, symptom), (i.CauseId, cause), (i.RemedyId, remedy) };
+        IReadOnlyList<CodeSuggestion> Shown(CodeKind kind) => CodeSuggest.Rank(i.History, kind, i.SymptomId, i.CauseId, i.Inactive);
+        var (symptoms, causes, remedies) = (Shown(CodeKind.Symptom), Shown(CodeKind.Cause), Shown(CodeKind.Remedy));
+        var (symptom, cause, remedy) = (symptoms.FirstOrDefault(), causes.FirstOrDefault(), remedies.FirstOrDefault());
+        var chosen = new (Guid? Code, IReadOnlyList<CodeSuggestion> Shown)[] { (i.SymptomId, symptoms), (i.CauseId, causes), (i.RemedyId, remedies) };
 
         var reasons = new List<CodeCheckReason>();
         if ((i.Type == WorkType.Breakdown || i.AssetWasDown) && (i.CauseId is null || (i.SymptomId is not null && i.RemedyId is null)))
             reasons.Add(CodeCheckReason.Missing);
         if (Unusual(i.History, i.SymptomId, i.CauseId, r => r.SymptomId, r => r.CauseId) || Unusual(i.History, i.CauseId, i.RemedyId, r => r.CauseId, r => r.RemedyId))
             reasons.Add(CodeCheckReason.UnusualPair);
-        if (chosen.Any(x => x.Code is { } code && x.Top is { Confidence: SuggestConfidence.High } top && top.CodeId != code))
+        // Passed over: a High suggestion existed and the code chosen is none of the suggestions the page shows for that kind.
+        if (chosen.Any(x => x.Code is { } code && x.Shown.FirstOrDefault() is { Confidence: SuggestConfidence.High } && x.Shown.All(s => s.CodeId != code)))
             reasons.Add(CodeCheckReason.PassedOver);
         if (chosen.Any(x => x.Code is { } code && i.CatchAll.Contains(code)))
             reasons.Add(CodeCheckReason.CatchAll);

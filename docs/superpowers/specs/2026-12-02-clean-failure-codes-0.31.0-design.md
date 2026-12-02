@@ -206,7 +206,7 @@ A row exists only once a rule has fired on the work order or a supervisor has co
 |---|---|
 | `Missing` | Breakdown work, or work where the asset was down, completed with no cause, or with a symptom but no remedy. These are the rows Failure analysis can't place. |
 | `UnusualPair` | The cause has never been recorded with this symptom (or the remedy with this cause) in tiers 1–3, and that tier has at least 10 coded jobs. Thin history never fires it. |
-| `PassedOver` | A high-confidence suggestion existed for a kind and a different code was chosen. |
+| `PassedOver` | A high-confidence suggestion existed for a kind, and the code chosen was none of the suggestions shown for it. |
 | `CatchAll` | A chosen code is marked as a catch-all in its list. Each code list gains an `IsCatchAll` tick, which administrators set on codes such as "Other" or "Unknown". It is a tick, not name matching, because names are bilingual and differ per client. |
 | `NoNotes` | A code is set but the completion notes are empty. |
 

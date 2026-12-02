@@ -78,7 +78,8 @@ public class CodeCheckRulesTests
     [Fact]
     public void PassedOver_only_against_high()
     {
-        var asset = new CodeHistoryTiers([Row(null, C2, null, 3), Row(null, C1, null, 1)], [], [], []);
+        // C1 was never recorded here, so it is none of the suggestions shown (a shown second suggestion is not passed over).
+        var asset = new CodeHistoryTiers([Row(null, C2, null, 3), Row(null, Guid.NewGuid(), null, 1)], [], [], []);
         var outcome = CodeCheckRules.Evaluate(Input(c: C1, history: asset));
         Assert.Equal([CodeCheckReason.PassedOver], outcome.Reasons);
         Assert.Equal((C2, SuggestConfidence.High), (outcome.Cause!.CodeId, outcome.Cause.Confidence));
@@ -95,6 +96,25 @@ public class CodeCheckRulesTests
         var r = CodeCheckRules.Evaluate(Input(c: C1, r: R2, history: remedies));
         Assert.Contains(CodeCheckReason.PassedOver, r.Reasons);
         Assert.Equal(R1, r.Remedy!.CodeId);
+    }
+
+    [Fact]
+    public void PassedOver_not_for_a_shown_suggestion()
+    {
+        // High top (C2, 3 of 5), chosen C1 is the second suggestion shown: not passed over.
+        var h = new CodeHistoryTiers([Row(null, C2, null, 3), Row(null, C1, null, 2)], [], [], []);
+        Assert.Empty(Reasons(Input(c: C1, history: h)));
+    }
+
+    [Fact]
+    public void PassedOver_for_a_code_outside_the_suggestions()
+    {
+        // Four causes shown at most three: C2 is High; the least used, used before, falls outside the top three.
+        var (c3, c4) = (Guid.NewGuid(), Guid.NewGuid());
+        var h = new CodeHistoryTiers([Row(null, C2, null, 8), Row(null, C1, null, 1), Row(null, c3, null, 1), Row(null, c4, null, 1)], [], [], []);
+        var shown = CodeSuggest.Rank(h, CodeKind.Cause, null, null, new HashSet<Guid>());
+        var outside = new[] { C1, c3, c4 }.Single(c => shown.All(s => s.CodeId != c));
+        Assert.Contains(CodeCheckReason.PassedOver, Reasons(Input(c: outside, history: h)));
     }
 
     [Fact]
