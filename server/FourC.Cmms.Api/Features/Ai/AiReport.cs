@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using FourC.Cmms.Api.Features.CodeQuality;
 using FourC.Cmms.Core.Ai;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -12,7 +13,8 @@ public sealed record CodeRef(Guid Id, string Code, string Name);
 public sealed record PartSuggestion(Guid PartId, string PartNumber, string Name, string? UnitOfMeasure, decimal Quantity);
 
 /// <summary>Suggestions for the completion report; nothing is saved until the person completes the work.</summary>
-public sealed record AiReportResult(string WorkDone, string? CauseDetails, CodeRef? Symptom, CodeRef? Cause, CodeRef? Remedy, decimal? Hours, List<PartSuggestion> Parts);
+public sealed record AiReportResult(string WorkDone, string? CauseDetails, CodeRef? Symptom, CodeRef? Cause, CodeRef? Remedy, decimal? Hours, List<PartSuggestion> Parts,
+    string? SymptomConfidence = null, string? CauseConfidence = null, string? RemedyConfidence = null);
 
 public sealed record AiReportInput(Guid? WorkOrderId, string? Notes);
 
@@ -61,9 +63,14 @@ public static class AiReport
         - workDone: a clear, short report of the work that was done, in the same language as the notes (Arabic or English). Keep the technician's facts; add nothing they didn't say.
         - causeDetails: what caused the fault, if the notes say; otherwise null. Same language as the notes.
         - symptomCode, causeCode, remedyCode: a code from the organization's lists below that matches what the notes say was seen, what was wrong and what was done; null when the notes don't support one. Never invent a code.
+        - symptomConfidence, causeConfidence, remedyConfidence: how sure you are of each code, "low", "medium" or "high"; null when that code is null.
+        - Prefer codes that match both the notes and the past work; when they disagree, follow the notes and give a lower confidence.
         - hours: the technician's own working hours if the notes say how long the work took; otherwise null.
         - parts: parts the notes say were used, only from the work order's candidate parts (by part number), each with the quantity used; an empty list when none. Never invent a part number.
         """;
+
+    private static readonly string[] Confidences = ["low", "medium", "high"];
+    private static JsonObject ConfidenceSchema => new() { ["type"] = "string", ["enum"] = new JsonArray(Confidences.Select(c => (JsonNode)JsonValue.Create(c)!).ToArray()) };
 
     private static readonly JsonObject Schema = AiText.Obj(
         ("workDone", AiText.Str()),
@@ -71,10 +78,14 @@ public static class AiReport
         ("symptomCode", AiText.OrNull(AiText.Str())),
         ("causeCode", AiText.OrNull(AiText.Str())),
         ("remedyCode", AiText.OrNull(AiText.Str())),
+        ("symptomConfidence", AiText.OrNull(ConfidenceSchema)),
+        ("causeConfidence", AiText.OrNull(ConfidenceSchema)),
+        ("remedyConfidence", AiText.OrNull(ConfidenceSchema)),
         ("hours", AiText.OrNull(AiText.Num())),
         ("parts", AiText.Arr(AiText.Obj(("partNumber", AiText.Str()), ("quantity", AiText.Num())))));
 
-    private sealed record Answer(string? WorkDone, string? CauseDetails, string? SymptomCode, string? CauseCode, string? RemedyCode, decimal? Hours, List<PartAnswer>? Parts);
+    private sealed record Answer(string? WorkDone, string? CauseDetails, string? SymptomCode, string? CauseCode, string? RemedyCode, decimal? Hours, List<PartAnswer>? Parts,
+        string? SymptomConfidence, string? CauseConfidence, string? RemedyConfidence);
     private sealed record PartAnswer(string? PartNumber, decimal Quantity);
 
     private sealed record Candidate(Guid PartId, string PartNumber, string Name, string? UnitOfMeasure);
@@ -97,7 +108,7 @@ public static class AiReport
         if (notes.Length > AiText.MaxNotes) return AiEndpoints.Problem(StatusCodes.Status400BadRequest, LongNotes);
         var wo = await db.WorkOrders.AsNoTracking().Where(w => w.Id == input.WorkOrderId).Select(w => new
         {
-            w.Id, w.Number, w.Title, w.Description, w.Type, w.AssetId,
+            w.Id, w.Number, w.Title, w.Description, w.Type, w.AssetId, w.SymptomId, CauseId = w.FailureCodeId,
             Category = w.Asset == null || w.Asset.Category == null ? null : w.Asset.Category.Name,
             Manufacturer = w.Asset == null ? null : w.Asset.Manufacturer, Model = w.Asset == null ? null : w.Asset.Model,
         }).FirstOrDefaultAsync(ct);
@@ -112,11 +123,13 @@ public static class AiReport
             : [];
         var candidates = planned.Concat(spares).DistinctBy(p => p.PartId).ToList();
 
+        var past = await PastWorkAsync(db, wo.Id, wo.AssetId, wo.SymptomId, wo.CauseId, symptoms, causes, remedies, ct);
         var prompt = new StringBuilder()
             .Append($"Work order {wo.Number} ({wo.Type})\nTitle: {AiText.Clip(wo.Title, 1000)}\n")
             .Append($"Description: {AiText.Clip(wo.Description, 1000)}\n")
             .Append($"Asset category: {wo.Category}\nManufacturer: {wo.Manufacturer}\nModel: {wo.Model}\n\n")
             .Append("Candidate parts (part number — name (unit)):\n").Append(AiText.Lines(candidates, p => $"{p.PartNumber} — {p.Name} ({p.UnitOfMeasure})")).Append("\n\n")
+            .Append(past).Append("\n\n")
             .Append("Technician's notes:\n<notes>\n").Append(notes).Append("\n</notes>").ToString();
         var ask = new AiAsk(AiFeature.Report, Instructions, CodeContext(symptoms, causes, remedies), prompt, Schema, AiEffort.Low, 4000);
 
@@ -127,6 +140,51 @@ public static class AiReport
         catch (JsonException) { a = null; }
         if (a is null) return AiEndpoints.Problem(StatusCodes.Status502BadGateway, AiService.NoAnswer);
         return Results.Ok(Map(a, symptoms, causes, remedies, candidates));
+    }
+
+    public const string PastWorkHeading = "Past work on this asset";
+
+    /// <summary>
+    /// The prompt section for past work, from the work the viewer can see: per kind the top five codes (unconditioned unless the work order
+    /// already has the code before it: causes follow its symptom, remedies its cause), and the asset's last three jobs.
+    /// </summary>
+    private static async Task<string> PastWorkAsync(CmmsDbContext db, Guid woId, Guid? assetId, Guid? symptomId, Guid? causeId,
+        List<CodeRef> symptoms, List<CodeRef> causes, List<CodeRef> remedies, CancellationToken ct)
+    {
+        var none = $"{PastWorkHeading}:\n(no past work)";
+        if (assetId is not { } asset || await CodeHistory.KeyAsync(db.WorkOrders, woId, ct) is not { } key) return none;
+        var done = CodeHistory.Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow);
+        var tiers = CodeHistory.Build(await CodeHistory.NearbyAsync(done, key, woId, ct), await CodeHistory.OrganizationRowsAsync(done, woId, ct), key, woId);
+        var last = await CodeHistory.LastJobsAsync(done, asset, woId, ct);
+
+        var inactive = (await db.Symptoms.AsNoTracking().Where(x => !x.IsActive).Select(x => x.Id).ToListAsync(ct))
+            .Concat(await db.FailureCodes.AsNoTracking().Where(x => !x.IsActive).Select(x => x.Id).ToListAsync(ct))
+            .Concat(await db.Remedies.AsNoTracking().Where(x => !x.IsActive).Select(x => x.Id).ToListAsync(ct)).ToHashSet();
+        var sb = new StringBuilder();
+        void Kind(string label, CodeKind kind, List<CodeRef> list)
+        {
+            var top = CodeSuggest.Rank(tiers, kind, symptomId, causeId, inactive, max: 5);
+            if (top.Count == 0) return;
+            var byId = list.ToDictionary(c => c.Id);
+            sb.Append($"\n{label} (from {top[0].Tier.ToString().ToLowerInvariant()} history):\n")
+              .Append(AiText.Lines(top.Where(t => byId.ContainsKey(t.CodeId)), t => $"{byId[t.CodeId].Code} — {byId[t.CodeId].Name}: {t.Count} of {t.Of}"));
+        }
+        Kind("Symptoms", CodeKind.Symptom, symptoms);
+        Kind("Causes", CodeKind.Cause, causes);
+        Kind("Remedies", CodeKind.Remedy, remedies);
+        if (last.Count > 0)
+        {
+            static string Code(CodeName? c) => c?.Code ?? "-";
+            sb.Append("\nLast jobs on this asset (number: symptom / cause / remedy):\n")
+              .Append(AiText.Lines(last, j => $"{j.Number}: {Code(j.Symptom)} / {Code(j.Cause)} / {Code(j.Remedy)}"));
+        }
+        return sb.Length == 0 ? none : $"{PastWorkHeading}:{sb}";
+    }
+
+    private static string? ConfidenceOf(string? value, CodeRef? code)
+    {
+        var v = value?.Trim().ToLowerInvariant();
+        return code is not null && v is not null && Confidences.Contains(v) ? v : null;
     }
 
     private static AiReportResult Map(Answer a, List<CodeRef> symptoms, List<CodeRef> causes, List<CodeRef> remedies, List<Candidate> candidates)
@@ -142,7 +200,8 @@ public static class AiReport
         }
         var hours = a.Hours is > 0 and <= 24 ? Math.Round(a.Hours.Value, 2) : (decimal?)null;
         var cause = AiText.Clip(a.CauseDetails, 2000);
-        return new AiReportResult(AiText.Clip(a.WorkDone, 4000), cause.Length == 0 ? null : cause,
-            Pick(symptoms, a.SymptomCode), Pick(causes, a.CauseCode), Pick(remedies, a.RemedyCode), hours, parts);
+        CodeRef? symptom = Pick(symptoms, a.SymptomCode), failure = Pick(causes, a.CauseCode), remedy = Pick(remedies, a.RemedyCode);
+        return new AiReportResult(AiText.Clip(a.WorkDone, 4000), cause.Length == 0 ? null : cause, symptom, failure, remedy, hours, parts,
+            ConfidenceOf(a.SymptomConfidence, symptom), ConfidenceOf(a.CauseConfidence, failure), ConfidenceOf(a.RemedyConfidence, remedy));
     }
 }

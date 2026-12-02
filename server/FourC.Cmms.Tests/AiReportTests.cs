@@ -125,6 +125,94 @@ public class AiReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.DoesNotContain(j.Org.AdminEmail, ask.Prompt);
     }
 
+    /// <summary>Finished work on the work order's asset, written straight to the database, newest last; returns the numbers in that order.</summary>
+    private async Task<List<string>> PastJobsAsync(Job j, int count, Guid? symptom, Guid? cause, Guid? remedy)
+    {
+        var numbers = new List<string>();
+        await DbAsync(fx, async db =>
+        {
+            var asset = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.WorkOrders).Where(w => w.Id == j.Wo).Select(w => w.AssetId));
+            for (var n = 0; n < count; n++)
+            {
+                var number = $"PAST-{Guid.NewGuid():N}"[..16];
+                numbers.Add(number);
+                db.WorkOrders.Add(new FourC.Cmms.Core.Work.WorkOrder
+                {
+                    TenantId = j.Org.Tenant, Number = number, Title = "Past job", SiteId = j.Org.Site, AssetId = asset,
+                    Status = FourC.Cmms.Core.Work.WorkOrderStatus.Completed, CompletedAt = DateTimeOffset.UtcNow.AddDays(-(count - n) * 5),
+                    SymptomId = symptom, FailureCodeId = cause, RemedyId = remedy,
+                });
+            }
+            return await db.SaveChangesAsync();
+        });
+        return numbers;
+    }
+
+    private static readonly object NoCodes = new { workDone = "x", causeDetails = (string?)null, symptomCode = (string?)null, causeCode = (string?)null, remedyCode = (string?)null, hours = (decimal?)null, parts = Array.Empty<object>() };
+
+    [SkippableFact]
+    public async Task Prompt_carries_past_work()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var j = await JobAsync();
+        var numbers = await PastJobsAsync(j, 4, j.Symptom, j.Cause, j.Remedy);
+        Answer(NoCodes);
+        await Ok(await ReportAsync(j.Org.Admin, j.Wo, "replaced the seal"));
+        var prompt = Assert.Single(fx.Ai.Asks).Prompt;
+        Assert.Contains("Past work on this asset", prompt);
+        Assert.Contains($"""
+            Past work on this asset:
+            Symptoms (from asset history):
+            SYX — Leaking: 4 of 4
+            Causes (from asset history):
+            CXA — Worn seal: 4 of 4
+            Remedies (from asset history):
+            RMX — Replaced: 4 of 4
+            Last jobs on this asset (number: symptom / cause / remedy):
+            {numbers[^1]}: SYX / CXA / RMX
+            {numbers[^2]}: SYX / CXA / RMX
+            {numbers[^3]}: SYX / CXA / RMX
+            """.Replace("\r\n", "\n"), prompt);
+        Assert.DoesNotContain(numbers[0], prompt);
+        Assert.DoesNotContain(j.TechEmail, prompt);
+    }
+
+    [SkippableFact]
+    public async Task Prompt_says_when_there_is_no_past_work()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var j = await JobAsync();
+        Answer(NoCodes);
+        await Ok(await ReportAsync(j.Org.Admin, j.Wo, "replaced the seal"));
+        Assert.Contains("Past work on this asset:\n(no past work)", Assert.Single(fx.Ai.Asks).Prompt);
+    }
+
+    [SkippableFact]
+    public async Task Confidence_is_returned_per_code()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var j = await JobAsync();
+        Answer(new { workDone = "x", causeDetails = (string?)null, symptomCode = "SYX", causeCode = "CXA", remedyCode = (string?)null, symptomConfidence = "high", causeConfidence = "LOW", remedyConfidence = "high", hours = (decimal?)null, parts = Array.Empty<object>() });
+        var r = await Ok(await ReportAsync(j.Org.Admin, j.Wo, "seal leaking"));
+        Assert.Equal("high", r.GetProperty("symptomConfidence").GetString());
+        Assert.Equal("low", r.GetProperty("causeConfidence").GetString());
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("remedyConfidence").ValueKind); // a confidence for a code that came back null
+        var schema = Assert.Single(fx.Ai.Asks).Schema.ToJsonString();
+        Assert.Contains("symptomConfidence", schema);
+        Assert.Contains("\"enum\":[\"low\",\"medium\",\"high\"]", schema);
+    }
+
+    [SkippableFact]
+    public async Task Unknown_confidence_becomes_null()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var j = await JobAsync();
+        Answer(new { workDone = "x", causeDetails = (string?)null, symptomCode = "SYX", causeCode = "CXA", remedyCode = "RMX", symptomConfidence = "certain", causeConfidence = "", remedyConfidence = (string?)null, hours = (decimal?)null, parts = Array.Empty<object>() });
+        var r = await Ok(await ReportAsync(j.Org.Admin, j.Wo, "seal leaking"));
+        foreach (var f in new[] { "symptomConfidence", "causeConfidence", "remedyConfidence" }) Assert.Equal(JsonValueKind.Null, r.GetProperty(f).ValueKind);
+    }
+
     [SkippableFact]
     public async Task Report_validates_notes()
     {
