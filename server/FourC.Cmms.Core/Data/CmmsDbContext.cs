@@ -68,6 +68,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<PasswordLink> PasswordLinks => Set<PasswordLink>();
     public DbSet<FourC.Cmms.Core.Platform.UsageDay> UsageDays => Set<FourC.Cmms.Core.Platform.UsageDay>();
     public DbSet<FourC.Cmms.Core.Platform.OrganizationExport> OrganizationExports => Set<FourC.Cmms.Core.Platform.OrganizationExport>();
+    public DbSet<FourC.Cmms.Core.Platform.SupportVisit> SupportVisits => Set<FourC.Cmms.Core.Platform.SupportVisit>();
     public DbSet<FourC.Cmms.Core.Platform.Operator> Operators => Set<FourC.Cmms.Core.Platform.Operator>();
     public DbSet<FourC.Cmms.Core.Platform.OperatorSession> OperatorSessions => Set<FourC.Cmms.Core.Platform.OperatorSession>();
     public DbSet<FourC.Cmms.Core.Platform.OperatorLogEntry> OperatorLogEntries => Set<FourC.Cmms.Core.Platform.OperatorLogEntry>();
@@ -221,6 +222,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.EmailOptOuts).HasDefaultValueSql("'[]'");
             e.Property(x => x.SiteIds).HasDefaultValueSql("'[]'");
             e.Property(x => x.LocationIds).HasDefaultValueSql("'[]'");
+            e.HasIndex(x => x.TenantId, "IX_AspNetUsers_SupportAccount").IsUnique().HasFilter("[IsSupportAccount] = 1");
         });
 
         b.Entity<SavedView>(e =>
@@ -454,6 +456,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.StorageKey).HasMaxLength(500);
             e.Property(x => x.Error).HasMaxLength(500);
             e.HasIndex(x => new { x.TenantId, x.RequestedAt });
+        });
+
+        b.Entity<SupportVisit>(e =>
+        {
+            e.Property(x => x.OperatorName).HasMaxLength(200);
+            e.Property(x => x.EndedHow).HasMaxLength(30);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.StartedAt });
+            e.HasIndex(x => x.OperatorSessionId);
         });
 
         // The platform's own records: no TenantId and no link to an organization's tables, so they outlive any organization.

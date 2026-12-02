@@ -101,10 +101,18 @@ public sealed class PermissionService(IMemoryCache cache, IServiceScopeFactory s
     {
         using var scope = scopes.CreateScope();
         var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
-        var tenantId = await db.Users.Where(u => u.Id == userId && u.IsActive).Select(u => (Guid?)u.TenantId).FirstOrDefaultAsync();
-        if (tenantId is null) return [];
+        var row = await db.Users.Where(u => u.Id == userId && u.IsActive).Select(u => new { u.TenantId, u.IsSupportAccount }).FirstOrDefaultAsync();
+        if (row is null) return [];
+        var tenantId = (Guid?)row.TenantId;
         var key = $"perm:{userId}:{Versions.GetValueOrDefault(tenantId.Value)}";
         if (cache.TryGetValue(key, out HashSet<string>? cached)) return cached!;
+        // The support account (0.30.1) has no roles but every permission, including those added by later releases.
+        if (row.IsSupportAccount)
+        {
+            var all = Permissions.All.Select(p => p.Code).ToHashSet();
+            cache.Set(key, all, TimeSpan.FromMinutes(5));
+            return all;
+        }
         var roles = await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && db.UserRoles.Any(ur => ur.UserId == userId && ur.RoleId == r.Id))
             .Select(r => new { r.IsSystem, r.Permissions }).ToListAsync();
         // The system Administrator role always has every permission, including those added by later releases.
