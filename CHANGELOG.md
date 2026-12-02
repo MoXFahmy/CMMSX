@@ -30,7 +30,8 @@ with the deploy and need nothing installed**: the Android app shows the cloud's 
   started and an ended line, as for any visit.
 - **A visit ends when it can no longer be used.** Suspending a client ends its open visits at once (**Client suspended or deleted**),
   and so does a request on a visit whose sign-in was signed out. Before, these waited for the hourly closing. If ending a visit fails
-  after an operator was deactivated or reset, or after a suspension, the change still stands and the console no longer shows an error.
+  after an operator was deactivated or reset, the change still stands and the console no longer shows an error. If it fails after a
+  suspension, the suspension still stands and the hourly closing ends the visit.
 - **A live visit is no longer ended near the 30-minute mark** because the client's session looked unused for a minute while you
   were using the console.
 - **The language stays with the visit.** Every visit opens in the client's default language, a language you pick inside it lasts until
@@ -40,13 +41,12 @@ with the deploy and need nothing installed**: the Android app shows the cloud's 
 - **No test e-mail in a visit.** **Settings › Notifications** does not offer "Send me a test e-mail" while you are in as CWorks
   support, and the server refuses it ("CWorks support has no e-mail address to send a test to. Ask one of the organization's
   administrators to send it.").
-- **Look-only during an import now covers every running state.** While a 4CSQL import into a client is Starting, Running or
-  Stopping, a visit can look but not change. Imports still waiting to start do not count.
-- The strip across the top replaces the client's banner for you, and **Leave** from it is tested.
 
 ### Good to know
+- Look-only during an import (Starting, Running, Stopping) and the strip's **Leave** are now covered by tests; their behaviour is
+  unchanged from 0.30.1.
 - A request that sends no check headers (API keys and other callers) is not checked, as before.
-- **Log out** from an old tab reloads the tab onto whoever is signed in now, instead of signing out (accepted in 0.30.1).
+- **Log out** from an old tab reloads the tab onto whoever is signed in now, instead of signing out (as in 0.30.1).
 - Guides updated: [docs/CLIENT_CONSOLE.md](docs/CLIENT_CONSOLE.md#opening-a-client),
   [docs/SECURITY_AND_ACTIVITY.md](docs/SECURITY_AND_ACTIVITY.md#cworks-support-visits) and
   [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#sharing-a-phone-and-old-tabs).

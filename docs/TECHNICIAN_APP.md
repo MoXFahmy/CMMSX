@@ -46,7 +46,7 @@ readings, comments, hours, the start and the completion of the job.
 
 ## Sharing a phone and old tabs
 
-The technician view remembers which person it loaded, and says so on every call to the server. If the sign-in on the phone or
+The technician view remembers which person it loaded, and says so on its calls to the server after it knows who is signed in. If the sign-in on the phone or
 in the browser has changed since (someone else signed in, or CWorks support opened the organization in that browser), the server
 refuses the call before it reads anything, and the page reloads from `/tech/` onto the person signed in now. If it shows "This
 tab belongs to another sign-in. It will reload.", that is all it is. The same person signing in again changes nothing.
