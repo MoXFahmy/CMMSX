@@ -29,11 +29,13 @@ import { theme } from './theme';
 import { AuthProvider } from './auth/AuthContext';
 import { App } from './App';
 import { LocaleProviders } from './LocaleProviders';
-import { applyLanguage, directionOf, savedLanguage } from './language';
+import { applyLanguage, directionOf, isConsolePath, startLanguage } from './language';
 
 // The language last used on this device, until the account says otherwise (sign-in page, technician app offline).
-const startLanguage = savedLanguage();
-applyLanguage(startLanguage);
+// The console (/operator) is always English and never changes what the device remembers.
+const onConsole = isConsolePath(window.location.pathname);
+const firstLanguage = startLanguage(window.location.pathname);
+applyLanguage(firstLanguage, { remember: !onConsole });
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -43,7 +45,7 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <DirectionProvider initialDirection={directionOf(startLanguage)} detectDirection={false}>
+    <DirectionProvider initialDirection={directionOf(firstLanguage)} detectDirection={false}>
     <MantineProvider theme={theme} defaultColorScheme="light">
       <LocaleProviders>
       <QueryClientProvider client={queryClient}>

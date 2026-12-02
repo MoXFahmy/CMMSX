@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { setTechUser, fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
 import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
@@ -186,5 +186,65 @@ describe('refreshProblem', () => {
     await fetchBundle('"v1"', true); await fetchPlaces(undefined, true); await fetchStock('"v1"', true); await fetchMe(true);
     await fetchBundle('"v1"'); await fetchMe();
     expect(seen).toEqual(['1', '1', '1', '1', null, null]);
+  });
+});
+
+describe('the technician view names the person it loaded (0.30.2)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); setTechUser(undefined); });
+  const sent: (string | null)[] = [];
+  const answer = (status: number, body: unknown = {}) => {
+    sent.length = 0;
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      sent.push(new Headers(init.headers).get('X-Expected-User'));
+      return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    });
+  };
+  const browser = () => { const assign = vi.fn(); vi.stubGlobal('window', { location: { assign }, dispatchEvent: () => true }); return assign; };
+
+  it('sends the person on the bundle, none on /auth/me, and the change\'s own person on a queued change', async () => {
+    browser();
+    setTechUser('u1');
+    answer(200, { jobs: [] });
+    await fetchBundle();
+    expect(sent).toEqual(['u1']);
+    answer(200, { user: { id: 'u1', fullName: 'A' } });
+    await fetchMe();
+    expect(sent).toEqual([null]);
+    answer(200, { status: 'done' });
+    await sendChange(change({ userId: 'u2' }));
+    expect(sent).toEqual(['u2']);
+  });
+
+  it('sends nothing once the person is forgotten', async () => {
+    browser();
+    setTechUser('u1');
+    setTechUser(undefined);
+    answer(200, { jobs: [] });
+    await fetchBundle();
+    expect(sent).toEqual([null]);
+  });
+
+  it('keeps a queued change answered 409 visit-changed (another person is signed in), without reloading', async () => {
+    const assign = browser();
+    setTechUser('u1');
+    answer(409, { code: 'visit-changed' });
+    expect(await sendChange(change({ userId: 'u2' }))).toEqual({ kind: 'otherUser' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('reloads the technician view on 409 visit-changed for a fetch, and rejects with Offline', async () => {
+    const assign = browser();
+    setTechUser('u1');
+    answer(409, { code: 'visit-changed' });
+    await expect(fetchBundle()).rejects.toBeInstanceOf(Offline);
+    expect(assign).toHaveBeenCalledWith('/tech/');
+  });
+
+  it('does not reload on 409 visit-changed for the push token, and does not throw', async () => {
+    const assign = browser();
+    setTechUser('u1');
+    answer(409, { code: 'visit-changed' });
+    await expect(sendPushToken('tok')).resolves.toBeUndefined();
+    expect(assign).not.toHaveBeenCalled();
   });
 });

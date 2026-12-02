@@ -1,5 +1,6 @@
 {
  "\"Every Nth\" must be between 2 and 1000.": "يجب أن تكون قيمة \"كل N مرة\" بين 2 و1000.",
+ "CWorks support has no e-mail address to send a test to. Ask one of the organization's administrators to send it.": "ليس لدى دعم CWorks عنوان بريد إلكتروني لإرسال رسالة اختبار إليه. اطلب من أحد مسؤولي المؤسسة إرسالها.",
  "A 4CSQL import is running into this organization. Changes open when it ends.": "يجري استيراد 4CSQL إلى هذه المؤسسة الآن. تُفتح التغييرات عند انتهائه.",
  "A change needs an id and a type.": "يحتاج التغيير إلى معرّف ونوع.",
  "A chosen technician wasn't found.": "لم يُعثر على أحد الفنيين المختارين.",

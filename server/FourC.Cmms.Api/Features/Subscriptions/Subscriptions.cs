@@ -1,7 +1,9 @@
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -13,9 +15,10 @@ public static class Subscriptions
 {
     /// <summary>
     /// Brings one organization's state in line with its dates (or its manual suspension). On a change: sets the state, the day it changed and
-    /// whether the organization is switched on; ends every session when it becomes suspended; moves PM schedules forward when it returns
-    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now. It all
-    /// happens in one transaction under the organization's row lock, and an organization whose deletion has started (0.29.7) is left as it
+    /// whether the organization is switched on; ends every session, and then every open CWorks support visit (0.30.2), when it becomes suspended; moves PM schedules forward when it returns
+    /// after a pause; and writes an entry for the client's activity log and one for the console's. Returns the state it is in now. The state change
+    /// happens in one transaction under the organization's row lock; ending the visits comes after the commit, and a failure there is logged
+    /// and the suspension stands (the hourly closing ends them then). An organization whose deletion has started (0.29.7) is left as it
     /// is: never switched back on, nothing written for it, while its rows go (the deletion's claim takes the same lock, so one waits for the
     /// other).
     /// </summary>
@@ -24,14 +27,14 @@ public static class Subscriptions
         var options = sp.GetRequiredService<DbContextOptions<CmmsDbContext>>();
         var cache = sp.GetRequiredService<IMemoryCache>();
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
-        var (state, changed) = await db.InTransactionAsync(async tk =>
+        var (state, changed, suspended) = await db.InTransactionAsync(async tk =>
         {
             db.ChangeTracker.Clear(); // a retry starts again from what is saved
             var held = await db.Database.SqlQuery<Guid>($"SELECT [Id] AS [Value] FROM [Tenants] WITH (UPDLOCK, ROWLOCK) WHERE [Id] = {tenantId}").ToListAsync(tk);
-            if (held.Count == 0) return (SubscriptionState.Active, false);
+            if (held.Count == 0) return (SubscriptionState.Active, false, false);
             var tenant = await db.Tenants.FirstAsync(t => t.Id == tenantId, tk);
             // A statement of its own, after the lock, so it sees a deletion started while this waited for the row.
-            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, tk)) return (tenant.State, false);
+            if (await db.ClientDeletions.AnyAsync(d => d.ClientId == tenantId, tk)) return (tenant.State, false, false);
 
             var today = SubscriptionRules.Today(tenant.Settings.TimeZone, now);
             var target = SubscriptionRules.Target(tenant.Kind, tenant.EndsOn, tenant.SuspendedManually, tenant.SuspendedOn, today);
@@ -46,7 +49,7 @@ public static class Subscriptions
             if (target == from)
             {
                 if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(tk);
-                return (from, false);
+                return (from, false, false);
             }
 
             tenant.State = target;
@@ -68,9 +71,20 @@ public static class Subscriptions
             if (target < SubscriptionState.ReadOnly && from >= SubscriptionState.ReadOnly)
                 await PmGenerator.SkipMissedAsync(db, DateOnly.FromDateTime(now.UtcDateTime), tk); // the generator's own "today" (UTC), not the organization's local date
             await db.SaveChangesAsync(tk);
-            return (target, true);
+            return (target, true, target >= SubscriptionState.Suspended && from < SubscriptionState.Suspended);
         }, ct);
         if (changed) SubscriptionGate.Invalidate(cache, tenantId);
+        // After the commit (0.30.2): a CWorks support visit inside the organization ends with its suspension, not at the hourly closing. A failure
+        // is logged and the change stands: the visit's own next request ends it (Sessions.ValidateAsync), or the hourly closing does.
+        if (suspended)
+        {
+            try { await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.TenantId == tenantId), SupportVisitEnds.ClientUnavailable, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The id and the exception type only: a database failure's message can carry the server's address.
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(Subscriptions)).LogError("SupportVisitEndFailed {TenantId} ({Error})", tenantId, ex.GetType().Name);
+            }
+        }
         return state;
     }
 

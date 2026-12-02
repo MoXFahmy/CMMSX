@@ -108,8 +108,11 @@ public class SupportRulesTests(OrgNetworkFixture fx) : IClassFixture<OrgNetworkF
         await Problem(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site)), (HttpStatusCode)423, "organization-setup");
     }
 
-    [SkippableFact]
-    public async Task Import_running_is_look_only()
+    [SkippableTheory]
+    [InlineData(LegacyJobStatus.Starting)]
+    [InlineData(LegacyJobStatus.Running)]
+    [InlineData(LegacyJobStatus.Stopping)]
+    public async Task Import_running_is_look_only(LegacyJobStatus running)
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
@@ -123,11 +126,30 @@ public class SupportRulesTests(OrgNetworkFixture fx) : IClassFixture<OrgNetworkF
         await Ok(await c.PostAsJsonAsync("/api/assets", Asset(org.Site, "A waiting import does not block")));
         await FinishJobsAsync(org.Tenant);
 
-        await AddJobAsync(org.Tenant, LegacyJobKind.Import, LegacyJobStatus.Running);
+        await AddJobAsync(org.Tenant, LegacyJobKind.Import, running);
 
         var json = await Problem(await c.PostAsJsonAsync("/api/assets", Asset(org.Site, "Blocked")), (HttpStatusCode)423, "support-import-running");
         Assert.Equal("A 4CSQL import is running into this organization. Changes open when it ends.", json.GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/assets")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task No_test_email_in_a_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var c = await VisitAsync(org.Tenant);
+        var before = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().CountAsync(e => e.TenantId == org.Tenant));
+
+        var refused = await c.PostAsync("/api/email/test", null);
+        var body = await refused.Content.ReadAsStringAsync();
+        Assert.True(refused.StatusCode == HttpStatusCode.BadRequest, $"expected 400, got {(int)refused.StatusCode}: {body}");
+        var json = JsonDocument.Parse(body).RootElement;
+        Assert.Equal("CWorks support has no e-mail address to send a test to. Ask one of the organization's administrators to send it.", json.GetProperty("title").GetString());
+        Assert.Equal(before, await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().CountAsync(e => e.TenantId == org.Tenant)));
+
+        // An ordinary administrator still can.
+        await Ok(await org.Admin.PostAsync("/api/email/test", null));
     }
 
     [SkippableFact]

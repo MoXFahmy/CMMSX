@@ -69,7 +69,7 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
         Assert.Contains("عدد الأيام المتبقية على انتهاء اشتراكك في CMX: 30", ar.Html);
         Assert.DoesNotContain("ينتهي اشتراكك في CMX خلال", ar.Html);
         Assert.Contains("عدد الأيام المتبقية على انتهاء اشتراكك في CMX: 30", ar.Text);
-        Assert.All(mine, m => Assert.Contains("Change your e-mail settings", m.Text));
+        Assert.All(mine, m => Assert.DoesNotContain("Change your e-mail settings", m.Text)); // a subscription reminder cannot be turned off
         // Read-only starts ON Ends on (not after it): the body says from that date people can only view and export, for 14 days.
         Assert.All(mine, m =>
         {
@@ -110,11 +110,11 @@ public class SubscriptionReminderTests(OperatorNotifyFixture fx) : IClassFixture
         var rows = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.ToAddress == OperatorNotifyFixture.Copy).ToListAsync());
         Assert.All(rows, r => Assert.Equal(Guid.Empty, r.TenantId));
         Assert.Equal(EmailStatus.Sent, rows.Single(r => r.TextBody.Contains("Loop Co")).Status);
-        // A platform e-mail has no organization settings to change, so it has no such footer.
+        // A platform e-mail has no organization settings to change, so it has no such footer; since 0.30.2 neither has any e-mail nobody can turn off.
         Assert.DoesNotContain("Change your e-mail settings", copy.Html);
         Assert.DoesNotContain("Change your e-mail settings", copy.Text);
         Assert.DoesNotContain("Change your e-mail settings", EmailTemplates.OperatorSetup("Sam", "https://x.test/l").Html);
-        Assert.Contains("Change your e-mail settings", EmailTemplates.Invitation("Loop Co", "https://x.test/l").Html);
+        Assert.DoesNotContain("Change your e-mail settings", EmailTemplates.Invitation("Loop Co", "https://x.test/l").Html); // a system e-mail too (0.30.2)
     }
 
     [SkippableFact]

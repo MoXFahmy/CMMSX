@@ -22,6 +22,8 @@ public class SupportVisit : Entity, ITenantOwned
     public string? EndedHow { get; set; }
     /// <summary>Why the operator went in (optional, at most 200 characters); shown to the client.</summary>
     public string? Reason { get; set; }
+    /// <summary>The language the operator chose inside this visit (0.30.2); null means the organization's default. It lives on the visit, not on the shared support account.</summary>
+    public string? Language { get; set; }
 }
 
 /// <summary>How a support visit ended; stored as text in <see cref="SupportVisit.EndedHow"/>.</summary>
@@ -34,4 +36,6 @@ public static class SupportVisitEnds
     public const string OpenedAnother = nameof(OpenedAnother);
     public const string Network = nameof(Network);
     public const string ClientUnavailable = nameof(ClientUnavailable);
+    /// <summary>The console's Open client saved the visit but its client sign-in did not finish (an error, or the console tab closed).</summary>
+    public const string OpenFailed = nameof(OpenFailed);
 }

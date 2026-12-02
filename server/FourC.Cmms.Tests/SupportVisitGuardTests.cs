@@ -16,6 +16,7 @@ namespace FourC.Cmms.Tests;
 public class SupportVisitGuardTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
     private const string Expected = "X-Expected-Visit";
+    private const string ExpectedUser = FourC.Cmms.Api.Features.Support.SupportVisitGuard.ExpectedUserHeader;
 
     private static Task<HttpResponseMessage> OpenAsync(HttpClient console, Guid client) =>
         console.PostAsJsonAsync($"/api/operator/clients/{client}/open", new { reason = (string?)null });
@@ -26,22 +27,28 @@ public class SupportVisitGuardTests(ApiFixture fx) : IClassFixture<ApiFixture>
         DbAsync(f, db => db.SupportVisits.IgnoreQueryFilters().Where(v => v.TenantId == tenant && v.EndedAt == null).Select(v => v.Id).SingleAsync());
 
     /// <summary>A request the client app would send: a new asset (a change), with the header when one is given.</summary>
-    private static Task<HttpResponseMessage> CreateAsync(HttpClient c, Loop.Org org, string name, string? expected)
+    private static Task<HttpResponseMessage> CreateAsync(HttpClient c, Loop.Org org, string name, string? expected, string? user = null)
     {
         var m = new HttpRequestMessage(HttpMethod.Post, "/api/assets")
         {
             Content = JsonContent.Create(new { name, siteId = org.Site, locationId = org.Location, status = "Active", criticality = "High", warrantyType = "None" }),
         };
         if (expected is not null) m.Headers.TryAddWithoutValidation(Expected, expected);
+        if (user is not null) m.Headers.TryAddWithoutValidation(ExpectedUser, user);
         return c.SendAsync(m);
     }
 
-    private static Task<HttpResponseMessage> GetAsync(HttpClient c, string path, string? expected)
+    private static Task<HttpResponseMessage> GetAsync(HttpClient c, string path, string? expected, string? user = null)
     {
         var m = new HttpRequestMessage(HttpMethod.Get, path);
         if (expected is not null) m.Headers.TryAddWithoutValidation(Expected, expected);
+        if (user is not null) m.Headers.TryAddWithoutValidation(ExpectedUser, user);
         return c.SendAsync(m);
     }
+
+    /// <summary>The person id the cookie of <paramref name="c"/> answers for, as the client app reads it from /auth/me.</summary>
+    private static async Task<string> MeAsync(HttpClient c) =>
+        (await Ok(await c.GetAsync("/api/auth/me"))).GetProperty("user").GetProperty("id").GetGuid().ToString();
 
     private static Task<int> AssetsNamedAsync(ApiFixture f, Guid tenant, string name) =>
         DbAsync(f, db => db.Assets.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenant && a.Name == name));
@@ -114,11 +121,14 @@ public class SupportVisitGuardTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         await Ok(await CreateAsync(c, org, "Pump before me loaded (visit)", null));
         await Ok(await CreateAsync(org.Admin, org, "Pump before me loaded (person)", null));
+        // No visit header and no user header: nothing to compare. (The user header alone is checked: see Empty_or_garbage_user_header.)
+        await Ok(await CreateAsync(org.Admin, org, "Pump before me loaded (neither)", null, null));
         // Anyone not signed in passes too, whatever the header says.
         await Ok(await GetAsync(fx.Client(), "/api/health", "garbage"));
 
         Assert.Equal(1, await AssetsNamedAsync(fx, org.Tenant, "Pump before me loaded (visit)"));
         Assert.Equal(1, await AssetsNamedAsync(fx, org.Tenant, "Pump before me loaded (person)"));
+        Assert.Equal(1, await AssetsNamedAsync(fx, org.Tenant, "Pump before me loaded (neither)"));
     }
 
     [SkippableFact]
@@ -153,9 +163,96 @@ public class SupportVisitGuardTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         // The console's own requests carry the client cookie too (one browser), but never answer for a tab of the client app.
         foreach (var header in new[] { "none", Guid.NewGuid().ToString(), "garbage" })
-            await Ok(await GetAsync(c, $"/api/operator/clients/{org.Tenant}", header));
+            await Ok(await GetAsync(c, $"/api/operator/clients/{org.Tenant}", header, Guid.NewGuid().ToString()));
         var m = new HttpRequestMessage(HttpMethod.Post, $"/api/operator/clients/{org.Tenant}/open") { Content = JsonContent.Create(new { reason = (string?)null }) };
         m.Headers.TryAddWithoutValidation(Expected, "none");
+        m.Headers.TryAddWithoutValidation(ExpectedUser, Guid.NewGuid().ToString());
         await Ok(await c.SendAsync(m));
+    }
+
+    [SkippableFact]
+    public async Task Another_persons_tab_is_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var other = await UserAsync(fx, org.Admin, "Technician");
+
+        await Refused(await CreateAsync(org.Admin, org, "Pump from another person's tab", "none", other.Id.ToString()));
+        await Refused(await GetAsync(org.Admin, "/api/auth/me", "none", other.Id.ToString()));
+        Assert.Equal(0, await AssetsNamedAsync(fx, org.Tenant, "Pump from another person's tab"));
+
+        // The technician view's own request shape: the person alone, no visit header.
+        await Refused(await GetAsync(org.Admin, "/api/auth/me", null, other.Id.ToString()));
+        await Ok(await GetAsync(org.Admin, "/api/auth/me", null, org.AdminId.ToString()));
+    }
+
+    [SkippableFact]
+    public async Task The_persons_own_id_passes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+
+        await Ok(await CreateAsync(org.Admin, org, "Pump from my own tab (person)", "none", org.AdminId.ToString()));
+        // Compared as text, whatever the case.
+        await Ok(await GetAsync(org.Admin, "/api/auth/me", "none", org.AdminId.ToString().ToUpperInvariant()));
+        Assert.Equal(1, await AssetsNamedAsync(fx, org.Tenant, "Pump from my own tab (person)"));
+    }
+
+    [SkippableFact]
+    public async Task Same_person_new_session_passes()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var user = await UserAsync(fx, org.Admin, "Technician");
+        // The same person signs in again (another tab): a new session and cookie, the same person.
+        var again = fx.Client();
+        await Ok(await again.PostAsJsonAsync("/api/auth/login", new { email = user.Email, password = Password, rememberMe = false }));
+        var id = await MeAsync(again);
+        Assert.Equal(user.Id.ToString(), id, ignoreCase: true);
+
+        // The first tab still names the person, not the session: nothing reloads.
+        await Ok(await GetAsync(user.Client, "/api/auth/me", "none", id));
+        await Ok(await GetAsync(again, "/api/auth/me", "none", id));
+    }
+
+    [SkippableFact]
+    public async Task Empty_or_garbage_user_header()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+
+        await Ok(await CreateAsync(org.Admin, org, "Pump with an empty user header", "none", ""));
+        Assert.Equal(1, await AssetsNamedAsync(fx, org.Tenant, "Pump with an empty user header"));
+        await Refused(await CreateAsync(org.Admin, org, "Pump with a garbage user header", "none", "not-a-guid"));
+        Assert.Equal(0, await AssetsNamedAsync(fx, org.Tenant, "Pump with a garbage user header"));
+    }
+
+    [SkippableFact]
+    public async Task Both_headers_are_checked()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var other = await UserAsync(fx, org.Admin, "Technician");
+        var me = org.AdminId.ToString();
+
+        await Refused(await GetAsync(org.Admin, "/api/auth/me", "none", other.Id.ToString())); // right visit, wrong person
+        await Refused(await GetAsync(org.Admin, "/api/auth/me", Guid.NewGuid().ToString(), me)); // right person, wrong visit
+        await Ok(await GetAsync(org.Admin, "/api/auth/me", "none", me));
+    }
+
+    [SkippableFact]
+    public async Task A_visit_names_the_support_account()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var op = await OperatorAsync(fx, OperatorRole.Owner);
+        var c = await SignedInAsync(fx, op);
+        await Ok(await OpenAsync(c, org.Tenant));
+        var visit = (await OpenVisitAsync(fx, org.Tenant)).ToString();
+        var support = await MeAsync(c); // the hidden support account the visit signs in as
+        var consoleId = op.Id.ToString();
+
+        await Ok(await GetAsync(c, "/api/auth/me", visit, support));
+        await Refused(await GetAsync(c, "/api/auth/me", visit, consoleId));
     }
 }

@@ -12,8 +12,8 @@ import { AlertBell, useAlerts } from '@/components/AlertBell';
 import { SiteSwitch } from '@/components/SiteSwitch';
 import { EmailPreferences } from '@/components/EmailPreferences';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
-import { SupportBanner } from '@/components/SupportBanner';
-import { SupportStrip } from '@/components/SupportStrip';
+import { SupportLine } from '@/components/SupportLine';
+import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
@@ -91,6 +91,7 @@ export function AppLayout() {
     : pathname.startsWith(to) && !allTo.some((o) => o !== to && o.startsWith(to) && pathname.startsWith(o)));
   const logout = async () => {
     await post('/auth/logout');
+    setLoaded(undefined); // the next sign-in, maybe someone else, must not be held to this person
     // A shared phone keeps nothing of this person's jobs (the technician view's copy); their unsent changes stay for them.
     try {
       const [{ forgetUser }, store] = await Promise.all([import('@/tech/identity'), import('@/tech/store')]);
@@ -169,7 +170,7 @@ export function AppLayout() {
         </div>
       </AppShell.Navbar>
       <AppShell.Main>
-        {me?.support ? <SupportStrip support={me.support} /> : <SupportBanner names={alerts?.supportVisits ?? me?.supportVisits} />}
+        <SupportLine support={me?.support} names={alerts?.supportVisits ?? me?.supportVisits} />
         <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} />
         <TwoStepNudge />
         {!online && (

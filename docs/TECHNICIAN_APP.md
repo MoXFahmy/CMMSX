@@ -44,6 +44,21 @@ the same way so the rest can go.
 **Times.** Work done offline is recorded at the time you did it (up to 30 days back), not when it was sent: steps,
 readings, comments, hours, the start and the completion of the job.
 
+## Sharing a phone and old tabs
+
+The technician view remembers which person it loaded, and says so on its calls to the server after it knows who is signed in. If the sign-in on the phone or
+in the browser has changed since (someone else signed in, or CWorks support opened the organization in that browser), the server
+refuses the call before it reads anything, and the page reloads from `/tech/` onto the person signed in now. If it shows "This
+tab belongs to another sign-in. It will reload.", that is all it is. The same person signing in again changes nothing.
+
+**A change waiting on the phone is only ever sent as the person who made it.** Say Ali queues a change offline and Sara then signs
+in on the same phone. Ali's change is neither sent as Sara nor lost: the server refuses it as another person's, and the change
+stays on the Sync page, untouched, for Ali. When Ali signs in again it is sent as before. This check is now made before the server
+reads the change at all.
+
+The Android app shows the cloud's technician view, so phones get this when the new version is deployed, with nothing to install. A
+phone still showing an older copy of the page keeps the old behaviour until the page updates.
+
 ## Parts and stock
 
 The phone keeps a copy of the parts and stock of the stores at your sites, refreshed with your jobs. **Stock** (top of

@@ -217,7 +217,7 @@ function OpenClientModal({ client, operatorName, opened, onClose }: { client: Cl
 
 const VISIT_ENDS: Record<string, string> = {
   Left: 'Left', ConsoleSignedOut: 'Signed out of the console', ConsoleSessionEnded: 'Console session ended', OperatorChanged: 'Operator reset or deactivated',
-  OpenedAnother: 'Opened another client', Network: "Outside CWorks' networks", ClientUnavailable: 'Client suspended or deleted',
+  OpenedAnother: 'Opened another client', Network: "Outside CWorks' networks", ClientUnavailable: 'Client suspended or deleted', OpenFailed: "Open didn't finish",
 };
 /** How a visit ended, in words; no end means the operator is still inside. */
 export const visitEnd = (how: string | null | undefined) => (how ? (VISIT_ENDS[how] ?? how) : 'Still inside');

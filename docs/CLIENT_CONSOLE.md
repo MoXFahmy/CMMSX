@@ -157,19 +157,30 @@ The client cannot refuse, limit or end a visit. They see it, and can raise it wi
 |---|---|
 | Active | Yes, full access. |
 | Ending soon | Yes, full access. |
-| Being set up from 4CSQL (before **Go live**) | Yes, full access, **unless a 4CSQL import is running** into it: then you can look but not change (the app says "A 4CSQL import is running into this organization. Changes open when it ends."). Checks, and imports still queued or waiting for the night window, do not count. |
+| Being set up from 4CSQL (before **Go live**) | Yes, full access, **unless a 4CSQL import is running** into it: then you can look but not change (the app says "A 4CSQL import is running into this organization. Changes open when it ends."). The import counts while it is Starting, Running or Stopping. Checks, and imports still queued or waiting for the night window, do not count. |
 | Read-only | Yes, but you can look only, not change, as for the client's own people. |
 | Suspended | Cannot open. Reactivate first. |
 | Due for deletion | Cannot open. |
 | Being deleted | Gone: cannot open. |
 
-A sign-up that has not been confirmed cannot be opened either.
+A sign-up that has not been confirmed cannot be opened either: the console answers "This organization hasn't confirmed its sign-up."
 
 ### Rules while you are inside
 - **Opening replaces this browser's own client sign-in.** The browser holds one client sign-in. If it was signed in to a CMX
   organization (its own or another client), that sign-in ends. One console session has one open visit: opening another client ends
-  the first visit. A tab that belongs to another sign-in (an old tab of the first client, or of the browser's own earlier sign-in)
-  is refused before anything is saved, and reloads to the app's start page under the sign-in the browser holds now.
+  the first visit.
+- **Old tabs are refused.** A tab that belongs to another sign-in (an old tab of the first client, or of the browser's own earlier
+  sign-in) is refused before anything is saved, and reloads to the app's start page under the sign-in the browser holds now. Each
+  office-web tab says which visit and which person it loaded (the technician view says which person), so a tab is refused when
+  either is no longer the one the browser holds. The same
+  person signing in again does not refuse their other tabs.
+- **The language belongs to the visit.** Every visit opens in the client's default language, so you see what the client sees. A
+  language you pick inside the visit lasts until the visit ends. It is never saved on the CWorks support account, so it does not
+  reach the next operator's visit. The console itself is always English and left to right, whatever language the browser last
+  used in a client's app.
+- **No test e-mail.** CWorks support has no e-mail address, so **Settings › Notifications** does not offer "Send me a test e-mail"
+  inside a visit. If it is asked for anyway, the server answers "CWorks support has no e-mail address to send a test to. Ask one
+  of the organization's administrators to send it."
 - **CWorks' allowed networks apply to the whole visit** (see [Limiting where the console can be reached from](#limiting-where-the-console-can-be-reached-from)),
   on every request, not only when you open it. The **client's own** two-step, allowed networks, one-session-per-person,
   session-length and password rules do **not** stop the visit; they still apply to the client's own people.
@@ -191,9 +202,12 @@ The visit ends the moment any of these happens. Its client session is signed out
 | Operator reset or deactivated | An Owner deactivated you, or reset your sign-in, since the session began. |
 | Opened another client | You opened a different client from the same console session. |
 | Outside CWorks' networks | A request came from outside CWorks' allowed networks. |
-| Client suspended or deleted | The client was suspended, switched off or deleted during the visit. |
+| Client suspended or deleted | The client was suspended, switched off or deleted during the visit. Suspending a client ends its open visits at once. |
+| Open didn't finish | Open client saved the visit but the sign-in into the client's app did not finish (an error, or you closed the console tab). The visit ends at once and the client's log shows a started and an ended line. |
 
-A visit nobody is using, or that a request was not there to end, is closed by an hourly job, so it never stays open.
+A visit whose session was signed out also ends at once, when its next request arrives. A visit nobody is using, or that no request was
+there to end, is closed by an hourly job, so it never stays open. If ending a visit fails right after an operator was deactivated or
+reset, or after a client was suspended, the change stands and the hourly job closes it.
 
 ### What you should know before giving this to staff
 These are accepted, by design:

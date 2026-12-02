@@ -24,14 +24,18 @@ public static class SupportVisits
     public const string ItemKey = "cmx.support";
 
     /// <summary>
-    /// The response header every request of a support session carries: the visit's id. The browser holds one client sign-in, so after Open
-    /// another client a tab still showing the first visit sees a different id and reloads instead of saving into the wrong organization.
+    /// The response header every request of a support session carries: the visit's id, for diagnosis and tests only; the web doesn't read it.
+    /// An old tab is stopped before anything runs by <see cref="SupportVisitGuard"/> (its <c>X-Expected-Visit</c> and <c>X-Expected-User</c>
+    /// request headers), so it reloads instead of saving into the wrong organization.
     /// </summary>
     public const string VisitHeader = "X-Support-Visit";
 
     /// <summary>What support is told while a 4CSQL import runs into the client (423, <see cref="ImportRunningCode"/>): it can look, not change.</summary>
     public const string ImportRunning = "A 4CSQL import is running into this organization. Changes open when it ends.";
     public const string ImportRunningCode = "support-import-running";
+
+    /// <summary>Why "Send me a test e-mail" is refused in a visit: the support account has no address to send it to.</summary>
+    public const string NoTestEmail = "CWorks support has no e-mail address to send a test to. Ask one of the organization's administrators to send it.";
 
     /// <summary>Why saving the client's allowed networks in a visit needs the tick (<c>confirmClientNetworks</c>).</summary>
     public const string ConfirmClientNetworks = "Confirm that this list includes the client's office networks.";
@@ -58,7 +62,7 @@ public static class SupportVisits
     /// What decides whether a visit goes on (spec §6.3), read in one query (<see cref="Checks"/>): the visit; its client session (<c>Session…</c>,
     /// null when that row is gone); the console session it was opened from (<c>Console…</c>, null when that row is gone); whether its operator is
     /// still active and when they last finished setting up their sign-in; and whether the client is still open to it: switched on, below
-    /// Suspended and not being deleted.
+    /// Suspended and not being deleted. A visit skips the client's network rule entirely, "can't tell" included: only CWorks' own list counts.
     /// </summary>
     public sealed record Check(Guid Id, string OperatorName, Guid OperatorSessionId, DateTimeOffset? EndedAt,
         Guid? UserSessionId, bool SessionFound, DateTimeOffset? SessionRevokedAt, DateTimeOffset? SessionExpiresAt,
@@ -111,9 +115,9 @@ public static class SupportVisits
 
     /// <summary>
     /// The hourly closing (from <see cref="PlatformJobs"/>, "Closing ended support visits"): ends every open visit that is over but that no
-    /// request was there to end (<see cref="Check.StaleEnd"/>), through <see cref="EndAsync"/>, so its end lines are written. That is how a visit
-    /// ends when its client is suspended (suspension signs every session out at once, <see cref="Subscriptions.ApplyAsync"/>), or when the
-    /// operator simply walks away. Safe to repeat: a visit already ended writes nothing. Returns how many visits it ended.
+    /// request was there to end (<see cref="Check.StaleEnd"/>), through <see cref="EndAsync"/>, so its end lines are written. This is the fallback:
+    /// suspension ends its client's visits at once (<see cref="Subscriptions.ApplyAsync"/>), and the closing ends them only when that failed,
+    /// or when the operator simply walks away. Safe to repeat: a visit already ended writes nothing. Returns how many visits it ended.
     /// </summary>
     public static async Task<int> CloseStaleAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)
     {
@@ -127,6 +131,30 @@ public static class SupportVisits
             ended += await EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => ids.Contains(v.Id)), group.Key, ct);
         }
         return ended;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="open"/> (the console's Open client sign-in) for the saved visit <paramref name="visitId"/>. If it fails for any
+    /// reason, a cancelled request included, the visit is ended as <see cref="SupportVisitEnds.OpenFailed"/> so it is not left open with no
+    /// session; that end runs on its own platform context and ignores the request's cancellation. A failure of that end is logged (ids only)
+    /// and the first error is rethrown.
+    /// </summary>
+    public static async Task OpenOrEndAsync(IServiceProvider sp, IMemoryCache cache, Guid visitId, Func<Task> open)
+    {
+        try { await open(); }
+        catch
+        {
+            try
+            {
+                await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
+                await EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visitId), SupportVisitEnds.OpenFailed, CancellationToken.None);
+            }
+            catch (Exception end)
+            {
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("SupportVisits").LogError("SupportVisitOpenEndFailed {VisitId} ({Error})", visitId, end.GetType().Name);
+            }
+            throw;
+        }
     }
 
     private sealed record Open(Guid Id, Guid TenantId, Guid OperatorId, string OperatorName, DateTimeOffset StartedAt, Guid? UserSessionId);

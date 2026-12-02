@@ -323,6 +323,31 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
         Assert.Equal(0, await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.UserId == supportA.Id || s.UserId == supportB.Id)));
     }
 
+    /// <summary>Review Focus 4: a start that fails (or is cancelled when the console tab closes) ends its visit instead of leaving it open with no session.</summary>
+    [SkippableTheory]
+    [InlineData(typeof(InvalidOperationException))]
+    [InlineData(typeof(OperationCanceledException))]
+    public async Task A_failed_start_ends_the_visit(Type failure)
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        var visit = Assert.Single(await VisitsAsync(fx, org.Tenant));
+        var cache = fx.Factory!.Services.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+
+        using var scope = fx.Factory.Services.CreateScope();
+        await Assert.ThrowsAsync(failure, () => SupportVisits.OpenOrEndAsync(scope.ServiceProvider, cache, visit.Id, () => throw (Exception)Activator.CreateInstance(failure)!));
+
+        var ended = Assert.Single(await VisitsAsync(fx, org.Tenant));
+        Assert.Equal(SupportVisitEnds.OpenFailed, ended.EndedHow);
+        Assert.NotNull(ended.EndedAt);
+        Assert.Contains(SupportVisitEnds.OpenFailed, Assert.Single(await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == org.Tenant && a.Action == "SupportVisitEnded").ToListAsync())).Changes);
+        Assert.Contains(SupportVisitEnds.OpenFailed, Assert.Single(await DbAsync(fx, db => db.OperatorLogEntries.AsNoTracking().Where(e => e.ClientId == org.Tenant && e.Action == "ClientVisitEnded").ToListAsync())).Changes);
+        Assert.NotNull(await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == ended.UserSessionId).Select(s => s.RevokedAt).SingleAsync()));
+        Assert.Equal(0, await DbAsync(fx, db => db.SupportVisits.IgnoreQueryFilters().CountAsync(v => v.TenantId == org.Tenant && v.EndedAt == null)));
+    }
+
     [SkippableFact]
     public async Task Leave_is_not_for_people()
     {
@@ -331,5 +356,66 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
 
         Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsync("/api/auth/support/leave", null)).StatusCode);
         await Ok(await org.Admin.GetAsync("/api/auth/me")); // still signed in
+    }
+
+    private static async Task<JsonElement> MeUserAsync(HttpClient c) => (await Ok(await c.GetAsync("/api/auth/me"))).GetProperty("user");
+
+    [SkippableFact]
+    public async Task Visit_language_stays_on_the_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+
+        Assert.Equal("ar", Assert.Single(await VisitsAsync(fx, org.Tenant)).Language);
+        var account = await AccountAsync(fx, org.Tenant);
+        Assert.Null(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == account).Select(u => u.Language).SingleAsync()));
+        var user = await MeUserAsync(c);
+        Assert.Equal("ar", user.GetProperty("language").GetString());
+        Assert.Equal("ar", user.GetProperty("languageChoice").GetString());
+
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = (string?)null }));
+
+        user = await MeUserAsync(c);
+        Assert.Equal("en", user.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, user.GetProperty("languageChoice").ValueKind);
+        Assert.Null(Assert.Single(await VisitsAsync(fx, org.Tenant)).Language);
+    }
+
+    [SkippableFact]
+    public async Task A_new_visit_opens_in_the_default()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        await Ok(await c.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+        await Ok(await c.PostAsync("/api/auth/support/leave", null));
+
+        await Ok(await OpenAsync(c, org.Tenant));
+        var again = await MeUserAsync(c);
+        Assert.Equal("en", again.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, again.GetProperty("languageChoice").ValueKind);
+
+        var second = await ConsoleAsync(fx, OperatorRole.Support);
+        await Ok(await OpenAsync(second, org.Tenant));
+        var other = await MeUserAsync(second);
+        Assert.Equal("en", other.GetProperty("language").GetString());
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("languageChoice").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task People_keep_their_own_language()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+
+        await Ok(await org.Admin.PutAsJsonAsync("/api/auth/me/language", new { language = "ar" }));
+
+        Assert.Equal("ar", await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Id == org.AdminId).Select(u => u.Language).SingleAsync()));
+        Assert.Equal("ar", (await MeUserAsync(org.Admin)).GetProperty("languageChoice").GetString());
     }
 }

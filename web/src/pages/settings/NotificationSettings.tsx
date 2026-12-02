@@ -9,10 +9,14 @@ import { useTranslation } from 'react-i18next';
 import { IconMail, IconRefresh, IconSend } from '@tabler/icons-react';
 import { get, post, put } from '@/api/client';
 import type { EmailLogItem, EmailStatusInfo, TenantSettings } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
 import { fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 
 /** i18n key for an e-mail event ("request.submitted" → "request_submitted"; dots separate i18n keys). */
 export const eventKey = (key: string) => key.replace('.', '_');
+
+/** A CWorks support visit has no e-mail address to send a test to (the server refuses it too). */
+export const canSendTestEmail = (me: { support?: unknown } | null | undefined): boolean => !me?.support;
 
 const STATUS_COLOR: Record<EmailLogItem['status'], string> = { Pending: 'blue', Sent: 'teal', Failed: 'red' };
 
@@ -20,6 +24,7 @@ const STATUS_COLOR: Record<EmailLogItem['status'], string> = { Pending: 'blue', 
 export function NotificationSettings() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const { me } = useAuth();
   const { data: status } = useQuery({ queryKey: ['email-status'], queryFn: () => get<EmailStatusInfo>('/email/status') });
   const { data: org } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const { data: log, refetch, isFetching } = useQuery({ queryKey: ['email-log'], queryFn: () => get<EmailLogItem[]>('/email/log') });
@@ -61,7 +66,7 @@ export function NotificationSettings() {
         <Group justify="space-between" align="flex-start">
           <div><Title order={5}>{t('email.title')}</Title><Text c="dimmed" fz="sm">{t('email.hint')}</Text>
             {lastChanged && <Text c="dimmed" fz="xs">{lastChanged}</Text>}</div>
-          <Button variant="light" leftSection={<IconSend size={16} />} onClick={sendTest} disabled={!status.allowed}>{t('email.sendTest')}</Button>
+          {canSendTestEmail(me) && <Button variant="light" leftSection={<IconSend size={16} />} onClick={sendTest} disabled={!status.allowed}>{t('email.sendTest')}</Button>}
         </Group>
         <Switch label={t('email.enabled')} description={t('email.enabledHint')} checked={s.emailEnabled} disabled={!status.allowed}
           onChange={(e) => void save({ emailEnabled: e.currentTarget.checked })} />

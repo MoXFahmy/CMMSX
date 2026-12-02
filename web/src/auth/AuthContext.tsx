@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 import type { Me, Terminology } from '@/api/types';
 import i18n from '@/i18n';
-import { loadedVisitOf, setLoadedVisit } from '@/support';
-import { applyLanguage, pickLanguage } from '@/language';
+import { loadedOf, setLoaded } from '@/support';
+import { applyLanguage, isConsolePath, pickLanguage } from '@/language';
 import { applyListLabels } from '@/components/listLabels';
 
 type AuthValue = {
@@ -27,11 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryKey: ['me'],
     // Which sign-in this page loaded (0.30.1): every later call says so, and a tab whose cookie now belongs to someone else reloads.
     // No answer (signed out) means nothing loaded: nothing is sent until the next sign-in's /me.
-    queryFn: () => get<Me>('/auth/me').then((m) => { setLoadedVisit(loadedVisitOf(m)); return m; }).catch(() => { setLoadedVisit(undefined); return null; }),
+    queryFn: () => get<Me>('/auth/me').then((m) => { setLoaded(loadedOf(m)); return m; }).catch(() => { setLoaded(undefined); return null; }),
     staleTime: 5 * 60_000,
   });
   useEffect(() => {
-    const onUnauthorized = () => { setLoadedVisit(undefined); qc.setQueryData(['me'], null); };
+    const onUnauthorized = () => { setLoaded(undefined); qc.setQueryData(['me'], null); };
     window.addEventListener('cmms:unauthorized', onUnauthorized);
     return () => window.removeEventListener('cmms:unauthorized', onUnauthorized);
   }, [qc]);
@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useMemo(() => applyListLabels(i18n, me?.tenant.settings.listLabels), [labelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The account's language (the person's choice, else the organization's) wins over this device's last one.
   const accountLanguage = me ? pickLanguage(me.user.language) : null;
-  useEffect(() => { if (accountLanguage && accountLanguage !== i18n.language) applyLanguage(accountLanguage); }, [accountLanguage]);
+  useEffect(() => { if (accountLanguage && accountLanguage !== i18n.language && !isConsolePath(window.location.pathname)) applyLanguage(accountLanguage); }, [accountLanguage]);
   const value: AuthValue = {
     me,
     loading: isLoading,

@@ -90,6 +90,32 @@ public class SupportNoticeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Single(await VisitMailsAsync(fx, org.Tenant, org.AdminEmail));
     }
 
+    [SkippableFact]
+    public async Task Only_people_get_the_support_email()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var inactive = await UserAsync(fx, org.Admin, "Administrator", name: "Inactive Admin");
+        var gone = await UserAsync(fx, org.Admin, "Administrator", name: "Gone Admin");
+        var roles = await Ok(await org.Admin.GetAsync("/api/roles"));
+        var adminRole = roles.EnumerateArray().First(r => r.GetProperty("name").GetString() == "Administrator").GetProperty("id").GetGuid();
+        var robot = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/service-accounts", new { fullName = "Robot", roleIds = new[] { adminRole }, isActive = true })));
+        await DbAsync(fx, async db =>
+        {
+            await db.Users.IgnoreQueryFilters().Where(u => u.Id == inactive.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.IsActive, false));
+            await db.Users.IgnoreQueryFilters().Where(u => u.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.AnonymisedAt, DateTimeOffset.UtcNow));
+            return 0;
+        });
+
+        await Ok(await OpenAsync(await ConsoleAsync(fx, OperatorRole.Owner), org.Tenant));
+
+        // The support account itself exists now, with the administrator's rights; it is not a person either.
+        var rows = await DbAsync(fx, db => db.OutboundEmails.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == org.Tenant && e.EventKey == SupportNotice.EventKey).ToListAsync());
+        Assert.Equal(org.AdminEmail, Assert.Single(rows).ToAddress, ignoreCase: true);
+        Assert.NotEqual(Guid.Empty, robot);
+        Assert.True(await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == org.Tenant && u.IsSupportAccount)));
+    }
+
     [SkippableTheory]
     [InlineData("console-expired")]
     [InlineData("console-signed-out")]
@@ -104,6 +130,11 @@ public class SupportNoticeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await OpenAsync(owner, org.Tenant));
         await Ok(await OpenAsync(support, org.Tenant));
         Assert.Equal(2, (await Ok(await org.Admin.GetAsync("/api/alerts"))).GetProperty("supportVisits").GetArrayLength());
+        // A third visit whose operator was switched off since: not named.
+        var gone = await OperatorAsync(fx, OperatorRole.Support);
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.FullName, "Gone Person")));
+        await Ok(await OpenAsync(await SignedInAsync(fx, gone), org.Tenant));
+        await DbAsync(fx, db => db.Operators.Where(o => o.Id == gone.Id).ExecuteUpdateAsync(s => s.SetProperty(o => o.IsActive, false)));
 
         await DbAsync(fx, async db =>
         {

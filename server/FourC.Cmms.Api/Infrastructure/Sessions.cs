@@ -164,6 +164,17 @@ public static class Sessions
             await RejectAsync(ctx);
             return false;
         }
+        if (!visit.ConsoleUsable(now))
+        {
+            // The cached check may be a minute behind: the operator's use of the console since then (written without clearing this cache) must
+            // count, or a live visit ends near the 30-minute mark. The decision is made on the database's own check.
+            var fresh = await SupportVisits.Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visit.Id)).FirstOrDefaultAsync(ct);
+            if (fresh is { EndedAt: null } && fresh.ConsoleUsable(now))
+            {
+                cache.Remove(CacheKey(sid));
+                visit = fresh;
+            }
+        }
         var how = !visit.ConsoleUsable(now) ? visit.ConsoleEnd
             : !http.RequestServices.GetRequiredService<NetworkAllowList>().Allows(VisitorAddress.Ip(http, http.RequestServices.GetRequiredService<IConfiguration>())) ? SupportVisitEnds.Network
             : !visit.ClientAvailable ? SupportVisitEnds.ClientUnavailable
@@ -175,7 +186,7 @@ public static class Sessions
             return false;
         }
         // Every request of a support visit names its visit: the changes it makes are the operator's ("CWorks (Mona)", whatever the claims
-        // say after a security-stamp refresh), and the web compares the header with the visit it loaded.
+        // say after a security-stamp refresh). The header is for diagnosis and tests; an old tab is stopped by SupportVisitGuard before anything runs.
         http.Items[SupportVisits.ItemKey] = new SupportRequest(visit.Id, SupportAccounts.ActorName(visit.OperatorName));
         http.Response.Headers[SupportVisits.VisitHeader] = visit.Id.ToString();
         if (http.Request.Headers[BackgroundHeader] != "1" && now - visit.ConsoleLastSeenAt >= OperatorAuth.TouchEvery)
@@ -233,12 +244,20 @@ public static class Sessions
             return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max,
                 null);
         });
+        var now = DateTimeOffset.UtcNow;
         if (state is not { Active: true })
         {
+            // This branch runs for a session that is no longer active (signed out; suspension reaches it because it signs sessions out). A support visit ends with its refused request (0.30.2), not at the
+            // hourly closing. The cached check isn't trusted for that: the visit is read again, and only a visit that is over is ended.
+            if (state?.Support is { } over)
+            {
+                var fresh = await SupportVisits.Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == over.Id)).FirstOrDefaultAsync(ct);
+                if (fresh is { EndedAt: null } && fresh.StaleEnd(now) is { } how)
+                    await SupportVisits.EndAsync(db, cache, db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == fresh.Id), how, ct);
+            }
             await RejectAsync(ctx);
             return;
         }
-        var now = DateTimeOffset.UtcNow;
         if (state.Support is { } support && !await SupportAllowsAsync(ctx, db, cache, sid, support, now, ct)) return;
         if (state.PasswordExpired)
         {

@@ -119,7 +119,7 @@ CWorks console. Nothing is set up on your side and nothing is counted as a user.
 - **Two activity-log lines for each visit.** **CWorks support visit started** (the person's name and the reason they gave, if any) and
   **CWorks support visit ended** (how it ended and how many minutes it lasted: they left, signed out of the console, the console
   session ran out, their sign-in was reset or they were deactivated, they opened another client, they were outside CWorks' allowed
-  networks, or your organization was suspended or deleted).
+  networks, your organization was suspended or deleted, or the sign-in into your app did not finish).
 - **Every change shows as "CWorks (name)"**, for example "CWorks (Mona)", in the activity log and in each record's History tab. A few
   screens look the person up instead of keeping their name, and show **CWorks support** there (an asset's Created by and Updated by,
   for example). The source column reads **Web**, as for any change made in the browser; only the visit's start line reads **CWorks**.
@@ -131,8 +131,15 @@ CWorks console. Nothing is set up on your side and nothing is counted as a user.
   being set up from 4CSQL, and none for an internal organization.
 - **Settings › Security.** A line says "CWorks support can open your organization to help you. Every visit and change is in your
   activity log." with a **See visits** link (it appears after the first visit).
+- **Old tabs.** The browser holds one sign-in at a time. After CWorks opens your organization, or after anyone signs in as someone
+  else in the same browser, an old tab still open from before no longer belongs to the sign-in the browser holds. From 0.30.2 each
+  office-web tab says which visit and which person it loaded, the technician view says which person, and the server refuses a request
+  from a tab that no longer matches, before anything is saved. The tab shows "This tab belongs to another sign-in. It will reload."
+  and reloads onto whoever is signed in now. The same person signing in again in another tab refuses nothing. Callers that send no
+  such headers (API keys, for example) are not checked.
 - **Your own rules.** Your two-step, allowed networks, one-session-per-person, session-length and password rules do not stop a visit
-  (CWorks' own network rules apply to it instead). They still apply to your people. With full administrator access a CWorks person can also set a person's
+  (CWorks' own network rules apply to it instead). They still apply to your people.
+- **Passwords.** With full administrator access a CWorks person can also set a person's
   password and sign in as them. Setting it is logged as "CWorks (name)", and your sign-in alerts, if on, tell the person about
   the new device.
 - **Allowed networks.** When CWorks saves your list of allowed networks they must tick that it includes your office networks.

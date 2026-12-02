@@ -31,17 +31,24 @@ export function savedLanguage(): Language {
   try { return pickLanguage(localStorage.getItem(KEY)); } catch { return 'en'; }
 }
 
+/** The operator console (/operator and below) is English only, left to right (0.30.2). */
+export const isConsolePath = (pathname: string): boolean => pathname === '/operator' || pathname.startsWith('/operator/');
+
+/** The language to start in: English on the console, else the one last used on this device. */
+export const startLanguage = (pathname: string): Language => (isConsolePath(pathname) ? 'en' : savedLanguage());
+
 /**
  * Switches wording, dates and page direction. dayjs's Arabic months are used without its digit conversion, so dates read
  * "21 نوفمبر 2026".
  */
-export function applyLanguage(code: Language) {
+export function applyLanguage(code: Language, opts?: { remember?: boolean }) {
   void i18n.changeLanguage(code);
   dayjs.locale(code);
   if (typeof document !== 'undefined') {
     document.documentElement.lang = code;
     document.documentElement.dir = directionOf(code);
   }
+  if (opts?.remember === false) return;
   try { localStorage.setItem(KEY, code); } catch { /* private window: this device just won't remember */ }
 }
 

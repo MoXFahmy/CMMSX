@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { ApiError, apiBlob, get, getBackground, post } from '@/api/client';
-import { expectedVisit, isVisitChanged, loadedVisitOf, setLoadedVisit, supportBanner, supportStrip } from './support';
+import { expectedHeaders, isVisitChanged, loadedOf, setLoaded, supportBanner, supportStrip } from './support';
 
 const support = { visitId: 'v1', clientId: 'c1', clientName: 'Acme Plant', operatorName: 'Sam Operator' };
 
@@ -33,22 +33,22 @@ describe('CWorks support access texts (0.30.1)', () => {
     } finally { await i18n.changeLanguage(before); }
   });
 
-  it('the expected visit is unknown before /me answers, "none" without a visit, else the visit id', () => {
-    setLoadedVisit(undefined);
-    expect(expectedVisit()).toBeUndefined();
-    setLoadedVisit(null);
-    expect(expectedVisit()).toBe('none');
-    setLoadedVisit('v1');
-    expect(expectedVisit()).toBe('v1');
-    setLoadedVisit(undefined);
+  it('the expected headers are none before /me answers, "none" without a visit, else the visit id, always with the person', () => {
+    setLoaded(undefined);
+    expect(expectedHeaders()).toEqual({});
+    setLoaded({ userId: 'u1', visitId: null });
+    expect(expectedHeaders()).toEqual({ 'X-Expected-Visit': 'none', 'X-Expected-User': 'u1' });
+    setLoaded({ userId: 'u1', visitId: 'v1' });
+    expect(expectedHeaders()).toEqual({ 'X-Expected-Visit': 'v1', 'X-Expected-User': 'u1' });
+    setLoaded(undefined);
   });
 
-  it('reads the loaded visit from /me: its id, null for no visit, undefined when /me did not answer', () => {
-    expect(loadedVisitOf({ support: support })).toBe('v1');
-    expect(loadedVisitOf({ support: null })).toBeNull();
-    expect(loadedVisitOf({})).toBeNull();
-    expect(loadedVisitOf(null)).toBeUndefined();
-    expect(loadedVisitOf(undefined)).toBeUndefined();
+  it('reads the loaded person and visit from /me: undefined when /me did not answer', () => {
+    expect(loadedOf({ user: { id: 'u1' }, support: support })).toEqual({ userId: 'u1', visitId: 'v1' });
+    expect(loadedOf({ user: { id: 'u1' }, support: null })).toEqual({ userId: 'u1', visitId: null });
+    expect(loadedOf({ user: { id: 'u1' } })).toEqual({ userId: 'u1', visitId: null });
+    expect(loadedOf(null)).toBeUndefined();
+    expect(loadedOf(undefined)).toBeUndefined();
   });
 
   it('only a 409 with the code visit-changed is a changed visit', () => {
@@ -60,13 +60,15 @@ describe('CWorks support access texts (0.30.1)', () => {
 });
 
 describe('the web client and a changed visit (0.30.1, two tabs, R22)', () => {
-  afterEach(() => { vi.unstubAllGlobals(); setLoadedVisit(undefined); });
+  afterEach(() => { vi.unstubAllGlobals(); setLoaded(undefined); });
   const settle = () => new Promise((r) => setTimeout(r, 10));
   const sentHeaders: (string | null)[] = [];
+  const sentUsers: (string | null)[] = [];
   const capture = (status = 200, body = '{}') => {
-    sentHeaders.length = 0;
+    sentHeaders.length = 0; sentUsers.length = 0;
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sentHeaders.push(new Headers(init.headers).get('X-Expected-Visit'));
+      sentUsers.push(new Headers(init.headers).get('X-Expected-User'));
       return new Response(body, { status, headers: { 'Content-Type': 'application/json' } });
     });
   };
@@ -80,28 +82,33 @@ describe('the web client and a changed visit (0.30.1, two tabs, R22)', () => {
 
   it('sends "none" once /me said there is no visit, and the visit id once it named one, on every kind of call', async () => {
     browser(); capture();
-    setLoadedVisit(null);
+    setLoaded({ userId: 'u1', visitId: null });
     await get('/assets');
-    setLoadedVisit('v1');
+    setLoaded({ userId: 'u1', visitId: 'v1' });
     await get('/assets');
     await getBackground('/alerts');
     await post('/assets', { name: 'Pump' });
     await apiBlob('/reports/export');
     expect(sentHeaders).toEqual(['none', 'v1', 'v1', 'v1', 'v1']);
+    expect(sentUsers).toEqual(['u1', 'u1', 'u1', 'u1', 'u1']);
   });
 
   it("never sends it on the console's paths", async () => {
     browser(); capture();
-    setLoadedVisit('v1');
+    setLoaded({ userId: 'u1', visitId: 'v1' });
     await get('/operator/clients');
-    setLoadedVisit(null);
+    setLoaded({ userId: 'u1', visitId: null });
     await get('/operator/me');
     expect(sentHeaders).toEqual([null, null]);
+    expect(sentUsers).toEqual([null, null]);
+    setLoaded(undefined);
+    await get('/assets');
+    expect(sentUsers.slice(2)).toEqual([null]);
   });
 
   it('reloads from the top on a 409 visit-changed, without an error', async () => {
     const assign = browser();
-    setLoadedVisit('v1');
+    setLoaded({ userId: 'u1', visitId: 'v1' });
     capture(409, JSON.stringify({ title: 'This tab belongs to another sign-in. It will reload.', status: 409, code: 'visit-changed' }));
     let settled = false;
     void post('/assets', { name: 'Pump' }).then(() => { settled = true; }, () => { settled = true; });
@@ -112,7 +119,7 @@ describe('the web client and a changed visit (0.30.1, two tabs, R22)', () => {
 
   it('treats any other 409 as an ordinary error', async () => {
     const assign = browser();
-    setLoadedVisit('v1');
+    setLoaded({ userId: 'u1', visitId: 'v1' });
     capture(409, JSON.stringify({ title: 'Someone else changed this order.', status: 409, code: 'concurrency' }));
     await expect(post('/assets', { name: 'Pump' })).rejects.toBeInstanceOf(ApiError);
     expect(assign).not.toHaveBeenCalled();
@@ -120,7 +127,7 @@ describe('the web client and a changed visit (0.30.1, two tabs, R22)', () => {
 
   it('no longer reloads on the X-Support-Visit answer header alone: the reload keys off the 409', async () => {
     const assign = browser();
-    setLoadedVisit('v1');
+    setLoaded({ userId: 'u1', visitId: 'v1' });
     vi.stubGlobal('fetch', async () => new Response('{}', { status: 200, headers: { 'X-Support-Visit': 'v2' } }));
     await get('/assets');
     expect(assign).not.toHaveBeenCalled();

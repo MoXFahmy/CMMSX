@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, post } from '@/api/client';
+import { setLoaded } from '@/support';
 import { appVersionLabel, fromNow, handleFormError, notifyError } from '@/components/utils';
 import { PASSWORD_EXPIRED_FLAG, cardFor, endsSteps, signInStep } from './auth/signIn';
 import { endedText, takeSessionEnded } from './settings/sessions';
@@ -150,6 +151,8 @@ export function LoginPage() {
   const after = useAfterLogin();
   const registrationOpen = useRegistrationOpen();
   const passkeys = usePasskeysOffered();
+  // Signing in again starts a new page life: nothing from the last person's sign-in is carried (0.30.2).
+  useEffect(() => { setLoaded(undefined); }, []);
   const [busy, setBusy] = useState(false);
   const [expired] = useState(takeExpiredNotice);
   // 0.30.0: an organization's session limit ended the sign-in (idle or maximum length).

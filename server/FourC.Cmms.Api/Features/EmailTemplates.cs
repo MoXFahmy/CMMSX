@@ -57,21 +57,21 @@ public static class EmailTemplates
         "Confirm your e-mail address for CMX", "Confirm your e-mail address",
         [("Organization", org)],
         "Select the button to confirm your e-mail address and start using CMX. The link works for 48 hours and once only. If you didn't sign up, you can ignore this e-mail.",
-        link, "Confirm e-mail address");
+        link, "Confirm e-mail address", system: true);
 
     /// <summary>The link that lets an invited person choose their password (0.29.4).</summary>
     public static EmailContent Invitation(string org, string link) => Layout(org,
         "You're invited to CMX", "Set your password to start using CMX",
         [("Organization", org)],
         "Select the button to choose your password. The link works for 7 days and once only.",
-        link, "Set your password");
+        link, "Set your password", system: true);
 
     /// <summary>The link that lets someone who forgot their password choose a new one (0.29.4).</summary>
     public static EmailContent PasswordReset(string org, string link) => Layout(org,
         "Reset your CMX password", "Choose a new password",
         [("Organization", org)],
         "Select the button to choose a new password. The link works for 1 hour and once only. If you didn't ask for this, you can ignore this e-mail; your password stays the same.",
-        link, "Choose a new password");
+        link, "Choose a new password", system: true);
 
     /// <summary>A plain notice that a person's two-step sign-in changed (0.30.0): no link, no token. <paramref name="actorName"/> is the administrator who reset it.</summary>
     public static EmailContent TwoStepChanged(string org, TwoStepNotice kind, string? actorName)
@@ -82,17 +82,17 @@ public static class EmailTemplates
         {
             TwoStepNotice.TurnedOn => Layout(org, "Two-step sign-in was turned on for your CMX account", "Two-step sign-in is on", facts,
                 "Two-step sign-in was turned on for your account. From now on, signing in needs a code from your authenticator app. If this wasn't you, contact your administrator right away.",
-                null, ""),
+                null, "", system: true),
             TwoStepNotice.TurnedOff => Layout(org, "Two-step sign-in was turned off for your CMX account", "Two-step sign-in is off", facts,
-                "Two-step sign-in was turned off for your account. If this wasn't you, change your password and contact your administrator right away.", null, ""),
+                "Two-step sign-in was turned off for your account. If this wasn't you, change your password and contact your administrator right away.", null, "", system: true),
             TwoStepNotice.ResetByAdmin => Layout(org, "Your CMX two-step sign-in was reset", "Two-step sign-in was reset", facts,
-                "An administrator reset two-step sign-in for your account. You may need to set it up again the next time you sign in.", null, ""),
+                "An administrator reset two-step sign-in for your account. You may need to set it up again the next time you sign in.", null, "", system: true),
             TwoStepNotice.CodesReplaced => Layout(org, "Your CMX recovery codes were replaced", "New recovery codes", facts,
-                "New recovery codes were made for your account. The old ones no longer work. If this wasn't you, contact your administrator right away.", null, ""),
+                "New recovery codes were made for your account. The old ones no longer work. If this wasn't you, contact your administrator right away.", null, "", system: true),
             TwoStepNotice.AuthenticatorReplaced => Layout(org, "Your CMX authenticator app was changed", "Authenticator app changed", facts,
-                "The authenticator app for your account was changed: codes now come from the new one, and the old one no longer works. If this wasn't you, contact your administrator right away.", null, ""),
+                "The authenticator app for your account was changed: codes now come from the new one, and the old one no longer works. If this wasn't you, contact your administrator right away.", null, "", system: true),
             _ => Layout(org, "A passkey was added to your CMX account", "Passkey added", facts,
-                "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.", null, ""),
+                "A passkey was added to your account. If this wasn't you, remove it in My account and contact your administrator right away.", null, "", system: true),
         };
     }
 
@@ -108,14 +108,14 @@ public static class EmailTemplates
         return Layout(org, "New sign-in to your CMX account", "New sign-in to your account",
             [("Organization", org), ("Time", when), ("Device", device), ("Country", country is null ? null : SignInAlerts.CountryName(country))],
             "Your account was just signed in to from a device or country you haven't used lately. If this was you, there is nothing to do. If it wasn't, sign out the devices you don't know and change your password, then tell your administrator.",
-            devicesLink, "See your devices");
+            devicesLink, "See your devices", system: true);
     }
 
     /// <summary>
     /// CWorks support opened the organization (0.30.1): when (the organization's time zone), who, and why when they said. Every change they make
     /// shows in the activity log as CWorks (operator).
     /// </summary>
-    public static EmailContent SupportVisitStarted(string org, string operatorName, DateTimeOffset at, string? reason, string? timeZone = null)
+    public static EmailContent SupportVisitStarted(string org, string operatorName, DateTimeOffset at, string? reason, string? timeZone)
     {
         var zone = FourC.Cmms.Core.Work.Sla.Zone(timeZone);
         var culture = Translator.CurrentLanguage == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.InvariantCulture;
@@ -124,7 +124,7 @@ public static class EmailTemplates
         if (!string.IsNullOrWhiteSpace(reason)) lines.Add(Translator.T($"Reason: {reason}"));
         lines.Add(Translator.T($"Every change they make is listed in your activity log as CWorks ({operatorName})."));
         return Layout(org, "CWorks support opened your CMX organization", "CWorks support opened your CMX organization",
-            [("Organization", org)], string.Join("\n", lines), null, "");
+            [("Organization", org)], string.Join("\n", lines), null, "", system: true, paragraphTranslated: true);
     }
 
     /// <summary>The quarterly access review has fallen due (0.30.0): sent to the people who manage settings, once for each due date.</summary>
@@ -132,33 +132,33 @@ public static class EmailTemplates
         "Your CMX access review is due", "Your access review is due",
         [("Organization", org), ("Due on", Translator.Date(dueOn))],
         "It has been three months since the last access review was signed off. Go through who can sign in and what they can reach, then sign it off.",
-        link, "Open the security overview");
+        link, "Open the security overview", system: true);
 
     /// <summary>The monthly copy of the organization's data is ready (0.30.0): sent to the administrators who see every site.</summary>
     public static EmailContent MonthlyExportReady(string org, DateOnly downloadUntil, string? link) => Layout(org,
         "Your monthly copy of CMX data is ready", "Your monthly copy of CMX data is ready",
         [("Organization", org), ("Download until", Translator.Date(downloadUntil))],
         "Your monthly copy of CMX data is ready. Download it within 7 days from Settings > Your data (you need to sign in).",
-        link, "Open Your data");
+        link, "Open Your data", system: true);
 
     /// <summary>A subscription is about to end (0.29.4): sent to the organization's administrators.</summary>
     public static EmailContent SubscriptionReminder(string org, DateOnly endsOn, int days) => Layout(org,
         $"Your CMX subscription ends on {Translator.Date(endsOn)}", $"Your CMX subscription ends in {days} days",
         [("Organization", org), ("Ends on", Translator.Date(endsOn))],
-        $"From {Translator.Date(endsOn)} you can only view and export your data, for 14 days. After that, nobody can sign in. Contact CWorks to renew.", null, "");
+        $"From {Translator.Date(endsOn)} you can only view and export your data, for 14 days. After that, nobody can sign in. Contact CWorks to renew.", null, "", system: true);
 
     /// <summary>CWorks' copy of a subscription reminder (0.29.4): always English, and it names the organization.</summary>
     public static EmailContent SubscriptionReminderCopy(string org, DateOnly endsOn, int days) => Layout("CMX",
         $"Subscription ending: {org} ends on {Translator.Date(endsOn)}", $"{org}'s CMX subscription ends in {days} days",
         [("Organization", org), ("Ends on", Translator.Date(endsOn))],
-        "Its administrators have been sent the same reminder.", null, "", platform: true);
+        "Its administrators have been sent the same reminder.", null, "", system: true);
 
     /// <summary>The link a CWorks operator uses to choose a console password and connect an authenticator app (0.29.4): a platform e-mail, always English.</summary>
     public static EmailContent OperatorSetup(string name, string link) => Layout("CMX",
         "Set up your CMX console sign-in", "Set up your sign-in to the CMX console",
         [("Name", name)],
         "Select the button to choose your password and connect an authenticator app. The link works for 24 hours and once only. If you weren't expecting this, you can ignore this e-mail.",
-        link, "Set up your sign-in", platform: true);
+        link, "Set up your sign-in", system: true);
 
     /// <summary>
     /// The certificate of a finished client deletion (0.30.0), e-mailed by an Owner to an address typed at that moment: a platform e-mail, always English. It is
@@ -183,7 +183,7 @@ public static class EmailTemplates
              ("London files erased", files), ("London old versions gone by", Translator.Date(f.LondonVersionsGoneBy)),
              ("File copies in Ireland purged", f.IrelandPurgedAt is { } p ? Day(p) : "Not yet"), ("Database backups gone by", Translator.Date(f.DatabaseCopiesGoneBy)),
              ("Status", f.Final ? "Final" : "Provisional"), ("Verification code", f.Code)],
-            paragraph, link, "Verify this certificate", platform: true);
+            paragraph, link, "Verify this certificate", system: true);
     }
 
     /// <summary>
@@ -206,8 +206,8 @@ public static class EmailTemplates
         };
         if (clientDeleted)
             return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)],
-                $"The client has been deleted since, with its report. The console's operator log records how the {what} ended.", link, "Open the deletions", platform: true);
-        return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", platform: true);
+                $"The client has been deleted since, with its report. The console's operator log records how the {what} ended.", link, "Open the deletions", system: true);
+        return Layout("CMX", $"4CSQL {what} {outcome}: {client}", heading, [("Client", client)], paragraph, link, "Open the client", system: true);
     }
 
     /// <summary>A background check or import finished (0.26.0).</summary>
@@ -401,17 +401,20 @@ public static class EmailTemplates
     private static (string, string?)[] WorkOrderLines(WorkOrderFacts w) =>
         [("Work order", $"{w.Number} · {w.Title}"), ("Priority", w.Priority.ToString()), ("Due", w.DueDate is { } d ? Translator.Date(d) : null), ("Where", w.Place?.ToString())];
 
-    /// <summary>Builds both bodies. Facts with no value are left out.</summary>
+    /// <summary>
+    /// Builds both bodies. Facts with no value are left out. <paramref name="system"/>: an e-mail nobody can turn off (CWorks' own platform e-mails and the
+    /// client's system e-mails); no settings line. <paramref name="paragraphTranslated"/>: the caller already translated the paragraph, line by line.
+    /// </summary>
     public static EmailContent Layout(string org, string subject, string heading, IEnumerable<(string Label, string? Value)> facts, string? paragraph,
-        string? link, string linkText, string? extraHtml = null, string? extraText = null, bool platform = false)
+        string? link, string linkText, string? extraHtml = null, string? extraText = null, bool system = false, bool paragraphTranslated = false)
     {
         // In the language set for this recipient (EmailOutbox): fixed words translated, people's own text left as typed.
         subject = Translator.T(subject); heading = Translator.T(heading); linkText = Translator.T(linkText);
-        paragraph = paragraph is null ? null : Translator.T(paragraph);
+        if (!paragraphTranslated && paragraph is not null) paragraph = Translator.T(paragraph);
         var rtl = Translator.CurrentLanguage == "ar";
         var rows = facts.Where(f => !string.IsNullOrWhiteSpace(f.Value)).Select(f => (Label: Translator.T(f.Label), Value: TranslateFixed(f.Label, f.Value))).ToList();
-        // A platform e-mail (CWorks to its own operators) has no organization settings to change.
-        var footer = platform ? org : $"{org} · {Translator.T("Change your e-mail settings in CMX.")}";
+        // A system e-mail is one nobody can turn off (CWorks' own platform e-mails, the client's sign-up, sign-in and security notices): no settings line.
+        var footer = system ? org : $"{org} · {Translator.T("Change your e-mail settings in CMX.")}";
         var h = new StringBuilder();
         h.Append(rtl
             ? "<!doctype html><html dir=\"rtl\" lang=\"ar\"><body dir=\"rtl\" style=\"margin:0;padding:24px;background:#f4f6f8;font-family:Segoe UI,Tahoma,Arial,sans-serif;color:#17212b;text-align:right\">"
