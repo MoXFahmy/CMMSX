@@ -296,6 +296,9 @@ public static class WorkRequestEndpoints
     internal static async Task<WorkRequest> CreateFollowUpAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, RequestInput input, Action<WorkRequest> configure,
         CancellationToken ct) => (await CreateCoreAsync(db, ctx, mail, input, new Validator(), null, ct, configure)).Request!;
 
+    /// <summary>The requester name's column length.</summary>
+    private const int MaxRequesterName = 200;
+
     private static async Task<(Validator V, WorkRequest? Request)> CreateCoreAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, RequestInput input, Validator v,
         DateTimeOffset? raisedAt, CancellationToken ct, Action<WorkRequest>? configure = null)
     {
@@ -305,11 +308,16 @@ public static class WorkRequestEndpoints
         var number = await Numbering.NextAsync(db, sequence, prefix, 5,
             n => db.WorkRequests.AllSites().AnyAsync(r => r.Number == n, ct), p => db.WorkRequests.AllSites().Where(r => r.Number.StartsWith(p)).Select(r => r.Number).ToListAsync(ct), ct);
         var me = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId, ct);
+        // Raised in a CWorks support visit (0.30.1, R28): the requester is the operator as the changes name them ("CWorks (Mona)"), and the
+        // hidden account's made-up address (and phone) are never copied onto the client's request.
+        var support = me?.IsSupportAccount == true;
+        var myName = support ? (ctx.UserName is { Length: > MaxRequesterName } n ? n[..MaxRequesterName] : ctx.UserName) : me?.FullName;
         var r = new WorkRequest
         {
             Number = number, Title = input.Title.Trim(), Description = input.Description.Clean(), SiteId = input.SiteId, LocationId = input.LocationId, AssetId = input.AssetId,
             Priority = input.Priority, Type = input.Type, RequiredBy = input.RequiredBy,
-            RequesterName = input.RequesterName.Clean() ?? me?.FullName, RequesterEmail = input.RequesterEmail.Clean() ?? me?.Email, RequesterPhone = input.RequesterPhone.Clean() ?? me?.Phone,
+            RequesterName = input.RequesterName.Clean() ?? myName,
+            RequesterEmail = input.RequesterEmail.Clean() ?? (support ? null : me?.Email), RequesterPhone = input.RequesterPhone.Clean() ?? (support ? null : me?.Phone),
             RequestTypeId = input.RequestTypeId, ExtraRecipientIds = (input.ExtraRecipientIds ?? []).Distinct().ToList(), AccessWindows = AccessWindows.Clean(input.AccessWindows),
             SymptomId = input.SymptomId, CostCentreId = input.CostCentreId,
         };

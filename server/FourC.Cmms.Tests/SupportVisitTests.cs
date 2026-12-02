@@ -99,6 +99,30 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
         Assert.Equal(await AccountAsync(fx, org.Tenant), created.UserId);
     }
 
+    /// <summary>R28: a request raised in a visit names the operator and never carries the hidden account's made-up address or phone.</summary>
+    [SkippableFact]
+    public async Task Work_request_in_a_visit_stores_no_support_address()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+        object Request(string title) => new { title, siteId = org.Site, locationId = org.Location, priority = "Low", type = "Corrective" };
+
+        var inVisit = Id(await Ok(await c.PostAsJsonAsync("/api/work-requests", Request("Light flickers (visit)"))));
+        var byPerson = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-requests", Request("Light flickers (admin)"))));
+
+        var visit = await DbAsync(fx, db => db.WorkRequests.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.Id == inVisit));
+        Assert.Equal("CWorks (Owner Person)", visit.RequesterName);
+        Assert.Null(visit.RequesterEmail);
+        Assert.Null(visit.RequesterPhone);
+        Assert.Equal(JsonValueKind.Null, (await Ok(await c.GetAsync($"/api/work-requests/{inVisit}"))).GetProperty("requesterEmail").ValueKind);
+        // The organization's own people still get their name and address copied in.
+        var own = await DbAsync(fx, db => db.WorkRequests.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.Id == byPerson));
+        Assert.Equal("Admin", own.RequesterName);
+        Assert.Equal(org.AdminEmail, own.RequesterEmail);
+    }
+
     [SkippableFact]
     public async Task Name_survives_claims_refresh()
     {

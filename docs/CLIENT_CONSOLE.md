@@ -125,7 +125,7 @@ A few places look a person up by their account instead of keeping the name writt
 **CWorks support**, shows without yours:
 - the e-mail a person gets when an administrator signs them out everywhere with **Reset two-step** (who reset it);
 - an asset's **Created by** and **Updated by**, and **Transferred by** in its transfers;
-- a work request's **Requester** when none is typed in, and **Decided by**;
+- a work request's **Decided by** (a request you raise without typing a requester names you, with no e-mail or phone);
 - **Uploaded by** on a record's attachments and in **Settings › Storage**;
 - the activity log's person filter, by design: choose **CWorks support** there to see every visit and change.
 
