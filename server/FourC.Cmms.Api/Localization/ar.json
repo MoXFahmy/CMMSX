@@ -1566,5 +1566,7 @@
  "This person was deactivated in this review. To bring them back, make them active again on the Users page.": "تم إيقاف هذا الشخص في هذه المراجعة. لإعادته، فعّله من جديد في صفحة المستخدمين.",
  "This review's saved data can't be read, so nothing was changed. Contact CWorks.": "تعذّرت قراءة البيانات المحفوظة لهذه المراجعة، لذلك لم يتم تغيير أي شيء. تواصل مع CWorks.",
  "Not available in a CWorks support visit.": "غير متاح أثناء زيارة دعم CWorks.",
- "This tab belongs to another sign-in. It will reload.": "علامة التبويب هذه تخص تسجيل دخول آخر، وسيُعاد تحميلها."
+ "This tab belongs to another sign-in. It will reload.": "علامة التبويب هذه تخص تسجيل دخول آخر، وسيُعاد تحميلها.",
+ "Only completed or closed work can have its codes corrected here.": "لا يمكن تصحيح الأكواد هنا إلا للأعمال المكتملة أو المغلقة.",
+ "There is nothing to confirm on this work order.": "لا يوجد ما يُؤكَّد في أمر العمل هذا."
 }

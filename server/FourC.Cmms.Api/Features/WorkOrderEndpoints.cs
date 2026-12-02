@@ -65,6 +65,8 @@ public static class WorkOrderEndpoints
         public string? SymptomId { get; set; }
         public string? CauseId { get; set; }
         public string? RemedyId { get; set; }
+        /// <summary>The code check (0.31.0): "flagged", "reviewed" (confirmed or changed) or "any" (flagged or reviewed). Nothing while the check is off.</summary>
+        public string? CodeCheck { get; set; }
         /// <summary>The failure tree's work (0.14.0): a code recorded, or a breakdown — so a report line opens the same work orders.</summary>
         public bool? InFailureTree { get; set; }
         public bool? Mine { get; set; }
@@ -109,7 +111,8 @@ public static class WorkOrderEndpoints
         List<string> Assignees, DateOnly? DueDate, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, bool IsOverdue,
         DateTimeOffset? DueAt, DateTimeOffset? StartBy, DateTimeOffset? RespondedAt, SlaState ResponseState, SlaState CompletionState, string? TeamName = null,
         string? CancelReasonName = null, bool OnlyWhenStopped = false, Guid? GroupId = null, string? GroupNumber = null,
-        string? SymptomName = null, string? CauseName = null, string? RemedyName = null);
+        string? SymptomName = null, string? CauseName = null, string? RemedyName = null,
+        CodeCheckStatus? CodeCheckStatus = null, List<CodeCheckReason>? CodeCheckReasons = null);
 
     public static void MapWorkOrderEndpoints(this RouteGroupBuilder api)
     {
@@ -261,6 +264,7 @@ public static class WorkOrderEndpoints
                 Source = await Checklists.SourceAsync(db, w.SourceWorkOrderId, w.SourceTaskId, ct), Points = stepPoints,
                 Labor = labor, Costs = costs, Parts = parts, PlannedParts = planned, Signatures = signatures, Contractors = contractors,
                 w.ContractId, Contract = contract, CoveredBy = coveredBy,
+                CodeCheck = settings.CodeCheckEnabled ? CodeQuality.CodeCheckDto.From(await db.WorkOrderCodeChecks.AsNoTracking().FirstOrDefaultAsync(c => c.WorkOrderId == id, ct)) : null,
                 w.CostCentreId, CostCentrePath = w.CostCentreId is { } cc ? (await CostCentreEndpoints.PathsAsync(db, ct)).GetValueOrDefault(cc) : null,
                 Planned = new
                 {
@@ -763,6 +767,10 @@ public static class WorkOrderEndpoints
             RemedyName = ar && w.Remedy!.NameAr != null ? w.Remedy.NameAr : w.Remedy!.Name,
         }).ToPagedAsync(page, pageSize, ct, maxPageSize);
         var names = await LocationEndpoints.ResolvePathNamesAsync(db, paged.Items.Select(i => i.LocationPath), ct);
+        var pageIds = paged.Items.Select(i => i.Id).ToList();
+        var checks = settings.CodeCheckEnabled
+            ? (await db.WorkOrderCodeChecks.AsNoTracking().Where(c => pageIds.Contains(c.WorkOrderId) && c.Status != CodeCheckStatus.Cleared).ToListAsync(ct)).ToDictionary(c => c.WorkOrderId)
+            : [];
         return new PagedResult<WorkOrderListItem>(paged.Items.Select(w =>
         {
             var sla = SlaQueries.Work(settings, w.Priority, w.Status, w.StartBy, w.RespondedAt, w.DueAt, w.DueFromTarget, w.CompletedAt, now);
@@ -770,7 +778,7 @@ public static class WorkOrderEndpoints
                 w.SiteId, w.SiteName, w.LocationId, w.LocationPath is null ? null : names(w.LocationPath), w.AssetId, w.AssetNumber, w.AssetName, w.TradeName,
                 w.Assignees, w.DueDate, w.CreatedAt, w.CompletedAt, sla.Completion == SlaState.Late || sla.Response == SlaState.Late,
                 w.DueAt, w.StartBy, w.RespondedAt, sla.Response, sla.Completion, w.TeamName, w.CancelReasonName, w.OnlyWhenStopped, w.GroupId, w.GroupNumber,
-                w.SymptomName, w.CauseName, w.RemedyName);
+                w.SymptomName, w.CauseName, w.RemedyName, checks.GetValueOrDefault(w.Id)?.Status, checks.GetValueOrDefault(w.Id)?.Reasons);
         }).ToList(), paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -811,6 +819,17 @@ public static class WorkOrderEndpoints
         if (f.SymptomId is { Length: > 0 } sy) q = sy == "none" ? q.Where(w => w.SymptomId == null) : Guid.TryParse(sy, out var syId) ? q.Where(w => w.SymptomId == syId) : q;
         if (f.CauseId is { Length: > 0 } ca) q = ca == "none" ? q.Where(w => w.FailureCodeId == null) : Guid.TryParse(ca, out var caId) ? q.Where(w => w.FailureCodeId == caId) : q;
         if (f.InFailureTree == true) q = ReportEndpoints.InFailureTree(q);
+        if (f.CodeCheck?.ToLowerInvariant() is { Length: > 0 } cc)
+        {
+            var checks = (await SlaQueries.SettingsAsync(db, ct)).CodeCheckEnabled ? db.WorkOrderCodeChecks.AsNoTracking() : db.WorkOrderCodeChecks.Where(_ => false);
+            q = cc switch
+            {
+                "flagged" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status == CodeCheckStatus.Flagged)),
+                "reviewed" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && (c.Status == CodeCheckStatus.Confirmed || c.Status == CodeCheckStatus.Changed))),
+                "any" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status != CodeCheckStatus.Cleared)),
+                _ => q,
+            };
+        }
         if (f.RemedyId is { Length: > 0 } re) q = re == "none" ? q.Where(w => w.RemedyId == null) : Guid.TryParse(re, out var reId) ? q.Where(w => w.RemedyId == reId) : q;
         if (f.CreatedTo is { } ctd && ctd < DateOnly.MaxValue) { var before = new DateTimeOffset(ctd.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); q = q.Where(w => w.CreatedAt < before); }
         if (f.DueFrom is { } df) q = q.Where(w => w.DueDate >= df);
