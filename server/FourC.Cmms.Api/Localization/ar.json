@@ -1574,5 +1574,13 @@
  "Choose to count the jobs or to flag them.": "اختر عدّ الأعمال أو وضع علامة عليها.",
  "Flagged, still to check": "عليها علامة وتنتظر الفحص",
  "Checked by a supervisor": "راجعها مشرف",
- "Flagged": "عليها علامة"
+ "Flagged": "عليها علامة",
+ "Missing": "رمز ناقص",
+ "Unusual pair": "تركيب غير مألوف",
+ "Passed over": "اقتراح متجاوَز",
+ "Catch all": "رمز عام",
+ "No notes": "بلا ملاحظات",
+ "Confirmed": "مؤكَّدة",
+ "Changed": "مُصحَّحة",
+ "Cleared": "أُزيلت العلامة"
 }
