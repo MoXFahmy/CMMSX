@@ -275,6 +275,7 @@ api.MapRequestFeedbackEndpoints();
 api.MapStockCountEndpoints();
 api.MapWorkOrderEndpoints();
 api.MapCodeEndpoints();
+FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
 api.MapDowntimeEndpoints();
 api.MapPlanningEndpoints();
 api.MapPlanningBoardEndpoints();
