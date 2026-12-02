@@ -5,7 +5,7 @@ import { get } from '@/api/client';
 import type { Me, Terminology } from '@/api/types';
 import i18n from '@/i18n';
 import { loadedOf, setLoaded } from '@/support';
-import { applyLanguage, pickLanguage } from '@/language';
+import { applyLanguage, isConsolePath, pickLanguage } from '@/language';
 import { applyListLabels } from '@/components/listLabels';
 
 type AuthValue = {
@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useMemo(() => applyListLabels(i18n, me?.tenant.settings.listLabels), [labelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The account's language (the person's choice, else the organization's) wins over this device's last one.
   const accountLanguage = me ? pickLanguage(me.user.language) : null;
-  useEffect(() => { if (accountLanguage && accountLanguage !== i18n.language) applyLanguage(accountLanguage); }, [accountLanguage]);
+  useEffect(() => { if (accountLanguage && accountLanguage !== i18n.language && !isConsolePath(window.location.pathname)) applyLanguage(accountLanguage); }, [accountLanguage]);
   const value: AuthValue = {
     me,
     loading: isLoading,

@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { put } from '@/api/client';
 import i18n from './i18n';
-import { applyLanguage, directionOf, numberLocale, pickLanguage, switchLanguage } from './language';
+import { applyLanguage, directionOf, isConsolePath, numberLocale, pickLanguage, startLanguage, switchLanguage } from './language';
 import { fmtDate, fmtNumber, fromNow } from '@/components/utils';
 import { span } from '@/components/sla';
 import { fmtDateTime, fmtMoney, fmtPrice, hoursText } from '@/components/utils';
@@ -90,5 +90,36 @@ describe('switching language (0.29.2)', () => {
     await switchLanguage('ar', qc, false);
     expect(put).not.toHaveBeenCalled();
     expect(spy).toHaveBeenCalledWith();
+  });
+});
+
+describe('the console is English', () => {
+  const store = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('recognises console paths', () => {
+    expect(isConsolePath('/operator')).toBe(true);
+    expect(isConsolePath('/operator/clients/x')).toBe(true);
+    expect(isConsolePath('/operatorx')).toBe(false);
+    expect(isConsolePath('/')).toBe(false);
+  });
+
+  it('starts English on a console path whatever the device last used, Arabic elsewhere', () => {
+    vi.stubGlobal('localStorage', store());
+    localStorage.setItem('cmx.language', 'ar');
+    expect(startLanguage('/operator/clients/x')).toBe('en');
+    expect(startLanguage('/')).toBe('ar');
+  });
+
+  it('remember: false leaves the stored language alone', () => {
+    vi.stubGlobal('localStorage', store());
+    localStorage.setItem('cmx.language', 'ar');
+    applyLanguage('en', { remember: false });
+    expect(localStorage.getItem('cmx.language')).toBe('ar');
+    applyLanguage('en');
+    expect(localStorage.getItem('cmx.language')).toBe('en');
   });
 });

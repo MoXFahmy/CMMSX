@@ -1,7 +1,8 @@
-import { Center, Loader, Text } from '@mantine/core';
+import { Center, Loader, Text, useDirection } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
+import { applyLanguage } from '@/language';
 import { OPERATOR_SIGNED_OUT } from './api';
 import { ClientPage } from './ClientPage';
 import { ClientsPage } from './ClientsPage';
@@ -49,6 +50,11 @@ function Signed() {
 
 /** Everything under /operator: its own sign-in and setup pages, and the console behind a session. English only. */
 export function OperatorApp() {
+  const { setDirection } = useDirection();
+  useEffect(() => {
+    applyLanguage('en', { remember: false });
+    setDirection('ltr');
+  }, [setDirection]);
   return (
     <Routes>
       <Route path="/operator/sign-in" element={<SignInPage />} />
