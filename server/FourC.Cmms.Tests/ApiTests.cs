@@ -46,6 +46,7 @@ public class ApiFixture : IAsyncLifetime
             b.UseSetting("Platform:JobsAutoRun", "false"); // the platform jobs (0.29.0: unconfirmed sign-ups, backups) run only when a test calls them
             b.UseSetting("Deletion:AutoRun", "false"); // client deletions (0.29.7) finish when a test runs ClientDeletionWorker.RunOnceAsync
             b.UseSetting("Import:SchedulerAutoRun", "false"); // 4CSQL checks and imports (0.29.7) start when a test runs LegacyImportScheduler.RunOnceAsync
+            b.UseSetting("CodeCheck:AutoRun", "false"); // past code check runs (0.31.0) are done when a test runs CodeCheckRunWorker.RunNextAsync
             // Public sign-up has been closed by default since 0.29.4 (CWorks creates every organization); the tests create theirs through it,
             // so it is open here (set before Configure, so a fixture can close it again).
             if (OpenSignUp) b.UseSetting("Auth:AllowRegistration", "true");

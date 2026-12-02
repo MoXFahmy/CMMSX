@@ -17,13 +17,29 @@ public sealed record CodeCheckDto(CodeCheckStatus Status, List<CodeCheckReason> 
 /// <summary>A supervisor's decision on a work order's codes (0.31.0): correct them, or confirm them as they are. Null clears a code.</summary>
 public sealed record CodesInput(Guid? SymptomId, Guid? CauseId, Guid? RemedyId);
 
-/// <summary>A supervisor's review of finished work's codes: correct them, confirm one, confirm many. Needs <c>workorders.close</c>.</summary>
+/// <summary>A past check run as the settings page shows it (0.31.0). <c>Counts</c> is the number of jobs per reason.</summary>
+public sealed record CodeCheckRunDto(Guid Id, CodeCheckRunMode Mode, CodeCheckRunStatus Status, string RequestedByName, DateTimeOffset RequestedAt,
+    DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt, int Total, Dictionary<CodeCheckReason, int> Counts, string? Error)
+{
+    public static CodeCheckRunDto From(CodeCheckRun r) =>
+        new(r.Id, r.Mode, r.Status, r.RequestedByName, r.RequestedAt, r.StartedAt, r.FinishedAt, r.Total, r.Counts, r.Error);
+}
+
+/// <summary>
+/// A supervisor's review of finished work's codes: correct them, confirm one, confirm many (<c>workorders.close</c>). And the past 12 months
+/// check: an administrator queues a count, then the flagging (<c>settings.manage</c>); <see cref="CodeCheckRunWorker"/> does the runs.
+/// </summary>
 public static class CodeCheckEndpoints
 {
     public const string OnlyFinished = "Only completed or closed work can have its codes corrected here.";
     public const string NothingToConfirm = "There is nothing to confirm on this work order.";
+    public const string CheckOff = "The code check is off for this organization.";
+    public const string AlreadyRunning = "A check is already running.";
+    public const string ChooseMode = "Choose to count the jobs or to flag them.";
 
     private sealed record ConfirmInput(Guid[]? Ids);
+
+    private sealed record RunInput(CodeCheckRunMode Mode);
 
     public static void Map(RouteGroupBuilder api)
     {
@@ -82,6 +98,33 @@ public static class CodeCheckEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { Confirmed = confirmed, Skipped = skipped });
         }).RequirePermission(Permissions.WorkOrdersClose);
+
+        var runs = api.MapGroup("/code-check/runs").WithTags("Settings");
+
+        runs.MapGet("/latest", async (CmmsDbContext db, CancellationToken ct) =>
+            await db.CodeCheckRuns.AsNoTracking().OrderByDescending(r => r.RequestedAt).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct) is { } run
+                ? Results.Ok(CodeCheckRunDto.From(run))
+                : Results.NoContent()).RequirePermission(Permissions.SettingsManage);
+
+        // Queues a run: a count first, then the flagging. One run per organization at a time; the worker picks it up within seconds.
+        runs.MapPost("", async (RunInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            var v = new Validator().When(!Enum.IsDefined(input.Mode), "mode", ChooseMode);
+            if (!v.IsValid) return v.Problem();
+            if (!(await SlaQueries.SettingsAsync(db, ct)).CodeCheckEnabled) return Results.Problem(title: Translator.T(CheckOff), statusCode: 409);
+            if (await db.CodeCheckRuns.AnyAsync(r => r.Status == CodeCheckRunStatus.Queued || r.Status == CodeCheckRunStatus.Running, ct))
+                return Results.Problem(title: Translator.T(AlreadyRunning), statusCode: 409);
+
+            var name = ctx.UserName ?? "";
+            var run = new CodeCheckRun
+            {
+                Mode = input.Mode, Status = CodeCheckRunStatus.Queued, RequestedById = ctx.UserId, RequestedByName = name.Length > 200 ? name[..200] : name,
+                RequestedAt = DateTimeOffset.UtcNow,
+            };
+            db.CodeCheckRuns.Add(run);
+            await db.SaveChangesAsync(ct);
+            return Results.Created("/api/code-check/runs/latest", CodeCheckRunDto.From(run));
+        }).RequirePermission(Permissions.SettingsManage);
     }
 
     private static void Review(WorkOrderCodeCheck row, WorkOrder w, CodeCheckStatus status, ITenantContext ctx, DateTimeOffset now)

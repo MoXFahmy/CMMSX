@@ -1568,5 +1568,8 @@
  "Not available in a CWorks support visit.": "غير متاح أثناء زيارة دعم CWorks.",
  "This tab belongs to another sign-in. It will reload.": "علامة التبويب هذه تخص تسجيل دخول آخر، وسيُعاد تحميلها.",
  "Only completed or closed work can have its codes corrected here.": "لا يمكن تصحيح الأكواد هنا إلا للأعمال المكتملة أو المغلقة.",
- "There is nothing to confirm on this work order.": "لا يوجد ما يُؤكَّد في أمر العمل هذا."
+ "There is nothing to confirm on this work order.": "لا يوجد ما يُؤكَّد في أمر العمل هذا.",
+ "The code check is off for this organization.": "فحص رموز الأعطال متوقف في هذه المؤسسة.",
+ "A check is already running.": "هناك فحص قيد التشغيل بالفعل.",
+ "Choose to count the jobs or to flag them.": "اختر عدّ الأعمال أو وضع علامة عليها."
 }

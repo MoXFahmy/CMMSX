@@ -87,6 +87,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<WorkRequest> WorkRequests => Set<WorkRequest>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderCodeCheck> WorkOrderCodeChecks => Set<WorkOrderCodeCheck>();
+    public DbSet<CodeCheckRun> CodeCheckRuns => Set<CodeCheckRun>();
     public DbSet<WorkOrderAssignee> WorkOrderAssignees => Set<WorkOrderAssignee>();
     public DbSet<WorkOrderTask> WorkOrderTasks => Set<WorkOrderTask>();
     public DbSet<WorkOrderLabor> WorkOrderLabor => Set<WorkOrderLabor>();
@@ -750,6 +751,17 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.ReviewedByName).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status });
+        });
+        // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
+        b.Entity<CodeCheckRun>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.RequestedByName).HasMaxLength(200);
+            e.Property(x => x.Counts).HasMaxLength(500).HasConversion(JsonConverter<Dictionary<CodeCheckReason, int>>())
+                .Metadata.SetValueComparer(JsonComparer<Dictionary<CodeCheckReason, int>>());
+            e.Property(x => x.Error).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.RequestedAt });
+            e.HasIndex(x => new { x.Status, x.RequestedAt });
         });
         b.Entity<RequestType>(e =>
         {

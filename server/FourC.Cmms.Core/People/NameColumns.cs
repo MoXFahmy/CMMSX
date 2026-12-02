@@ -26,6 +26,7 @@ public static class NameColumns
         (typeof(WorkOrderStatusChange), nameof(WorkOrderStatusChange.ChangedByName), nameof(WorkOrderStatusChange.ChangedById)),
         (typeof(WorkOrderGroupComment), nameof(WorkOrderGroupComment.UserName), nameof(WorkOrderGroupComment.UserId)),
         (typeof(WorkOrderCodeCheck), nameof(WorkOrderCodeCheck.ReviewedByName), nameof(WorkOrderCodeCheck.ReviewedById)),
+        (typeof(CodeCheckRun), nameof(CodeCheckRun.RequestedByName), nameof(CodeCheckRun.RequestedById)),
         (typeof(WorkRequest), nameof(WorkRequest.RequesterName), null),
         (typeof(WorkRequestComment), nameof(WorkRequestComment.UserName), nameof(WorkRequestComment.UserId)),
         (typeof(RequestFeedback), nameof(RequestFeedback.ByName), nameof(RequestFeedback.UserId)),

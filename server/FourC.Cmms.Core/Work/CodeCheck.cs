@@ -46,3 +46,27 @@ public class WorkOrderCodeCheck : TenantEntity
     public Guid? ReviewedById { get; set; }
     public string? ReviewedByName { get; set; }
 }
+
+/// <summary>A past check run (0.31.0): a count of what would be flagged, or the flagging itself.</summary>
+public enum CodeCheckRunMode { Count = 1, Apply = 2 }
+
+public enum CodeCheckRunStatus { Queued = 1, Running = 2, Done = 3, Failed = 4 }
+
+/// <summary>
+/// One run of the past 12 months check (0.31.0), queued by an administrator and done by the background worker. One runs per organization at
+/// a time. <see cref="Counts"/> is the number of jobs per reason, <see cref="Total"/> the jobs with at least one reason.
+/// </summary>
+public class CodeCheckRun : TenantEntity
+{
+    public CodeCheckRunMode Mode { get; set; }
+    public CodeCheckRunStatus Status { get; set; }
+    public Guid? RequestedById { get; set; }
+    public string RequestedByName { get; set; } = "";
+    public DateTimeOffset RequestedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public int Total { get; set; }
+    public Dictionary<CodeCheckReason, int> Counts { get; set; } = [];
+    /// <summary>Why a run failed: the exception's type name only, or "Stopped" for a run its server left behind.</summary>
+    public string? Error { get; set; }
+}

@@ -47,8 +47,12 @@ public static class CodeHistory
     /// Newest first; the job's id breaks a tie so the same jobs are kept wherever the cap is applied. The id is compared the way SQL Server
     /// orders a uniqueidentifier (SqlGuid), which differs from .NET's Guid order, so <see cref="NearbyAsync"/> and this agree.
     /// </summary>
-    private static IEnumerable<HistoryJob> Newest(IEnumerable<HistoryJob> jobs) =>
+    internal static IEnumerable<HistoryJob> Newest(IEnumerable<HistoryJob> jobs) =>
         jobs.OrderByDescending(j => j.CompletedAt).ThenByDescending(j => new System.Data.SqlTypes.SqlGuid(j.Id));
+
+    /// <summary>A finished work order as a history job: its asset's category, maker and model as the asset has them now.</summary>
+    internal static readonly System.Linq.Expressions.Expression<Func<WorkOrder, HistoryJob>> AsJob = w =>
+        new HistoryJob(w.Id, w.AssetId, w.Asset!.CategoryId, w.Asset.Manufacturer, w.Asset.Model, w.SymptomId, w.FailureCodeId, w.RemedyId, w.CompletedAt!.Value);
 
     public static CodeHistoryTiers Build(IEnumerable<HistoryJob> nearby, IReadOnlyList<HistoryRow> organization, HistoryKey key, Guid? exclude)
     {
@@ -75,7 +79,7 @@ public static class CodeHistory
         Group(jobs.Where(j => j.Id != exclude)).Take(OrganizationCap).ToList();
 
     /// <summary>Count descending, newest use, then the three ids as text (ordinal, a missing id as empty), so the cut at 300 is the same everywhere.</summary>
-    private static IEnumerable<HistoryRow> Order(IEnumerable<HistoryRow> rows) => rows
+    internal static IEnumerable<HistoryRow> Order(IEnumerable<HistoryRow> rows) => rows
         .OrderByDescending(r => r.Count).ThenByDescending(r => r.LastUsed)
         .ThenBy(r => Text(r.SymptomId), StringComparer.Ordinal).ThenBy(r => Text(r.CauseId), StringComparer.Ordinal).ThenBy(r => Text(r.RemedyId), StringComparer.Ordinal);
 
@@ -116,9 +120,7 @@ public static class CodeHistory
         var found = new Dictionary<Guid, HistoryJob>();
         async Task AddAsync(IQueryable<WorkOrder> q)
         {
-            var rows = await q.OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(TierCap)
-                .Select(w => new HistoryJob(w.Id, w.AssetId, w.Asset!.CategoryId, w.Asset.Manufacturer, w.Asset.Model, w.SymptomId, w.FailureCodeId, w.RemedyId, w.CompletedAt!.Value))
-                .ToListAsync(ct);
+            var rows = await q.OrderByDescending(w => w.CompletedAt).ThenByDescending(w => w.Id).Take(TierCap).Select(AsJob).ToListAsync(ct);
             foreach (var r in rows) found.TryAdd(r.Id, r);
         }
 

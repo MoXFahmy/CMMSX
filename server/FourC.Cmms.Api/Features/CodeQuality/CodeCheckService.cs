@@ -5,6 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.CodeQuality;
 
+/// <summary>The ids of the organization's catch-all codes and of its inactive codes (all three lists together).</summary>
+public sealed record CodeLists(IReadOnlySet<Guid> CatchAll, IReadOnlySet<Guid> Inactive);
+
 /// <summary>
 /// Runs the code check (0.31.0) on a finished work order and keeps its <see cref="WorkOrderCodeCheck"/> row in step. Called while the
 /// completion (or a code edit on completed work) is still unsaved: the caller's save writes the row with it.
@@ -15,11 +18,21 @@ public static class CodeCheckService
     {
         if (!settings.CodeCheckEnabled) return;
         var row = await db.WorkOrderCodeChecks.FirstOrDefaultAsync(x => x.WorkOrderId == w.Id, ct);
-        var outcome = CodeCheckRules.IsChecked(w.Type, w.AssetWasDown) ? CodeCheckRules.Evaluate(await InputAsync(db, w, now, ct)) : null;
+        var outcome = await OutcomeAsync(db, w, now, ct);
         if (ApplyOutcome(row, w, outcome, source, now) is { } added) db.WorkOrderCodeChecks.Add(added);
     }
 
-    private static async Task<CodeCheckInput> InputAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct)
+    /// <summary>What the rules say about a finished work order (null when the work isn't checked), whatever the switch says.</summary>
+    public static async Task<CodeCheckOutcome?> OutcomeAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct) =>
+        CodeCheckRules.IsChecked(w.Type, w.AssetWasDown)
+            ? CodeCheckRules.Evaluate(InputOf(w, await HistoryAsync(db, w, now, ct), await CodeListsAsync(db, ct)))
+            : null;
+
+    /// <summary>The code check's input for a work order, from its history and the organization's code lists.</summary>
+    public static CodeCheckInput InputOf(WorkOrder w, CodeHistoryTiers history, CodeLists lists) =>
+        new(w.Type, w.AssetWasDown, w.SymptomId, w.FailureCodeId, w.RemedyId, w.CompletionNotes, history, lists.CatchAll, lists.Inactive);
+
+    private static async Task<CodeHistoryTiers> HistoryAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct)
     {
         // Spec §1: flags count the history of all finished work at the work order's own site, whatever the completing person may see,
         // so a job is flagged the same whoever completes it (and as the 12-month check would flag it).
@@ -32,16 +45,20 @@ public static class CodeCheckService
         var key = new HistoryKey(w.AssetId, asset?.CategoryId, asset?.Manufacturer, asset?.Model);
         var nearby = await CodeHistory.NearbyAsync(done, key, w.Id, ct);
         var organization = await CodeHistory.OrganizationRowsAsync(done, w.Id, ct);
-        var history = CodeHistory.Build(nearby, organization, key, w.Id);
+        return CodeHistory.Build(nearby, organization, key, w.Id);
+    }
 
-        // Code lists are the organization's (no site limit). Catch-alls count active or not; inactive codes are never suggested.
+    /// <summary>
+    /// The organization's catch-all and inactive codes of the three lists (no site limit). Catch-alls count active or not; inactive codes are
+    /// never suggested.
+    /// </summary>
+    public static async Task<CodeLists> CodeListsAsync(CmmsDbContext db, CancellationToken ct)
+    {
         var flagged = (await db.Symptoms.AsNoTracking().Where(x => !x.IsActive || x.IsCatchAll).Select(x => new CodeFlags(x.Id, x.IsActive, x.IsCatchAll)).ToListAsync(ct))
             .Concat(await db.FailureCodes.AsNoTracking().Where(x => !x.IsActive || x.IsCatchAll).Select(x => new CodeFlags(x.Id, x.IsActive, x.IsCatchAll)).ToListAsync(ct))
             .Concat(await db.Remedies.AsNoTracking().Where(x => !x.IsActive || x.IsCatchAll).Select(x => new CodeFlags(x.Id, x.IsActive, x.IsCatchAll)).ToListAsync(ct))
             .ToList();
-
-        return new CodeCheckInput(w.Type, w.AssetWasDown, w.SymptomId, w.FailureCodeId, w.RemedyId, w.CompletionNotes, history,
-            flagged.Where(x => x.IsCatchAll).Select(x => x.Id).ToHashSet(), flagged.Where(x => !x.IsActive).Select(x => x.Id).ToHashSet());
+        return new CodeLists(flagged.Where(x => x.IsCatchAll).Select(x => x.Id).ToHashSet(), flagged.Where(x => !x.IsActive).Select(x => x.Id).ToHashSet());
     }
 
     /// <summary>
