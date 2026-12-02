@@ -205,7 +205,7 @@ function OpenClientModal({ client, operatorName, opened, onClose }: { client: Cl
     } catch (e) { setError(errorText(e)); setBusy(false); }
   };
   return (
-    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={`Open ${client.name}`} centered>
+    <Modal opened={opened} onClose={busy ? () => {} : onClose} title="Open client" centered>
       <Stack>
         <OpenClientBody clientName={client.name} operatorName={operatorName} reason={reason} onReason={setReason} />
         {error && <Alert color="red" role="alert">{error}</Alert>}

@@ -3762,7 +3762,7 @@
     "networksTick": "تحققت من أن هذه القائمة تشمل شبكات مكاتب العميل. إن لم تشملها، فلن يتمكن مستخدمو مكاتبه من تسجيل الدخول.",
     "reviewVisits": "زيارات دعم CWorks",
     "reviewNone": "لا توجد زيارات في هذه الفترة.",
-    "reviewOperator": "من",
+    "reviewOperator": "بواسطة",
     "reviewStarted": "بدأت",
     "reviewEnded": "انتهت",
     "reviewReason": "السبب",
