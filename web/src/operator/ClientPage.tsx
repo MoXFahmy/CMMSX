@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Modal, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Modal, SimpleGrid, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { StatusChip } from '@/components/StatusChip';
 import { OperatorApiError, errorText, operatorApi } from './api';
 import {
   CLIENTS_KEY, clientKey, endsOnWarning, fmtDate, fmtDateTime, formatBytes, logKey, needsNewEnd, planBody, planFrom, planProblem, seatCell, stateChip, todayText, tomorrowText,
-  type ClientAdmin, type ClientDetail, type ClientExport, type PlanValues,
+  type ClientAdmin, type ClientDetail, type ClientExport, type ClientVisit, type PlanValues,
 } from './clients';
 import { DataImport } from './DataImportSection';
 import { DeleteClientModal } from './DeleteClientModal';
@@ -177,6 +177,77 @@ function Exports({ client, owner, onChanged }: { client: ClientDetail; owner: bo
   );
 }
 
+/** Whether CWorks support can go into a client: not while it is suspended or waiting to be deleted (the server refuses too). */
+export const canOpen = (state: string) => state !== 'Suspended' && state !== 'DueForDeletion';
+const VISIT_REASON_MAX = 200;
+
+/** The dialog's text (spec 6.2) with the client's and the operator's names filled in; also what the tests read. */
+export function OpenClientBody({ clientName, operatorName, reason, onReason }: { clientName: string; operatorName: string; reason: string; onReason: (v: string) => void }) {
+  return (
+    <Stack>
+      <Text fw={600}>{`Open ${clientName} as CWorks support`}</Text>
+      <Text size="sm">{`You'll have full administrator access. Every change shows in their history as "CWorks (${operatorName})".`}</Text>
+      <Text size="sm">Their administrators are told by e-mail (once a day) and their people see a banner while you're inside.</Text>
+      <Text size="sm">This browser is signed out of any CMX organization it's signed in to.</Text>
+      <Textarea label="Reason (optional, shown to the client)" autosize minRows={2} maxLength={VISIT_REASON_MAX} value={reason} onChange={(e) => onReason(e.currentTarget.value)} data-autofocus />
+    </Stack>
+  );
+}
+
+function OpenClientModal({ client, operatorName, opened, onClose }: { client: ClientDetail; operatorName: string; opened: boolean; onClose: () => void }) {
+  const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (opened) { setReason(''); setError(null); } }, [opened]);
+  const submit = async () => {
+    setBusy(true); setError(null);
+    try {
+      await operatorApi(`/clients/${client.id}/open`, { method: 'POST', json: { reason: reason.trim() || null } });
+      window.location.assign('/'); // a full load, so the client app starts fresh with the new cookie
+    } catch (e) { setError(errorText(e)); setBusy(false); }
+  };
+  return (
+    <Modal opened={opened} onClose={busy ? () => {} : onClose} title={`Open ${client.name}`} centered>
+      <Stack>
+        <OpenClientBody clientName={client.name} operatorName={operatorName} reason={reason} onReason={setReason} />
+        {error && <Alert color="red" role="alert">{error}</Alert>}
+        <Group justify="flex-end"><Button variant="default" onClick={onClose} disabled={busy}>Cancel</Button><Button loading={busy} onClick={submit}>Open client</Button></Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+const VISIT_ENDS: Record<string, string> = {
+  Left: 'Left', ConsoleSignedOut: 'Signed out of the console', ConsoleSessionEnded: 'Console session ended', OperatorChanged: 'Operator reset or deactivated',
+  OpenedAnother: 'Opened another client', Network: "Outside CWorks' networks", ClientUnavailable: 'Client suspended or deleted',
+};
+/** How a visit ended, in words; no end means the operator is still inside. */
+export const visitEnd = (how: string | null | undefined) => (how ? (VISIT_ENDS[how] ?? how) : 'Still inside');
+
+const VISITS_SHOWN = 20;
+/** CWorks support visits to this client, newest first (the last 20). */
+export function Visits({ visits }: { visits: ClientVisit[] }) {
+  const rows = [...visits].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, VISITS_SHOWN);
+  return (
+    <Card withBorder p="md">
+      <Text fw={600} mb="sm">Visits</Text>
+      {rows.length === 0 ? <Text c="dimmed" fz="sm">No visits yet.</Text> : (
+        <Table.ScrollContainer minWidth={520}>
+          <Table verticalSpacing="xs">
+            <Table.Thead><Table.Tr><Table.Th>Operator</Table.Th><Table.Th>Started</Table.Th><Table.Th>Ended</Table.Th><Table.Th>How it ended</Table.Th><Table.Th>Reason</Table.Th></Table.Tr></Table.Thead>
+            <Table.Tbody>
+              {rows.map((v, i) => (
+                <Table.Tr key={`${v.startedAt}-${i}`}>
+                  <Table.Td>{v.operatorName}</Table.Td><Table.Td>{fmtDateTime(v.startedAt)}</Table.Td><Table.Td>{v.endedAt ? fmtDateTime(v.endedAt) : ''}</Table.Td>
+                  <Table.Td>{visitEnd(v.endedHow)}</Table.Td><Table.Td>{v.reason ?? ''}</Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </Table.ScrollContainer>
+      )}
+    </Card>
+  );
+}
+
 /** One client: state and dates, plan, usage, twelve months of history, administrators, exports, the client's log, and the owner's actions (suspend, reactivate, delete). */
 export function ClientPage() {
   const { id = '' } = useParams();
@@ -190,7 +261,7 @@ export function ClientPage() {
     queryKey: clientKey(id), queryFn: () => operatorApi<ClientDetail>(`/clients/${id}`), retry: (n, e) => !(e instanceof OperatorApiError && e.status === 404) && n < 2,
     refetchInterval: (query) => (!deleted && query.state.data?.exports.some(exportBusy) ? 5000 : false),
   });
-  const [suspending, suspend] = useDisclosure(); const [reactivating, reactivate] = useDisclosure(); const [deleting, del] = useDisclosure(); const [clearing, clear] = useDisclosure();
+  const [opening, open] = useDisclosure(); const [suspending, suspend] = useDisclosure(); const [reactivating, reactivate] = useDisclosure(); const [deleting, del] = useDisclosure(); const [clearing, clear] = useDisclosure();
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: clientKey(id) }), qc.invalidateQueries({ queryKey: CLIENTS_KEY }), qc.invalidateQueries({ queryKey: logKey() })]);
 
   if (q.isLoading) return <Loader size="sm" />;
@@ -202,12 +273,15 @@ export function ClientPage() {
   return (
     <>
       <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}</Group>}
-        actions={owner && (
+        actions={(
           <>
+            {canOpen(c.state) && me && <Button onClick={open.open}>Open client</Button>}
+            {owner && (<>
             <Button variant="default" onClick={clear.open}>Clear allowed networks</Button>
             {!stopped && !c.suspendedManually && <Button color="red" variant="light" onClick={suspend.open}>Suspend</Button>}
             {(c.suspendedManually || c.state === 'ReadOnly' || stopped) && <Button onClick={reactivate.open}>Reactivate</Button>}
             {stopped && <Button color="red" onClick={del.open}>Delete…</Button>}
+            </>)}
           </>
         )} />
       <Stack>
@@ -243,7 +317,9 @@ export function ClientPage() {
         <DataImport clientId={c.id} clientName={c.name} owner={owner} onChanged={refresh} />
         <Exports client={c} owner={owner} onChanged={refresh} />
         <Card withBorder p="md"><Text fw={600} mb="sm">Operator log for this client</Text><LogTable entries={c.log} showClient={false} /></Card>
+        <Visits visits={c.visits ?? []} />
       </Stack>
+      {me && canOpen(c.state) && <OpenClientModal client={c} operatorName={me.fullName} opened={opening} onClose={open.close} />}
       {owner && (
         <>
           <ConfirmModal opened={suspending} onClose={suspend.close} title={`Suspend ${c.name}`} confirmLabel="Suspend" reasonLabel="Reason"
