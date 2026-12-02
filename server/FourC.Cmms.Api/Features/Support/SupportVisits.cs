@@ -24,8 +24,9 @@ public static class SupportVisits
     public const string ItemKey = "cmx.support";
 
     /// <summary>
-    /// The response header every request of a support session carries: the visit's id. The browser holds one client sign-in, so after Open
-    /// another client a tab still showing the first visit sees a different id and reloads instead of saving into the wrong organization.
+    /// The response header every request of a support session carries: the visit's id, for diagnosis and tests only; the web doesn't read it.
+    /// An old tab is stopped before anything runs by <see cref="SupportVisitGuard"/> (its <c>X-Expected-Visit</c> and <c>X-Expected-User</c>
+    /// request headers), so it reloads instead of saving into the wrong organization.
     /// </summary>
     public const string VisitHeader = "X-Support-Visit";
 
@@ -58,7 +59,7 @@ public static class SupportVisits
     /// What decides whether a visit goes on (spec §6.3), read in one query (<see cref="Checks"/>): the visit; its client session (<c>Session…</c>,
     /// null when that row is gone); the console session it was opened from (<c>Console…</c>, null when that row is gone); whether its operator is
     /// still active and when they last finished setting up their sign-in; and whether the client is still open to it: switched on, below
-    /// Suspended and not being deleted.
+    /// Suspended and not being deleted. A visit skips the client's network rule entirely, "can't tell" included: only CWorks' own list counts.
     /// </summary>
     public sealed record Check(Guid Id, string OperatorName, Guid OperatorSessionId, DateTimeOffset? EndedAt,
         Guid? UserSessionId, bool SessionFound, DateTimeOffset? SessionRevokedAt, DateTimeOffset? SessionExpiresAt,

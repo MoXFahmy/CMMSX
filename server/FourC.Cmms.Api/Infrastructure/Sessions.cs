@@ -175,7 +175,7 @@ public static class Sessions
             return false;
         }
         // Every request of a support visit names its visit: the changes it makes are the operator's ("CWorks (Mona)", whatever the claims
-        // say after a security-stamp refresh), and the web compares the header with the visit it loaded.
+        // say after a security-stamp refresh). The header is for diagnosis and tests; an old tab is stopped by SupportVisitGuard before anything runs.
         http.Items[SupportVisits.ItemKey] = new SupportRequest(visit.Id, SupportAccounts.ActorName(visit.OperatorName));
         http.Response.Headers[SupportVisits.VisitHeader] = visit.Id.ToString();
         if (http.Request.Headers[BackgroundHeader] != "1" && now - visit.ConsoleLastSeenAt >= OperatorAuth.TouchEvery)
