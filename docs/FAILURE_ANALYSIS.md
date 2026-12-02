@@ -137,7 +137,8 @@ counts under *Checked by a supervisor* in the reports.
 that aren't flagged any more are skipped and listed in the result.
 
 **What the activity log records.** Every correction is an ordinary change to the work order in Settings › Activity log: who
-changed which code, and when. Confirming records who confirmed and when on the work order's code check.
+changed which code, and when. Confirming the codes ("Codes are right", one job or many) is recorded too, as a change to the work
+order's code check: who confirmed and when.
 
 ## The past 12 months
 

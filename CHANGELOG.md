@@ -45,7 +45,7 @@ the jobs. Full guides: [docs/FAILURE_ANALYSIS.md](docs/FAILURE_ANALYSIS.md) and
 - **Confirm or correct without reopening.** A flagged completed or closed work order shows a **Codes to check** panel with the
   reasons, the suggestions and the asset's last jobs, and the buttons **Codes are right** and **Correct the codes**. **Correct
   codes** is also in the menu of any completed or closed work order. A correction changes only the three codes (status, dates,
-  costs and notes stay) and is recorded in the activity log. On the list filtered to **Flagged**, **Codes are right** confirms
+  costs and notes stay). Corrections and confirmations ("Codes are right", one job or many) are both recorded in the activity log. On the list filtered to **Flagged**, **Codes are right** confirms
   the selected jobs together. Reviewing needs *Close work orders*.
 
 ### For administrators
