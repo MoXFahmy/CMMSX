@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '@/i18n';
 import { renderHtml, withoutStyles } from '@/test/render';
-import { LookupTable, supportsCatchAll } from './LookupTable';
+import { LookupTable, lookupBody, supportsCatchAll } from './LookupTable';
 
 describe('catch-all codes (0.31.0)', () => {
   it('only symptoms, causes and remedies can be catch-all', () => {
@@ -13,5 +13,12 @@ describe('catch-all codes (0.31.0)', () => {
     const table = (path: string) => withoutStyles(renderHtml(<LookupTable path={path} title="T" newLabel="New" editable={false} />));
     expect(table('/failure-codes')).toContain('Catch-all');
     expect(table('/cancel-reasons')).not.toContain('Catch-all');
+  });
+
+  it('sends isCatchAll only for the lists that support it', () => {
+    const v = { code: 'C', name: 'N', nameAr: '', color: '#fff', isActive: true, kind: 'Away', isCatchAll: false };
+    expect(lookupBody(v, { kinds: true, bilingual: false, catchAll: supportsCatchAll('/availability-types') })).not.toHaveProperty('isCatchAll');
+    expect(lookupBody(v, { kinds: false, bilingual: true, catchAll: supportsCatchAll('/cancel-reasons') })).not.toHaveProperty('isCatchAll');
+    expect(lookupBody({ ...v, isCatchAll: true }, { kinds: false, bilingual: true, catchAll: true })).toMatchObject({ isCatchAll: true, nameAr: '' });
   });
 });

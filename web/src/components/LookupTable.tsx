@@ -17,6 +17,14 @@ import { ActiveChip } from './ActiveChip';
 /** The lists whose items can be catch-all (0.31.0): a code like "Other" that tells a supervisor nothing. */
 export const supportsCatchAll = (path: string) => path === '/symptoms' || path === '/failure-codes' || path === '/remedies';
 
+/** What a save sends: with kinds the whole form (minus the tick); otherwise the plain fields, and isCatchAll only for the lists that support it. */
+export function lookupBody(v: { code: string; name: string; nameAr: string; color: string; isActive: boolean; kind: string; isCatchAll: boolean },
+  o: { kinds: boolean; bilingual: boolean; catchAll: boolean }) {
+  const { isCatchAll, ...rest } = v;
+  if (o.kinds) return rest;
+  return { code: v.code, name: v.name, color: v.color, isActive: v.isActive, ...(o.bilingual ? { nameAr: v.nameAr } : {}), ...(o.catchAll ? { isCatchAll } : {}) };
+}
+
 /** CRUD table for simple code/name lookups (trades, failure codes); with kinds, each item also has one of them (availability types, 0.19.0). */
 /** <c>bilingual</c> (0.28.0): the list has Arabic names — an Arabic column and field, and the AI drafts button. */
 export function LookupTable({ path, title, newLabel, editable, withColor, kinds, bilingual }: {
@@ -37,7 +45,7 @@ export function LookupTable({ path, title, newLabel, editable, withColor, kinds,
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    const body = kinds ? v : { code: v.code, name: v.name, color: v.color, isActive: v.isActive, ...(bilingual ? { nameAr: v.nameAr } : {}), ...(catchAll ? { isCatchAll: v.isCatchAll } : {}) };
+    const body = lookupBody(v, { kinds: !!kinds, bilingual: !!bilingual, catchAll });
     try { if (editing) await put(`${path}/${editing.id}`, body); else await post(path, body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: key }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });
