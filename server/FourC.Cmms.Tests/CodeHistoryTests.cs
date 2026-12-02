@@ -53,6 +53,12 @@ public class CodeHistoryTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(3, h.GetProperty("lastJobs").GetArrayLength());
     }
 
+    private static async Task<Guid> PumpAsync(HttpClient c, Guid site, Guid category, string name, string maker, string model) =>
+        Id(await Ok(await c.PostAsJsonAsync("/api/assets", new
+        {
+            name, siteId = site, categoryId = category, manufacturer = maker, model, status = "Active", criticality = "High", warrantyType = "None",
+        })));
+
     [SkippableFact]
     public async Task Viewer_sees_only_their_places()
     {
@@ -61,20 +67,29 @@ public class CodeHistoryTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var other = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Other site", isActive = true })));
         var s1 = await CodeAsync(org.Admin, "/api/symptoms", "S1");
         var category = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/asset-categories", new { code = "PMP", name = "Pumps", isActive = true })));
-        var mine = await AssetAsync(org.Admin, org.Site, category: category);
-        var theirs = await AssetAsync(org.Admin, other, "Other pump", null, category: category);
+        var mine = await PumpAsync(org.Admin, org.Site, category, "Pump A", "Grundfos", "CR5");
+        var theirs = await PumpAsync(org.Admin, other, category, "Pump B", "GRUNDFOS ", "cr5");
         var recent = DateTimeOffset.UtcNow.AddDays(-10);
         await AddAsync(org, org.Site, mine, WorkOrderStatus.Completed, recent, s1);
         await AddAsync(org, other, theirs, WorkOrderStatus.Completed, recent, s1, count: 5);
+        await AddAsync(org, other, mine, WorkOrderStatus.Completed, recent, s1, count: 2); // on the visible asset, but at a site the user can't see
         var visible = await AddAsync(org, org.Site, mine, WorkOrderStatus.Open, null);
         var hidden = await AddAsync(org, other, theirs, WorkOrderStatus.Open, null);
 
         var user = await UserAsync(fx, org.Admin, "Maintenance Manager", [org.Site]);
         var h = await Ok(await user.Client.GetAsync($"/api/work-orders/{visible}/code-history"));
-        Assert.Equal(1, Total(h.GetProperty("category")));
-        Assert.Equal(1, Total(h.GetProperty("organization")));
+        foreach (var tier in new[] { "asset", "model", "category", "organization" })
+            Assert.Equal(1, Total(h.GetProperty(tier)));
         Assert.Equal(1, h.GetProperty("lastJobs").GetArrayLength());
         Assert.Equal(System.Net.HttpStatusCode.NotFound, (await user.Client.GetAsync($"/api/work-orders/{hidden}/code-history")).StatusCode);
+
+        // The admin sees both sites; the model tier matches across case and spacing.
+        var all = await Ok(await org.Admin.GetAsync($"/api/work-orders/{visible}/code-history"));
+        Assert.Equal(3, Total(all.GetProperty("asset")));
+        Assert.Equal(8, Total(all.GetProperty("model")));
+        Assert.Equal(8, Total(all.GetProperty("category")));
+        Assert.Equal(8, Total(all.GetProperty("organization")));
+        Assert.Equal(3, all.GetProperty("lastJobs").GetArrayLength());
     }
 
     [SkippableFact]

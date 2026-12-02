@@ -80,4 +80,18 @@ public class CodeHistoryBuildTests
         var rows = CodeHistory.OrganizationRows(jobs, null);
         Assert.Equal([a, b], rows.Select(r => r.SymptomId!.Value));
     }
+
+    [Fact]
+    public void Build_cuts_ties_at_the_cap_the_way_sql_server_orders_ids()
+    {
+        // Same completion time everywhere: the id decides which job falls off the 200. SQL Server compares the last six bytes of a
+        // uniqueidentifier first, so this one is the oldest there (and the newest in .NET's Guid order).
+        var sqlOldest = new Guid("00000001-0000-0000-0000-000000000000");
+        var odd = Guid.NewGuid();
+        var jobs = Enumerable.Range(1, 200).Select(n => Job(Asset, Cat, id: new Guid($"00000000-0000-0000-0000-{n:x12}")) with { CompletedAt = Now })
+            .Append(Job(Asset, Cat, symptom: odd, id: sqlOldest) with { CompletedAt = Now });
+        var h = CodeHistory.Build(jobs, [], new HistoryKey(Asset, Cat, null, null), null);
+        Assert.Equal(200, h.Asset.Sum(r => r.Count));
+        Assert.DoesNotContain(h.Asset, r => r.SymptomId == odd);
+    }
 }

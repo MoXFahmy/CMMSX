@@ -43,8 +43,12 @@ public static class CodeHistory
         return q.Where(w => (w.Status == WorkOrderStatus.Completed || w.Status == WorkOrderStatus.Closed) && w.CompletedAt != null && w.CompletedAt >= from);
     }
 
-    /// <summary>Newest first; the job's id breaks a tie so the same jobs are kept wherever the cap is applied.</summary>
-    private static IEnumerable<HistoryJob> Newest(IEnumerable<HistoryJob> jobs) => jobs.OrderByDescending(j => j.CompletedAt).ThenByDescending(j => j.Id);
+    /// <summary>
+    /// Newest first; the job's id breaks a tie so the same jobs are kept wherever the cap is applied. The id is compared the way SQL Server
+    /// orders a uniqueidentifier (SqlGuid), which differs from .NET's Guid order, so <see cref="NearbyAsync"/> and this agree.
+    /// </summary>
+    private static IEnumerable<HistoryJob> Newest(IEnumerable<HistoryJob> jobs) =>
+        jobs.OrderByDescending(j => j.CompletedAt).ThenByDescending(j => new System.Data.SqlTypes.SqlGuid(j.Id));
 
     public static CodeHistoryTiers Build(IEnumerable<HistoryJob> nearby, IReadOnlyList<HistoryRow> organization, HistoryKey key, Guid? exclude)
     {
