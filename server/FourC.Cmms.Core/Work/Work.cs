@@ -13,30 +13,33 @@ public enum HoldReason { WaitingForParts = 1, WaitingForApproval = 2, WaitingFor
 public enum WorkRequestStatus { New = 1, Approved = 2, Rejected = 3, Cancelled = 4, Closed = 5 }
 
 /// <summary>Failure / cause code used for reliability reporting (legacy failurecause).</summary>
-public class FailureCode : TenantEntity, ICodeLookup, IBilingualName
+public class FailureCode : TenantEntity, ICodeLookup, IBilingualName, ICatchAllCode
 {
     public required string Code { get; set; }
     public required string Name { get; set; }
     public string? NameAr { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsCatchAll { get; set; }
 }
 
 /// <summary>What people saw (0.14.0): the first of symptom → cause → remedy. Causes are the <see cref="FailureCode"/> list.</summary>
-public class Symptom : TenantEntity, ICodeLookup, IBilingualName
+public class Symptom : TenantEntity, ICodeLookup, IBilingualName, ICatchAllCode
 {
     public required string Code { get; set; }
     public required string Name { get; set; }
     public string? NameAr { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsCatchAll { get; set; }
 }
 
 /// <summary>What was done about it (0.14.0): the last of symptom → cause → remedy.</summary>
-public class Remedy : TenantEntity, ICodeLookup, IBilingualName
+public class Remedy : TenantEntity, ICodeLookup, IBilingualName, ICatchAllCode
 {
     public required string Code { get; set; }
     public required string Name { get; set; }
     public string? NameAr { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsCatchAll { get; set; }
 }
 
 /// <summary>A request for work from anyone in the organization, triaged into a work order (legacy worequest).</summary>

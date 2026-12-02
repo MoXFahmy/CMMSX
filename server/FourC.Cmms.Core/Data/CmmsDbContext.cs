@@ -86,6 +86,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<Remedy> Remedies => Set<Remedy>();
     public DbSet<WorkRequest> WorkRequests => Set<WorkRequest>();
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<WorkOrderCodeCheck> WorkOrderCodeChecks => Set<WorkOrderCodeCheck>();
     public DbSet<WorkOrderAssignee> WorkOrderAssignees => Set<WorkOrderAssignee>();
     public DbSet<WorkOrderTask> WorkOrderTasks => Set<WorkOrderTask>();
     public DbSet<WorkOrderLabor> WorkOrderLabor => Set<WorkOrderLabor>();
@@ -740,6 +741,16 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
         });
         b.Entity<WorkOrderComment>(e => { e.Property(x => x.UserName).HasMaxLength(200); e.HasIndex(x => new { x.TenantId, x.WorkOrderId }); });
+        // The code check (0.31.0): one row per work order; the reasons as comma text ("Missing,CatchAll").
+        b.Entity<WorkOrderCodeCheck>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Reasons).HasMaxLength(100).HasConversion(v => ReasonsText(v), v => ReasonsOf(v)).Metadata.SetValueComparer(new ValueComparer<List<CodeCheckReason>>(
+                (a, c) => a!.SequenceEqual(c!), v => v.Aggregate(0, (h, x) => HashCode.Combine(h, x)), v => v.ToList()));
+            e.Property(x => x.ReviewedByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.WorkOrderId }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.Status });
+        });
         b.Entity<RequestType>(e =>
         {
             ConfigureTenantEntity(e);
@@ -1404,6 +1415,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         // Contracts (0.17.0): organization-wide ones are seen everywhere; a site's only at that site. Their rows follow them;
         // covered assets are read through Assets, whose own filter hides other sites.
         b.Entity<WorkOrderContractor>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
+        b.Entity<WorkOrderCodeCheck>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<FourC.Cmms.Core.Contracts.Contract>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<FourC.Cmms.Core.Contracts.ContractPeriod>().HasQueryFilter(SiteFilter, x => Contracts.Any(c => c.Id == x.ContractId));
         b.Entity<FourC.Cmms.Core.Contracts.ContractAmendment>().HasQueryFilter(SiteFilter, x => Contracts.Any(c => c.Id == x.ContractId));
@@ -1417,6 +1429,11 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         e.Property(x => x.LegacyRef).HasMaxLength(200);
         e.HasIndex(x => new { x.TenantId, x.LegacyRef }).HasFilter("[LegacyRef] IS NOT NULL");
     }
+
+    private static string ReasonsText(List<CodeCheckReason> reasons) => string.Join(',', reasons);
+
+    private static List<CodeCheckReason> ReasonsOf(string text) =>
+        text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(Enum.Parse<CodeCheckReason>).ToList();
 
     private static Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<T, string> JsonConverter<T>() where T : new() =>
         new(v => JsonSerializer.Serialize(v, Json), v => string.IsNullOrEmpty(v) ? new T() : JsonSerializer.Deserialize<T>(v, Json) ?? new T());

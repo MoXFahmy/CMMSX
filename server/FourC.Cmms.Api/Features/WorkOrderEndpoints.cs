@@ -327,6 +327,7 @@ public static class WorkOrderEndpoints
             if (input.ManagesContract == true && input.ContractId is { } contract && contract != w.ContractId
                 && await ContractEndpoints.ChoiceProblemAsync(db, contract, input.SiteId, ct) is { } problem) v.Add("contractId", problem);
             if (!v.IsValid) return v.Problem();
+            var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
             if (input.RowVersion is not null) db.Entry(w).Property(x => x.RowVersion).OriginalValue = input.RowVersion.ToVersion();
             // A group's work order takes its due date from the group (0.12.0).
@@ -351,6 +352,8 @@ public static class WorkOrderEndpoints
             SyncAssignees(w, input.AssigneeIds);
             await mail.AssigneesAddedAsync(db, ctx, w, w.Assignees.Select(a => a.EmployeeId).Where(e => !before.Contains(e)).ToList(), ct);
             if (w.TeamId != teamBefore) await mail.TeamGivenAsync(db, ctx, w, ct);
+            if (w.Status == WorkOrderStatus.Completed && (w.Type, w.SymptomId) != checkedBefore)
+                await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { w.Id });
         }).RequirePermission(Permissions.WorkOrdersEdit);
@@ -723,6 +726,7 @@ public static class WorkOrderEndpoints
                 w.AssetWasDown = input.AssetWasDown ?? w.AssetWasDown;
                 w.DowntimeHours = input.DowntimeHours ?? w.DowntimeHours;
                 await Downtime.OnCompletedAsync(db, ctx, w, ct); // a linked stop ends now and fills the downtime fields
+                await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, now, ct); // the final codes, in this save (0.31.0)
                 break;
             case WorkOrderStatus.Closed: w.ClosedAt = now; w.CompletedAt ??= now; break;
             case WorkOrderStatus.Open: w.CompletedAt = null; w.ClosedAt = null; break;

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FourC.Cmms.Api.Features.CodeQuality;
+using FourC.Cmms.Core.Work;
 
 namespace FourC.Cmms.Tests;
 

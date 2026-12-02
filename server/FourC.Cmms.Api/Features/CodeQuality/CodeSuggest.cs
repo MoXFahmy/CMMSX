@@ -1,10 +1,10 @@
+using FourC.Cmms.Core.Work;
+
 namespace FourC.Cmms.Api.Features.CodeQuality;
 
 public enum CodeKind { Symptom, Cause, Remedy }
 
 public enum CodeTier { Asset = 1, Model = 2, Category = 3, Organization = 4 }
-
-public enum SuggestConfidence { Low = 1, Medium = 2, High = 3 }
 
 /// <summary>One group of past jobs that share the same symptom, cause and remedy.</summary>
 public sealed record HistoryRow(Guid? SymptomId, Guid? CauseId, Guid? RemedyId, int Count, DateTimeOffset LastUsed);

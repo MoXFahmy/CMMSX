@@ -126,6 +126,8 @@ public class TenantSettings
     public bool RequireFailureCodeForBreakdowns { get; set; }
     /// <summary>Which codes completing work needs (0.31.0). Null = derived from <see cref="RequireFailureCodeForBreakdowns"/>; saving it keeps that flag in step.</summary>
     public RequiredCodesSetting? RequiredCodes { get; set; }
+    /// <summary>The code check (0.31.0): flag doubtful codes at completion. On for every organization unless switched off.</summary>
+    public bool CodeCheckEnabled { get; set; } = true;
     /// <summary>Logging labour or ticking a checklist step on an Open work order moves it to In progress.</summary>
     public bool AutoStartWork { get; set; }
     /// <summary>Generate PM work orders automatically when they come within each schedule's lead time.</summary>

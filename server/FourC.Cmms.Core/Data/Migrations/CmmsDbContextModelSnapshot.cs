@@ -6589,6 +6589,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsCatchAll")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -6653,6 +6656,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCatchAll")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
@@ -6858,6 +6864,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCatchAll")
                         .HasColumnType("bit");
 
                     b.Property<bool>("IsDeleted")
@@ -7232,6 +7241,111 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("WorkOrderAssignees");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderCodeCheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CauseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("FlaggedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("RemedyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReviewedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReviewedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SuggestedCauseConfidence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SuggestedCauseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("SuggestedRemedyConfidence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SuggestedRemedyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("SuggestedSymptomConfidence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SuggestedSymptomId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SymptomId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Status");
+
+                    b.HasIndex("TenantId", "WorkOrderId")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("WorkOrderCodeChecks");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderComment", b =>
