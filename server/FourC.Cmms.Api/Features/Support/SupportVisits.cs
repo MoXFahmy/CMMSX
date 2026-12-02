@@ -36,6 +36,16 @@ public static class SupportVisits
     /// <summary>Why saving the client's allowed networks in a visit needs the tick (<c>confirmClientNetworks</c>).</summary>
     public const string ConfirmClientNetworks = "Confirm that this list includes the client's office networks.";
 
+    /// <summary>
+    /// The operators now inside the organization (the banner, 0.30.1): the open visits whose console session can still be used
+    /// (<see cref="Check.ConsoleUsable"/>), by name, each once, in order.
+    /// </summary>
+    public static async Task<string[]> ActiveNamesAsync(CmmsDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await Checks(db, db.SupportVisits.IgnoreQueryFilters().Where(v => v.TenantId == tenantId && v.EndedAt == null)).ToListAsync(ct);
+        return open.Where(v => v.ConsoleUsable(now)).Select(v => v.OperatorName).Distinct().Order(StringComparer.CurrentCulture).ToArray();
+    }
+
     /// <summary>Whether a 4CSQL import is running into the organization (starting, running or stopping; a check, or one still waiting, is not).</summary>
     public static Task<bool> ImportRunningAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct) =>
         db.LegacyImportJobs.IgnoreQueryFilters().AnyAsync(j => j.TenantId == tenantId && j.Kind == LegacyJobKind.Import

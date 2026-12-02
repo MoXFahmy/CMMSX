@@ -20,7 +20,8 @@ public sealed record ReviewRow(Guid PersonId, string Kind, string Name, string? 
     bool AllSites, List<string> TwoStep, DateTimeOffset? LastSignInAt, DateTimeOffset CreatedAt, List<ReviewKey> Keys, string? Decision, string? Note);
 
 /// <summary>What is signed: the rows with who signed and when. Its JSON text is what the fingerprint covers.</summary>
-public sealed record ReviewSnapshot(string Organization, string Reviewer, DateTimeOffset StartedAt, DateTimeOffset SignedOffAt, string CmxVersion, List<ReviewRow> Rows);
+public sealed record ReviewSnapshot(string Organization, string Reviewer, DateTimeOffset StartedAt, DateTimeOffset SignedOffAt, string CmxVersion, List<ReviewRow> Rows,
+    List<FourC.Cmms.Api.Features.Support.ReviewVisit> SupportVisits);
 
 /// <summary>A review's saved rows can't be read. Carries nothing from the data.</summary>
 public sealed class UnreadableReviewException : Exception;
