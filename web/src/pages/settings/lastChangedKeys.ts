@@ -12,7 +12,7 @@ export const ORGANIZATION_KEYS = ['name', ...own(
   'purchaseRequestNumberPrefix', 'restartNumbersYearly',
   'requireCompletionNotes', 'requireLaborToComplete', 'requireAllTasksDone', 'requireReadingSteps', 'requireFailureCodeForBreakdowns', 'commentRequiredFor',
   'autoStartWork', 'autoGeneratePm', 'pmSkipAssetStatuses', 'pmNonWorkingDays', 'pmNoStacking', 'slaTargets', 'workingHours',
-  'followUpDefault', 'followUpTemplateId',
+  'followUpDefault', 'followUpTemplateId', 'requiredCodes', 'codeCheckEnabled',
 )];
 
 export const NOTIFICATION_KEYS = own('emailEnabled', 'disabledEmails', 'emailRecipients');

@@ -1,4 +1,6 @@
 import { AiSettings } from './AiSettings';
+import { CodeCheckSettings } from './CodeCheckSettings';
+import { RequiredCodesGroup, effectiveRequiredCodes, withRequiredCodes } from './RequiredCodes';
 import { LAST_CHANGED, useLastChanged } from './useLastChanged';
 import { ORGANIZATION_KEYS } from './lastChangedKeys';
 import { AiUsageSettings } from './AiUsageSettings';
@@ -206,7 +208,7 @@ function OrganizationSettings() {
           <Switch label={t('settings.requireAllTasksDone')} disabled={!editable} {...form.getInputProps('settings.requireAllTasksDone', { type: 'checkbox' })} />
           <Switch label={t('settings.requireReadingSteps')} disabled={!editable} {...form.getInputProps('settings.requireReadingSteps', { type: 'checkbox' })} />
           <FollowUpDefault form={form} editable={editable} />
-          <Switch label={t('settings.requireFailureCodeForBreakdowns')} disabled={!editable} {...form.getInputProps('settings.requireFailureCodeForBreakdowns', { type: 'checkbox' })} />
+          <RequiredCodesGroup value={effectiveRequiredCodes(s)} editable={editable} onChange={(change) => form.setFieldValue('settings.requiredCodes', withRequiredCodes(s, change))} />
           <Switch label={t('settings.autoStartWork')} disabled={!editable} {...form.getInputProps('settings.autoStartWork', { type: 'checkbox' })} />
           <Switch label={t('settings.autoGeneratePm')} disabled={!editable} {...form.getInputProps('settings.autoGeneratePm', { type: 'checkbox' })} />
         </Stack></Card>
@@ -220,6 +222,7 @@ function OrganizationSettings() {
           </Checkbox.Group>
           <Checkbox label={t('settings.commentFor.complete')} disabled={!editable} {...form.getInputProps('settings.requireCompletionNotes', { type: 'checkbox' })} />
         </Stack></Card>
+        <CodeCheckSettings form={form} editable={editable} savedEnabled={data.settings.codeCheckEnabled ?? true} />
         <Card><Stack>
           <div><Title order={5}>{t('settings.pmRules')}</Title><Text c="dimmed" fz="sm">{t('settings.pmRulesHint')}</Text></div>
           <MultiSelect label={t('settings.pmSkipAssetStatuses')} disabled={!editable} clearable

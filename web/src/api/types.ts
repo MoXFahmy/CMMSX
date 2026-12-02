@@ -47,7 +47,11 @@ export type TenantSettings = {
   workingHours?: WorkingDay[];
   /** The code check (0.31.0): doubtful codes are flagged for supervisors; on unless switched off. */
   codeCheckEnabled?: boolean;
+  /** Which codes work must carry before it can be completed (0.31.0); null = the older "cause on breakdown work" rule. */
+  requiredCodes?: RequiredCodes | null;
 };
+/** The codes a work order needs to complete: which of the three, for which kinds of work, and for any work where the asset was down. */
+export type RequiredCodes = { symptom: boolean; cause: boolean; remedy: boolean; workTypes: WorkType[]; whenAssetWasDown: boolean };
 export type SlaTarget = { priority: WorkPriority; respondMinutes?: number | null; completeMinutes?: number | null };
 /** Deadlines of one record and where it stands against them. */
 export type SlaView = { response: SlaState; completion: SlaState; respondBy?: string | null; dueAt?: string | null; respondedAt?: string | null };
@@ -217,7 +221,8 @@ export const HOLD_REASONS: HoldReason[] = ['WaitingForParts', 'WaitingForApprova
 export const WR_STATUSES: WorkRequestStatus[] = ['New', 'Approved', 'Closed', 'Rejected', 'Cancelled'];
 
 export type Lookup = { id: string; code: string; name: string; color?: string; isActive: boolean; /** Availability types (0.19.0): Away or Extra. */ kind?: string;
-  /** 0.28.0: the Arabic name (symptoms, causes, remedies, cancel reasons), raw as stored. */ nameAr?: string | null };
+  /** 0.28.0: the Arabic name (symptoms, causes, remedies, cancel reasons), raw as stored. */ nameAr?: string | null;
+  /** 0.31.0: symptoms, causes and remedies only: a catch-all like "Other", which tells a supervisor nothing. */ isCatchAll?: boolean };
 export type Employee = {
   id: string; code: string; fullName: string; jobTitle?: string; email?: string; phone?: string; tradeIds: string[]; siteIds: string[];
   hourlyRate?: number; overtimeRate?: number; isContractor: boolean; company?: string; userId?: string; notes?: string; isActive: boolean;
@@ -297,6 +302,11 @@ export type WorkOrderDetail = {
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
 export type CodeCheckReason = 'Missing' | 'UnusualPair' | 'PassedOver' | 'CatchAll' | 'NoNotes';
 export type CodeCheckSource = 'Completion' | 'PastCheck' | 'Manual';
+/** The past check (0.31.0): a count of the last 12 months' work that would be flagged, or the flagging itself. */
+export type CodeCheckRun = {
+  id: string; mode: 'Count' | 'Apply'; status: 'Queued' | 'Running' | 'Done' | 'Failed'; requestedByName: string; requestedAt: string;
+  startedAt?: string | null; finishedAt?: string | null; total: number; counts: Partial<Record<CodeCheckReason, number>>; error?: string | null;
+};
 export type CodeCheck = { status: CodeCheckStatus; reasons: CodeCheckReason[]; source: CodeCheckSource; flaggedAt: string; reviewedAt?: string | null; reviewedByName?: string | null };
 /** One of the last finished jobs on the same asset (0.31.0), its code names in the reader's language. */
 export type LastJob = { id: string; number: string; title: string; completedAt: string; symptom: CodeRef | null; cause: CodeRef | null; remedy: CodeRef | null };
