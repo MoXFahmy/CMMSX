@@ -248,6 +248,27 @@ export function Visits({ visits }: { visits: ClientVisit[] }) {
   );
 }
 
+/** The buttons in the client page's header: Open client for every operator (unless the client is suspended or due for deletion), the rest for Owners. */
+export function HeaderActions({ client: c, signedIn, owner, onOpen, onClear, onSuspend, onReactivate, onDelete }: {
+  client: Pick<ClientDetail, 'state' | 'suspendedManually'>; signedIn: boolean; owner: boolean;
+  onOpen: () => void; onClear: () => void; onSuspend: () => void; onReactivate: () => void; onDelete: () => void;
+}) {
+  const stopped = c.state === 'Suspended' || c.state === 'DueForDeletion';
+  return (
+    <>
+      {canOpen(c.state) && signedIn && <Button onClick={onOpen}>Open client</Button>}
+      {owner && (
+        <>
+          <Button variant="default" onClick={onClear}>Clear allowed networks</Button>
+          {!stopped && !c.suspendedManually && <Button color="red" variant="light" onClick={onSuspend}>Suspend</Button>}
+          {(c.suspendedManually || c.state === 'ReadOnly' || stopped) && <Button onClick={onReactivate}>Reactivate</Button>}
+          {stopped && <Button color="red" onClick={onDelete}>Delete…</Button>}
+        </>
+      )}
+    </>
+  );
+}
+
 /** One client: state and dates, plan, usage, twelve months of history, administrators, exports, the client's log, and the owner's actions (suspend, reactivate, delete). */
 export function ClientPage() {
   const { id = '' } = useParams();
@@ -273,17 +294,7 @@ export function ClientPage() {
   return (
     <>
       <PageHeader title={c.name} subtitle={`${c.slug} · ${c.kind}`} crumbs={[{ label: 'Clients', to: '/operator' }, { label: c.name }]} badge={<Group gap="xs"><StatusChip tone={chip.tone} label={chip.label} size="md" />{c.setupSince && <StatusChip tone="waiting" label="Being set up" size="md" />}</Group>}
-        actions={(
-          <>
-            {canOpen(c.state) && me && <Button onClick={open.open}>Open client</Button>}
-            {owner && (<>
-            <Button variant="default" onClick={clear.open}>Clear allowed networks</Button>
-            {!stopped && !c.suspendedManually && <Button color="red" variant="light" onClick={suspend.open}>Suspend</Button>}
-            {(c.suspendedManually || c.state === 'ReadOnly' || stopped) && <Button onClick={reactivate.open}>Reactivate</Button>}
-            {stopped && <Button color="red" onClick={del.open}>Delete…</Button>}
-            </>)}
-          </>
-        )} />
+        actions={<HeaderActions client={c} signedIn={me != null} owner={owner} onOpen={open.open} onClear={clear.open} onSuspend={suspend.open} onReactivate={reactivate.open} onDelete={del.open} />}/>
       <Stack>
         {c.state !== 'Active' && (
           <Alert color={c.state === 'EndingSoon' ? 'yellow' : c.state === 'ReadOnly' ? 'orange' : 'red'} title={chip.label}>

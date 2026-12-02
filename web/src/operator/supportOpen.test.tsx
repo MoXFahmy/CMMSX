@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
-import { OpenClientBody, Visits, canOpen, visitEnd } from './ClientPage';
+import { HeaderActions, OpenClientBody, Visits, canOpen, visitEnd } from './ClientPage';
 import type { ClientVisit } from './clients';
 
 const visit = (i: number, over: Partial<ClientVisit> = {}): ClientVisit => ({
@@ -48,5 +48,36 @@ describe('Visits', () => {
   it('shows the reason and an empty note', () => {
     expect(renderHtml(<Visits visits={[visit(1, { reason: 'Training session' })]} />)).toContain('Training session');
     expect(renderHtml(<Visits visits={[]} />)).toContain('No visits yet.');
+  });
+});
+
+describe('header actions', () => {
+  const show = (state: string, owner: boolean, suspendedManually = false) => renderHtml(
+    <HeaderActions client={{ state, suspendedManually } as never} signedIn owner={owner} onOpen={() => {}} onClear={() => {}} onSuspend={() => {}} onReactivate={() => {}} onDelete={() => {}} />);
+  it('shows Open client to Support without the Owner-only buttons', () => {
+    const html = show('Active', false);
+    expect(html).toContain('Open client');
+    for (const t of ['Clear allowed networks', 'Suspend', 'Reactivate', 'Delete']) expect(html).not.toContain(t);
+  });
+  it('shows an Owner both', () => {
+    const html = show('Active', true);
+    expect(html).toContain('Open client');
+    expect(html).toContain('Clear allowed networks');
+    expect(html).toContain('Suspend');
+  });
+  it('hides Open client for a suspended or due-for-deletion client, even for an Owner', () => {
+    for (const s of ['Suspended', 'DueForDeletion']) {
+      const html = show(s, true, true);
+      expect(html).not.toContain('Open client');
+      expect(html).toContain('Reactivate');
+    }
+  });
+});
+
+describe('Visits order', () => {
+  it('puts the newest visit first even when it is given last', () => {
+    const html = renderHtml(<Visits visits={[visit(1, { operatorName: 'Older Op', startedAt: '2026-11-01T10:00:00Z' }), visit(2, { operatorName: 'Newest Op', startedAt: '2026-12-02T10:00:00Z' })]} />);
+    expect(html.indexOf('Newest Op')).toBeGreaterThan(-1);
+    expect(html.indexOf('Newest Op')).toBeLessThan(html.indexOf('Older Op'));
   });
 });
