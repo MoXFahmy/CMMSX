@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FourC.Cmms.Core.Work;
+using Microsoft.EntityFrameworkCore;
 using static FourC.Cmms.Tests.Loop;
 
 namespace FourC.Cmms.Tests;
@@ -99,6 +100,38 @@ public class CodeCheckReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             var list = await Ok(await org.Admin.GetAsync($"/api/work-orders?pageSize=1&{kpi.GetProperty("listQuery").GetString()}"));
             Assert.Equal(kpi.GetProperty("value").GetInt32(), list.GetProperty("total").GetInt32());
+        }
+    }
+
+    [SkippableFact]
+    public async Task Links_carry_the_asset_group()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SeedAsync();
+        var inside = await DbAsync(fx, db => Task.FromResult(db.Assets.IgnoreQueryFilters().Where(x => x.TenantId == org.Tenant).Select(x => x.Id).Single()));
+        var outside = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new { name = "Fan", siteId = org.Site, locationId = org.Location, status = "Active", criticality = "High", warrantyType = "None" })));
+        await DbAsync(fx, async db =>
+        {
+            var w = new WorkOrder { TenantId = org.Tenant, Number = $"T-{Guid.NewGuid():N}"[..20], Title = "Work", SiteId = org.Site, AssetId = outside, Type = WorkType.Breakdown, Status = WorkOrderStatus.Completed, CompletedAt = March(22), CreatedAt = March(22) };
+            db.WorkOrders.Add(w);
+            db.WorkOrderCodeChecks.Add(new WorkOrderCodeCheck { TenantId = org.Tenant, WorkOrderId = w.Id, Status = CodeCheckStatus.Flagged, FlaggedAt = March(22) });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var group = await AssetGroupTests.GroupAsync(org.Admin, $"G{Guid.NewGuid():N}"[..8]);
+        await AssetGroupTests.MembersAsync(org.Admin, group, [inside]);
+        foreach (var key in new[] { "failure-tree", "failure-pareto" })
+        {
+            var report = await Ok(await org.Admin.GetAsync($"/api/reports/{key}?{Period}&assetGroupId={group}"));
+            Assert.Equal((1, 2), (Kpi(report, Flagged), Kpi(report, Checked))); // the flagged job outside the group is left out
+            foreach (var kpi in report.GetProperty("summary").EnumerateArray().Where(k => k.TryGetProperty("listQuery", out var q) && q.ValueKind == JsonValueKind.String))
+            {
+                var list = await Ok(await org.Admin.GetAsync($"/api/work-orders?pageSize=1&{kpi.GetProperty("listQuery").GetString()}"));
+                Assert.Equal(kpi.GetProperty("value").GetInt32(), list.GetProperty("total").GetInt32());
+            }
+            if (key == "failure-tree")
+                foreach (var row in report.GetProperty("rows").EnumerateArray())
+                    Assert.Equal(row.GetProperty("workOrders").GetInt32(), (await Ok(await org.Admin.GetAsync($"/api/work-orders?pageSize=1&{row.GetProperty("listQuery").GetString()}"))).GetProperty("total").GetInt32());
         }
     }
 

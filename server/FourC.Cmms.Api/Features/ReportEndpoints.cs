@@ -550,11 +550,11 @@ public static class ReportEndpoints
 
     /// <summary>The work order list's query for work completed in the report's period and site (the failure tree's base query); tree-only adds inFailureTree.</summary>
     private static string CompletedQuery(ReportArgs a, bool inTree) =>
-        "tab=all&" + (inTree ? "inFailureTree=true&" : "") + $"completedFrom={a.From:yyyy-MM-dd}&completedTo={a.To:yyyy-MM-dd}" + (a.SiteId is { } site ? $"&siteId={site}" : "");
+        "tab=all&" + (inTree ? "inFailureTree=true&" : "") + $"completedFrom={a.From:yyyy-MM-dd}&completedTo={a.To:yyyy-MM-dd}" + (a.SiteId is { } site ? $"&siteId={site}" : "") + (a.AssetGroupId is { } group ? $"&assetGroupId={group}" : "");
 
     /// <summary>
     /// The code check's two figures (0.31.0), shared by the failure tree and the failure analysis: each counts exactly the work its list query opens
-    /// (work completed in the period at the site, with a Flagged row, or a Confirmed or Changed row).
+    /// (work completed in the period at the site and asset group, with a Flagged row, or a Confirmed or Changed row).
     /// </summary>
     private static async Task<Kpi[]> CheckFiguresAsync(CmmsDbContext db, ReportArgs a, bool inTree, CancellationToken ct)
     {
