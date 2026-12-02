@@ -26,7 +26,8 @@ public static class WorkOrderEndpoints
         string? TitleAr = null, string? SafetyNotes = null, string? SafetyNotesAr = null);
     public sealed record StatusInput(WorkOrderStatus Status, HoldReason? HoldReason, string? Note, string? CompletionNotes, string? CauseNotes,
         Guid? FailureCodeId, bool? AssetWasDown, decimal? DowntimeHours, string? PreventionNotes = null, DateTimeOffset? ActualStart = null, DateTimeOffset? ActualEnd = null,
-        DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null);
+        DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null,
+        bool? ClearSymptom = null);
     public sealed record AllOkInput(Guid? AssetId = null);
     public sealed record BulkInput(Guid[]? Ids, StatusInput? Status, WorkPriority? Priority, Guid[]? AddAssigneeIds);
     /// <summary>A cost-centre correction (0.20.0) on one or many work orders, in any status.</summary>
@@ -675,8 +676,11 @@ public static class WorkOrderEndpoints
                 .Select(a => a.WorkOrderTaskId!.Value).ToListAsync(ct)).ToHashSet();
             foreach (var problem in StepRules.CompletionProblems(await db.WorkOrderTasks.Where(t => t.WorkOrderId == w.Id).ToListAsync(ct), withPhotos, settings.RequireReadingSteps))
                 v.Add("tasks", problem);
-            if (settings.RequireFailureCodeForBreakdowns && w.Type == WorkType.Breakdown && (input.FailureCodeId ?? w.FailureCodeId) is null)
-                v.Add("failureCodeId", "Choose a cause for breakdown work.");
+            // The codes the organization asks for (0.31.0): what is sent, else what the work order already has; a cleared symptom counts as none.
+            foreach (var (field, message) in FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Missing(FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Effective(settings),
+                w.Type, input.AssetWasDown ?? w.AssetWasDown, input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId,
+                input.FailureCodeId ?? w.FailureCodeId, input.RemedyId ?? w.RemedyId))
+                v.Add(field, message);
             // Cause and remedy (0.14.0): a phone's codes are accepted even if made inactive since its list was sent.
             if (await Codes.CheckAsync(db.FailureCodes, input.FailureCodeId, w.FailureCodeId, Codes.UnknownCause, ct, fromPhone) is { } cause) v.Add("failureCodeId", cause);
             if (await Codes.CheckAsync(db.Remedies, input.RemedyId, w.RemedyId, Codes.UnknownRemedy, ct, fromPhone) is { } remedy) v.Add("remedyId", remedy);
@@ -715,7 +719,7 @@ public static class WorkOrderEndpoints
                 w.CauseNotes = input.CauseNotes.Clean() ?? w.CauseNotes;
                 w.FailureCodeId = input.FailureCodeId ?? w.FailureCodeId;
                 w.RemedyId = input.RemedyId ?? w.RemedyId;
-                w.SymptomId = input.SymptomId ?? w.SymptomId;
+                w.SymptomId = input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId;
                 w.AssetWasDown = input.AssetWasDown ?? w.AssetWasDown;
                 w.DowntimeHours = input.DowntimeHours ?? w.DowntimeHours;
                 await Downtime.OnCompletedAsync(db, ctx, w, ct); // a linked stop ends now and fills the downtime fields
