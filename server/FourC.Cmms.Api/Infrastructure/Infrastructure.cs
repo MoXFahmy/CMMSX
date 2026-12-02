@@ -33,7 +33,7 @@ public sealed class HttpTenantContext(IHttpContextAccessor accessor) : ITenantCo
     private ClaimsPrincipal? User => accessor.HttpContext?.User;
     public Guid? TenantId => Guid.TryParse(User?.FindFirstValue(ClaimNames.TenantId), out var t) ? t : null;
     public Guid? UserId => Guid.TryParse(User?.FindFirstValue(ClaimTypes.NameIdentifier), out var u) ? u : null;
-    public string? UserName => User?.FindFirstValue(ClaimNames.FullName) ?? User?.Identity?.Name;
+    public string? UserName => (accessor.HttpContext is { } http ? Features.Support.SupportVisits.Of(http)?.ActorName : null) ?? User?.FindFirstValue(ClaimNames.FullName) ?? User?.Identity?.Name; // a support visit's operator first (0.30.1)
     private AccessScope? Scope => accessor.HttpContext?.Items[Access.ScopeKey] as AccessScope;
     public IReadOnlyList<Guid>? SiteIds => Scope?.SiteIds;
     public IReadOnlyList<string>? BranchPaths => Scope?.BranchPaths;

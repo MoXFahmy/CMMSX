@@ -11,7 +11,8 @@ namespace FourC.Cmms.Tests;
 /// <c>TypedResults.SignIn(</c>, <c>Sessions.StartAsync(</c>, <c>new UserSession</c> and <c>UserSessions.Add(</c>. <c>SignInGate.CompleteAsync</c>
 /// is private to the gate, so no other feature can call it. They are allowed only in:
 /// <list type="bullet">
-/// <item><c>Features/SignInGate.cs</c>: the gate itself;</item>
+/// <item><c>Features/SignInGate.cs</c>: the gate itself (0.30.1: also a CWorks support visit's session, which the console's Open client asks
+/// it for through <c>StartSupportVisitAsync</c>);</item>
 /// <item><c>Infrastructure/Sessions.cs</c>: the device session's own code, which also adopts cookies signed in before 0.4.0;</item>
 /// <item><c>Features/Console/</c>: the operators' own cookie schemes only (the first argument names <c>OperatorAuth.Scheme</c> or
 /// <c>OperatorAuth.PendingScheme</c>), and the console's own <c>SignInAsync</c> handler declaration.</item>
@@ -51,6 +52,26 @@ public partial class SignInPathGuardTests
         Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Infrastructure/Sessions.cs" && h.Text.StartsWith("new UserSession", StringComparison.Ordinal));
         Assert.Contains(hits, h => h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal));
         Assert.Contains(hits, h => h.File == "FourC.Cmms.Api/Features/PasskeyEndpoints.cs" && h.Text == PasskeyStepText);
+        // 0.30.1: a CWorks support visit's session starts in the gate (StartSupportVisitAsync), which the console calls; the console starts none.
+        const string gate = "FourC.Cmms.Api/Features/SignInGate.cs";
+        var (from, to) = MethodLines(File.ReadAllText(Sources().Single(s => s.Relative == gate).Path), "StartSupportVisitAsync");
+        Assert.Contains(hits, h => h.File == gate && h.Text == "Sessions.StartAsync" && h.Line >= from && h.Line <= to);
+        Assert.DoesNotContain(hits, h => h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal) && h.Text == "Sessions.StartAsync");
+    }
+
+    /// <summary>The lines a method spans, from its name to its closing brace (comments and strings blanked first).</summary>
+    private static (int From, int To) MethodLines(string source, string method)
+    {
+        var code = CodeOnly(source);
+        var declared = Regex.Match(code, $@"\b{method}\s*\(");
+        Assert.True(declared.Success, $"{method} not found");
+        var close = code.IndexOf('{', declared.Index);
+        for (var depth = 0; close < code.Length; close++)
+        {
+            if (code[close] == '{') depth++;
+            else if (code[close] == '}' && --depth == 0) break;
+        }
+        return (1 + code.AsSpan(0, declared.Index).Count('\n'), 1 + code.AsSpan(0, close).Count('\n'));
     }
 
     [Fact]

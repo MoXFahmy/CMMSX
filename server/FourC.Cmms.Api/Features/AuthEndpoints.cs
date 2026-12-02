@@ -4,8 +4,10 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -354,6 +356,10 @@ public static class AuthEndpoints
             var permissions = await perms.GetAsync(user.Id);
             // The home page and menu of all the person's roles (0.22.0).
             var roles = await db.UserRoles.AsNoTracking().Where(r => r.UserId == user.Id).Select(r => r.Role!).ToListAsync();
+            // 0.30.1: this request's CWorks support visit, for the operator's strip; null for everyone else.
+            var visit = SupportVisits.Of(http) is { } request
+                ? await db.SupportVisits.AsNoTracking().Where(v => v.Id == request.VisitId).Select(v => new { visitId = v.Id, clientId = v.TenantId, clientName = tenant.Name, operatorName = v.OperatorName }).FirstOrDefaultAsync()
+                : null;
             return Results.Ok(new
             {
                 user = new
@@ -369,7 +375,18 @@ public static class AuthEndpoints
                 access = await AccessViewAsync(db, http),
                 home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
                 twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
+                support = visit,
             });
+        }).RequireAuthorization();
+
+        // 0.30.1: Leave, in a CWorks support visit: the visit ends, this browser's client sign-in goes, and the web returns to the client's page
+        // in the console. Not found for anyone else.
+        g.MapPost("/support/leave", async (HttpContext http, CmmsDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, CancellationToken ct) =>
+        {
+            if (SupportVisits.Of(http) is not { } visit || db.CurrentTenantId is not { } clientId) return Results.NotFound();
+            await SupportVisits.EndAsync(db, cache, db.SupportVisits.Where(v => v.Id == visit.VisitId), SupportVisitEnds.Left, ct);
+            await http.SignOutAsync(IdentityConstants.ApplicationScheme);
+            return Results.Ok(new { clientId });
         }).RequireAuthorization();
 
         // The administrator's weekly reminder was shown (0.30.0): quiet for 7 days.

@@ -226,7 +226,7 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var page = await Ok(r);
 
         Assert.Equal(["id", "name", "slug", "kind", "state", "startsOn", "endsOn", "notes", "defaultLanguage", "suspendedManually", "stateChangedAt", "setupSince", "wentLiveAt", "readOnlyUntil",
-            "deletionDueOn", "officeLimit", "technicianLimit", "usage", "admins", "history", "exports", "log"], Names(page));
+            "deletionDueOn", "officeLimit", "technicianLimit", "usage", "admins", "history", "exports", "log", "visits"], Names(page));
         Assert.DoesNotContain(assetName, body);
         Assert.DoesNotContain(title, body);
 

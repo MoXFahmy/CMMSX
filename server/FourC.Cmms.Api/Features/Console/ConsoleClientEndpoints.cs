@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -18,11 +20,11 @@ namespace FourC.Cmms.Api.Features;
 /// <summary>
 /// The console's clients (0.29.4), on the console group (<see cref="OperatorAuth.MapConsole"/>): <c>/clients</c> (the list with live seats
 /// and the latest daily usage, a client's page, creating one, its plan, suspending and reactivating, its administrators' links and
-/// sign-out, full exports of its data, deleting it), <c>/deletions</c> (the records deleted clients leave) and <c>/log</c> (the operator
-/// log). Owners change things; Support reads, and resends an administrator's link or signs them out. The console never returns a client's
-/// records: only counts, dates, settings, and the administrators' names and e-mail addresses (an export goes to an Owner as a download,
-/// never through the console's pages). Every action goes in the operator log; what the client should know (plan, dates, state) also goes
-/// in its own activity log, as CWorks.
+/// sign-out, full exports of its data, deleting it, and opening it as CWorks support, 0.30.1), <c>/deletions</c> (the records deleted
+/// clients leave) and <c>/log</c> (the operator log). Owners change things; Support reads, resends an administrator's link or signs them
+/// out, and opens a client. The console never returns a client's records: only counts, dates, settings, and the administrators' names and
+/// e-mail addresses (an export goes to an Owner as a download, never through the console's pages). Every action goes in the operator log;
+/// what the client should know (plan, dates, state) also goes in its own activity log, as CWorks.
 /// </summary>
 public static class ConsoleClientEndpoints
 {
@@ -51,6 +53,13 @@ public static class ConsoleClientEndpoints
     public const int MaxLogEntries = 500;
     /// <summary>The operator log entries a client's page shows.</summary>
     private const int PageLogEntries = 100;
+    /// <summary>The support visits a client's page shows (0.30.1).</summary>
+    private const int PageVisits = 20;
+    /// <summary>The longest reason an operator can give for opening a client (0.30.1): it is shown to the client.</summary>
+    public const int MaxVisitReasonLength = 200;
+    public const string VisitReasonTooLong = "Keep the reason to 200 characters.";
+    public const string ReactivateFirst = "Reactivate the client first.";
+    public const string SignUpNotConfirmed = "This organization hasn't confirmed its sign-up.";
 
     public sealed record NewClientRequest(string? Name, string? Slug, string? DefaultLanguage, PlanKind? Kind, int? OfficeUserLimit, int? TechnicianLimit,
         DateOnly? StartsOn, DateOnly? EndsOn, string? Notes, string? AdminName, string? AdminEmail);
@@ -58,6 +67,7 @@ public static class ConsoleClientEndpoints
     public sealed record SuspendRequest(string? Reason);
     public sealed record ReactivateRequest(string? Reason, DateOnly? EndsOn, bool NoEnd);
     public sealed record DeleteClientRequest(string? ConfirmName, string? SkipExportReason);
+    public sealed record OpenClientInput(string? Reason);
 
     /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
     public static void MapConsoleClientEndpoints(this RouteGroupBuilder console)
@@ -73,6 +83,7 @@ public static class ConsoleClientEndpoints
         clients.MapPost("/{id:guid}/admins/{userId:guid}/sign-out", SignOutAdminAsync);
         clients.MapPost("/{id:guid}/admins/{userId:guid}/reset-two-step", ResetTwoStepAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapPost("/{id:guid}/clear-networks", ClearNetworksAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
+        clients.MapPost("/{id:guid}/open", OpenAsync); // 0.30.1: Owners and Support both (owner, D3)
         clients.MapPost("/{id:guid}/exports", StartExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapGet("/{id:guid}/exports/{exportId:guid}/download", DownloadExportAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
         clients.MapDelete("/{id:guid}", DeleteClientAsync).RequireAuthorization(OperatorAuth.OwnerPolicy);
@@ -144,11 +155,14 @@ public static class ConsoleClientEndpoints
         var exports = await db.OrganizationExports.AsNoTracking().OrderByDescending(e => e.RequestedAt).Take(20)
             .Select(e => new { e.Id, e.RequestedAt, e.RequestedBy, e.Status, e.Size, e.ReadyAt, e.ExpiresAt, e.DownloadedAt }).ToListAsync(ct);
         var log = await LogRowsAsync(db, id, PageLogEntries, ct);
+        var visits = await db.SupportVisits.AsNoTracking().OrderByDescending(v => v.StartedAt).Take(PageVisits)
+            .Select(v => new { v.OperatorName, v.StartedAt, v.EndedAt, v.EndedHow, v.Reason }).ToListAsync(ct);
         return Results.Ok(new
         {
             t.Id, t.Name, t.Slug, t.Kind, t.State, t.StartsOn, t.EndsOn, Notes = t.PlanNotes, t.Settings.DefaultLanguage, t.SuspendedManually, t.StateChangedAt, t.SetupSince, t.WentLiveAt,
             ReadOnlyUntil = t.Kind == PlanKind.Internal ? null : SubscriptionRules.ReadOnlyUntil(t.EndsOn), DeletionDueOn = SubscriptionRules.DeletionDueOn(t.SuspendedOn),
             OfficeLimit = t.OfficeUserLimit, TechnicianLimit = t.TechnicianLimit, Usage = usage, Admins = admins, History = history, Exports = exports, Log = log,
+            Visits = visits,
         });
     }
 
@@ -525,6 +539,44 @@ public static class ConsoleClientEndpoints
             if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
         }
         OrgNetworks.Invalidate(cache, id);
+        return Results.Ok(new { ok = true });
+    }
+
+    // ---------------- Support visits ----------------
+
+    /// <summary>
+    /// Open client (0.30.1, spec §6.2): this browser goes into the client app as the organization's hidden support account, with full
+    /// administrator access, and every change it makes there shows as "CWorks (operator)". Refused for a sign-up not yet confirmed and for a
+    /// client that is switched off, suspended or due for deletion (one being deleted is gone: 404). A visit this console session already has
+    /// open elsewhere ends first (the browser holds one client sign-in). The visit goes in the operator log (<c>ClientOpened</c>, with the
+    /// optional reason) and the client's activity log (<c>SupportVisitStarted</c>, under the operator's name); the sign-in gate then starts
+    /// its session and writes the client cookie.
+    /// </summary>
+    private static async Task<IResult> OpenAsync(Guid id, [Microsoft.AspNetCore.Mvc.FromBody] OpenClientInput? req, HttpContext http, IMemoryCache cache, CancellationToken ct)
+    {
+        var sp = http.RequestServices;
+        await using var db = ClientDb(sp, id);
+        var tenant = await Clients(db).AsNoTracking().FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (tenant is null) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        if (tenant.SignUpPendingSince != null) return OperatorAuth.Problem(SignUpNotConfirmed);
+        if (!tenant.IsActive || tenant.State >= SubscriptionState.Suspended) return OperatorAuth.Problem(ReactivateFirst);
+        var reason = Clean(req?.Reason);
+        if (reason is { Length: > MaxVisitReasonLength }) return OperatorAuth.Problem(VisitReasonTooLong);
+        var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
+        var consoleSession = Guid.Parse(http.User.FindFirstValue(OperatorAuth.SessionClaim)!);
+        await using (var platform = OperatorAuth.PlatformDb(sp))
+            await SupportVisits.EndAsync(platform, cache, platform.SupportVisits.IgnoreQueryFilters().Where(v => v.OperatorSessionId == consoleSession),
+                SupportVisitEnds.OpenedAnother, ct);
+        var account = await SupportAccounts.EnsureAsync(db, id, ct);
+        var visit = new SupportVisit
+        {
+            TenantId = id, OperatorId = me.Id, OperatorName = me.FullName, OperatorSessionId = consoleSession, StartedAt = DateTimeOffset.UtcNow, Reason = reason,
+        };
+        db.SupportVisits.Add(visit);
+        OperatorLog.Add(db, me.FullName, me.Id, "ClientOpened", id, tenant.Name, null, reason);
+        AuditLog.Event(db, "AppUser", account.Id, "SupportVisitStarted", new { operatorName = me.FullName, reason }, id, account.Id, SupportAccounts.ActorName(me.FullName));
+        if (!await SavedAsync(db, id, ct)) return OperatorAuth.Problem(ClientNotFound, StatusCodes.Status404NotFound);
+        await SignInGate.StartSupportVisitAsync(http, account, visit, ct);
         return Results.Ok(new { ok = true });
     }
 

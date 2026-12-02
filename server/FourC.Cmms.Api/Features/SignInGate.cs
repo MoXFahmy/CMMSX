@@ -5,6 +5,7 @@ using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -309,6 +310,33 @@ public static class SignInGate
             props.ExpiresUtc = DateTimeOffset.UtcNow + idle * 2;
         await http.RequestServices.GetRequiredService<SignInManager<AppUser>>().SignInWithClaimsAsync(user, props, []);
         return Results.Ok(new { ok = true });
+    }
+
+    /// <summary>
+    /// 0.30.1: the client session of a CWorks support visit (spec §6.3), for the console's Open client, which has saved <paramref name="visit"/>
+    /// and calls this last: the console starts no session itself (<c>SignInPathGuardTests</c>). The organization's hidden support
+    /// <paramref name="account"/> gets a device session tied to the visit, with none of the organization's session limits (the console
+    /// session's own rules govern a visit) and the console session's 8 hours as its lifetime, and this browser gets the app's cookie for it: a
+    /// browser-session cookie, carrying the session's id in its properties, which replaces any client sign-in the browser held. A person's
+    /// sign-in steps don't apply: no one-session question, no sign-in alert, no last sign-in time and no <c>SignedIn</c> entry (the visit's
+    /// own entries, written by the caller, say who went in).
+    /// </summary>
+    public static async Task<UserSession> StartSupportVisitAsync(HttpContext http, AppUser account, SupportVisit visit, CancellationToken ct)
+    {
+        var services = http.RequestServices;
+        // A context of the client's own: the console request's context would take its organization and site limits from whatever client
+        // cookie the browser also sends.
+        await using var db = new CmmsDbContext(services.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(account.TenantId, account.Id, source: "Console"));
+        var session = await Sessions.StartAsync(db, account.Id, account.TenantId, http.Request.Headers.UserAgent.ToString(), OperatorAuth.SessionLife, null,
+            new SessionLimits(null, null), ct);
+        session.SupportVisitId = visit.Id;
+        visit.UserSessionId = session.Id;
+        db.SupportVisits.Attach(visit).Property(v => v.UserSessionId).IsModified = true;
+        await db.SaveChangesAsync(ct); // the session and the visit name each other in one save
+        var props = new AuthenticationProperties { IsPersistent = false, ExpiresUtc = DateTimeOffset.UtcNow + OperatorAuth.SessionLife };
+        props.Items[Sessions.Key] = session.Id.ToString();
+        await services.GetRequiredService<SignInManager<AppUser>>().SignInWithClaimsAsync(account, props, []);
+        return session;
     }
 
     // ---------------- The steps on the ticket ----------------

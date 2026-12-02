@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -14,7 +15,8 @@ public static class DeviceEndpoints
 {
     public static void MapDeviceEndpoints(this RouteGroupBuilder api)
     {
-        var me = api.MapGroup("/auth/me/devices").WithTags("Devices").RequireAuthorization();
+        // The support account (0.30.1) has no devices of its own: its sessions are visits, ended from the console or by Leave.
+        var me = api.MapGroup("/auth/me/devices").WithTags("Devices").RequireAuthorization().NotForSupport();
 
         me.MapGet("/", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
             await ListAsync(db, ctx.UserId!.Value, await Sessions.CurrentAsync(http), ct));

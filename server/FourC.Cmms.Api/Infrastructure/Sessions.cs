@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using Microsoft.AspNetCore.Authentication;
@@ -53,7 +54,10 @@ public static class Sessions
     private static TimeSpan LifetimeOf(AuthenticationProperties p) =>
         p.ExpiresUtc is { } e && p.IssuedUtc is { } i && e > i ? e - i : DefaultLifetime;
 
-    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle, TimeSpan? Max);
+    private sealed record State(bool Active, DateTimeOffset LastSeenAt, bool PasswordExpired, bool AppSession, DateTimeOffset? NotAfter, DateTimeOffset CreatedAt, TimeSpan? Idle, TimeSpan? Max,
+        Visit? Support);
+    /// <summary>0.30.1: the CWorks support visit a session belongs to (<see cref="UserSession.SupportVisitId"/>), read with the session's cached state.</summary>
+    private sealed record Visit(Guid Id, Guid OperatorId, string OperatorName, Guid OperatorSessionId, DateTimeOffset? EndedAt);
     private static string CacheKey(Guid id) => $"session:{id}";
 
     public static bool IsAndroidApp(string? userAgent) => userAgent?.Contains("4CCMMS-Android/", StringComparison.Ordinal) == true;
@@ -167,13 +171,22 @@ public static class Sessions
         {
             e.AbsoluteExpirationRelativeToNow = CacheFor;
             var session = await db.UserSessions.IgnoreQueryFilters().Where(s => s.Id == sid && s.UserId == userId)
-                .Select(s => new { Active = s.RevokedAt == null, s.LastSeenAt, s.AppSession, s.NotAfter, s.CreatedAt }).FirstOrDefaultAsync(ct);
+                .Select(s => new { Active = s.RevokedAt == null, s.LastSeenAt, s.AppSession, s.NotAfter, s.CreatedAt, s.SupportVisitId }).FirstOrDefaultAsync(ct);
             if (session is null) return null;
+            // A support visit's session (0.30.1) works only with its visit: its changes are recorded under the visit's operator.
+            Visit? visit = null;
+            if (session.SupportVisitId is { } visitId)
+            {
+                visit = await db.SupportVisits.IgnoreQueryFilters().Where(v => v.Id == visitId)
+                    .Select(v => new Visit(v.Id, v.OperatorId, v.OperatorName, v.OperatorSessionId, v.EndedAt)).FirstOrDefaultAsync(ct);
+                if (visit is null) return null;
+            }
             // Password expiry reaches devices already signed in (0.25.0), checked with the session's cached state.
             var changed = await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId).Select(u => u.PasswordChangedAt).FirstOrDefaultAsync(ct);
             var rules = await PasswordRules.SettingsAsync(db, tenantId, ct);
             var expired = rules.PasswordExpiryDays > 0 && changed is { } set && set.AddDays(rules.PasswordExpiryDays) <= DateTimeOffset.UtcNow;
-            return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max);
+            return new State(session.Active, session.LastSeenAt, expired, session.AppSession, session.NotAfter, session.CreatedAt, SessionLimits.Of(rules).Idle, SessionLimits.Of(rules).Max,
+                visit);
         });
         if (state is not { Active: true })
         {
@@ -212,6 +225,13 @@ public static class Sessions
             var reached = ended == "max" ? max!.Value : idle!.Value;
             http.Response.Headers[LimitHeader] = ((long)Math.Round(reached.TotalMinutes)).ToString(System.Globalization.CultureInfo.InvariantCulture);
             return;
+        }
+        if (state.Support is { } support)
+        {
+            // Every request of a support visit names its visit: the changes it makes are the operator's ("CWorks (Mona)", whatever the claims
+            // say after a security-stamp refresh), and the web compares the header with the visit it loaded.
+            http.Items[SupportVisits.ItemKey] = new SupportRequest(support.Id, SupportAccounts.ActorName(support.OperatorName));
+            http.Response.Headers[SupportVisits.VisitHeader] = support.Id.ToString();
         }
         if (RenewCookie(ctx.Properties.IssuedUtc, ctx.Properties.ExpiresUtc, now)) ctx.ShouldRenew = true;
         var touch = TouchFor(idle);
