@@ -1571,5 +1571,8 @@
  "There is nothing to confirm on this work order.": "لا يوجد ما يُؤكَّد في أمر العمل هذا.",
  "The code check is off for this organization.": "فحص رموز الأعطال متوقف في هذه المؤسسة.",
  "A check is already running.": "هناك فحص قيد التشغيل بالفعل.",
- "Choose to count the jobs or to flag them.": "اختر عدّ الأعمال أو وضع علامة عليها."
+ "Choose to count the jobs or to flag them.": "اختر عدّ الأعمال أو وضع علامة عليها.",
+ "Flagged, still to check": "عليها علامة وتنتظر الفحص",
+ "Checked by a supervisor": "راجعها مشرف",
+ "Flagged": "عليها علامة"
 }
