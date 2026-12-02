@@ -34,6 +34,11 @@ public partial class SignInPathGuardTests
 
     private const string PasskeyStepText = "FirstStep.Passkey";
 
+    /// <summary>0.30.1: the gate's support-visit session, which skips every sign-in step.</summary>
+    [GeneratedRegex(@"\bStartSupportVisitAsync\s*\(")] private static partial Regex SupportVisitStart();
+    [GeneratedRegex(@"\bTask\s*<\s*UserSession\s*>\s+$")] private static partial Regex SupportVisitDeclaration();
+    private const string OpenClientFile = "FourC.Cmms.Api/Features/Console/ConsoleClientEndpoints.cs";
+
     [GeneratedRegex(@"^\s*OperatorAuth\s*\.\s*(?:Scheme|PendingScheme)\s*$")] private static partial Regex OperatorScheme();
     [GeneratedRegex(@"\bTask\s*<\s*IResult\s*>\s+$")] private static partial Regex Declaration();
 
@@ -57,6 +62,26 @@ public partial class SignInPathGuardTests
         var (from, to) = MethodLines(File.ReadAllText(Sources().Single(s => s.Relative == gate).Path), "StartSupportVisitAsync");
         Assert.Contains(hits, h => h.File == gate && h.Text == "Sessions.StartAsync" && h.Line >= from && h.Line <= to);
         Assert.DoesNotContain(hits, h => h.File.StartsWith("FourC.Cmms.Api/Features/Console/", StringComparison.Ordinal) && h.Text == "Sessions.StartAsync");
+    }
+
+    /// <summary>
+    /// 0.30.1: a support visit's session skips every sign-in step, so only the console's Open client may ask the gate for one. Every call of
+    /// <c>StartSupportVisitAsync(</c> in the API (comments and strings aside) is in <see cref="OpenClientFile"/>; the gate only declares it.
+    /// A call through a delegate or reflection is not seen (as for the scan above).
+    /// </summary>
+    [Fact]
+    public void Only_open_client_starts_a_support_visit()
+    {
+        var places = Sources().SelectMany(s =>
+        {
+            var code = CodeOnly(File.ReadAllText(s.Path));
+            return SupportVisitStart().Matches(code).Select(m => (File: s.Relative, Declared: SupportVisitDeclaration().IsMatch(code[Math.Max(0, m.Index - 80)..m.Index])));
+        }).ToList();
+
+        Assert.Equal(("FourC.Cmms.Api/Features/SignInGate.cs", true), Assert.Single(places, p => p.Declared));
+        var calls = places.Where(p => !p.Declared).ToList();
+        Assert.NotEmpty(calls);
+        Assert.All(calls, p => Assert.Equal(OpenClientFile, p.File));
     }
 
     /// <summary>The lines a method spans, from its name to its closing brace (comments and strings blanked first).</summary>

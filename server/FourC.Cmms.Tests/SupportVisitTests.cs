@@ -1,11 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Api.Features;
 using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Platform;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -238,11 +240,63 @@ public class SupportVisitTests(ApiFixture fx, ClaimsRefreshFixture refresh) : IC
         var ended = Assert.Single(await LogAsync(fx, org.Tenant), e => e.Action == "ClientVisitEnded");
         using var changes = JsonDocument.Parse(ended.Changes!);
         Assert.Equal(SupportVisitEnds.Left, changes.RootElement.GetProperty("how").GetString());
-        Assert.Equal(0, changes.RootElement.GetProperty("minutes").GetInt32());
+        Assert.InRange(changes.RootElement.GetProperty("minutes").GetInt32(), 0, 1); // rounded to whole minutes (R10: a slow run can pass 30 seconds)
         var end = Assert.Single(await EventsAsync(fx, org.Tenant, "AppUser", await AccountAsync(fx, org.Tenant)), e => e.Action == "SupportVisitEnded");
         Assert.Equal("CWorks (Owner Person)", end.UserName);
         // The console is still signed in.
         await Ok(await c.GetAsync($"/api/operator/clients/{org.Tenant}"));
+    }
+
+    [SkippableFact]
+    public async Task Signing_out_ends_the_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = await ConsoleAsync(fx, OperatorRole.Owner);
+        await Ok(await OpenAsync(c, org.Tenant));
+
+        await Ok(await c.PostAsync("/api/auth/logout", null));
+
+        Assert.Equal(SupportVisitEnds.Left, Assert.Single(await VisitsAsync(fx, org.Tenant)).EndedHow);
+        var events = await EventsAsync(fx, org.Tenant, "AppUser", await AccountAsync(fx, org.Tenant));
+        Assert.Single(events, e => e.Action == "SupportVisitEnded");
+        Assert.DoesNotContain(events, e => e.Action == "SignedOut"); // the visit's end line says it
+        Assert.Single(await LogAsync(fx, org.Tenant), e => e.Action == "ClientVisitEnded");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    /// <summary>The gate's support-visit session skips every sign-in step, so it starts one only for the support account and an open visit of its organization.</summary>
+    [SkippableFact]
+    public async Task Only_the_support_account_starts_a_visit()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var a = await OrgAsync(fx, emailOn: false);
+        var b = await OrgAsync(fx, emailOn: false);
+        var supportA = await DbAsync(fx, db => SupportAccounts.EnsureAsync(db, a.Tenant, default));
+        var supportB = await DbAsync(fx, db => SupportAccounts.EnsureAsync(db, b.Tenant, default));
+        var person = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == a.AdminId));
+        SupportVisit Visit(DateTimeOffset? endedAt = null, Guid? sessionId = null) => new()
+        {
+            TenantId = a.Tenant, OperatorId = Guid.NewGuid(), OperatorName = "Mona", OperatorSessionId = Guid.NewGuid(), StartedAt = DateTimeOffset.UtcNow,
+            EndedAt = endedAt, EndedHow = endedAt is null ? null : SupportVisitEnds.Left, UserSessionId = sessionId,
+        };
+        var open = Visit();
+        var ended = Visit(endedAt: DateTimeOffset.UtcNow);
+        var started = Visit(sessionId: Guid.NewGuid());
+        await DbAsync(fx, db => { db.SupportVisits.AddRange(open, ended, started); return db.SaveChangesAsync(); });
+        using var scope = fx.Factory!.Services.CreateScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignInGate.StartSupportVisitAsync(http, person, open, default));
+        // What is saved decides, not the object passed in.
+        var posing = new AppUser { Id = person.Id, TenantId = a.Tenant, FullName = person.FullName, IsSupportAccount = true };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignInGate.StartSupportVisitAsync(http, posing, open, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignInGate.StartSupportVisitAsync(http, supportB, open, default)); // another organization's
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignInGate.StartSupportVisitAsync(http, supportA, ended, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SignInGate.StartSupportVisitAsync(http, supportA, started, default));
+
+        Assert.Equal(0, await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.SupportVisitId != null && (s.TenantId == a.Tenant || s.TenantId == b.Tenant))));
+        Assert.Equal(0, await DbAsync(fx, db => db.UserSessions.IgnoreQueryFilters().CountAsync(s => s.UserId == supportA.Id || s.UserId == supportB.Id)));
     }
 
     [SkippableFact]

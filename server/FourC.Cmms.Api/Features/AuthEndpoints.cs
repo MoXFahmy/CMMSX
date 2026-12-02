@@ -338,7 +338,10 @@ public static class AuthEndpoints
         g.MapPost("/logout", async (HttpContext http, SignInManager<AppUser> signIn, CmmsDbContext db, Microsoft.Extensions.Caching.Memory.IMemoryCache cache, ITenantContext ctx,
             CancellationToken ct) =>
         {
-            if (ctx.UserId is { } who && ctx.TenantId is { } tid)
+            // Signing out of a CWorks support visit (0.30.1) ends the visit as Leave does, with its own end lines in both logs.
+            if (SupportVisits.Of(http) is { } visit)
+                await SupportVisits.EndAsync(db, cache, db.SupportVisits.Where(v => v.Id == visit.VisitId), SupportVisitEnds.Left, ct);
+            else if (ctx.UserId is { } who && ctx.TenantId is { } tid)
             {
                 AuditLog.Event(db, "AppUser", who, "SignedOut", Device(http), tid);
                 await db.SaveChangesAsync(ct);
