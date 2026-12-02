@@ -76,6 +76,33 @@ public class CodeCheckReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Pareto_figures_match_their_links()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SeedAsync();
+        // Two more flagged jobs that the Pareto's own breakdowns would count differently: created before the period but completed inside it,
+        // and a corrective (not a breakdown) completed inside it.
+        await DbAsync(fx, async db =>
+        {
+            foreach (var (type, created) in new[] { (WorkType.Breakdown, new DateTimeOffset(2025, 12, 1, 10, 0, 0, TimeSpan.Zero)), (WorkType.Corrective, March(20)) })
+            {
+                var w = new WorkOrder { TenantId = org.Tenant, Number = $"T-{Guid.NewGuid():N}"[..20], Title = "Work", SiteId = org.Site, Type = type, Status = WorkOrderStatus.Completed, CompletedAt = March(21), CreatedAt = created };
+                db.WorkOrders.Add(w);
+                db.WorkOrderCodeChecks.Add(new WorkOrderCodeCheck { TenantId = org.Tenant, WorkOrderId = w.Id, Status = CodeCheckStatus.Flagged, FlaggedAt = March(21) });
+            }
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        var report = await Ok(await org.Admin.GetAsync($"/api/reports/failure-pareto?{Period}"));
+        Assert.Equal((3, 2), (Kpi(report, Flagged), Kpi(report, Checked)));
+        foreach (var kpi in report.GetProperty("summary").EnumerateArray().Where(k => k.TryGetProperty("listQuery", out var q) && q.ValueKind == JsonValueKind.String))
+        {
+            var list = await Ok(await org.Admin.GetAsync($"/api/work-orders?pageSize=1&{kpi.GetProperty("listQuery").GetString()}"));
+            Assert.Equal(kpi.GetProperty("value").GetInt32(), list.GetProperty("total").GetInt32());
+        }
+    }
+
+    [SkippableFact]
     public async Task No_figures_when_switched_off()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
