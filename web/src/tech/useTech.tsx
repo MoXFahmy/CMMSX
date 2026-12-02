@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { fetchBundle, fetchMe, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, SignedOut } from './api';
+import { fetchBundle, fetchMe, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, setTechUser, SignedOut } from './api';
 import { confirmUser, forgetUser, type IdentityDeps } from './identity';
 import { drain, retryNow, type QueuedChange, type SendResult } from './outbox';
 import { stillShown, type SentChange } from './overlay';
@@ -114,6 +114,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
     if (confirmed.current) return true;
     try {
       const { me } = await confirmUser(identity);
+      setTechUser(me.userId);
       confirmed.current = true;
       rememberSubscription(me.subscription); rememberSupport(me);
       if (!me.employeeId) { window.location.replace('/'); return false; }
@@ -198,8 +199,11 @@ export function TechProvider({ children }: { children: ReactNode }) {
     void keepData(); // ask the browser not to clear the saved jobs and waiting changes
     (async () => {
       try {
+        // Names the person this phone last had, from the first request (confirmUser's own /auth/me names nobody).
+        setTechUser(await getMeta<string>('userId'));
         // Records who is signed in before anything else (wiping someone else's copy), even if this goes on to the full app.
         const { me } = await confirmUser(identity);
+        setTechUser(me.userId);
         confirmed.current = true;
         rememberSubscription(me.subscription); rememberSupport(me);
         if (!me.employeeId || localStorage.getItem(MODE_KEY) === 'full') { window.location.replace('/'); return; }
@@ -272,6 +276,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try { await logout(); } catch (e) { if (!(e instanceof SignedOut)) return false; }
     await forgetUser(identity);
+    setTechUser(undefined);
     window.location.replace('/login?next=%2Ftech%2F');
     return true;
   }, []);

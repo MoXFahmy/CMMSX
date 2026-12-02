@@ -3,6 +3,7 @@ import { Button, Center, Group, Stack, Text, Title } from '@mantine/core';
 import { IconNetworkOff } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { post } from '@/api/client';
+import { setLoaded } from '@/support';
 import { clearNetworkRefused, refusedSignOut } from './settings/networks';
 
 /**
@@ -17,6 +18,7 @@ export function NetworkRefusedPage() {
     setBusy(true);
     const plan = refusedSignOut(window.location.pathname);
     try { await post('/auth/logout'); } catch { /* the sign-in page shows whatever is left */ }
+    setLoaded(undefined);
     // The technician view keeps nothing of this person's jobs on the phone once they sign out (their unsent changes stay for them).
     if (plan.wipePhone) {
       try {

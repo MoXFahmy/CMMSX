@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import type { Subscription } from '@/subscription';
-import type { Support } from '@/support';
+import { EXPECTED_USER_HEADER, isVisitChanged, type Support } from '@/support';
 import type { QueuedChange, SendResult } from './outbox';
 import type { TechBundle, TechPlaces, TechStock } from './types';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
@@ -37,14 +37,20 @@ const UPLOAD_MS = 60_000;
 /** A file upload's time limit: a minute, plus time for the file at about 50 kB/s (a 50 MB video gets about 18 minutes). */
 export const uploadTimeoutMs = (bytes: number) => UPLOAD_MS + Math.ceil(bytes / 50);
 
-async function call(path: string, init: RequestInit | undefined, timeoutMs: number): Promise<Response> {
+/** Who this page loaded as (0.30.2): sent on every call so a tab whose cookie now belongs to someone else is refused (409 visit-changed). */
+let techUser: string | undefined;
+export const setTechUser = (id: string | undefined) => { techUser = id; };
+
+/** `user`: the person to name (default: who this page loaded as; null names nobody). `reloadOnChanged: false`: hand the 409 visit-changed answer to the caller instead of reloading. */
+async function call(path: string, init: RequestInit | undefined, timeoutMs: number, opts?: { user?: string | null; reloadOnChanged?: boolean }): Promise<Response> {
   // The phone says there is no network (airplane mode): don't wait for a request that can't go anywhere.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Offline();
   let res: Response;
+  const user = opts && opts.user !== undefined ? opts.user : techUser;
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; abort.abort(); }, timeoutMs);
-  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(init?.headers ?? {}) } }); }
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(user ? { [EXPECTED_USER_HEADER]: user } : {}), ...(init?.headers ?? {}) } }); }
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
   const ended = endedFrom(res.headers);
@@ -52,6 +58,12 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   if (res.status === 401) throw new SignedOut(res.headers.get('X-Session-Revoked') === '1', res.headers.get('X-Password-Expired') === '1');
   if (isNetworkRefusal(res.status, res.headers)) { markNetworkRefused(); throw new NetworkRefused(); }
   if (res.status >= 500) throw new ServerError();
+  // This tab belongs to another sign-in now (0.30.2): nothing ran on the server. Reload the technician view onto whoever is signed in.
+  if (res.status === 409 && opts?.reloadOnChanged !== false && typeof window !== 'undefined'
+    && isVisitChanged(res.status, await res.clone().json().catch(() => undefined))) {
+    window.location.assign('/tech/');
+    throw new Offline();
+  }
   return res;
 }
 
@@ -60,7 +72,7 @@ const title = async (res: Response) => { try { return ((await res.json()) as { t
 /** Who is signed in (throws Offline or SignedOut). */
 /** `background`: the call is made by a timer, not the person (R49), so the server doesn't count it as use. */
 export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription; support?: Support | null; supportVisits?: string[] }> {
-  const res = await call('/auth/me', { headers: backgroundHeaders(background) }, QUICK_MS);
+  const res = await call('/auth/me', { headers: backgroundHeaders(background) }, QUICK_MS, { user: null });
   if (!res.ok) throw new Error(await title(res));
   const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription; support?: Support | null; supportVisits?: string[] };
   return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription, support: me.support, supportVisits: me.supportVisits };
@@ -108,18 +120,18 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
       if (p.taskId && p.stepText) form.set('stepText', p.stepText.slice(0, 500));
       if (!file) return { kind: 'rejected', message: 'The photo is no longer on this phone.' };
       form.set('file', file, p.fileName ?? `${p.kind}.jpg`);
-      res = await call('/tech/files', { method: 'POST', body: form }, uploadTimeoutMs(file.size));
+      res = await call('/tech/files', { method: 'POST', body: form }, uploadTimeoutMs(file.size), { user: c.userId, reloadOnChanged: false });
     } else {
       res = await call('/tech/actions', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId: c.clientId, at: c.at, type: c.type, workOrderId: c.workOrderId, payload: c.payload, userId: c.userId }),
-      }, SEND_MS);
+      }, SEND_MS, { user: c.userId, reloadOnChanged: false });
     }
     // The subscription is read-only (0.29.4), or CWorks is still moving the data from 4CSQL (0.29.7): not this change's fault. Keep it; it is sent after renewal or Go live.
     if (res.status === 423 && ['read-only', 'setup'].includes(res.headers.get('X-Subscription') ?? '')) return { kind: 'paused' };
     if (res.status === 409) {
       const a = (await res.clone().json().catch(() => ({}))) as { code?: string };
-      if (a.code === 'otherUser') return { kind: 'otherUser' };
+      if (a.code === 'otherUser' || isVisitChanged(res.status, a)) return { kind: 'otherUser' };
     }
     if (!res.ok) return { kind: 'rejected', message: await title(res) };
     const a = (await res.json()) as { status: 'done' | 'rejected'; message?: string; code?: string };
