@@ -153,8 +153,7 @@ public static class AiReport
     {
         var none = $"{PastWorkHeading}:\n(no past work)";
         if (assetId is not { } asset || await CodeHistory.KeyAsync(db.WorkOrders, woId, ct) is not { } key) return none;
-        var done = CodeHistory.Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow);
-        var tiers = CodeHistory.Build(await CodeHistory.NearbyAsync(done, key, woId, ct), await CodeHistory.OrganizationRowsAsync(done, woId, ct), key, woId);
+        var (tiers, done) = await CodeHistory.TiersAsync(db.WorkOrders, key, woId, DateTimeOffset.UtcNow, ct);
         var last = await CodeHistory.LastJobsAsync(done, asset, woId, ct);
 
         var inactive = (await db.Symptoms.AsNoTracking().Where(x => !x.IsActive).Select(x => x.Id).ToListAsync(ct))

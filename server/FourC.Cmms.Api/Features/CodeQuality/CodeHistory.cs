@@ -137,6 +137,18 @@ public static class CodeHistory
         return found.Values.ToList();
     }
 
+    /// <summary>
+    /// The tiers for a key from <paramref name="workOrders"/> (whatever view the caller chose), leaving out <paramref name="exclude"/>, with the
+    /// finished-work query they came from. The one place the window and the caps are applied, so every reader agrees.
+    /// </summary>
+    public static async Task<(CodeHistoryTiers Tiers, IQueryable<WorkOrder> Done)> TiersAsync(IQueryable<WorkOrder> workOrders, HistoryKey key, Guid? exclude, DateTimeOffset now, CancellationToken ct)
+    {
+        var done = Done(workOrders.AsNoTracking(), now);
+        var nearby = await NearbyAsync(done, key, exclude, ct);
+        var organization = await OrganizationRowsAsync(done, exclude, ct);
+        return (Build(nearby, organization, key, exclude), done);
+    }
+
     /// <summary>The key of a work order the viewer can see (null when it isn't there or isn't theirs to see).</summary>
     public static async Task<HistoryKey?> KeyAsync(IQueryable<WorkOrder> workOrders, Guid workOrderId, CancellationToken ct)
     {
@@ -170,10 +182,7 @@ public static class CodeHistory
         {
             var key = await KeyAsync(db.WorkOrders, id, ct);
             if (key is null) return Results.NotFound();
-            var done = Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow);
-            var nearby = await NearbyAsync(done, key, id, ct);
-            var organization = await OrganizationRowsAsync(done, id, ct);
-            var tiers = Build(nearby, organization, key, id);
+            var (tiers, done) = await TiersAsync(db.WorkOrders, key, id, DateTimeOffset.UtcNow, ct);
             var last = key.AssetId is { } asset ? await LastJobsAsync(done, asset, id, ct) : [];
             return Results.Ok(new CodeHistoryDto([.. tiers.Asset], [.. tiers.Model], [.. tiers.Category], [.. tiers.Organization], last));
         }).WithTags("Work orders").RequirePermission(Permissions.WorkOrdersView);

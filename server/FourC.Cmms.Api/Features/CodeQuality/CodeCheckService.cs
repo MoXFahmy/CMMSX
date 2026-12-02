@@ -37,15 +37,12 @@ public static class CodeCheckService
         // Spec §1: flags count the history of all finished work at the work order's own site, whatever the completing person may see,
         // so a job is flagged the same whoever completes it (and as the 12-month check would flag it).
         var site = db.WorkOrders.AllSites().Where(x => x.SiteId == w.SiteId);
-        var done = CodeHistory.Done(site.AsNoTracking(), now);
         // The asset as the work order has it now (an edit may have changed it in this request); spec §1 again: not the person's view.
         var asset = w.AssetId is { } assetId
             ? await db.Assets.AllSites().AsNoTracking().Where(a => a.Id == assetId).Select(a => new { a.CategoryId, a.Manufacturer, a.Model }).FirstOrDefaultAsync(ct)
             : null;
         var key = new HistoryKey(w.AssetId, asset?.CategoryId, asset?.Manufacturer, asset?.Model);
-        var nearby = await CodeHistory.NearbyAsync(done, key, w.Id, ct);
-        var organization = await CodeHistory.OrganizationRowsAsync(done, w.Id, ct);
-        return CodeHistory.Build(nearby, organization, key, w.Id);
+        return (await CodeHistory.TiersAsync(site, key, w.Id, now, ct)).Tiers;
     }
 
     /// <summary>
