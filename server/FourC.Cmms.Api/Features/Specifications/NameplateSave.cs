@@ -23,6 +23,7 @@ public static class NameplateSave
     public const string NotReady = "This reading isn't ready to save.";
     private const string NotAField = "This field can't be saved from a nameplate reading.";
     private const string Twice = "Each field can be sent only once.";
+    private const string TextChanged = "The text changed since the reading. Open the asset to see it.";
     private const string ChangedMeanwhile = "This record was changed by someone else. Reload it and try again.";
 
     public static async Task<IResult> SaveAsync(CmmsDbContext db, ITenantContext ctx, Guid readingId, NameplateSaveInput input, IReadOnlySet<string> perms, CancellationToken ct)
@@ -49,6 +50,7 @@ public static class NameplateSave
             else if (!sent.TryAdd(field, s)) v.Add(key, Twice);
         }
         v.MaxLength("alsoOnPlate", input.AlsoOnPlate, "Also on the plate", 4000);
+        RefuseStale(v, asset, NameplateProposalJson.Deserialize(reading.ProposalJson), sent, input.AlsoOnPlate);
 
         // Specification values, by the rules of the asset form (a rating for a number, one of the options for a select); a blank one clears.
         var custom = sent.Where(p => specs.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => (string?)p.Value.Value, StringComparer.Ordinal);
@@ -106,6 +108,34 @@ public static class NameplateSave
         }
         return Results.Ok(new { reading.Id, reading.AssetId, Status = reading.Status.ToString() });
     }
+
+    /// <summary>
+    /// Ruling R32: a reading can wait for days, so the asset may have changed since. A sent value whose row of the stored proposal shows another
+    /// "current" than the asset has now is refused (nothing to compare for a field with no row), and so is "Also on the plate" when the asset's text
+    /// has a line that is in neither the sent text nor the proposal's (the save would drop a line nobody saw). No proposal stored: nothing to compare.
+    /// </summary>
+    private static void RefuseStale(Validator v, Asset asset, Proposal? proposal, IReadOnlyDictionary<string, SaveValue> sent, string? alsoOnPlate)
+    {
+        if (proposal is null) return;
+        foreach (var row in proposal.Rows)
+        {
+            if (!sent.ContainsKey(row.Field)) continue;
+            var live = row.Field switch
+            {
+                "brand" => asset.Manufacturer,
+                "model" => asset.Model,
+                "serial" => asset.SerialNumber,
+                _ => asset.CustomFields.GetValueOrDefault(row.Field),
+            };
+            if (!string.Equals((live ?? "").Trim(), (row.Current ?? "").Trim(), StringComparison.Ordinal))
+                v.Add($"values.{row.Field}", $"Changed since the reading: now {(string.IsNullOrWhiteSpace(live) ? "-" : live.Trim())}.");
+        }
+        if (alsoOnPlate is null) return;
+        var known = Lines(alsoOnPlate).Concat(Lines(proposal.AlsoOnPlate)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (Lines(asset.NameplateText).Any(l => !known.Contains(l))) v.Add("alsoOnPlate", TextChanged);
+    }
+
+    private static IEnumerable<string> Lines(string? text) => (text ?? "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0);
 
     private static IResult Refuse(string english) => NameplateEndpoints.Refuse(StatusCodes.Status409Conflict, Translator.T(english));
 

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Services;
@@ -500,5 +501,103 @@ public class NameplateSaveTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         await Ok(await SaveAsync(org.Admin, reading, [V("serial", "SN-3")]));
         Assert.Equal(("SN-3", "SN-1"), ((await RowAsync(second)).SerialNumber, (await RowAsync(first)).SerialNumber));
+    }
+
+    // ---------- R32: a reading can wait for days; the asset may have changed since ----------
+
+    private static ProposalRow Row(string field, string? current) =>
+        new(field, field, current, "x", "x", null, current is null ? RowState.New : RowState.Differs, false, false, false, null, false);
+
+    private Task StoreProposalAsync(Guid reading, string alsoOnPlate, params ProposalRow[] rows) =>
+        SetAsync(reading, NameplateStatus.Ready, NameplateProposalJson.Serialize(new Proposal(rows, alsoOnPlate)));
+
+    private Task ChangeAsync(Guid asset, Action<Asset> change) => DbAsync(fx, async db =>
+    {
+        var a = await db.Assets.IgnoreQueryFilters().SingleAsync(x => x.Id == asset);
+        change(a);
+        await db.SaveChangesAsync();
+        return 0;
+    });
+
+    [SkippableFact]
+    public async Task Values_changed_since_the_reading_are_refused()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        await FieldAsync(org, "power_kw", "Number", spec: true, unit: "kW");
+        await FieldAsync(org, "volts", "Number", spec: true, unit: "V");
+        var asset = await AssetAsync(org, serial: "S-A", custom: new() { ["power_kw"] = "10" });
+        var reading = await ReadyAsync(org.Admin, asset);
+        await StoreProposalAsync(reading, "", Row("serial", "S-A"), Row("power_kw", "10"), Row("volts", null));
+
+        await ChangeAsync(asset, a => { a.SerialNumber = "S-B"; a.CustomFields = new() { ["power_kw"] = "12", ["volts"] = "230" }; });
+
+        var problem = await Bad(await SaveAsync(org.Admin, reading, [V("serial", "S-C"), V("power_kw", "15"), V("volts", "400")]));
+        Assert.Contains("values.serial", problem);
+        Assert.Contains("Changed since the reading: now S-B.", problem);
+        Assert.Contains("values.power_kw", problem);
+        Assert.Contains("now 12.", problem);
+        Assert.Contains("values.volts", problem); // filled in meanwhile (the row was New)
+        Assert.Contains("now 230.", problem);
+        var row = await RowAsync(asset);
+        Assert.Equal(("S-B", "12", "230"), (row.SerialNumber, row.CustomFields["power_kw"], row.CustomFields["volts"]));
+        Assert.Equal(NameplateStatus.Ready, (await ReadingAsync(reading)).Status);
+
+        // A value emptied meanwhile is shown as a dash; a field with no row in the proposal has nothing to compare.
+        await ChangeAsync(asset, a => a.SerialNumber = null);
+        Assert.Contains("now -.", await Bad(await SaveAsync(org.Admin, reading, [V("serial", "S-C")])));
+    }
+
+    [SkippableFact]
+    public async Task An_untouched_asset_saves_with_a_stored_proposal()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        await FieldAsync(org, "power_kw", "Number", spec: true, unit: "kW");
+        await FieldAsync(org, "added_later", "Text", spec: true);
+        var asset = await AssetAsync(org, maker: "Old", serial: "S-A", custom: new() { ["power_kw"] = "10" });
+        var reading = await ReadyAsync(org.Admin, asset);
+        await StoreProposalAsync(reading, "", Row("brand", "Old"), Row("model", null), Row("serial", "S-A"), Row("power_kw", "10"));
+
+        await Ok(await SaveAsync(org.Admin, reading, [V("serial", "S-N"), V("power_kw", "15"), V("added_later", "x")]));
+
+        Assert.Equal(("S-N", "15", "x"), ((await RowAsync(asset)).SerialNumber, (await RowAsync(asset)).CustomFields["power_kw"], (await RowAsync(asset)).CustomFields["added_later"]));
+    }
+
+    [SkippableFact]
+    public async Task Also_on_the_plate_refuses_a_line_nobody_saw()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var asset = await AssetAsync(org);
+        await ChangeAsync(asset, a => a.NameplateText = "IP55\nClass F");
+
+        // The proposal saw "IP55" and "Class F" and added "Made in Brazil".
+        var reading = await ReadyAsync(org.Admin, asset);
+        await StoreProposalAsync(reading, "IP55\nClass F\nMade in Brazil");
+        await ChangeAsync(asset, a => a.NameplateText = "IP55\nClass F\nSee manual p.4");
+
+        Assert.Contains("alsoOnPlate", await Bad(await SaveAsync(org.Admin, reading, [], "IP55\nClass F\nMade in Brazil", sendAlso: true)));
+        Assert.Equal("IP55\nClass F\nSee manual p.4", (await RowAsync(asset)).NameplateText);
+        Assert.Equal(NameplateStatus.Ready, (await ReadingAsync(reading)).Status);
+
+        // Not sending the text skips the check.
+        await Ok(await SaveAsync(org.Admin, reading, [V("serial", "S1")]));
+        Assert.Equal("IP55\nClass F\nSee manual p.4", (await RowAsync(asset)).NameplateText);
+    }
+
+    [SkippableFact]
+    public async Task Also_on_the_plate_allows_deleting_a_proposal_line()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var asset = await AssetAsync(org);
+        await ChangeAsync(asset, a => a.NameplateText = "IP55\nClass F");
+        var reading = await ReadyAsync(org.Admin, asset);
+        await StoreProposalAsync(reading, "IP55\nClass F\nMade in Brazil");
+
+        // "Class F" was in the proposal and the person deleted it.
+        await Ok(await SaveAsync(org.Admin, reading, [], "IP55\nMade in Brazil", sendAlso: true));
+        Assert.Equal("IP55\nMade in Brazil", (await RowAsync(asset)).NameplateText);
     }
 }

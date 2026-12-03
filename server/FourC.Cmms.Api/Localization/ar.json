@@ -1617,5 +1617,7 @@
  "{0} must be a number, a pair (400/690) or a range (380-415), with a unit if you like.": "يجب أن يكون {0} رقمًا أو زوجًا (400/690) أو نطاقًا (380-415)، مع وحدة إن أردت.",
  "{0}: {1} is {2}, outside the usual range {3} to {4}.": "{0}: قيمة {1} هي {2}، خارج النطاق المعتاد من {3} إلى {4}.",
  "{0}: {1} is {2}, below the usual minimum {3}.": "{0}: قيمة {1} هي {2}، أقل من الحد الأدنى المعتاد {3}.",
- "{0}: {1} is {2}, above the usual maximum {3}.": "{0}: قيمة {1} هي {2}، أعلى من الحد الأقصى المعتاد {3}."
+ "{0}: {1} is {2}, above the usual maximum {3}.": "{0}: قيمة {1} هي {2}، أعلى من الحد الأقصى المعتاد {3}.",
+ "Changed since the reading: now {0}.": "تغيّر منذ القراءة: القيمة الآن {0}.",
+ "The text changed since the reading. Open the asset to see it.": "تغيّر النص منذ القراءة. افتح الأصل لرؤيته."
 }
