@@ -35,8 +35,9 @@ public static class InventoryEndpoints
         bool ConfirmReserved = false, Guid? CostCentreId = null);
     public sealed record CostCentreChange(Guid? CostCentreId);
     public sealed record AdjustInput(Guid? PartId, Guid? StoreId, decimal Quantity, DateOnly? Date, string? BatchNumber, string Notes);
+    /// <param name="Mode">"now" (default): the stock moves at once. "ship" (0.34.0): a one-line shipment, in transit until the receiving store receives it.</param>
     public sealed record TransferInput(Guid? PartId, Guid? FromStoreId, Guid? ToStoreId, decimal Quantity, DateOnly? Date, string? BatchNumber, string? Notes,
-        bool ConfirmReserved = false);
+        bool ConfirmReserved = false, string? Mode = null);
     public sealed record CountLine(Guid PartId, decimal CountedQuantity);
     public sealed record StockTakeInput(Guid StoreId, DateOnly? Date, List<CountLine> Lines, string? Notes);
 
@@ -228,6 +229,12 @@ public static class InventoryEndpoints
                 .SumAsync(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize), ct) ?? 0;
             var onHand = levels.Sum(l => l.QuantityOnHand);
             var reservedTotal = levels.Sum(l => l.Reserved);
+            // On the road (0.34.0): what the shipments the person sees still carry, per receiving store, by its code (shipped stock is in no store yet).
+            var transit = await db.ShipmentLines.AsNoTracking().Where(l => l.PartId == id && l.Quantity - l.Received - l.SentBack - l.Lost > 0)
+                .Join(db.Shipments, l => l.ShipmentId, s => s.Id, (l, s) => new { s.ToStoreId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })
+                .GroupBy(x => x.ToStoreId).Select(g => new { ToStoreId = g.Key, Quantity = g.Sum(x => x.Quantity) }).ToListAsync(ct);
+            var transitEnds = await ShipmentEndpoints.EndsAsync(db, transit.Select(x => x.ToStoreId), ct);
+            var inTransit = transit.Select(x => new { x.ToStoreId, Code = transitEnds.GetValueOrDefault(x.ToStoreId)?.Code, x.Quantity }).OrderBy(x => x.Code).ToList();
             var usedOn = await db.AssetParts.AsNoTracking().Where(x => x.PartId == id).OrderBy(x => x.Asset!.AssetNumber)
                 .Select(x => new { x.AssetId, x.Asset!.AssetNumber, AssetName = ar && x.Asset.NameAr != null ? x.Asset.NameAr : x.Asset.Name, x.Quantity, x.Note }).ToListAsync(ct);
             return Results.Ok(new
@@ -237,7 +244,7 @@ public static class InventoryEndpoints
                 p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths,
                 Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     l.Reserved, Available = l.QuantityOnHand - l.Reserved }),
-                Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn,
+                Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn, InTransit = inTransit,
                 OnHand = onHand, Reserved = reservedTotal, Available = onHand - reservedTotal, OnOrder = onOrder, StockValue = Math.Round(onHand * p.AverageCost, 2), p.LegacyRef, RowVersion = Convert.ToBase64String(p.RowVersion),
             });
         }).RequirePermission(Permissions.InventoryView);
@@ -425,6 +432,18 @@ public static class InventoryEndpoints
         {
             if (Missing(i.PartId, i.FromStoreId) is { } bad) return bad;
             if (i.ToStoreId is null) return new Validator().When(true, "toStoreId", "Choose the receiving store.").Problem();
+            var mode = i.Mode.Clean()?.ToLowerInvariant();
+            if (mode is not (null or "now" or "ship")) return new Validator().When(true, "mode", "Choose whether to move the stock now or ship it.").Problem();
+            if (mode == "ship")
+            {
+                // A one-line shipment (0.34.0): out of the sending store now, into the receiving one when it is received there.
+                var date = i.Date ?? await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, ct);
+                List<ShipLine> line = [new(i.PartId!.Value, i.Quantity, i.BatchNumber)];
+                await ShipmentService.CheckAsync(db, i.FromStoreId!.Value, i.ToStoreId.Value, date, line, ct);
+                if (!i.ConfirmReserved && await ReservedConflictAsync(db, i.PartId!.Value, i.FromStoreId!.Value, i.Quantity, null, ct) is { } reservedShip) return reservedShip;
+                var shipment = await ShipmentService.ShipAsync(db, ctx, i.FromStoreId!.Value, i.ToStoreId.Value, date, i.Notes, line, ct);
+                return Results.Ok(new { Id = shipment.Lines[0].TransferOutId, ShipmentId = shipment.Id, shipment.Number });
+            }
             await StockLedger.CheckAsync(db, new StockPost(StockTransactionType.TransferOut, i.PartId!.Value, i.FromStoreId!.Value, i.Quantity, i.Date ?? Today,
                 BatchNumber: i.BatchNumber.Clean()), ct);
             if (!i.ConfirmReserved && i.ToStoreId != i.FromStoreId && await ReservedConflictAsync(db, i.PartId!.Value, i.FromStoreId!.Value, i.Quantity, null, ct) is { } reserved) return reserved;
@@ -489,6 +508,11 @@ public static class InventoryEndpoints
                 .ToDictionaryAsync(l => (l.PartId, l.StoreId), l => l.QuantityOnHand, ct);
             var partReserved = await db.StockReservations.AsNoTracking().Where(r => componentIds.Contains(r.PartId) && kitStoreIds.Contains(r.StoreId))
                 .ToDictionaryAsync(r => (r.PartId, r.StoreId), r => r.Reserved, ct);
+            // On its way (0.34.0): what shipments to the store still carry of the part. It is not in the store yet, so it covers no shortage until received.
+            var onItsWay = await db.ShipmentLines.AsNoTracking().Where(l => partIds.Contains(l.PartId) && l.Quantity - l.Received - l.SentBack - l.Lost > 0)
+                .Join(db.Shipments.Where(s => storeIds.Contains(s.ToStoreId)), l => l.ShipmentId, s => s.Id, (l, s) => new { l.PartId, s.ToStoreId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })
+                .GroupBy(x => new { x.PartId, x.ToStoreId }).Select(g => new { g.Key.PartId, g.Key.ToStoreId, Quantity = g.Sum(x => x.Quantity) })
+                .ToDictionaryAsync(x => (x.PartId, x.ToStoreId), x => x.Quantity, ct);
             IReadOnlyList<KitNeed>? KitParts(Guid partId, Guid storeId, decimal kitsShort) => !kitIds.Contains(partId) ? null : recipes[partId].OrderBy(k => k.PartNumber).Select(k =>
             {
                 var needed = kitsShort * k.QuantityPerKit;
@@ -498,7 +522,8 @@ public static class InventoryEndpoints
             return Results.Ok(shorts.Where(s => info.ContainsKey(s.LineId)).Select(s => new
             {
                 info[s.LineId].WorkOrderId, info[s.LineId].WorkOrderNumber, info[s.LineId].DueDate, s.PartId, info[s.LineId].PartNumber, info[s.LineId].PartName,
-                info[s.LineId].UnitOfMeasure, s.StoreId, info[s.LineId].StoreCode, Short = s.Short, info[s.LineId].IsKit, KitParts = KitParts(s.PartId, s.StoreId, s.Short),
+                info[s.LineId].UnitOfMeasure, s.StoreId, info[s.LineId].StoreCode, Short = s.Short, OnItsWay = onItsWay.GetValueOrDefault((s.PartId, s.StoreId)),
+                info[s.LineId].IsKit, KitParts = KitParts(s.PartId, s.StoreId, s.Short),
             }).OrderBy(x => x.DueDate ?? DateOnly.MaxValue).ThenBy(x => x.WorkOrderNumber));
         }).RequirePermission(Permissions.InventoryView);
 
@@ -514,8 +539,11 @@ public static class InventoryEndpoints
                 l.PartId, l.Part!.PartNumber, PartName = l.Part.Name, l.Part.UnitOfMeasure, l.Part.IsCritical, l.StoreId, StoreCode = l.Store!.Code, l.Store.SiteId,
                 l.QuantityOnHand, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.Part.PreferredSupplierId, Price = l.Part.LastPurchasePrice ?? l.Part.AverageCost,
                 Reserved = (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0),
-                OnOrder = db.PurchaseOrderLines.Where(x => x.PartId == l.PartId && x.StoreId == l.StoreId && db.PurchaseOrders.Any(o => o.Id == x.PurchaseOrderId &&
-                    (o.Status == PurchaseOrderStatus.Draft || o.Status == PurchaseOrderStatus.Submitted || OpenPo.Contains(o.Status)))).Sum(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize)) ?? 0,
+                OnOrder = (db.PurchaseOrderLines.Where(x => x.PartId == l.PartId && x.StoreId == l.StoreId && db.PurchaseOrders.Any(o => o.Id == x.PurchaseOrderId &&
+                    (o.Status == PurchaseOrderStatus.Draft || o.Status == PurchaseOrderStatus.Submitted || OpenPo.Contains(o.Status)))).Sum(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize)) ?? 0)
+                    // Stock in transit to the store (0.34.0) is coming as surely as stock on order: it is not proposed again.
+                    + (db.ShipmentLines.Where(x => x.PartId == l.PartId && db.Shipments.Any(s => s.Id == x.ShipmentId && s.ToStoreId == l.StoreId))
+                        .Sum(x => (decimal?)(x.Quantity - x.Received - x.SentBack - x.Lost)) ?? 0),
             }).ToListAsync(ct);
             var suppliers = await db.Suppliers.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
             // The supplier catalogue (0.18.0): each part's active rows from active suppliers, preferred first, and who it was last received from.

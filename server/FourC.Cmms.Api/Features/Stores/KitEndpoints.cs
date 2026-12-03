@@ -16,13 +16,17 @@ public static class KitEndpoints
     /// <summary>
     /// A part about to become serial-tracked or a shelf-life item (<paramref name="serial"/> / <paramref name="shelf"/>: the flag being switched ON) can't be a kit,
     /// nor be inside one: a kit is counted in pieces, and its parts are taken out of and put back into it unit by unit without batches or serial numbers.
+    /// Nor can it have stock in transit on a shipment (0.34.0): what arrives would carry no serial numbers, and no batch where none was sent.
     /// </summary>
     internal static async Task<string?> SwitchProblemAsync(CmmsDbContext db, Part part, bool serial, bool shelf, CancellationToken ct)
     {
         if (!(serial && !part.IsSerialTracked) && !(shelf && !part.IsShelfItem)) return null;
         if (part.IsKit) return Kits.KitFlags;
         var kit = await db.KitComponents.Where(k => k.ComponentPartId == part.Id).Select(k => k.KitPart!.PartNumber).FirstOrDefaultAsync(ct);
-        return kit is null ? null : Kits.Format(Kits.InsideKit, part.PartNumber, kit);
+        if (kit is not null) return Kits.Format(Kits.InsideKit, part.PartNumber, kit);
+        // Every shipment of the part, whatever sites the person sees (§5.5): the part is the organization's, and so is its stock on the road.
+        var inTransit = await db.ShipmentLines.AllSites().AnyAsync(l => l.PartId == part.Id && l.Quantity - l.Received - l.SentBack - l.Lost > 0, ct);
+        return inTransit ? Kits.Format(Shipments.InTransitSwitch, part.PartNumber) : null;
     }
 
     internal static async Task CheckSwitchAsync(CmmsDbContext db, Part part, bool serial, bool shelf, CancellationToken ct)

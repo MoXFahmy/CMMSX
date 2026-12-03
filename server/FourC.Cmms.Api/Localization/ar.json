@@ -1657,5 +1657,22 @@
  "Only the person who asked can cancel this request.": "لا يستطيع إلغاء هذا الطلب إلا من طلبه.",
  "This request is no longer open.": "هذا الطلب لم يعد مفتوحًا.",
  "Parts were already issued against this request.": "تم صرف قطع بالفعل مقابل هذا الطلب.",
- "This request no longer exists.": "هذا الطلب لم يعد موجودًا."
+ "This request no longer exists.": "هذا الطلب لم يعد موجودًا.",
+ "{0} is serial-tracked: transfer its units one by one.": "{0} تُتتبَّع بالرقم التسلسلي: انقل وحداتها واحدة تلو الأخرى.",
+ "Choose a different store to ship to.": "اختر مخزنًا آخر للشحن إليه.",
+ "Only {0} of {1} is still in transit.": "لم يتبقَّ قيد النقل من {1} إلا {0}.",
+ "Enter the reason for the loss.": "أدخل سبب الفقد.",
+ "{0} has stock in transit: receive or close its shipments first.": "لـ {0} مخزون قيد النقل: استلم شحناته أو أغلقها أولًا.",
+ "Shipment not found.": "الشحنة غير موجودة.",
+ "Shipment line not found.": "بند الشحنة غير موجود.",
+ "Add at least one part to ship.": "أضف قطعة واحدة على الأقل للشحن.",
+ "Enter what was received.": "أدخل ما تم استلامه.",
+ "Nothing on this shipment is still in transit.": "لم يتبقَّ شيء من هذه الشحنة قيد النقل.",
+ "Choose whether to move the stock now or ship it.": "اختر بين نقل المخزون الآن أو شحنه.",
+ "{0} (in transit)": "{0} (قيد النقل)",
+ "Shipment {0} to {1}": "الشحنة {0} إلى {1}",
+ "Shipment {0} from {1}": "الشحنة {0} من {1}",
+ "Shipment {0} sent back": "أُعيدت الشحنة {0}",
+ "Shipment {0} closed short": "أُغلقت الشحنة {0} بنقص",
+ "Lost in transit, shipment {0}: {1}": "فُقد أثناء النقل، الشحنة {0}: {1}"
 }

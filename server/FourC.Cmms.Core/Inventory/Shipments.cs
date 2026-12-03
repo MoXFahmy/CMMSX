@@ -35,3 +35,25 @@ public class ShipmentLine : TenantEntity
     public decimal Lost { get; set; }
     public string? LossReason { get; set; }
 }
+
+/// <summary>Shipment rules that need no database (0.34.0). The texts are English message keys: the API's translator puts them into the reader's language.</summary>
+public static class Shipments
+{
+    /// <summary>Why a part with stock on the road can't become serial-tracked or a shelf-life item: what arrives would not match its units or batches.</summary>
+    public const string InTransitSwitch = "{0} has stock in transit: receive or close its shipments first.";
+
+    /// <summary>What is still on the road: sent, and not yet received, sent back or written off.</summary>
+    public static decimal InTransit(ShipmentLine l) => l.Quantity - l.Received - l.SentBack - l.Lost;
+
+    /// <summary>
+    /// A shipment's status from its lines. Anything still on the road: partly received once something arrived, else in transit. Nothing on the road:
+    /// received when every line arrived in full, returned when nothing arrived and nothing was lost (all sent back), else closed.
+    /// </summary>
+    public static ShipmentStatus StatusOf(IReadOnlyList<ShipmentLine> lines)
+    {
+        if (lines.Any(l => InTransit(l) > 0)) return lines.Any(l => l.Received > 0) ? ShipmentStatus.PartlyReceived : ShipmentStatus.InTransit;
+        if (lines.All(l => l.Received == l.Quantity)) return ShipmentStatus.Received;
+        if (lines.All(l => l.Received == 0 && l.Lost == 0)) return ShipmentStatus.Returned;
+        return ShipmentStatus.Closed;
+    }
+}

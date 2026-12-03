@@ -314,6 +314,7 @@ api.MapInventoryEndpoints();
 api.MapKitEndpoints();
 api.MapCycleCountEndpoints();
 api.MapPickListEndpoints();
+api.MapShipmentEndpoints();
 api.MapPurchasingEndpoints();
 api.MapSerialUnitEndpoints();
 api.MapPurchaseRequestEndpoints();

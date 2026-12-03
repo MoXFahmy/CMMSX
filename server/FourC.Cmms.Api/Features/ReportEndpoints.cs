@@ -943,10 +943,25 @@ public static class ReportEndpoints
     private static IQueryable<StockLevel> Levels(CmmsDbContext db, ReportArgs a) =>
         a.SiteId is { } s ? db.StockLevels.AsNoTracking().Where(l => l.Store!.SiteId == s) : db.StockLevels.AsNoTracking();
 
+    /// <summary>One valued holding of a part: a store's stock, or (0.34.0) what is in transit to a store, which is in no store yet.</summary>
+    private sealed record Holding(string Store, string? Group, Guid PartId, decimal QuantityOnHand, decimal Value, bool IsCritical, bool InTransit = false);
+
     private static async Task<ReportResult> ValuationAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
-        var xs = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
-            .Select(l => new { Store = l.Store!.Code + " · " + l.Store.Name, Group = l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, Value = l.QuantityOnHand * l.Part.AverageCost, l.Part.IsCritical }).ToListAsync(ct);
+        var held = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
+            .Select(l => new Holding(l.Store!.Code + " · " + l.Store.Name, l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, l.QuantityOnHand * l.Part.AverageCost, l.Part.IsCritical, false)).ToListAsync(ct);
+        // Stock on the road (0.34.0) is still the organization's: one row per receiving store, at the part's current average cost, so shipping moves value
+        // between rows and leaves the total as it was. A site filter keeps shipments to that site's stores.
+        var shipments = a.SiteId is { } site ? db.Shipments.Where(s => s.ToSiteId == site) : db.Shipments;
+        var transit = await db.ShipmentLines.AsNoTracking().Where(l => l.Quantity - l.Received - l.SentBack - l.Lost > 0)
+            .Join(shipments, l => l.ShipmentId, s => s.Id, (l, s) => new { s.ToStoreId, l.PartId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })
+            .Join(db.Parts, x => x.PartId, p => p.Id, (x, p) => new { x.ToStoreId, x.PartId, x.Quantity, Group = p.Group!.Name, p.AverageCost, p.IsCritical })
+            .ToListAsync(ct);
+        var ends = await ShipmentEndpoints.EndsAsync(db, transit.Select(x => x.ToStoreId), ct);
+        var onTheRoad = Translator.T("{0} (in transit)");
+        var xs = held.Concat(transit.Select(x => new Holding(
+            string.Format(CultureInfo.InvariantCulture, onTheRoad, ends.TryGetValue(x.ToStoreId, out var e) ? $"{e.Code} · {e.Name}" : ""),
+            x.Group, x.PartId, x.Quantity, x.Quantity * x.AverageCost, x.IsCritical, true))).ToList();
         var total = xs.Sum(x => x.Value);
         var rows = (a.GroupBy == "group" ? xs.GroupBy(x => x.Group ?? "Ungrouped") : xs.GroupBy(x => x.Store)).Select(g => Row(("group", g.Key), ("parts", g.Select(x => x.PartId).Distinct().Count()),
             ("quantity", g.Sum(x => x.QuantityOnHand)), ("value", R2(g.Sum(x => x.Value))), ("share", Pct(g.Sum(x => x.Value), total)), ("critical", g.Count(x => x.IsCritical))))
@@ -955,7 +970,7 @@ public static class ReportEndpoints
             [new("group", a.GroupBy == "group" ? "Part group" : "Store"), new("parts", "Parts in stock", "number"), new("quantity", "Quantity", "number"), new("value", "Value", "currency"),
              new("share", "Share", "percent"), new("critical", "Critical parts", "number")],
             rows, new Chart("donut", "group", ["value"]),
-            [new("Stock value", R2(total), "currency"), new("Parts in stock", xs.Select(x => x.PartId).Distinct().Count()), new("Negative balances", xs.Count(x => x.QuantityOnHand < 0))]);
+            [new("Stock value", R2(total), "currency"), new("Parts in stock", xs.Select(x => x.PartId).Distinct().Count()), new("Negative balances", xs.Count(x => !x.InTransit && x.QuantityOnHand < 0))]);
     }
 
     private static async Task<ReportResult> ReorderAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
