@@ -244,7 +244,9 @@ public static class AttachmentEndpoints
         {
             if (!await AllowedAsync(http, perms, entityType, edit: false, db, entityId)) return Results.Forbid();
             if (!await SiteAccess.VisibleAsync(db, entityType, entityId, ct)) return Results.NotFound();
-            var rows = await db.Attachments.AsNoTracking().Where(a => a.EntityType == entityType && a.EntityId == entityId).OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
+            // A nameplate reading's photos stay out of the list until the reading is saved and one becomes the nameplate photo (0.32.0).
+            var rows = await db.Attachments.AsNoTracking().Where(a => a.EntityType == entityType && a.EntityId == entityId && (a.NameplateReadingId == null || a.IsNameplate))
+                .OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
             var userIds = rows.Select(r => r.CreatedById).OfType<Guid>().Distinct().ToList();
             var users = await db.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
             return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size, a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt, CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId }));

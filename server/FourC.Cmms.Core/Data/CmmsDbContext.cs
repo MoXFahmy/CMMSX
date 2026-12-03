@@ -99,6 +99,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<Costs.CostCentre> CostCentres => Set<Costs.CostCentre>();
     public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<BrandModel> BrandModels => Set<BrandModel>();
+    public DbSet<NameplateReading> NameplateReadings => Set<NameplateReading>();
     public DbSet<AssetGroup> AssetGroups => Set<AssetGroup>();
     public DbSet<AssetGroupMember> AssetGroupMembers => Set<AssetGroupMember>();
     public DbSet<Inventory.Unit> Units => Set<Inventory.Unit>();
@@ -758,6 +759,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.ReviewedByName).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status });
+        });
+        // Nameplate readings (0.32.0): one row per press. The phone's id makes a reading sent twice one reading; the waiting list is per asset.
+        b.Entity<NameplateReading>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Failure).HasMaxLength(40);
+            e.Property(x => x.RequestedByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.AssetId, x.Status });
         });
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>

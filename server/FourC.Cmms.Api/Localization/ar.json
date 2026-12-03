@@ -1593,5 +1593,12 @@
  "Pick at least one category.": "اختر فئة واحدة على الأقل.",
  "Pick at least one rating.": "اختر مواصفة واحدة على الأقل.",
  "One of the ratings is not in this template.": "إحدى المواصفات ليست ضمن هذا القالب.",
- "One of the categories was not found.": "لم يتم العثور على إحدى الفئات."
+ "One of the categories was not found.": "لم يتم العثور على إحدى الفئات.",
+ "Brand": "العلامة التجارية",
+ "A reading takes 1 to 3 photos.": "تحتاج القراءة من صورة واحدة إلى 3 صور.",
+ "This reading was already saved or discarded.": "هذه القراءة حُفظت أو أُلغيت من قبل.",
+ "Only a failed reading can be tried again.": "لا يمكن إعادة المحاولة إلا لقراءة فشلت.",
+ "No nameplate found in the photos": "لم يُعثر على لوحة تعريفية في الصور",
+ "Couldn't read the plate": "تعذّرت قراءة اللوحة",
+ "The AI assistant didn't answer": "لم يُجب المساعد الذكي"
 }

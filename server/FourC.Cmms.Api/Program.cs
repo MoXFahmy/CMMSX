@@ -267,6 +267,7 @@ api.MapAssetPartEndpoints();
 api.MapAssetCategoryEndpoints();
 api.MapCustomFieldEndpoints();
 api.MapSpecificationEndpoints();
+api.MapNameplateEndpoints();
 api.MapAttachmentEndpoints();
 api.MapAuditEndpoints();
 api.MapAdminEndpoints();

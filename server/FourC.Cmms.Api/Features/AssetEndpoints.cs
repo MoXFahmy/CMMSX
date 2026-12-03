@@ -187,7 +187,8 @@ public static class AssetEndpoints
             // A unit (0.24.0): its part, its store and where it is.
             var unitPart = a.PartId is { } pid ? await db.Parts.AsNoTracking().Where(p => p.Id == pid).Select(p => new { p.PartNumber, p.Name, p.NameAr }).FirstOrDefaultAsync(ct) : null;
             var storeName = a.StoreId is { } sid ? await db.Stores.AllSites().AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
-            var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/"))
+            // A waiting nameplate reading's photos aren't the asset's photo (0.32.0).
+            var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/") && (x.NameplateReadingId == null || x.IsNameplate))
                 .OrderByDescending(x => x.IsPrimaryImage).ThenBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
             var nameplatePhotoId = await NameplatePhotoIdAsync(db, id, ct);
             return Results.Ok(new
