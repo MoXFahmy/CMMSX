@@ -1653,5 +1653,9 @@
  "Some parts for {0} are ready at {1}, bin {2}": "بعض قطع {0} جاهزة في {1}، الرف {2}",
  "Some parts for {0} are ready at {1}": "بعض قطع {0} جاهزة في {1}",
  "Staging bin": "رف التجهيز",
- "Put the staged parts back first.": "أعد القطع المجهّزة إلى أماكنها أولًا."
+ "Put the staged parts back first.": "أعد القطع المجهّزة إلى أماكنها أولًا.",
+ "Only the person who asked can cancel this request.": "لا يستطيع إلغاء هذا الطلب إلا من طلبه.",
+ "This request is no longer open.": "هذا الطلب لم يعد مفتوحًا.",
+ "Parts were already issued against this request.": "تم صرف قطع بالفعل مقابل هذا الطلب.",
+ "This request no longer exists.": "هذا الطلب لم يعد موجودًا."
 }
