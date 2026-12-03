@@ -51,7 +51,16 @@ export type TenantSettings = {
   codeCheckEnabled?: boolean;
   /** Which codes work must carry before it can be completed (0.31.0); null = the older "cause on breakdown work" rule. */
   requiredCodes?: RequiredCodes | null;
+  /** 0.34.0: cycle counting, ABC classes and unit condition, and the prefix of transfer shipments. */
+  inventory?: InventorySettingsValues; shipmentNumberPrefix?: string;
 };
+/** 0.34.0: cycle counting and unit condition. dailyLines is store id → lines a day (a store not listed keeps up with the intervals). */
+export type InventorySettingsValues = {
+  cycleCounting: boolean; cycleCountingSince?: string | null; abcShareA: number; abcShareB: number; intervalA: number; intervalB: number; intervalC: number;
+  dailyLines: Record<string, number>; trackUnitCondition: boolean; refurbishedRate: number; usedRate: number;
+};
+/** 0.34.0: one store's classed lines and the lines a day that keep up with the intervals. */
+export type KeepUp = { storeId: string; code: string; levelsA: number; levelsB: number; levelsC: number; keepUp: number };
 /** The codes a work order needs to complete: which of the three, for which kinds of work, and for any work where the asset was down. */
 export type RequiredCodes = { symptom: boolean; cause: boolean; remedy: boolean; workTypes: WorkType[]; whenAssetWasDown: boolean };
 export type SlaTarget = { priority: WorkPriority; respondMinutes?: number | null; completeMinutes?: number | null };
@@ -504,19 +513,26 @@ export type MeterReadingItem = { id: string; value: number; readAt: string; note
 
 // ---------------- Inventory ----------------
 export type StockTransactionType = 'Receipt' | 'Issue' | 'Return' | 'Adjustment' | 'TransferOut' | 'TransferIn' | 'KitOut' | 'KitIn';
-export type StoreItem = { id: string; code: string; name: string; siteId: string; siteName: string; description?: string; isActive: boolean; parts: number; stockValue: number };
+export type StoreItem = { id: string; code: string; name: string; siteId: string; siteName: string; description?: string; isActive: boolean; parts: number; stockValue: number;
+  /** 0.34.0: the bin parts for jobs are set aside in (null = none). */ stagingBin?: string | null };
 export type PartListItem = {
   id: string; partNumber: string; name: string; manufacturer?: string; unitOfMeasure: string; groupName?: string; averageCost: number; isCritical: boolean; isShelfItem: boolean;
   isActive: boolean; onHand: number; reserved: number; available: number; onOrder: number; low: boolean; value: number;
   /** 0.24.0: its stock is serial units. */
   isSerialTracked?: boolean;
+  /** 0.34.0: its ABC class in the chosen store (only when a store is chosen). */
+  abcClass?: AbcClass | null;
 };
+/** 0.34.0 */
+export type AbcClass = 'A' | 'B' | 'C';
 export type PartLookup = { id: string; partNumber: string; name: string; /** 0.28.0: name is in the reader's language; purchasing lines take this main name. */ mainName?: string | null; unitOfMeasure: string; averageCost: number; lastPurchasePrice?: number; isShelfItem: boolean; preferredSupplierId?: string; onHand: number;
   /** How many the asset's spare-parts list says (only when looked up for an asset). */
   onAsset?: number | null };
 export type StockLevelItem = { id: string; storeId: string; storeCode: string; storeName: string; bin?: string; minLevel: number; reorderLevel: number; maxLevel: number; reorderQuantity: number; quantityOnHand: number;
   /** Reserved for open work orders' planned parts; available = on hand − reserved (may be negative). */
-  reserved: number; available: number };
+  reserved: number; available: number;
+  /** 0.34.0: the ABC class, the value it was ranked on, whether it was set by hand, and the count dates. */
+  abcClass?: AbcClass | null; abcValue?: number | null; abcPinned?: boolean; nextCountOn?: string | null; lastCountedOn?: string | null };
 export type PartDetail = {
   /** 0.28.0: the Arabic name, raw as stored. */ nameAr?: string | null;
   id: string; partNumber: string; name: string; specification?: string; manufacturer?: string; manufacturerPartNumber?: string; unitOfMeasure: string; groupId?: string; groupName?: string;
@@ -531,6 +547,8 @@ export type PartDetail = {
   legacyRef?: string; rowVersion: string;
   /** 0.24.0: each piece is a unit with a serial number; its life in months gives each unit's end of life. */
   isSerialTracked?: boolean; unitLifeMonths?: number | null;
+  /** 0.34.0: stock on a shipment still on the road, per receiving store. */
+  inTransit?: { toStoreId: string; code?: string | null; quantity: number }[];
 };
 export type StockTransactionItem = {
   id: string; type: StockTransactionType; date: string; partId: string; partNumber: string; partName: string; unit: string; storeId: string; storeCode: string;
