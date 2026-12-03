@@ -183,6 +183,7 @@
  "Enter the meter interval (e.g. every 250 hours).": "أدخل فترة العداد (مثل: كل 250 ساعة).",
  "Enter the quantity received on at least one line.": "أدخل الكمية المستلمة في سطر واحد على الأقل.",
  "Enter the unit price.": "أدخل سعر الوحدة.",
+ "Enter the unit cost.": "أدخل تكلفة الوحدة.",
  "Est. order value": "القيمة التقديرية للطلب",
  "Est. value": "القيمة التقديرية",
  "Estimate cannot be negative.": "لا يمكن أن يكون التقدير سالبًا.",
