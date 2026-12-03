@@ -32,7 +32,7 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
             new() { Text = ask.Instructions },
             new() { Text = ask.SharedContext, CacheControl = new BetaCacheControlEphemeral() },
         },
-        Messages = [new BetaUserMessageParam { Content = ask.Prompt }],
+        Messages = [UserMessage(ask)],
         OutputConfig = new BetaOutputConfig
         {
             Effort = ask.Effort == AiEffort.Low ? Effort.Low : Effort.Medium,
@@ -40,6 +40,28 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
         },
         Fallbacks = new Default(),
         Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
+    };
+
+    /// <summary>The user message: the prompt string, or (with photos) the images in list order followed by one text block.</summary>
+    private static BetaUserMessageParam UserMessage(AiAsk ask)
+    {
+        if (ask.Images is not { Count: > 0 } images) return new BetaUserMessageParam { Content = ask.Prompt };
+        var blocks = new List<BetaContentBlockParam>();
+        foreach (var image in images)
+            blocks.Add(new BetaImageBlockParam
+            {
+                Source = new BetaBase64ImageSource { Data = Convert.ToBase64String(image.Data), MediaType = ImageMediaType(image.MediaType) },
+            });
+        blocks.Add(new BetaTextBlockParam { Text = ask.Prompt });
+        return new BetaUserMessageParam { Content = blocks };
+    }
+
+    private static MediaType ImageMediaType(string mediaType) => mediaType.ToLowerInvariant() switch
+    {
+        "image/jpeg" => MediaType.ImageJpeg,
+        "image/png" => MediaType.ImagePng,
+        "image/webp" => MediaType.ImageWebP,
+        _ => throw new ArgumentException("Unsupported image type for Claude: " + mediaType, nameof(mediaType)),
     };
 
     public async Task<AiReply> AskAsync(AiAsk ask, CancellationToken ct)

@@ -44,6 +44,36 @@ public class AnthropicAiClientTests
         Assert.Contains("server-side-fallback-2026-07-01", p.Betas!.Select(b => b.Raw()));
     }
 
+    [Fact]
+    public void BuildRequest_puts_images_before_the_text()
+    {
+        byte[] jpeg = [1, 2, 3, 4], png = [9, 8, 7];
+        var ask = Ask() with { Images = [new AiImage(jpeg, "image/jpeg"), new AiImage(png, "image/png")] };
+        var wire = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask, new AiOptions { Model = "claude-opus-5-5" }).RawBodyData))!.AsObject();
+        var content = Assert.Single(wire["messages"]!.AsArray())!["content"]!.AsArray();
+        Assert.Equal(3, content.Count);
+        Assert.Equal("image", content[0]!["type"]!.GetValue<string>());
+        Assert.Equal("base64", content[0]!["source"]!["type"]!.GetValue<string>());
+        Assert.Equal("image/jpeg", content[0]!["source"]!["media_type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(jpeg), content[0]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("image", content[1]!["type"]!.GetValue<string>());
+        Assert.Equal("image/png", content[1]!["source"]!["media_type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(png), content[1]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("text", content[2]!["type"]!.GetValue<string>());
+        Assert.Equal(ask.Prompt, content[2]!["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void BuildRequest_without_images_is_unchanged()
+    {
+        foreach (var ask in new[] { Ask(), Ask() with { Images = null }, Ask() with { Images = [] } })
+        {
+            var wire = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask, new AiOptions { Model = "claude-opus-5-5" }).RawBodyData))!.AsObject();
+            var message = Assert.Single(wire["messages"]!.AsArray())!;
+            Assert.Equal(ask.Prompt, message["content"]!.GetValue<string>());
+        }
+    }
+
     /// <summary>
     /// CloudFront gives the server 60 seconds (OriginReadTimeout); the AI call must end well before, after the history and lock
     /// queries, so the person gets "didn't answer, try again" instead of a bare 504 and no counted answer is lost.
