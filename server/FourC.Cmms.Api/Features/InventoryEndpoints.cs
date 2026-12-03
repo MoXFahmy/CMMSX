@@ -55,6 +55,8 @@ public static class InventoryEndpoints
         public string? Search { get; set; }
         public Guid? GroupId { get; set; }
         public Guid? StoreId { get; set; }
+        /// <summary>With a store: only parts of this class in it ("A", "B" or "C") (0.34.0).</summary>
+        public AbcClass? Abc { get; set; }
         public bool? BelowReorder { get; set; }
         public bool? Critical { get; set; }
         public bool? ActiveOnly { get; set; }
@@ -65,7 +67,7 @@ public static class InventoryEndpoints
     }
 
     public sealed record PartListItem(Guid Id, string PartNumber, string Name, string? Manufacturer, string UnitOfMeasure, string? GroupName, decimal AverageCost,
-        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false);
+        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false, string? AbcClass = null);
 
     /// <summary>One page of the part list (the list screen and its export share it).</summary>
     internal static async Task<PagedResult<PartListItem>> ListAsync(CmmsDbContext db, PartFilter f, int page, int pageSize, CancellationToken ct, int maxPageSize = 500)
@@ -75,6 +77,7 @@ public static class InventoryEndpoints
         if (f.Search.Clean() is { } s) q = q.Where(p => p.PartNumber.Contains(s) || p.Name.Contains(s) || p.NameAr!.Contains(s) || p.Manufacturer!.Contains(s) || p.ManufacturerPartNumber!.Contains(s) || p.Barcode == s);
         if (f.GroupId is not null) q = q.Where(p => p.GroupId == f.GroupId);
         if (storeId is not null) q = q.Where(p => db.StockLevels.Any(l => l.PartId == p.Id && l.StoreId == storeId));
+        if (storeId is not null && f.Abc is { } abc) q = q.Where(p => db.StockLevels.Any(l => l.PartId == p.Id && l.StoreId == storeId && l.AbcClass == abc));
         if (f.Critical == true) q = q.Where(p => p.IsCritical);
         if (f.ActiveOnly == true) q = q.Where(p => p.IsActive);
         // Re-order checks use available stock (on hand less what open work has reserved).
@@ -84,6 +87,7 @@ public static class InventoryEndpoints
         var paged = await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "partNumber").Select(p => new
         {
             p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name, p.Manufacturer, p.UnitOfMeasure, GroupName = p.Group!.Name, p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.IsSerialTracked,
+            Abc = storeId == null ? null : db.StockLevels.Where(l => l.PartId == p.Id && l.StoreId == storeId).Select(l => l.AbcClass).FirstOrDefault(),
             OnHand = db.StockLevels.Where(l => l.PartId == p.Id && (storeId == null || l.StoreId == storeId)).Sum(l => (decimal?)l.QuantityOnHand) ?? 0,
             Reserved = db.StockReservations.Where(r => r.PartId == p.Id && (storeId == null || r.StoreId == storeId)).Sum(r => (decimal?)r.Reserved) ?? 0,
             Low = db.StockLevels.Any(l => l.PartId == p.Id && (storeId == null || l.StoreId == storeId) && l.ReorderQuantity > 0 && l.QuantityOnHand - (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0) <= l.ReorderLevel),
@@ -91,7 +95,7 @@ public static class InventoryEndpoints
                 .Sum(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize)) ?? 0,
         }).ToPagedAsync(page, pageSize, ct, maxPageSize);
         return new PagedResult<PartListItem>(paged.Items.Select(p => new PartListItem(p.Id, p.PartNumber, p.Name, p.Manufacturer, p.UnitOfMeasure, p.GroupName,
-            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(p.OnHand * p.AverageCost, 2), p.IsSerialTracked)).ToList(),
+            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString())).ToList(),
             paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -193,7 +197,7 @@ public static class InventoryEndpoints
             var p = await db.Parts.AsNoTracking().Include(x => x.Group).FirstOrDefaultAsync(x => x.Id == id, ct);
             if (p is null) return Results.NotFound();
             var levels = await db.StockLevels.AsNoTracking().Where(l => l.PartId == id).OrderBy(l => l.Store!.Code)
-                .Select(l => new { l.Id, l.StoreId, StoreCode = l.Store!.Code, StoreName = l.Store.Name, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand,
+                .Select(l => new { l.Id, l.StoreId, StoreCode = l.Store!.Code, StoreName = l.Store.Name, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     Reserved = (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0) })
                 .ToListAsync(ct);
             // Who holds the stock: open work orders with something still reserved, in the order stock goes to them.
@@ -228,7 +232,7 @@ public static class InventoryEndpoints
                 p.Id, p.PartNumber, p.Name, p.NameAr, p.Specification, p.Manufacturer, p.ManufacturerPartNumber, p.UnitOfMeasure, p.GroupId, GroupName = p.Group?.Name, p.StandardPrice,
                 p.AverageCost, p.LastPurchasePrice, p.LeadTimeDays, p.IsCritical, p.IsShelfItem, p.AllowNegativeStock, p.PreferredSupplierId, PreferredSupplier = supplier,
                 p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths,
-                Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand,
+                Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     l.Reserved, Available = l.QuantityOnHand - l.Reserved }),
                 Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn,
                 OnHand = onHand, Reserved = reservedTotal, Available = onHand - reservedTotal, OnOrder = onOrder, StockValue = Math.Round(onHand * p.AverageCost, 2), p.LegacyRef, RowVersion = Convert.ToBase64String(p.RowVersion),
@@ -260,6 +264,7 @@ public static class InventoryEndpoints
             if (i.RowVersion is not null) db.Entry(p).Property(x => x.RowVersion).OriginalValue = i.RowVersion.ToVersion();
             if (p.IsSerialTracked && i.IsShelfItem && !p.IsShelfItem) throw new DomainException(UnitRules.SerialShelf);
             await KitEndpoints.CheckSwitchAsync(db, p, serial: false, i.IsShelfItem, ct); // a kit, or a part inside one, can't become a shelf-life item (0.34.0)
+            var becomesShelf = AbcService.Switching(p, false, i.IsShelfItem);
             UpdatePart(p, i);
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
             if (i.Levels is not null)
@@ -278,6 +283,7 @@ public static class InventoryEndpoints
                 }
             }
             await db.SaveChangesAsync(ct);
+            if (becomesShelf) await AbcService.ClearAsync(db, id, ct); // a shelf-life part is not classed or counted by class (0.34.0)
             return Results.Ok(new { p.Id });
         }).RequirePermission(Permissions.InventoryManage);
 

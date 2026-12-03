@@ -1638,5 +1638,7 @@
  "Break at least one kit.": "فكّك طقمًا واحدًا على الأقل.",
  "This part isn't a kit.": "هذه القطعة ليست طقمًا.",
  "Not enough parts to assemble: {0}": "لا توجد قطع كافية للتجميع: {0}",
- "Only {0} kits in {1}.": "يوجد {0} أطقم فقط في {1}."
+ "Only {0} kits in {1}.": "يوجد {0} أطقم فقط في {1}.",
+ "This stock line isn't classed: it has no stock and no use in the last 12 months, or its part is inactive, serial-tracked or a shelf-life item.": "هذا البند غير مصنّف: لا يوجد منه مخزون ولا استخدام في آخر 12 شهرًا، أو أن قطعته غير نشطة أو متتبَّعة بالرقم التسلسلي أو ذات مدة صلاحية.",
+ "Stock line not found.": "بند المخزون غير موجود."
 }

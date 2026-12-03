@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
@@ -122,7 +123,7 @@ public static class PhoneStock
         else if (line.Quantity < needed) line.Quantity = needed;
     }
 
-    /// <summary>The organization's local day of <paramref name="at"/> (stock moves are dated by day).</summary>
-    private static async Task<DateOnly> DayAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct) =>
-        Sla.LocalDay(at, Sla.Zone((await SlaQueries.SettingsAsync(db, ct)).TimeZone));
+    /// <summary>The organization's local day of <paramref name="at"/> (stock moves are dated by day); the one "today" for stock, also for ABC classes.</summary>
+    internal static async Task<DateOnly> DayAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct) =>
+        OrganizationTime.Today(at, (await SlaQueries.SettingsAsync(db, ct)).TimeZone);
 }

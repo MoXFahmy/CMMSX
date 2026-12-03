@@ -792,6 +792,7 @@ internal sealed class PartImporter : RecordImporter<Part>
         // A new group is added only once the row is known to be good.
         if (groupCode is not null && groupId is null) input = input with { GroupId = c.EnsureLookup(c.PartGroups, groupCode, "PartGroups") };
         var part = existing ?? InventoryEndpoints.CreatePart(c.Db, input);
+        if (existing is not null && AbcService.Switching(existing, serial, input.IsShelfItem)) await AbcService.ClearAsync(c.Db, existing.Id, ct); // 0.34.0
         if (existing is not null) InventoryEndpoints.UpdatePart(existing, input);
         part.IsSerialTracked = serial;
         part.UnitLifeMonths = life;

@@ -145,6 +145,7 @@ public static class SerialUnitEndpoints
                     current.UnitLifeMonths = i.UnitLifeMonths;
                     current.IsSerialTracked = true;
                     await db.SaveChangesAsync(tk);
+                    await AbcService.ClearAsync(db, id, tk); // a serial part is not classed or counted by class (0.34.0)
                     // Every store holding the part, at every site: a store left without units would be stuck (its stock can't move any more).
                     var levels = await db.StockLevels.AllSites().Where(l => l.PartId == id && l.QuantityOnHand != 0).Select(l => new { l.StoreId, l.QuantityOnHand, l.Store!.Code }).ToListAsync(tk);
                     var visible = await db.Stores.Select(s => s.Id).ToListAsync(tk);
