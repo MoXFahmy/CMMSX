@@ -37,7 +37,7 @@ export function JobCardBody({ w, layout, orgName, terms, logoUrl, language, asse
     const x = (a[p.partId] ??= { id: p.partId, label: `${p.partNumber} · ${p.partName}`, unit: p.unitOfMeasure, qty: 0 });
     x.qty += p.quantity; return a;
   }, {})).filter((x) => x.qty !== 0);
-  const field = (label: string, value?: string | null) => (
+  const field = (label: string, value?: ReactNode) => (
     <div key={label}><Text fz={10} c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm">{value || '—'}</Text></div>
   );
   const blanks = (cols: number) => Array.from({ length: BLANK_ROWS }, (_, i) => (
@@ -112,7 +112,7 @@ export function JobCardBody({ w, layout, orgName, terms, logoUrl, language, asse
       );
       case 'asset-fields': {
         const chosen = (assetFields ?? []).filter((f) => b.fields.includes(f.key));
-        return chosen.length > 0 && <SimpleGrid cols={4} spacing="sm" mb="md">{chosen.map((f) => field(f.label, f.value))}</SimpleGrid>;
+        return chosen.length > 0 && <SimpleGrid cols={4} spacing="sm" mb="md">{chosen.map((f) => field(f.label, f.value ? <bdi>{f.value}</bdi> : null))}</SimpleGrid>;
       }
       case 'checklist': return (
         <>

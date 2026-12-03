@@ -12,6 +12,7 @@ import { JobCardBody } from '@/print/JobCardBody';
 import { shows } from '@/print/layouts';
 import { PageSize } from '@/print/PrintTexts';
 import { LayoutChooser, readyToPrint, usePrintLayout } from '@/print/usePrintLayout';
+import { printedAssetFields } from '@/pages/assets/specs';
 
 /** A paper job card for a work order, in the layout that applies to it (0.23.0; today's card when none is set up). */
 export function WorkOrderPrintPage() {
@@ -35,7 +36,7 @@ export function WorkOrderPrintPage() {
   }, [w, canPrint]);
   if (!w || !layout) return <Center h={300}><Loader /></Center>;
   const logoUrl = me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null;
-  const assetFields = (defs ?? []).map((d) => ({ key: d.key, label: d.label, value: asset?.customFields?.[d.key] ?? null }));
+  const assetFields = printedAssetFields(defs ?? [], asset?.customFields, i18n.language); // ratings with their unit (0.32.0)
   return (
     <div className="print-doc">
       <PageSize size={layout.paperSize} />

@@ -16,6 +16,7 @@ import { listDefault, listItems } from '@/components/listLabels';
 import { BrandModelPicker, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
 import { formKey } from '@/components/formInit';
+import { isRating } from './specs';
 
 type Values = {
   assetNumber: string; name: string; description: string; categoryId: string | null; siteId: string | null; locationId: string | null; parentAssetId: string | null;
@@ -30,6 +31,8 @@ type Values = {
   brandId: string | null; modelId: string | null; groupIds: string[];
   /** 0.24.0: a unit's end of life (its serial number is edited here too; its status and place are not). */
   endOfLifeOn: Date | null;
+  /** 0.32.0: "Also on the plate", always sent as it stands ("" clears it). */
+  nameplateText: string;
 };
 
 const empty: Values = {
@@ -37,6 +40,7 @@ const empty: Values = {
   manufacturer: '', model: '', serialNumber: '', barcode: '', operationNumber: '', commissionedOn: null, disposedOn: null, purchasePrice: '', currentValue: '',
   salvageValue: '', expectedLifeYears: '', downtimeCostPerHour: '', warrantyType: 'None', warrantyExpiresOn: null, warrantyNotes: '', notes: '', notesToTechnician: '', customFields: {}, onlyWhenStopped: false, nameAr: '', notesToTechnicianAr: '',
   runsHoursPerDay: 24, runsOn: [...DAY_NAMES], costCentreId: null, brandId: null, modelId: null, groupIds: [], endOfLifeOn: null,
+  nameplateText: '',
 };
 
 const d = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
@@ -79,6 +83,7 @@ export function AssetFormPage() {
         warrantyType: asset.warrantyType, warrantyExpiresOn: d(asset.warrantyExpiresOn), warrantyNotes: asset.warrantyNotes ?? '', notes: asset.notes ?? '',
         notesToTechnician: asset.notesToTechnician ?? '', nameAr: asset.nameAr ?? '', notesToTechnicianAr: asset.notesToTechnicianAr ?? '', onlyWhenStopped: asset.onlyWhenStopped ?? false, costCentreId: asset.costCentreId ?? null, brandId: asset.brandId ?? null, modelId: asset.modelId ?? null, groupIds: asset.groupIds ?? [], customFields: Object.fromEntries(Object.entries(asset.customFields ?? {}).map(([k, v]) => [k, v ?? ''])),
         runsHoursPerDay: asset.runsHoursPerDay ?? 24, runsOn: asset.runsOn ?? [...DAY_NAMES], endOfLifeOn: d(asset.endOfLifeOn ?? undefined),
+        nameplateText: asset.nameplateText ?? '',
       });
       form.resetDirty();
     } else if (parent) {
@@ -92,6 +97,8 @@ export function AssetFormPage() {
 
   const categoryId = form.values.categoryId;
   const applicable = useMemo(() => (fields ?? []).filter((f) => f.categoryIds.length === 0 || (categoryId && f.categoryIds.includes(categoryId))), [fields, categoryId]);
+  const specFields = applicable.filter((f) => f.isSpecification);
+  const otherFields = applicable.filter((f) => !f.isSpecification);
 
   const submit = form.onSubmit(async (v) => {
     const body = {
@@ -115,9 +122,15 @@ export function AssetFormPage() {
   if (editing && isLoading) return <Center h={300}><Loader /></Center>;
   const err = (k: string) => form.errors[k];
   const fieldInput = (f: CustomField) => {
-    const props = { key: f.id, label: f.label, required: f.isRequired, error: err(`customFields.${f.key}`) };
+    const props = { key: f.id, label: pick(f.label, f.labelAr), required: f.isRequired, error: err(`customFields.${f.key}`) };
     const val = form.values.customFields[f.key] ?? '';
     const setVal = (v: string) => form.setFieldValue('customFields', { ...form.values.customFields, [f.key]: v });
+    // A rating (0.32.0) is typed as written on the plate: "15", "400/690" or "380-415", its unit after the box.
+    if (isRating(f)) {
+      return <TextInput {...props} value={val} onChange={(e) => setVal(e.currentTarget.value)} placeholder={t('assets.ratingHint')}
+        rightSection={f.unit ? <Text fz="xs" c="dimmed">{f.unit}</Text> : undefined} rightSectionPointerEvents="none"
+        rightSectionWidth={f.unit ? Math.max(36, f.unit.length * 9 + 16) : undefined} />;
+    }
     switch (f.dataType) {
       case 'Number': return <NumberInput {...props} value={val === '' ? '' : Number(val)} onChange={(v) => setVal(v === '' ? '' : String(v))} />;
       case 'Date': return <DateInput {...props} value={val ? new Date(`${val}T00:00:00`) : null} onChange={(v) => setVal(toIsoDate(v) ?? '')} clearable valueFormat="DD MMM YYYY" />;
@@ -176,9 +189,14 @@ export function AssetFormPage() {
                 <TextInput label={t('assets.operationNumber')} {...form.getInputProps('operationNumber')} />
               </SimpleGrid>
             </Section>
-            {applicable.length > 0 && (
-              <Section title={t('assets.specifications')}>
-                <SimpleGrid cols={{ base: 1, sm: 2 }}>{applicable.map(fieldInput)}</SimpleGrid>
+            <Section title={t('assets.specifications')}>
+              {specFields.length > 0 && <SimpleGrid cols={{ base: 1, sm: 2 }}>{specFields.map(fieldInput)}</SimpleGrid>}
+              <Textarea label={t('nameplate.alsoOnPlate')} description={t('nameplate.alsoHint')} autosize minRows={2} maxLength={4000}
+                {...form.getInputProps('nameplateText')} />
+            </Section>
+            {otherFields.length > 0 && (
+              <Section title={t('assets.otherFields')}>
+                <SimpleGrid cols={{ base: 1, sm: 2 }}>{otherFields.map(fieldInput)}</SimpleGrid>
               </Section>
             )}
           </Stack>

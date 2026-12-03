@@ -4,14 +4,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import { get, post, put } from '@/api/client';
-import type { CustomField, PoDetail, WorkOrderDetail, WorkRequestDetail } from '@/api/types';
+import type { AssetDetail, CustomField, PoDetail, WorkOrderDetail, WorkRequestDetail } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { useHierarchy } from '@/components/LocationPicker';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { sheetFor } from '@/pages/labels/sheet';
 import { moveBlock, pruneAssetFields, saveErrorText, toggleBlock, toggleField, toggleLabelField } from '@/print/editor';
 import { JobCardBody } from '@/print/JobCardBody';
-import { ASSET_FIELDS_BLOCK, blocksInOrder, FIXED_FIELDS, LABEL_FIELDS, LABEL_SIZES, PAPER_BLOCKS, PAPER_SIZES, type Paper, type PrintLayout } from '@/print/layouts';
+import { ASSET_FIELDS_BLOCK, blocksInOrder, FIXED_FIELDS, LABEL_FIELDS, LABEL_SIZES, PAPER_BLOCKS, PAPER_SIZES, shows, type Paper, type PrintLayout } from '@/print/layouts';
+import { printedAssetFields } from '@/pages/assets/specs';
 import { PoBody } from '@/print/PoBody';
 import { RequestBody } from '@/print/RequestBody';
 
@@ -35,6 +36,11 @@ function Preview({ layout }: { layout: PrintLayout }) {
   });
   const recordId = list?.items[0]?.id;
   const { data: record } = useQuery({ queryKey: ['print-preview', paper, recordId], queryFn: () => get<unknown>(rec!.detail(recordId!)), enabled: !!rec && !!recordId });
+  // The job card's asset fields, printed as on paper (ratings with their unit, 0.32.0).
+  const wo = paper === 'job-card' ? (record as WorkOrderDetail | undefined) : undefined;
+  const wantsFields = !!wo?.asset && shows(layout, 'asset-fields');
+  const { data: asset } = useQuery({ queryKey: ['asset', wo?.asset?.id], queryFn: () => get<AssetDetail>(`/assets/${wo!.asset!.id}`), enabled: wantsFields });
+  const { data: defs } = useQuery({ queryKey: ['custom-fields', 'Asset'], queryFn: () => get<CustomField[]>('/custom-fields', { entityType: 'Asset' }), enabled: wantsFields });
   const ctx = { orgName: me?.tenant.name ?? '', terms, logoUrl: me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null, language: i18n.language };
 
   if (paper === 'labels') {
@@ -61,7 +67,7 @@ function Preview({ layout }: { layout: PrintLayout }) {
       <ScrollArea.Autosize mah={620}>
         <Box p="sm" style={{ border: '1px solid var(--mantine-color-default-border)', background: '#fff', color: '#000', fontSize: layout.paperSize === 'A5' ? 12 : undefined }}>
           {!record ? <Text c="dimmed" fz="sm">{list && !recordId ? t('print.noRecord') : t('common.loading')}</Text>
-            : paper === 'job-card' ? <JobCardBody w={record as WorkOrderDetail} layout={layout} {...ctx} />
+            : paper === 'job-card' ? <JobCardBody w={record as WorkOrderDetail} layout={layout} {...ctx} assetFields={printedAssetFields(defs ?? [], asset?.customFields, i18n.language)} />
             : paper === 'purchase-order' ? <PoBody o={record as PoDetail} layout={layout} {...ctx} />
             : <RequestBody r={record as WorkRequestDetail} layout={layout} {...ctx} />}
         </Box>

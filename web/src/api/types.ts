@@ -150,6 +150,8 @@ export type AssetDetail = {
   /** 0.24.0: a unit of a serial-tracked part — its part, its store when in one, its end of life and where it is. */
   partId?: string | null; partNumber?: string | null; partName?: string | null; storeId?: string | null; storeName?: string | null; endOfLifeOn?: string | null;
   unitState?: UnitState | null;
+  /** 0.32.0: "Also on the plate" (printed text with no field), and the latest saved reading's first photo. */
+  nameplateText?: string | null; nameplatePhotoId?: string | null;
 };
 export type DowntimeSource = 'Request' | 'WorkOrder' | 'Manual';
 /** A stop of an asset: no end while it is still down. */
@@ -173,6 +175,26 @@ export type CustomField = {
 /** A specification template (0.32.0), already in the reader's language. */
 export type SpecStarterRating = { key: string; label: string; type: CustomFieldType; unit: string | null; options: string[] | null };
 export type SpecStarter = { key: string; name: string; ratings: SpecStarterRating[] };
+/** A nameplate reading (0.32.0): one press of Read nameplate, from the photos to the proposal the person checks. */
+export type NameplateStatus = 'Draft' | 'Queued' | 'Reading' | 'Ready' | 'Failed' | 'Saved' | 'Discarded';
+export type ProposalRowState = 'New' | 'Check' | 'Same' | 'Differs' | 'NotOnPlate';
+/**
+ * One review row. `field` is "brand", "model", "serial" or a custom field key; `label` is already in the reader's language.
+ * `current` and `proposed` are stored forms ("15", "400/690", "380..415"); `display` is the plate's value as shown in the field's unit
+ * ("14.9 kW") and `asPrinted` the plate's own wording ("20 hp").
+ */
+export type ProposalRow = {
+  field: string; label: string; current: string | null; proposed: string | null; display: string | null; asPrinted: string | null;
+  state: ProposalRowState; ticked: boolean; converted: boolean; outOfRange: boolean; matchedId: string | null; isNewListEntry: boolean;
+};
+export type Proposal = { rows: ProposalRow[]; alsoOnPlate: string };
+export type NameplateReadingView = {
+  id: string; assetId: string; status: NameplateStatus; photoIds: string[]; proposal: Proposal | null;
+  /** Already translated. */ failure: string | null;
+  canDiscard: boolean; createdAt: string; requestedByName: string; clientId?: string | null;
+};
+/** What a Save sends: the ticked values only; `alsoOnPlate` "" clears the text, null leaves it. */
+export type NameplateSaveInput = { values: { field: string; value: string | null; matchedId: string | null }[]; alsoOnPlate: string | null };
 export type Attachment = { id: string; fileName: string; contentType: string; size: number; description?: string; isPrimaryImage: boolean; createdAt: string; createdBy?: string };
 export type AuditItem = {
   id: string; action: string; changes?: string; userName?: string; timestamp: string;
