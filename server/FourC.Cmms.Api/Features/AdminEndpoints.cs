@@ -4,6 +4,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Locations;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Settings;
@@ -345,6 +346,22 @@ public static class AdminEndpoints
              .When(input.Settings.MainsFrequency is not (50 or 60), "settings.mainsFrequency", "The mains frequency is 50 or 60 Hz.");
             var t = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
             if (input.Settings.AiEnabled && !t.Settings.AiEnabled && !ai.Configured) v.Add("settings.aiEnabled", "AI isn't set up on this server.");
+            // Inventory (0.34.0): shares, intervals, daily lines, condition rates and the shipment prefix.
+            var inventory = input.Settings.Inventory ??= new();
+            inventory.DailyLines ??= [];
+            var stores = (await db.Stores.AllSites().AsNoTracking().Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+            // A store removed since the page loaded is dropped; one the organization never had is an error.
+            foreach (var key in inventory.DailyLines.Keys.Where(k => !stores.Contains(k)).ToList())
+                if (t.Settings.Inventory.DailyLines.ContainsKey(key)) inventory.DailyLines.Remove(key); else v.Add("settings.inventory.dailyLines", InventoryLines);
+            v.When(inventory.AbcShareA is < 1 or > 98 || inventory.AbcShareB is < 1 or > 98 || inventory.AbcShareA + inventory.AbcShareB > 99, "settings.inventory.abcShares",
+                    "The A and B shares are whole percents, together under 100.")
+             .When(new[] { inventory.IntervalA, inventory.IntervalB, inventory.IntervalC }.Any(d => d is < 1 or > 730) || inventory.IntervalA > inventory.IntervalB || inventory.IntervalB > inventory.IntervalC,
+                    "settings.inventory.intervals", "Count intervals are 1 to 730 days, A no longer than B, B no longer than C.")
+             .When(inventory.DailyLines.Values.Any(n => n is < 1 or > 5000), "settings.inventory.dailyLines", InventoryLines)
+             .When(inventory.RefurbishedRate is < 0 or > 100 || inventory.UsedRate is < 0 or > 100 || inventory.UsedRate > inventory.RefurbishedRate, "settings.inventory.rates",
+                    "Condition rates are 0 to 100 percent, Used no higher than Refurbished.")
+             .When(string.IsNullOrWhiteSpace(input.Settings.ShipmentNumberPrefix) || input.Settings.ShipmentNumberPrefix.Trim().Length > 10, "settings.shipmentNumberPrefix",
+                    "The shipment number prefix is 1 to 10 characters.");
             if (!v.IsValid) return v.Problem();
             var nameBefore = t.Name;
             t.Name = input.Name.Trim();
@@ -359,11 +376,29 @@ public static class AdminEndpoints
             input.Settings.Security = t.Settings.Security ?? new();
             // The monthly copy (0.30.0) changes only through Settings › Your data (it also sets the month it starts from), whatever this page sends.
             input.Settings.MonthlyExport = t.Settings.MonthlyExport;
+            // Cycle counting's start day is the day it was first switched on (the organization's day), kept from then on, whatever this page sends.
+            var wasOn = t.Settings.Inventory.CycleCounting;
+            var before = t.Settings.Inventory;
+            var today = OrganizationTime.Today(DateTimeOffset.UtcNow, input.Settings.TimeZone);
+            inventory.CycleCountingSince = before.CycleCountingSince ?? (inventory.CycleCounting ? today : null);
+            input.Settings.ShipmentNumberPrefix = input.Settings.ShipmentNumberPrefix.Trim();
             var changed = SettingsDiff.Changes(t.Settings, input.Settings);
             if (nameBefore != t.Name) changed["name"] = new { from = nameBefore, to = t.Name };
             if (changed.Count > 0) FourC.Cmms.Core.Auditing.AuditLog.Event(db, "Tenant", t.Id, "SettingsChanged", changed);
             t.Settings = input.Settings;
             await db.SaveChangesAsync(ct);
+            if (inventory.CycleCounting)
+            {
+                if (!wasOn)
+                {
+                    // Switching on: class every stock line, then give each classed line without a date its first one. (Switching off keeps classes and dates.)
+                    await AbcService.RecalculateAsync(db, today, ct);
+                    await CycleCounts.PlaceMissingAsync(db, input.Settings, today, ct);
+                }
+                else
+                    foreach (var (cls, was, now) in new[] { (AbcClass.A, before.IntervalA, inventory.IntervalA), (AbcClass.B, before.IntervalB, inventory.IntervalB), (AbcClass.C, before.IntervalC, inventory.IntervalC) })
+                        if (was != now) await CycleCounts.ReplaceClassAsync(db, input.Settings, cls, was, today, ct);
+            }
             return Results.Ok(new { t.Name, t.Settings });
         }).RequirePermission(Permissions.SettingsManage);
 
@@ -431,6 +466,8 @@ public static class AdminEndpoints
             return Results.Ok(new { created, history });
         }).RequirePermission(Permissions.SettingsManage);
     }
+
+    private const string InventoryLines = "A daily number of lines is 1 to 5,000.";
 
     private static bool OutOfRange(int? minutes) => minutes is < 1 or > 365 * 24 * 60;
 

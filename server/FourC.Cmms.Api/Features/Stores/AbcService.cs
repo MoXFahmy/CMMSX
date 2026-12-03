@@ -36,12 +36,22 @@ public static class AbcService
 
     private static bool InScope(bool partOk, StockLevel level, Use? use) => partOk && (level.QuantityOnHand > 0 || use is { NetIssued: > 0 });
 
+    /// <summary>With cycle counting on: a level newly classed (<paramref name="before"/> null) gets its first date, one whose class changed is re-placed by the new class's cycle. Dates are never written when it is off.</summary>
+    private static void Place(TenantSettings settings, StockLevel level, AbcClass? before, DateOnly today)
+    {
+        var cycle = CycleCounts.CycleFor(settings, level.AbcClass!.Value);
+        level.NextCountOn = before is { } old
+            ? CountSlots.OnClassChange(cycle, level.PartId, level.StoreId, today, level.LastCountedOn, level.NextCountOn, CycleCounts.IntervalOf(settings.Inventory, old))
+            : CountSlots.FirstPlacing(cycle, level.PartId, level.StoreId, today, level.LastCountedOn);
+    }
+
     /// <summary>Works out every store's classes from the last 12 months of use and writes them. Pinned classes stay. <paramref name="now"/> (the real clock when null) only stamps the run.</summary>
     public static async Task<AbcRun> RecalculateAsync(CmmsDbContext db, DateOnly today, CancellationToken ct, DateTimeOffset? now = null)
     {
         var use = await UseAsync(db, today, null, ct);
         var partsOk = (await db.Parts.AsNoTracking().Where(p => p.IsActive && !p.IsSerialTracked && !p.IsShelfItem).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
-        var inventory = (await SlaQueries.SettingsAsync(db, ct)).Inventory;
+        var settings = await SlaQueries.SettingsAsync(db, ct);
+        var inventory = settings.Inventory;
         var levels = await db.StockLevels.AllSites().ToListAsync(ct);
         var stamp = now ?? DateTimeOffset.UtcNow;
         var counts = new int[3];
@@ -60,7 +70,7 @@ public static class AbcService
                 if (before != cls)
                 {
                     level.AbcClass = cls;
-                    // Task 8 wires cycle counting here: a line newly classed (before is null) is placed with CountSlots.FirstPlacing, one whose class changed with CountSlots.OnClassChange.
+                    if (inventory.CycleCounting) Place(settings, level, before, today);
                     if (before is not null) changed++;
                 }
                 counts[(int)cls - 1]++;
@@ -84,8 +94,10 @@ public static class AbcService
         var use = (await UseAsync(db, today, level.PartId, ct)).GetValueOrDefault((level.PartId, level.StoreId));
         var partOk = await db.Parts.AsNoTracking().AnyAsync(p => p.Id == level.PartId && p.IsActive && !p.IsSerialTracked && !p.IsShelfItem, ct);
         if (!InScope(partOk, level, use)) throw new DomainException(NotClassed);
-        // Whether the class changed matters to cycle counting (Task 8 re-places the next count here). AbcSetAt stays: it says when the month's ranking was done, not when someone pinned a line.
+        // AbcSetAt stays: it says when the month's ranking was done, not when someone pinned a line.
+        var before = level.AbcClass;
         level.AbcClass = cls;
+        if (before != cls && (await SlaQueries.SettingsAsync(db, ct)) is { Inventory.CycleCounting: true } settings) Place(settings, level, before, today);
         level.AbcPinned = true;
         level.AbcValue = use?.Value ?? 0;
         await db.SaveChangesAsync(ct);
