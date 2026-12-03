@@ -129,6 +129,22 @@ public class CountSlotTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_shorter_interval_keeps_an_overdue_date_overdue()
+    {
+        var r = new Random(13);
+        var today = Sunday.AddDays(100);
+        for (var i = 0; i < 100; i++)
+        {
+            Guid part = NextGuid(r), store = NextGuid(r);
+            var overdue = today.AddDays(-r.Next(1, 40));
+            // Never later than the date it has, even though that date is before today.
+            Assert.Equal(overdue, CountSlots.OnClassChange(Cycle(30), part, store, today, today.AddDays(-r.Next(0, 60)), overdue, oldInterval: 90));
+            // A longer interval has no such cap: the new date is never before today.
+            Assert.True(CountSlots.OnClassChange(Cycle(365), part, store, today, null, overdue, oldInterval: 30) >= today);
+        }
+    }
+
+    [Fact]
     public void Non_working_days_move_forward_to_a_fixed_working_day()
     {
         var c = Cycle(30);

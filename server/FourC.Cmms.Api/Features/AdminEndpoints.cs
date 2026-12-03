@@ -386,19 +386,19 @@ public static class AdminEndpoints
             if (nameBefore != t.Name) changed["name"] = new { from = nameBefore, to = t.Name };
             if (changed.Count > 0) FourC.Cmms.Core.Auditing.AuditLog.Event(db, "Tenant", t.Id, "SettingsChanged", changed);
             t.Settings = input.Settings;
-            await db.SaveChangesAsync(ct);
-            if (inventory.CycleCounting)
+            // The save and the placing land together: switching on is all or nothing, so a failure leaves it off and a retry starts again.
+            await db.InTransactionAsync(async token =>
             {
+                await db.SaveChangesAsync(token);
+                if (!inventory.CycleCounting) return 0;
                 if (!wasOn)
-                {
-                    // Switching on: class every stock line, then give each classed line without a date its first one. (Switching off keeps classes and dates.)
-                    await AbcService.RecalculateAsync(db, today, ct);
-                    await CycleCounts.PlaceMissingAsync(db, input.Settings, today, ct);
-                }
+                    // Switching on: class every stock line and give each classed line its first date. (Switching off keeps classes and dates.)
+                    await AbcService.RecalculateAsync(db, today, token);
                 else
                     foreach (var (cls, was, now) in new[] { (AbcClass.A, before.IntervalA, inventory.IntervalA), (AbcClass.B, before.IntervalB, inventory.IntervalB), (AbcClass.C, before.IntervalC, inventory.IntervalC) })
-                        if (was != now) await CycleCounts.ReplaceClassAsync(db, input.Settings, cls, was, today, ct);
-            }
+                        if (was != now) await CycleCounts.ReplaceClassAsync(db, input.Settings, cls, was, today, token);
+                return 0;
+            }, ct);
             return Results.Ok(new { t.Name, t.Settings });
         }).RequirePermission(Permissions.SettingsManage);
 

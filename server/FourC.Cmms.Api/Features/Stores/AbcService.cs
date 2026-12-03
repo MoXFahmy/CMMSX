@@ -45,7 +45,7 @@ public static class AbcService
             : CountSlots.FirstPlacing(cycle, level.PartId, level.StoreId, today, level.LastCountedOn);
     }
 
-    /// <summary>Works out every store's classes from the last 12 months of use and writes them. Pinned classes stay. <paramref name="now"/> (the real clock when null) only stamps the run.</summary>
+    /// <summary>Works out every store's classes from the last 12 months of use and writes them; with cycle counting on it also places every classed line that has no date. Pinned classes stay. <paramref name="now"/> (the real clock when null) only stamps the run.</summary>
     public static async Task<AbcRun> RecalculateAsync(CmmsDbContext db, DateOnly today, CancellationToken ct, DateTimeOffset? now = null)
     {
         var use = await UseAsync(db, today, null, ct);
@@ -83,6 +83,8 @@ public static class AbcService
             level.AbcClass = null; level.AbcValue = null; level.AbcSetAt = null; level.AbcPinned = false; level.NextCountOn = null;
         }
         await db.SaveChangesAsync(ct);
+        // With cycle counting on, every classed line ends up with a date, also lines classed while it was off or by an interrupted run (the one place that heals them).
+        if (inventory.CycleCounting) await CycleCounts.PlaceMissingAsync(db, settings, today, ct);
         return new AbcRun(counts.Sum(), counts[0], counts[1], counts[2], unclassed, changed);
     }
 

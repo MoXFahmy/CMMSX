@@ -211,6 +211,76 @@ public class InventorySettingsTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Recalculation_places_levels_without_a_date_while_on()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var p1 = await PartAsync(w, "P-1", used: 50); var p2 = await PartAsync(w, "P-2", used: 10);
+        await SetAsync(w, i => i["cycleCounting"] = true);
+        var (settings, today) = await NowAsync(w);
+        var levels = (await LevelsAsync(w.Store)).ToDictionary(l => l.PartId);
+        var kept = levels[p2].NextCountOn;
+        // A level classed earlier but left without a date (an interrupted switch-on): the manual recalculation heals it, and leaves the others alone.
+        await SetLevelAsync(levels[p1].Id, null);
+        await Ok(await w.C.PostAsync("/api/inventory/abc/recalculate", null));
+        var after = (await LevelsAsync(w.Store)).ToDictionary(l => l.PartId);
+        Assert.Equal(FirstDate(settings, after[p1], today), after[p1].NextCountOn);
+        Assert.Equal(kept, after[p2].NextCountOn);
+    }
+
+    [SkippableFact]
+    public async Task A_recalculation_that_changes_a_class_re_places_the_level_while_on()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var big = await PartAsync(w, "P-1", used: 90); var small = await PartAsync(w, "P-2", used: 1);
+        await SetAsync(w, i => i["cycleCounting"] = true);
+        var (settings, today) = await NowAsync(w);
+        var level = (await LevelsAsync(w.Store)).Single(l => l.PartId == small);
+        Assert.Equal(AbcClass.C, level.AbcClass);
+        var last = today.AddDays(-10); var current = today.AddDays(200);
+        await SetLevelAsync(level.Id, current, last);
+
+        // More use makes it class A (900 and 1,000 share the top 80%): its C date is re-placed on the A cycle, never later than it was.
+        await Ok(await w.C.PostAsJsonAsync("/api/inventory/issue", new { partId = small, storeId = w.Store, quantity = 99, workOrderId = w.Wo, date = Past(3) }));
+        await Ok(await w.C.PostAsync("/api/inventory/abc/recalculate", null));
+        var after = (await LevelsAsync(w.Store)).Single(l => l.PartId == small);
+        Assert.Equal(AbcClass.A, after.AbcClass);
+        var expected = CountSlots.OnClassChange(CycleCounts.CycleFor(settings, AbcClass.A), small, w.Store, today, last, current, settings.Inventory.IntervalC);
+        Assert.Equal(expected, after.NextCountOn);
+        Assert.True(after.NextCountOn < current);
+    }
+
+    [SkippableFact]
+    public async Task Pinning_re_places_a_level_while_on_and_a_first_pin_places_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var big = await PartAsync(w, "P-1", used: 90);
+        await SetAsync(w, i => i["cycleCounting"] = true);
+        var (settings, today) = await NowAsync(w);
+        var level = (await LevelsAsync(w.Store)).Single(l => l.PartId == big);
+        Assert.Equal(AbcClass.A, level.AbcClass);
+        var last = today.AddDays(-5);
+        await SetLevelAsync(level.Id, today.AddDays(20), last);
+
+        // Class A to C: re-placed on the C cycle (a longer interval has no cap).
+        await Ok(await w.C.PutAsJsonAsync($"/api/inventory/stock-levels/{level.Id}/abc", new { abcClass = "C" }));
+        var pinned = (await LevelsAsync(w.Store)).Single(l => l.PartId == big);
+        Assert.Equal(CountSlots.OnClassChange(CycleCounts.CycleFor(settings, AbcClass.C), big, w.Store, today, last, today.AddDays(20), settings.Inventory.IntervalA), pinned.NextCountOn);
+
+        // A line stocked after the last recalculation has no class yet: its first pin gives it a class and a first date.
+        var fresh = await PartAsync(w, "P-2");
+        var freshLevel = (await LevelsAsync(w.Store)).Single(l => l.PartId == fresh);
+        Assert.Null(freshLevel.AbcClass);
+        Assert.Null(freshLevel.NextCountOn);
+        await Ok(await w.C.PutAsJsonAsync($"/api/inventory/stock-levels/{freshLevel.Id}/abc", new { abcClass = "B" }));
+        var placed = (await LevelsAsync(w.Store)).Single(l => l.PartId == fresh);
+        Assert.Equal(AbcClass.B, placed.AbcClass);
+        Assert.Equal(FirstDate(settings, placed, today), placed.NextCountOn);
+    }
+
+    [SkippableFact]
     public async Task Keep_up_numbers_per_store()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
