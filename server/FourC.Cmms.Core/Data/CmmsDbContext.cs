@@ -851,7 +851,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.QuantityPerKit).HasPrecision(18, 3);
             e.HasOne(x => x.KitPart).WithMany().HasForeignKey(x => x.KitPartId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.ComponentPart).WithMany().HasForeignKey(x => x.ComponentPartId).OnDelete(DeleteBehavior.Restrict);
-            e.HasIndex(x => new { x.KitPartId, x.ComponentPartId }).IsUnique();
+            e.HasIndex(x => new { x.KitPartId, x.ComponentPartId }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
         b.Entity<Shipment>(e =>
         {
@@ -862,7 +862,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasOne<Site>().WithMany().HasForeignKey(x => x.FromSiteId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Site>().WithMany().HasForeignKey(x => x.ToSiteId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Cascade);
-            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status });
         });
         b.Entity<ShipmentLine>(e =>
@@ -1083,7 +1083,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<Store>(e =>
         {
             ConfigureTenantEntity(e);
-            e.Property(x => x.Code).HasMaxLength(50); e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Code).HasMaxLength(50); e.Property(x => x.Name).HasMaxLength(200); e.Property(x => x.StagingBin).HasMaxLength(50);
             e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         });

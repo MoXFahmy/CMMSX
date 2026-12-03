@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace FourC.Cmms.Core.Data.Migrations
 {
     [DbContext(typeof(CmmsDbContext))]
-    [Migration("20261203191749_KitsAbcStaging0340")]
+    [Migration("20261203192314_KitsAbcStaging0340")]
     partial class KitsAbcStaging0340
     {
         /// <inheritdoc />
@@ -2526,7 +2526,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("ComponentPartId");
 
                     b.HasIndex("KitPartId", "ComponentPartId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("TenantId", "LegacyRef")
                         .HasFilter("[LegacyRef] IS NOT NULL");
@@ -2817,7 +2818,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasFilter("[LegacyRef] IS NOT NULL");
 
                     b.HasIndex("TenantId", "Number")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.HasIndex("TenantId", "Status");
 
@@ -3330,7 +3332,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("StagingBin")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");

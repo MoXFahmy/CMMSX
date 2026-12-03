@@ -49,7 +49,8 @@ namespace FourC.Cmms.Core.Data.Migrations
             migrationBuilder.AddColumn<string>(
                 name: "StagingBin",
                 table: "Stores",
-                type: "nvarchar(max)",
+                type: "nvarchar(50)",
+                maxLength: 50,
                 nullable: true);
 
             migrationBuilder.AddColumn<Guid>(
@@ -371,7 +372,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                 name: "IX_KitComponents_KitPartId_ComponentPartId",
                 table: "KitComponents",
                 columns: new[] { "KitPartId", "ComponentPartId" },
-                unique: true);
+                unique: true,
+                filter: "[IsDeleted] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_KitComponents_TenantId_LegacyRef",
@@ -448,7 +450,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                 name: "IX_Shipments_TenantId_Number",
                 table: "Shipments",
                 columns: new[] { "TenantId", "Number" },
-                unique: true);
+                unique: true,
+                filter: "[IsDeleted] = 0");
 
             migrationBuilder.CreateIndex(
                 name: "IX_Shipments_TenantId_Status",
