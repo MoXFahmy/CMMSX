@@ -2529,7 +2529,7 @@
   },
   "ai": {
     "title": "AI assistant",
-    "privacy": "Pressing an AI button sends the work's texts, codes, parts, hours and the asset's category, maker and model to Anthropic — never names, e-mail addresses, phone numbers or photos. Anthropic doesn't train on it and deletes it within 30 days.",
+    "privacy": "Pressing an AI button sends the work's texts, codes, parts, hours and the asset's category, maker and model to Anthropic — never names, e-mail addresses, phone numbers or photos, except nameplate photos, which are sent only when Read nameplate is pressed. Anthropic doesn't train on it and deletes it within 30 days.",
     "notSetUp": "AI isn't set up on this server.",
     "use": "Use the AI assistant",
     "monthlyLimit": "Monthly limit",
