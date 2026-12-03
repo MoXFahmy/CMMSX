@@ -322,7 +322,7 @@ After approval, update the roadmap artifact:
 
 **Seeded data for "done":**
 - A test organization with one site and 30 assets in three categories.
-- About 400 completed jobs: mostly consistent codes per model, plus 20 planted errors (wrong cause for the symptom, "Other" codes, empty notes, a passed-over high suggestion).
+- About 400 completed jobs: mostly consistent codes per model, plus 15 planted errors (wrong cause for the symptom, "Other" codes, a passed-over high suggestion; empty notes were planted too until the 3 Dec tuning removed that reason).
 - It lives in a test fixture, not in production data.
 
 ## Done means
