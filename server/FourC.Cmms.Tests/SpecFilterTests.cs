@@ -38,6 +38,8 @@ public class SpecFilterTests(ApiFixture fx) : IClassFixture<ApiFixture>
     [InlineData("power_kw:=||")]
     [InlineData("power_kw:~")]
     [InlineData("power kw:1..2")]
+    [InlineData("power_kw:99999999999999999999999999999999..1")]
+    [InlineData("power_kw:1..99999999999999999999999999999999")]
     public void Parse_rejects_junk(string raw)
     {
         Assert.Null(SpecQuery.Parse(raw));
@@ -188,7 +190,7 @@ public class SpecFilterTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await SpecOrgAsync();
-        foreach (var url in new[] { "/api/assets?spec=power_kw:22..15", "/api/assets?spec=junk", "/api/assets?spec=power_kw:..&spec=volts:1..2",
+        foreach (var url in new[] { "/api/assets?spec=power_kw:22..15", "/api/assets?spec=junk", "/api/assets?spec=power_kw:99999999999999999999999999999999..", "/api/assets?spec=power_kw:..&spec=volts:1..2",
                                     "/api/assets/export?format=csv&spec=power_kw:22..15", "/api/assets/export?format=csv&spec=junk" })
         {
             var body = await Bad(await org.Admin.GetAsync(url));

@@ -55,11 +55,20 @@ public static class SpecQuery
 
         var m = RangeForm.Match(rest);
         if (!m.Success) return null;
-        decimal? from = m.Groups["from"].Success ? decimal.Parse(m.Groups["from"].Value, CultureInfo.InvariantCulture) : null;
-        decimal? to = m.Groups["to"].Success ? decimal.Parse(m.Groups["to"].Value, CultureInfo.InvariantCulture) : null;
+        if (!TryLimit(m.Groups["from"], out var from) || !TryLimit(m.Groups["to"], out var to)) return null;
         if (from is null && to is null) return null;
         if (from is { } f && to is { } t && f > t) return null;
         return new SpecRange(key, from, to);
+    }
+
+    /// <summary>An absent limit is open (null); a number too large for a decimal is unreadable.</summary>
+    private static bool TryLimit(Group g, out decimal? limit)
+    {
+        limit = null;
+        if (!g.Success) return true;
+        if (!decimal.TryParse(g.Value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var n)) return false;
+        limit = n;
+        return true;
     }
 
     /// <summary>The terms of every <c>spec=</c> value, or null when any of them cannot be read.</summary>
