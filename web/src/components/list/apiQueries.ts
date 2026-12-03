@@ -1,5 +1,6 @@
 import type { PurchaseOrderStatus, WorkOrderStatus, WorkRequestStatus } from '@/api/types';
 import { P } from '@/auth/AuthContext';
+import { cleanSpecParams } from '@/pages/assets/specFilter';
 import type { ListKey } from './types';
 
 export type Can = (permission: string) => boolean;
@@ -105,7 +106,9 @@ export function apiQuery(list: ListKey, params: URLSearchParams, can: Can): ApiQ
     case 'assets':
       return clean({
         search: p('search'), siteId: p('siteId'), locationId: p('locationId'), categoryId: p('categoryId'), status: p('status'), criticality: p('criticality'),
-        topLevelOnly: p('topLevelOnly'), downNow: p('downNow'), brandId: p('brandId'), modelId: p('modelId'), assetGroupId: p('assetGroupId'), spareUnits: p('spareUnits'), ...sorted,
+        topLevelOnly: p('topLevelOnly'), downNow: p('downNow'), brandId: p('brandId'), modelId: p('modelId'), assetGroupId: p('assetGroupId'), spareUnits: p('spareUnits'),
+        spec: cleanSpecParams(params.getAll('spec')), // 0.32.0: rating terms, one per value
+        ...sorted,
       });
   }
 }

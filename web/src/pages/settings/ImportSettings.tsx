@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Accordion, Alert, Badge, Button, Card, FileInput, Group, List, Modal, Progress, ScrollArea, Stack, Table, Text, Title } from '@mantine/core';
+import { Accordion, Alert, Badge, Button, Card, FileInput, Group, List, Modal, Progress, ScrollArea, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { DataTable } from 'mantine-datatable';
 import { IconAlertTriangle, IconCheck, IconDownload, IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { api, apiBlob, get, getBackground } from '@/api/client';
-import type { ImportJob, ImportResult, LegacyImport, RowResult, SheetResult } from '@/api/types';
+import type { Category, ImportJob, ImportResult, LegacyImport, RowResult, SheetResult } from '@/api/types';
+import { pick } from '@/components/bilingual';
 import { fmtDateTime, fromNow, notifyError } from '@/components/utils';
 import { anyActive, canImport, fileKey, jobLabel, refreshesAll, totals, type Checked } from './importView';
 
@@ -108,7 +109,9 @@ export function ImportSettings() {
   const [file, setFile] = useState<File | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [jobId, setJobId] = useState<string | null>(params.get('job'));
-  const [busy, setBusy] = useState<'check' | 'run' | 'problems' | null>(null);
+  const [busy, setBusy] = useState<'check' | 'run' | 'problems' | 'specs' | null>(null);
+  const [sheetCategory, setSheetCategory] = useState<string | null>(null);
+  const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories') });
 
   const { data: job } = useQuery({
     queryKey: ['import-job', jobId],
@@ -151,6 +154,13 @@ export function ImportSettings() {
     try { saveBlob(await apiBlob(`/import/jobs/${jobId}/problems`), 'CMX-import-problems.xlsx'); }
     catch (e) { notifyError(e); } finally { setBusy(null); }
   };
+  // 0.32.0: the specification sheet of one category, fetched with the sign-in like the problem rows (same permission as the data download).
+  const specSheet = async () => {
+    if (!sheetCategory) return;
+    setBusy('specs');
+    try { saveBlob(await apiBlob(`/import/specifications?categoryId=${encodeURIComponent(sheetCategory)}&ui-culture=${encodeURIComponent(i18n.language || 'en')}`), 'CMX-specification-sheet.xlsx'); }
+    catch (e) { notifyError(e); } finally { setBusy(null); }
+  };
   const running = job && !finished;
   const waiting = running ? jobLabel(job, t) : '';
 
@@ -166,6 +176,13 @@ export function ImportSettings() {
         <Group>
           <Button component="a" href={`/api/import/template${lang}`} variant="default" leftSection={<IconFileSpreadsheet size={16} />}>{t('import.template')}</Button>
           <Button component="a" href={`/api/import/current${lang}`} variant="default" leftSection={<IconDownload size={16} />}>{t('import.current')}</Button>
+        </Group>
+        <Text fw={600} mt="lg">{t('import.specSheet')}</Text>
+        <Text c="dimmed" fz="sm" mb="xs">{t('import.specSheetHint')}</Text>
+        <Group align="end">
+          <Select w={260} aria-label={t('import.specSheetCategory')} placeholder={t('import.specSheetCategory')} searchable clearable value={sheetCategory} onChange={setSheetCategory}
+            data={(categories ?? []).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} />
+          <Button variant="default" leftSection={<IconDownload size={16} />} onClick={specSheet} loading={busy === 'specs'} disabled={!sheetCategory || busy !== null}>{t('import.specSheetDownload')}</Button>
         </Group>
         <Text fw={600} mt="lg" mb="xs">{t('import.step2')}</Text>
         <Group align="end">

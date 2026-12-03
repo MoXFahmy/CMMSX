@@ -336,7 +336,34 @@
     "otherFields": "More details",
     "outsideRange": "outside the usual {{range}}",
     "nameplatePhoto": "Nameplate photo",
-    "ratingHint": "e.g. 15, 400/690 or 380-415"
+    "ratingHint": "e.g. 15, 400/690 or 380-415",
+    "ratings": "Ratings",
+    "ratingsNeedCategory": "Choose a category first",
+    "ratingsNone": "This category has no specifications to search by.",
+    "ratingsEmpty": "Add a rating to search by.",
+    "ratingField": "Rating",
+    "ratingFrom": "From",
+    "ratingTo": "To",
+    "ratingContains": "Contains",
+    "ratingRemove": "Remove this row",
+    "ratingBackwards": "\"From\" is more than \"To\".",
+    "addRating": "Add a rating",
+    "ratingsMax": "Up to {{count}} ratings",
+    "compare": "Compare",
+    "compareHint": "Compare the selected assets side by side",
+    "compareNo": {
+      "few": "Select at least 2 assets to compare",
+      "many": "Compare takes up to {{max}} assets",
+      "mixed": "Assets from different categories can't be compared"
+    }
+  },
+  "compare": {
+    "title": "Compare assets",
+    "subtitle": "{{min}} to {{max}} assets of one category, side by side",
+    "back": "Back to assets",
+    "onlyDifferences": "Show differences only",
+    "nothingDiffers": "These assets don't differ in any of these rows.",
+    "differs": "Differs"
   },
   "nameplate": {
     "read": "Read nameplate",
@@ -1798,6 +1825,10 @@
     "run": "Import",
     "willSave": "Rows to save: {{count}}",
     "problemRows": "Download problem rows",
+    "specSheet": "Specification sheet",
+    "specSheetHint": "A workbook with one category's specification columns, ready to fill in and import.",
+    "specSheetCategory": "Choose a category",
+    "specSheetDownload": "Download specification sheet",
     "done": "Import finished. Rows saved: {{saved}}. Rows skipped for problems: {{skipped}}.",
     "ignored": "Columns CMX doesn't know, ignored: {{list}}",
     "row": "Row {{row}}",

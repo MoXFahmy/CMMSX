@@ -9,6 +9,7 @@ import { HomePage } from './pages/home/HomePage';
 import { LocationsPage } from './pages/locations/LocationsPage';
 import { AssetsPage } from './pages/assets/AssetsPage';
 import { AssetDetailPage } from './pages/assets/AssetDetailPage';
+import { ComparePage } from './pages/assets/ComparePage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { AccessReviewPage } from './pages/settings/AccessReviewPage';
@@ -99,6 +100,7 @@ export function App() {
         <Route path="locations" element={<LocationsPage />} />
         <Route path="assets" element={<AssetsPage />} />
         <Route path="assets/new" element={<AssetFormPage />} />
+        <Route path="assets/compare" element={<ComparePage />} />
         <Route path="assets/:id" element={<AssetDetailPage />} />
         <Route path="assets/:id/edit" element={<AssetFormPage />} />
         <Route path="work-orders" element={<WorkOrdersPage />} />
