@@ -53,6 +53,18 @@ public class PhoneStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task The_stock_download_says_whether_unit_conditions_are_on()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await EmployeeAsync(org.Admin, "ME", userId: org.AdminId);
+
+        Assert.False((await Ok(await org.Admin.GetAsync("/api/tech/stock"))).GetProperty("trackUnitCondition").GetBoolean());
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["inventory"]!["trackUnitCondition"] = true);
+        Assert.True((await Ok(await org.Admin.GetAsync("/api/tech/stock"))).GetProperty("trackUnitCondition").GetBoolean());
+    }
+
+    [SkippableFact]
     public async Task Purchase_orders_come_with_the_receive_permission()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

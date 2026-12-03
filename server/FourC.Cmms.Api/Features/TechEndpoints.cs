@@ -277,6 +277,8 @@ public static partial class TechEndpoints
                     Levels = levels[p.Id].Select(l => new { l.StoreId, OnHand = l.QuantityOnHand, Reserved = reserved.GetValueOrDefault((p.Id, l.StoreId)), l.Bin }),
                 }),
                 Units = spareUnits,
+                // The phone does not read settings: whether a unit's condition is shown beside its serial (0.34.0).
+                TrackUnitCondition = (await SlaQueries.SettingsAsync(db, ct)).Inventory.TrackUnitCondition,
                 CancelReasons = await db.CancelReasons.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.Name).Select(r => new { r.Id, Name = ar && r.NameAr != null ? r.NameAr : r.Name }).ToListAsync(ct),
                 PmTasks = await db.PmTasks.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Code)
                     .Select(t => new { t.Id, t.Code, Name = ar && t.NameAr != null ? t.NameAr : t.Name, OtherName = t.NameAr == null ? null : ar ? t.Name : t.NameAr, Steps = t.Steps.OrderBy(s => s.Sequence).Select(s => ar && s.DescriptionAr != null ? s.DescriptionAr : s.Description) }).ToListAsync(ct),
