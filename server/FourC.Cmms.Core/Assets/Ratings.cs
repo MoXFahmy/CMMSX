@@ -151,13 +151,19 @@ public static class Units
         if (from.Quantity != to.Quantity) return false;
         if (from.Symbol == to.Symbol) { result = value; return true; }
 
-        if (from.Quantity.Name == "temperature")
+        try
         {
-            result = Round3(from.Symbol == "°F" ? (value - 32m) * 5m / 9m : value * 9m / 5m + 32m);
+            if (from.Quantity.Name == "temperature")
+                result = Round3(from.Symbol == "°F" ? (value - 32m) * 5m / 9m : value * 9m / 5m + 32m);
+            else
+                result = Round3(value * from.Factor / to.Factor);
             return true;
         }
-        result = Round3(value * from.Factor / to.Factor);
-        return true;
+        catch (OverflowException)   // a garbage plate value too large for decimal: refuse instead of throwing
+        {
+            result = 0;
+            return false;
+        }
     }
 
     /// <summary>Rounds to 3 significant figures (14.914 to 14.9, 1234 to 1230).</summary>
