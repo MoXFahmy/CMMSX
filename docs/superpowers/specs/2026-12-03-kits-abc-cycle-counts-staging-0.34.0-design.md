@@ -1,6 +1,6 @@
 # CMX 0.34.0: Kits, ABC, cycle counts and staging (design)
 
-Status: draft for the owner's approval. Branch `feature/kits-abc-0.34.0`, cut from main 709f0be (v0.32.0).
+Status: APPROVED by the owner on 3 Dec 2026. Branch `feature/kits-abc-0.34.0`, cut from main 709f0be (v0.32.0).
 
 ## Why
 
