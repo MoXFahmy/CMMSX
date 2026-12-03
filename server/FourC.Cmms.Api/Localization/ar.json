@@ -1608,5 +1608,6 @@
  "This reading no longer exists.": "هذه القراءة لم تعد موجودة.",
  "This reading belongs to another asset.": "هذه القراءة تخص أصلًا آخر.",
  "This reading was already sent to be read.": "تم إرسال هذه القراءة بالفعل لتُقرأ.",
- "This change couldn't be applied.": "تعذر تطبيق هذا التغيير."
+ "This change couldn't be applied.": "تعذر تطبيق هذا التغيير.",
+ "A specification filter must be a range (15..22), a choice (=F|H) or a text (~132).": "يجب أن يكون مرشح المواصفات نطاقًا (15..22) أو اختيارًا (=F|H) أو نصًا (~132)."
 }

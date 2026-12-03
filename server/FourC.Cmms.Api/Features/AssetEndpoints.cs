@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -62,6 +63,8 @@ public static class AssetEndpoints
         public Guid? AssetGroupId { get; set; }
         /// <summary>0.24.0: units in a store, at repair or scrapped (no parent) are left out unless this is on or a search is given.</summary>
         public bool? SpareUnits { get; set; }
+        /// <summary>0.32.0: specification terms, repeated (<c>spec=power_kw:15..22</c>); every term must hold.</summary>
+        public string[]? Spec { get; set; }
         public string? Sort { get; set; }
         public string? Dir { get; set; }
         public int? Page { get; set; }
@@ -86,8 +89,8 @@ public static class AssetEndpoints
     {
         var g = api.MapGroup("/assets").WithTags("Assets");
 
-        g.MapGet("/", ([AsParameters] AssetFilter f, CmmsDbContext db, CancellationToken ct) =>
-            ListAsync(db, f, f.Page ?? 1, f.PageSize ?? 25, ct)).RequirePermission(Permissions.AssetsView);
+        g.MapGet("/", async ([AsParameters] AssetFilter f, CmmsDbContext db, CancellationToken ct) =>
+            SpecQuery.Check(f.Spec) is { } bad ? bad.Problem() : Results.Ok(await ListAsync(db, f, f.Page ?? 1, f.PageSize ?? 25, ct))).RequirePermission(Permissions.AssetsView);
 
         g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? excludeId, Guid? siteId, Guid? locationId, int? offset, int? limit, CancellationToken ct) =>
         {
@@ -126,8 +129,8 @@ public static class AssetEndpoints
             }).ToList();
         }).RequirePermission(Permissions.AssetsView);
 
-        g.MapGet("/export", ([AsParameters] AssetFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
-            ListExport.FileAsync(http, db, "assets", (page, size) => ListAsync(db, f, page, size, ct, ListExport.MaxRows), ct))
+        g.MapGet("/export", async ([AsParameters] AssetFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
+            SpecQuery.Check(f.Spec) is { } bad ? bad.Problem() : await ListExport.FileAsync(http, db, "assets", (page, size) => ListAsync(db, f, page, size, ct, ListExport.MaxRows), ct))
             .RequirePermission(Permissions.AssetsView);
 
         // An asset's costs by year (0.14.0): labour, parts, other costs and downtime cost (its running hours stopped × the cost per hour, the asset's
@@ -367,11 +370,26 @@ public static class AssetEndpoints
     {
         var q = await FilterAsync(db, f, ct);
         var ar = Bilingual.Arabic;
-        var paged = await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "assetNumber").Select(ListProjection(ar)).ToPagedAsync(page, pageSize, ct, maxPageSize);
+        var desc = string.Equals(f.Dir, "desc", StringComparison.OrdinalIgnoreCase);
+        var paged = await SpecQuery.SortKeyAsync(db, f.Sort, ct) is { } specKey
+            ? await SpecSortedPageAsync(db, q, specKey, desc, page, pageSize, ar, ct, maxPageSize)
+            : await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "assetNumber").Select(ListProjection(ar)).ToPagedAsync(page, pageSize, ct, maxPageSize);
         var names = await LocationEndpoints.ResolvePathNamesAsync(db, paged.Items.Select(i => i.LocationPath), ct);
         var down = await Downtime.DownSinceAsync(db, paged.Items.Select(i => i.Id).ToList(), ct);
         return new PagedResult<AssetListItem>(paged.Items.Select(i => i with { LocationPath = names(i.LocationPath), DownSince = down.TryGetValue(i.Id, out var at) ? at : null }).ToList(),
             paged.Total, paged.Page, paged.PageSize);
+    }
+
+    /// <summary>A page of the list sorted by a specification rating (0.32.0): the ids are ordered in memory, then the page's rows are read.</summary>
+    private static async Task<PagedResult<AssetListItem>> SpecSortedPageAsync(CmmsDbContext db, IQueryable<Asset> q, string key, bool desc, int page, int pageSize,
+        bool ar, CancellationToken ct, int maxPageSize)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, maxPageSize);
+        var ids = await SpecQuery.OrderedIdsAsync(q, key, desc, ct);
+        var pageIds = ids.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var rows = (await db.Assets.AsNoTracking().Where(a => pageIds.Contains(a.Id)).Select(ListProjection(ar)).ToListAsync(ct)).ToDictionary(r => r.Id);
+        return new PagedResult<AssetListItem>(pageIds.Where(rows.ContainsKey).Select(id => rows[id]).ToList(), ids.Count, page, pageSize);
     }
 
     /// <summary>The list row, names in the reader's language (<paramref name="ar"/>: Arabic texts where there are some).</summary>
@@ -416,6 +434,9 @@ public static class AssetEndpoints
             q = q.Where(a => a.WarrantyExpiresOn != null && a.WarrantyExpiresOn >= today && a.WarrantyExpiresOn <= until);
         }
         if (f.DownNow == true) q = q.Where(a => db.DowntimeEvents.Any(e => e.AssetId == a.Id && e.EndedAt == null));
+        // 0.32.0: the in-memory specification step starts from everything above, so it never sees a row the caller cannot.
+        if (f.Spec is { Length: > 0 })
+            q = await SpecQuery.ApplyAsync(db, q, SpecQuery.ParseAll(f.Spec) ?? throw new DomainException(SpecQuery.BadSpec), ct);
         return q;
     }
 
