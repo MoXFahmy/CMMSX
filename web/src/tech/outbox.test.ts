@@ -263,3 +263,20 @@ describe('drain: a nameplate reading goes after its photos (0.32.0)', () => {
     expect(waitsForPhotos(read('rd1', 4, 'p1'), queue)).toBe(true);
   });
 });
+
+describe('part requests (0.34.0)', () => {
+  it('part.request replays after reconnect, under the same id so the server counts it once', async () => {
+    const asked = change('r1', 1, 'u1', { type: 'part.request', payload: { partId: 'p1', storeId: 's1', quantity: 2, neededBy: '2026-12-10' } });
+    const store = memoryStore([asked, change('r2', 2, 'u1', { type: 'part.request.cancel', payload: { requestId: 'q9' } })]);
+    const offline = answers({ r1: { kind: 'retry' } });
+    expect((await drain(store, 'u1', offline.send, () => 0)).stoppedBy).toBe('retry');
+    expect(offline.sent).toEqual(['r1']);
+    expect(store.items.size).toBe(2);
+    const seen: QueuedChange[] = [];
+    const online = await drain(store, 'u1', async (c) => { seen.push(c); return { kind: 'done' as const }; }, () => 1_000_000);
+    expect(online).toEqual({ sent: 2, failed: 0 });
+    expect(seen.map((c) => [c.clientId, c.type])).toEqual([['r1', 'part.request'], ['r2', 'part.request.cancel']]);
+    expect(seen[0].payload).toEqual(asked.payload);
+    expect(store.items.size).toBe(0);
+  });
+});

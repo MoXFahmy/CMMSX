@@ -1,5 +1,5 @@
 import type { QueuedChange } from './outbox';
-import type { StockUnit, TechJob, TechPoint } from './types';
+import type { PartRequestMark, StockUnit, TechJob, TechPoint } from './types';
 import { answered, levelOf } from '@/components/measure';
 
 /**
@@ -79,6 +79,21 @@ export function withQueued(job: TechJob, queue: QueuedChange[], opts: { canIssue
         const used = j.usedParts?.find((u) => u.partId === p.partId && u.storeId === p.storeId);
         if (used && qty > 0) used.issued -= qty;
         j.usedParts = j.usedParts?.filter((u) => u.issued > 0);
+        break;
+      }
+      // Part requests (0.34.0): the request adds to the job's line for the part (whatever its store) or makes one; a cancel takes it off again, never below what was issued.
+      case 'part.request': {
+        const qty = Number(p.quantity) || 0;
+        const request: PartRequestMark = { id: `queued-${c.clientId}`, quantity: qty, status: 'Open', state: 'requested', mine: true };
+        const line = j.plannedLines?.find((l) => l.partId === p.partId);
+        if (line) { line.quantity += qty; line.requests = [...(line.requests ?? []), request]; }
+        else j.plannedLines = [...(j.plannedLines ?? []), { id: `queued-${c.clientId}`, partId: String(p.partId), storeId: (p.storeId as string) ?? j.defaultStoreId ?? null, quantity: qty, issued: 0, requests: [request] }];
+        break;
+      }
+      case 'part.request.cancel': {
+        const line = j.plannedLines?.find((l) => l.requests?.some((r) => r.id === p.requestId));
+        const request = line?.requests?.find((r) => r.id === p.requestId);
+        if (line && request) { line.quantity = Math.max(line.issued, line.quantity - request.quantity); line.requests = line.requests!.filter((r) => r !== request); }
         break;
       }
       // Serial units (0.24.0): a fit shows the unit on the job at once (the change carries its serial and part for this), a removal takes it off.

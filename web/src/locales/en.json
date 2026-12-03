@@ -1702,6 +1702,8 @@
       "request.create": "Request",
       "part.use": "Part used",
       "part.return": "Part given back",
+      "part.request": "Parts requested",
+      "part.request.cancel": "Request cancelled",
       "stock.issue": "Parts issued",
       "po.receive": "Delivery received",
       "count.line": "Stock count",
@@ -2254,7 +2256,17 @@
     "piecesPerPack_one": "{{count}} per pack: {{pieces}} into stock",
     "piecesPerPack_other": "{{count}} per pack: {{pieces}} into stock",
     "fitInstead": "Serial part: fit a unit on the job instead.",
-    "serialCount": "Serial parts are counted by their units on the web."
+    "serialCount": "Serial parts are counted by their units on the web.",
+    "requestParts": "Request parts",
+    "requestStoreFixed": "The job already plans this part from this store.",
+    "neededBy": "Needed by",
+    "neededByHint": "Leave empty for the job's start day.",
+    "sendRequest": "Send request",
+    "request": { "requested": "Requested", "ready": "Ready", "used": "Used" },
+    "requestByOther": "asked by someone else",
+    "partsReady": "Parts ready",
+    "toCount": "To count: {{done}} of {{total}} done",
+    "noBin": "No bin"
   },
   "techJob": {
     "downSince": "The asset is down since {{when}}",

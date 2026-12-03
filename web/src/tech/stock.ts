@@ -1,5 +1,5 @@
 import type { QueuedChange } from './outbox';
-import type { PlannedLine, StockPart, TechStock } from './types';
+import type { PlannedLine, StockPart, TechJob, TechStock } from './types';
 
 /** What a store can give a job: on hand less what other jobs reserve (the job's own reservation is its to use). */
 export function available(part: StockPart, storeId: string, ownStillReserved = 0): number {
@@ -45,3 +45,19 @@ export const canUseStock = (bundle?: { can?: { issueStock?: boolean } } | null) 
 
 /** Serial parts (0.24.0) are fitted and removed as units on the job, never used or given back by quantity. */
 export const canUseByQuantity = (part: StockPart) => !part.isSerialTracked;
+
+/**
+ * Where a request for a part goes (0.34.0). When the job already plans the part, its line's store is used and can't be changed; otherwise the
+ * job's default store is the start and the person may pick any store at the job's site.
+ */
+export function requestStores(job: Pick<TechJob, 'plannedLines' | 'defaultStoreId' | 'siteId'>, stock: TechStock | undefined, partId: string):
+  { storeId: string | null; fixed: boolean; options: TechStock['stores'] } {
+  const planned = job.plannedLines?.find((l) => l.partId === partId && l.storeId)?.storeId;
+  const atSite = (stock?.stores ?? []).filter((s) => s.siteId === job.siteId);
+  if (planned) return { storeId: planned, fixed: true, options: (stock?.stores ?? []).filter((s) => s.id === planned) };
+  const start = atSite.some((s) => s.id === job.defaultStoreId) ? job.defaultStoreId! : atSite[0]?.id ?? null;
+  return { storeId: start, fixed: false, options: atSite };
+}
+
+/** A request can be cancelled by its requester while it isn't used, once the server knows it (a request still waiting on the phone is discarded in the queue instead). */
+export const canCancelRequest = (r: { id: string; mine: boolean; state: string }) => r.mine && r.state !== 'used' && !r.id.startsWith('queued-');

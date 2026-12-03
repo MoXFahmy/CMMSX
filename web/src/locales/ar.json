@@ -1757,6 +1757,8 @@
       "request.create": "طلب",
       "part.use": "قطعة مستخدمة",
       "part.return": "قطعة مُرجعة",
+      "part.request": "طلب قطع",
+      "part.request.cancel": "إلغاء طلب",
       "stock.issue": "صرف قطع",
       "po.receive": "استلام توريد",
       "count.line": "جرد مخزون",
@@ -2334,7 +2336,17 @@
     "piecesPerPack_many": "{{count}} في العبوة: {{pieces}} إلى المخزون",
     "piecesPerPack_other": "{{count}} في العبوة: {{pieces}} إلى المخزون",
     "fitInstead": "قطعة برقم تسلسلي: ركّب وحدة على المهمة بدلًا من ذلك.",
-    "serialCount": "تُجرد القطع ذات الأرقام التسلسلية بوحداتها من الويب."
+    "serialCount": "تُجرد القطع ذات الأرقام التسلسلية بوحداتها من الويب.",
+    "requestParts": "طلب قطع",
+    "requestStoreFixed": "المهمة تخطّط هذه القطعة من هذا المخزن بالفعل.",
+    "neededBy": "مطلوبة قبل",
+    "neededByHint": "اتركه فارغًا ليكون يوم بدء المهمة.",
+    "sendRequest": "إرسال الطلب",
+    "request": { "requested": "تم الطلب", "ready": "جاهزة", "used": "مستخدمة" },
+    "requestByOther": "طلبها شخص آخر",
+    "partsReady": "القطع جاهزة",
+    "toCount": "للجرد: تم {{done}} من {{total}}",
+    "noBin": "بلا رف"
   },
   "techJob": {
     "downSince": "الأصل متوقف منذ {{when}}",

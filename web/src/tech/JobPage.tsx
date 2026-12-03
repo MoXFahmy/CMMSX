@@ -93,6 +93,7 @@ export function JobPage() {
         {due && <StatusChip size="md" tone={dueTone(job.dueDate, job.dueAt, new Date())} label={t('tech.dueChip', { date: due })} />}
         <PriorityBadge value={job.priority} />
         <WoStatusBadge status={job.status} />
+        {job.partsReady && <StatusChip size="md" tone="running" label={t('techStock.partsReady')} />}
       </Group>
       <Title order={1} fz={22} lh="28px" fw={600}>{job.title}</Title>
       {hasInfo && (
