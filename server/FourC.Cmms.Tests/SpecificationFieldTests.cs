@@ -83,6 +83,21 @@ public class SpecificationFieldTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Specification_tick_is_kept_on_any_field_type()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var made = await Ok(await FieldAsync(org.Admin, "ip_rating", "Text", spec: true));
+        Assert.True((await FieldNamedAsync(org, "ip_rating")).GetProperty("isSpecification").GetBoolean());
+
+        // An edit that keeps the tick keeps it; a unit on the text field is still refused.
+        var put = new { entityType = "Asset", key = "ip_rating", label = "IP rating", dataType = "Text", isRequired = false, sortOrder = 2, showInList = false, isSpecification = true };
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/custom-fields/{Id(made)}", put));
+        Assert.True((await FieldNamedAsync(org, "ip_rating")).GetProperty("isSpecification").GetBoolean());
+        Assert.Contains("Units and ranges are for number fields.", await Bad(await org.Admin.PutAsJsonAsync($"/api/custom-fields/{Id(made)}", new { put.entityType, put.key, put.label, put.dataType, put.isRequired, put.sortOrder, put.showInList, isSpecification = true, unit = "kW" })));
+    }
+
+    [SkippableFact]
     public async Task Nameplate_text_null_leaves_empty_clears()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

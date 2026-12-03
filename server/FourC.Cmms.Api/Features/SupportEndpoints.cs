@@ -141,7 +141,7 @@ public static partial class CustomFieldEndpoints
         f.CategoryIds = (i.CategoryIds ?? []).Distinct().ToList();
         // 0.32.0: units and ranges belong to numbers only; a known unit is stored as its symbol ("KW" -> "kW"), another as typed.
         var numeric = i.DataType == CustomFieldType.Number;
-        f.IsSpecification = numeric && i.IsSpecification;
+        f.IsSpecification = i.IsSpecification; // any field type can be a specification; only the unit and range are number-only
         f.Unit = numeric && i.Unit.Clean() is { } unit ? Units.Normalize(unit) ?? unit : null;
         f.Min = numeric ? i.Min : null; f.Max = numeric ? i.Max : null;
         f.LabelAr = i.LabelAr.Clean();
@@ -154,7 +154,7 @@ public static partial class CustomFieldEndpoints
             .When(!Enum.IsDefined(i.DataType), "dataType", "Choose a valid field type.")
             .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.")
             .MaxLength("unit", i.Unit, "Unit", 20).MaxLength("labelAr", i.LabelAr, "Label (Arabic)", 200)
-            .When(i.DataType != CustomFieldType.Number && (i.IsSpecification || !string.IsNullOrWhiteSpace(i.Unit) || i.Min is not null || i.Max is not null), "unit", "Units and ranges are for number fields.")
+            .When(i.DataType != CustomFieldType.Number && (!string.IsNullOrWhiteSpace(i.Unit) || i.Min is not null || i.Max is not null), "unit", "Units and ranges are for number fields.")
             .When(i.Min is { } lo && i.Max is { } hi && lo > hi, "min", "The usual range's lowest value is above its highest.");
         if (!string.IsNullOrWhiteSpace(i.Key) && !KeyPattern().IsMatch(i.Key)) v.Add("key", "Key may contain only letters, digits and underscores.");
         if (!string.IsNullOrWhiteSpace(i.Key) && await db.CustomFields.AnyAsync(c => c.EntityType == i.EntityType && c.Key == i.Key && c.Id != id, ct))
