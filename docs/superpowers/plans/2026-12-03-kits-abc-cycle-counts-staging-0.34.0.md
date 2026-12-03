@@ -33,6 +33,8 @@
 - "§N" means the spec's section "The design" §N. Read the spec before any task.
 - Plan against main `709f0be` (tag `v0.32.0`) plus the two spec commits `3808718` and `2959160`.
 
+**Build method:** subagent-driven, the owner's choice on 3 Dec 2026, with the plan accepted.
+
 ## Global Constraints
 
 - **Where things are:**
