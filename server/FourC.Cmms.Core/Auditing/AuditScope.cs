@@ -35,6 +35,7 @@ public static class AuditScope
         [typeof(WorkOrderComment)] = ("WorkOrder", nameof(WorkOrderComment.WorkOrderId)),
         [typeof(WorkOrderAssignee)] = ("WorkOrder", nameof(WorkOrderAssignee.WorkOrderId)),
         [typeof(WorkOrderAsset)] = ("WorkOrder", nameof(WorkOrderAsset.WorkOrderId)),
+        [typeof(WorkOrderCodeCheck)] = ("WorkOrder", nameof(WorkOrderCodeCheck.WorkOrderId)),
         [typeof(WorkOrderGroupComment)] = ("WorkOrderGroup", nameof(WorkOrderGroupComment.GroupId)),
         [typeof(WorkRequestComment)] = ("WorkRequest", nameof(WorkRequestComment.WorkRequestId)),
         [typeof(RequestFeedback)] = ("WorkRequest", nameof(RequestFeedback.WorkRequestId)),

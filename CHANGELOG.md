@@ -4,6 +4,79 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.31.0] - 2026-12-03
+
+Clean failure codes, so the reliability reports can be trusted. Completing work now suggests symptom, cause and remedy codes from the
+asset's own history, an organization can require the codes it needs, and a code check flags the doubtful completions on a short
+supervisor list ("codes to check"). **What a client sets up, all optional:** tick **Catch-all** on codes like "Other" or "Unknown" in
+the three code lists; choose **Required codes** if the organization wants more than a cause on breakdowns; and, once the first two are
+done, an administrator can run the **past check** over the last 12 months. **The code check is on by default and looks only at work
+completed from now on.** Nothing runs over past work until an administrator starts it, and nothing is ever blocked by the check:
+only the organization's own required codes can stop a completion. Two new tables (`WorkOrderCodeCheck` and `CodeCheckRun`), the
+setting changes (a **Required codes** group that replaces the single "cause on breakdowns" switch, and the code check switch) and an
+`IsCatchAll` column on symptoms, causes and remedies are one migration, applied when the new version starts. **Phones get the
+technician-view change with the deploy and need nothing installed**; a phone shows the new chips once it has refreshed its copy of
+the jobs. Full guides: [docs/FAILURE_ANALYSIS.md](docs/FAILURE_ANALYSIS.md) and
+[docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#symptom-cause-and-remedy-on-the-completion-sheet-0310).
+
+### For technicians and anyone completing work
+- **Suggestions under each code field.** Up to three suggested codes for **Symptom**, **Cause** and **Remedy**, taken from past work
+  on the asset, then its model, its category and the whole organization. Each has a confidence: a filled chip is high, an outlined
+  chip medium, plain grey text low. The reason ("4 of the last 6 jobs on this asset") shows on hover on the web and on a press on
+  the phone. Causes follow the symptom picked and remedies the cause picked. Inactive codes are never suggested. A suggestion only
+  fills a field when it is tapped; nothing is filled in for you.
+- **Last time on this asset.** The asset's last three finished jobs and their codes, above the codes. On the web each line opens
+  the work order; on the phone it is a folded line, "Last time: 3 jobs".
+- **Required codes.** Settings › Organization has a **Required codes** group: **Symptom**, **Cause** and **Remedy**, **For these
+  kinds of work**, and **Also when the asset was down**. An organization that never saved it keeps its old "cause on breakdown
+  work" rule. The web, the phone and the server give the same messages for a missing code.
+- **Phone fixes.** The cause list and chips follow the symptom picked on the completion sheet, not the job's original symptom;
+  clearing a symptom the job had now clears it; the suggestions and the last jobs come in the phone's offline copy, so they work
+  without signal.
+
+### For supervisors
+- **The code check.** At completion, Breakdown and Corrective work, and any work where the asset was down, is checked once. A job is
+  flagged for one or more of four reasons: **A breakdown without a cause, or a symptom without a remedy** (preventive work isn't counted for this one), **This combination has
+  never been recorded on this kind of asset**, **A strong suggestion was passed over** (the top suggestion was high and the code
+  chosen was none of those shown), and **A catch-all code was used**.
+- **Codes to check.** The work order list has a **Code check** filter (**Flagged**, **Reviewed**, **Flagged or reviewed**) and a
+  **Code check** column with the status and the reasons. The list is saved as a view and pinned to the home page like any other.
+  Links to it are on the work order, Failure analysis and the Failure tree.
+- **Confirm or correct without reopening.** A flagged completed or closed work order shows a **Codes to check** panel with the
+  reasons, the suggestions and the asset's last jobs, and the buttons **Codes are right** and **Correct the codes**. **Correct
+  codes** is also in the menu of any completed or closed work order. A correction changes only the three codes (status, dates,
+  costs and notes stay). Corrections and confirmations ("Codes are right", one job or many) are both recorded in the activity log. On the list filtered to **Flagged**, **Codes are right** confirms
+  the selected jobs together. Reviewing needs *Close work orders*.
+
+### For administrators
+- **Catch-all tick.** **Catch-all** on symptoms, causes and remedies marks a code like "Other". Work completed with one is flagged.
+- **The code check switch.** Settings › Organization › **Code check** › **Flag doubtful codes for supervisors**, on for every
+  organization. Off: no new flags, the list filter and report figures show nothing, and the past check can't be started.
+  Suggestions and required codes don't depend on it.
+- **The past 12 months.** **Check the last 12 months** counts how many jobs would be flagged, per reason, and writes nothing.
+  **Flag these jobs** appears after a finished count and flags them. One run at a time; both buttons are off while one runs.
+  A re-run only adds jobs and refreshes flags nobody has looked at; jobs a supervisor confirmed or corrected, and jobs flagged at
+  completion, are left alone. Needs *Manage settings*.
+
+### Reports
+- **Failure analysis** and the **Failure tree** show **Flagged, still to check** and **Checked by a supervisor**, each a link to
+  the list of exactly those jobs, and Failure analysis has a **Flagged** column per bar. Flagged work is still counted under its
+  recorded code. A help line explains why the column can differ from the figure (the column counts a bar's breakdowns, the figure
+  all checked work completed in the period).
+
+### AI
+- **Fill with AI** and **Fill from notes** now read the asset's code history (the codes most used on it and on like assets, and its
+  last three jobs) and return a confidence for each code, shown as a violet mark in the same three looks as the chips. It is still
+  one press, counted as before. The suggestions and the code check are worked out by CMX, not Claude, so nothing automatic spends
+  the AI allowance.
+
+### Good to know
+- History for suggestions and flags is finished work of the last three years, at most the newest 200 jobs per level. A flag counts
+  the work order's own site's history, whoever completed it, so a job is flagged the same on the web and on the phone.
+- Flags need history: with fewer than 10 jobs holding both codes of a pair, an unusual pair is never flagged.
+- Guides updated: [docs/FAILURE_ANALYSIS.md](docs/FAILURE_ANALYSIS.md), [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md) and
+  [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md).
+
 ## [0.30.2] - 2026-12-02
 
 CWorks support access, polish. Closes the follow-ups left by 0.30.1 so that no old tab saves under the wrong person, no visit stays

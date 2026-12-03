@@ -11,7 +11,8 @@ namespace FourC.Cmms.Api.Features;
 public static class PeopleEndpoints
 {
     /// <param name="NameAr">0.28.0: the Arabic name, for the lists that have one (symptoms, causes, remedies, cancel reasons); left out = kept, blank = cleared.</param>
-    public sealed record LookupInput(string Code, string Name, string? Color, bool IsActive = true, string? NameAr = null);
+    /// <param name="IsCatchAll">0.31.0: the catch-all tick, for the symptom, cause and remedy lists; left out = kept.</param>
+    public sealed record LookupInput(string Code, string Name, string? Color, bool IsActive = true, string? NameAr = null, bool? IsCatchAll = null);
     public sealed record EmployeeInput(string Code, string FullName, string? JobTitle, string? Email, string? Phone, List<Guid>? TradeIds, List<Guid>? SiteIds,
         decimal? HourlyRate, decimal? OvertimeRate, bool IsContractor, string? Company, Guid? UserId, string? Notes, bool IsActive = true, string? RowVersion = null,
         List<WorkingDay>? WorkingHours = null, Guid? CompanyId = null);
@@ -196,14 +197,18 @@ public static class PeopleEndpoints
         .MaxLength("nameAr", i.NameAr, "Name (Arabic)", 200);
 
     /// <summary>A list row as edit forms read it: raw names, and the Arabic name only for the lists that have one.</summary>
-    private static object LookupRow<T>(T x, Func<T, string?>? getColor) where T : TenantEntity, ICodeLookup => x is IBilingualName b
-        ? new { x.Id, x.Code, x.Name, b.NameAr, Color = getColor?.Invoke(x), x.IsActive }
-        : new { x.Id, x.Code, x.Name, Color = getColor?.Invoke(x), x.IsActive };
+    private static object LookupRow<T>(T x, Func<T, string?>? getColor) where T : TenantEntity, ICodeLookup => x switch
+    {
+        IBilingualName b and ICatchAllCode c => new { x.Id, x.Code, x.Name, b.NameAr, Color = getColor?.Invoke(x), x.IsActive, c.IsCatchAll },
+        IBilingualName b => new { x.Id, x.Code, x.Name, b.NameAr, Color = getColor?.Invoke(x), x.IsActive },
+        _ => new { x.Id, x.Code, x.Name, Color = getColor?.Invoke(x), x.IsActive },
+    };
 
     internal static void ApplyLookup<T>(T item, LookupInput i, Action<T, string?>? setColor) where T : ICodeLookup
     {
         item.Code = i.Code.Trim(); item.Name = i.Name.Trim(); item.IsActive = i.IsActive; setColor?.Invoke(item, i.Color.Clean());
         if (item is IBilingualName b && i.NameAr is not null) b.NameAr = i.NameAr.Clean();
+        if (item is ICatchAllCode c && i.IsCatchAll is { } catchAll) c.IsCatchAll = catchAll;
     }
 
     private static async Task<Validator> ValidateLookupAsync<T>(DbSet<T> set, LookupInput i, Guid? id, CancellationToken ct) where T : TenantEntity, ICodeLookup

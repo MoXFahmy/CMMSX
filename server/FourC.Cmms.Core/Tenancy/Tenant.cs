@@ -124,6 +124,10 @@ public class TenantSettings
     public int? AiMonthlyLimit { get; set; }
     /// <summary>Completing breakdown work needs a failure code (a cause).</summary>
     public bool RequireFailureCodeForBreakdowns { get; set; }
+    /// <summary>Which codes completing work needs (0.31.0). Null = derived from <see cref="RequireFailureCodeForBreakdowns"/>; saving it keeps that flag in step.</summary>
+    public RequiredCodesSetting? RequiredCodes { get; set; }
+    /// <summary>The code check (0.31.0): flag doubtful codes at completion. On for every organization unless switched off.</summary>
+    public bool CodeCheckEnabled { get; set; } = true;
     /// <summary>Logging labour or ticking a checklist step on an Open work order moves it to In progress.</summary>
     public bool AutoStartWork { get; set; }
     /// <summary>Generate PM work orders automatically when they come within each schedule's lead time.</summary>
@@ -176,4 +180,15 @@ public class Terminology
 
     /// <summary>The Arabic defaults (with the article, as they read in labels and sentences).</summary>
     public static Terminology Arabic() => new() { Site = "الموقع", Sites = "المواقع", Location = "المكان", Locations = "الأماكن", Asset = "الأصل", Assets = "الأصول" };
+}
+
+/// <summary>The codes completing work must carry (0.31.0): each of symptom, cause and remedy, for these work types, and for any work that stopped its asset.</summary>
+public sealed class RequiredCodesSetting
+{
+    public bool Symptom { get; set; }
+    public bool Cause { get; set; }
+    public bool Remedy { get; set; }
+    public List<FourC.Cmms.Core.Work.WorkType> WorkTypes { get; set; } = [];
+    /// <summary>Also for work of any type that the asset was down for.</summary>
+    public bool WhenAssetWasDown { get; set; }
 }

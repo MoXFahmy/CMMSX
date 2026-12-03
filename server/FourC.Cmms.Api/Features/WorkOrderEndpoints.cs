@@ -26,7 +26,8 @@ public static class WorkOrderEndpoints
         string? TitleAr = null, string? SafetyNotes = null, string? SafetyNotesAr = null);
     public sealed record StatusInput(WorkOrderStatus Status, HoldReason? HoldReason, string? Note, string? CompletionNotes, string? CauseNotes,
         Guid? FailureCodeId, bool? AssetWasDown, decimal? DowntimeHours, string? PreventionNotes = null, DateTimeOffset? ActualStart = null, DateTimeOffset? ActualEnd = null,
-        DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null);
+        DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null,
+        bool? ClearSymptom = null);
     public sealed record AllOkInput(Guid? AssetId = null);
     public sealed record BulkInput(Guid[]? Ids, StatusInput? Status, WorkPriority? Priority, Guid[]? AddAssigneeIds);
     /// <summary>A cost-centre correction (0.20.0) on one or many work orders, in any status.</summary>
@@ -64,6 +65,8 @@ public static class WorkOrderEndpoints
         public string? SymptomId { get; set; }
         public string? CauseId { get; set; }
         public string? RemedyId { get; set; }
+        /// <summary>The code check (0.31.0): "flagged", "reviewed" (confirmed or changed) or "any" (flagged or reviewed). Nothing while the check is off.</summary>
+        public string? CodeCheck { get; set; }
         /// <summary>The failure tree's work (0.14.0): a code recorded, or a breakdown — so a report line opens the same work orders.</summary>
         public bool? InFailureTree { get; set; }
         public bool? Mine { get; set; }
@@ -108,7 +111,8 @@ public static class WorkOrderEndpoints
         List<string> Assignees, DateOnly? DueDate, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, bool IsOverdue,
         DateTimeOffset? DueAt, DateTimeOffset? StartBy, DateTimeOffset? RespondedAt, SlaState ResponseState, SlaState CompletionState, string? TeamName = null,
         string? CancelReasonName = null, bool OnlyWhenStopped = false, Guid? GroupId = null, string? GroupNumber = null,
-        string? SymptomName = null, string? CauseName = null, string? RemedyName = null);
+        string? SymptomName = null, string? CauseName = null, string? RemedyName = null,
+        CodeCheckStatus? CodeCheckStatus = null, List<CodeCheckReason>? CodeCheckReasons = null);
 
     public static void MapWorkOrderEndpoints(this RouteGroupBuilder api)
     {
@@ -260,6 +264,7 @@ public static class WorkOrderEndpoints
                 Source = await Checklists.SourceAsync(db, w.SourceWorkOrderId, w.SourceTaskId, ct), Points = stepPoints,
                 Labor = labor, Costs = costs, Parts = parts, PlannedParts = planned, Signatures = signatures, Contractors = contractors,
                 w.ContractId, Contract = contract, CoveredBy = coveredBy,
+                CodeCheck = settings.CodeCheckEnabled ? CodeQuality.CodeCheckDto.From(await db.WorkOrderCodeChecks.AsNoTracking().FirstOrDefaultAsync(c => c.WorkOrderId == id, ct)) : null,
                 w.CostCentreId, CostCentrePath = w.CostCentreId is { } cc ? (await CostCentreEndpoints.PathsAsync(db, ct)).GetValueOrDefault(cc) : null,
                 Planned = new
                 {
@@ -326,6 +331,7 @@ public static class WorkOrderEndpoints
             if (input.ManagesContract == true && input.ContractId is { } contract && contract != w.ContractId
                 && await ContractEndpoints.ChoiceProblemAsync(db, contract, input.SiteId, ct) is { } problem) v.Add("contractId", problem);
             if (!v.IsValid) return v.Problem();
+            var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
             if (input.RowVersion is not null) db.Entry(w).Property(x => x.RowVersion).OriginalValue = input.RowVersion.ToVersion();
             // A group's work order takes its due date from the group (0.12.0).
@@ -350,6 +356,8 @@ public static class WorkOrderEndpoints
             SyncAssignees(w, input.AssigneeIds);
             await mail.AssigneesAddedAsync(db, ctx, w, w.Assignees.Select(a => a.EmployeeId).Where(e => !before.Contains(e)).ToList(), ct);
             if (w.TeamId != teamBefore) await mail.TeamGivenAsync(db, ctx, w, ct);
+            if (w.Status == WorkOrderStatus.Completed && (w.Type, w.SymptomId) != checkedBefore)
+                await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { w.Id });
         }).RequirePermission(Permissions.WorkOrdersEdit);
@@ -675,8 +683,11 @@ public static class WorkOrderEndpoints
                 .Select(a => a.WorkOrderTaskId!.Value).ToListAsync(ct)).ToHashSet();
             foreach (var problem in StepRules.CompletionProblems(await db.WorkOrderTasks.Where(t => t.WorkOrderId == w.Id).ToListAsync(ct), withPhotos, settings.RequireReadingSteps))
                 v.Add("tasks", problem);
-            if (settings.RequireFailureCodeForBreakdowns && w.Type == WorkType.Breakdown && (input.FailureCodeId ?? w.FailureCodeId) is null)
-                v.Add("failureCodeId", "Choose a cause for breakdown work.");
+            // The codes the organization asks for (0.31.0): a linked downtime stop counts as down (Downtime.OnCompletedAsync sets it); what is sent, else what the work order already has; a cleared symptom counts as none.
+            foreach (var (field, message) in FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Missing(FourC.Cmms.Api.Features.CodeQuality.RequiredCodes.Effective(settings),
+                w.Type, w.DowntimeEventId is not null || (input.AssetWasDown ?? w.AssetWasDown), input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId,
+                input.FailureCodeId ?? w.FailureCodeId, input.RemedyId ?? w.RemedyId))
+                v.Add(field, message);
             // Cause and remedy (0.14.0): a phone's codes are accepted even if made inactive since its list was sent.
             if (await Codes.CheckAsync(db.FailureCodes, input.FailureCodeId, w.FailureCodeId, Codes.UnknownCause, ct, fromPhone) is { } cause) v.Add("failureCodeId", cause);
             if (await Codes.CheckAsync(db.Remedies, input.RemedyId, w.RemedyId, Codes.UnknownRemedy, ct, fromPhone) is { } remedy) v.Add("remedyId", remedy);
@@ -715,10 +726,11 @@ public static class WorkOrderEndpoints
                 w.CauseNotes = input.CauseNotes.Clean() ?? w.CauseNotes;
                 w.FailureCodeId = input.FailureCodeId ?? w.FailureCodeId;
                 w.RemedyId = input.RemedyId ?? w.RemedyId;
-                w.SymptomId = input.SymptomId ?? w.SymptomId;
+                w.SymptomId = input.ClearSymptom == true ? null : input.SymptomId ?? w.SymptomId;
                 w.AssetWasDown = input.AssetWasDown ?? w.AssetWasDown;
                 w.DowntimeHours = input.DowntimeHours ?? w.DowntimeHours;
                 await Downtime.OnCompletedAsync(db, ctx, w, ct); // a linked stop ends now and fills the downtime fields
+                await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, now, ct); // the final codes, in this save (0.31.0)
                 break;
             case WorkOrderStatus.Closed: w.ClosedAt = now; w.CompletedAt ??= now; break;
             case WorkOrderStatus.Open: w.CompletedAt = null; w.ClosedAt = null; break;
@@ -755,6 +767,10 @@ public static class WorkOrderEndpoints
             RemedyName = ar && w.Remedy!.NameAr != null ? w.Remedy.NameAr : w.Remedy!.Name,
         }).ToPagedAsync(page, pageSize, ct, maxPageSize);
         var names = await LocationEndpoints.ResolvePathNamesAsync(db, paged.Items.Select(i => i.LocationPath), ct);
+        var pageIds = paged.Items.Select(i => i.Id).ToList();
+        var checks = settings.CodeCheckEnabled
+            ? (await db.WorkOrderCodeChecks.AsNoTracking().Where(c => pageIds.Contains(c.WorkOrderId) && c.Status != CodeCheckStatus.Cleared).ToListAsync(ct)).ToDictionary(c => c.WorkOrderId)
+            : [];
         return new PagedResult<WorkOrderListItem>(paged.Items.Select(w =>
         {
             var sla = SlaQueries.Work(settings, w.Priority, w.Status, w.StartBy, w.RespondedAt, w.DueAt, w.DueFromTarget, w.CompletedAt, now);
@@ -762,7 +778,7 @@ public static class WorkOrderEndpoints
                 w.SiteId, w.SiteName, w.LocationId, w.LocationPath is null ? null : names(w.LocationPath), w.AssetId, w.AssetNumber, w.AssetName, w.TradeName,
                 w.Assignees, w.DueDate, w.CreatedAt, w.CompletedAt, sla.Completion == SlaState.Late || sla.Response == SlaState.Late,
                 w.DueAt, w.StartBy, w.RespondedAt, sla.Response, sla.Completion, w.TeamName, w.CancelReasonName, w.OnlyWhenStopped, w.GroupId, w.GroupNumber,
-                w.SymptomName, w.CauseName, w.RemedyName);
+                w.SymptomName, w.CauseName, w.RemedyName, checks.GetValueOrDefault(w.Id)?.Status, checks.GetValueOrDefault(w.Id)?.Reasons);
         }).ToList(), paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -803,6 +819,19 @@ public static class WorkOrderEndpoints
         if (f.SymptomId is { Length: > 0 } sy) q = sy == "none" ? q.Where(w => w.SymptomId == null) : Guid.TryParse(sy, out var syId) ? q.Where(w => w.SymptomId == syId) : q;
         if (f.CauseId is { Length: > 0 } ca) q = ca == "none" ? q.Where(w => w.FailureCodeId == null) : Guid.TryParse(ca, out var caId) ? q.Where(w => w.FailureCodeId == caId) : q;
         if (f.InFailureTree == true) q = ReportEndpoints.InFailureTree(q);
+        if (f.CodeCheck?.ToLowerInvariant() is { Length: > 0 } cc)
+        {
+            // Only finished work is on the list: a job reopened and then cancelled keeps its row but is no longer one to check (0.31.0).
+            var checks = (await SlaQueries.SettingsAsync(db, ct)).CodeCheckEnabled ? db.WorkOrderCodeChecks.AsNoTracking() : db.WorkOrderCodeChecks.Where(_ => false);
+            q = q.Where(w => w.Status == WorkOrderStatus.Completed || w.Status == WorkOrderStatus.Closed);
+            q = cc switch
+            {
+                "flagged" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status == CodeCheckStatus.Flagged)),
+                "reviewed" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && (c.Status == CodeCheckStatus.Confirmed || c.Status == CodeCheckStatus.Changed))),
+                "any" => q.Where(w => checks.Any(c => c.WorkOrderId == w.Id && c.Status != CodeCheckStatus.Cleared)),
+                _ => q.Where(_ => false), // an unknown value matches nothing, as a switched-off check does
+            };
+        }
         if (f.RemedyId is { Length: > 0 } re) q = re == "none" ? q.Where(w => w.RemedyId == null) : Guid.TryParse(re, out var reId) ? q.Where(w => w.RemedyId == reId) : q;
         if (f.CreatedTo is { } ctd && ctd < DateOnly.MaxValue) { var before = new DateTimeOffset(ctd.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); q = q.Where(w => w.CreatedAt < before); }
         if (f.DueFrom is { } df) q = q.Where(w => w.DueDate >= df);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AccessWindowsList, StoppedBadge } from '@/components/AccessWindowsEditor';
 import { ActionIcon, Alert, Anchor, Badge, Button, Card, Checkbox, Divider, Group, Modal, NumberInput, Select, Stack, Switch, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
@@ -19,6 +19,11 @@ import { JobBar } from './JobBar';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
 import { codeOptions } from '@/components/codes';
+import { AiConfidenceMark, CodeSuggestions, type AiCodePicks } from '@/components/CodeSuggestions';
+import type { CodeSuggestion } from '@/components/codeSuggest';
+import { LastJobsStrip } from '@/components/LastJobsStrip';
+import { aiCodeConfidence } from '@/components/aiReport';
+import { causeOptions, chipNames, jobLastJobs, jobSuggestions, missingCodes, neededCodes, symptomChange } from './jobCodes';
 import { alreadySigned, needsLabour, safetyOpen, staleCompletions, stepProblems } from './complete';
 import { Checklist } from './Checklist';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
@@ -290,9 +295,15 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
   const [saving, setSaving] = useState(false);
   const mine = useRef<SignatureHandle>(null);
   const theirs = useRef<SignatureHandle>(null);
+  // Codes (0.31.0): chips from the bundle's history, causes paired with the symptom picked here, and the organization's required codes.
+  // With a stop on the downtime log the server counts the asset as down.
+  const assetWasDown = job.downtime ? true : down;
+  const chips = jobSuggestions(bundle, job, { symptom, failure });
+  const need = neededCodes(rules, job, assetWasDown);
+  const aiPicks: AiCodePicks = ai ? aiCodeConfidence(ai) : {};
   const problems = [
     rules?.notes && !notes.trim() && t('tech.rule.notes'),
-    rules?.failureCodeOnBreakdown && job.type === 'Breakdown' && !failure && t('tech.rule.failureCode'),
+    ...missingCodes(rules, job, { symptom, failure, remedy, assetWasDown }, t),
     rules?.labour && needsLabour(job) && !logsHours && t('tech.rule.labour'),
     rules?.allSteps && job.tasks.some((x) => !x.isDone) && t('tech.rule.allSteps'),
     ...(() => { const sp = stepProblems(job, queue, { readings: rules?.readings });
@@ -312,7 +323,7 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
       if (b) await add({ type: 'photo.add', workOrderId: job.id, payload: { kind: 'signature', signedBy: signer.trim() || null } }, { blob: b, fileName: 'signature.png' });
       await add({ type: 'status.change', workOrderId: job.id, payload: {
         status: 'Completed', completionNotes: notes.trim() || null, causeNotes: cause.trim() || null, failureCodeId: failure, remedyId: remedy,
-        ...(symptom && symptom !== job.symptomId ? { symptomId: symptom } : {}),
+        ...symptomChange(job, symptom),
         // With a stop on the asset's downtime log, the server fills the downtime from the stop.
         ...(job.downtime ? {} : { assetWasDown: down, downtimeHours: down && downtime !== '' ? Number(downtime) : null }),
       } });
@@ -343,12 +354,18 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
           </Stack></Card>
         )}
         <Textarea label={t('tech.cause')} autosize value={cause} onChange={(e) => setCause(e.currentTarget.value)} />
-        <Select label={t('codes.symptom')} clearable searchable data={codeOptions(bundle?.symptoms ?? [], [], null, t)} value={symptom} onChange={setSymptom} />
-        {/* Causes most often found with the job's symptom, and remedies most often used for the cause, come first (0.14.0). */}
-        <Select label={t('tech.failureCode')} clearable searchable data={codeOptions(bundle?.failureCodes ?? [], bundle?.codePairs?.symptomCause ?? [], job.symptomId, t)}
-          value={failure} onChange={setFailure} required={rules?.failureCodeOnBreakdown && job.type === 'Breakdown'} />
-        <Select label={t('codes.remedy')} clearable searchable data={codeOptions(bundle?.remedies ?? [], bundle?.codePairs?.causeRemedy ?? [], failure, t)}
-          value={remedy} onChange={setRemedy} />
+        <LastJobsStrip jobs={jobLastJobs(bundle, job)} folded plain />
+        <CodeHints pick={aiPicks.symptomId} value={symptom} suggestions={chips.symptom} names={chipNames(bundle?.symptoms)} onPick={setSymptom}>
+          <Select label={t('codes.symptom')} clearable searchable data={codeOptions(bundle?.symptoms ?? [], [], null, t)} value={symptom} onChange={setSymptom} required={need.symptom} />
+        </CodeHints>
+        {/* Causes most often found with the symptom picked here, and remedies most often used for the cause, come first (0.14.0). */}
+        <CodeHints pick={aiPicks.failureCodeId} value={failure} suggestions={chips.cause} names={chipNames(bundle?.failureCodes)} onPick={setFailure}>
+          <Select label={t('tech.failureCode')} clearable searchable data={causeOptions(bundle, symptom, t)} value={failure} onChange={setFailure} required={need.cause} />
+        </CodeHints>
+        <CodeHints pick={aiPicks.remedyId} value={remedy} suggestions={chips.remedy} names={chipNames(bundle?.remedies)} onPick={setRemedy}>
+          <Select label={t('codes.remedy')} clearable searchable data={codeOptions(bundle?.remedies ?? [], bundle?.codePairs?.causeRemedy ?? [], failure, t)}
+            value={remedy} onChange={setRemedy} required={need.remedy} />
+        </CodeHints>
         {job.downtime
           ? <Alert color="gray" variant="light" title={t('tech.assetWasDown')}>
               {job.downtime.endedAt
@@ -370,6 +387,23 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
         </Group>
       </Stack>
     </Modal>
+  );
+}
+
+/**
+ * A code picker (children) with, under it (0.31.0), how sure "Fill with AI" was of the code it filled in (while the field still
+ * holds it) and the suggestion chips, as on the web; a press shows a chip's reason.
+ */
+function CodeHints({ pick, value, suggestions, names, onPick, children }: {
+  pick?: AiCodePicks[keyof AiCodePicks]; value: string | null; suggestions: CodeSuggestion[]; names: Record<string, string>; onPick: (id: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Stack gap={6}>
+      {children}
+      {pick && pick.id === value && <div><AiConfidenceMark confidence={pick.confidence} /></div>}
+      <CodeSuggestions suggestions={suggestions} names={names} selected={value} onPick={onPick} touch />
+    </Stack>
   );
 }
 

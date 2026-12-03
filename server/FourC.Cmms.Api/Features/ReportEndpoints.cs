@@ -20,7 +20,8 @@ public static class ReportEndpoints
 {
     public sealed record Column(string Key, string Label, string Type = "text");
     public sealed record Chart(string Type, string X, List<string> Series, bool Stacked = false);
-    public sealed record Kpi(string Label, object? Value, string Type = "number");
+    /// <summary>A summary figure. ListQuery (0.31.0) is the work order list's query that opens the work it counts.</summary>
+    public sealed record Kpi(string Label, object? Value, string Type = "number", string? ListQuery = null);
     public sealed record ReportResult(string Key, string Title, string? Subtitle, List<Column> Columns, List<Dictionary<string, object?>> Rows, Chart? Chart, List<Kpi> Summary);
     public sealed record Option(string Value, string Label);
     public sealed record Param(string Name, string Type, List<Option>? Options = null, object? Default = null);
@@ -356,19 +357,20 @@ public static class ReportEndpoints
     }
 
     // ---------------------------------------------------------------- reliability
-    private sealed record Failure(Guid AssetId, string AssetNumber, string AssetName, string? Code, string? CodeName, decimal Downtime, double? RepairHours, decimal? CostPerHour);
+    private sealed record Failure(Guid AssetId, string AssetNumber, string AssetName, string? Code, string? CodeName, decimal Downtime, double? RepairHours, decimal? CostPerHour, CodeCheckStatus? Check = null);
 
     private static async Task<List<Failure>> FailuresAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
         var xs = await Wo(db, a).Where(w => w.AssetId != null && w.CreatedAt >= s && w.CreatedAt < e && w.Status != WorkOrderStatus.Cancelled && (w.Type == WorkType.Breakdown || w.AssetWasDown))
-            .Select(w => new { w.Id, AssetId = w.AssetId!.Value, w.Asset!.AssetNumber, Name = (Bilingual.Arabic && w.Asset.NameAr != null ? w.Asset.NameAr : w.Asset.Name), w.Asset.DowntimeCostPerHour, Code = w.FailureCode!.Code, CodeName = (Bilingual.Arabic && w.FailureCode.NameAr != null ? w.FailureCode.NameAr : w.FailureCode.Name), w.DowntimeHours, w.StartedAt, w.CompletedAt, w.CreatedAt, w.DowntimeEventId })
+            .Select(w => new { w.Id, AssetId = w.AssetId!.Value, w.Asset!.AssetNumber, Name = (Bilingual.Arabic && w.Asset.NameAr != null ? w.Asset.NameAr : w.Asset.Name), w.Asset.DowntimeCostPerHour, Code = w.FailureCode!.Code, CodeName = (Bilingual.Arabic && w.FailureCode.NameAr != null ? w.FailureCode.NameAr : w.FailureCode.Name), w.DowntimeHours, w.StartedAt, w.CompletedAt, w.CreatedAt, w.DowntimeEventId,
+                Check = (CodeCheckStatus?)db.WorkOrderCodeChecks.Where(c => c.WorkOrderId == w.Id).Select(c => c.Status).FirstOrDefault() })
             .ToListAsync(ct);
         // Work orders sharing one stop (two requests about the same stop) carry its hours once: on the one completed first.
         var counted = xs.Where(x => x.DowntimeEventId != null).GroupBy(x => x.DowntimeEventId)
             .Select(g => g.OrderBy(x => x.CompletedAt ?? DateTimeOffset.MaxValue).ThenBy(x => x.CreatedAt).First().Id).ToHashSet();
         return xs.Select(x => new Failure(x.AssetId, x.AssetNumber, x.Name, x.Code, x.CodeName, x.DowntimeEventId is null || counted.Contains(x.Id) ? x.DowntimeHours ?? 0 : 0,
-            x.CompletedAt is { } c ? (c - (x.StartedAt ?? x.CreatedAt)).TotalHours : null, x.DowntimeCostPerHour)).ToList();
+            x.CompletedAt is { } c ? (c - (x.StartedAt ?? x.CreatedAt)).TotalHours : null, x.DowntimeCostPerHour, x.Check)).ToList();
     }
 
     // Since 0.8.0: breakdowns are stops that began in the period (plus work done the old way, "Asset was down" with hours typed and no stop),
@@ -530,17 +532,40 @@ public static class ReportEndpoints
         var fs = await FailuresAsync(db, a, ct);
         var total = fs.Count;
         var cumulative = 0;
+        var checks = a.Settings?.CodeCheckEnabled != false;
         var rows = fs.GroupBy(f => f.Code is null ? "Not coded" : $"{f.Code} · {f.CodeName}").OrderByDescending(g => g.Count()).ThenByDescending(g => g.Sum(f => f.Downtime)).Select(g =>
         {
             cumulative += g.Count();
             return Row(("code", g.Key), ("failures", g.Count()), ("percent", Pct(g.Count(), total)), ("cumulative", Pct(cumulative, total)), ("downtime", g.Sum(f => f.Downtime)),
-                ("assets", g.Select(f => f.AssetId).Distinct().Count()));
+                ("assets", g.Select(f => f.AssetId).Distinct().Count()), ("flagged", checks ? g.Count(f => f.Check == CodeCheckStatus.Flagged) : null));
         }).ToList();
+        if (!checks) foreach (var r in rows) r.Remove("flagged");
         return new("failure-pareto", "Failure analysis", Period(a),
             [new("code", "Failure code"), new("failures", "Breakdowns", "number"), new("percent", "Share", "percent"), new("cumulative", "Cumulative", "percent"),
-             new("downtime", "Downtime (h)", "hours"), new("assets", "Assets", "number")],
+             new("downtime", "Downtime (h)", "hours"), new("assets", "Assets", "number"), .. checks ? [new Column("flagged", "Flagged", "number")] : Array.Empty<Column>()],
             rows, new Chart("bar", "code", ["failures"]),
-            [new("Breakdowns", total), new("Coded", Pct(fs.Count(f => f.Code is not null), total), "percent"), new("Distinct causes", rows.Count)]);
+            [new("Breakdowns", total), new("Coded", Pct(fs.Count(f => f.Code is not null), total), "percent"), new("Distinct causes", rows.Count),
+             .. checks ? await CheckFiguresAsync(db, a, false, ct) : []]);
+    }
+
+    /// <summary>The work order list's query for work completed in the report's period and site (the failure tree's base query); tree-only adds inFailureTree.</summary>
+    private static string CompletedQuery(ReportArgs a, bool inTree) =>
+        "tab=all&" + (inTree ? "inFailureTree=true&" : "") + $"completedFrom={a.From:yyyy-MM-dd}&completedTo={a.To:yyyy-MM-dd}" + (a.SiteId is { } site ? $"&siteId={site}" : "") + (a.AssetGroupId is { } group ? $"&assetGroupId={group}" : "");
+
+    /// <summary>
+    /// The code check's two figures (0.31.0), shared by the failure tree and the failure analysis: each counts exactly the work its list query opens
+    /// (work completed in the period at the site and asset group, with a Flagged row, or a Confirmed or Changed row).
+    /// </summary>
+    private static async Task<Kpi[]> CheckFiguresAsync(CmmsDbContext db, ReportArgs a, bool inTree, CancellationToken ct)
+    {
+        var tz = Downtime.Zone(a.Settings?.TimeZone);
+        var (s, e) = (FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.From, tz), FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.To.AddDays(1), tz));
+        var q = Wo(db, a).Where(w => w.CompletedAt >= s && w.CompletedAt < e);
+        if (inTree) q = InFailureTree(q);
+        var flagged = await q.CountAsync(w => db.WorkOrderCodeChecks.Any(c => c.WorkOrderId == w.Id && c.Status == CodeCheckStatus.Flagged), ct);
+        var reviewed = await q.CountAsync(w => db.WorkOrderCodeChecks.Any(c => c.WorkOrderId == w.Id && (c.Status == CodeCheckStatus.Confirmed || c.Status == CodeCheckStatus.Changed)), ct);
+        var query = CompletedQuery(a, inTree);
+        return [new("Flagged, still to check", flagged, "number", $"{query}&codeCheck=flagged"), new("Checked by a supervisor", reviewed, "number", $"{query}&codeCheck=reviewed")];
     }
 
     /// <summary>The failure tree's work (0.14.0): a symptom, cause or remedy recorded, or a breakdown (also the work order list's inFailureTree filter).</summary>
@@ -567,7 +592,7 @@ public static class ReportEndpoints
             .Select(g => g.OrderBy(x => x.CompletedAt ?? DateTimeOffset.MaxValue).ThenBy(x => x.CreatedAt).First().Id).ToHashSet();
         decimal Down(Guid id, Guid? stop, decimal? hours) => stop is null || counted.Contains(id) ? hours ?? 0 : 0;
         // tab=all: the list page shows every status (its default tab is open work only); the API ignores it.
-        var query = $"tab=all&inFailureTree=true&completedFrom={a.From:yyyy-MM-dd}&completedTo={a.To:yyyy-MM-dd}" + (a.SiteId is { } site ? $"&siteId={site}" : "");
+        var query = CompletedQuery(a, true);
         static string Q(Guid? id) => id?.ToString() ?? "none";
         var rows = new List<Dictionary<string, object?>>();
         void Line<T>(int level, string node, List<T> group, Func<T, Guid> id, Func<T, Guid?> stop, Func<T, decimal?> hours, string filter) => rows.Add(Row(
@@ -596,7 +621,8 @@ public static class ReportEndpoints
              new("cost", "Cost", "currency")],
             rows, new Chart("bar", "node", ["workOrders"]),
             [new("Work orders", items.Count), new("With a symptom", Pct(items.Count(x => x.SymptomId != null), items.Count), "percent"),
-             new("With a cause", Pct(items.Count(x => x.FailureCodeId != null), items.Count), "percent"), new("With a remedy", Pct(items.Count(x => x.RemedyId != null), items.Count), "percent")]);
+             new("With a cause", Pct(items.Count(x => x.FailureCodeId != null), items.Count), "percent"), new("With a remedy", Pct(items.Count(x => x.RemedyId != null), items.Count), "percent"),
+             .. a.Settings?.CodeCheckEnabled != false ? await CheckFiguresAsync(db, a, true, ct) : []]);
     }
 
     private static async Task<ReportResult> ResponsivenessAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)

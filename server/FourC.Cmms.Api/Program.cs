@@ -122,6 +122,9 @@ services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Im
 // Full organization exports (0.29.4): built in the background, one at a time on each server; a singleton so tests can run it.
 services.AddSingleton<OrganizationExportWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<OrganizationExportWorker>());
+// The past 12 months code check (0.31.0): queued runs are done in the background, one per organization at a time; a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.CodeQuality.CodeCheckRunWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.CodeQuality.CodeCheckRunWorker>());
 // Client deletions (0.29.7): the console starts one, this worker removes the rows in small batches and resumes after a restart; a
 // singleton so the console can wake it and tests can run it.
 services.AddSingleton<ClientDeletionWorker>();
@@ -275,6 +278,8 @@ api.MapRequestFeedbackEndpoints();
 api.MapStockCountEndpoints();
 api.MapWorkOrderEndpoints();
 api.MapCodeEndpoints();
+FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
+FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
 api.MapDowntimeEndpoints();
 api.MapPlanningEndpoints();
 api.MapPlanningBoardEndpoints();

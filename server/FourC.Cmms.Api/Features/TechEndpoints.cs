@@ -65,6 +65,9 @@ public static partial class TechEndpoints
                     Downtime = db.DowntimeEvents.Where(e => e.Id == w.DowntimeEventId).Select(e => new { e.StartedAt, e.EndedAt }).FirstOrDefault(),
                     w.LocationId, LocationPath = w.Location == null ? null : w.Location.Path, LocationNotes = w.Location == null ? null : ar && w.Location.NotesToTechnicianAr != null ? w.Location.NotesToTechnicianAr : w.Location.NotesToTechnician,
                     w.AccessWindows, w.OnlyWhenStopped, w.GroupId, w.PmTaskId, w.SymptomId, w.FailureCodeId, w.RemedyId,
+                    // Where the job sits for its code history (0.31.0): as the code-history endpoint reads it.
+                    w.AssetId, HistoryCategoryId = w.Asset != null ? w.Asset.CategoryId : null,
+                    HistoryMaker = w.Asset != null ? w.Asset.Manufacturer : null, HistoryModel = w.Asset != null ? w.Asset.Model : null,
                 }).ToListAsync(ct);
             var ids = jobs.Select(j => j.Id).ToList();
             // The jobs' groups and their comments (0.12.0).
@@ -137,6 +140,9 @@ public static partial class TechEndpoints
                     Title = db.WorkOrders.Where(w => w.Id == l.WorkOrderId).Select(w => ar && w.TitleAr != null ? w.TitleAr : w.Title).FirstOrDefault(), l.WorkDate, l.Hours, l.OvertimeHours })
                 .ToListAsync(ct);
             var myHours = (await AvailabilityQueries.DaysAsync(db, [me.EmployeeId], today.AddDays(-30), today, ct)).GetValueOrDefault(me.EmployeeId) ?? [];
+            // Code suggestions offline (0.31.0): each job's key, and the history under those keys once, from the work I may see.
+            var historyKeys = jobs.ToDictionary(j => j.Id, j => new CodeQuality.HistoryKey(j.AssetId, j.HistoryCategoryId, j.HistoryMaker, j.HistoryModel));
+            var codeHistory = await CodeQuality.CodeHistory.BundleAsync(CodeQuality.CodeHistory.Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow), [.. historyKeys.Values], ct);
             var body = new
             {
                 MyDay = new
@@ -153,6 +159,7 @@ public static partial class TechEndpoints
                 {
                     j.Id, j.Number, j.Title, j.SafetyNotes, j.Description, j.Type, j.Priority, j.Status, j.HoldReason, j.DueDate, j.DueAt, j.PlannedStart, j.SiteId, j.TeamName, j.Asset, j.Downtime,
                     j.AccessWindows, j.OnlyWhenStopped, j.SymptomId, j.FailureCodeId, j.RemedyId,
+                    HistoryKey = new { historyKeys[j.Id].AssetId, historyKeys[j.Id].ModelKey, historyKeys[j.Id].CategoryId },
                     Location = j.LocationId is null ? null : new { Id = j.LocationId, Path = PathText(j.LocationPath, names), NotesToTechnician = j.LocationNotes },
                     RoundAssets = round[j.Id].Select(a => new { a.Id, a.AssetNumber, a.Name }),
                     Tasks = tasks[j.Id].Select(t => new { t.Id, t.Sequence, t.Description, t.IsDone, t.Reading, t.Remarks, t.AssetId, t.UpdatedAt, t.UpdatedByName,
@@ -192,11 +199,14 @@ public static partial class TechEndpoints
                 Symptoms = await db.Symptoms.AsNoTracking().Where(f => f.IsActive).OrderBy(f => f.Code).Select(f => new { f.Id, f.Code, Name = ar && f.NameAr != null ? f.NameAr : f.Name }).ToListAsync(ct),
                 Remedies = await db.Remedies.AsNoTracking().Where(f => f.IsActive).OrderBy(f => f.Code).Select(f => new { f.Id, f.Code, Name = ar && f.NameAr != null ? f.NameAr : f.Name }).ToListAsync(ct),
                 CodePairs = await Codes.PairsAsync(db, DateOnly.FromDateTime(DateTime.UtcNow).AddYears(-2), ct),
+                CodeHistory = codeHistory,
                 CompletionRules = new
                 {
                     Notes = settings.RequireCompletionNotes, Labour = settings.RequireLaborToComplete, AllSteps = settings.RequireAllTasksDone,
+                    // The older flag stays for phones still running an older copy; newer ones read RequiredCodes (0.31.0).
                     FailureCodeOnBreakdown = settings.RequireFailureCodeForBreakdowns, Readings = settings.RequireReadingSteps,
                     HoldNote = (settings.CommentRequiredFor ?? []).Contains(CommentActions.Hold),
+                    RequiredCodes = CodeQuality.RequiredCodes.Effective(settings),
                 },
             };
             return Versioned(http, JsonSerializer.SerializeToUtf8Bytes(body, json.Value.SerializerOptions));

@@ -30,11 +30,37 @@ is used up, the buttons answer *This month's AI allowance (N) is used up. It ren
   the job's planned parts and the asset's spare parts list; a part shows as a plain line when the person may not issue
   stock or there is no store for it). On completion the ticked ones are sent as the usual hours and part changes, so stock
   rules, offline sending and conflicts work as for any other change. Nothing is saved until the technician completes.
+- Since 0.31.0 each code it fills shows how sure the AI was (high, medium or low), in the same three looks as the code
+  suggestions. See *History and confidence* below.
 - Offline, the notes stay on the sheet and *Fill with AI* says it needs a connection. Completing never depends on AI.
 
 **Web.** The completion dialog's **Fill from notes** sends what is typed in *Work done* and fills work done, cause details
 and the three codes (a symptom field joins the dialog). Suggested hours and parts are listed for the person to add
 themselves.
+
+### History and confidence (0.31.0)
+
+The report no longer reads the notes alone. It also reads the work order's **past work on the asset**, so its codes follow
+what this asset, this model or this kind of asset usually has:
+
+- For symptom, cause and remedy, the five codes most often recorded in the nearest history that has enough jobs (the asset,
+  then its model, its category, then the organization), with how many jobs each was on. Causes are counted among jobs with the
+  symptom the work order already has, remedies among jobs with its cause.
+- The codes of the asset's last three finished jobs.
+- Only work the person pressing the button may see, as for any list. Never people's names.
+
+It is told to prefer codes that fit both the notes and the history, and to follow the notes, with a lower confidence, when they
+disagree.
+
+Each code now comes back with a confidence: *Low*, *Medium* or *High* (none when the code is empty). It shows as a violet mark
+on the field it filled, filled for high, outlined for medium and light for low, on the web and on the phone. A code it fills
+is only a suggestion until the person completes the work, as before, and codes still come only from the organization's
+active lists.
+
+**Cost.** None of this changes how the allowance is used. It is still one press of *Fill with AI* or *Fill from notes*, counted
+as before. The suggestion chips and the code check (see [FAILURE_ANALYSIS.md](FAILURE_ANALYSIS.md#suggestions-0310)) are worked
+out by CMX itself, never by Claude, so nothing automatic spends the AI allowance: not completing work, not the code check, and
+not the past 12 months check.
 
 ## AI diagnosis
 
@@ -65,7 +91,8 @@ filters and export to Excel or CSV. The estimate uses the server's price table (
 
 Nothing is sent unless someone presses an AI button with the switch on. What is sent: the work's texts (title,
 description, notes), codes, part names and numbers, quantities, hours, and the asset's category, manufacturer and model.
-Never people's names, e-mail addresses or phone numbers, and no photos or files.
+Never people's names, e-mail addresses or phone numbers, and no photos or files. For the report, the asset's past work
+is added: the codes most used on it and on like assets, and the codes of its last three jobs.
 
 Anthropic's terms for the API (privacy.claude.com, read 23 Nov 2026): inputs and outputs aren't used to train models and
 are deleted within 30 days, except when flagged for a usage-policy breach or required by law.

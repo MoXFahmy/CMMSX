@@ -29,5 +29,9 @@
     <!-- The synthetic 4CSQL database the importer's tests build (Legacy/Synthetic4Csql.cs). -->
     <EmbeddedResource Include="Legacy\synthetic-4csql.sql" LogicalName="synthetic-4csql.sql" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Shared rule cases, read by the C# tests and by the web tests (code-suggest-cases.json). -->
+    <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>

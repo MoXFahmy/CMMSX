@@ -15,6 +15,14 @@ describe('apiQuery', () => {
       .toEqual({ status: ['Completed'], completedFrom: '2026-11-01', sort: 'dueDate', dir: 'asc' });
   });
 
+  it('apiQueries passes codeCheck', () => {
+    // 0.31.0: the reports' "Flagged, still to check" links open the list on this filter.
+    expect(apiQuery('work-orders', q('tab=all&codeCheck=flagged'), all)).toEqual({ codeCheck: 'flagged', sort: 'createdAt', dir: 'desc' });
+    expect(apiQuery('work-orders', q('tab=all&codeCheck=reviewed&completedFrom=2026-11-01'), all))
+      .toEqual({ codeCheck: 'reviewed', completedFrom: '2026-11-01', sort: 'createdAt', dir: 'desc' });
+    expect(apiQuery('work-orders', q('tab=all'), all)).not.toHaveProperty('codeCheck');
+  });
+
   it('work requests: the default tab follows permissions', () => {
     expect(apiQuery('work-requests', q(''), (p) => p === 'requests.manage')).toEqual({ status: 'New', sort: 'createdAt', dir: 'desc' });
     expect(apiQuery('work-requests', q(''), none)).toEqual({ sort: 'createdAt', dir: 'desc' });

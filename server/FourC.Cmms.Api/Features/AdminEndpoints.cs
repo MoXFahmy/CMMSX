@@ -304,6 +304,7 @@ public static class AdminEndpoints
             input.Settings.TerminologyArabic ??= Terminology.Arabic();
             input.Settings.SlaTargets ??= [];
             input.Settings.CommentRequiredFor = (input.Settings.CommentRequiredFor ?? []).Distinct().ToList();
+            if (input.Settings.RequiredCodes is { } required) required.WorkTypes = (required.WorkTypes ?? []).Distinct().ToList();
             input.Settings.EmailRecipients = (input.Settings.EmailRecipients ?? []).ToDictionary(x => x.Key, x => (x.Value ?? []).Distinct().ToList());
             var v = new Validator().Required("name", input.Name, "Organization name", 200)
                 .MaxLength("settings.assetNumberPrefix", input.Settings.AssetNumberPrefix, "Asset number prefix", 20)
@@ -322,6 +323,8 @@ public static class AdminEndpoints
                 .When(input.Settings.FollowUpDefault == FourC.Cmms.Core.Pm.FollowUpKind.WorkOrder && input.Settings.FollowUpTemplateId is null, "settings.followUpTemplateId",
                     PmEndpoints.NeedsTemplate);
             if (input.Settings.FollowUpTemplateId is { } fut && !await db.PmTasks.AnyAsync(x => x.Id == fut, ct)) v.Add("settings.followUpTemplateId", "Unknown work template.");
+            foreach (var type in input.Settings.RequiredCodes?.WorkTypes.Where(x => !Enum.IsDefined(x)) ?? [])
+                v.Add("settings.requiredCodes.workTypes", $"Unknown work type: {type}.");
             foreach (var action in input.Settings.CommentRequiredFor.Where(a => !CommentActions.All.Contains(a)))
                 v.Add("settings.commentRequiredFor", $"Unknown action: {action}.");
             foreach (var (key, kinds) in input.Settings.EmailRecipients)
@@ -341,6 +344,8 @@ public static class AdminEndpoints
             var nameBefore = t.Name;
             t.Name = input.Name.Trim();
             // The logo (0.14.0) changes only through its own upload, whatever a page sends.
+            // The older flag follows the new setting: cause asked for on breakdowns.
+            if (input.Settings.RequiredCodes is { } codes) input.Settings.RequireFailureCodeForBreakdowns = codes.Cause && codes.WorkTypes.Contains(WorkType.Breakdown);
             input.Settings.LogoVersion = t.Settings.LogoVersion;
             input.Settings.LogoContentType = t.Settings.LogoContentType;
             // The lists' wording (0.21.0) changes only through its own page, whatever this page sends.

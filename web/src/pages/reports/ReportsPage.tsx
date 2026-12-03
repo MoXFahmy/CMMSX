@@ -24,6 +24,7 @@ import { CostCentrePicker, useCostCentres } from '@/components/CostCentrePicker'
 import { PrintHeader } from '@/components/PrintHeader';
 import { printFilters } from './printFilters';
 import { isTree, PLAN_PARTS, planText, rowLink, statusColor, treeRows, type PlanCell } from './reportCells';
+import { ReportKpis } from './ReportKpis';
 import { localToday, PRESETS } from './presets';
 import { fmtDate, fmtDateTime, fmtNumber, fmtPrice } from '@/components/utils';
 import { downloadCsv } from '../inventory/InventoryPage';
@@ -189,11 +190,9 @@ export function ReportViewPage() {
             lines={[...(data.subtitle ? [data.subtitle] : []), ...printFilters(def!, q, { site: h?.sites.find((s) => s.id === q.siteId)?.name,
               asset: chosenAsset ? `${chosenAsset.assetNumber} · ${chosenAsset.name}` : undefined,
               costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name }, t)]} /></div>
-          {data.summary.length > 0 && (
-            <SimpleGrid cols={{ base: 2, md: data.summary.length }}>
-              {data.summary.map((s) => <Card key={s.label} p="md"><Text className="cmx-label">{s.label}</Text><Text fz={26} fw={600} lh={1.3} className="cmx-code">{fmt(s.value, s.type)}</Text></Card>)}
-            </SimpleGrid>
-          )}
+          <ReportKpis summary={data.summary} fmt={fmt} />
+          {/* 0.31.0: the per-bar Flagged column counts the bar's breakdowns; "Flagged, still to check" counts all work finished in the period. */}
+          {data.key === 'failure-pareto' && data.columns.some((c) => c.key === 'flagged') && <Text fz="xs" c="dimmed">{t('codeCheck.paretoHelp')}</Text>}
           {data.chart && chartRows.length > 0 && (
             <Card>
               {data.chart.type === 'donut'

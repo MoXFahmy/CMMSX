@@ -45,7 +45,13 @@ export type TenantSettings = {
   slaTargets: SlaTarget[]; dailyCapacityHours: number;
   /** The organization's weekly working hours (0.9.0); empty = every day from 08:00 for dailyCapacityHours. */
   workingHours?: WorkingDay[];
+  /** The code check (0.31.0): doubtful codes are flagged for supervisors; on unless switched off. */
+  codeCheckEnabled?: boolean;
+  /** Which codes work must carry before it can be completed (0.31.0); null = the older "cause on breakdown work" rule. */
+  requiredCodes?: RequiredCodes | null;
 };
+/** The codes a work order needs to complete: which of the three, for which kinds of work, and for any work where the asset was down. */
+export type RequiredCodes = { symptom: boolean; cause: boolean; remedy: boolean; workTypes: WorkType[]; whenAssetWasDown: boolean };
 export type SlaTarget = { priority: WorkPriority; respondMinutes?: number | null; completeMinutes?: number | null };
 /** Deadlines of one record and where it stands against them. */
 export type SlaView = { response: SlaState; completion: SlaState; respondBy?: string | null; dueAt?: string | null; respondedAt?: string | null };
@@ -215,7 +221,8 @@ export const HOLD_REASONS: HoldReason[] = ['WaitingForParts', 'WaitingForApprova
 export const WR_STATUSES: WorkRequestStatus[] = ['New', 'Approved', 'Closed', 'Rejected', 'Cancelled'];
 
 export type Lookup = { id: string; code: string; name: string; color?: string; isActive: boolean; /** Availability types (0.19.0): Away or Extra. */ kind?: string;
-  /** 0.28.0: the Arabic name (symptoms, causes, remedies, cancel reasons), raw as stored. */ nameAr?: string | null };
+  /** 0.28.0: the Arabic name (symptoms, causes, remedies, cancel reasons), raw as stored. */ nameAr?: string | null;
+  /** 0.31.0: symptoms, causes and remedies only: a catch-all like "Other", which tells a supervisor nothing. */ isCatchAll?: boolean };
 export type Employee = {
   id: string; code: string; fullName: string; jobTitle?: string; email?: string; phone?: string; tradeIds: string[]; siteIds: string[];
   hourlyRate?: number; overtimeRate?: number; isContractor: boolean; company?: string; userId?: string; notes?: string; isActive: boolean;
@@ -237,6 +244,8 @@ export type WorkOrderListItem = {
   groupId?: string | null; groupNumber?: string | null;
   /** Codes (0.14.0). */
   symptomName?: string | null; causeName?: string | null; remedyName?: string | null;
+  /** Its code check (0.31.0); a reviewed row keeps the reasons it was flagged for. */
+  codeCheckStatus?: CodeCheckStatus | null; codeCheckReasons?: CodeCheckReason[] | null;
 };
 /** A work order's checklist step (0.13.0 adds its type, answer, photos and follow-up). */
 export type WorkOrderStep = { id: string; sequence: number; description: string; /** 0.28.0 */ descriptionAr?: string | null; isDone: boolean; doneAt?: string; doneBy?: string; assetId?: string; reading?: string;
@@ -286,7 +295,23 @@ export type WorkOrderDetail = {
   template?: { id: string; code: string; name: string; expectedStopHours?: number | null; documents: { id: string; fileName: string; contentType: string; size: number }[] } | null;
   recipients?: { id: string; fullName: string }[];
   group?: { id: string; number: string; title: string; comments: { id: string; body: string; userName?: string; createdAt: string }[] } | null;
+  /** 0.31.0: its code check (null when it has none, or the check is off). */
+  codeCheck?: CodeCheck | null;
 };
+/** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
+export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
+export type CodeCheckReason = 'Missing' | 'UnusualPair' | 'PassedOver' | 'CatchAll';
+export type CodeCheckSource = 'Completion' | 'PastCheck' | 'Manual';
+/** The past check (0.31.0): a count of the last 12 months' work that would be flagged, or the flagging itself. */
+export type CodeCheckRun = {
+  id: string; mode: 'Count' | 'Apply'; status: 'Queued' | 'Running' | 'Done' | 'Failed'; requestedByName: string; requestedAt: string;
+  startedAt?: string | null; finishedAt?: string | null; total: number; counts: Partial<Record<CodeCheckReason, number>>; error?: string | null;
+};
+export type CodeCheck = { status: CodeCheckStatus; reasons: CodeCheckReason[]; source: CodeCheckSource; flaggedAt: string; reviewedAt?: string | null; reviewedByName?: string | null };
+/** One of the last finished jobs on the same asset (0.31.0), its code names in the reader's language. */
+export type LastJob = { id: string; number: string; title: string; completedAt: string; symptom: CodeRef | null; cause: CodeRef | null; remedy: CodeRef | null };
+/** GET /work-orders/{id}/code-history (0.31.0): the codes of past work in tiers, and the last jobs on the asset. */
+export type CodeHistory = import('@/components/codeSuggest').CodeHistoryTiers & { lastJobs: LastJob[] };
 /** A part planned on a work order: what is still reserved for it and how short its store is (stock goes to the earliest due job first). */
 export type PlannedPart = {
   id: string; partId: string; partNumber: string; partName: string; unitOfMeasure: string; storeId?: string | null; storeCode?: string | null;
@@ -534,8 +559,10 @@ export type ReportDef = { key: string; category: string; title: string; descript
 export type ReportColumnType = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'hours' | 'plan';
 export type ReportResult = {
   key: string; title: string; subtitle?: string; columns: { key: string; label: string; type: ReportColumnType }[]; rows: Record<string, unknown>[];
-  chart?: { type: 'bar' | 'line' | 'donut'; x: string; series: string[]; stacked: boolean }; summary: { label: string; value: number | null; type: ReportColumnType }[];
+  chart?: { type: 'bar' | 'line' | 'donut'; x: string; series: string[]; stacked: boolean }; summary: ReportKpi[];
 };
+/** A report's summary figure; listQuery (0.31.0) is the work order list's query that opens the work it counts. */
+export type ReportKpi = { label: string; value: number | null; type: ReportColumnType; listQuery?: string | null };
 
 // ---- Settings › Import ----
 export type ImportOutcome = 'New' | 'Changed' | 'Unchanged' | 'Problem';

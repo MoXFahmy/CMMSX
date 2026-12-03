@@ -8,7 +8,7 @@ import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { SlaText } from '@/components/SlaBadge';
 import { DataTable } from 'mantine-datatable';
-import { IconAdjustmentsHorizontal, IconFilterOff, IconFlag, IconPlus, IconSearch, IconUserPlus, IconCoin, IconArrowsExchange } from '@tabler/icons-react';
+import { IconAdjustmentsHorizontal, IconFilterOff, IconFlag, IconPlus, IconSearch, IconUserPlus, IconCoin, IconArrowsExchange, IconChecks } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import { HOLD_REASONS, type AssetDetail, type HoldReason, type Lookup, type Paged, type WorkOrderListItem, type WorkOrderStatus, type WorkPriority } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -30,11 +30,14 @@ import { pick } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
 import { placeText } from '@/components/place/placeText';
 import { WorkOrderSidePanel } from './WorkOrderSidePanel';
+import { CodeCheckCell } from './CodeCheckPanel';
 import { rowClickOpensPanel, rowDensity, setRowDensity, type RowDensity } from './sidePanel';
 
 /** Filters behind "More filters"; they live in the address like the others. */
 const EXTRA_FILTERS = ['locationId', 'assetId', 'assetGroupId', 'assigneeId', 'teamId', 'createdFrom', 'createdTo', 'dueFrom', 'dueTo', 'source', 'completedFrom', 'cancelReasonId', 'onlyWhenStopped', 'groupId',
-  'completedTo', 'symptomId', 'causeId', 'remedyId', 'inFailureTree'] as const;
+  'completedTo', 'symptomId', 'causeId', 'remedyId', 'inFailureTree', 'codeCheck'] as const;
+/** The code check filter (0.31.0): still flagged, reviewed by a supervisor (confirmed or corrected), or either. */
+const CODE_CHECK_FILTERS = ['flagged', 'reviewed', 'any'] as const;
 const isoDay = (d: string | Date | null) => (d ? dayjs(d).format('YYYY-MM-DD') : null);
 
 /** Statuses a bulk change offers; closing, cancelling (and reopening those) need the close permission, as one at a time. */
@@ -75,7 +78,7 @@ export function WorkOrdersPage() {
   const filtersActive = ['search', 'siteId', 'priority', 'type', 'tradeId', ...EXTRA_FILTERS].some((k) => p(k));
   const tradeOpts = useMemo(() => (trades ?? []).map((x) => ({ value: x.id, label: x.name })), [trades]);
   const { data: teams } = useTeams(p('siteId') || null);
-  const extraCount = [p('locationId'), p('assetId'), p('assetGroupId'), p('assigneeId'), p('teamId'), p('createdFrom') || p('createdTo'), p('dueFrom') || p('dueTo'), p('source')].filter(Boolean).length; // "completed since" shows as a chip only
+  const extraCount = [p('locationId'), p('assetId'), p('assetGroupId'), p('assigneeId'), p('teamId'), p('createdFrom') || p('createdTo'), p('dueFrom') || p('dueTo'), p('source'), p('codeCheck')].filter(Boolean).length; // "completed since" shows as a chip only
   const [moreOpen, more] = useDisclosure(extraCount > 0);
   const { data: groups } = useAssetGroups();
   // 0.29.5: site, location and asset stay linked (a location fills its site, an asset fills its site); one URL update for all three.
@@ -87,6 +90,8 @@ export function WorkOrdersPage() {
   const { data: employees } = useEmployees(p('siteId') || null);
   const empOpts = useMemo(() => (employees ?? []).map((e) => ({ value: e.id, label: e.fullName })), [employees]);
   const sources: Record<string, string> = { pm: t('wo.sourcePm'), request: t('wo.sourceRequest'), direct: t('wo.sourceDirect') };
+  // The code check (0.31.0): its column and filter show while the organization has it on, or when a link asked for it.
+  const codeCheckOn = me?.tenant.settings.codeCheckEnabled !== false || !!p('codeCheck');
 
   const allColumns: ListColumn<WorkOrderListItem>[] = [
     { accessor: 'number', title: t('wo.number'), sortable: true, noWrap: true,
@@ -107,6 +112,9 @@ export function WorkOrdersPage() {
     { accessor: 'symptom', title: t('codes.symptom'), noWrap: true, export: [{ key: 'symptomName' }], render: (w) => w.symptomName ?? '—' },
     { accessor: 'cause', title: t('codes.cause'), noWrap: true, export: [{ key: 'causeName' }], render: (w) => w.causeName ?? '—' },
     { accessor: 'remedy', title: t('codes.remedy'), noWrap: true, export: [{ key: 'remedyName' }], render: (w) => w.remedyName ?? '—' },
+    ...(codeCheckOn ? [{ accessor: 'codeCheck', title: t('codeCheck.title'),
+      export: [{ key: 'codeCheckStatus', title: t('codeCheck.title') }, { key: 'codeCheckReasons', title: t('codeCheck.reasons') }],
+      render: (w: WorkOrderListItem) => <CodeCheckCell status={w.codeCheckStatus} reasons={w.codeCheckReasons} /> }] : []),
     { accessor: 'asset', title: terms.asset, sortable: true, width: 220,
       export: [{ key: 'assetNumber' }, { key: 'assetName', title: `${terms.asset} · ${t('common.name')}` }],
       render: (w) => w.assetId ? <Stack gap={0}><Text fz="sm" lineClamp={1}><CodeText>{w.assetNumber}</CodeText></Text><Text fz="xs" c="dimmed" lineClamp={1}>{w.assetName}</Text></Stack> : <Text fz="sm" c="dimmed" lineClamp={1}>{w.locationPath ?? w.siteName}</Text> },
@@ -125,7 +133,9 @@ export function WorkOrdersPage() {
     { accessor: 'createdAt', title: t('wo.createdOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.createdAt) },
     { accessor: 'completedAt', title: t('wo.completedOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.completedAt) },
   ];
-  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'asset', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy'] });
+  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'asset', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy'],
+    // The code check column shows by itself while the list is filtered on it.
+    hiddenByDefault: (acc) => acc === 'codeCheck' && !p('codeCheck') });
 
   const chips: FilterDef[] = [
     { keys: ['search'], label: t('common.search') },
@@ -145,6 +155,7 @@ export function WorkOrdersPage() {
     { keys: ['causeId'], label: t('codes.cause'), format: codeName(causes) },
     { keys: ['remedyId'], label: t('codes.remedy'), format: codeName(remedies) },
     { keys: ['inFailureTree'], label: t('codes.inFailureTree'), format: () => t('common.yes') },
+    { keys: ['codeCheck'], label: t('codeCheck.title'), format: ([v]) => ((CODE_CHECK_FILTERS as readonly string[]).includes(v) ? t(`codeCheck.filter.${v}`) : v) },
     { keys: ['dueFrom', 'dueTo'], label: t('wo.dueBetween'), format: rangeText(fmtDate, t) },
     { keys: ['source'], label: t('wo.source'), format: ([v]) => sources[v] ?? v },
     { keys: ['cancelReasonId'], label: t('wo.cancelReason'), format: ([v]) => lookupName(cancelReasons, v) },
@@ -163,6 +174,9 @@ export function WorkOrdersPage() {
   // ---- bulk actions ----
   const canBulkStatus = can(P.woExecute);
   const canBulkEdit = can(P.woEdit);
+  // "Codes are right" for many jobs at once (0.31.0), on the list of jobs still to check, for people who may close work.
+  const canBulkConfirm = can(P.woClose) && p('codeCheck') === 'flagged';
+  const canSelect = canBulkStatus || canBulkEdit || canBulkConfirm;
   const [selected, setSelected] = useState<WorkOrderListItem[]>([]);
   // Ticked rows belong to the list on screen: changing its filters, tab or sort starts a new selection.
   const selectionKey = JSON.stringify(listQuery);
@@ -184,6 +198,16 @@ export function WorkOrdersPage() {
     onSuccess: (r) => {
       showBulkResult(t, r);
       setSelected([]); setStatusTarget(null); setTechOpen(false); setTechs([]); setNotes(''); setHoldReason(null);
+      void qc.invalidateQueries({ queryKey: ['work-orders'] });
+      void qc.invalidateQueries({ queryKey: ['work-order'] });
+    },
+    onError: notifyError,
+  });
+  const confirmCodes = useMutation({
+    mutationFn: () => post<{ confirmed: number; skipped: BulkResult['skipped'] }>('/work-orders/code-check/confirm', { ids: selected.map((s) => s.id) }),
+    onSuccess: (r) => {
+      showBulkResult(t, { updated: r.confirmed, skipped: r.skipped });
+      setSelected([]);
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
       void qc.invalidateQueries({ queryKey: ['work-order'] });
     },
@@ -249,6 +273,8 @@ export function WorkOrdersPage() {
             <Select label={t('codes.remedy')} placeholder={t('common.all')} data={codeFilter(remedies)} value={p('remedyId') || null} onChange={(v) => set({ remedyId: v })} clearable searchable />
             <Select label={t('accessWindows.onlyWhenStopped')} placeholder={t('common.all')} data={[{ value: 'true', label: t('common.yes') }]}
               value={p('onlyWhenStopped') || null} onChange={(v) => set({ onlyWhenStopped: v })} clearable />
+            {codeCheckOn && <Select label={t('codeCheck.title')} placeholder={t('common.all')} value={p('codeCheck') || null} onChange={(v) => set({ codeCheck: v })} clearable
+              data={CODE_CHECK_FILTERS.map((v) => ({ value: v, label: t(`codeCheck.filter.${v}`) }))} />}
             <DatePickerInput type="range" label={t('wo.createdBetween')} placeholder={t('common.all')} clearable valueFormat="DD MMM YYYY" allowSingleDateInRange
               value={[p('createdFrom') || null, p('createdTo') || null]} onChange={([a, b]) => set({ createdFrom: isoDay(a), createdTo: isoDay(b) })} />
             <DatePickerInput type="range" label={t('wo.dueBetween')} placeholder={t('common.all')} clearable valueFormat="DD MMM YYYY" allowSingleDateInRange
@@ -270,6 +296,7 @@ export function WorkOrdersPage() {
         )}
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconUserPlus size={14} />} onClick={() => setTechOpen(true)}>{t('list.addTechnicians')}</Button>}
         {canBulkEdit && <Button size="xs" variant="white" leftSection={<IconCoin size={14} />} onClick={() => setCostCentreOpen(true)}>{t('costCentres.change')}</Button>}
+        {canBulkConfirm && <Button size="xs" variant="white" leftSection={<IconChecks size={14} />} loading={confirmCodes.isPending} onClick={() => confirmCodes.mutate()}>{t('codeCheck.confirm')}</Button>}
       </BulkBar>
       <ChangeCostCentreModal ids={selected.map((s) => s.id)} opened={costCentreOpen} onClose={() => setCostCentreOpen(false)} onDone={() => { setSelected([]); void qc.invalidateQueries({ queryKey: ['work-order'] }); }} />
       <Flex align="flex-start" gap="md">
@@ -279,7 +306,7 @@ export function WorkOrdersPage() {
             noRecordsText={t('wo.emptyTitle')} totalRecords={data?.total ?? 0} recordsPerPage={lp.pageSize} page={lp.page} onPageChange={(n) => set({ page: String(n) })}
             recordsPerPageOptions={[25, 50, 100]} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
             sortStatus={lp.sort} onSortStatusChange={lp.setSort}
-            selectedRecords={canBulkStatus || canBulkEdit ? selected : undefined} onSelectedRecordsChange={canBulkStatus || canBulkEdit ? setSelected : undefined}
+            selectedRecords={canSelect ? selected : undefined} onSelectedRecordsChange={canSelect ? setSelected : undefined}
             rowClassName={(r) => (showPanel && r.id === panelId ? 'clickable-row cmx-row-selected' : 'clickable-row')}
             onRowClick={({ record }) => (wide ? setPanelId(record.id) : navigate(`/work-orders/${record.id}`))}
             paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}
