@@ -50,7 +50,7 @@ describe('the past check (0.31.0)', () => {
     expect(counted).toContain('42 jobs would be flagged');
     expect(counted).toContain('A breakdown without a cause, or a symptom without a remedy');
     expect(counted).toContain('A catch-all code was used');
-    expect(counted).not.toContain('Codes without notes'); // no jobs for that reason
+    expect(counted).not.toContain('Codes without notes'); // that reason was dropped in the 3 Dec tuning
     expect(counted).toContain('Flag these jobs');
     expect(counted).toContain('Sam Admin');
     // After the flagging itself: its result, and a new count, not another flagging.

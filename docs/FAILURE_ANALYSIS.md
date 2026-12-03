@@ -73,11 +73,10 @@ work is not checked unless the asset was down, because the failure reports read 
 
 | Label on screen | When it is flagged |
 |---|---|
-| **A breakdown without a cause, or a symptom without a remedy** | Breakdown work, or work where the asset was down, completed with no cause, or with a symptom but no remedy. |
+| **A breakdown without a cause, or a symptom without a remedy** | Breakdown work, or work other than preventive where the asset was down, completed with no cause, or with a symptom but no remedy. |
 | **This combination has never been recorded on this kind of asset** | The cause has never been recorded with that symptom (or the remedy with that cause) in the history of the asset, its model or its category, where that history has at least 10 jobs with both codes. With less history this never fires. |
 | **A strong suggestion was passed over** | The top suggestion for a kind was *High*, and the code chosen was none of the (up to three) suggestions shown for it. Picking the second or third suggestion is not flagged. |
 | **A catch-all code was used** | A chosen code is ticked **Catch-all** in its list. |
-| **Codes without notes** | A code is set but the completion notes are empty. |
 
 **Catch-all codes.** In Settings › Symptoms, Causes and Remedies, tick **Catch-all** on a code like "Other" or "Unknown", which
 tells a supervisor nothing. It is a tick, not a match on the name, because names differ between clients and languages. Work
@@ -101,7 +100,7 @@ People with *Close work orders* review codes. Others see the flags but not the b
 **Finding the list.** Open **Work orders**. The **Code check** filter has three values: **Flagged** (still to check),
 **Reviewed** (confirmed or corrected by a supervisor) and **Flagged or reviewed**. The list also has a **Code check**
 column, shown by itself while the list is filtered on it: the status with the reasons as short tags (*Missing code*, *Unusual
-pair*, *Passed over*, *Catch-all*, *No notes*), and for reviewed work the outcome, *Confirmed* or *Corrected*, with "Was
+pair*, *Passed over*, *Catch-all*), and for reviewed work the outcome, *Confirmed* or *Corrected*, with "Was
 flagged: …" for the old reasons. It is in the export too. The same list opens from:
 
 - the work order's **Codes to check** panel, by **All codes to check**;

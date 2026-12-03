@@ -68,8 +68,11 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private Task<List<WorkOrderCodeCheck>> RowsAsync(Loop.Org org) =>
         DbAsync(fx, db => db.WorkOrderCodeChecks.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == org.Tenant).ToListAsync());
 
-    /// <summary>Two breakdowns missing codes, a catch-all cause, a job with no notes, a clean job, and preventive work (not checked).</summary>
-    private async Task<(Guid Missing1, Guid Missing2, Guid CatchAll, Guid NoNotes)> MixAsync(Loop.Org org)
+    /// <summary>
+    /// Two breakdowns missing codes, a catch-all cause, a job with codes and no notes (clean), a clean job, preventive work (not checked),
+    /// and preventive work with the asset down and no cause (checked, but not Missing).
+    /// </summary>
+    private async Task<(Guid Missing1, Guid Missing2, Guid CatchAll)> MixAsync(Loop.Org org)
     {
         var symptom = await CodeAsync(org.Admin, "/api/symptoms", "LEAK");
         var cause = await CodeAsync(org.Admin, "/api/failure-codes", "SEAL");
@@ -77,13 +80,14 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var missing1 = await DoneAsync(org, WorkType.Breakdown, 2);
         var missing2 = await DoneAsync(org, WorkType.Breakdown, 3, symptom, cause); // a symptom but no remedy
         var catchAll = await DoneAsync(org, WorkType.Corrective, 4, cause: other);
-        var noNotes = await DoneAsync(org, WorkType.Corrective, 5, cause: cause, notes: null);
+        await DoneAsync(org, WorkType.Corrective, 5, cause: cause, notes: null); // codes without notes: clean
         await DoneAsync(org, WorkType.Corrective, 6, cause: cause);
         await DoneAsync(org, WorkType.Preventive, 1, cause: other, notes: null);
-        return (missing1, missing2, catchAll, noNotes);
+        await DoneAsync(org, WorkType.Preventive, 7, down: true); // the asset was down, no cause: not counted
+        return (missing1, missing2, catchAll);
     }
 
-    private static readonly Dictionary<string, int> MixCounts = new() { ["Missing"] = 2, ["CatchAll"] = 1, ["NoNotes"] = 1 };
+    private static readonly Dictionary<string, int> MixCounts = new() { ["Missing"] = 2, ["CatchAll"] = 1 };
 
     [SkippableFact]
     public async Task Count_writes_nothing()
@@ -94,7 +98,7 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await MixAsync(org);
 
         var run = await RunAsync(org.Admin, "Count");
-        Assert.Equal(4, run.GetProperty("total").GetInt32());
+        Assert.Equal(3, run.GetProperty("total").GetInt32());
         Assert.Equal(MixCounts, Counts(run));
         Assert.Equal("Admin", run.GetProperty("requestedByName").GetString());
         Assert.True(run.GetProperty("startedAt").GetDateTimeOffset() <= run.GetProperty("finishedAt").GetDateTimeOffset());
@@ -109,7 +113,7 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var org = await OrgAsync(fx, emailOn: false);
         var old = await DoneAsync(org, WorkType.Breakdown, 13);
         var recent = await DoneAsync(org, WorkType.Breakdown, 11);
-        var down = await DoneAsync(org, WorkType.Preventive, 10, down: true); // preventive, but the asset was down: checked
+        var down = await DoneAsync(org, WorkType.Inspection, 10, down: true); // not breakdown or corrective work, but the asset was down: checked
         await DoneAsync(org, WorkType.Preventive, 1); // not checked work
         var open = await DbAsync(fx, async db => // not finished
         {
@@ -151,7 +155,6 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal([CodeCheckReason.Missing], rows[mix.Missing1].Reasons);
         Assert.Equal([CodeCheckReason.Missing], rows[mix.Missing2].Reasons);
         Assert.Equal([CodeCheckReason.CatchAll], rows[mix.CatchAll].Reasons);
-        Assert.Equal([CodeCheckReason.NoNotes], rows[mix.NoNotes].Reasons);
         Assert.All(rows.Values, r => Assert.Equal((CodeCheckStatus.Flagged, CodeCheckSource.PastCheck), (r.Status, r.Source)));
     }
 
@@ -216,7 +219,7 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
             foreach (var (wo, status, source) in kept)
                 db.WorkOrderCodeChecks.Add(new WorkOrderCodeCheck
                 {
-                    TenantId = org.Tenant, WorkOrderId = wo, Status = status, Source = source, Reasons = [CodeCheckReason.NoNotes], FlaggedAt = at,
+                    TenantId = org.Tenant, WorkOrderId = wo, Status = status, Source = source, Reasons = [CodeCheckReason.CatchAll], FlaggedAt = at,
                     ReviewedAt = status is CodeCheckStatus.Confirmed or CodeCheckStatus.Changed ? at : null,
                 });
             return db.SaveChangesAsync();
@@ -231,7 +234,7 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             var r = rows[wo];
             Assert.Equal((status, source, at), (r.Status, r.Source, r.FlaggedAt));
-            Assert.Equal([CodeCheckReason.NoNotes], r.Reasons);
+            Assert.Equal([CodeCheckReason.CatchAll], r.Reasons);
         }
         Assert.Equal((CodeCheckStatus.Flagged, CodeCheckSource.PastCheck), (rows[fresh].Status, rows[fresh].Source));
     }
@@ -338,10 +341,11 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Add(WorkType.Corrective, 4.5, leak, oth, rpl, p1); // a catch-all
         for (var n = 0; n < 3; n++) await Add(WorkType.Corrective, 2 + n, noise, brg, adj, p3);
         await Add(WorkType.Breakdown, 6, noise, null, null, p3); // missing
-        await Add(WorkType.Preventive, 7, null, null, null, p3, down: true); // the asset was down, no cause
+        await Add(WorkType.Preventive, 7, null, null, null, p3, down: true); // the asset was down, no cause: checked, but not Missing (3 Dec tuning)
+        var preventiveDown = selected[^1];
         for (var n = 0; n < 2; n++) await Add(WorkType.Corrective, 3 + n, noise, old, adj, q1);
         for (var n = 0; n < 2; n++) await Add(WorkType.Breakdown, 5 + n, leak, seal, null, null); // no asset, no remedy
-        await Add(WorkType.Corrective, 8, leak, seal, rpl, p2, notes: " "); // no notes
+        await Add(WorkType.Corrective, 8, leak, seal, rpl, p2, notes: " "); // codes without notes: not flagged (3 Dec tuning)
         await DoneAsync(org, WorkType.Preventive, 1, leak, oth, null, null, p1); // not checked; history only
         await DoneAsync(org, WorkType.Corrective, 14, leak, seal, rpl, asset: p1); // older than 12 months; history only
         await DoneAsync(org, WorkType.Breakdown, 20, leak, brg, adj, asset: p2);
@@ -364,7 +368,7 @@ public class PastCodeCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains(fired.Values, o => o.Reasons.Contains(CodeCheckReason.UnusualPair));
         Assert.Contains(fired.Values, o => o.Reasons.Contains(CodeCheckReason.CatchAll));
         Assert.Contains(fired.Values, o => o.Reasons.Contains(CodeCheckReason.Missing));
-        Assert.Contains(fired.Values, o => o.Reasons.Contains(CodeCheckReason.NoNotes));
+        Assert.DoesNotContain(CodeCheckReason.Missing, live[preventiveDown].Reasons); // the preventive job with the asset down and no cause
         Assert.True(fired.Count < live.Count);
 
         var count = await RunAsync(org.Admin, "Count");

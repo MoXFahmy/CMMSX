@@ -7,7 +7,7 @@ import type { CodeCheckReason, CodeCheckRun, TenantSettings } from '@/api/types'
 import { fromNow, notifyError } from '@/components/utils';
 
 const RUN_KEY = ['code-check-run'];
-const REASONS: CodeCheckReason[] = ['Missing', 'UnusualPair', 'PassedOver', 'CatchAll', 'NoNotes'];
+const REASONS: CodeCheckReason[] = ['Missing', 'UnusualPair', 'PassedOver', 'CatchAll'];
 
 /** A run still waiting or running: the page asks again every few seconds, and starting another is refused. */
 export const runIsActive = (run: CodeCheckRun | null | undefined) => run?.status === 'Queued' || run?.status === 'Running';

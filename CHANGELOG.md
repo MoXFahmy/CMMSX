@@ -36,9 +36,9 @@ the jobs. Full guides: [docs/FAILURE_ANALYSIS.md](docs/FAILURE_ANALYSIS.md) and
 
 ### For supervisors
 - **The code check.** At completion, Breakdown and Corrective work, and any work where the asset was down, is checked once. A job is
-  flagged for one or more of five reasons: **A breakdown without a cause, or a symptom without a remedy**, **This combination has
+  flagged for one or more of four reasons: **A breakdown without a cause, or a symptom without a remedy** (preventive work isn't counted for this one), **This combination has
   never been recorded on this kind of asset**, **A strong suggestion was passed over** (the top suggestion was high and the code
-  chosen was none of those shown), **A catch-all code was used** and **Codes without notes**.
+  chosen was none of those shown), and **A catch-all code was used**.
 - **Codes to check.** The work order list has a **Code check** filter (**Flagged**, **Reviewed**, **Flagged or reviewed**) and a
   **Code check** column with the status and the reasons. The list is saved as a view and pinned to the home page like any other.
   Links to it are on the work order, Failure analysis and the Failure tree.

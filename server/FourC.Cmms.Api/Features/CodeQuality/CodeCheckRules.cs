@@ -2,8 +2,8 @@ using FourC.Cmms.Core.Work;
 
 namespace FourC.Cmms.Api.Features.CodeQuality;
 
-/// <summary>What the rules read about one finished job: its type, codes and notes, and the history around it.</summary>
-public sealed record CodeCheckInput(WorkType Type, bool AssetWasDown, Guid? SymptomId, Guid? CauseId, Guid? RemedyId, string? CompletionNotes,
+/// <summary>What the rules read about one finished job: its type, codes, and the history around it.</summary>
+public sealed record CodeCheckInput(WorkType Type, bool AssetWasDown, Guid? SymptomId, Guid? CauseId, Guid? RemedyId,
     CodeHistoryTiers History, IReadOnlySet<Guid> CatchAll, IReadOnlySet<Guid> Inactive);
 
 /// <summary>The reasons that fired (in enum order, empty when none) and each kind's top suggestion (null when there is none).</summary>
@@ -27,7 +27,8 @@ public static class CodeCheckRules
         var chosen = new (Guid? Code, IReadOnlyList<CodeSuggestion> Shown)[] { (i.SymptomId, symptoms), (i.CauseId, causes), (i.RemedyId, remedies) };
 
         var reasons = new List<CodeCheckReason>();
-        if ((i.Type == WorkType.Breakdown || i.AssetWasDown) && (i.CauseId is null || (i.SymptomId is not null && i.RemedyId is null)))
+        // Breakdown work always counts; other work only when the asset was down, and never preventive work.
+        if ((i.Type == WorkType.Breakdown || (i.AssetWasDown && i.Type != WorkType.Preventive)) && (i.CauseId is null || (i.SymptomId is not null && i.RemedyId is null)))
             reasons.Add(CodeCheckReason.Missing);
         if (Unusual(i.History, i.SymptomId, i.CauseId, r => r.SymptomId, r => r.CauseId) || Unusual(i.History, i.CauseId, i.RemedyId, r => r.CauseId, r => r.RemedyId))
             reasons.Add(CodeCheckReason.UnusualPair);
@@ -36,8 +37,6 @@ public static class CodeCheckRules
             reasons.Add(CodeCheckReason.PassedOver);
         if (chosen.Any(x => x.Code is { } code && i.CatchAll.Contains(code)))
             reasons.Add(CodeCheckReason.CatchAll);
-        if (chosen.Any(x => x.Code is not null) && string.IsNullOrWhiteSpace(i.CompletionNotes))
-            reasons.Add(CodeCheckReason.NoNotes);
         return new CodeCheckOutcome(reasons, symptom, cause, remedy);
     }
 

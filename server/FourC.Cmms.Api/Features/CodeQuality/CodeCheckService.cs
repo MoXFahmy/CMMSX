@@ -30,7 +30,7 @@ public static class CodeCheckService
 
     /// <summary>The code check's input for a work order, from its history and the organization's code lists.</summary>
     public static CodeCheckInput InputOf(WorkOrder w, CodeHistoryTiers history, CodeLists lists) =>
-        new(w.Type, w.AssetWasDown, w.SymptomId, w.FailureCodeId, w.RemedyId, w.CompletionNotes, history, lists.CatchAll, lists.Inactive);
+        new(w.Type, w.AssetWasDown, w.SymptomId, w.FailureCodeId, w.RemedyId, history, lists.CatchAll, lists.Inactive);
 
     private static async Task<CodeHistoryTiers> HistoryAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct)
     {

@@ -12,8 +12,8 @@ public class CodeCheckRulesTests
     private static readonly Guid S1 = Guid.NewGuid(), S2 = Guid.NewGuid(), C1 = Guid.NewGuid(), C2 = Guid.NewGuid(), R1 = Guid.NewGuid(), R2 = Guid.NewGuid();
 
     private static CodeCheckInput Input(WorkType type = WorkType.Corrective, bool down = false, Guid? s = null, Guid? c = null, Guid? r = null,
-        string? notes = "Replaced the seal", CodeHistoryTiers? history = null, IReadOnlySet<Guid>? catchAll = null, IReadOnlySet<Guid>? inactive = null) =>
-        new(type, down, s, c, r, notes, history ?? NoHistory, catchAll ?? new HashSet<Guid>(), inactive ?? new HashSet<Guid>());
+        CodeHistoryTiers? history = null, IReadOnlySet<Guid>? catchAll = null, IReadOnlySet<Guid>? inactive = null) =>
+        new(type, down, s, c, r, history ?? NoHistory, catchAll ?? new HashSet<Guid>(), inactive ?? new HashSet<Guid>());
 
     private static HistoryRow Row(Guid? s, Guid? c, Guid? r, int count) => new(s, c, r, count, T0);
 
@@ -33,9 +33,28 @@ public class CodeCheckRulesTests
     public void Missing_when_symptom_but_no_remedy_and_asset_down()
     {
         Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Corrective, down: true, s: S1, c: C1)));
-        Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Preventive, down: true, s: S1, c: C1)));
+        Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Inspection, down: true, s: S1, c: C1)));
         Assert.Empty(Reasons(Input(WorkType.Corrective, down: true, s: S1, c: C1, r: R1)));
         Assert.Empty(Reasons(Input(WorkType.Corrective, down: false, s: S1, c: C1)));
+    }
+
+    [Fact]
+    public void Missing_not_for_preventive_with_the_asset_down()
+    {
+        Assert.Empty(Reasons(Input(WorkType.Preventive, down: true)));
+        Assert.Empty(Reasons(Input(WorkType.Preventive, down: true, s: S1, c: C1)));
+    }
+
+    [Fact]
+    public void Missing_for_corrective_with_the_asset_down()
+    {
+        Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Corrective, down: true)));
+    }
+
+    [Fact]
+    public void Missing_for_breakdown_without_the_asset_down()
+    {
+        Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Breakdown, down: false)));
     }
 
     [Fact]
@@ -43,7 +62,6 @@ public class CodeCheckRulesTests
     {
         Assert.True(CodeCheckRules.IsChecked(WorkType.Corrective, false));
         Assert.Empty(Reasons(Input(WorkType.Corrective)));
-        Assert.Empty(Reasons(Input(WorkType.Corrective, notes: null)));
     }
 
     [Fact]
@@ -140,12 +158,13 @@ public class CodeCheckRulesTests
     }
 
     [Fact]
-    public void NoNotes_whitespace_is_empty()
+    public void Codes_without_notes_are_not_flagged()
     {
-        Assert.Equal([CodeCheckReason.NoNotes], Reasons(Input(c: C1, notes: "   ")));
-        Assert.Equal([CodeCheckReason.NoNotes], Reasons(Input(s: S1, notes: null)));
-        Assert.Empty(Reasons(Input(notes: " ")));
-        Assert.Empty(Reasons(Input(c: C1, notes: "Tightened the coupling")));
+        // The rules read the codes and the history, not the notes (0.31.0 tuning): a job with codes is flagged only for the code reasons.
+        Assert.Empty(Reasons(Input(c: C1)));
+        Assert.Empty(Reasons(Input(s: S1, c: C1, r: R1)));
+        Assert.Equal([CodeCheckReason.Missing], Reasons(Input(WorkType.Breakdown, s: S1)));
+        Assert.Equal([CodeCheckReason.CatchAll], Reasons(Input(c: C1, catchAll: new HashSet<Guid> { C1 })));
     }
 
     [Fact]
@@ -171,8 +190,8 @@ public class CodeCheckRulesTests
     public void Reasons_come_in_one_order()
     {
         var h = new CodeHistoryTiers([Row(S1, C2, R1, 10)], [], [], []);
-        var reasons = Reasons(Input(WorkType.Breakdown, s: S1, c: C1, notes: null, history: h, catchAll: new HashSet<Guid> { C1 }));
-        Assert.Equal([CodeCheckReason.Missing, CodeCheckReason.UnusualPair, CodeCheckReason.PassedOver, CodeCheckReason.CatchAll, CodeCheckReason.NoNotes], reasons);
+        var reasons = Reasons(Input(WorkType.Breakdown, s: S1, c: C1, history: h, catchAll: new HashSet<Guid> { C1 }));
+        Assert.Equal([CodeCheckReason.Missing, CodeCheckReason.UnusualPair, CodeCheckReason.PassedOver, CodeCheckReason.CatchAll], reasons);
     }
 
     [Fact]
@@ -239,8 +258,8 @@ public class CodeCheckRulesTests
         var w = Work(c: C1);
         var row = Existing(w, CodeCheckStatus.Cleared, c: C2);
         row.ReviewedAt = T0.AddDays(-1); row.ReviewedById = Guid.NewGuid(); row.ReviewedByName = "Earlier reviewer";
-        Assert.Null(CodeCheckService.ApplyOutcome(row, w, Fired(CodeCheckReason.NoNotes), CodeCheckSource.Completion, T0));
-        AssertRefreshed(row, w, CodeCheckReason.NoNotes);
+        Assert.Null(CodeCheckService.ApplyOutcome(row, w, Fired(CodeCheckReason.CatchAll), CodeCheckSource.Completion, T0));
+        AssertRefreshed(row, w, CodeCheckReason.CatchAll);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ namespace FourC.Cmms.Tests;
 
 /// <summary>
 /// 0.31.0 "Done means": the release's promise checked end to end on one realistic, seeded organization. Thirty assets (three categories,
-/// two models each, five assets per model), about 400 finished corrective and breakdown jobs over eleven months, and twenty planted errors.
+/// two models each, five assets per model), about 400 finished corrective and breakdown jobs over eleven months, and fifteen planted errors.
 /// Everything comes from one <c>Random(310)</c>, dates are relative to one <c>now</c>, and the ids are drawn from the same generator, so a
 /// run measures the same numbers every time.
 /// </summary>
@@ -193,15 +193,12 @@ public class CleanCodesSeededTests(ApiFixture fx, ITestOutputHelper output) : IC
             Assert.NotEmpty(never);
             planted.Add(NewJob(asset, "planted", symptoms[m.Dominant.S].Id, never[rng.Next(never.Count)], remedies[m.Dominant.R].Id, RandomNote(), CodeCheckReason.UnusualPair));
 
-            // CatchAll: the catch-all cause. NoNotes: the dominant codes and no notes (missing, empty or blank).
+            // CatchAll: the catch-all cause.
             var other = free[PlantedEach + n];
             var om = modelOf(other);
             planted.Add(NewJob(other, "planted", symptoms[om.Dominant.S].Id, causes[9].Id, remedies[om.Dominant.R].Id, RandomNote(), CodeCheckReason.CatchAll));
-            var silent = free[2 * PlantedEach + n];
-            var sm = modelOf(silent);
-            planted.Add(NewJob(silent, "planted", symptoms[sm.Dominant.S].Id, causes[sm.Dominant.C].Id, remedies[sm.Dominant.R].Id, n % 3 == 0 ? null : n % 3 == 1 ? "" : "  ", CodeCheckReason.NoNotes));
         }
-        Assert.Equal(4 * PlantedEach, planted.Count);
+        Assert.Equal(3 * PlantedEach, planted.Count);
         Assert.Equal(PlantedEach, planted.Count(p => p.Planted == CodeCheckReason.PassedOver));
         jobs.AddRange(planted);
 

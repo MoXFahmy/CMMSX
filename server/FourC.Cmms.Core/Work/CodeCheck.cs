@@ -18,7 +18,7 @@ public enum CodeCheckStatus { Flagged = 1, Confirmed = 2, Changed = 3, Cleared =
 public enum CodeCheckSource { Completion = 1, PastCheck = 2, Manual = 3 }
 
 /// <summary>Why the codes were flagged (spec §4).</summary>
-public enum CodeCheckReason { Missing = 1, UnusualPair = 2, PassedOver = 3, CatchAll = 4, NoNotes = 5 }
+public enum CodeCheckReason { Missing = 1, UnusualPair = 2, PassedOver = 3, CatchAll = 4 }
 
 /// <summary>
 /// The code check of one work order (0.31.0). A row exists only once a rule has fired on the work order or a supervisor has corrected

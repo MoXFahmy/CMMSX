@@ -2384,15 +2384,13 @@
       "Missing": "A breakdown without a cause, or a symptom without a remedy",
       "UnusualPair": "This combination has never been recorded on this kind of asset",
       "PassedOver": "A strong suggestion was passed over",
-      "CatchAll": "A catch-all code was used",
-      "NoNotes": "Codes without notes"
+      "CatchAll": "A catch-all code was used"
     },
     "tag": {
       "Missing": "Missing code",
       "UnusualPair": "Unusual pair",
       "PassedOver": "Passed over",
-      "CatchAll": "Catch-all",
-      "NoNotes": "No notes"
+      "CatchAll": "Catch-all"
     },
     "source": {
       "Completion": "Flagged when completed",

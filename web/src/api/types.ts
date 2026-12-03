@@ -300,7 +300,7 @@ export type WorkOrderDetail = {
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
-export type CodeCheckReason = 'Missing' | 'UnusualPair' | 'PassedOver' | 'CatchAll' | 'NoNotes';
+export type CodeCheckReason = 'Missing' | 'UnusualPair' | 'PassedOver' | 'CatchAll';
 export type CodeCheckSource = 'Completion' | 'PastCheck' | 'Manual';
 /** The past check (0.31.0): a count of the last 12 months' work that would be flagged, or the flagging itself. */
 export type CodeCheckRun = {

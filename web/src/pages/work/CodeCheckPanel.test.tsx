@@ -31,9 +31,10 @@ describe('codes to check on the work order (0.31.0)', () => {
   });
 
   it('shows every reason in words', () => {
-    const html = panel(wo({ codeCheck: { ...flagged, reasons: ['Missing', 'UnusualPair', 'PassedOver', 'CatchAll', 'NoNotes'] } }), true);
+    const html = panel(wo({ codeCheck: { ...flagged, reasons: ['Missing', 'UnusualPair', 'PassedOver', 'CatchAll'] } }), true);
     for (const line of ['A breakdown without a cause, or a symptom without a remedy', 'This combination has never been recorded on this kind of asset',
-      'A strong suggestion was passed over', 'A catch-all code was used', 'Codes without notes']) expect(html).toContain(line);
+      'A strong suggestion was passed over', 'A catch-all code was used']) expect(html).toContain(line);
+    expect(html).not.toContain('Codes without notes'); // dropped in the 3 Dec tuning
   });
 
   it('shows only on finished work that is still flagged', () => {
@@ -46,10 +47,11 @@ describe('codes to check on the work order (0.31.0)', () => {
 
 describe('the list\'s code check column (0.31.0)', () => {
   it('tags a flagged row with its reasons', () => {
-    const html = renderHtml(<CodeCheckCell status="Flagged" reasons={['Missing', 'NoNotes']} />);
+    const html = renderHtml(<CodeCheckCell status="Flagged" reasons={['Missing', 'PassedOver']} />);
     expect(html).toContain('Flagged');
     expect(html).toContain('Missing code');
-    expect(html).toContain('No notes');
+    expect(html).toContain('Passed over');
+    expect(html).not.toContain('No notes');
     expect(html).not.toContain('Was flagged');
   });
 
@@ -57,7 +59,7 @@ describe('the list\'s code check column (0.31.0)', () => {
     const html = renderHtml(<CodeCheckCell status="Changed" reasons={['Missing', 'CatchAll']} />);
     expect(html).toContain('Corrected');
     expect(html).toContain('Was flagged: Missing code, Catch-all');
-    expect(renderHtml(<CodeCheckCell status="Confirmed" reasons={['NoNotes']} />)).toContain('Was flagged: No notes');
+    expect(renderHtml(<CodeCheckCell status="Confirmed" reasons={['UnusualPair']} />)).toContain('Was flagged: Unusual pair');
     // A supervisor's own correction of unflagged work has no reasons to show.
     expect(renderHtml(<CodeCheckCell status="Changed" reasons={[]} />)).not.toContain('Was flagged');
   });
