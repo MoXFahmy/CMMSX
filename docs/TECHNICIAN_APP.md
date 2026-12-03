@@ -30,6 +30,7 @@ shows the open work orders that employee is assigned to (up to 300, earliest due
 | Mark the asset stopped or back running, add a PM checklist, attach a video or document | Yes |
 | Log hours for the crew, cancel the job, create a work order | Yes, with the permission (see below) |
 | Take nameplate photos, then check and save a reading | Photos, checking and saving: yes. The reading itself needs a connection (0.32.0) |
+| Request parts for a job, cancel a request, count a cycle-count list (0.34.0) | Yes (see *Part requests, parts ready and count lists*) |
 
 Changes wait on the phone (also when the app is closed) and are sent in order as soon as it is online again: the app
 tries every 30 seconds, at once when the signal returns, and when you tap *Refresh now* on the **Sync** page. The copy of
@@ -193,6 +194,57 @@ technician taps **Save ticked values**. The full guide, with the review screen's
 
 The phone gets this with the server and needs nothing installed. A phone that hasn't refreshed its copy since the deploy shows the
 button after its next refresh (every 15 minutes while online).
+
+## Part requests, parts ready and count lists (0.34.0)
+
+Nothing here changes until the store uses it. A phone gets all of it with the server and needs nothing installed. A phone that hasn't
+refreshed its copy since the deploy shows it after its next refresh (every 15 minutes while online). The store-side guides are in
+[STORES_AND_KITS.md](STORES_AND_KITS.md).
+
+### Request parts
+
+On a job, *Parts*, tap **Request parts**. Anyone who can do the job (*Execute work orders*) may, with or without permission to issue
+stock.
+
+1. Search for the part, or scan its label.
+2. Choose the **Store**. It starts on the job's store. When the job already plans this part, the store of that planned line is used and
+   can't be changed ("The job already plans this part from this store.").
+3. Enter the quantity. Optionally set **Needed by**. Leave it empty for the job's start day.
+4. Tap **Send request**.
+
+A request waits on the phone like any other change and is sent when there is a signal. Sent twice, it counts once.
+
+- **A request adds to the job's plan.** With 4 planned and a request for 2, the job plans 6. If the job has already used parts beyond its
+  plan, the request is counted from what was used.
+- **The store keeper sees it** on the pick list for the day it is needed, "asked by" your name, even when the job's planned start is
+  later.
+- **The job shows each request** as **Requested**, then **Ready** after the store keeper marks the job ready, then **Used** once the
+  parts are issued. Requests by someone else on the same job show "asked by someone else".
+- **Cancel** your own request with the **Cancel** button on it, until something is issued against it. Cancelling lowers the planned
+  quantity by the request's own amount, never below what was issued. Other requests and the planner's own quantity are untouched. A
+  request still waiting on the phone is simply discarded.
+- **Without permission to issue stock**, *Used* still asks for the parts as in 0.11.0, and now also records a request for the amount
+  the plan went up by, if any.
+
+### Parts ready
+
+When the store keeper marks a job's parts ready, each assigned technician and team member with the app gets a notification: "Parts for
+WO-123 are ready at MGM-SP, bin STG". If some rows are still short it says "Some parts for WO-123 are ready at …". Tapping it opens the
+job, which shows a **Parts ready** badge. You get no notification for your own marking. The text comes in the phone's language.
+
+### Cycle-count lists
+
+A cycle count (opened in the office with **Count today's parts**) appears under *Open stock counts* like any count. Its page lists the
+parts to count, in bin order, with **To count: 3 of 33 done** and a tick on each part counted. Tap a part, enter the quantity and save,
+offline too. You can also count a part that isn't on the list. Serial and shelf-life parts are never on a list: count units and batches
+in the office.
+
+### Unit condition
+
+When the organization tracks unit condition, the *Fit a unit* picker shows each unit's condition, for example "SN 4471 · Refurbished".
+When it doesn't, nothing is shown.
+
+Receiving shipments is **not** on the phone in this release. Do it on the web. Phones still receive purchase orders.
 
 ## Safety
 

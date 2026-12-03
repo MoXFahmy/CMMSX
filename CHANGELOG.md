@@ -4,6 +4,83 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.34.0] - 2026-12-04
+
+Kits, ABC classes, cycle counts and staging. The store room gets **kits** (a part made of other parts, assembled into stock and broken
+back), **ABC classes** with **cycle counting** (a few lines counted each working day, spread so a store is never flooded), **pick
+lists** with a **staging bin** and a "parts ready" push, **shipments** between stores (stock in transit counts in neither store),
+**condition** for serial units, and **part requests** from the phone.
+**Nothing changes for an organization until an administrator sets it up.** Kits exist only when someone makes one. **Cycle counting is
+off by default** and so is **unit condition**; both are switched on in the new Settings › **Inventory** page. Staging changes nothing
+until someone stages, and with nothing staged, reservations and the *Short for work* list are exactly as before. Transfers between
+two stores of one site still arrive at once by default. The change adds the kit, shipment, part-request and count-list tables, new
+columns on parts, stock levels, stores, stock counts, planned parts, work orders and assets, and two new stock move types (kit out and
+kit in), in one migration applied when the new version starts. There are no new permissions, no new stack parameters and no new
+secrets. **Phones get part requests, parts ready, cycle-count lists and unit condition with the deploy and need nothing installed**; a
+phone shows them after its next refresh. Receiving shipments, assembling kits and the pick list are web only. Full guides:
+[docs/STORES_AND_KITS.md](docs/STORES_AND_KITS.md), [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#part-requests-parts-ready-and-count-lists-0340)
+and [docs/SERIAL_PARTS.md](docs/SERIAL_PARTS.md#unit-condition-and-value-0340).
+
+### For administrators
+- **Settings › Inventory** (new). **Count stock in cycles** (off), **Class A share** 80 % and **Class B share** 15 % (class C is the
+  rest), **Days between counts** A 30, B 90 and C 365, **Lines a day, by store** (empty means what keeps up, shown beside the box),
+  **Track the condition of units** (off) with **Refurbished is worth** 80 % and **Used is worth** 50 %, and the **Shipment number
+  prefix** (`TR-`). Only *Manage settings* edits it. Switching cycle counting on classes every part and gives it a count date in one
+  step: if anything fails, nothing is saved.
+- **A staging bin** on each store (Inventory › Stores), shown on the pick list and in the "parts ready" push.
+- **Classes.** Calculated from the value issued over the last 12 months, per store, at once when cycle counting is switched on, on the
+  1st of each month in the organization's time zone, and on **Recalculate classes**. A class can be set by hand and then stays.
+
+### For store keepers and office users
+- **Kits.** A part's **Kit** tab: **Make this a kit** with the parts inside, **Assemble** and **Break apart** in a store. Assembling
+  is all or nothing and costs one kit at the parts' total cost; breaking returns the value in full. A kit is planned, reserved,
+  issued and counted as one line. A short kit shows the parts needed to assemble it on *Short for work*, with an **Assemble** button;
+  those parts can go on a purchase request, and kits never appear in the purchase proposal. A kit's parts can't be kits, serial
+  parts or shelf-life parts.
+- **Cycle counts** (Inventory, when on). Per store: due today, overdue, the next four weeks by class, and the class split. **Count
+  today's parts** opens a stock count named `<store code> cycle <yyyy-MM-dd>` with the parts due, overdue first, then A, B and C,
+  in bin order, up to the daily number. Its list is fixed when it starts, a store has one open at a time, and it refuses to start
+  when nothing is due. Any posted count resets the clock for the parts it counted. The web stock-take now sends every line with a
+  count entered, so parts confirmed correct are recorded as counted.
+- **Count dates are spread.** Each part has a fixed place in its class's cycle, so switching on, and a full stock-take, never flood a
+  store. A date on a day off moves **forward** to one of the next working days, fixed for each part and store, never backwards and
+  never before today, so a part may be counted up to about a working week after its exact day.
+- **Pick lists** (Inventory). For a store and a day (late jobs marked **Late**) or for one work order, in bin order or by job, with
+  **Print**. Tick a row to **stage** it. Staging moves no stock, and staged stock is served first when stock is shared out to jobs.
+  **Mark ready** (or **Mark all staged jobs ready**) puts **Parts ready** on the job and pushes the assigned technicians. Issuing
+  clears the marks. **To put back** lists staged stock no job needs now.
+- **Shipments** (Inventory › **Transfers**). Ship several parts from one store to another: the stock leaves the sender at once and is in
+  neither store until it is received, in whole or in part. **Send back** returns what is still in transit, and **Close short**
+  writes off a loss with a reason; the sender's balance ends unchanged and the loss shows in its ledger. The transfer form starts on
+  **Ship (arrives later)** between sites and **Arrives now** within a site. A keeper limited to one site may ship to any store of the
+  organization. Serial parts can't be shipped.
+- **In transit in the reports.** Stock valuation has an **In transit** line for each receiving store (valued at the current average
+  cost, so shipping and receiving leave the total unchanged). The purchase proposal counts it as on order, and *Short for work* shows
+  "n on its way". A part's page shows what is on the way to a store.
+
+### For technicians
+- **Request parts** on a job: part, store, quantity and an optional **Needed by**. It works offline, sent twice counts once, and a
+  request **adds** to the job's planned parts. The job shows **Requested**, **Ready** and **Used**, and the requester can cancel until
+  something is issued. The request shows on the pick list with the technician's name.
+- **Parts ready.** A notification, "Parts for WO-123 are ready at MGM-SP, bin STG", opens the job, which shows a **Parts ready** badge.
+- **Cycle-count list.** A cycle count's page shows the parts to count in bin order with **To count: 3 of 33 done**.
+- **Without permission to issue stock**, *Used* now also records a request for the amount the plan went up by.
+- **Receiving shipments is not on the phone in this release.**
+
+### Serial units
+- **Condition** (off by default): **New**, **Refurbished** or **Used**, worth 100, 80 and 50 % of the part's value. With it on, a unit
+  from a purchase order is New, one back from repair is Refurbished, one removed into a store is Used, and a found unit gets the
+  condition chosen when registering. Every unit move posts at the unit's condition value, so a Refurbished unit fitted to a job
+  charges the job 80 %. A condition can be set by hand (*Manage inventory*): it is recorded and posts no stock. Every screen that values
+  serial stock adds up its units at their rates. It shows on the Units tab, the Serial units list (with a filter), the unit's page and
+  the phone's *Fit a unit* picker.
+
+### Fixes
+- **A request or "Used" for a part the job already plans from another store** no longer tries to add a second line, which the unique
+  index refused: the existing line is raised.
+- **Count dates and request dates use the organization's local day**, not UTC: a count posted just after local midnight was dated the
+  day before.
+
 ## [0.32.0] - 2026-12-03
 
 Nameplates and specifications. An asset's ratings (power, voltage, speed, flow and so on) become proper **specification fields** with

@@ -106,6 +106,44 @@ Each unit shows its **repair count** and **total repair cost**.
 - **Alert bell**: "Units reaching end of life" (within 30 days, not scrapped) for people who view inventory; it opens the units list.
 - **Labels**: tick units on the Units tab and **Print labels** (they print as asset labels).
 
+## Unit condition and value (0.34.0)
+
+A unit can be **New**, **Refurbished** or **Used**, and each is worth its own share of the part's value. This is **off by default**.
+An administrator switches it on in Settings › Inventory, **Track the condition of units**, and sets **Refurbished is worth** (80 %) and
+**Used is worth** (50 %). New is always 100 %. With it off, nothing about conditions shows, conditions never change on their own and
+every unit move costs the part's full average cost, as before. Only serial units have a condition: parts counted by quantity don't.
+
+With it on:
+
+| What happens to the unit | Its condition |
+| --- | --- |
+| Received from a purchase order | New |
+| Registered as found | Chosen when registering (**Condition**, New to start with) |
+| Back from repair | Refurbished |
+| Removed from a machine back into a store | Used |
+| Set by hand | Any, see below |
+
+Units that existed before always read as New.
+
+- **The part's average cost is the value of a New unit.** Every unit move posts at the unit's condition value at the moment of the
+  move: its average cost times its rate. That covers fitting, removing, registering a found unit, sending for repair, transferring and
+  scrapping. A move that changes the condition uses the new one: a unit removed to the store comes back at the Used value, and a unit
+  back from repair comes in at the Refurbished value.
+- **A repair raises the value, on purpose.** A unit that goes Used to Refurbished is worth 80 % instead of 50 %. The repair's cost stays
+  on the unit's history, as before.
+- **Setting a condition by hand.** With *Manage inventory*, on the part's **Units** tab choose **Set condition** from a unit's menu.
+  It is recorded on the unit's history as "Condition changed", with the old and new condition, and posts no stock.
+- **Value on screen.** With conditions on, every screen that values a serial part's stock adds up its units, each at its own rate and
+  the current average cost: the stock valuation report, the stores list, the part page, the parts list and the dormant stock report. With
+  conditions off, each shows quantity × average cost.
+- **Where the condition shows.** The **Condition** column on the part's Units tab and on the Serial units list, which also filters by
+  **Condition** (**All conditions**), the unit's page, and the phone's *Fit a unit* picker ("SN 4471 · Refurbished"). The phone shows it
+  only when the setting is on.
+- **A unit that moves on a work order** charges the job at its condition value: a Refurbished unit fitted to a job charges the job 80 %
+  of the part's value.
+
+Full details of stores, kits, cycle counts and shipments are in [STORES_AND_KITS.md](STORES_AND_KITS.md).
+
 ## Counts and import
 
 - New stock counts leave serial parts out; the count says how many it left out. Their units are checked on the part's Units tab.
