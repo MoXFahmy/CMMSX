@@ -172,6 +172,8 @@ export type CustomField = {
   /** 0.32.0: a specification (any type); unit and range are for Number fields. `starterKey` is set only by attaching a template. */
   isSpecification?: boolean; unit?: string | null; min?: number | null; max?: number | null; labelAr?: string | null; starterKey?: string | null;
 };
+/** An asset custom field to print on a job card: its label and the asset's value (0.23.0; shared by the print and specs helpers in 0.32.0). */
+export type PrintedField = { key: string; label: string; value?: string | null };
 /** A specification template (0.32.0), already in the reader's language. */
 export type SpecStarterRating = { key: string; label: string; type: CustomFieldType; unit: string | null; options: string[] | null };
 export type SpecStarter = { key: string; name: string; ratings: SpecStarterRating[] };

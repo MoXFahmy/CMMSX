@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Group, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { WorkOrderDetail } from '@/api/types';
+import type { PrintedField, WorkOrderDetail } from '@/api/types';
 import { printedStep } from '@/components/measure';
 import { fmtDate, fmtDateTime, fmtQty } from '@/components/utils';
 import { blocksInOrder, layoutText, pairRows, shows, type PrintBlock, type PrintLayout } from './layouts';
@@ -11,9 +11,6 @@ import { pick, safetyText } from '@/components/bilingual';
 /** Blank rows for the technician to fill in by hand. */
 const BLANK_ROWS = 4;
 const line = { borderBottom: '1px solid #000', minHeight: 26 } as const;
-
-/** An asset custom field to print: its label and the asset's value. */
-export type PrintedField = { key: string; label: string; value?: string | null };
 
 /**
  * The job card's content (0.23.0): today's paper split into blocks, printed in the layout's order with its fields. The header

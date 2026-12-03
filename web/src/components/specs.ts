@@ -1,7 +1,6 @@
-import type { CustomField } from '@/api/types';
+import type { CustomField, PrintedField } from '@/api/types';
 import { aiOn, type AiStatus } from '@/components/aiStatus';
 import { pick } from '@/components/bilingual';
-import type { PrintedField } from '@/print/JobCardBody';
 
 /**
  * Specification ratings on screen and on paper (0.32.0). A rating is one value ("15"), a pair or triple ("400/690") or a range

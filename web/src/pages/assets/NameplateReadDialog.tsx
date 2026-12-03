@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Alert, Box, Button, Group, Image, Loader, Modal, SimpleGrid, Stack, Text } from '@mantine/core';
 import { Dropzone, type FileRejection } from '@mantine/dropzone';
 import { useQueryClient } from '@tanstack/react-query';
@@ -7,10 +7,11 @@ import { IconCamera, IconRefresh, IconX } from '@tabler/icons-react';
 import { api, post } from '@/api/client';
 import type { NameplateReadingView, NameplateSaveInput } from '@/api/types';
 import { NameplateReview } from '@/components/nameplate/NameplateReview';
+import { useNameplateReading } from '@/components/nameplate/NameplateTracker';
 import { isWorking } from '@/components/nameplate/review';
+import { shouldTrack, trackReading, untrackReading } from '@/components/nameplate/tracking';
 import { confirmAction } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
-import { trackReading, untrackReading, useNameplateReading } from './nameplateTracker';
 
 /** The server's limits (NameplateEndpoints): 1 to 3 photos, each a JPEG, PNG or WebP of at most 10 MB. */
 const MAX_PHOTOS = 3;
@@ -26,8 +27,9 @@ type Props = {
 
 /**
  * Read nameplate (0.32.0): pick or drop 1–3 photos of the plate, send them, wait while they are read (asked every 3 s), then check the
- * values. Closing while it is still being read keeps watching it while the app is open; a notice links back to the asset. Mount it only
- * while open, so each opening starts fresh.
+ * values. However it goes away while the reading is still to come (Close, the X, Escape, a route change, or closed during the upload),
+ * the reading is watched while the app is open and a notice links back to the asset. Mount it only while open, so each opening starts
+ * fresh.
  */
 export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Props) {
   const { t } = useTranslation();
@@ -50,16 +52,26 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
   // While the dialog shows a reading, it gives no notice for it.
   useEffect(() => { if (readingId) untrackReading(readingId); }, [readingId]);
 
+  // The hand-off to the tracker, however the dialog goes away: on unmount, from the last state it showed. An upload that finishes after
+  // it has gone is handed over in `send`.
+  const mounted = useRef(true);
+  const last = useRef({ readingId, reading, error, asset });
+  useEffect(() => { last.current = { readingId, reading, error, asset }; });
+  useEffect(() => {
+    mounted.current = true;
+    if (last.current.readingId) untrackReading(last.current.readingId); // back after development's simulated unmount
+    return () => {
+      mounted.current = false;
+      const l = last.current;
+      if (l.readingId && shouldTrack(l.readingId, l.reading, l.error)) trackReading({ id: l.readingId, assetId: l.asset.id, label: l.asset.assetNumber });
+    };
+  }, []);
+
   const refreshWaiting = () => {
     void qc.invalidateQueries({ queryKey: ['nameplate-readings', asset.id] });
     void qc.invalidateQueries({ queryKey: ['ai-status'] });
   };
 
-  const close = () => {
-    const stillReading = !gone && (reading ? isWorking(reading.status) : !error);
-    if (readingId && stillReading) trackReading({ id: readingId, assetId: asset.id, label: asset.assetNumber });
-    onClose();
-  };
 
   const add = (dropped: File[]) => {
     const next = [...files, ...dropped];
@@ -75,9 +87,11 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
       const fd = new FormData();
       files.forEach((f) => fd.append('photos', f));
       const created = await api<{ id: string }>(`/assets/${asset.id}/nameplate-readings`, { method: 'POST', body: fd });
+      refreshWaiting();
+      // Closed while the photos were going up: the reading exists and is queued, so watch it.
+      if (!mounted.current) { trackReading({ id: created.id, assetId: asset.id, label: asset.assetNumber }); return; }
       setFiles([]);
       setReadingId(created.id);
-      refreshWaiting();
     } catch (e) { notifyError(e); } finally { setSending(false); }
   };
 
@@ -138,7 +152,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
             </SimpleGrid>
           )}
           <Group justify="flex-end" gap="xs">
-            <Button variant="default" onClick={close}>{t('common.cancel')}</Button>
+            <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
             <Button onClick={() => void send()} disabled={files.length === 0} loading={sending}>{t('nameplate.send')}</Button>
           </Group>
         </Stack>
@@ -161,7 +175,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
           <Loader size="md" />
           <Text fw={500}>{t('nameplate.reading')}</Text>
           <Text size="sm" c="dimmed" ta="center">{t('nameplate.readingHint')}</Text>
-          <Button variant="default" mt="xs" onClick={close}>{t('common.close')}</Button>
+          <Button variant="default" mt="xs" onClick={onClose}>{t('common.close')}</Button>
         </Stack>
       );
     }
@@ -187,7 +201,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
   };
 
   return (
-    <Modal opened onClose={close} size="lg" title={t('nameplate.dialogTitle', { asset: asset.assetNumber })}>
+    <Modal opened onClose={onClose} size="lg" title={t('nameplate.dialogTitle', { asset: asset.assetNumber })}>
       {body()}
     </Modal>
   );
