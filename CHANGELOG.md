@@ -16,7 +16,8 @@ organization that has switched the AI assistant on and has **Nameplate readings 
 ceiling of 2,000). Templates, the filter, compare and the specification sheet don't use AI. The new custom-field columns (specification
 mark, unit, range, Arabic label and starter key), the asset's "Also on the plate" text, the nameplate-photo mark on attachments,
 the new `NameplateReading` table and the new **Record nameplates** permission (added to the existing Technician and Maintenance
-Manager roles) are one migration, applied when the new version starts. The deploy needs the stack's new `AiNameplateCeiling`
+Manager roles) come in four migrations (`SpecificationFields0320`, `NameplatePermission0320`, `NameplateReadings0320` and
+`NameplateReadingQueueIndex0320`, an index for the reading queue), all applied when the new version starts. The deploy needs the stack's new `AiNameplateCeiling`
 parameter (default 2000). **Phones get Read nameplate with the deploy and need nothing installed**; a phone shows the button once
 it has refreshed its copy of the jobs. Full guides: [docs/NAMEPLATES_AND_SPECIFICATIONS.md](docs/NAMEPLATES_AND_SPECIFICATIONS.md),
 [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#read-nameplate-0320), [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md#nameplate-readings-0320)
@@ -25,7 +26,7 @@ and [docs/LISTS_GROUPS_AND_NUMBERING.md](docs/LISTS_GROUPS_AND_NUMBERING.md#bran
 ### For administrators
 - **Specification fields.** Tick **Specification** on any custom field and give it a **Unit**, a usual **Min** and **Max** and an
   **Arabic label**. A value outside the range is allowed but marked "outside the usual 0.37–315 kW". Numbers can hold a pair
-  ("400/690 V") or a range ("380–415 V").
+  ("400/690 V") or a range ("380–415 V"). Through the API, an edit to a custom field that leaves these out keeps them.
 - **Specification templates.** Settings › Custom fields › **Add specification template**: pick a starter, the categories and the
   ratings to include. Attaching **copies**: editing the fields never changes the starter. The same rating across starters is one
   field, so "Power" is shared by motors and pumps. Starters carry English and Arabic labels.
@@ -39,8 +40,8 @@ and [docs/LISTS_GROUPS_AND_NUMBERING.md](docs/LISTS_GROUPS_AND_NUMBERING.md#bran
   "GmbH". With no match, saving adds it and links the asset. A brand you switched off is linked, not duplicated.
 
 ### For technicians
-- **Read nameplate** on a job's asset and on the place page a scan opens (and on the web asset page): 1 to 3 photos, shrunk on the
-  phone, one reading. Offline, the photos wait on the phone and are read when it reconnects; the result is then checked and saved
+- **Read nameplate** on a job's asset and on the place page a scan opens (and on the web asset page): 1 to 3 photos, shrunk before
+  sending (on the phone and on the web), one reading. Offline, the photos wait on the phone and are read when it reconnects; the result is then checked and saved
   offline too.
 - **The review screen** shows the photos beside one row each for brand, model, serial number, each rating and **Also on the
   plate**, each with a tick. An unclear value is marked **Check** and a value that differs from the asset's is shown "was 15 →
@@ -73,6 +74,9 @@ and [docs/LISTS_GROUPS_AND_NUMBERING.md](docs/LISTS_GROUPS_AND_NUMBERING.md#bran
   page and [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md#what-is-sent) say so. No other AI feature sends photos.
 - **A reading that gets no answer** is tried again after 30 seconds, 2 minutes and 8 minutes, then fails. A reading that never
   reached Claude isn't counted. Readings not saved or discarded in 30 days are discarded, with their photos.
+- **Photos Claude's API refuses** (too large, say) fail the reading at once, with no retries: "These photos couldn't be sent to
+  the AI assistant. Take new photos and read the nameplate again." It isn't counted. The other AI features still answer such a
+  refusal with "The AI assistant didn't answer", as before.
 - **Plate text stays out of logs.** The activity log records the values that landed on the asset, not what Claude read.
 
 ## [0.31.0] - 2026-12-03
