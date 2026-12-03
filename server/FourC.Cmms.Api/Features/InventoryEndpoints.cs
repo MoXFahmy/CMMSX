@@ -122,8 +122,13 @@ public static class InventoryEndpoints
         {
             var value = await db.StockLevels.GroupBy(l => l.StoreId).Select(g => new { g.Key, Lines = g.Count(), Value = g.Sum(l => l.QuantityOnHand * l.Part!.AverageCost) })
                 .ToDictionaryAsync(x => x.Key, ct);
+            // Serial parts' stock is valued per unit at its condition when conditions are on (0.34.0): swap their quantity × average for the units' sum.
+            var unitValues = await SerialUnits.InStoreValuesAsync(db, ct);
+            var serial = unitValues.Count == 0 ? [] : await db.StockLevels.Where(l => l.Part!.IsSerialTracked && l.QuantityOnHand != 0).Select(l => new { l.StoreId, l.PartId, l.QuantityOnHand, l.Part!.AverageCost }).ToListAsync(ct);
+            var serialChange = serial.GroupBy(l => l.StoreId).ToDictionary(g => g.Key, g => g.Sum(l => unitValues.GetValueOrDefault((l.StoreId, l.PartId)) - l.QuantityOnHand * l.AverageCost));
             var list = await db.Stores.AsNoTracking().OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, s.SiteId, SiteName = s.Site!.Name, s.Description, s.IsActive, s.StagingBin }).ToListAsync(ct);
-            return list.Select(s => new { s.Id, s.Code, s.Name, s.SiteId, s.SiteName, s.Description, s.IsActive, s.StagingBin, Parts = value.GetValueOrDefault(s.Id)?.Lines ?? 0, StockValue = Math.Round(value.GetValueOrDefault(s.Id)?.Value ?? 0, 2) });
+            return list.Select(s => new { s.Id, s.Code, s.Name, s.SiteId, s.SiteName, s.Description, s.IsActive, s.StagingBin, Parts = value.GetValueOrDefault(s.Id)?.Lines ?? 0,
+                StockValue = Math.Round((value.GetValueOrDefault(s.Id)?.Value ?? 0) + serialChange.GetValueOrDefault(s.Id), 2) });
         }).RequirePermission(Permissions.InventoryView);
         st.MapPost("/", async (StoreInput i, CmmsDbContext db, CancellationToken ct) =>
         {
@@ -229,6 +234,9 @@ public static class InventoryEndpoints
                 .SumAsync(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize), ct) ?? 0;
             var onHand = levels.Sum(l => l.QuantityOnHand);
             var reservedTotal = levels.Sum(l => l.Reserved);
+            // A serial part's stock is worth its units at their conditions when conditions are on (0.34.0), in the stores the person sees.
+            var stockValue = onHand * p.AverageCost;
+            if (p.IsSerialTracked && await SerialUnits.InStoreValuesAsync(db, ct, id) is { Count: > 0 } unitValues) stockValue = levels.Sum(l => unitValues.GetValueOrDefault((l.StoreId, id)));
             // On the road (0.34.0): what the shipments the person sees still carry, per receiving store, by its code (shipped stock is in no store yet).
             var transit = await db.ShipmentLines.AsNoTracking().Where(l => l.PartId == id && l.Quantity - l.Received - l.SentBack - l.Lost > 0)
                 .Join(db.Shipments, l => l.ShipmentId, s => s.Id, (l, s) => new { s.ToStoreId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })
@@ -245,7 +253,7 @@ public static class InventoryEndpoints
                 Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     l.Reserved, Available = l.QuantityOnHand - l.Reserved }),
                 Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn, InTransit = inTransit,
-                OnHand = onHand, Reserved = reservedTotal, Available = onHand - reservedTotal, OnOrder = onOrder, StockValue = Math.Round(onHand * p.AverageCost, 2), p.LegacyRef, RowVersion = Convert.ToBase64String(p.RowVersion),
+                OnHand = onHand, Reserved = reservedTotal, Available = onHand - reservedTotal, OnOrder = onOrder, StockValue = Math.Round(stockValue, 2), p.LegacyRef, RowVersion = Convert.ToBase64String(p.RowVersion),
             });
         }).RequirePermission(Permissions.InventoryView);
 

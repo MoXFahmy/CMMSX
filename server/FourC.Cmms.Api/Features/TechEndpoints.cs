@@ -265,7 +265,7 @@ public static partial class TechEndpoints
             var spareUnits = await db.Assets.AllSites().AsNoTracking()
                 .Where(a => a.PartId != null && a.StoreId != null && storeIds.Contains(a.StoreId.Value) && a.ParentAssetId == null
                             && a.Status != FourC.Cmms.Core.Assets.AssetStatus.Disposed && a.Status != FourC.Cmms.Core.Assets.AssetStatus.UnderRepair)
-                .OrderByDescending(a => a.CreatedAt).Take(MaxSpareUnits).Select(a => new { a.Id, a.AssetNumber, a.SerialNumber, a.PartId, a.StoreId }).ToListAsync(ct);
+                .OrderByDescending(a => a.CreatedAt).Take(MaxSpareUnits).Select(a => new { a.Id, a.AssetNumber, a.SerialNumber, a.PartId, a.StoreId, Condition = a.Condition ?? FourC.Cmms.Core.Inventory.UnitCondition.New }).ToListAsync(ct);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
             var body = new
             {

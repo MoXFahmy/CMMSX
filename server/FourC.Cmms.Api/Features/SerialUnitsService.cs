@@ -25,6 +25,10 @@ public static class SerialUnits
             Note = note.Clean() is { } n && n.Length > 500 ? n[..500] : note.Clean(), Cost = cost, ByUserId = ctx.UserId, ByName = ctx.UserName,
         });
 
+    /// <summary>A manual change of condition: written in the caller's save, with no stock posted.</summary>
+    public static void RecordConditionChange(CmmsDbContext db, ITenantContext ctx, Asset unit, UnitCondition from, UnitCondition to, DateTimeOffset at) =>
+        Move(db, ctx, unit, UnitMovementKind.ConditionChanged, at, storeId: unit.StoreId, note: $"{from} → {to}");
+
     /// <summary>
     /// Checks serial numbers for new units of a part: <paramref name="expected"/> of them, all different (ignoring case, as the
     /// database compares them) and not used by a live unit of the part.
@@ -45,15 +49,50 @@ public static class SerialUnits
     private static async Task<FourC.Cmms.Core.Tenancy.TenantSettings> SettingsAsync(CmmsDbContext db, CancellationToken ct) =>
         (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
 
+    /// <summary>
+    /// What a unit's stock moves post at (0.34.0): the part's average cost at the unit's condition, or null (the average itself) while conditions are off.
+    /// Only a receipt (or a kit's assembly) changes the average, so posting a unit at a lower value never moves it.
+    /// </summary>
+    private static async Task<decimal?> ValueAsync(CmmsDbContext db, Asset unit, CancellationToken ct)
+    {
+        var s = (await SettingsAsync(db, ct)).Inventory;
+        if (!s.TrackUnitCondition) return null;
+        var average = await db.Parts.AsNoTracking().Where(p => p.Id == unit.PartId).Select(p => p.AverageCost).FirstAsync(ct);
+        return UnitConditions.Value(average, unit.Condition, s);
+    }
+
+    /// <summary>The condition a unit takes in a move that sets it, while conditions are on; with them off a unit stays as it is.</summary>
+    private static async Task SetConditionAsync(CmmsDbContext db, Asset unit, UnitCondition condition, CancellationToken ct)
+    {
+        if ((await SettingsAsync(db, ct)).Inventory.TrackUnitCondition) unit.Condition = condition;
+    }
+
+    /// <summary>
+    /// What the units in stores are worth at their conditions (0.34.0), by (store, part): the sum of the part's average cost at each unit's condition.
+    /// Empty while conditions are off, when a serial part is valued like any other (quantity × average). Read across sites: callers look up only the stock
+    /// lines they may see.
+    /// </summary>
+    public static async Task<Dictionary<(Guid StoreId, Guid PartId), decimal>> InStoreValuesAsync(CmmsDbContext db, CancellationToken ct, Guid? partId = null)
+    {
+        var s = (await SettingsAsync(db, ct)).Inventory;
+        if (!s.TrackUnitCondition) return [];
+        var counts = await db.Assets.AllSites().AsNoTracking()
+            .Where(a => a.PartId != null && a.StoreId != null && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && (partId == null || a.PartId == partId))
+            .GroupBy(a => new { StoreId = a.StoreId!.Value, PartId = a.PartId!.Value, a.Condition }).Select(g => new { g.Key.StoreId, g.Key.PartId, g.Key.Condition, N = g.Count() }).ToListAsync(ct);
+        var parts = counts.Select(c => c.PartId).Distinct().ToList();
+        var average = await db.Parts.AsNoTracking().Where(p => parts.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.AverageCost, ct);
+        return counts.GroupBy(c => (c.StoreId, c.PartId)).ToDictionary(g => g.Key, g => g.Sum(c => c.N * UnitConditions.Value(average.GetValueOrDefault(c.PartId), c.Condition, s)));
+    }
+
     /// <summary>A new unit record: an asset at the store's site, named after the part, in the store.</summary>
     private static async Task<Asset> NewUnitAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.TenantSettings settings, Part part, Store store, string serial, decimal cost,
-        DateOnly date, CancellationToken ct)
+        DateOnly date, UnitCondition condition, CancellationToken ct)
     {
         var unit = new Asset
         {
             AssetNumber = await AssetEndpoints.NextAssetNumberAsync(db, settings, ct, store.SiteId), Name = part.Name, SiteId = store.SiteId,
             Status = AssetStatus.InStorage, PartId = part.Id, StoreId = store.Id, SerialNumber = serial, Manufacturer = part.Manufacturer,
-            Model = part.ManufacturerPartNumber, PurchasePrice = cost, EndOfLifeOn = UnitRules.EndOfLife(date, part.UnitLifeMonths),
+            Model = part.ManufacturerPartNumber, PurchasePrice = cost, EndOfLifeOn = UnitRules.EndOfLife(date, part.UnitLifeMonths), Condition = condition,
         };
         db.Assets.Add(unit);
         return unit;
@@ -69,7 +108,7 @@ public static class SerialUnits
         var at = DateTimeOffset.UtcNow;
         foreach (var serial in serials)
         {
-            var unit = await NewUnitAsync(db, settings, part, store, serial, unitCost, date, ct);
+            var unit = await NewUnitAsync(db, settings, part, store, serial, unitCost, date, UnitCondition.New, ct);
             Move(db, ctx, unit, UnitMovementKind.Received, at, storeId: store.Id, purchaseOrderId: template.PurchaseOrderId, lineId: template.PurchaseOrderLineId);
             units.Add(unit);
         }
@@ -81,17 +120,20 @@ public static class SerialUnits
     /// stock is already counted) or for a piece found in the store (true: stock +1 each).
     /// </summary>
     public static async Task<List<Asset>> RegisterInStoreAsync(CmmsDbContext db, ITenantContext ctx, Part part, Store store, IReadOnlyList<string> serials, bool moveStock,
-        string? note, CancellationToken ct)
+        string? note, CancellationToken ct, UnitCondition? condition = null)
     {
         var date = DateOnly.FromDateTime(DateTime.UtcNow);
-        if (moveStock)
-            await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Adjustment, part.Id, store.Id, serials.Count, date, Notes: note.Clean() ?? "Unit found", UnitMove: true), ct);
         var settings = await SettingsAsync(db, ct);
+        // A unit is New unless conditions are on and the person named one (0.34.0); a piece found in the store is posted at that condition's value.
+        var made = settings.Inventory.TrackUnitCondition ? condition ?? UnitCondition.New : UnitCondition.New;
+        if (moveStock)
+            await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Adjustment, part.Id, store.Id, serials.Count, date,
+                settings.Inventory.TrackUnitCondition ? UnitConditions.Value(part.AverageCost, made, settings.Inventory) : null, Notes: note.Clean() ?? "Unit found", UnitMove: true), ct);
         var units = new List<Asset>();
         var at = DateTimeOffset.UtcNow;
         foreach (var serial in serials)
         {
-            var unit = await NewUnitAsync(db, settings, part, store, serial, part.AverageCost, date, ct);
+            var unit = await NewUnitAsync(db, settings, part, store, serial, part.AverageCost, date, made, ct);
             Move(db, ctx, unit, UnitMovementKind.Registered, at, storeId: store.Id, note: note);
             units.Add(unit);
         }
@@ -116,7 +158,7 @@ public static class SerialUnits
                 ? await db.Meters.AllSites().FirstOrDefaultAsync(m => m.Id == mid && m.AssetId == target.Id, ct) ?? throw new DomainException("Choose a meter of that asset.")
                 : (await db.Meters.AllSites().Where(m => m.AssetId == target.Id && m.IsActive).OrderBy(m => m.Code).ToListAsync(ct)).FirstOrDefault(m => UnitRules.IsHoursUnit(m.Unit));
 
-        await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Issue, partId, storeId, 1, DateOnly.FromDateTime(at.UtcDateTime), WorkOrderId: wo?.Id,
+        await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Issue, partId, storeId, 1, DateOnly.FromDateTime(at.UtcDateTime), await ValueAsync(db, unit, ct), WorkOrderId: wo?.Id,
             LocationId: wo is null ? target.LocationId : null, Notes: $"Unit {unit.SerialNumber} fitted to {target.AssetNumber}", UnitMove: true), ct);
         unit.ParentAssetId = target.Id;
         unit.SiteId = target.SiteId;
@@ -174,7 +216,8 @@ public static class SerialUnits
         switch (outcome)
         {
             case UnitOutcome.Store:
-                await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Return, partId, store!.Id, 1, DateOnly.FromDateTime(at.UtcDateTime),
+                await SetConditionAsync(db, unit, UnitCondition.Used, ct); // taken off a machine: used
+                await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Return, partId, store!.Id, 1, DateOnly.FromDateTime(at.UtcDateTime), await ValueAsync(db, unit, ct),
                     Notes: $"Unit {unit.SerialNumber} removed", UnitMove: true), ct);
                 unit.StoreId = store.Id;
                 unit.SiteId = store.SiteId;
@@ -211,14 +254,14 @@ public static class SerialUnits
     private static Guid StoreOf(Asset unit) =>
         UnitRules.StateOf(unit) == UnitState.InStore && unit.StoreId is { } store ? store : throw new DomainException("This unit isn't in a store.");
 
-    private static Task Adjust(CmmsDbContext db, ITenantContext ctx, Asset unit, Guid storeId, int quantity, string notes, DateTimeOffset at, CancellationToken ct) =>
-        StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Adjustment, unit.PartId!.Value, storeId, quantity, DateOf(at), Notes: notes, UnitMove: true), ct);
+    private static async Task Adjust(CmmsDbContext db, ITenantContext ctx, Asset unit, Guid storeId, int quantity, string notes, DateTimeOffset at, CancellationToken ct) =>
+        await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Adjustment, unit.PartId!.Value, storeId, quantity, DateOf(at), await ValueAsync(db, unit, ct), Notes: notes, UnitMove: true), ct);
 
     /// <summary>A unit in a store moves to another store: stock out of one, into the other; its site follows the store.</summary>
     public static async Task TransferAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, Store to, string? note, DateTimeOffset at, CancellationToken ct)
     {
         var from = StoreOf(unit);
-        await StockLedger.TransferAsync(db, ctx, unit.PartId!.Value, from, to.Id, 1, DateOf(at), null, note.Clean() ?? $"Unit {unit.SerialNumber}", ct, unitMove: true);
+        await StockLedger.TransferAsync(db, ctx, unit.PartId!.Value, from, to.Id, 1, DateOf(at), null, note.Clean() ?? $"Unit {unit.SerialNumber}", ct, unitMove: true, unitCost: await ValueAsync(db, unit, ct));
         unit.StoreId = to.Id;
         unit.SiteId = to.SiteId;
         Move(db, ctx, unit, UnitMovementKind.Transferred, at, storeId: to.Id, note: note);
@@ -244,6 +287,7 @@ public static class SerialUnits
         if (UnitRules.StateOf(unit) != UnitState.AtRepair) throw new DomainException("This unit isn't under repair.");
         if (cost < 0) throw new DomainException("Cost cannot be negative.");
         if (lineId is null) await RefuseOnRepairOrderAsync(db, unit, ct);
+        await SetConditionAsync(db, unit, UnitCondition.Refurbished, ct); // repaired: refurbished
         await Adjust(db, ctx, unit, store.Id, 1, $"Unit {unit.SerialNumber} back from repair", at, ct);
         unit.StoreId = store.Id;
         unit.SiteId = store.SiteId;
@@ -282,7 +326,7 @@ public static class SerialUnits
         {
             AssetNumber = await AssetEndpoints.NextAssetNumberAsync(db, settings, ct, target.SiteId), Name = part.Name, SiteId = target.SiteId, LocationId = target.LocationId,
             ParentAssetId = target.Id, Status = AssetStatus.Active, PartId = part.Id, SerialNumber = serial, Manufacturer = part.Manufacturer, Model = part.ManufacturerPartNumber,
-            PurchasePrice = part.AverageCost, EndOfLifeOn = UnitRules.EndOfLife(DateOf(at), part.UnitLifeMonths),
+            PurchasePrice = part.AverageCost, EndOfLifeOn = UnitRules.EndOfLife(DateOf(at), part.UnitLifeMonths), Condition = UnitCondition.New,
         };
         db.Assets.Add(unit);
         Move(db, ctx, unit, UnitMovementKind.Registered, at, assetId: target.Id, note: note);
@@ -301,6 +345,7 @@ public static class SerialUnits
         asset.PartId = part.Id;
         asset.SerialNumber = serial;
         asset.StoreId = null;
+        asset.Condition ??= UnitCondition.New;
         Move(db, ctx, asset, UnitMovementKind.Registered, at, assetId: asset.ParentAssetId);
     }
 }

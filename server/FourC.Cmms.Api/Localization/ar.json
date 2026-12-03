@@ -1674,5 +1674,7 @@
  "Shipment {0} from {1}": "الشحنة {0} من {1}",
  "Shipment {0} sent back": "أُعيدت الشحنة {0}",
  "Shipment {0} closed short": "أُغلقت الشحنة {0} بنقص",
- "Lost in transit, shipment {0}: {1}": "فُقد أثناء النقل، الشحنة {0}: {1}"
+ "Lost in transit, shipment {0}: {1}": "فُقد أثناء النقل، الشحنة {0}: {1}",
+ "Turn on unit conditions in Settings › Inventory first.": "فعّل حالة الوحدات من الإعدادات › المخزون أولًا.",
+ "Choose the unit's condition.": "اختر حالة الوحدة."
 }

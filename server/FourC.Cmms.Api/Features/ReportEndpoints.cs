@@ -948,8 +948,12 @@ public static class ReportEndpoints
 
     private static async Task<ReportResult> ValuationAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
-        var held = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
-            .Select(l => new Holding(l.Store!.Code + " · " + l.Store.Name, l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, l.QuantityOnHand * l.Part.AverageCost, l.Part.IsCritical, false)).ToListAsync(ct);
+        var levels = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
+            .Select(l => new { l.StoreId, Store = l.Store!.Code + " · " + l.Store.Name, Group = l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, l.Part.AverageCost, l.Part.IsCritical, l.Part.IsSerialTracked }).ToListAsync(ct);
+        // A serial part's stock is its units, each at its condition's share of the average cost when conditions are on (0.34.0): the sum, not quantity × average.
+        var unitValues = levels.Any(l => l.IsSerialTracked) ? await SerialUnits.InStoreValuesAsync(db, ct) : [];
+        var held = levels.Select(l => new Holding(l.Store, l.Group, l.PartId, l.QuantityOnHand,
+            l.IsSerialTracked && unitValues.TryGetValue((l.StoreId, l.PartId), out var units) ? units : l.QuantityOnHand * l.AverageCost, l.IsCritical, false)).ToList();
         // Stock on the road (0.34.0) is still the organization's: one row per receiving store, at the part's current average cost, so shipping moves value
         // between rows and leaves the total as it was. A site filter keeps shipments to that site's stores.
         var shipments = a.SiteId is { } site ? db.Shipments.Where(s => s.ToSiteId == site) : db.Shipments;

@@ -183,13 +183,13 @@ public static class StockLedger
         return db.Database.CurrentTransaction is not null ? Work(ct) : db.InTransactionAsync(Work, ct);
     }
 
-    /// <summary>Moves stock between stores at the outgoing average cost; returns (out, in).</summary>
+    /// <summary>Moves stock between stores at the outgoing average cost (or <paramref name="unitCost"/>: a unit's value at its condition, 0.34.0); returns (out, in).</summary>
     public static async Task<(StockTransaction Out, StockTransaction In)> TransferAsync(CmmsDbContext db, ITenantContext ctx, Guid partId, Guid fromStore, Guid toStore,
-        decimal qty, DateOnly date, string? batch, string? notes, CancellationToken ct = default, bool unitMove = false)
+        decimal qty, DateOnly date, string? batch, string? notes, CancellationToken ct = default, bool unitMove = false, decimal? unitCost = null)
     {
         if (fromStore == toStore) throw new DomainException("Choose two different stores.");
         var expiry = batch is null ? null : await db.StockTransactions.Where(t => t.PartId == partId && t.StoreId == fromStore && t.BatchNumber == batch).MaxAsync(t => t.ExpiryDate, ct);
-        var o = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferOut, partId, fromStore, qty, date, BatchNumber: batch, Notes: notes, UnitMove: unitMove), ct);
+        var o = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferOut, partId, fromStore, qty, date, UnitCost: unitCost, BatchNumber: batch, Notes: notes, UnitMove: unitMove), ct);
         var i = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferIn, partId, toStore, qty, date, BatchNumber: batch, ExpiryDate: expiry, Notes: notes, RelatedTransactionId: o.Id, UnitMove: unitMove), ct);
         o.RelatedTransactionId = i.Id;
         await db.SaveChangesAsync(ct);
