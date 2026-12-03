@@ -31,15 +31,17 @@ public static class PartRequests
             ?? await db.Sites.AllSites().Where(s => s.Id == w.SiteId).Select(s => s.Settings.DefaultStoreId).FirstOrDefaultAsync(ct)
             ?? throw new DomainException("Choose the store.");
         await PhoneStock.CheckAsync(db, partId, store, quantity, ct, allowShelf: true);
+        // More than what is planned or already issued, whichever is more: parts used from stock with no line, or beyond it, are not asked for again.
+        var baseline = Math.Max(line?.Quantity ?? 0, Math.Max(await PhoneStock.NetIssuedAsync(db, w.Id, partId, ct), 0));
         if (line is null)
         {
-            line = new WorkOrderPart { WorkOrderId = w.Id, PartId = partId, StoreId = store, Quantity = quantity, Notes = "From the phone" };
+            line = new WorkOrderPart { WorkOrderId = w.Id, PartId = partId, StoreId = store, Quantity = baseline + quantity, Notes = "From the phone" };
             db.WorkOrderParts.Add(line);
         }
         else
         {
             line.StoreId ??= store;
-            line.Quantity += quantity;
+            line.Quantity = baseline + quantity;
         }
         return await RecordAsync(db, ctx, w, line, quantity, neededBy, clientId, ct);
     }
@@ -72,6 +74,10 @@ public static class PartRequests
         if (issued > request.PlannedAfter - request.Quantity) throw new DomainException(IssuedMessage);
         var line = await db.WorkOrderParts.FirstOrDefaultAsync(p => p.WorkOrderId == request.WorkOrderId && p.PartId == request.PartId, ct);
         if (line is not null) line.Quantity = Math.Max(line.Quantity - request.Quantity, Math.Max(issued, 0));
+        // Later requests for the part counted this one's quantity in their plan: it comes off, so they settle when the lowered plan is issued.
+        foreach (var later in await db.PartRequests.Where(r => r.WorkOrderId == request.WorkOrderId && r.PartId == request.PartId && r.Id != request.Id
+                     && r.Status == PartRequestStatus.Open && r.PlannedAfter > request.PlannedAfter).ToListAsync(ct))
+            later.PlannedAfter -= request.Quantity;
         request.Status = PartRequestStatus.Cancelled;
         request.ClosedAt = DateTimeOffset.UtcNow;
     }

@@ -120,23 +120,28 @@ public static class PhoneStock
     internal static async Task<(WorkOrderPart Line, decimal Raised)> PlanAsync(CmmsDbContext db, Guid workOrderId, Guid partId, Guid storeId, decimal atLeastMore,
         CancellationToken ct)
     {
-        var issued = -(await db.StockTransactions.Where(x => x.WorkOrderId == workOrderId && x.PartId == partId
-                && (x.Type == StockTransactionType.Issue || x.Type == StockTransactionType.Return)).SumAsync(x => (decimal?)x.Quantity, ct) ?? 0)
-            + db.ChangeTracker.Entries<StockTransaction>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId && e.Entity.PartId == partId)
-                .Sum(e => -e.Entity.Quantity);
-        var needed = Math.Max(issued, 0) + atLeastMore;
+        var issued = Math.Max(await NetIssuedAsync(db, workOrderId, partId, ct), 0);
+        var needed = issued + atLeastMore;
         var line = await db.WorkOrderParts.FirstOrDefaultAsync(p => p.WorkOrderId == workOrderId && p.PartId == partId, ct);
         if (line is null)
         {
             line = new WorkOrderPart { WorkOrderId = workOrderId, PartId = partId, StoreId = storeId, Quantity = needed, Notes = "From the phone" };
             db.WorkOrderParts.Add(line);
-            return (line, needed);
+            return (line, atLeastMore);
         }
         line.StoreId ??= storeId; // a line with no store yet reserves nothing: the first store used on it becomes its store
-        var raised = Math.Max(needed - line.Quantity, 0);
-        line.Quantity += raised;
+        // What was already planned or issued, whichever is more, is not asked for again.
+        var raised = Math.Max(needed - Math.Max(line.Quantity, issued), 0);
+        line.Quantity = Math.Max(line.Quantity, needed);
         return (line, raised);
     }
+
+    /// <summary>What the job has taken of the part net of returns, across stores, counting issues the caller has not saved yet.</summary>
+    internal static async Task<decimal> NetIssuedAsync(CmmsDbContext db, Guid workOrderId, Guid partId, CancellationToken ct) =>
+        -(await db.StockTransactions.Where(x => x.WorkOrderId == workOrderId && x.PartId == partId
+                && (x.Type == StockTransactionType.Issue || x.Type == StockTransactionType.Return)).SumAsync(x => (decimal?)x.Quantity, ct) ?? 0)
+        + db.ChangeTracker.Entries<StockTransaction>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId && e.Entity.PartId == partId)
+            .Sum(e => -e.Entity.Quantity);
 
     /// <summary>The organization's local day of <paramref name="at"/> (stock moves are dated by day); the one "today" for stock, also for ABC classes.</summary>
     internal static async Task<DateOnly> DayAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct) =>

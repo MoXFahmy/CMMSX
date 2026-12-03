@@ -201,6 +201,102 @@ public class PartRequestTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Request_after_parts_were_used_without_a_plan_asks_for_the_full_quantity()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        Assert.Equal("done", Status(await ActAsync(s.C, "part.use", new { partId = s.Part, storeId = s.Store, quantity = 2 }, s.Wo))); // issued, no line
+
+        await AskAsync(s.C, s, 3);
+
+        Assert.Equal(5m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        var r = Assert.Single(await RequestsAsync(s.Wo));
+        Assert.Equal((3m, 5m), (r.Quantity, r.PlannedAfter));
+        var list = await Ok(await s.C.GetAsync($"/api/inventory/pick-list?storeId={s.Store}&day={Iso(Today)}"));
+        Assert.Equal(3m, Assert.Single(list.GetProperty("rows").EnumerateArray()).GetProperty("stillToIssue").GetDecimal());
+    }
+
+    [SkippableFact]
+    public async Task Request_after_parts_were_used_without_a_plan_can_be_cancelled()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await ActAsync(s.C, "part.use", new { partId = s.Part, storeId = s.Store, quantity = 2 }, s.Wo);
+        await AskAsync(s.C, s, 3);
+        var request = (await RequestsAsync(s.Wo)).Single();
+
+        Assert.Equal("done", Status(await ActAsync(s.C, "part.request.cancel", new { requestId = request.Id }, s.Wo)));
+
+        Assert.Equal(2m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        Assert.Equal(PartRequestStatus.Cancelled, (await RequestsAsync(s.Wo)).Single().Status);
+    }
+
+    [SkippableFact]
+    public async Task A_request_over_a_line_already_issued_beyond_its_plan_asks_for_the_full_quantity()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await PlanAsync(s, 2);
+        await IssueAsync(s, 5); // beyond the plan: the line goes up to 5
+
+        await AskAsync(s.C, s, 3);
+
+        Assert.Equal(8m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        Assert.Equal(8m, Assert.Single(await RequestsAsync(s.Wo)).PlannedAfter);
+    }
+
+    [SkippableFact]
+    public async Task Ask_excludes_parts_already_issued()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        var field = await PersonAsync(s.O, "workorders.view", "workorders.execute");
+        await IssueAsync(s, 2); // issued with no line
+
+        // The person can't take stock: asking for 3 more plans 5 in all, and the request is for the 3 that are still needed.
+        await ActAsync(field, "part.use", new { partId = s.Part, storeId = s.Store, quantity = 3 }, s.Wo);
+
+        Assert.Equal(5m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        var r = Assert.Single(await RequestsAsync(s.Wo));
+        Assert.Equal((3m, 5m), (r.Quantity, r.PlannedAfter));
+    }
+
+    [SkippableFact]
+    public async Task Cancelling_an_earlier_request_lets_a_later_one_settle()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await PlanAsync(s, 4);
+        await AskAsync(s.C, s, 2, at: DateTimeOffset.UtcNow.AddMinutes(-30)); // 6
+        await AskAsync(s.C, s, 3, at: DateTimeOffset.UtcNow.AddMinutes(-20)); // 9
+        var (first, second) = ((await RequestsAsync(s.Wo))[0], (await RequestsAsync(s.Wo))[1]);
+
+        Assert.Equal("done", Status(await ActAsync(s.C, "part.request.cancel", new { requestId = first.Id }, s.Wo)));
+
+        Assert.Equal(7m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        Assert.Equal(7m, (await RequestsAsync(s.Wo)).Single(r => r.Id == second.Id).PlannedAfter);
+        // Before any issue it can still be cancelled; here instead the store issues the 7 the job now needs.
+        Assert.Equal("done", Status(await IssueAsync(s, 7)));
+        Assert.Equal(PartRequestStatus.Done, (await RequestsAsync(s.Wo)).Single(r => r.Id == second.Id).Status);
+    }
+
+    [SkippableFact]
+    public async Task A_later_request_can_be_cancelled_after_an_earlier_one_was()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await PlanAsync(s, 4);
+        await AskAsync(s.C, s, 2, at: DateTimeOffset.UtcNow.AddMinutes(-30));
+        await AskAsync(s.C, s, 3, at: DateTimeOffset.UtcNow.AddMinutes(-20));
+        var all = await RequestsAsync(s.Wo);
+        await ActAsync(s.C, "part.request.cancel", new { requestId = all[0].Id }, s.Wo);
+
+        Assert.Equal("done", Status(await ActAsync(s.C, "part.request.cancel", new { requestId = all[1].Id }, s.Wo)));
+
+        Assert.Equal(4m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+    }
+
+    [SkippableFact]
     public async Task Cancel_refused_once_parts_were_issued_against_it()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
