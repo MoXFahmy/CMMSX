@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Checkbox, Group, Modal, MultiSelect, Radio, Stack, Text } from '@mantine/core';
+import { Button, Checkbox, Group, Loader, Modal, MultiSelect, Radio, Stack, Text } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '@/api/client';
@@ -12,14 +12,16 @@ export const attachBody = (categoryIds: string[], ticked: string[]) => ({ catego
 type Pick = { id: string; name: string };
 
 /** The dialog's form: a starter, its ratings (all ticked at first), the categories, and Attach (not before one category is picked). */
-export function SpecStarterForm({ starters, categories, busy, onAttach }: {
-  starters: SpecStarter[]; categories: Pick[]; busy: boolean; onAttach: (starterKey: string, body: ReturnType<typeof attachBody>) => void;
+export function SpecStarterForm({ starters, categories, busy, loading, failed, onAttach }: {
+  starters: SpecStarter[]; categories: Pick[]; busy: boolean; loading?: boolean; failed?: boolean; onAttach: (starterKey: string, body: ReturnType<typeof attachBody>) => void;
 }) {
   const { t } = useTranslation();
   const [picked, setPicked] = useState<string | null>(null);
   const [unticked, setUnticked] = useState<string[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const starter = starters.find((s) => s.key === picked) ?? starters[0];
+  if (loading) return <Group justify="center" p="md"><Loader size="sm" /></Group>;
+  if (failed) return <Text c="red" fz="sm">{t('settings.templatesFailed')}</Text>;
   if (!starter) return <Text c="dimmed" fz="sm">{t('settings.noStarters')}</Text>;
   const ticked = starter.ratings.map((r) => r.key).filter((k) => !unticked.includes(k));
   return (
@@ -47,7 +49,7 @@ export function SpecStarterForm({ starters, categories, busy, onAttach }: {
 export function SpecStarterDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { data: starters } = useQuery({ queryKey: ['spec-starters'], queryFn: () => get<SpecStarter[]>('/specifications/starters'), enabled: opened });
+  const { data: starters, isLoading, isError } = useQuery({ queryKey: ['spec-starters'], queryFn: () => get<SpecStarter[]>('/specifications/starters'), enabled: opened });
   const { data: cats } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories'), enabled: opened });
   const attach = useMutation({
     mutationFn: ({ key, body }: { key: string; body: ReturnType<typeof attachBody> }) => post<{ created: number; reused: number }>(`/specifications/starters/${key}/attach`, body),
@@ -56,7 +58,7 @@ export function SpecStarterDialog({ opened, onClose }: { opened: boolean; onClos
   });
   return (
     <Modal opened={opened} onClose={onClose} title={t('settings.addTemplate')}>
-      <SpecStarterForm starters={starters ?? []} categories={cats ?? []} busy={attach.isPending} onAttach={(key, body) => attach.mutate({ key, body })} />
+      <SpecStarterForm starters={starters ?? []} categories={cats ?? []} busy={attach.isPending} loading={isLoading} failed={isError} onAttach={(key, body) => attach.mutate({ key, body })} />
     </Modal>
   );
 }

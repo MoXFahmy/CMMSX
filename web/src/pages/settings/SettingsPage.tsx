@@ -55,7 +55,7 @@ import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
 import { DataExportSettings } from './DataExportSettings';
 import { seatsLine, type Seats } from './seats';
-import { SpecFieldInputs } from './SpecFieldInputs';
+import { SpecFieldInputs, specFieldBody } from './SpecFieldInputs';
 import { SpecStarterDialog } from './SpecStarterDialog';
 
 export function SettingsPage() {
@@ -356,9 +356,7 @@ function FieldSettings() {
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    // Unit and range belong to Number fields: for any other type they are cleared, so the server never gets them.
-    const isNumber = v.dataType === 'Number';
-    const body = { ...v, entityType: 'Asset', key: v.key || null, unit: isNumber ? v.unit : '', min: isNumber && v.min !== '' ? v.min : null, max: isNumber && v.max !== '' ? v.max : null };
+    const body = { ...specFieldBody(v), entityType: 'Asset', key: v.key || null };
     try { if (editing) await put(`/custom-fields/${editing.id}`, body); else await post('/custom-fields', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['custom-fields'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });

@@ -4,7 +4,7 @@ import '@/i18n';
 import type { SpecStarter } from '@/api/types';
 import { renderHtml, withoutStyles } from '@/test/render';
 import { SpecStarterForm, attachBody } from './SpecStarterDialog';
-import { SpecFieldInputs } from './SpecFieldInputs';
+import { SpecFieldInputs, specFieldBody } from './SpecFieldInputs';
 
 const starters: SpecStarter[] = [
   { key: 'motor', name: 'Electric motor', ratings: [
@@ -37,6 +37,26 @@ describe('specification templates (0.32.0)', () => {
   it('attach body carries categories and ticked keys', () => {
     expect(attachBody(['c1', 'c2'], ['power', 'voltage'])).toEqual({ categoryIds: ['c1', 'c2'], ratingKeys: ['power', 'voltage'] });
     expect(attachBody([], [])).toEqual({ categoryIds: [], ratingKeys: [] });
+  });
+
+  it('shows a loader while loading and an error when loading fails, not the empty message', () => {
+    const base = { starters: [], categories: [], busy: false, onAttach: () => {} };
+    const loading = html(<SpecStarterForm {...base} loading />);
+    expect(loading).not.toContain('No templates available.');
+    expect(loading).not.toContain('Could not load');
+    const failed = html(<SpecStarterForm {...base} failed />);
+    expect(failed).toContain('Could not load the templates.');
+    expect(failed).not.toContain('No templates available.');
+    expect(html(<SpecStarterForm {...base} />)).toContain('No templates available.');
+  });
+
+  it('field body clears unit and range for non-Number fields and sends real numbers', () => {
+    const v = { dataType: 'Text', unit: 'kW', min: 1 as number | string, max: 5 as number | string };
+    expect(specFieldBody(v)).toMatchObject({ unit: '', min: null, max: null });
+    expect(specFieldBody({ ...v, dataType: 'Number' })).toMatchObject({ unit: 'kW', min: 1, max: 5 });
+    expect(specFieldBody({ ...v, dataType: 'Number', min: '', max: '' })).toMatchObject({ min: null, max: null });
+    // NumberInput can hand back text while typing.
+    expect(specFieldBody({ ...v, dataType: 'Number', min: '1.0', max: '2.50' })).toMatchObject({ min: 1, max: 2.5 });
   });
 
   it('unit and range inputs show only for Number fields', () => {

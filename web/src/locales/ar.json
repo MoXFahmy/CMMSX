@@ -468,6 +468,7 @@
     "attach": "إضافة",
     "attached": "تمت إضافة القالب: {{created}} جديد و{{reused}} موجود مسبقًا.",
     "noStarters": "لا توجد قوالب متاحة.",
+    "templatesFailed": "تعذر تحميل القوالب.",
     "sortOrder": "الترتيب",
     "fieldTypes": {
       "Text": "نص",

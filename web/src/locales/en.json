@@ -384,6 +384,7 @@
     "attach": "Attach",
     "attached": "Template attached: {{created}} new, {{reused}} reused.",
     "noStarters": "No templates available.",
+    "templatesFailed": "Could not load the templates.",
     "sortOrder": "Order",
     "fieldTypes": {
       "Text": "Text",
