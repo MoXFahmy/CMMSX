@@ -87,13 +87,13 @@ public static partial class TechEndpoints
         var g = api.MapGroup("/tech").WithTags("Technician app").RequireAuthorization();
 
         g.MapPost("/actions", async (ActionInput input, CmmsDbContext db, ITenantContext ctx, PermissionService perms, EmailOutbox mail, AccessService access,
-            IOptions<JsonOptions> json, CancellationToken ct) =>
+            IOptions<JsonOptions> json, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (input.ClientId == Guid.Empty || string.IsNullOrWhiteSpace(input.Type)) return Results.Problem(title: Translator.T("A change needs an id and a type."), statusCode: 400);
             if (OtherUser(input.UserId, ctx) is { } other) return other;
             var at = Clamp(input.At, DateTimeOffset.UtcNow);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
-            return Results.Ok(await RunAsync(db, ctx, input.ClientId, input.Type!, at, () => ApplyAsync(db, ctx, mail, access, allowed, json.Value.SerializerOptions, input, at, ct), ct));
+            return Results.Ok(await RunAsync(db, ctx, input.ClientId, input.Type!, at, () => ApplyAsync(db, ctx, mail, access, ai, storage, logs, allowed, json.Value.SerializerOptions, input, at, ct), ct));
         });
 
         g.MapPost("/files", async (HttpRequest req, CmmsDbContext db, ITenantContext ctx, PermissionService perms, IFileStorage storage, CancellationToken ct) =>
@@ -104,6 +104,11 @@ public static partial class TechEndpoints
             if (OtherUser(Guid.TryParse(form["userId"], out var by) ? by : null, ctx) is { } other) return other;
             var at = Clamp(DateTimeOffset.TryParse(form["at"], out var a) ? a : null, DateTimeOffset.UtcNow);
             var kind = form["kind"].ToString();
+            if (kind == "nameplate") // a photo of a nameplate reading (0.32.0): its own permission, not the work order's
+            {
+                var canRecord = await perms.GetAsync(ctx.UserId!.Value);
+                return Results.Ok(await RunAsync(db, ctx, clientId, "nameplate.photo", at, () => NameplatePhotoAsync(db, ctx, storage, canRecord, form, ct), ct));
+            }
             var signature = kind == "signature";
             var document = kind == "file"; // a video or document (0.11.0)
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
@@ -247,8 +252,8 @@ public static partial class TechEndpoints
         if (!v.IsValid) throw new Rejected(string.Join(" ", v.Messages));
     }
 
-    private static async Task<Answer> ApplyAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, AccessService access, HashSet<string> allowed, JsonSerializerOptions options,
-        ActionInput input, DateTimeOffset at, CancellationToken ct)
+    private static async Task<Answer> ApplyAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, AccessService access, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs,
+        HashSet<string> allowed, JsonSerializerOptions options, ActionInput input, DateTimeOffset at, CancellationToken ct)
     {
         switch (input.Type)
         {
@@ -462,6 +467,14 @@ public static partial class TechEndpoints
                 Ensure(v);
                 return new Answer("done");
             }
+            case "nameplate.read":
+                return await NameplateReadAsync(db, ctx, ai, allowed, Read<ReadPayload>(input.Payload, options), ct);
+            case "nameplate.save":
+                return await NameplateSaveAsync(db, ctx, allowed, Read<SavePayload>(input.Payload, options), ct);
+            case "nameplate.retry":
+                return await NameplateRetryAsync(db, ctx, ai, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
+            case "nameplate.discard":
+                return await NameplateDiscardAsync(db, storage, ctx, ai, logs, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");
         }

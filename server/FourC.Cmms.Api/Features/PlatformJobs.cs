@@ -1,12 +1,14 @@
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
-/// The platform's own jobs (0.29.0), over every organization: once a day, unconfirmed sign-ups past their week are removed, push messages sent or failed over 30 days ago are deleted, each organization's usage is recorded for the console, exports past their 7 days lose their file (0.29.4), organizations that asked for a monthly copy get it on their 1st (hourly, 0.30.0), administrators are reminded when an access review falls due (0.30.0) and CWorks support visits that are over get their end written (hourly, 0.30.1). Starts two
+/// The platform's own jobs (0.29.0), over every organization: once a day, unconfirmed sign-ups past their week are removed, push messages sent or failed over 30 days ago are deleted, each organization's usage is recorded for the console, exports past their 7 days lose their file (0.29.4), organizations that asked for a monthly copy get it on their 1st (hourly, 0.30.0), administrators are reminded when an access review falls due (0.30.0), nameplate readings left open 30 days are discarded (0.32.0) and CWorks support visits that are over get their end written (hourly, 0.30.1). Starts two
 /// minutes after the server, then looks at the UTC date every hour; the last day it ran is kept in memory, so a restart runs that day's
 /// work once more (each job is safe to repeat). One server runs it, like the PM scheduler. Off when <c>Platform:JobsAutoRun</c> is false.
 /// </summary>
@@ -73,6 +75,12 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
         await RunServiceJobAsync("Recording usage", sp => ClientUsage.RecordDayAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Expiring organization exports", sp => OrganizationExports.ExpireAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Reminding about access reviews", sp => AccessReviews.RemindAsync(sp, now, ct), ct);
+        await RunServiceJobAsync("Discarding old nameplate readings", async sp =>
+        {
+            await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
+            var discarded = await NameplateCleanup.RunAsync(db, sp.GetRequiredService<IFileStorage>(), now, ct, log);
+            if (discarded > 0) log.LogInformation("Discarded {Count} nameplate readings left open 30 days", discarded);
+        }, ct);
     }
 
     /// <summary>The weekly work, when due: the native export. Remembered as done only once it succeeds.</summary>

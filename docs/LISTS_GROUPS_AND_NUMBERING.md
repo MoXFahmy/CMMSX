@@ -49,6 +49,23 @@ the one kept. A brand or model in use can't be deleted; make it inactive instead
 
 The asset list can be filtered by brand and model.
 
+### Brands added from nameplate readings (0.32.0)
+
+Reading a nameplate (see [NAMEPLATES_AND_SPECIFICATIONS.md](NAMEPLATES_AND_SPECIFICATIONS.md)) and the specification sheet fill the
+asset's brand and model through these lists, by the same rules as the asset form:
+
+- A brand typed or read from a plate is matched to an existing brand, ignoring case, spaces, punctuation and endings like "GmbH",
+  "Ltd", "S.A." and "Co.". A match links the asset to it. Models are matched the same way under their brand.
+- With no match, **saving adds the brand (or model) to the list** and links the asset, whoever saves. The review screen says **New
+  brand: WEG** first. This is the same as the start-up check that turns any unlinked maker text into a list brand, so nothing is
+  added later that the reading didn't already add.
+- A brand you made **inactive** isn't duplicated: a matching plate links the asset to the existing entry, and doesn't switch it
+  back on.
+- A model saved without a brand goes under the asset's brand. If the asset has only maker text, that text becomes a list brand
+  first. With no brand at all, CMX refuses: "Choose a brand for this model."
+- A model is proposed ticked only when its brand will be right after saving.
+- A brand chosen from the list must be one of the organization's.
+
 ## Units
 
 **Settings › Units**: a symbol (such as `pcs`, `m`, `L`, `°C`), an English name and an Arabic name. Symbols are **case-sensitive**:

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setTechUser, fetchBundle, fetchMe, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { setTechUser, fetchBundle, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
 import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
@@ -79,6 +79,28 @@ describe('api', () => {
     expect(form?.has('stepText')).toBe(false);
     await sendChange(change({ fileKey: 'c1', payload: { kind: 'photo', fileName: 'p.jpg', taskId: 't1', stepText: 'x'.repeat(900) } }), new Blob(['x'], { type: 'image/jpeg' }));
     expect(String(form?.get('stepText')).length).toBe(500);
+  });
+
+  it('a nameplate photo carries its asset and its press (0.32.0)', async () => {
+    let form: FormData | undefined;
+    let url = '';
+    vi.stubGlobal('fetch', async (u: string, init: RequestInit) => { url = u; form = init.body as FormData; return new Response(JSON.stringify({ status: 'done' }), { status: 200 }); });
+    await sendChange(change({ type: 'nameplate.photo', workOrderId: undefined, fileKey: 'c1', payload: { kind: 'nameplate', assetId: 'a1', readingClientId: 'p1', fileName: 'nameplate-1.jpg' } }),
+      new Blob(['x'], { type: 'image/jpeg' }));
+    expect(url).toBe('/api/tech/files');
+    expect([form?.get('kind'), form?.get('assetId'), form?.get('readingClientId'), form?.has('workOrderId')]).toEqual(['nameplate', 'a1', 'p1', false]);
+    await sendChange(change({ fileKey: 'c1', payload: { kind: 'photo', fileName: 'p.jpg', assetId: 'a1' } }), new Blob(['x'], { type: 'image/jpeg' }));
+    expect(form?.has('assetId')).toBe(false);
+  });
+
+  it('fetches my nameplate readings: none without the permission, null from an older server', async () => {
+    const list = [{ id: 'r1', assetId: 'a1', status: 'Ready' }];
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(list), { status: 200 }));
+    expect(await fetchNameplateReadings()).toEqual(list);
+    vi.stubGlobal('fetch', async () => new Response('', { status: 403 }));
+    expect(await fetchNameplateReadings()).toEqual([]);
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    expect(await fetchNameplateReadings()).toBeNull();
   });
 
   it('a number beyond the range comes back as a refusal with its message, not a retry', async () => {

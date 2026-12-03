@@ -29,6 +29,14 @@ export function useListParams<T>(defaultSort: { sort: string; dir: 'asc' | 'desc
     if (!('page' in patch)) next.delete('page');
     setParams(next, { replace: true });
   };
+  /** Sets a key that holds several values (repeated in the address), or removes it when there are none. */
+  const setAll = (key: string, values: string[]) => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    values.forEach((v) => next.append(key, v));
+    next.delete('page');
+    setParams(next, { replace: true });
+  };
   /** Replaces the whole address query (applying a view, clearing every filter). */
   const replaceAll = (query: string) => setParams(new URLSearchParams(query), { replace: true });
 
@@ -41,7 +49,7 @@ export function useListParams<T>(defaultSort: { sort: string; dir: 'asc' | 'desc
 
   const sort: DataTableSortStatus<T> = { columnAccessor: p('sort') || defaultSort.sort, direction: (p('dir') as 'asc' | 'desc') || defaultSort.dir };
   return {
-    params, p, set, replaceAll, search, setSearch, sort,
+    params, p, set, setAll, replaceAll, search, setSearch, sort,
     page: Number(p('page') || 1),
     pageSize: Number(p('pageSize') || 25),
     setSort: (s: DataTableSortStatus<T>) => set({ sort: String(s.columnAccessor), dir: s.direction }),

@@ -58,6 +58,7 @@ export function AiUsageSettings() {
           <Title order={5}>{t('ai.thisMonth')}</Title>
           <Text fz="xl" fw={700}>{t('ai.usedOf', { used: u.used, limit: u.limit })}</Text>
           <Progress value={pct} color={usageColor(u.used, u.limit)} />
+          <Text fz="sm" data-testid="ai-readings-line">{t('ai.readingsOf', { used: u.readings.used, limit: u.readings.limit })} · {fmtUsd(u.readings.cost)}</Text>
           <Text c="dimmed" fz="sm">{t('ai.renewsOn', { date: fmtDate(u.renewsOn) })} · {t('ai.ceilingNote', { max: u.ceiling })}</Text>
         </Stack></Card>
         <Card><Stack gap="xs">
@@ -94,7 +95,7 @@ export function AiUsageSettings() {
         </Group>
         <Group gap="xs" align="flex-end" wrap="wrap">
           <Select w={160} clearable label={t('ai.feature')} value={feature} onChange={(v) => reset(() => setFeature(v))}
-            data={(['Report', 'Diagnosis', 'Translation'] as const).map((x) => ({ value: x, label: t(`ai.features.${x}`) }))} />
+            data={(['Report', 'Diagnosis', 'Translation', 'Nameplate'] as const).map((x) => ({ value: x, label: t(`ai.features.${x}`) }))} />
           <Select w={170} clearable label={t('ai.result')} value={result} onChange={(v) => reset(() => setResult(v))}
             data={(['Answered', 'Refused', 'Failed', 'OverLimit'] as const).map((x) => ({ value: x, label: t(`ai.results.${x}`) }))} />
           <Select w={200} clearable searchable label={t('ai.who')} value={userId} onChange={(v) => reset(() => setUserId(v))}

@@ -29,6 +29,7 @@ shows the open work orders that employee is assigned to (up to 300, earliest due
 | Use parts on a job, give them back, look up stock, count a store, receive a delivery | Yes (see *Parts and stock*) |
 | Mark the asset stopped or back running, add a PM checklist, attach a video or document | Yes |
 | Log hours for the crew, cancel the job, create a work order | Yes, with the permission (see below) |
+| Take nameplate photos, then check and save a reading | Photos, checking and saving: yes. The reading itself needs a connection (0.32.0) |
 
 Changes wait on the phone (also when the app is closed) and are sent in order as soon as it is online again: the app
 tries every 30 seconds, at once when the signal returns, and when you tap *Refresh now* on the **Sync** page. The copy of
@@ -162,6 +163,36 @@ phone already keeps, so it works the same offline.
 A flag from the code check (see [FAILURE_ANALYSIS.md](FAILURE_ANALYSIS.md#the-code-check-0310)) never stops you completing.
 The phone gets all this with the server, with nothing to install; a phone that hasn't refreshed its copy of the jobs since the
 deploy shows no chips until it does (every 15 minutes while online).
+
+## Read nameplate (0.32.0)
+
+A technician photographs an asset's plate and CMX proposes its brand, model, serial number and ratings. Nothing is saved until the
+technician taps **Save ticked values**. The full guide, with the review screen's rules, is in
+[NAMEPLATES_AND_SPECIFICATIONS.md](NAMEPLATES_AND_SPECIFICATIONS.md#read-a-nameplate-for-technicians).
+
+- **Where.** **Read nameplate** is on a job (for the job's asset) and on the place page a scan opens. It shows only when the
+  organization has the AI assistant on and nameplate readings available, and the person has *Edit assets* or *Record nameplates*
+  (Technician and Maintenance Manager roles have it). Otherwise the page says "Nameplate readings aren't available now."
+- **Photos.** 1 to 3, from the camera or the gallery, shrunk to 1600 px like other photos. "Fill the frame with the plate. Avoid
+  glare."
+- **Offline.** The photos and the press wait on the phone ("Will read when you're back online") and go to the server when there is
+  a signal. The reading is made there, and the result comes with the phone's next refresh. A saved reading is checked and saved
+  offline too: the save waits in the queue and is sent in order, after its photos.
+- **The result.** A notice says "Nameplate for P-101 is ready to check" and opens it. Waiting readings are also listed on *My
+  jobs* under **Nameplates to check**. The phone lists only your own readings. A reading someone else started shows on the web
+  asset page.
+- **The review screen.** One row per value with a tick. **Check** marks a value that wasn't clear (not ticked). "was 15 → plate
+  18.5" marks a value that differs from what the asset has now (not ticked). A number without its unit is never ticked. Editing a
+  value ticks it. **Also on the plate** starts ticked and only adds lines.
+- **If a save is refused.** The change shows on the **Sync** page as **Not accepted**, with the reason (a bad value, no
+  permission, an asset you can't see, a value that changed since the reading, or someone saved the reading first). It never shows
+  as done. *Retry* or *Discard* it there.
+- **If a reading failed.** The reading shows why it failed, with **Try again**, **Discard** and **Take new photos**. **Try again**
+  becomes your reading and counts as another press. **Discard** deletes it and its photos.
+- **30 days.** A reading nobody saves or discards in 30 days is discarded, and its photos are removed.
+
+The phone gets this with the server and needs nothing installed. A phone that hasn't refreshed its copy since the deploy shows the
+button after its next refresh (every 15 minutes while online).
 
 ## Safety
 

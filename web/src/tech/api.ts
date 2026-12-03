@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import type { NameplateReadingView } from '@/api/types';
 import type { Subscription } from '@/subscription';
 import { EXPECTED_USER_HEADER, isVisitChanged, type Support } from '@/support';
 import type { QueuedChange, SendResult } from './outbox';
@@ -102,6 +103,18 @@ export async function fetchStock(etag?: string, background = false): Promise<{ d
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };
 }
 
+/**
+ * My nameplate readings still waiting (0.32.0): queued, being read, ready to check or failed. None without the permission to record
+ * nameplates; null from an older server (the phone keeps what it has).
+ */
+export async function fetchNameplateReadings(background = false): Promise<NameplateReadingView[] | null> {
+  const res = await call('/tech/nameplate-readings', { headers: backgroundHeaders(background) }, LOAD_MS);
+  if (res.status === 403) return [];
+  if (res.status === 404 || res.status === 405) return null;
+  if (!res.ok) throw new Error(await title(res));
+  return res.json();
+}
+
 /** Sends one queued change (and its photo); maps the answer for the sync loop. */
 export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResult> {
   try {
@@ -112,8 +125,14 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
       form.set('userId', c.userId);
       form.set('at', c.at);
       if (c.workOrderId) form.set('workOrderId', c.workOrderId);
-      const p = c.payload as { kind: 'photo' | 'signature' | 'file'; signedBy?: string; fileName?: string; taskId?: string; stepText?: string };
+      const p = c.payload as { kind: 'photo' | 'signature' | 'file' | 'nameplate'; signedBy?: string; fileName?: string; taskId?: string; stepText?: string;
+        assetId?: string; readingClientId?: string };
       form.set('kind', p.kind);
+      // A nameplate photo (0.32.0) names its asset and the press it belongs to (the phone's id for the reading).
+      if (p.kind === 'nameplate') {
+        if (p.assetId) form.set('assetId', p.assetId);
+        if (p.readingClientId) form.set('readingClientId', p.readingClientId);
+      }
       if (p.signedBy) form.set('signedBy', p.signedBy);
       if (p.taskId) form.set('taskId', p.taskId);
       // The step's text (0.29.1): if the step is removed before the photo arrives, the server keeps the photo with a note naming it.

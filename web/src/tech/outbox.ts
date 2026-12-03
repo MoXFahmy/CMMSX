@@ -7,6 +7,9 @@
  * 5 times is set aside as failed, so it can't hold up the rest); a signed-out or "someone else is signed in" answer stops
  * the loop and touches nothing; only the signed-in user's changes are ever sent. A read-only subscription (0.29.4) stops the loop the
  * same way: the changes stay waiting, with their tries, and go out after renewal.
+ *
+ * A nameplate reading (0.32.0) is its photos and then one "read" change: the read is never sent while a photo of the same press is
+ * still on the phone (waiting, retrying or refused), so a refused photo holds its read until it is retried or discarded.
  */
 
 export type QueuedChange = {
@@ -77,10 +80,13 @@ export async function drain(
   options: { ignoreBackoff?: boolean; onSent?: (c: QueuedChange) => void } = {},
 ): Promise<DrainResult> {
   const queue = (await store.list(userId)).filter((c) => c.userId === userId).sort((a, b) => a.seq - b.seq);
+  /** What is still on the phone: a read waits while any of its photos is here. */
+  let left = queue;
   let sent = 0;
   let failed = 0;
   for (const c of queue) {
     if (c.state === 'failed') { failed++; continue; }
+    if (waitsForPhotos(c, left)) continue;
     // Signal came back, or the technician asked: send now instead of sitting out the wait.
     if (!options.ignoreBackoff && c.nextTryAt !== undefined && c.nextTryAt > now()) return { sent, failed, stoppedBy: 'backoff' };
     const file = c.fileKey ? await store.file(c.fileKey) : undefined;
@@ -89,6 +95,7 @@ export async function drain(
     switch (r.kind) {
       case 'done':
         await store.remove(c.clientId);
+        left = left.filter((x) => x.clientId !== c.clientId);
         if (c.fileKey) await store.removeFile(c.fileKey);
         if (r.message) onNote?.(c, r.message);
         options.onSent?.(c);
@@ -122,6 +129,13 @@ export async function drain(
     }
   }
   return { sent, failed };
+}
+
+/** A nameplate reading's "read" change while a photo of the same press is still queued (in any state): it goes after them. */
+export function waitsForPhotos(c: QueuedChange, queue: QueuedChange[]): boolean {
+  if (c.type !== 'nameplate.read') return false;
+  const press = (c.payload as { readingClientId?: string } | null)?.readingClientId;
+  return !!press && queue.some((x) => x.type === 'nameplate.photo' && (x.payload as { readingClientId?: string } | null)?.readingClientId === press);
 }
 
 /**

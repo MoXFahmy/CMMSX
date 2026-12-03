@@ -1,11 +1,13 @@
 import type { TFunction } from 'i18next';
 
-export type AiFeature = 'Report' | 'Diagnosis' | 'Translation';
+export type AiFeature = 'Report' | 'Diagnosis' | 'Translation' | 'Nameplate';
 export type AiResult = 'Pending' | 'Answered' | 'Refused' | 'Failed' | 'OverLimit';
 
 /** Settings › AI usage (0.15.0). Actions count answered and refused calls; cost sums every call's estimate. */
 export type AiUsageSummary = {
   ceiling: number; limit: number; used: number; renewsOn: string;
+  /** Nameplate readings (0.32.0): their limit, ceiling, this month's count and cost. */
+  readings: { limit: number; ceiling: number; used: number; cost: number };
   months: { month: string; actions: number; cost: number }[];
   byFeature: { feature: AiFeature; actions: number; cost: number }[];
   byPerson: { userId?: string | null; name: string; actions: number; cost: number }[];

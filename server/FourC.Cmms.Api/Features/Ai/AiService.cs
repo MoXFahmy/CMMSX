@@ -3,18 +3,32 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Ai;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace FourC.Cmms.Api.Features.Ai;
 
 /// <summary>This month's allowance as a page shows it: <c>renewsOn</c> is the organization's local date the next month starts.</summary>
-public sealed record AiStatus(bool Configured, bool Enabled, int Ceiling, int Limit, int Used, DateOnly RenewsOn);
+public sealed record AiStatus(bool Configured, bool Enabled, int Ceiling, int Limit, int Used, DateOnly RenewsOn, AiReadingsStatus Readings);
+
+/// <summary>Which allowance a feature counts against (0.32.0): the shared monthly one, or the nameplate readings' own.</summary>
+public enum AiPool { Shared, Nameplate }
+
+/// <summary>
+/// The nameplate readings' allowance (0.32.0). <c>Available</c> = the server has a key, AI is on, the limit isn't 0 and this month's
+/// readings aren't used up; the Read nameplate button shows only then.
+/// </summary>
+public sealed record AiReadingsStatus(bool Available, int Ceiling, int Limit, int Used, DateOnly RenewsOn);
 
 /// <summary>An AI press that can't go ahead or didn't work; the endpoint answers with the status and the (translated) message.</summary>
 public sealed class AiProblem(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;
+    /// <summary>The call-log row this refusal or failure was written to (0.32.0), when there is one; none when nothing was logged (AI off, not set up).</summary>
+    public Guid? CallId { get; init; }
+    /// <summary>Claude's API refused the request itself (0.32.0, <see cref="AiRequestRefusedException"/>): the same request would be refused again.</summary>
+    public bool RequestRefused { get; init; }
 }
 
 /// <summary>Claude's answer to one press, and the call-log row it was written to.</summary>
@@ -26,6 +40,8 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
     public const string NotSetUp = "AI isn't set up on this server.";
     public const string SwitchedOff = "The AI assistant is off for this organization.";
     public const string UsedUp = "This month's AI allowance ({0}) is used up. It renews on {1}.";
+    public const string ReadingsOff = "Nameplate readings are off for this organization.";
+    public const string ReadingsUsedUp = "This month's nameplate readings ({0}) are used up. They renew on {1}.";
     public const string NoAnswer = "The AI assistant didn't answer. Try again in a moment.";
 
     /// <summary>A place held for a call longer than this is treated as abandoned and stops counting.</summary>
@@ -47,11 +63,23 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
 
     public static TimeZoneInfo Zone(string? id) => TimeZoneInfo.TryFindSystemTimeZoneById(id ?? "UTC", out var tz) ? tz : TimeZoneInfo.Utc;
 
-    /// <summary>Calls counted this month: answered and refused, plus places held for calls still waiting on Claude.</summary>
-    public async Task<int> UsedAsync(DateTimeOffset start, DateTimeOffset end, DateTimeOffset now, CancellationToken ct)
+    /// <summary>The pool a feature counts against: nameplate readings have their own, everything else shares one (0.32.0).</summary>
+    public static AiPool PoolOf(AiFeature f) => f == AiFeature.Nameplate ? AiPool.Nameplate : AiPool.Shared;
+
+    /// <summary>The pool's server ceiling and this organization's limit under it (an empty limit is the ceiling).</summary>
+    private (int Ceiling, int Limit) LimitOf(AiPool pool, TenantSettings s)
+    {
+        var o = options.Value;
+        var ceiling = Math.Max(0, pool == AiPool.Nameplate ? o.NameplateCeiling : o.MonthlyCeiling);
+        return (ceiling, EffectiveLimit(pool == AiPool.Nameplate ? s.AiNameplateLimit : s.AiMonthlyLimit, ceiling));
+    }
+
+    /// <summary>Calls of one pool counted this month: answered and refused, plus places held for calls still waiting on Claude.</summary>
+    public async Task<int> UsedAsync(AiPool pool, DateTimeOffset start, DateTimeOffset end, DateTimeOffset now, CancellationToken ct)
     {
         var stale = now - PendingCounts;
-        return await db.AiCalls.CountAsync(c => c.CreatedAt >= start && c.CreatedAt < end
+        var readings = pool == AiPool.Nameplate;
+        return await db.AiCalls.CountAsync(c => c.CreatedAt >= start && c.CreatedAt < end && (c.Feature == AiFeature.Nameplate) == readings
             && (c.Result == AiResult.Answered || c.Result == AiResult.Refused || (c.Result == AiResult.Pending && c.CreatedAt > stale)), ct);
     }
 
@@ -60,9 +88,24 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var now = DateTimeOffset.UtcNow;
         var month = Month(Zone(settings.TimeZone), now);
-        var ceiling = Math.Max(0, options.Value.MonthlyCeiling);
-        return new AiStatus(client.Configured, settings.AiEnabled, ceiling, EffectiveLimit(settings.AiMonthlyLimit, ceiling),
-            await UsedAsync(month.Start, month.End, now, ct), month.RenewsOn);
+        var (ceiling, limit) = LimitOf(AiPool.Shared, settings);
+        return new AiStatus(client.Configured, settings.AiEnabled, ceiling, limit,
+            await UsedAsync(AiPool.Shared, month.Start, month.End, now, ct), month.RenewsOn, await ReadingsAsync(settings, month, now, ct));
+    }
+
+    /// <summary>The nameplate readings' allowance this month (0.32.0).</summary>
+    public async Task<AiReadingsStatus> ReadingsStatusAsync(CancellationToken ct)
+    {
+        var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+        var now = DateTimeOffset.UtcNow;
+        return await ReadingsAsync(settings, Month(Zone(settings.TimeZone), now), now, ct);
+    }
+
+    private async Task<AiReadingsStatus> ReadingsAsync(TenantSettings settings, (DateTimeOffset Start, DateTimeOffset End, DateOnly RenewsOn) month, DateTimeOffset now, CancellationToken ct)
+    {
+        var (ceiling, limit) = LimitOf(AiPool.Nameplate, settings);
+        var used = await UsedAsync(AiPool.Nameplate, month.Start, month.End, now, ct);
+        return new AiReadingsStatus(client.Configured && settings.AiEnabled && limit > 0 && used < limit, ceiling, limit, used, month.RenewsOn);
     }
 
     /// <summary>US dollars for a reply's tokens at the server's prices.</summary>
@@ -81,7 +124,9 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         var settings = tenant.Settings;
         if (!settings.AiEnabled) throw new AiProblem(StatusCodes.Status409Conflict, SwitchedOff);
         var o = options.Value;
-        var limit = EffectiveLimit(settings.AiMonthlyLimit, Math.Max(0, o.MonthlyCeiling));
+        var pool = PoolOf(feature);
+        var (_, limit) = LimitOf(pool, settings);
+        if (pool == AiPool.Nameplate && limit == 0) throw new AiProblem(StatusCodes.Status409Conflict, ReadingsOff);
         var call = new AiCall
         {
             TenantId = tenant.Id, UserId = ctx.UserId, UserName = (ctx.UserName ?? "").Length > 200 ? ctx.UserName![..200] : ctx.UserName ?? "",
@@ -89,18 +134,19 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         };
         var renews = await db.InTransactionAsync(async token =>
         {
-            var resource = $"ai:{tenant.Id}";
+            // One lock per pool, so a busy readings queue never holds up the shared allowance's check.
+            var resource = pool == AiPool.Nameplate ? $"ai-nameplate:{tenant.Id}" : $"ai:{tenant.Id}";
             await db.Database.ExecuteSqlAsync($"DECLARE @r int; EXEC @r = sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000; IF @r < 0 THROW 51000, 'The AI allowance lock timed out.', 1;", token);
             var now = DateTimeOffset.UtcNow;
             var month = Month(Zone(settings.TimeZone), now);
             call.CreatedAt = now;
-            if (await UsedAsync(month.Start, month.End, now, token) >= limit) call.Result = AiResult.OverLimit;
+            if (await UsedAsync(pool, month.Start, month.End, now, token) >= limit) call.Result = AiResult.OverLimit;
             db.AiCalls.Add(call);
             await db.SaveChangesAsync(token);
             return month.RenewsOn;
         }, ct);
         if (call.Result == AiResult.OverLimit)
-            throw new AiProblem(StatusCodes.Status429TooManyRequests, string.Format(UsedUp, limit, Translator.Date(renews)));
+            throw new AiProblem(StatusCodes.Status429TooManyRequests, string.Format(pool == AiPool.Nameplate ? ReadingsUsedUp : UsedUp, limit, Translator.Date(renews))) { CallId = call.Id };
 
         var watch = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -119,7 +165,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
             call.Result = AiResult.Failed;
             log.LogWarning(e, "AI call failed ({Feature})", feature);
             if (ct.IsCancellationRequested) throw;
-            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer);
+            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer) { CallId = call.Id, RequestRefused = e is AiRequestRefusedException };
         }
         finally
         {

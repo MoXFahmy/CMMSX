@@ -37,6 +37,9 @@ export async function wipeCopy(userId: string) {
   await db.delete('places', userId);
   await db.delete('meta', `notes:${userId}`);
   await db.delete('meta', `stock:${userId}`);
+  // Nameplate readings (0.32.0): the list and which ones were told about (nameplate.ts).
+  await db.delete('meta', `nameplate:${userId}`);
+  await db.delete('meta', `nameplateSeen:${userId}`);
 }
 
 /** The phone's copy of parts and stock (0.11.0), kept with the other small things. */

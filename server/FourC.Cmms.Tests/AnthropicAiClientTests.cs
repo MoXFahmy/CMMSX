@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Anthropic.Exceptions;
 using FourC.Cmms.Api.Features.Ai;
 using FourC.Cmms.Core.Ai;
 using Microsoft.Extensions.Options;
@@ -44,6 +46,36 @@ public class AnthropicAiClientTests
         Assert.Contains("server-side-fallback-2026-07-01", p.Betas!.Select(b => b.Raw()));
     }
 
+    [Fact]
+    public void BuildRequest_puts_images_before_the_text()
+    {
+        byte[] jpeg = [1, 2, 3, 4], png = [9, 8, 7];
+        var ask = Ask() with { Images = [new AiImage(jpeg, "image/jpeg"), new AiImage(png, "image/png")] };
+        var wire = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask, new AiOptions { Model = "claude-opus-5-5" }).RawBodyData))!.AsObject();
+        var content = Assert.Single(wire["messages"]!.AsArray())!["content"]!.AsArray();
+        Assert.Equal(3, content.Count);
+        Assert.Equal("image", content[0]!["type"]!.GetValue<string>());
+        Assert.Equal("base64", content[0]!["source"]!["type"]!.GetValue<string>());
+        Assert.Equal("image/jpeg", content[0]!["source"]!["media_type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(jpeg), content[0]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("image", content[1]!["type"]!.GetValue<string>());
+        Assert.Equal("image/png", content[1]!["source"]!["media_type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(png), content[1]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("text", content[2]!["type"]!.GetValue<string>());
+        Assert.Equal(ask.Prompt, content[2]!["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void BuildRequest_without_images_is_unchanged()
+    {
+        foreach (var ask in new[] { Ask(), Ask() with { Images = null }, Ask() with { Images = [] } })
+        {
+            var wire = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask, new AiOptions { Model = "claude-opus-5-5" }).RawBodyData))!.AsObject();
+            var message = Assert.Single(wire["messages"]!.AsArray())!;
+            Assert.Equal(ask.Prompt, message["content"]!.GetValue<string>());
+        }
+    }
+
     /// <summary>
     /// CloudFront gives the server 60 seconds (OriginReadTimeout); the AI call must end well before, after the history and lock
     /// queries, so the person gets "didn't answer, try again" instead of a bare 504 and no counted answer is lost.
@@ -52,5 +84,27 @@ public class AnthropicAiClientTests
     public void Time_limit_fits_under_the_CloudFront_origin_timeout()
     {
         Assert.InRange(new AiOptions().TimeoutSeconds, 1, 45);
+    }
+
+    /// <summary>
+    /// 0.32.0: a 4xx other than 408 and 429 means the API refused the request itself (an image over its size limit, a request too large, a bad key):
+    /// the same request would be refused again. Time-outs, too many requests, 5xx, overload and network errors may pass on another try.
+    /// </summary>
+    [Fact]
+    public void Only_a_4xx_other_than_408_and_429_is_a_refused_request()
+    {
+        static Exception Api(HttpStatusCode status) => AnthropicExceptionFactory.CreateApiException(status, "{}");
+
+        foreach (var status in new[] { HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NotFound,
+                     HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.UnprocessableEntity })
+            Assert.True(AnthropicAiClient.IsRefusedRequest(Api(status)), status.ToString());
+        foreach (var status in new[] { HttpStatusCode.RequestTimeout, HttpStatusCode.TooManyRequests, HttpStatusCode.InternalServerError,
+                     HttpStatusCode.ServiceUnavailable, (HttpStatusCode)529 })
+            Assert.False(AnthropicAiClient.IsRefusedRequest(Api(status)), status.ToString());
+
+        Assert.True(AnthropicAiClient.IsRefusedRequest(new InvalidOperationException("wrapped", Api(HttpStatusCode.BadRequest))));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new HttpRequestException("network")));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new TimeoutException()));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new AiUnavailableException("no answer")));
     }
 }

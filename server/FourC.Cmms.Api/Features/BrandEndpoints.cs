@@ -166,9 +166,10 @@ public static class BrandEndpoints
         var (hadBrand, hadModel) = (asset.BrandId, asset.ModelId);
         asset.BrandId = brandId;
         asset.ModelId = brandId is null ? null : modelId;
-        if (brandId is { } b) asset.Manufacturer = await db.Brands.Where(x => x.Id == b).Select(x => x.Name).FirstAsync(ct);
+        // A brand or model added in this same save (a saved nameplate reading, 0.32.0) isn't in the database yet: the tracked copy gives its name.
+        if (brandId is { } b) asset.Manufacturer = db.Brands.Local.FirstOrDefault(x => x.Id == b)?.Name ?? await db.Brands.Where(x => x.Id == b).Select(x => x.Name).FirstAsync(ct);
         else if (hadBrand is not null) { asset.Manufacturer = null; asset.Model = null; }
-        if (asset.ModelId is { } mm) asset.Model = await db.BrandModels.Where(x => x.Id == mm).Select(x => x.Name).FirstAsync(ct);
+        if (asset.ModelId is { } mm) asset.Model = db.BrandModels.Local.FirstOrDefault(x => x.Id == mm)?.Name ?? await db.BrandModels.Where(x => x.Id == mm).Select(x => x.Name).FirstAsync(ct);
         else if (hadModel is not null) asset.Model = null;
     }
 

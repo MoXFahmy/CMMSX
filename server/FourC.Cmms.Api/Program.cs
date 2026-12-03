@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -125,6 +126,9 @@ services.AddHostedService(sp => sp.GetRequiredService<OrganizationExportWorker>(
 // The past 12 months code check (0.31.0): queued runs are done in the background, one per organization at a time; a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.CodeQuality.CodeCheckRunWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.CodeQuality.CodeCheckRunWorker>());
+// Nameplate readings (0.32.0): queued readings are read with Claude in the background, one at a time on each server; a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Specifications.NameplateReadingWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Specifications.NameplateReadingWorker>());
 // Client deletions (0.29.7): the console starts one, this worker removes the rows in small batches and resumes after a restart; a
 // singleton so the console can wake it and tests can run it.
 services.AddSingleton<ClientDeletionWorker>();
@@ -265,6 +269,8 @@ api.MapAssetEndpoints();
 api.MapAssetPartEndpoints();
 api.MapAssetCategoryEndpoints();
 api.MapCustomFieldEndpoints();
+api.MapSpecificationEndpoints();
+api.MapNameplateEndpoints();
 api.MapAttachmentEndpoints();
 api.MapAuditEndpoints();
 api.MapAdminEndpoints();

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -28,7 +29,9 @@ public static class AssetEndpoints
         // 0.28.0: Arabic texts; left out (older screens and apps, the import without these columns) = kept, blank = cleared.
         string? NameAr = null, string? NotesToTechnicianAr = null,
         // 0.29.1: the screen's empty "Runs hours a day" box means all day (24); older screens and the import leave it out and keep what is stored.
-        bool? ManagesRunsHoursPerDay = null);
+        bool? ManagesRunsHoursPerDay = null,
+        // 0.32.0 "Also on the plate": left out (null) = kept, "" = cleared. Must stay last: the import, bulk edit, duplicate and the phone never send it.
+        string? NameplateText = null);
 
     /// <summary>A unit's status and place change only through fit, remove and the unit actions (0.24.0).</summary>
     /// <summary>Not a spare unit: a plain asset, or a unit fitted to another asset (spares stay off the asset list and dashboard, 0.24.0).</summary>
@@ -60,6 +63,8 @@ public static class AssetEndpoints
         public Guid? AssetGroupId { get; set; }
         /// <summary>0.24.0: units in a store, at repair or scrapped (no parent) are left out unless this is on or a search is given.</summary>
         public bool? SpareUnits { get; set; }
+        /// <summary>0.32.0: specification terms, repeated (<c>spec=power_kw:15..22</c>); every term must hold.</summary>
+        public string[]? Spec { get; set; }
         public string? Sort { get; set; }
         public string? Dir { get; set; }
         public int? Page { get; set; }
@@ -84,8 +89,8 @@ public static class AssetEndpoints
     {
         var g = api.MapGroup("/assets").WithTags("Assets");
 
-        g.MapGet("/", ([AsParameters] AssetFilter f, CmmsDbContext db, CancellationToken ct) =>
-            ListAsync(db, f, f.Page ?? 1, f.PageSize ?? 25, ct)).RequirePermission(Permissions.AssetsView);
+        g.MapGet("/", async ([AsParameters] AssetFilter f, CmmsDbContext db, CancellationToken ct) =>
+            SpecQuery.Check(f.Spec) is { } bad ? bad.Problem() : Results.Ok(await ListAsync(db, f, f.Page ?? 1, f.PageSize ?? 25, ct))).RequirePermission(Permissions.AssetsView);
 
         g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? excludeId, Guid? siteId, Guid? locationId, int? offset, int? limit, CancellationToken ct) =>
         {
@@ -124,8 +129,8 @@ public static class AssetEndpoints
             }).ToList();
         }).RequirePermission(Permissions.AssetsView);
 
-        g.MapGet("/export", ([AsParameters] AssetFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
-            ListExport.FileAsync(http, db, "assets", (page, size) => ListAsync(db, f, page, size, ct, ListExport.MaxRows), ct))
+        g.MapGet("/export", async ([AsParameters] AssetFilter f, HttpContext http, CmmsDbContext db, CancellationToken ct) =>
+            SpecQuery.Check(f.Spec) is { } bad ? bad.Problem() : await ListExport.FileAsync(http, db, "assets", (page, size) => ListAsync(db, f, page, size, ct, ListExport.MaxRows), ct))
             .RequirePermission(Permissions.AssetsView);
 
         // An asset's costs by year (0.14.0): labour, parts, other costs and downtime cost (its running hours stopped × the cost per hour, the asset's
@@ -185,8 +190,10 @@ public static class AssetEndpoints
             // A unit (0.24.0): its part, its store and where it is.
             var unitPart = a.PartId is { } pid ? await db.Parts.AsNoTracking().Where(p => p.Id == pid).Select(p => new { p.PartNumber, p.Name, p.NameAr }).FirstOrDefaultAsync(ct) : null;
             var storeName = a.StoreId is { } sid ? await db.Stores.AllSites().AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
-            var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/"))
+            // A waiting nameplate reading's photos aren't the asset's photo (0.32.0).
+            var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/") && (x.NameplateReadingId == null || x.IsNameplate))
                 .OrderByDescending(x => x.IsPrimaryImage).ThenBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+            var nameplatePhotoId = await NameplatePhotoIdAsync(db, id, ct);
             return Results.Ok(new
             {
                 a.Id, a.AssetNumber, a.Name, a.Description, a.CategoryId, Category = a.Category is null ? null : new { a.Category.Id, a.Category.Code, Name = Bilingual.Pick(a.Category.Name, a.Category.NameAr), a.Category.Color, a.Category.DowntimeCostPerHour },
@@ -194,7 +201,7 @@ public static class AssetEndpoints
                 a.ParentAssetId, ParentAsset = a.ParentAsset is null ? null : new { a.ParentAsset.Id, a.ParentAsset.AssetNumber, Name = Bilingual.Pick(a.ParentAsset.Name, a.ParentAsset.NameAr) },
                 a.Status, a.Criticality, a.Manufacturer, a.Model, a.SerialNumber, a.Barcode, a.OperationNumber,
                 a.CommissionedOn, a.DisposedOn, a.PurchasePrice, a.CurrentValue, a.SalvageValue, a.ExpectedLifeYears, a.DowntimeCostPerHour,
-                a.WarrantyType, a.WarrantyExpiresOn, a.WarrantyNotes, a.Notes, a.NotesToTechnician, a.NameAr, a.NotesToTechnicianAr, a.CustomFields, a.OnlyWhenStopped, a.CostCentreId, a.BrandId, a.ModelId,
+                a.WarrantyType, a.WarrantyExpiresOn, a.WarrantyNotes, a.Notes, a.NotesToTechnician, a.NameAr, a.NotesToTechnicianAr, a.NameplateText, NameplatePhotoId = nameplatePhotoId, a.CustomFields, a.OnlyWhenStopped, a.CostCentreId, a.BrandId, a.ModelId,
                 GroupIds = db.AssetGroupMembers.Where(m => m.AssetId == a.Id && db.AssetGroups.Any(g => g.Id == m.AssetGroupId)).Select(m => m.AssetGroupId).ToList(),
                 a.RunsHoursPerDay, a.RunsOn, a.PartId, PartNumber = unitPart?.PartNumber, PartName = unitPart is null ? null : Bilingual.Pick(unitPart.Name, unitPart.NameAr), a.StoreId, StoreName = storeName, a.EndOfLifeOn,
                 UnitState = a.PartId is null ? null : UnitRules.StateOf(a).ToString(),
@@ -363,11 +370,26 @@ public static class AssetEndpoints
     {
         var q = await FilterAsync(db, f, ct);
         var ar = Bilingual.Arabic;
-        var paged = await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "assetNumber").Select(ListProjection(ar)).ToPagedAsync(page, pageSize, ct, maxPageSize);
+        var desc = string.Equals(f.Dir, "desc", StringComparison.OrdinalIgnoreCase);
+        var paged = await SpecQuery.SortKeyAsync(db, f.Sort, ct) is { } specKey
+            ? await SpecSortedPageAsync(db, q, specKey, desc, page, pageSize, ar, ct, maxPageSize)
+            : await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "assetNumber").Select(ListProjection(ar)).ToPagedAsync(page, pageSize, ct, maxPageSize);
         var names = await LocationEndpoints.ResolvePathNamesAsync(db, paged.Items.Select(i => i.LocationPath), ct);
         var down = await Downtime.DownSinceAsync(db, paged.Items.Select(i => i.Id).ToList(), ct);
         return new PagedResult<AssetListItem>(paged.Items.Select(i => i with { LocationPath = names(i.LocationPath), DownSince = down.TryGetValue(i.Id, out var at) ? at : null }).ToList(),
             paged.Total, paged.Page, paged.PageSize);
+    }
+
+    /// <summary>A page of the list sorted by a specification rating (0.32.0): the ids are ordered in memory, then the page's rows are read.</summary>
+    private static async Task<PagedResult<AssetListItem>> SpecSortedPageAsync(CmmsDbContext db, IQueryable<Asset> q, string key, bool desc, int page, int pageSize,
+        bool ar, CancellationToken ct, int maxPageSize)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, maxPageSize);
+        var ids = await SpecQuery.OrderedIdsAsync(q, key, desc, ct);
+        var pageIds = ids.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var rows = (await db.Assets.AsNoTracking().Where(a => pageIds.Contains(a.Id)).Select(ListProjection(ar)).ToListAsync(ct)).ToDictionary(r => r.Id);
+        return new PagedResult<AssetListItem>(pageIds.Where(rows.ContainsKey).Select(id => rows[id]).ToList(), ids.Count, page, pageSize);
     }
 
     /// <summary>The list row, names in the reader's language (<paramref name="ar"/>: Arabic texts where there are some).</summary>
@@ -412,6 +434,9 @@ public static class AssetEndpoints
             q = q.Where(a => a.WarrantyExpiresOn != null && a.WarrantyExpiresOn >= today && a.WarrantyExpiresOn <= until);
         }
         if (f.DownNow == true) q = q.Where(a => db.DowntimeEvents.Any(e => e.AssetId == a.Id && e.EndedAt == null));
+        // 0.32.0: the in-memory specification step starts from everything above, so it never sees a row the caller cannot.
+        if (f.Spec is { Length: > 0 })
+            q = await SpecQuery.ApplyAsync(db, q, SpecQuery.ParseAll(f.Spec) ?? throw new DomainException(SpecQuery.BadSpec), ct);
         return q;
     }
 
@@ -419,13 +444,26 @@ public static class AssetEndpoints
         (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => Enum.TryParse<T>(x, true, out var e) ? (T?)e : null).OfType<T>().ToList();
 
+    /// <summary>
+    /// The asset's nameplate photo (0.32.0, ruling R1): the first photo (oldest) of its most recently saved reading (newest close) that is flagged
+    /// as a nameplate photo, or null when there is none. This is the one place that rule lives.
+    /// </summary>
+    private static async Task<Guid?> NameplatePhotoIdAsync(CmmsDbContext db, Guid assetId, CancellationToken ct)
+    {
+        var reading = await db.NameplateReadings.AsNoTracking().Where(r => r.AssetId == assetId && r.Status == NameplateStatus.Saved)
+            .OrderByDescending(r => r.ClosedAt).ThenByDescending(r => r.Id).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
+        if (reading is null) return null;
+        return await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == assetId && x.IsNameplate && x.NameplateReadingId == reading)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+    }
+
     /// <summary>The checks that need no database (shared with the import).</summary>
     internal static Validator AssetRules(AssetInput i, Guid? id, bool requireNumber)
     {
         var v = new Validator().Required("name", i.Name, "Name", 300).MaxLength("nameAr", i.NameAr, "Name (Arabic)", 300)
             .MaxLength("manufacturer", i.Manufacturer, "Manufacturer", 200).MaxLength("model", i.Model, "Model", 200)
             .MaxLength("serialNumber", i.SerialNumber, "Serial number", 200).MaxLength("barcode", i.Barcode, "Barcode", 200)
-            .MaxLength("operationNumber", i.OperationNumber, "Operation number", 50)
+            .MaxLength("operationNumber", i.OperationNumber, "Operation number", 50).MaxLength("nameplateText", i.NameplateText, "Also on the plate", 4000)
             .When(!Enum.IsDefined(i.Status), "status", "Choose a valid status.")
             .When(!Enum.IsDefined(i.Criticality), "criticality", "Choose a valid criticality.")
             .When(i.PurchasePrice < 0 || i.CurrentValue < 0 || i.SalvageValue < 0, "purchasePrice", "Amounts cannot be negative.")
@@ -438,17 +476,27 @@ public static class AssetEndpoints
     }
 
     /// <summary>The custom-field values to keep (defined keys only), with required and type rules added to <paramref name="v"/>.</summary>
-    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, AssetInput i)
+    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, AssetInput i) =>
+        CustomFieldValues(v, defs, i.CategoryId, i.CustomFields, "customFields.");
+
+    /// <summary>
+    /// The same rules for values given as they are (a saved nameplate reading, 0.32.0): only fields that apply to <paramref name="categoryId"/> are
+    /// looked at, and their errors are filed under <paramref name="errorPrefix"/> plus the key.
+    /// </summary>
+    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, Guid? categoryId,
+        IReadOnlyDictionary<string, string?>? values, string errorPrefix)
     {
         var custom = new Dictionary<string, string?>();
-        foreach (var d in defs.Where(d => d.CategoryIds.Count == 0 || (i.CategoryId is { } cat && d.CategoryIds.Contains(cat))))
+        foreach (var d in defs.Where(d => d.CategoryIds.Count == 0 || (categoryId is { } cat && d.CategoryIds.Contains(cat))))
         {
-            var raw = i.CustomFields?.GetValueOrDefault(d.Key).Clean();
-            var key = $"customFields.{d.Key}";
+            var raw = values?.GetValueOrDefault(d.Key).Clean();
+            var key = $"{errorPrefix}{d.Key}";
             if (raw is null) { if (d.IsRequired) v.Add(key, $"{d.Label} is required."); continue; }
+            // A specification (0.32.0) holds a single value, a pair ("400/690") or a range ("380-415"); it is stored in one canonical form.
+            if (d is { IsSpecification: true, DataType: CustomFieldType.Number } && Rating.TryParse(raw, out var rating)) raw = rating.ToStored();
             var ok = d.DataType switch
             {
-                CustomFieldType.Number => decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
+                CustomFieldType.Number => d.IsSpecification ? Rating.TryParse(raw, out _) : decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
                 CustomFieldType.Date => DateOnly.TryParseExact(raw, "yyyy-MM-dd", out _),
                 CustomFieldType.Boolean => raw is "true" or "false",
                 CustomFieldType.Select => d.Options.Contains(raw),
@@ -524,6 +572,16 @@ public static class AssetEndpoints
         return (v, CustomFieldValues(v, defs, i));
     }
 
+    /// <summary>
+    /// Text names that change the asset's brand or model unlink the list entries (the reconcile at the end of an import links them again); the
+    /// import's asset and specification sheets share this rule (0.32.0, ruling R27).
+    /// </summary>
+    internal static void UnlinkChangedMaker(Asset a, string? maker, string? model)
+    {
+        if (!string.Equals(maker, a.Manufacturer, StringComparison.Ordinal)) { a.BrandId = null; a.ModelId = null; }
+        else if (!string.Equals(model, a.Model, StringComparison.Ordinal)) a.ModelId = null;
+    }
+
     internal static void Apply(Asset a, AssetInput i, Dictionary<string, string?> custom)
     {
         a.Description = i.Description.Clean(); a.CategoryId = i.CategoryId; a.LocationId = i.LocationId; a.ParentAssetId = i.ParentAssetId;
@@ -531,11 +589,7 @@ public static class AssetEndpoints
         // 0.21.0: a page that manages the brand sets ids and names afterwards (BrandEndpoints.SetAsync); text from anywhere else
         // (older pages, the import) that changes the names unlinks them, and the reconcile links them again.
         var maker = i.Manufacturer.Clean(); var model = i.Model.Clean();
-        if (i.ManagesBrand != true)
-        {
-            if (!string.Equals(maker, a.Manufacturer, StringComparison.Ordinal)) { a.BrandId = null; a.ModelId = null; }
-            else if (!string.Equals(model, a.Model, StringComparison.Ordinal)) a.ModelId = null;
-        }
+        if (i.ManagesBrand != true) UnlinkChangedMaker(a, maker, model);
         a.Manufacturer = maker; a.Model = model;
         a.SerialNumber = i.SerialNumber.Clean(); a.Barcode = i.Barcode.Clean(); a.OperationNumber = i.OperationNumber.Clean();
         a.CommissionedOn = i.CommissionedOn; a.DisposedOn = i.DisposedOn; a.PurchasePrice = i.PurchasePrice; a.CurrentValue = i.CurrentValue;
@@ -544,6 +598,7 @@ public static class AssetEndpoints
         a.Notes = i.Notes.Clean(); a.NotesToTechnician = i.NotesToTechnician.Clean();
         if (i.NameAr is not null) a.NameAr = i.NameAr.Clean();
         if (i.NotesToTechnicianAr is not null) a.NotesToTechnicianAr = i.NotesToTechnicianAr.Clean();
+        if (i.NameplateText is not null) a.NameplateText = i.NameplateText.Clean();
         // Left out (older screens, the import without these columns): the running time stays as it is. A screen that manages the box
         // (0.29.1) sends it always: an empty box is all day.
         if (i.RunsHoursPerDay is { } hours) a.RunsHoursPerDay = Math.Round(hours, 2); // kept to 2 decimals, as stored

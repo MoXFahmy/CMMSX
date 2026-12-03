@@ -338,6 +338,11 @@ public static class AdminEndpoints
             var ceiling = Math.Max(0, aiOptions.Value.MonthlyCeiling);
             v.When(input.Settings.AiMonthlyLimit < 0, "settings.aiMonthlyLimit", "The limit can't be below 0.")
              .When(input.Settings.AiMonthlyLimit > ceiling, "settings.aiMonthlyLimit", string.Format("The limit can be at most {0} a month.", ceiling));
+            // Nameplate readings (0.32.0) have their own ceiling; the mains frequency is 50 or 60 Hz.
+            var readingsCeiling = Math.Max(0, aiOptions.Value.NameplateCeiling);
+            v.When(input.Settings.AiNameplateLimit < 0, "settings.aiNameplateLimit", "The limit can't be below 0.")
+             .When(input.Settings.AiNameplateLimit > readingsCeiling, "settings.aiNameplateLimit", string.Format("The limit can be at most {0} a month.", readingsCeiling))
+             .When(input.Settings.MainsFrequency is not (50 or 60), "settings.mainsFrequency", "The mains frequency is 50 or 60 Hz.");
             var t = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
             if (input.Settings.AiEnabled && !t.Settings.AiEnabled && !ai.Configured) v.Add("settings.aiEnabled", "AI isn't set up on this server.");
             if (!v.IsValid) return v.Problem();

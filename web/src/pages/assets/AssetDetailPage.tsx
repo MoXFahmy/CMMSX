@@ -32,6 +32,7 @@ import { FittedUnitsCard, MakeUnitModal, UnitCard } from './AssetUnits';
 import { UnitStateBadge } from '@/pages/inventory/PartUnits';
 import { AssetCosts } from './AssetCosts';
 import { AssetContracts } from './AssetContracts';
+import { AssetSpecs } from './AssetSpecs';
 import { pick, pickNote } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
@@ -81,6 +82,9 @@ export function AssetDetailPage() {
   const covered = a.warrantyType !== 'None' && a.warrantyExpiresOn && a.warrantyExpiresOn >= today;
   const ageYears = a.commissionedOn ? dayjs().diff(dayjs(a.commissionedOn), 'year', true) : null;
   const applicableFields = (fields ?? []).filter((f) => f.categoryIds.length === 0 || (a.categoryId && f.categoryIds.includes(a.categoryId)) || a.customFields?.[f.key]);
+  // 0.32.0: specifications have their own section on the overview; the other custom fields stay on their tab.
+  const specFields = applicableFields.filter((f) => f.isSpecification);
+  const otherFields = applicableFields.filter((f) => !f.isSpecification);
   const fmtCustom = (f: CustomField, v?: string | null) => (v == null || v === '' ? null : f.dataType === 'Boolean' ? (v === 'true' ? t('common.yes') : t('common.no')) : f.dataType === 'Date' ? fmtDate(v) : v);
 
   return (
@@ -111,7 +115,7 @@ export function AssetDetailPage() {
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="overview">{t('assets.overview')}</Tabs.Tab>
-          {applicableFields.length > 0 && <Tabs.Tab value="specs">{t('assets.specifications')}</Tabs.Tab>}
+          {otherFields.length > 0 && <Tabs.Tab value="specs">{t('assets.otherFields')}</Tabs.Tab>}
           <Tabs.Tab value="components" rightSection={a.childCount ? <Badge size="xs" variant="default">{a.childCount}</Badge> : null}>{t('assets.components')}</Tabs.Tab>
           {can(P.woView) && <Tabs.Tab value="work">{t('assets.workOrders')}</Tabs.Tab>}
           <Tabs.Tab value="downtime" rightSection={a.downSince ? <StatusChip tone="stopped" label={t('downtime.down')} /> : null}>{t('downtime.tab')}</Tabs.Tab>
@@ -145,6 +149,7 @@ export function AssetDetailPage() {
                   </SimpleGrid>
                   {a.description && <Box mt="md"><Field label={t('common.description')}>{a.description}</Field></Box>}
                 </Card>
+                <AssetSpecs asset={a} fields={specFields} />
                 {isUnit && <UnitCard a={a} />}
                 <FittedUnitsCard assetId={a.id} />
                 {(a.notesToTechnician || a.notes) && (
@@ -195,7 +200,7 @@ export function AssetDetailPage() {
           </Grid>
         </Tabs.Panel>
         <Tabs.Panel value="specs">
-          <Card><SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="lg">{applicableFields.map((f) => <Field key={f.id} label={f.label}>{fmtCustom(f, a.customFields?.[f.key])}</Field>)}</SimpleGrid></Card>
+          <Card><SimpleGrid cols={{ base: 1, sm: 2, md: 3 }} spacing="lg">{otherFields.map((f) => <Field key={f.id} label={pick(f.label, f.labelAr)}>{fmtCustom(f, a.customFields?.[f.key])}</Field>)}</SimpleGrid></Card>
         </Tabs.Panel>
         <Tabs.Panel value="components">
           <Card p={0}>

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -40,7 +41,7 @@ public static partial class TechEndpoints
         var g = api.MapGroup("/tech").WithTags("Technician app");
 
         // My open jobs. Answers 304 when the phone already has this version (it asks every 15 minutes).
-        g.MapGet("/bundle", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, PermissionService perms, IOptions<JsonOptions> json, Ai.IAiClient ai, CancellationToken ct) =>
+        g.MapGet("/bundle", async (HttpContext http, CmmsDbContext db, ITenantContext ctx, PermissionService perms, IOptions<JsonOptions> json, Ai.IAiClient ai, Ai.AiService aiService, CancellationToken ct) =>
         {
             var ar = Bilingual.Arabic; // texts in the phone's language (0.28.0)
             var me = await EmployeeAsync(db, ctx, ct);
@@ -190,6 +191,8 @@ public static partial class TechEndpoints
                 },
                 // The AI assistant (0.15.0): "Fill with AI" shows when the server has a key, the organization switched it on and the person may report work.
                 Ai = new { Enabled = ai.Configured && settings.AiEnabled && allowed.Contains(Permissions.WorkOrdersExecute) },
+                // Nameplate readings (0.32.0): "Read nameplate" shows when readings are available (AI set up and on, this month's allowance left) and the person may record nameplates.
+                Nameplate = new { Enabled = NameplateAccess.CanRecord(allowed) && (await aiService.ReadingsStatusAsync(ct)).Available },
                 // The organization's names for types, priorities, statuses and criticality (0.21.0), kept with the jobs for offline use.
                 ListLabels = settings.ListLabels,
                 // The measurement points the jobs' steps use (0.13.0): the phone judges a reading as it is typed.
@@ -211,6 +214,9 @@ public static partial class TechEndpoints
             };
             return Versioned(http, JsonSerializer.SerializeToUtf8Bytes(body, json.Value.SerializerOptions));
         }).RequirePermission(Permissions.WorkOrdersView);
+
+        // The person's own nameplate readings still waiting (queued, being read, ready to check, failed), on assets they can see (0.32.0).
+        g.MapGet("/nameplate-readings", NameplateReadingsAsync).RequireAuthorization();
 
         // The phone's Firebase token for push notifications (0.11.0), kept on this signed-in device; a token moves with the phone
         // when someone else signs in on it.

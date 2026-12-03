@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Anthropic;
+using Anthropic.Exceptions;
 using Anthropic.Models.Beta;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.Options;
@@ -32,7 +33,7 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
             new() { Text = ask.Instructions },
             new() { Text = ask.SharedContext, CacheControl = new BetaCacheControlEphemeral() },
         },
-        Messages = [new BetaUserMessageParam { Content = ask.Prompt }],
+        Messages = [UserMessage(ask)],
         OutputConfig = new BetaOutputConfig
         {
             Effort = ask.Effort == AiEffort.Low ? Effort.Low : Effort.Medium,
@@ -42,12 +43,46 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
         Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
     };
 
+    /// <summary>The user message: the prompt string, or (with photos) the images in list order followed by one text block.</summary>
+    private static BetaUserMessageParam UserMessage(AiAsk ask)
+    {
+        if (ask.Images is not { Count: > 0 } images) return new BetaUserMessageParam { Content = ask.Prompt };
+        var blocks = new List<BetaContentBlockParam>();
+        foreach (var image in images)
+            blocks.Add(new BetaImageBlockParam
+            {
+                Source = new BetaBase64ImageSource { Data = Convert.ToBase64String(image.Data), MediaType = ImageMediaType(image.MediaType) },
+            });
+        blocks.Add(new BetaTextBlockParam { Text = ask.Prompt });
+        return new BetaUserMessageParam { Content = blocks };
+    }
+
+    private static MediaType ImageMediaType(string mediaType) => mediaType.ToLowerInvariant() switch
+    {
+        "image/jpeg" => MediaType.ImageJpeg,
+        "image/png" => MediaType.ImagePng,
+        "image/webp" => MediaType.ImageWebP,
+        _ => throw new ArgumentException("Unsupported image type for Claude: " + mediaType, nameof(mediaType)),
+    };
+
+    /// <summary>
+    /// Claude's API answered with a 4xx other than 408 and 429 (0.32.0): the request itself was refused (an image over the size limit, a request too
+    /// large, a bad key) and would be again. Time-outs, too many requests, 5xx, overload and network errors may pass on another try.
+    /// </summary>
+    public static bool IsRefusedRequest(Exception e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+            if (x is AnthropicApiException api) return (int)api.StatusCode is >= 400 and < 500 and not 408 and not 429;
+        return false;
+    }
+
     public async Task<AiReply> AskAsync(AiAsk ask, CancellationToken ct)
     {
         if (!Configured) throw new AiUnavailableException("AI isn't set up on this server.");
         BetaMessage m;
         try { m = await _client.Value.Beta.Messages.Create(BuildRequest(ask, options.Value), ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception e) when (IsRefusedRequest(e)) { throw new AiRequestRefusedException("Claude's API refused the request.", e); }
         catch (Exception e) when (e is not AiUnavailableException) { throw new AiUnavailableException("Claude didn't answer.", e); }
 
         var refused = m.StopReason is { } sr && sr.Raw() == "refusal";

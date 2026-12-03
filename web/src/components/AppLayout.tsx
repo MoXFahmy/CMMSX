@@ -23,6 +23,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
 import { menuModule } from './menuModules';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
+import { NameplateTracker } from '@/components/nameplate/NameplateTracker';
 
 type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; anyPerm?: string[]; soon?: boolean; module?: string; show?: boolean };
 
@@ -186,6 +187,7 @@ export function AppLayout() {
       <ChangePasswordModal opened={pwOpen} onClose={pw.close} />
       <EmailPreferences opened={mailOpen} onClose={mailPrefs.close} />
       <DevicesModal opened={devicesOpen} onClose={devices.close} />
+      <NameplateTracker />
     </AppShell>
   );
 }

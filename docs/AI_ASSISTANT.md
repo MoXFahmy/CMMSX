@@ -1,7 +1,7 @@
 # AI assistant (0.15.0)
 
-CMX can use Claude (Anthropic's AI) in two places: turning a technician's notes into the completion report, and diagnosing
-a fault from the asset's own history. cworks holds one Claude key for the server and pays for it, so every use is counted
+CMX can use Claude (Anthropic's AI) in three places: turning a technician's notes into the completion report, diagnosing
+a fault from the asset's own history, and (since 0.32.0) reading an asset's nameplate from photos. cworks holds one Claude key for the server and pays for it, so every use is counted
 and capped.
 
 ## Turning it on
@@ -62,6 +62,34 @@ as before. The suggestion chips and the code check (see [FAILURE_ANALYSIS.md](FA
 out by CMX itself, never by Claude, so nothing automatic spends the AI allowance: not completing work, not the code check, and
 not the past 12 months check.
 
+## Nameplate readings (0.32.0)
+
+**Read nameplate** on an asset sends 1 to 3 photos of its plate to Claude, which transcribes what is printed: brand, model, serial
+number, the values of the asset's specification fields, and other printed lines. CMX then does the unit conversions, range
+marks, list matching and ticks itself. A person checks each value and taps Save. Nothing is saved without that tap. The guides
+are in [NAMEPLATES_AND_SPECIFICATIONS.md](NAMEPLATES_AND_SPECIFICATIONS.md).
+
+- **Images.** This is the first AI feature that sends images: the photos go to Claude as image blocks before the text. The other
+  features still send no photos. Photos are JPEG, PNG or WebP, up to 3 per reading. The phone and the web both shrink each photo
+  to 1600 px, JPEG 85 %, before it is sent (a few hundred KB), well under Claude's 5 MB image limit. The server takes up to 10 MB
+  a photo from other callers.
+- **Its own allowance.** Readings count against **Nameplate readings a month** (Settings › Organization › AI assistant), apart
+  from the shared **Monthly limit**. Empty uses the server's ceiling `Ai__NameplateCeiling` (2,000 a month by default), a
+  number sets your own limit, and 0 turns readings off. Readings never use the shared allowance, and *Fill with AI*, *Diagnose*
+  and the other features never use the readings allowance. Readings also need **Use the AI assistant** switched on.
+- **One reading is one press** that reaches Claude (up to 3 photos), a refusal included. A reading that never reached Claude
+  doesn't count. A reading that gets no answer is tried again after 30 seconds, 2 minutes and 8 minutes, then fails with "The AI
+  assistant didn't answer". A request Claude's API refuses outright (an answer in the 4xx range other than 408 and 429, such as a
+  photo over its size limit) fails at once with "These photos couldn't be sent to the AI assistant. Take new photos and read the
+  nameplate again.": the same photos would be refused again. It doesn't count either. The other AI features answer such a refusal
+  as before ("didn't answer").
+- **Started by a person only.** There are no automatic or batch readings, and photos already on assets are never read.
+- **Usage.** Settings › AI usage shows a line "Nameplate readings: 37 of 2,000 this month" with its cost. The usage chart and the
+  call log still show every AI call, readings included, under the feature **Nameplate readings**. The shared headline counts only
+  the shared allowance.
+- **Readings are off by default.** With the AI switch off, or the limit at 0, the **Read nameplate** button isn't shown. A
+  reading already made can still be checked and saved with AI off.
+
 ## AI diagnosis
 
 **Diagnose** shows on a work order (needs *Execute work orders*) and in a request's panel (needs *Manage requests*) when the
@@ -94,6 +122,10 @@ description, notes), codes, part names and numbers, quantities, hours, and the a
 Never people's names, e-mail addresses or phone numbers, and no photos or files. For the report, the asset's past work
 is added: the codes most used on it and on like assets, and the codes of its last three jobs.
 
+The one exception is **Read nameplate** (0.32.0). It sends the 1 to 3 nameplate photos the person chose, with the keys, names and
+units of the asset's specification fields. It sends them only when a person presses Read. No other photo, file or asset record
+is sent, and the trust page says so.
+
 Anthropic's terms for the API (privacy.claude.com, read 23 Nov 2026): inputs and outputs aren't used to train models and
 are deleted within 30 days, except when flagged for a usage-policy breach or required by law.
 
@@ -103,7 +135,8 @@ are deleted within 30 days, except when flagged for a usage-policy breach or req
 | --- | --- | --- |
 | `Ai__ApiKey` | — | The Claude API key. Without it AI is off everywhere. |
 | `Ai__MonthlyCeiling` | 300 | The most AI actions a month any organization may use. Lowering it applies at once. |
-| `Ai__Model` | `claude-opus-5-5` | The Claude model for both features. |
+| `Ai__NameplateCeiling` | 2000 | The most nameplate readings a month any organization may use (0.32.0). A pool of its own, apart from the one above. |
+| `Ai__Model` | `claude-opus-5-5` | The Claude model for all the features. |
 | `Ai__InputPrice`, `Ai__OutputPrice`, `Ai__CacheReadPrice`, `Ai__CacheWritePrice` | 4, 20, 0.2, 5 | US dollars per million tokens, for the usage estimate. |
 | `Ai__TimeoutSeconds` | 45 | How long one call may take. Keep it under CloudFront's 60-second origin limit. |
 
@@ -125,4 +158,5 @@ anywhere else.
 5. In CMX, Settings › Organization › AI assistant now offers the switch. Try one *Fill from notes* and check Settings › AI
    usage shows the call.
 
-To change the ceiling, update the stack's `AiMonthlyCeiling` parameter (default 300).
+To change the ceiling, update the stack's `AiMonthlyCeiling` parameter (default 300). The readings ceiling is the stack's
+`AiNameplateCeiling` parameter (default 2000); updating the stack is a deploy step.

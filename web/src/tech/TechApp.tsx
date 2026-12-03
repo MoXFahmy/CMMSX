@@ -25,9 +25,12 @@ import { SupportBanner } from '@/components/SupportBanner';
 import { SupportStrip } from '@/components/SupportStrip';
 import { DayPage } from './DayPage';
 import { PlacePage } from './PlacePage';
+import { NameplatePage } from './NameplatePage';
+import { NameplateReviewPage } from './NameplateReviewPage';
+import { assetLabel } from './nameplate';
 import { ScanPage } from './ScanPage';
 import { MODE_KEY, TechProvider, useTech, type Phase } from './useTech';
-import { FILE_TRIES, type QueuedChange } from './outbox';
+import { FILE_TRIES, waitsForPhotos, type QueuedChange } from './outbox';
 import type { TechJob } from './types';
 
 /** Fingerprint/face lock (0.11.0): locked when the app opens or comes back after 5 minutes, if switched on and the phone can. */
@@ -136,6 +139,8 @@ function TechShell() {
           <Route path="/tech/day" element={<DayPage />} />
           <Route path="/tech/scan" element={<ScanPage />} />
           <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
+          <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
+          <Route path="/tech/nameplate-reading/:id" element={<NameplateReviewPage />} />
           <Route path="/tech/stock" element={<StockSearchPage />} />
           <Route path="/tech/parts/:id" element={<PartPage />} />
           <Route path="/tech/counts/:id" element={<CountPage />} />
@@ -311,8 +316,12 @@ function MyJobsPage() {
 
 function SyncPage() {
   const { t } = useTranslation();
-  const { queue, bundle, online, lastRefresh, notes, busy, problem, refresh, drainNow, retry, discard } = useTech();
+  const { queue, bundle, places, online, lastRefresh, notes, busy, problem, refresh, drainNow, retry, discard } = useTech();
   const jobNo = (id?: string) => bundle?.jobs.find((j) => j.id === id)?.number ?? '';
+  // A nameplate reading's change (0.32.0) names its asset; the others their job.
+  const whereNo = (c: QueuedChange) => c.type.startsWith('nameplate.')
+    ? assetLabel((c.payload as { assetId?: string } | null)?.assetId ?? '', places, bundle?.jobs) ?? ''
+    : jobNo(c.workOrderId);
   const sorted = [...queue].sort((a, b) => a.seq - b.seq);
   const confirmDiscard = (c: QueuedChange) => modals.openConfirmModal({
     title: t('tech.discardTitle'), children: <Text fz="sm">{t('tech.discardBody')}</Text>,
@@ -340,8 +349,9 @@ function SyncPage() {
         <Card key={c.clientId} withBorder p="sm">
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
-              <Text fz="sm" fw={600}>{t(changeLabelKey(c), { defaultValue: c.type })} <CodeText>{jobNo(c.workOrderId)}</CodeText></Text>
+              <Text fz="sm" fw={600}>{t(changeLabelKey(c), { defaultValue: c.type })} <CodeText>{whereNo(c)}</CodeText></Text>
               <Text fz="xs" c="dimmed">{fmtDateTime(c.at)}</Text>
+              {c.state !== 'failed' && waitsForPhotos(c, queue) && <Text fz="xs" c="dimmed">{t('techNameplate.waitsForPhotos')}</Text>}
               {c.state === 'failed' && <Text fz="xs" c="red">{c.code === 'tooSlow' ? t('tech.tooSlow', { tries: FILE_TRIES }) : c.message}</Text>}
             </div>
             <StatusChip tone={c.state === 'failed' ? 'stopped' : c.state === 'sending' ? 'running' : 'caution'} label={t(`tech.state.${c.state}`)} />

@@ -289,7 +289,7 @@ public static class ImportRun
         foreach (var (baseDef, sheet) in plan)
         {
             Check();
-            var def = baseDef.Key == "Assets" ? SheetImporters.AssetSheet(customFields) : baseDef;
+            var def = baseDef.Key switch { "Assets" => SheetImporters.AssetSheet(customFields), "Specifications" => SheetImporters.SpecSheet(customFields), _ => baseDef };
             if (!importers.TryGetValue(def.Key, out var importer)) continue;
             var (rows, ignored) = ReadRows(def, sheet, importer);
             await importer.LoadAsync(c, rows, ct);

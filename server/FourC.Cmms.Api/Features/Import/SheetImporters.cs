@@ -19,13 +19,17 @@ internal static class SheetImporters
     [
         new SiteImporter(), new CostCentreImporter(), new BudgetImporter(), new LocationImporter(), new CategoryImporter(), new BrandModelImporter(), new TradeImporter(), new PartGroupImporter(),
         new SymptomImporter(), new CauseImporter(), new RemedyImporter(),
-        new SupplierImporter(), new StoreImporter(), new AssetImporter(), new AssetGroupImporter(), new AssetGroupMemberImporter(), new PeopleImporter(), new PartImporter(), new StockImporter(),
+        new SupplierImporter(), new StoreImporter(), new AssetImporter(), new SpecificationImporter(customFields.Where(f => f.IsSpecification).ToList()), new AssetGroupImporter(), new AssetGroupMemberImporter(), new PeopleImporter(), new PartImporter(), new StockImporter(),
         new SupplierCatalogueImporter(), new AssetPartImporter(), new PmTaskImporter(), new MeasurementPointImporter(), new PmStepImporter(), new PmPartImporter(), new PmScheduleImporter(),
     ];
 
     /// <summary>The Assets sheet with one more column per custom field, headed by the field's label.</summary>
     public static SheetDef AssetSheet(IReadOnlyList<CustomFieldDefinition> customFields) =>
         ImportSheets.All.First(s => s.Key == "Assets").With(customFields.Select(f => new ColumnDef("cf:" + f.Key, f.Label, f.Label, ValueKind.Text)));
+
+    /// <summary>The Specifications sheet with one more column per specification field, headed "Label (unit)" (or the label alone) in English and in Arabic.</summary>
+    public static SheetDef SpecSheet(IReadOnlyList<CustomFieldDefinition> specFields) =>
+        ImportSheets.All.First(s => s.Key == "Specifications").With(specFields.Where(f => f.IsSpecification).Select(SpecificationImporter.Column));
 }
 
 /// <summary>

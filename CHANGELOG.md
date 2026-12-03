@@ -4,6 +4,81 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.32.0] - 2026-12-03
+
+Nameplates and specifications. An asset's ratings (power, voltage, speed, flow and so on) become proper **specification fields** with
+units, and a technician can photograph the plate and let CMX propose the values. They check them and tap Save; nothing is saved
+without that tap. Engineers can then find every motor from 15 to 22 kW at 380 V, and compare up to six assets side by side.
+**What a client sets up, all optional:** an administrator attaches one of eight starter templates (electric motor, centrifugal pump,
+air compressor, fan or blower, gearbox, generator, transformer, conveyor) to the asset categories it fits, in Settings › Custom
+fields, and sets the **Mains frequency** (50 Hz unless changed). **Reading a nameplate is off by default.** It works only for an
+organization that has switched the AI assistant on and has **Nameplate readings a month** above 0 (empty uses the server's
+ceiling of 2,000). Templates, the filter, compare and the specification sheet don't use AI. The new custom-field columns (specification
+mark, unit, range, Arabic label and starter key), the asset's "Also on the plate" text, the nameplate-photo mark on attachments,
+the new `NameplateReading` table and the new **Record nameplates** permission (added to the existing Technician and Maintenance
+Manager roles) come in four migrations (`SpecificationFields0320`, `NameplatePermission0320`, `NameplateReadings0320` and
+`NameplateReadingQueueIndex0320`, an index for the reading queue), all applied when the new version starts. The deploy needs the stack's new `AiNameplateCeiling`
+parameter (default 2000). **Phones get Read nameplate with the deploy and need nothing installed**; a phone shows the button once
+it has refreshed its copy of the jobs. Full guides: [docs/NAMEPLATES_AND_SPECIFICATIONS.md](docs/NAMEPLATES_AND_SPECIFICATIONS.md),
+[docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#read-nameplate-0320), [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md#nameplate-readings-0320)
+and [docs/LISTS_GROUPS_AND_NUMBERING.md](docs/LISTS_GROUPS_AND_NUMBERING.md#brands-added-from-nameplate-readings-0320).
+
+### For administrators
+- **Specification fields.** Tick **Specification** on any custom field and give it a **Unit**, a usual **Min** and **Max** and an
+  **Arabic label**. A value outside the range is allowed but marked "outside the usual 0.37–315 kW". Numbers can hold a pair
+  ("400/690 V") or a range ("380–415 V"). Through the API, an edit to a custom field that leaves these out keeps them.
+- **Specification templates.** Settings › Custom fields › **Add specification template**: pick a starter, the categories and the
+  ratings to include. Attaching **copies**: editing the fields never changes the starter. The same rating across starters is one
+  field, so "Power" is shared by motors and pumps. Starters carry English and Arabic labels.
+- **Mains frequency.** Settings › Organization: 50 or 60 Hz. On a plate with a 50 Hz and a 60 Hz column, ratings come from that
+  column and the other goes to "Also on the plate".
+- **Record nameplates.** A new permission that lets a person read plates and save the results, and nothing else on the asset.
+  Technicians who have it stay on technician seats.
+- **The readings allowance.** Settings › Organization › AI assistant › **Nameplate readings a month**: a pool apart from the shared
+  300 AI actions. Server ceiling `Ai__NameplateCeiling`. Settings › AI usage shows readings on their own line.
+- **Brands and models.** A brand or model read from a plate is matched to the lists ignoring case, punctuation and endings like
+  "GmbH". With no match, saving adds it and links the asset. A brand you switched off is linked, not duplicated.
+
+### For technicians
+- **Read nameplate** on a job's asset and on the place page a scan opens (and on the web asset page): 1 to 3 photos, shrunk before
+  sending (on the phone and on the web), one reading. Offline, the photos wait on the phone and are read when it reconnects; the result is then checked and saved
+  offline too.
+- **The review screen** shows the photos beside one row each for brand, model, serial number, each rating and **Also on the
+  plate**, each with a tick. An unclear value is marked **Check** and a value that differs from the asset's is shown "was 15 →
+  plate 18.5". Neither is ticked. A number printed without its unit is never ticked. Editing a value ticks it.
+- **Converted units.** "20 hp" is shown as "20 hp → 14.9 kW", rounded to three significant figures. Pairs and ranges convert each
+  value. A unit CMX doesn't know is left in "Also on the plate".
+- **Changed since the reading.** If someone changed a value on the asset while the reading waited (up to 30 days), saving that
+  value is refused with "Changed since the reading: now …", and nothing is saved. Untick it and save the rest.
+- **Failed readings** show why, with **Try again**, **Discard** and **Take new photos**. A refused save shows on the Sync page as
+  **Not accepted**, never as done.
+
+### For office and asset users
+- **Specifications on the asset page**, with the nameplate photo and **Also on the plate** (editable on the asset form).
+- **Filter the asset list by rating.** Choose a category, then **Ratings**: from and to for numbers, choices for lists, "contains"
+  for text. A pair or range is found when any value falls in the range or the range overlaps it. Specification columns show in
+  the list (with the unit in the header) and in its export. Sorting by a rating puts empty and non-numeric values last.
+- **Compare.** Select 2 to 6 assets of one category and press **Compare**: brand, model, serial number, every rating, the plate
+  text and the photo, with differences marked and a **Show differences only** switch.
+- **A reading is the asset's.** One started on the phone can be finished on the web, and the reverse. The asset page says "A
+  nameplate reading is waiting to be checked", or "couldn't be read" when it failed.
+
+### Imports
+- **Specification sheet.** Settings › Import › **Specification sheet**: download one category's assets and their ratings as an
+  Excel sheet, fill it in and upload it. Rows match by asset number and never create assets. Units in cells are converted, pairs
+  and ranges are accepted, an empty cell leaves the value and "-" clears it. Out-of-range values are saved and listed in the
+  import's notes. Values for fields that don't apply to the asset's category are refused.
+
+### AI and the allowance
+- **Photos go to Anthropic only when a person presses Read**, within the organization's AI switch and readings allowance. The trust
+  page and [docs/AI_ASSISTANT.md](docs/AI_ASSISTANT.md#what-is-sent) say so. No other AI feature sends photos.
+- **A reading that gets no answer** is tried again after 30 seconds, 2 minutes and 8 minutes, then fails. A reading that never
+  reached Claude isn't counted. Readings not saved or discarded in 30 days are discarded, with their photos.
+- **Photos Claude's API refuses** (too large, say) fail the reading at once, with no retries: "These photos couldn't be sent to
+  the AI assistant. Take new photos and read the nameplate again." It isn't counted. The other AI features still answer such a
+  refusal with "The AI assistant didn't answer", as before.
+- **Plate text stays out of logs.** The activity log records the values that landed on the asset, not what Claude read.
+
 ## [0.31.0] - 2026-12-03
 
 Clean failure codes, so the reliability reports can be trusted. Completing work now suggests symptom, cause and remedy codes from the

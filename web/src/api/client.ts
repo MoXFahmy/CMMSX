@@ -22,12 +22,15 @@ export const NO_CONNECTION = 'No connection. Check your signal and try again.';
 
 type Query = Record<string, string | number | boolean | null | undefined | string[]>;
 
+/** Keys whose list is sent as repeated values (`spec=a&spec=b`), because one value may hold a comma; other lists are joined with commas. */
+const REPEATED = new Set(['spec']);
+
 export function toQuery(params?: Query): string {
   if (!params) return '';
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined || v === null || v === '') continue;
-    if (Array.isArray(v)) { if (v.length) sp.set(k, v.join(',')); } else sp.set(k, String(v));
+    if (Array.isArray(v)) { if (REPEATED.has(k)) v.forEach((x) => sp.append(k, x)); else if (v.length) sp.set(k, v.join(',')); } else sp.set(k, String(v));
   }
   const s = sp.toString();
   return s ? `?${s}` : '';

@@ -94,6 +94,11 @@ public static class ImportSheets
             C<WarrantyType>("warrantyType", "Warranty type", "نوع الضمان"), D("warrantyExpiresOn", "Warranty expires on", "انتهاء الضمان"),
             T("warrantyNotes", "Warranty notes", "ملاحظات الضمان"), Description, Notes, T("notesToTechnician", "Notes to technician", "ملاحظات للفني"), NotesToTechnicianAr,
             N("runsHoursPerDay", "Runs hours a day", "ساعات التشغيل في اليوم"), CL<DayOfWeek>("runsOn", "Runs on", "يعمل في"), T("costCentreCode", "Cost centre code", "رمز مركز التكلفة")]),
+        // 0.32.0: the specification sheet (one download per category; its columns are the category's specification fields, added by SheetImporters.SpecSheet).
+        // Rows are matched by asset number and update assets; the sheet never creates one. It is not part of the full template or data download.
+        new("Specifications", "Specifications", "المواصفات", [T("assetNumber", "Asset number", "رقم الأصل", true), T("assetName", "Asset name", "اسم الأصل"),
+            T("brand", "Brand", "العلامة التجارية"), T("model", "Model", "الطراز"), T("serialNumber", "Serial number", "الرقم التسلسلي"),
+            T("alsoOnPlate", "Also on the plate", "أيضًا على اللوحة")]),
         // 0.21.0: asset groups and their members (re-importing members adds, never removes).
         new("AssetGroups", "Asset groups", "مجموعات الأصول", [Code, Name, T("siteCode", "Site code", "رمز الموقع"), Active]),
         new("AssetGroupMembers", "Asset group members", "أعضاء مجموعات الأصول", [T("groupCode", "Group code", "رمز المجموعة", true), T("assetNumber", "Asset number", "رقم الأصل", true)]),

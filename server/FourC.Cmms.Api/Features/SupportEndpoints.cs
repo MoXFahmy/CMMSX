@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
@@ -85,8 +86,36 @@ public static class AssetCategoryEndpoints
 
 public static partial class CustomFieldEndpoints
 {
+    /// <summary>
+    /// A custom field as sent. 0.32.0 added the specification mark, unit, usual range and Arabic label; a caller written before then
+    /// leaves them out, so an edit keeps what is stored for any it leaves out (like an asset's NameplateText): for the mark, unit and
+    /// Arabic label null leaves it and empty clears it; Min and Max, which have no "empty", change only when sent, and sent as null they
+    /// clear. The web sends them all. StarterKey is never set from input.
+    /// </summary>
     public sealed record FieldInput(string EntityType, string? Key, string Label, CustomFieldType DataType, List<string>? Options, bool IsRequired,
-        int SortOrder, List<Guid>? CategoryIds, bool ShowInList);
+        int SortOrder, List<Guid>? CategoryIds, bool ShowInList,
+        bool? IsSpecification = null, string? Unit = null, string? LabelAr = null)
+    {
+        private readonly decimal? _min, _max;
+        public decimal? Min { get => _min; init { _min = value; MinSent = true; } }
+        public decimal? Max { get => _max; init { _max = value; MaxSent = true; } }
+        [JsonIgnore] public bool MinSent { get; private init; }
+        [JsonIgnore] public bool MaxSent { get; private init; }
+
+        /// <summary>This edit over the stored field: whatever it left out is the stored value (the unit and range only while it stays a number).</summary>
+        internal FieldInput Over(CustomFieldDefinition f)
+        {
+            var number = DataType == CustomFieldType.Number;
+            return this with
+            {
+                IsSpecification = IsSpecification ?? f.IsSpecification,
+                Unit = Unit ?? (number ? f.Unit : null),
+                Min = MinSent ? Min : number ? f.Min : null,
+                Max = MaxSent ? Max : number ? f.Max : null,
+                LabelAr = LabelAr ?? f.LabelAr,
+            };
+        }
+    }
 
     public static void MapCustomFieldEndpoints(this RouteGroupBuilder api)
     {
@@ -94,7 +123,8 @@ public static partial class CustomFieldEndpoints
 
         g.MapGet("/", async (string? entityType, CmmsDbContext db, CancellationToken ct) =>
             await db.CustomFields.AsNoTracking().Where(c => entityType == null || c.EntityType == entityType).OrderBy(c => c.SortOrder).ThenBy(c => c.Label)
-                .Select(c => new { c.Id, c.EntityType, c.Key, c.Label, c.DataType, c.Options, c.IsRequired, c.SortOrder, c.CategoryIds, c.ShowInList })
+                .Select(c => new { c.Id, c.EntityType, c.Key, c.Label, c.DataType, c.Options, c.IsRequired, c.SortOrder, c.CategoryIds, c.ShowInList,
+                    c.IsSpecification, c.Unit, c.Min, c.Max, c.LabelAr, c.StarterKey })
                 .ToListAsync(ct)).RequireAuthorization();
 
         g.MapPost("/", async (FieldInput input, CmmsDbContext db, CancellationToken ct) =>
@@ -113,7 +143,8 @@ public static partial class CustomFieldEndpoints
         {
             var f = await db.CustomFields.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (f is null) return Results.NotFound();
-            var v = await ValidateAsync(input with { Key = f.Key, EntityType = f.EntityType }, id, db, ct);
+            input = input.Over(f); // 0.32.0: what the edit leaves out stays as stored
+            var v = await ValidateAsync(input with { Key = f.Key, EntityType = f.EntityType }, id, db, ct, f.StarterKey is not null);
             if (!v.IsValid) return v.Problem();
             f.Label = input.Label.Trim();
             Apply(f, input);
@@ -136,14 +167,25 @@ public static partial class CustomFieldEndpoints
         f.DataType = i.DataType; f.IsRequired = i.IsRequired; f.SortOrder = i.SortOrder; f.ShowInList = i.ShowInList;
         f.Options = (i.Options ?? []).Select(o => o.Trim()).Where(o => o.Length > 0).Distinct().ToList();
         f.CategoryIds = (i.CategoryIds ?? []).Distinct().ToList();
+        // 0.32.0: units and ranges belong to numbers only; a known unit is stored as its symbol ("KW" -> "kW"), another as typed.
+        var numeric = i.DataType == CustomFieldType.Number;
+        f.IsSpecification = i.IsSpecification ?? false; // any field type can be a specification; only the unit and range are number-only
+        f.Unit = numeric && i.Unit.Clean() is { } unit ? Units.Normalize(unit) ?? unit : null;
+        f.Min = numeric ? i.Min : null; f.Max = numeric ? i.Max : null;
+        f.LabelAr = i.LabelAr.Clean();
     }
 
-    private static async Task<Validator> ValidateAsync(FieldInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
+    private static async Task<Validator> ValidateAsync(FieldInput i, Guid? id, CmmsDbContext db, CancellationToken ct, bool fromStarter = false)
     {
         var v = new Validator().Required("label", i.Label, "Label", 200).Required("key", i.Key, "Key", 100)
             .When(i.EntityType is not "Asset" and not "Location", "entityType", "Unsupported entity type.")
             .When(!Enum.IsDefined(i.DataType), "dataType", "Choose a valid field type.")
-            .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.");
+            .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.")
+            .MaxLength("unit", i.Unit, "Unit", 20).MaxLength("labelAr", i.LabelAr, "Label (Arabic)", 200)
+            .When(i.DataType != CustomFieldType.Number && (!string.IsNullOrWhiteSpace(i.Unit) || i.Min is not null || i.Max is not null), "unit", "Units and ranges are for number fields.")
+            .When(i.Min is { } lo && i.Max is { } hi && lo > hi, "min", "The usual range's lowest value is above its highest.")
+            // 0.32.0: a field a starter made belongs to the categories it was attached to; with none it would mean "every category".
+            .When(fromStarter && (i.CategoryIds ?? []).Count == 0, "categoryIds", "Pick at least one category, or delete the field.");
         if (!string.IsNullOrWhiteSpace(i.Key) && !KeyPattern().IsMatch(i.Key)) v.Add("key", "Key may contain only letters, digits and underscores.");
         if (!string.IsNullOrWhiteSpace(i.Key) && await db.CustomFields.AnyAsync(c => c.EntityType == i.EntityType && c.Key == i.Key && c.Id != id, ct))
             v.Add("key", "A field with this key already exists.");
@@ -230,7 +272,9 @@ public static class AttachmentEndpoints
         {
             if (!await AllowedAsync(http, perms, entityType, edit: false, db, entityId)) return Results.Forbid();
             if (!await SiteAccess.VisibleAsync(db, entityType, entityId, ct)) return Results.NotFound();
-            var rows = await db.Attachments.AsNoTracking().Where(a => a.EntityType == entityType && a.EntityId == entityId).OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
+            // A nameplate reading's photos stay out of the list until the reading is saved and one becomes the nameplate photo (0.32.0).
+            var rows = await db.Attachments.AsNoTracking().Where(a => a.EntityType == entityType && a.EntityId == entityId && (a.NameplateReadingId == null || a.IsNameplate))
+                .OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
             var userIds = rows.Select(r => r.CreatedById).OfType<Guid>().Distinct().ToList();
             var users = await db.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
             return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size, a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt, CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId }));

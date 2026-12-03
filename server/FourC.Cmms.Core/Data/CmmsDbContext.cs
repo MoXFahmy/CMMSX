@@ -99,6 +99,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<Costs.CostCentre> CostCentres => Set<Costs.CostCentre>();
     public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<BrandModel> BrandModels => Set<BrandModel>();
+    public DbSet<NameplateReading> NameplateReadings => Set<NameplateReading>();
     public DbSet<AssetGroup> AssetGroups => Set<AssetGroup>();
     public DbSet<AssetGroupMember> AssetGroupMembers => Set<AssetGroupMember>();
     public DbSet<Inventory.Unit> Units => Set<Inventory.Unit>();
@@ -329,6 +330,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.PartId, x.SerialNumber }).IsUnique().HasFilter("[PartId] IS NOT NULL AND [IsDeleted] = 0");
             e.Property(x => x.AssetNumber).HasMaxLength(100);
             e.Property(x => x.Name).HasMaxLength(300); e.Property(x => x.NameAr).HasMaxLength(300);
+            e.Property(x => x.NameplateText).HasMaxLength(4000);
             e.Property(x => x.Manufacturer).HasMaxLength(200);
             e.Property(x => x.Model).HasMaxLength(200);
             e.Property(x => x.SerialNumber).HasMaxLength(200);
@@ -385,6 +387,11 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.EntityType).HasMaxLength(50);
             e.Property(x => x.Key).HasMaxLength(100);
             e.Property(x => x.Label).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(20);
+            e.Property(x => x.LabelAr).HasMaxLength(200);
+            e.Property(x => x.StarterKey).HasMaxLength(60);
+            e.Property(x => x.Min).HasPrecision(18, 4);
+            e.Property(x => x.Max).HasPrecision(18, 4);
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.Key }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
 
@@ -527,6 +534,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.StorageKey).HasMaxLength(400);
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
             e.HasIndex(x => x.WorkOrderTaskId).HasFilter("[WorkOrderTaskId] IS NOT NULL");
+            e.HasIndex(x => x.NameplateReadingId).HasFilter("[NameplateReadingId] IS NOT NULL");
         });
 
         b.Entity<NumberSequence>(e =>
@@ -751,6 +759,17 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.ReviewedByName).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status });
+        });
+        // Nameplate readings (0.32.0): one row per press. The phone's id makes a reading sent twice one reading; the waiting list is per asset.
+        b.Entity<NameplateReading>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Failure).HasMaxLength(40);
+            e.Property(x => x.RequestedByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
+            e.HasIndex(x => new { x.TenantId, x.AssetId, x.Status });
+            // The reading worker's queue, across organizations: due Queued readings by NextTryAt, and Reading ones left stuck.
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
         });
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>
@@ -1471,7 +1490,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
          nameof(AppUser.LastLoginAt), nameof(AppUser.AccessFailedCount), nameof(AppUser.ConcurrencyStamp), nameof(AppUser.SecurityStamp),
          nameof(AppUser.NormalizedEmail), nameof(AppUser.NormalizedUserName), nameof(AppUser.LockoutEnd),
          // Two-step bookkeeping (0.30.0): the last code step and passkey options change at every sign-in; two-step changes are logged as events of their own.
-         nameof(AppUser.LastTotpStep), nameof(AppUser.LastPasskeyOptionsAt)];
+         nameof(AppUser.LastTotpStep), nameof(AppUser.LastPasskeyOptionsAt),
+         // A nameplate reading's proposal holds the plate's text (0.32.0, ruling R15): the audited change is the asset's save, not the proposal.
+         nameof(NameplateReading.ProposalJson)];
 
     /// <summary>Who this context acts for (0.25.0: hand-written change entries take it).</summary>
     public ITenantContext Actor => tenant;
