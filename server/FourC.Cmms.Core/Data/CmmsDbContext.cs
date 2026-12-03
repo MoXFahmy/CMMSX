@@ -768,6 +768,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.RequestedByName).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
             e.HasIndex(x => new { x.TenantId, x.AssetId, x.Status });
+            // The reading worker's queue, across organizations: due Queued readings by NextTryAt, and Reading ones left stuck.
+            e.HasIndex(x => new { x.Status, x.NextTryAt });
         });
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>

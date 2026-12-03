@@ -1136,6 +1136,8 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Status", "NextTryAt");
+
                     b.HasIndex("TenantId", "ClientId")
                         .IsUnique()
                         .HasFilter("[ClientId] IS NOT NULL");
