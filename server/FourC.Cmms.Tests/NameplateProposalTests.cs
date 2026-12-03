@@ -190,24 +190,97 @@ public class NameplateProposalTests
 
         var at50 = Build(t, mains: 50);
         Assert.Equal("18.5", Row(at50, "power_kw").Proposed);
+        Assert.Equal(RowState.New, Row(at50, "power_kw").State);
+        Assert.True(Row(at50, "power_kw").Ticked);
         Assert.Contains("60 Hz: Power 22 kW", at50.AlsoOnPlate.Split('\n'));
         Assert.DoesNotContain("50 Hz: Power 18.5 kW", at50.AlsoOnPlate.Split('\n'));
 
         var at60 = Build(t, mains: 60);
         Assert.Equal("22", Row(at60, "power_kw").Proposed);
+        Assert.Equal(RowState.New, Row(at60, "power_kw").State);
+        Assert.True(Row(at60, "power_kw").Ticked);
         Assert.Contains("50 Hz: Power 18.5 kW", at60.AlsoOnPlate.Split('\n'));
     }
 
     [Fact]
-    public void No_column_for_the_mains_frequency_takes_none()
+    public void Lone_value_from_the_other_column_is_not_taken_on_a_two_column_plate()
     {
-        var t = Plate(One("power_kw", V("18.5", "kW", hz: 50), V("22", "kW", hz: 60)));
-        var p = Build(t, mains: 55);
+        var current = Number("current_a", "Current", "A");
+        var fields = new Dictionary<string, IReadOnlyList<PlateValue>>
+        {
+            ["power_kw"] = [V("18.5", "kW", hz: 50), V("22", "kW", hz: 60)],
+            ["current_a"] = [V("26", "A", hz: 60)],   // the 50 Hz current was lost to glare
+        };
+        var p = Build(Plate(fields), fields: [Power, current], mains: 50);
+        var row = Row(p, "current_a");
+        Assert.Equal(RowState.NotOnPlate, row.State);
+        Assert.False(row.Ticked);
+        Assert.Null(row.Proposed);
+        Assert.Contains("60 Hz: Current 26 A", p.AlsoOnPlate.Split('\n'));
+    }
+
+    [Fact]
+    public void Single_column_plate_is_read_as_it_is_even_at_the_other_frequency()
+    {
+        var row = Row(Build(Plate(One("power_kw", V("22", "kW", hz: 60))), mains: 50), "power_kw");
+        Assert.Equal("22", row.Proposed);
+        Assert.Equal(RowState.New, row.State);
+        Assert.True(row.Ticked);
+    }
+
+    [Fact]
+    public void Two_untagged_values_for_one_field_are_not_filled()
+    {
+        var p = Build(Plate(One("power_kw", V("15", "kW"), V("18.5", "kW"))));
         Assert.Equal(RowState.NotOnPlate, Row(p, "power_kw").State);
+        Assert.False(Row(p, "power_kw").Ticked);
         Assert.Null(Row(p, "power_kw").Proposed);
         var lines = p.AlsoOnPlate.Split('\n');
-        Assert.Contains("50 Hz: Power 18.5 kW", lines);
-        Assert.Contains("60 Hz: Power 22 kW", lines);
+        Assert.Contains("Power: 15 kW", lines);
+        Assert.Contains("Power: 18.5 kW", lines);
+    }
+
+    // ---- unit missing, date and boolean --------------------------------------------------------------------
+
+    [Fact]
+    public void Value_with_no_unit_on_a_unit_field_is_proposed_but_never_ticked()
+    {
+        var empty = Row(Build(Plate(One("power_kw", V("15")))), "power_kw");
+        Assert.Equal("15", empty.Proposed);
+        Assert.Equal(RowState.Check, empty.State);
+        Assert.False(empty.Ticked);
+
+        var differs = Row(Build(Plate(One("power_kw", V("18.5"))), Asset(new() { ["power_kw"] = "15" })), "power_kw");
+        Assert.Equal(RowState.Differs, differs.State);
+        Assert.False(differs.Ticked);
+
+        var same = Row(Build(Plate(One("power_kw", V("15"))), Asset(new() { ["power_kw"] = "15" })), "power_kw");
+        Assert.Equal(RowState.Same, same.State);
+        Assert.False(same.Ticked);
+    }
+
+    [Fact]
+    public void Unit_on_a_unitless_field_is_not_filled_and_goes_to_also()
+    {
+        var ratio = Number("gear_ratio", "Gearbox ratio", null);
+        var p = Build(Plate(One("gear_ratio", V("15.2", "kW"))), fields: [ratio]);
+        Assert.Equal(RowState.NotOnPlate, Row(p, "gear_ratio").State);
+        Assert.Null(Row(p, "gear_ratio").Proposed);
+        Assert.Contains("Gearbox ratio: 15.2 kW", p.AlsoOnPlate.Split('\n'));
+    }
+
+    [Theory]
+    [InlineData(CustomFieldType.Date, "12/2019")]
+    [InlineData(CustomFieldType.Boolean, "yes")]
+    public void Date_and_boolean_fields_are_never_filled_from_a_plate(CustomFieldType type, string text)
+    {
+        var f = new CustomFieldDefinition { EntityType = "Asset", Key = "k", Label = "Made", DataType = type };
+        var p = Build(Plate(One("k", V(text))), fields: [f]);
+        var row = Row(p, "k");
+        Assert.Equal(RowState.NotOnPlate, row.State);
+        Assert.False(row.Ticked);
+        Assert.Null(row.Proposed);
+        Assert.Contains($"Made: {text}", p.AlsoOnPlate.Split('\n'));
     }
 
     // ---- ranges and options --------------------------------------------------------------------------------
@@ -363,6 +436,59 @@ public class NameplateProposalTests
 
         var otherText = Build(Plate(brand: V("WEG")), Asset(manufacturer: "Siemens"), brands: Catalog());
         Assert.Equal(RowState.Differs, Row(otherText, "brand").State);
+    }
+
+    [Fact]
+    public void Model_is_ticked_with_a_new_ticked_brand_or_a_same_brand()
+    {
+        var withNew = Build(Plate(brand: V("WEG"), model: V("W22")), brands: Catalog());
+        Assert.True(Row(withNew, "brand").Ticked);
+        Assert.True(Row(withNew, "model").Ticked);
+
+        var same = Build(Plate(brand: V("WEG"), model: V("W22")), Asset(brandId: WegId, manufacturer: "Weg"), brands: Catalog());
+        Assert.Equal(RowState.Same, Row(same, "brand").State);
+        Assert.Equal(RowState.New, Row(same, "model").State);
+        Assert.True(Row(same, "model").Ticked);
+
+        var underOwnBrand = Build(Plate(model: V("W22")), Asset(brandId: WegId, manufacturer: "Weg"), brands: Catalog());
+        Assert.True(Row(underOwnBrand, "model").Ticked);   // brand not on the plate, model matched under the asset's brand
+    }
+
+    [Fact]
+    public void Model_is_not_ticked_when_the_brand_differs()
+    {
+        var p = Build(Plate(brand: V("WEG"), model: V("W22")), Asset(brandId: AbbId, manufacturer: "ABB"), brands: Catalog());
+        Assert.Equal(RowState.Differs, Row(p, "brand").State);
+        Assert.False(Row(p, "brand").Ticked);
+        Assert.Equal(RowState.Check, Row(p, "model").State);
+        Assert.False(Row(p, "model").Ticked);
+    }
+
+    [Fact]
+    public void Model_is_not_ticked_when_the_brand_is_unsure()
+    {
+        var p = Build(Plate(brand: V("WEG", clear: false), model: V("W22")), brands: Catalog());
+        Assert.False(Row(p, "brand").Ticked);
+        Assert.Equal(RowState.Check, Row(p, "model").State);
+        Assert.False(Row(p, "model").Ticked);
+    }
+
+    [Fact]
+    public void Model_is_not_ticked_under_a_new_brand_that_is_unticked()
+    {
+        var p = Build(Plate(brand: V("Leroy-Somer"), model: V("LSES")), Asset(brandId: AbbId, manufacturer: "ABB"), brands: Catalog());
+        Assert.False(Row(p, "brand").Ticked);
+        Assert.True(Row(p, "model").IsNewListEntry);
+        Assert.False(Row(p, "model").Ticked);
+    }
+
+    [Fact]
+    public void Model_is_not_ticked_when_there_is_no_brand_at_all()
+    {
+        var p = Build(Plate(model: V("W22")), brands: Catalog());
+        Assert.True(Row(p, "model").IsNewListEntry);
+        Assert.Equal(RowState.Check, Row(p, "model").State);
+        Assert.False(Row(p, "model").Ticked);
     }
 
     [Fact]

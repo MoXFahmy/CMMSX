@@ -54,11 +54,15 @@ public static class NameplateProposal
             return new Proposal(rows, a.NameplateText ?? "");
         }
 
+        // Two or more frequency columns anywhere on the plate: only the mains column (or untagged values) may be read.
+        var twoColumns = t.Fields.Values.SelectMany(v => v).Where(v => !string.IsNullOrWhiteSpace(v.Text) && v.FrequencyHz is not null)
+            .Select(v => v.FrequencyHz).Distinct().Count() >= 2;
+
         var (brandRow, brandId, brandIsNew) = BrandRow(t.Brand, a, brands);
         rows.Add(brandRow);
-        rows.Add(ModelRow(t.Model, a, brands, brandId, brandIsNew));
+        rows.Add(ModelRow(t.Model, a, brands, brandId, brandIsNew, brandRow));
         rows.Add(SerialRow(t.Serial, a));
-        foreach (var f in fields) rows.Add(FieldRow(f, t, a, mainsHz, wording));
+        foreach (var f in fields) rows.Add(FieldRow(f, t, a, mainsHz, twoColumns, wording));
 
         return new Proposal(rows, AlsoOnPlate(a.NameplateText, t.Other.Concat(wording)));
     }
@@ -99,7 +103,12 @@ public static class NameplateProposal
         return (row, matched, matched is null);
     }
 
-    private static ProposalRow ModelRow(PlateValue? plate, AssetSnapshot a, BrandCatalog brands, Guid? plateBrandId, bool plateBrandIsNew)
+    /// <summary>
+    /// The model is ticked only when its brand will be in place after saving: the brand row is Same, or it is New and ticked, or it is not on
+    /// the plate and the model was matched under the asset's own brand. Otherwise it is at most Check. Unticking the brand must untick the
+    /// model (the review screen and the save rely on this).
+    /// </summary>
+    private static ProposalRow ModelRow(PlateValue? plate, AssetSnapshot a, BrandCatalog brands, Guid? plateBrandId, bool plateBrandIsNew, ProposalRow brandRow)
     {
         if (!HasText(plate)) return Absent("model", "Model", a.Model);
         var text = plate!.Text.Trim();
@@ -121,7 +130,10 @@ public static class NameplateProposal
             : a.ModelId is null && NormalizeMaker(a.Model ?? "") == key;
         var empty = a.ModelId is null && string.IsNullOrWhiteSpace(a.Model);
 
-        return Decide("model", "Model", a.Model, proposed, proposed, null, plate.Clear, empty, same, false, false, matched, matched is null);
+        var brandInPlace = brandRow.State == RowState.Same
+            || (brandRow.State == RowState.New && brandRow.Ticked)
+            || (brandRow.State == RowState.NotOnPlate && matched is not null && brandId is not null && brandId == a.BrandId);
+        return Decide("model", "Model", a.Model, proposed, proposed, null, plate.Clear && brandInPlace, empty, same, false, false, matched, matched is null);
     }
 
     private static ProposalRow SerialRow(PlateValue? plate, AssetSnapshot a)
@@ -134,32 +146,41 @@ public static class NameplateProposal
 
     // ---- specification fields ------------------------------------------------------------------------------
 
-    private static ProposalRow FieldRow(CustomFieldDefinition f, PlateTranscript t, AssetSnapshot a, int mainsHz, List<string> wording)
+    private static ProposalRow FieldRow(CustomFieldDefinition f, PlateTranscript t, AssetSnapshot a, int mainsHz, bool twoColumns, List<string> wording)
     {
         var current = CurrentOf(a, f.Key);
         if (!t.Fields.TryGetValue(f.Key, out var values) || values is not { Count: > 0 } || values.All(v => string.IsNullOrWhiteSpace(v.Text)))
             return Absent(f.Key, f.Label, current);
 
-        var taken = PickColumn(f, values, mainsHz, wording);
+        var taken = PickColumn(f, values, mainsHz, twoColumns, wording);
         if (taken is null) return Absent(f.Key, f.Label, current);
 
-        return f.DataType == CustomFieldType.Number
-            ? NumberRow(f, taken, current, wording)
-            : f.DataType == CustomFieldType.Select
-                ? SelectRow(f, taken, current, wording)
-                : TextRow(f, taken, current);
+        return f.DataType switch
+        {
+            CustomFieldType.Number => NumberRow(f, taken, current, wording),
+            CustomFieldType.Select => SelectRow(f, taken, current, wording),
+            // The asset only accepts yyyy-MM-dd and true/false, so plate wording is never written into these.
+            CustomFieldType.Date or CustomFieldType.Boolean => NotFilled(f, taken, current, wording),
+            _ => TextRow(f, taken, current),
+        };
+    }
+
+    private static ProposalRow NotFilled(CustomFieldDefinition f, PlateValue plate, string? current, List<string> wording)
+    {
+        wording.Add($"{f.Label}: {AsPrinted(plate)}");
+        return Absent(f.Key, f.Label, current, AsPrinted(plate));
     }
 
     /// <summary>
-    /// One value per field. With several frequency columns the mains column is taken and every other column goes to Also as
-    /// "60 Hz: Power 22 kW"; with no mains column nothing is taken and every column goes to Also.
+    /// One value per field, or none. On a plate with two or more frequency columns only the mains column (and untagged values) may be read;
+    /// a value from another column goes to Also as "60 Hz: Current 26 A". When more than one candidate is left the field is not filled and
+    /// every candidate goes to Also: a single-column plate is read as it is, but never by guessing between values.
     /// </summary>
-    private static PlateValue? PickColumn(CustomFieldDefinition f, IReadOnlyList<PlateValue> values, int mainsHz, List<string> wording)
+    private static PlateValue? PickColumn(CustomFieldDefinition f, IReadOnlyList<PlateValue> values, int mainsHz, bool twoColumns, List<string> wording)
     {
         var usable = values.Where(v => !string.IsNullOrWhiteSpace(v.Text)).ToList();
-        if (usable.Count == 1) return usable[0];
-
-        var taken = usable.FirstOrDefault(v => v.FrequencyHz == mainsHz) ?? usable.FirstOrDefault(v => v.FrequencyHz is null);
+        var candidates = twoColumns ? usable.Where(v => v.FrequencyHz is null || v.FrequencyHz == mainsHz).ToList() : usable;
+        var taken = candidates.Count == 1 ? candidates[0] : null;
         foreach (var v in usable.Where(v => !ReferenceEquals(v, taken)))
             wording.Add(v.FrequencyHz is { } hz ? $"{hz} Hz: {f.Label} {AsPrinted(v)}" : $"{f.Label}: {AsPrinted(v)}");
         return taken;
@@ -168,7 +189,7 @@ public static class NameplateProposal
     private static ProposalRow NumberRow(CustomFieldDefinition f, PlateValue plate, string? current, List<string> wording)
     {
         var printed = AsPrinted(plate);
-        var rating = ToFieldUnit(plate, f.Unit, out var converted);
+        var rating = ToFieldUnit(plate, f.Unit, out var converted, out var unitAssumed);
         if (rating is null)
         {
             wording.Add($"{f.Label}: {printed}");
@@ -179,23 +200,25 @@ public static class NameplateProposal
         var proposed = rating.ToStored();
         var empty = string.IsNullOrWhiteSpace(current);
         var same = !empty && Rating.TryParse(current, out var cur) && cur.ToStored() == proposed;
-        return Decide(f.Key, f.Label, current, proposed, rating.ToDisplay(f.Unit), printed, plate.Clear, empty, same,
+        // Clear speaks to the digits, not the unit: a value printed with no unit is proposed but never ticked.
+        return Decide(f.Key, f.Label, current, proposed, rating.ToDisplay(f.Unit), printed, plate.Clear && !unitAssumed, empty, same,
             converted, rating.OutsideOf(f.Min, f.Max), null, false);
     }
 
     /// <summary>
     /// The plate's rating in the field's unit; null when the text isn't a number, the unit is unknown or of another quantity,
-    /// or a value can't be converted. A plate unit left blank is taken to be the field's unit.
+    /// or a value can't be converted. A plate unit left blank is taken to be the field's unit, and flagged so the row is never ticked.
     /// </summary>
-    private static Rating? ToFieldUnit(PlateValue plate, string? fieldUnit, out bool converted)
+    private static Rating? ToFieldUnit(PlateValue plate, string? fieldUnit, out bool converted, out bool unitAssumed)
     {
         converted = false;
+        unitAssumed = false;
         var text = plate.Text.Trim();
         if (!Rating.TryParse(text, out var rating) && !Rating.TryParse(ConnectionMark.Replace(text, ""), out rating)) return null;
 
         var printedUnit = string.IsNullOrWhiteSpace(plate.Unit) ? null : plate.Unit.Trim();
         if (string.IsNullOrWhiteSpace(fieldUnit)) return printedUnit is null ? rating : null;   // a bare field takes a bare number
-        if (printedUnit is null) return rating;
+        if (printedUnit is null) { unitAssumed = true; return rating; }
 
         var from = Units.Normalize(printedUnit);
         var to = Units.Normalize(fieldUnit) ?? fieldUnit.Trim();
