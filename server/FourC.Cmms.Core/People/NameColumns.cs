@@ -1,4 +1,5 @@
 using FourC.Cmms.Core.Ai;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Contracts;
 using FourC.Cmms.Core.Files;
@@ -36,6 +37,7 @@ public static class NameColumns
         (typeof(PurchaseOrder), nameof(PurchaseOrder.ApprovedByName), nameof(PurchaseOrder.ApprovedById)),
         (typeof(PurchaseOrderSignature), nameof(PurchaseOrderSignature.UserName), nameof(PurchaseOrderSignature.UserId)),
         (typeof(PurchaseRequest), nameof(PurchaseRequest.RequestedByName), nameof(PurchaseRequest.RequestedById)),
+        (typeof(NameplateReading), nameof(NameplateReading.RequestedByName), nameof(NameplateReading.RequestedById)),
         (typeof(PurchaseRequest), nameof(PurchaseRequest.DecidedByName), nameof(PurchaseRequest.DecidedById)),
         (typeof(PurchaseRequestComment), nameof(PurchaseRequestComment.UserName), nameof(PurchaseRequestComment.UserId)),
         (typeof(ContractAmendment), nameof(ContractAmendment.CreatedByName), null),
