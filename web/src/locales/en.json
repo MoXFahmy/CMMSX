@@ -4207,11 +4207,12 @@
     },
     "ai": {
       "title": "AI",
-      "p1": "The AI assistant helps with work-order reports, diagnoses and drafting missing Arabic texts. This is how it works:",
+      "p1": "The AI assistant helps with work-order reports, diagnoses, drafting missing Arabic texts and reading equipment nameplates. This is how it works:",
       "i1": "It is off by default. An administrator switches it on for the organization, and it works only if CWorks has set up the AI connection on the server.",
-      "i2": "It runs only when someone presses an AI button. Then the text needed for that task (for example a work order's descriptions, parts and hours, or the short texts to translate) is sent to Anthropic's API. Photos are not sent.",
+      "i2": "It runs only when someone presses an AI button. Then the text needed for that task (for example a work order's descriptions, parts and hours, or the short texts to translate) is sent to Anthropic's API. Photos are not sent, except nameplate photos (see the last point below).",
       "i3": "Every use is logged: who pressed the button, what for, the tokens used and the estimated cost. The organization sees it on its AI usage page, and an administrator can set a monthly limit.",
       "i4": "Requests are sent to Anthropic's API under Anthropic's commercial terms.",
+      "i5": "Nameplate photos go to Anthropic only when a person presses Read nameplate, and only if the organization has switched the AI assistant on. The photos stay on the asset as its nameplate photos.",
       "p2": "If your organization does not switch the assistant on, nothing is sent to Anthropic."
     },
     "report": {
