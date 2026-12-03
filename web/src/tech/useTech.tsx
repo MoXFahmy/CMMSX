@@ -16,7 +16,7 @@ import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
 import type { NameplateReadingView } from '@/api/types';
 import { POLL_MS } from '@/components/nameplate/review';
-import { assetLabel, noticeText, phoneReadings, savedReadings, syncReadings, type NewChange, type PhoneReading } from './nameplate';
+import { assetLabel, noticeText, phoneReadings, savedReadings, syncFailure, syncReadings, type NewChange, type PhoneReading } from './nameplate';
 import type { Subscription } from '@/subscription';
 import type { Support } from '@/support';
 
@@ -173,7 +173,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
 
   /**
    * My nameplate readings (0.32.0), with each refresh and while one is being read: kept for an offline start, and a notice for each
-   * newly ready or failed one. Best effort, as the subscription check: without an answer the phone keeps its list.
+   * newly ready or failed one. Best effort, as the subscription check: without an answer the phone keeps its list and asks again.
    */
   const syncNameplates = useCallback(async (background: boolean) => {
     const id = user.current;
@@ -188,8 +188,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
       setNameplateSent((s) => stillShown(s, started));
       for (const x of r.notice) tell(x);
     } catch (e) {
-      if (e instanceof SignedOut) await ended(e);
-      else if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);
+      // Only an ended sign-in is acted on; a failed poll leaves "online" alone and is simply tried again (syncFailure).
+      if (syncFailure(e) === 'signedOut') await ended(e as SignedOut);
     } finally { syncing.current = false; }
   }, [ended, tell]);
 

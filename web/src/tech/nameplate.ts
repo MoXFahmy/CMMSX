@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import type { NameplateReadingView, NameplateSaveInput } from '@/api/types';
 import { isWorking } from '@/components/nameplate/review';
+import { SignedOut } from './api';
 import type { QueuedChange } from './outbox';
 import type { SentChange } from './overlay';
 import type { TechJob, TechPlaces } from './types';
@@ -86,6 +87,15 @@ export async function syncReadings(userId: string, deps: SyncDeps): Promise<{ re
   const notice = newlyReady(readings, new Set((await deps.getMeta<string[]>(seenKey(userId))) ?? []));
   await deps.setMeta(seenKey(userId), nextSeen(readings));
   return { readings, notice };
+}
+
+/**
+ * What a failed readings sync means. An ended sign-in is handled as everywhere; anything else (no signal, a slow or lost answer, a
+ * server error) is only tried again on the next poll or refresh. It never marks the phone offline: a poll runs every few seconds while
+ * a reading is being read, and whether the phone is online is decided by the refresh's own calls.
+ */
+export function syncFailure(e: unknown): 'signedOut' | 'tryAgain' {
+  return e instanceof SignedOut ? 'signedOut' : 'tryAgain';
 }
 
 /** My readings as last fetched (an offline start). */

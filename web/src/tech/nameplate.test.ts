@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { NameplateReadingView, NameplateStatus } from '@/api/types';
 import type { QueuedChange } from './outbox';
 import type { SentChange } from './overlay';
-import { findReading, newlyReady, nextSeen, phoneReadings, queueDiscard, queueReading, queueRetry, queueSave, refusedFor, syncReadings, toCheck, type NewChange } from './nameplate';
+import { NetworkRefused, Offline, ServerError, SignedOut, TimedOut } from './api';
+import { findReading, newlyReady, nextSeen, phoneReadings, queueDiscard, queueReading, queueRetry, queueSave, refusedFor, syncFailure, syncReadings, toCheck, type NewChange } from './nameplate';
 
 const capture = () => {
   const calls: NewChange[][] = [];
@@ -102,6 +103,18 @@ describe('notices', () => {
     // An older server without the list: nothing changes.
     expect(await syncReadings('u1', deps(null))).toBeNull();
     expect(meta.get('nameplate:u1')).toEqual(list);
+  });
+});
+
+describe('a failed sync', () => {
+  it('never marks the phone offline: only an ended sign-in is acted on, anything else is tried again on the next poll', () => {
+    // A poll runs every few seconds while a reading is being read: one slow or lost answer must not show "Offline" across the app
+    // or stop the poll that brings the notice. Whether the phone is online is decided by the refresh's own calls.
+    expect(syncFailure(new SignedOut(false))).toBe('signedOut');
+    expect(syncFailure(new SignedOut(true))).toBe('signedOut');
+    for (const e of [new Offline(), new TimedOut(), new ServerError(), new NetworkRefused(), new Error('Request failed (400)'), 'odd']) {
+      expect(syncFailure(e)).toBe('tryAgain');
+    }
   });
 });
 
