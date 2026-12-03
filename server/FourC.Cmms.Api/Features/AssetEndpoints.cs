@@ -572,6 +572,16 @@ public static class AssetEndpoints
         return (v, CustomFieldValues(v, defs, i));
     }
 
+    /// <summary>
+    /// Text names that change the asset's brand or model unlink the list entries (the reconcile at the end of an import links them again); the
+    /// import's asset and specification sheets share this rule (0.32.0, ruling R27).
+    /// </summary>
+    internal static void UnlinkChangedMaker(Asset a, string? maker, string? model)
+    {
+        if (!string.Equals(maker, a.Manufacturer, StringComparison.Ordinal)) { a.BrandId = null; a.ModelId = null; }
+        else if (!string.Equals(model, a.Model, StringComparison.Ordinal)) a.ModelId = null;
+    }
+
     internal static void Apply(Asset a, AssetInput i, Dictionary<string, string?> custom)
     {
         a.Description = i.Description.Clean(); a.CategoryId = i.CategoryId; a.LocationId = i.LocationId; a.ParentAssetId = i.ParentAssetId;
@@ -579,11 +589,7 @@ public static class AssetEndpoints
         // 0.21.0: a page that manages the brand sets ids and names afterwards (BrandEndpoints.SetAsync); text from anywhere else
         // (older pages, the import) that changes the names unlinks them, and the reconcile links them again.
         var maker = i.Manufacturer.Clean(); var model = i.Model.Clean();
-        if (i.ManagesBrand != true)
-        {
-            if (!string.Equals(maker, a.Manufacturer, StringComparison.Ordinal)) { a.BrandId = null; a.ModelId = null; }
-            else if (!string.Equals(model, a.Model, StringComparison.Ordinal)) a.ModelId = null;
-        }
+        if (i.ManagesBrand != true) UnlinkChangedMaker(a, maker, model);
         a.Manufacturer = maker; a.Model = model;
         a.SerialNumber = i.SerialNumber.Clean(); a.Barcode = i.Barcode.Clean(); a.OperationNumber = i.OperationNumber.Clean();
         a.CommissionedOn = i.CommissionedOn; a.DisposedOn = i.DisposedOn; a.PurchasePrice = i.PurchasePrice; a.CurrentValue = i.CurrentValue;

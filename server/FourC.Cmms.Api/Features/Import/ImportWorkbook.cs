@@ -81,8 +81,22 @@ public static class ImportWorkbook
 
     public static (List<Dictionary<string, object?>> Rows, bool Cut) WholeTasks(List<Dictionary<string, object?>> rows, int max) => WholeLists(rows, max, "taskCode");
 
+    /// <summary>The sheets of the full template and data download. The specification sheet is its own download, per category.</summary>
     private static List<SheetDef> Defs(IReadOnlyList<Core.Assets.CustomFieldDefinition> fields) =>
-        ImportSheets.All.Select(d => d.Key == "Assets" ? SheetImporters.AssetSheet(fields) : d).ToList();
+        ImportSheets.All.Where(d => d.Key != "Specifications").Select(d => d.Key == "Assets" ? SheetImporters.AssetSheet(fields) : d).ToList();
+
+    /// <summary>
+    /// The specification sheet of one category (0.32.0): its assets, by asset number, with their brand, model, serial number, "Also on the plate"
+    /// and a column for each specification field of the category, filled with the current values so it works as an update sheet.
+    /// </summary>
+    public static async Task<byte[]> SpecificationsAsync(CmmsDbContext db, Guid categoryId, CancellationToken ct)
+    {
+        var fields = (await db.CustomFields.AsNoTracking().Where(f => f.EntityType == "Asset" && f.IsSpecification).OrderBy(f => f.SortOrder).ThenBy(f => f.Label).ToListAsync(ct))
+            .Where(f => f.CategoryIds.Count == 0 || f.CategoryIds.Contains(categoryId)).ToList();
+        var def = SheetImporters.SpecSheet(fields);
+        var assets = await db.Assets.AsNoTracking().Where(a => a.CategoryId == categoryId).OrderBy(a => a.AssetNumber).Take(MaxExportRows).ToListAsync(ct);
+        return TableExport.Xlsx([new ExportSheet(def.Name, Columns(def), assets.Select(a => SpecificationImporter.Cells(def, fields, a)).ToList())]);
+    }
 
     private static List<ExportColumn> Columns(SheetDef def) => def.Columns.Select(c => new ExportColumn(c.Key, c.Heading)).ToList();
 

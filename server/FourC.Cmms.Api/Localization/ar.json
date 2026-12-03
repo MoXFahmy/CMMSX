@@ -1609,5 +1609,13 @@
  "This reading belongs to another asset.": "هذه القراءة تخص أصلًا آخر.",
  "This reading was already sent to be read.": "تم إرسال هذه القراءة بالفعل لتُقرأ.",
  "This change couldn't be applied.": "تعذر تطبيق هذا التغيير.",
- "A specification filter must be a range (15..22), a choice (=F|H) or a text (~132).": "يجب أن يكون مرشح المواصفات نطاقًا (15..22) أو اختيارًا (=F|H) أو نصًا (~132)."
+ "A specification filter must be a range (15..22), a choice (=F|H) or a text (~132).": "يجب أن يكون مرشح المواصفات نطاقًا (15..22) أو اختيارًا (=F|H) أو نصًا (~132).",
+ "{0} doesn't apply to this asset's category.": "{0} لا ينطبق على فئة هذا الأصل.",
+ "{0} has no unit; enter the number alone.": "{0} ليس له وحدة؛ أدخل الرقم وحده.",
+ "{0}: the unit {1} is not known.": "{0}: الوحدة {1} غير معروفة.",
+ "{0}: {1} can't be converted to {2}.": "{0}: لا يمكن تحويل {1} إلى {2}.",
+ "{0} must be a number, a pair (400/690) or a range (380-415), with a unit if you like.": "يجب أن يكون {0} رقمًا أو زوجًا (400/690) أو نطاقًا (380-415)، مع وحدة إن أردت.",
+ "{0}: {1} is {2}, outside the usual range {3} to {4}.": "{0}: قيمة {1} هي {2}، خارج النطاق المعتاد من {3} إلى {4}.",
+ "{0}: {1} is {2}, below the usual minimum {3}.": "{0}: قيمة {1} هي {2}، أقل من الحد الأدنى المعتاد {3}.",
+ "{0}: {1} is {2}, above the usual maximum {3}.": "{0}: قيمة {1} هي {2}، أعلى من الحد الأقصى المعتاد {3}."
 }

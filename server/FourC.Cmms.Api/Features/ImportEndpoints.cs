@@ -71,6 +71,15 @@ public static class ImportEndpoints
             Results.File(await ImportWorkbook.TemplateAsync(db, ct), Xlsx, "CMX-import-template.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
 
+        // The specification sheet of one category (0.32.0): its assets and their current specification values, to fill in and upload.
+        g.MapGet("/specifications", async (Guid categoryId, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var code = await db.AssetCategories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => c.Code).FirstOrDefaultAsync(ct);
+            if (code is null) return Results.NotFound();
+            var safe = new string(code.Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_').ToArray());
+            return Results.File(await ImportWorkbook.SpecificationsAsync(db, categoryId, ct), Xlsx, $"CMX-specifications-{safe}-{DateTime.UtcNow:yyyy-MM-dd}.xlsx");
+        }).RequirePermission(Permissions.SettingsManage);
+
         g.MapGet("/current", async (CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
             Results.File(await ImportWorkbook.CurrentAsync(db, ctx, ct), Xlsx, $"CMX-data-{DateTime.UtcNow:yyyy-MM-dd}.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
