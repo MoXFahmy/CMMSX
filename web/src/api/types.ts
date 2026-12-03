@@ -525,6 +525,13 @@ export type PartListItem = {
 };
 /** 0.34.0 */
 export type AbcClass = 'A' | 'B' | 'C';
+/** 0.34.0: one week of the cycle view (its first day, and how many lines of each class fall due). */
+export type WeekLoad = { weekStart: string; a: number; b: number; c: number };
+/** 0.34.0: one store on the Cycle counts tab. */
+export type CycleStoreView = {
+  storeId: string; code: string; name: string; dueToday: number; overdue: number; dailyLines: number; nextWeeks: WeekLoad[];
+  summary: { a: number; b: number; c: number; valueA: number; valueB: number; valueC: number }; openCycleCountId: string | null;
+};
 export type PartLookup = { id: string; partNumber: string; name: string; /** 0.28.0: name is in the reader's language; purchasing lines take this main name. */ mainName?: string | null; unitOfMeasure: string; averageCost: number; lastPurchasePrice?: number; isShelfItem: boolean; preferredSupplierId?: string; onHand: number;
   /** How many the asset's spare-parts list says (only when looked up for an asset). */
   onAsset?: number | null };

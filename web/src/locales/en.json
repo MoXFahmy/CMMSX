@@ -1005,6 +1005,7 @@
       "stores": "Stores",
       "transactions": "Transactions",
       "stock-take": "Stock take",
+      "cycle-counts": "Cycle counts",
       "groups": "Part groups",
       "shortages": "Short for work",
       "counts": "Stock counts"
@@ -1075,8 +1076,8 @@
     "chooseStore": "Choose a store to count",
     "filterRows": "Filter",
     "printSheet": "Print count sheet",
-    "postCount": "Post {{count}} differences",
-    "stockTakeHint": "Enter the counted quantity for the parts you counted. Only differences are posted, as adjustments dated today.",
+    "postCount": "Post {{count}} counted parts",
+    "stockTakeHint": "Enter the counted quantity for the parts you counted. Every part you counted is recorded as counted; only differences change stock, as adjustments dated today.",
     "stockTakePosted": "{{count}} adjustments posted",
     "noStockInStore": "No parts are stocked in this store",
     "systemQty": "System qty",
@@ -1130,6 +1131,18 @@
       "recalculate": "Recalculate classes",
       "recalculated": "Classes recalculated.",
       "saved": "Class saved."
+    },
+    "cycle": {
+      "hint": "Each store's parts due for counting today, what is overdue, and what falls due in the next four weeks. Classes decide how often a part is counted.",
+      "dailyLines": "{{count}} lines a day",
+      "countToday": "Count today's parts",
+      "continue": "Continue the count",
+      "dueToday": "Due today",
+      "overdue": "Overdue",
+      "nextWeeks": "Next four weeks",
+      "week": "Week of",
+      "parts": "Parts",
+      "classSummary": "Classes"
     }
   },
   "po": {
@@ -2203,6 +2216,7 @@
     "postConfirm": "Post the differences as stock adjustments?",
     "cancelConfirm": "Cancel this count? Nothing changes in stock.",
     "posted": "Posted: {{count}} parts adjusted.",
+    "skippedParts": "Not adjusted, no longer countable (inactive, serial or shelf-life): {{parts}}",
     "cancelCount": "Cancel count",
     "post": "Post {{count}} differences",
     "bin": "Bin",

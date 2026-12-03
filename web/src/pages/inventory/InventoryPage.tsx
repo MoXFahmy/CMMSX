@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ShortagesTab, StockCountsTab } from './CountsAndShortages';
+import { CycleCountsTab } from './CycleCountsTab';
+import { entered } from './stockTake';
+import { useRecalculateClasses } from './useRecalculateClasses';
 import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
@@ -33,13 +36,14 @@ import { StatusChip } from '@/components/StatusChip';
 const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
 export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
 
-const TABS = ['parts', 'stores', 'transactions', 'shortages', 'counts', 'stock-take', 'groups'] as const;
+const TABS = ['parts', 'stores', 'transactions', 'shortages', 'counts', 'cycle-counts', 'stock-take', 'groups'] as const;
 
 export function InventoryPage() {
   const { t } = useTranslation();
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const navigate = useNavigate();
   const { tab = 'parts' } = useParams();
+  const cycleCounting = !!me?.tenant.settings.inventory?.cycleCounting;
   const [txKind, setTxKind] = useState<StockTxKind | null>(null);
   return (
     <>
@@ -62,7 +66,7 @@ export function InventoryPage() {
         </>} />
       <Tabs value={tab} onChange={(v) => navigate(v === 'parts' ? '/inventory' : `/inventory/${v}`)} mb="md" keepMounted={false}>
         <Tabs.List>
-          {TABS.filter((x) => x !== 'stock-take' || can(P.inventoryTransact)).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
+          {TABS.filter((x) => (x !== 'stock-take' || can(P.inventoryTransact)) && (x !== 'cycle-counts' || cycleCounting)).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
         </Tabs.List>
       </Tabs>
       {tab === 'parts' && <PartsTab />}
@@ -70,6 +74,7 @@ export function InventoryPage() {
       {tab === 'transactions' && <TransactionsTab />}
       {tab === 'shortages' && <ShortagesTab />}
       {tab === 'counts' && <StockCountsTab />}
+      {tab === 'cycle-counts' && cycleCounting && <CycleCountsTab />}
       {tab === 'stock-take' && <StockTakeTab />}
       {tab === 'groups' && <LookupTable path="/part-groups" title={t('inv.tabs.groups')} newLabel={t('inv.newGroup')} editable={can(P.inventoryManage)} />}
       {txKind && <StockTxModal kind={txKind} opened onClose={() => setTxKind(null)} />}
@@ -136,11 +141,7 @@ function PartsTab() {
     onSuccess: (r) => { showBulkResult(t, r); setSelected([]); void qc.invalidateQueries({ queryKey: ['parts'] }); },
     onError: notifyError,
   });
-  const recalc = useMutation({
-    mutationFn: () => post('/inventory/abc/recalculate', {}),
-    onSuccess: () => { notifySuccess(t('inv.abc.recalculated')); void qc.invalidateQueries({ queryKey: ['parts'] }); void qc.invalidateQueries({ queryKey: ['part'] }); },
-    onError: notifyError,
-  });
+  const recalc = useRecalculateClasses();
   return (
     <>
       <Card p="sm" mb="md">
@@ -335,12 +336,13 @@ function StockTakeTab() {
   const { data, isFetching } = useQuery({ queryKey: ['stock-take', storeId], queryFn: () => get<CountRow[]>('/inventory/stock-take', { storeId }), enabled: !!storeId });
   useEffect(() => setCounts({}), [storeId]);
   const rows = useMemo(() => (data ?? []).filter((r) => !filter || `${r.partNumber} ${r.name} ${r.bin ?? ''}`.toLowerCase().includes(filter.toLowerCase())), [data, filter]);
-  const changed = (data ?? []).filter((r) => counts[r.partId] !== undefined && counts[r.partId] !== '' && counts[r.partId] !== r.quantityOnHand);
+  // Every line with a count goes, even one equal to the system quantity: that records the part as counted (0.34.0).
+  const changed = entered((data ?? []).map((r) => ({ partId: r.partId, counted: counts[r.partId] ?? '' })));
   const postCount = async () => {
     if (!storeId) return;
     setSaving(true);
     try {
-      const res = await post<{ adjusted: number }>('/inventory/stock-take', { storeId, lines: changed.map((r) => ({ partId: r.partId, countedQuantity: counts[r.partId] })) });
+      const res = await post<{ adjusted: number }>('/inventory/stock-take', { storeId, lines: changed.map((r) => ({ partId: r.partId, countedQuantity: r.counted })) });
       notifySuccess(t('inv.stockTakePosted', { count: res.adjusted }));
       setCounts({});
       await Promise.all([qc.invalidateQueries({ queryKey: ['stock-take'] }), qc.invalidateQueries({ queryKey: ['parts'] }), qc.invalidateQueries({ queryKey: ['stock-tx'] }), qc.invalidateQueries({ queryKey: ['stores'] })]);

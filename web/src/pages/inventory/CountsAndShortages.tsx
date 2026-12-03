@@ -123,14 +123,20 @@ export function StockCountsTab() {
   );
 }
 
-function CountDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function CountDrawer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const qc = useQueryClient();
   const { data: c } = useQuery({ queryKey: ['stock-count', id], queryFn: () => get<CountDetail>(`/stock-counts/${id}`), enabled: !!id });
   const refresh = async () => { await qc.invalidateQueries({ queryKey: ['stock-count', id] }); await qc.invalidateQueries({ queryKey: ['stock-counts'] }); };
   const act = (path: 'post' | 'cancel') => confirmAction(t(path === 'post' ? 'invPhone.postConfirm' : 'invPhone.cancelConfirm'), async () => {
-    try { const r = await post<{ adjusted?: number }>(`/stock-counts/${id}/${path}`); notifySuccess(path === 'post' ? t('invPhone.posted', { count: r?.adjusted ?? 0 }) : t('common.saved')); await refresh(); }
+    try {
+      const r = await post<{ adjusted?: number; skipped?: string[] }>(`/stock-counts/${id}/${path}`);
+      notifySuccess(path === 'post' ? t('invPhone.posted', { count: r?.adjusted ?? 0 }) : t('common.saved'));
+      // A cycle count skips parts that became inactive, serial or shelf-life since it started: name them.
+      if (path === 'post' && r?.skipped?.length) notifyWarning(t('invPhone.skippedParts', { parts: r.skipped.join(', ') }));
+      await refresh();
+    }
     catch (e) { notifyError(e); }
   });
   const changed = (c?.lines ?? []).filter((l) => l.difference !== 0).length;
