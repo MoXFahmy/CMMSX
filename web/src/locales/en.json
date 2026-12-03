@@ -440,6 +440,10 @@
     "defaultLanguage": "Default language",
     "defaultLanguageHint": "For people who haven't chosen one, and for e-mails to suppliers. Each person can choose their own from their name's menu.",
     "currencyHint": "ISO code, e.g. USD, EGP, AED",
+    "mainsFrequency": "Mains frequency",
+    "mainsFrequencyHint": "Fills the 50 Hz or 60 Hz column when a nameplate lists both.",
+    "hz50": "50 Hz",
+    "hz60": "60 Hz",
     "import": "Import",
     "cancelReasons": "Cancel reasons",
     "newCancelReason": "New cancel reason",
@@ -2428,6 +2432,9 @@
     "limitHint": "AI actions a month. Empty uses the server's ceiling of {{max}} a month.",
     "limitMax": "The limit can be at most {{max}} a month.",
     "limitMin": "The limit can't be below 0.",
+    "nameplateLimit": "Nameplate readings a month",
+    "nameplateHint": "Readings of nameplate photos a month, apart from the AI actions above. Empty uses the server's ceiling of {{max}} a month; 0 turns readings off.",
+    "readingsOf": "Nameplate readings: {{used}} of {{limit}} this month",
     "usageTab": "AI usage",
     "thisMonth": "This month",
     "usedOf": "{{used}} of {{limit}} AI actions",
@@ -2454,7 +2461,8 @@
     "features": {
       "Report": "Report",
       "Diagnosis": "Diagnosis",
-      "Translation": "Arabic drafts"
+      "Translation": "Arabic drafts",
+      "Nameplate": "Nameplate readings"
     },
     "results": {
       "Pending": "Waiting",

@@ -122,6 +122,10 @@ public class TenantSettings
     public bool AiEnabled { get; set; }
     /// <summary>AI actions a month; empty = the server's ceiling. Never above the ceiling.</summary>
     public int? AiMonthlyLimit { get; set; }
+    /// <summary>Nameplate readings a month (0.32.0); empty = the server's readings ceiling, 0 = off. Never above the ceiling. A pool of its own, apart from <see cref="AiMonthlyLimit"/>.</summary>
+    public int? AiNameplateLimit { get; set; }
+    /// <summary>The organization's mains frequency in Hz (0.32.0): 50 or 60. Fills the 50 Hz / 60 Hz columns of a nameplate. Missing in older settings = 50.</summary>
+    public int MainsFrequency { get; set; } = 50;
     /// <summary>Completing breakdown work needs a failure code (a cause).</summary>
     public bool RequireFailureCodeForBreakdowns { get; set; }
     /// <summary>Which codes completing work needs (0.31.0). Null = derived from <see cref="RequireFailureCodeForBreakdowns"/>; saving it keeps that flag in step.</summary>

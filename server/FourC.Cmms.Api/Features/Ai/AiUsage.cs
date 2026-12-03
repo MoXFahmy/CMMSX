@@ -53,7 +53,10 @@ public static class AiUsage
         var byPerson = thisMonth.GroupBy(r => new { r.UserId, r.UserName })
             .Select(g => new { userId = g.Key.UserId, name = g.Key.UserName, actions = g.Count(r => Counted.Contains(r.Result)), cost = g.Sum(r => r.EstimatedCost) })
             .OrderByDescending(x => x.actions).ThenBy(x => x.name).ToList();
-        return Results.Ok(new { status.Ceiling, status.Limit, status.Used, status.RenewsOn, months, byFeature, byPerson });
+        // Nameplate readings (0.32.0) have a line of their own: their limit, this month's count and their cost.
+        var readings = new { limit = status.Readings.Limit, ceiling = status.Readings.Ceiling, used = status.Readings.Used,
+            cost = thisMonth.Where(r => r.Feature == AiFeature.Nameplate).Sum(r => r.EstimatedCost) };
+        return Results.Ok(new { status.Ceiling, status.Limit, status.Used, status.RenewsOn, readings, months, byFeature, byPerson });
     }
 
     public static async Task<PagedResult<AiCallRow>> ListAsync(CmmsDbContext db, AiCallFilter f, int page, int size, CancellationToken ct, int maxPageSize = 500)

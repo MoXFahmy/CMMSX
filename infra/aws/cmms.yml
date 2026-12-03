@@ -115,6 +115,11 @@ Parameters:
     Default: 300
     MinValue: 0
     Description: AI actions a month that any organization may use at most (each organization can set a lower limit).
+  AiNameplateCeiling:
+    Type: Number
+    Default: 2000
+    MinValue: 0
+    Description: Nameplate readings a month that any organization may use at most (a pool apart from the AI actions; each organization can set a lower limit).
   BoundaryPolicyArn:
     Type: String
     AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:policy/cmms/cmms-boundary-.+$"
@@ -995,6 +1000,7 @@ Resources:
             - !If [HasSecurityContact, { Name: Trust__SecurityContact, Value: !Ref SecurityContact }, !Ref AWS::NoValue]
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
+            - { Name: Ai__NameplateCeiling, Value: !Ref AiNameplateCeiling }
             # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.
             - { Name: Import__Runner, Value: Ecs }
             - { Name: Import__Bucket, Value: !Ref ImportsBucket }

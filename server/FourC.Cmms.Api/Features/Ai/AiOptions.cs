@@ -9,6 +9,8 @@ public sealed class AiOptions
     public string? ApiKey { get; set; }
     public string Model { get; set; } = "claude-opus-5-5";
     public int MonthlyCeiling { get; set; } = 300;
+    /// <summary>Nameplate readings (0.32.0) a month that any organization may use at most: a pool of its own, apart from <see cref="MonthlyCeiling"/>.</summary>
+    public int NameplateCeiling { get; set; } = 2000;
     public decimal InputPrice { get; set; } = 4m;
     public decimal OutputPrice { get; set; } = 20m;
     public decimal CacheReadPrice { get; set; } = 0.2m;

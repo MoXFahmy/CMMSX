@@ -11,7 +11,7 @@ import { ApiKeysSettings } from './ApiKeysSettings';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
 import { useEffect, useRef, useState } from 'react';
-import { ActionIcon, Badge, Button, Card, Checkbox, ColorInput, FileButton, Group, Modal, MultiSelect, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, Tabs, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Checkbox, ColorInput, FileButton, Group, Input, Modal, MultiSelect, NumberInput, PasswordInput, SegmentedControl, Select, SimpleGrid, Stack, Switch, Tabs, TagsInput, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { useForm, type UseFormReturnType } from '@mantine/form';
@@ -180,6 +180,10 @@ function OrganizationSettings() {
             <Select label={t('locations.timeZone')} disabled={!editable} searchable data={timeZones(form.values.settings.timeZone)} {...form.getInputProps('settings.timeZone')} />
             <Select label={t('settings.defaultLanguage')} description={t('settings.defaultLanguageHint')} disabled={!editable} allowDeselect={false}
               data={LANGUAGES.map((l) => ({ value: l.code, label: l.name }))} {...form.getInputProps('settings.defaultLanguage')} />
+            <Input.Wrapper label={t('settings.mainsFrequency')} description={t('settings.mainsFrequencyHint')}>
+              <SegmentedControl fullWidth mt={4} disabled={!editable} data={[{ value: '50', label: t('settings.hz50') }, { value: '60', label: t('settings.hz60') }]}
+                value={String(form.values.settings.mainsFrequency ?? 50)} onChange={(v) => form.setFieldValue('settings.mainsFrequency', Number(v) as 50 | 60)} />
+            </Input.Wrapper>
           </SimpleGrid>
         </Stack></Card>
         <Card><Stack>

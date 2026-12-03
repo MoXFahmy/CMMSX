@@ -3,8 +3,8 @@ using FourC.Cmms.Core.Common;
 namespace FourC.Cmms.Core.Ai;
 
 /// <summary>What an AI action was for (0.15.0).</summary>
-/// <remarks>Translation (0.28.0): drafts of missing Arabic texts.</remarks>
-public enum AiFeature { Report, Diagnosis, Translation }
+/// <remarks>Translation (0.28.0): drafts of missing Arabic texts. Nameplate (0.32.0): readings of nameplate photos, with their own monthly allowance.</remarks>
+public enum AiFeature { Report, Diagnosis, Translation, Nameplate }
 
 /// <summary>
 /// How an AI call ended. Answered and Refused reached Claude and count against the month's allowance; Pending holds a place while

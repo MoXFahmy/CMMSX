@@ -35,6 +35,8 @@ export type TenantSettings = {
   logoVersion?: number | null;
   /** The AI assistant (0.15.0): on for this organization, and its monthly limit (empty = the server's ceiling). */
   aiEnabled?: boolean; aiMonthlyLimit?: number | null;
+  /** Nameplate readings a month (0.32.0): empty = the server's readings ceiling, 0 = off. And the mains frequency, 50 or 60 Hz. */
+  aiNameplateLimit?: number | null; mainsFrequency?: 50 | 60;
   emailEnabled: boolean; disabledEmails: string[];
   /** Who gets each work and request e-mail (0.10.0): event key → recipient kinds; an event not listed uses its defaults. */
   emailRecipients?: Record<string, string[]>;
