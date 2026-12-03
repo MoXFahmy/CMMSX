@@ -70,14 +70,19 @@ marks, list matching and ticks itself. A person checks each value and taps Save.
 are in [NAMEPLATES_AND_SPECIFICATIONS.md](NAMEPLATES_AND_SPECIFICATIONS.md).
 
 - **Images.** This is the first AI feature that sends images: the photos go to Claude as image blocks before the text. The other
-  features still send no photos. Photos are JPEG, PNG or WebP, up to 3 per reading, 10 MB each (the phone shrinks them first).
+  features still send no photos. Photos are JPEG, PNG or WebP, up to 3 per reading. The phone and the web both shrink each photo
+  to 1600 px, JPEG 85 %, before it is sent (a few hundred KB), well under Claude's 5 MB image limit. The server takes up to 10 MB
+  a photo from other callers.
 - **Its own allowance.** Readings count against **Nameplate readings a month** (Settings › Organization › AI assistant), apart
   from the shared **Monthly limit**. Empty uses the server's ceiling `Ai__NameplateCeiling` (2,000 a month by default), a
   number sets your own limit, and 0 turns readings off. Readings never use the shared allowance, and *Fill with AI*, *Diagnose*
   and the other features never use the readings allowance. Readings also need **Use the AI assistant** switched on.
 - **One reading is one press** that reaches Claude (up to 3 photos), a refusal included. A reading that never reached Claude
   doesn't count. A reading that gets no answer is tried again after 30 seconds, 2 minutes and 8 minutes, then fails with "The AI
-  assistant didn't answer".
+  assistant didn't answer". A request Claude's API refuses outright (an answer in the 4xx range other than 408 and 429, such as a
+  photo over its size limit) fails at once with "These photos couldn't be sent to the AI assistant. Take new photos and read the
+  nameplate again.": the same photos would be refused again. It doesn't count either. The other AI features answer such a refusal
+  as before ("didn't answer").
 - **Started by a person only.** There are no automatic or batch readings, and photos already on assets are never read.
 - **Usage.** Settings › AI usage shows a line "Nameplate readings: 37 of 2,000 this month" with its cost. The usage chart and the
   call log still show every AI call, readings included, under the feature **Nameplate readings**. The shared headline counts only

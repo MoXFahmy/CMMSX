@@ -55,6 +55,7 @@ public static class NameplateEndpoints
     public const string OneToThree = "A reading takes 1 to 3 photos.";
     public const string AlreadyClosed = "This reading was already saved or discarded.";
     public const string OnlyFailed = "Only a failed reading can be tried again.";
+    public const string PhotosRefused = "These photos couldn't be sent to the AI assistant. Take new photos and read the nameplate again.";
 
     /// <summary>Readings still waiting for someone: queued, being read, ready to check, or failed.</summary>
     private static readonly NameplateStatus[] Waiting = [NameplateStatus.Queued, NameplateStatus.Reading, NameplateStatus.Ready, NameplateStatus.Failed];
@@ -273,6 +274,7 @@ public static class NameplateEndpoints
         NameplateFailures.NoPlate => Translator.T("No nameplate found in the photos"),
         NameplateFailures.Unreadable => Translator.T("Couldn't read the plate"),
         NameplateFailures.NoAnswer => Translator.T("The AI assistant didn't answer"),
+        NameplateFailures.Refused => Translator.T(PhotosRefused),
         NameplateFailures.UsedUp => UsedUpText(allowance!),
         NameplateFailures.Off => Translator.T(AiService.ReadingsOff),
         _ => key,

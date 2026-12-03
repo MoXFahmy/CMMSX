@@ -1601,6 +1601,7 @@
  "No nameplate found in the photos": "لم يُعثر على لوحة تعريفية في الصور",
  "Couldn't read the plate": "تعذّرت قراءة اللوحة",
  "The AI assistant didn't answer": "لم يُجب المساعد الذكي",
+ "These photos couldn't be sent to the AI assistant. Take new photos and read the nameplate again.": "تعذّر إرسال هذه الصور إلى المساعد الذكي. التقط صورًا جديدة واقرأ اللوحة التعريفية مرة أخرى.",
  "This reading isn't ready to save.": "هذه القراءة ليست جاهزة للحفظ بعد.",
  "This field can't be saved from a nameplate reading.": "لا يمكن حفظ هذا الحقل من قراءة اللوحة التعريفية.",
  "Each field can be sent only once.": "يمكن إرسال كل حقل مرة واحدة فقط.",

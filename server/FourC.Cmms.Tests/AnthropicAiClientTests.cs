@@ -1,5 +1,7 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Anthropic.Exceptions;
 using FourC.Cmms.Api.Features.Ai;
 using FourC.Cmms.Core.Ai;
 using Microsoft.Extensions.Options;
@@ -82,5 +84,27 @@ public class AnthropicAiClientTests
     public void Time_limit_fits_under_the_CloudFront_origin_timeout()
     {
         Assert.InRange(new AiOptions().TimeoutSeconds, 1, 45);
+    }
+
+    /// <summary>
+    /// 0.32.0: a 4xx other than 408 and 429 means the API refused the request itself (an image over its size limit, a request too large, a bad key):
+    /// the same request would be refused again. Time-outs, too many requests, 5xx, overload and network errors may pass on another try.
+    /// </summary>
+    [Fact]
+    public void Only_a_4xx_other_than_408_and_429_is_a_refused_request()
+    {
+        static Exception Api(HttpStatusCode status) => AnthropicExceptionFactory.CreateApiException(status, "{}");
+
+        foreach (var status in new[] { HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.NotFound,
+                     HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.UnprocessableEntity })
+            Assert.True(AnthropicAiClient.IsRefusedRequest(Api(status)), status.ToString());
+        foreach (var status in new[] { HttpStatusCode.RequestTimeout, HttpStatusCode.TooManyRequests, HttpStatusCode.InternalServerError,
+                     HttpStatusCode.ServiceUnavailable, (HttpStatusCode)529 })
+            Assert.False(AnthropicAiClient.IsRefusedRequest(Api(status)), status.ToString());
+
+        Assert.True(AnthropicAiClient.IsRefusedRequest(new InvalidOperationException("wrapped", Api(HttpStatusCode.BadRequest))));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new HttpRequestException("network")));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new TimeoutException()));
+        Assert.False(AnthropicAiClient.IsRefusedRequest(new AiUnavailableException("no answer")));
     }
 }

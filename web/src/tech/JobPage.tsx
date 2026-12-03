@@ -12,7 +12,7 @@ import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils
 import { downFor } from '@/components/downtime';
 import { JobUnits } from './JobUnits';
 import { withQueued } from './overlay';
-import { shrink } from './photos';
+import { shrink } from '@/components/photos';
 import { dueLabel } from './due';
 import { dueTone, jobPageBottom } from './jobLayout';
 import { JobBar } from './JobBar';

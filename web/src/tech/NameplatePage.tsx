@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { IconCamera, IconChevronLeft, IconPhoto, IconX } from '@tabler/icons-react';
 import { fmtDateTime, notifyError } from '@/components/utils';
 import { CodeText } from '@/components/CodeText';
-import { shrink } from './photos';
+import { shrink } from '@/components/photos';
 import { assetLabel, MAX_PHOTOS, queueReading, stateText } from './nameplate';
 import { useTech } from './useTech';
 

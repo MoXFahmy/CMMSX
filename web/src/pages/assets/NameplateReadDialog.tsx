@@ -10,10 +10,14 @@ import { NameplateReview } from '@/components/nameplate/NameplateReview';
 import { useNameplateReading } from '@/components/nameplate/NameplateTracker';
 import { isWorking } from '@/components/nameplate/review';
 import { shouldTrack, trackReading, untrackReading } from '@/components/nameplate/tracking';
+import { shrunkForm } from '@/components/photos';
 import { confirmAction } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
 
-/** The server's limits (NameplateEndpoints): 1 to 3 photos, each a JPEG, PNG or WebP of at most 10 MB. */
+/**
+ * The server's limits (NameplateEndpoints): 1 to 3 photos, each a JPEG, PNG or WebP of at most 10 MB. A picked photo is shrunk before it is
+ * sent (1600 px, JPEG 85 %, as on the phone): a camera photo of several MB would be over the AI's image limit.
+ */
 const MAX_PHOTOS = 3;
 const MAX_BYTES = 10 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -26,7 +30,7 @@ type Props = {
 };
 
 /**
- * Read nameplate (0.32.0): pick or drop 1–3 photos of the plate, send them, wait while they are read (asked every 3 s), then check the
+ * Read nameplate (0.32.0): pick or drop 1–3 photos of the plate, send them (shrunk), wait while they are read (asked every 3 s), then check the
  * values. However it goes away while the reading is still to come (Close, the X, Escape, a route change, or closed during the upload),
  * the reading is watched while the app is open and a notice links back to the asset. Mount it only while open, so each opening starts
  * fresh.
@@ -84,8 +88,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
   const send = async () => {
     setSending(true);
     try {
-      const fd = new FormData();
-      files.forEach((f) => fd.append('photos', f));
+      const fd = await shrunkForm(files, (f) => new Error(t('nameplate.unreadablePhoto', { name: f.name })));
       const created = await api<{ id: string }>(`/assets/${asset.id}/nameplate-readings`, { method: 'POST', body: fd });
       refreshWaiting();
       // Closed while the photos were going up: the reading exists and is queued, so watch it.

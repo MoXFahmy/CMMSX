@@ -70,7 +70,8 @@ another press and belongs to you. Discard deletes the reading and its photos.
 ### On the web
 
 Open the asset. In **Specifications**, press **Read nameplate**. Drop or choose 1 to 3 photos (JPEG, PNG or WebP, up to 10 MB each)
-and press **Read the photos**. You can close the window. A notice appears when the reading is ready.
+and press **Read the photos**. Like the phone, the web shrinks each photo to 1600 px before sending it. You can close the window. A
+notice appears when the reading is ready.
 
 A reading belongs to the asset, not only to the person who pressed. Someone who started it on the phone can finish it on the
 web, and the reverse. If a reading is waiting, the asset page says **A nameplate reading is waiting to be checked** with **Check
@@ -281,13 +282,19 @@ models. It ignores case, spaces, punctuation and endings like "GmbH", "Ltd", "S.
   first. With no brand at all, saving is refused with "Choose a brand for this model."
 - A brand chosen from the list must be one of your organization's.
 
-**Photos.** At most 3 per reading, JPEG, PNG or WebP (checked from the file itself, not its name), 10 MB each. The phone shrinks
-them first. They are attachments on the asset and follow the asset's visibility. Until a reading is saved they are hidden from the
-asset's attachments.
+**Photos.** At most 3 per reading, JPEG, PNG or WebP (checked from the file itself, not its name). The phone and the web both
+shrink each photo to 1600 px, JPEG 85 %, before sending it, so it stays well under Claude's 5 MB image limit. The server takes up
+to 10 MB a photo (from an API key, for example). They are attachments on the asset and follow the asset's visibility. Until a
+reading is saved they are hidden from the asset's attachments.
 
 **When Claude doesn't answer.** CMX waits 30 seconds, 2 minutes, then 8 minutes, trying again after each wait. If there is still no
 answer, the reading fails with "The AI assistant didn't answer". A reading stuck in **Reading** for 10 minutes goes back to the
 queue. A reading that never reached Claude doesn't count against the allowance.
+
+**When Claude's API refuses the photos.** If the API refuses the request itself (for example, a photo over its size limit sent
+from an API key), trying again would get the same answer. The reading fails at once with "These photos couldn't be sent to the AI
+assistant. Take new photos and read the nameplate again." It doesn't count against the allowance. Discard it and read the plate
+with new photos.
 
 **Sending twice.** If the phone sends the same reading twice, CMX makes one. If the reading was already saved or discarded, the
 phone is told so.

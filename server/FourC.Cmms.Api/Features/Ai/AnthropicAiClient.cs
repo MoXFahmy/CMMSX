@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Anthropic;
+using Anthropic.Exceptions;
 using Anthropic.Models.Beta;
 using Anthropic.Models.Beta.Messages;
 using Microsoft.Extensions.Options;
@@ -64,12 +65,24 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
         _ => throw new ArgumentException("Unsupported image type for Claude: " + mediaType, nameof(mediaType)),
     };
 
+    /// <summary>
+    /// Claude's API answered with a 4xx other than 408 and 429 (0.32.0): the request itself was refused (an image over the size limit, a request too
+    /// large, a bad key) and would be again. Time-outs, too many requests, 5xx, overload and network errors may pass on another try.
+    /// </summary>
+    public static bool IsRefusedRequest(Exception e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+            if (x is AnthropicApiException api) return (int)api.StatusCode is >= 400 and < 500 and not 408 and not 429;
+        return false;
+    }
+
     public async Task<AiReply> AskAsync(AiAsk ask, CancellationToken ct)
     {
         if (!Configured) throw new AiUnavailableException("AI isn't set up on this server.");
         BetaMessage m;
         try { m = await _client.Value.Beta.Messages.Create(BuildRequest(ask, options.Value), ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception e) when (IsRefusedRequest(e)) { throw new AiRequestRefusedException("Claude's API refused the request.", e); }
         catch (Exception e) when (e is not AiUnavailableException) { throw new AiUnavailableException("Claude didn't answer.", e); }
 
         var refused = m.StopReason is { } sr && sr.Raw() == "refusal";

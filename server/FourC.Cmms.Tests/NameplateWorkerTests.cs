@@ -218,6 +218,31 @@ public class NameplateWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Refused_request_fails_at_once_without_retries()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        // Claude's API refuses the request itself (a photo over its size limit, say): the same photos would be refused again.
+        fx.Ai.Responder = _ => throw new AiRequestRefusedException("image too large");
+        var id = await QueueAsync(s.Org.Admin, s.Asset);
+
+        var row = await RunOneAsync(id);
+        Assert.Equal((NameplateStatus.Failed, NameplateFailures.Refused, 0), (row.Status, row.Failure, row.Tries));
+        Assert.Null(row.NextTryAt);
+        Assert.Null(row.ProposalJson);
+        var call = Assert.Single(await CallsAsync(s.Org.Tenant));
+        Assert.Equal((call.Id, AiResult.Failed), (row.AiCallId!.Value, call.Result)); // on record, not counted against the allowance
+        Assert.Single(fx.Ai.Asks);
+        Assert.False(await Worker.RunNextAsync(CancellationToken.None)); // nothing waits for another try
+
+        // The reading says what to do, in the reader's language.
+        Assert.Equal(NameplateEndpoints.PhotosRefused, (await Ok(await s.Org.Admin.GetAsync($"/api/nameplate-readings/{id}"))).GetProperty("failure").GetString());
+        var arabic = new HttpRequestMessage(HttpMethod.Get, $"/api/nameplate-readings/{id}");
+        arabic.Headers.AcceptLanguage.ParseAdd("ar");
+        Assert.StartsWith("تعذّر إرسال هذه الصور", (await Ok(await s.Org.Admin.SendAsync(arabic))).GetProperty("failure").GetString());
+    }
+
+    [SkippableFact]
     public async Task Used_up_fails_at_once()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

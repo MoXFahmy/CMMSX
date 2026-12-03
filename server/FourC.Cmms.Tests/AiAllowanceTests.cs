@@ -97,6 +97,14 @@ public class AiAllowanceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains("The AI assistant didn't answer. Try again in a moment.", await r.Content.ReadAsStringAsync());
         Assert.Equal(AiResult.Failed, Assert.Single(await CallsAsync(org)).Result);
         Assert.Equal(0, await UsedAsync(org));
+
+        // 0.32.0: a request the API refuses itself is answered the same way for every feature but nameplate readings.
+        fx.Ai.Responder = _ => throw new AiRequestRefusedException("invalid request");
+        var refused = await Report(org, wo);
+        Assert.Equal(HttpStatusCode.BadGateway, refused.StatusCode);
+        Assert.Contains("The AI assistant didn't answer. Try again in a moment.", await refused.Content.ReadAsStringAsync());
+        Assert.All(await CallsAsync(org), c => Assert.Equal(AiResult.Failed, c.Result));
+        Assert.Equal(0, await UsedAsync(org));
     }
 
     [SkippableFact]

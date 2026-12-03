@@ -24,7 +24,14 @@ public sealed record AiImage(byte[] Data, string MediaType)
 public sealed record AiReply(bool Refused, string? Json, string Model, int InputTokens, int OutputTokens, int CacheReadTokens, int CacheWriteTokens);
 
 /// <summary>Claude couldn't be reached or didn't answer (time-out, network, API error). Not counted against the allowance.</summary>
-public sealed class AiUnavailableException(string reason, Exception? inner = null) : Exception(reason, inner);
+public class AiUnavailableException(string reason, Exception? inner = null) : Exception(reason, inner);
+
+/// <summary>
+/// Claude's API refused the request itself (0.32.0): an answer in the 4xx range other than 408 (time-out) and 429 (too many requests), for
+/// example a photo over the API's size limit. The same request gets the same answer, so trying it again is no use. A kind of
+/// <see cref="AiUnavailableException"/>, so every feature handles it as before (not counted, "didn't answer"); nameplate readings fail at once.
+/// </summary>
+public sealed class AiRequestRefusedException(string reason, Exception? inner = null) : AiUnavailableException(reason, inner);
 
 /// <summary>The one way the server talks to Claude; tests replace it with a fake and never call Anthropic.</summary>
 public interface IAiClient

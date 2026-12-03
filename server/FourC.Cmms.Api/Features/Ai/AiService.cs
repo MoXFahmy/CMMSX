@@ -27,6 +27,8 @@ public sealed class AiProblem(int status, string message) : Exception(message)
     public int Status { get; } = status;
     /// <summary>The call-log row this refusal or failure was written to (0.32.0), when there is one; none when nothing was logged (AI off, not set up).</summary>
     public Guid? CallId { get; init; }
+    /// <summary>Claude's API refused the request itself (0.32.0, <see cref="AiRequestRefusedException"/>): the same request would be refused again.</summary>
+    public bool RequestRefused { get; init; }
 }
 
 /// <summary>Claude's answer to one press, and the call-log row it was written to.</summary>
@@ -163,7 +165,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
             call.Result = AiResult.Failed;
             log.LogWarning(e, "AI call failed ({Feature})", feature);
             if (ct.IsCancellationRequested) throw;
-            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer) { CallId = call.Id };
+            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer) { CallId = call.Id, RequestRefused = e is AiRequestRefusedException };
         }
         finally
         {

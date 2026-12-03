@@ -380,6 +380,7 @@
     "dropTypes": "JPEG, PNG or WebP, up to 10 MB each",
     "tooMany": "A reading takes 1 to 3 photos.",
     "rejected": "{{name}} isn't a JPEG, PNG or WebP photo of 10 MB or less.",
+    "unreadablePhoto": "{{name}} couldn't be opened as a photo.",
     "send": "Read the photos",
     "removePhoto": "Remove photo",
     "readyToCheck": "Nameplate for {{asset}} is ready to check",

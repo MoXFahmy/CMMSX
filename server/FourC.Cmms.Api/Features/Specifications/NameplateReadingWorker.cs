@@ -147,6 +147,8 @@ public sealed class NameplateReadingWorker(IServiceScopeFactory scopes, IConfigu
         }
         catch (AiProblem p) when (p.Status is StatusCodes.Status409Conflict) { return Fail(NameplateFailures.Off, p.CallId); }
         catch (AiProblem p) when (p.Status is StatusCodes.Status429TooManyRequests) { return Fail(NameplateFailures.UsedUp, p.CallId); }
+        // Claude's API refused the request itself (a photo over its size limit, say): the same photos would be refused again, so no retries.
+        catch (AiProblem p) when (p.RequestRefused) { return Fail(NameplateFailures.Refused, p.CallId); }
         catch (AiProblem p) { return NoAnswer(p.CallId); }
         catch (AiUnavailableException) { return NoAnswer(null); }
         catch (Exception e) when (e is not OperationCanceledException)

@@ -40,4 +40,6 @@ public class NameplateReading : TenantEntity
 public static class NameplateFailures
 {
     public const string NoPlate = "NoPlate", Unreadable = "Unreadable", NoAnswer = "NoAnswer", UsedUp = "UsedUp", Off = "Off";
+    /// <summary>Claude's API refused the request itself (a photo over its size limit, for example): failed at once, as trying again gets the same answer.</summary>
+    public const string Refused = "Refused";
 }
