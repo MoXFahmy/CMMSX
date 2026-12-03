@@ -976,7 +976,9 @@
     "Return": "Return",
     "Adjustment": "Adjustment",
     "TransferOut": "Transfer out",
-    "TransferIn": "Transfer in"
+    "TransferIn": "Transfer in",
+    "KitOut": "Kit out",
+    "KitIn": "Kit in"
   },
   "poStatus": {
     "Draft": "Draft",

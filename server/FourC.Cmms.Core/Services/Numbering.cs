@@ -3,7 +3,7 @@ using FourC.Cmms.Core.Data;
 
 namespace FourC.Cmms.Core.Services;
 
-public enum NumberKind { Asset, WorkOrder, WorkRequest, PurchaseOrder, WorkGroup, PurchaseRequest, Contract }
+public enum NumberKind { Asset, WorkOrder, WorkRequest, PurchaseOrder, WorkGroup, PurchaseRequest, Contract, Shipment }
 
 /// <summary>Human-readable, per-tenant numbers (WO-00042). Skips past numbers that already exist (manual entry, imports).</summary>
 public static class Numbering
@@ -27,6 +27,8 @@ public static class Numbering
             NumberKind.WorkGroup => ("WorkGroup", (string?)"GRP-", (string?)null),
             // Service contracts (0.17.0): one sequence and prefix for the organization.
             NumberKind.Contract => ("Contract", (string?)"CON-", (string?)null),
+            // Transfer shipments (0.34.0): the organization's prefix; no site prefix, a shipment belongs to two sites.
+            NumberKind.Shipment => ("Shipment", org.ShipmentNumberPrefix, (string?)null),
             NumberKind.PurchaseRequest => ("PurchaseRequest", org.PurchaseRequestNumberPrefix, site?.Settings.PurchaseRequestNumberPrefix),
             _ => ("PurchaseOrder", org.PurchaseOrderNumberPrefix, site?.Settings.PurchaseOrderNumberPrefix),
         };
@@ -64,6 +66,7 @@ public static class Numbering
         "WorkGroup" => "work order group",
         "PurchaseRequest" => "purchase request",
         "Contract" => "contract",
+        "Shipment" => "shipment",
         "PmSchedule" => "PM schedule",
         _ => "document",
     };

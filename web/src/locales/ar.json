@@ -980,7 +980,9 @@
     "Return": "مرتجع",
     "Adjustment": "تسوية",
     "TransferOut": "تحويل صادر",
-    "TransferIn": "تحويل وارد"
+    "TransferIn": "تحويل وارد",
+    "KitOut": "صرف مجموعة",
+    "KitIn": "تجميع مجموعة"
   },
   "poStatus": {
     "Draft": "مسودة",

@@ -503,7 +503,7 @@ export type MeterItem = { id: string; code: string; name: string; assetId: strin
 export type MeterReadingItem = { id: string; value: number; readAt: string; note?: string; source: string; byName?: string; workOrderId?: string };
 
 // ---------------- Inventory ----------------
-export type StockTransactionType = 'Receipt' | 'Issue' | 'Return' | 'Adjustment' | 'TransferOut' | 'TransferIn';
+export type StockTransactionType = 'Receipt' | 'Issue' | 'Return' | 'Adjustment' | 'TransferOut' | 'TransferIn' | 'KitOut' | 'KitIn';
 export type StoreItem = { id: string; code: string; name: string; siteId: string; siteName: string; description?: string; isActive: boolean; parts: number; stockValue: number };
 export type PartListItem = {
   id: string; partNumber: string; name: string; manufacturer?: string; unitOfMeasure: string; groupName?: string; averageCost: number; isCritical: boolean; isShelfItem: boolean;

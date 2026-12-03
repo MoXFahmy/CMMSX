@@ -272,7 +272,7 @@ export function TransactionsTable({ partId, workOrderId, purchaseOrderId, compac
       {!compact && (
         <Group p="sm" gap="xs" wrap="wrap">
           <Select placeholder={t('inv.store')} data={(stores ?? []).map((s) => ({ value: s.id, label: s.code }))} value={storeId} onChange={(v) => { setStoreId(v); setPage(1); }} clearable w={160} />
-          <Select placeholder={t('common.type')} data={(['Receipt', 'Issue', 'Return', 'Adjustment', 'TransferOut', 'TransferIn'] as const).map((x) => ({ value: x, label: t(`txType.${x}`) }))}
+          <Select placeholder={t('common.type')} data={(['Receipt', 'Issue', 'Return', 'Adjustment', 'TransferOut', 'TransferIn', 'KitOut', 'KitIn'] as const).map((x) => ({ value: x, label: t(`txType.${x}`) }))}
             value={type} onChange={(v) => { setType(v as StockTransactionType | null); setPage(1); }} clearable w={170} />
           <DatePickerInput type="range" placeholder={t('inv.dateRange')} value={range} onChange={(v) => { setRange(v as [string | null, string | null]); setPage(1); }} clearable w={250} valueFormat="DD MMM YYYY" />
           <Button variant="default" leftSection={<IconDownload size={16} />} onClick={exportCsv} ms="auto">{t('common.export')}</Button>

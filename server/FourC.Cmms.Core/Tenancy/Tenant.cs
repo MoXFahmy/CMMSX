@@ -80,8 +80,33 @@ public class SecuritySettings
     public DateOnly? AccessReviewReminderSentFor { get; set; }
 }
 
+/// <summary>0.34.0: how an organization counts and values its stock.</summary>
+public sealed class InventorySettings
+{
+    public bool CycleCounting { get; set; }
+    public DateOnly? CycleCountingSince { get; set; }
+    /// <summary>The share of stock value (percent) that makes up class A, then class B; the rest is class C.</summary>
+    public int AbcShareA { get; set; } = 80;
+    public int AbcShareB { get; set; } = 15;
+    /// <summary>Days between counts of a part, by class.</summary>
+    public int IntervalA { get; set; } = 30;
+    public int IntervalB { get; set; } = 90;
+    public int IntervalC { get; set; } = 365;
+    /// <summary>Store id → lines a day; a store not listed keeps up with the intervals.</summary>
+    public Dictionary<Guid, int> DailyLines { get; set; } = [];
+    /// <summary>Serial units carry a condition, and refurbished and used units are valued at a share of their cost.</summary>
+    public bool TrackUnitCondition { get; set; }
+    public int RefurbishedRate { get; set; } = 80;
+    public int UsedRate { get; set; } = 50;
+}
+
 public class TenantSettings
 {
+    /// <summary>0.34.0: cycle counting, ABC classes and unit condition.</summary>
+    public InventorySettings Inventory { get; set; } = new();
+    /// <summary>0.34.0: the prefix of transfer shipments.</summary>
+    public string ShipmentNumberPrefix { get; set; } = "TR-";
+
     /// <summary>0.30.0: a full export of the organization is made and kept 7 days on the 1st of each month.</summary>
     public bool MonthlyExport { get; set; }
 
