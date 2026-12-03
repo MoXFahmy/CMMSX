@@ -258,6 +258,9 @@ public class TechNameplateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(mine.OrderBy(x => x), list.Select(r => r.GetProperty("id").GetGuid()).OrderBy(x => x));
         Assert.All(list, r => Assert.Equal(visible, r.GetProperty("assetId").GetGuid()));
         Assert.True(list[0].TryGetProperty("photoIds", out _));
+        // Each carries the phone's press id, so the phone can match it to its own press.
+        var presses = await DbAsync(fx, db => db.NameplateReadings.IgnoreQueryFilters().AsNoTracking().Where(r => mine.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.ClientId));
+        Assert.All(list, r => Assert.Equal(presses[r.GetProperty("id").GetGuid()], r.GetProperty("clientId").GetGuid()));
 
         var viewer = await UserAsync(fx, org.Admin, "Viewer");
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await viewer.Client.GetAsync("/api/tech/nameplate-readings")).StatusCode);

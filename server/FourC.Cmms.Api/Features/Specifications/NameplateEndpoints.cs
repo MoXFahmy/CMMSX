@@ -17,7 +17,7 @@ namespace FourC.Cmms.Api.Features.Specifications;
 /// language (null until Ready), the failure's message (translated), and whether this reader may discard it.
 /// </summary>
 public sealed record NameplateReadingView(Guid Id, Guid AssetId, NameplateStatus Status, IReadOnlyList<Guid> PhotoIds, Proposal? Proposal, string? Failure,
-    bool CanDiscard, DateTimeOffset CreatedAt, string RequestedByName);
+    bool CanDiscard, DateTimeOffset CreatedAt, string RequestedByName, Guid? ClientId = null);
 
 /// <summary>Who may do what with nameplate readings (0.32.0, spec section 3 "Who" and "Whose reading").</summary>
 internal static class NameplateAccess
@@ -236,7 +236,7 @@ public static class NameplateEndpoints
         var arabic = Translator.CurrentLanguage == "ar";
         return readings.Select(r => new NameplateReadingView(r.Id, r.AssetId, r.Status, photos[r.Id].ToList(),
             proposals[r.Id] is { } p ? Relabel(p, fields, arabic) : null, FailureText(r.Failure, allowance),
-            !Closed(r.Status) && NameplateAccess.MayDiscard(r, userId, perms), r.CreatedAt, r.RequestedByName)).ToList();
+            !Closed(r.Status) && NameplateAccess.MayDiscard(r, userId, perms), r.CreatedAt, r.RequestedByName, r.ClientId)).ToList();
     }
 
     /// <summary>
