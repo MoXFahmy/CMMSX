@@ -236,7 +236,7 @@ public static class WorkOrderEndpoints
                 w.SymptomId, Symptom = w.Symptom is null ? null : new { w.Symptom.Id, w.Symptom.Code, Name = Bilingual.Pick(w.Symptom.Name, w.Symptom.NameAr) },
                 w.RemedyId, Remedy = w.Remedy is null ? null : new { w.Remedy.Id, w.Remedy.Code, Name = Bilingual.Pick(w.Remedy.Name, w.Remedy.NameAr) },
                 Assignees = w.Assignees.Select(a => new { a.EmployeeId, a.Employee!.FullName, a.Employee.Code, a.PlannedHours, a.Employee.HourlyRate }),
-                w.PlannedStart, w.DueDate, w.DueAt, w.DueFromTarget, w.StartBy, w.RespondedAt, w.EstimatedHours, w.StartedAt, w.CompletedAt, w.ClosedAt, w.CompletionNotes, w.CauseNotes, w.AssetWasDown, w.DowntimeHours,
+                w.PlannedStart, w.DueDate, w.PartsReadyAt, w.DueAt, w.DueFromTarget, w.StartBy, w.RespondedAt, w.EstimatedHours, w.StartedAt, w.CompletedAt, w.ClosedAt, w.CompletionNotes, w.CauseNotes, w.AssetWasDown, w.DowntimeHours,
                 Downtime = downtime, AssetDownSince = assetDownSince,
                 LocationNotesToTechnician = locationNotes,
                 // Planned on a day none of its access windows touches.

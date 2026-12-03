@@ -1646,5 +1646,11 @@
  "A daily number of lines is 1 to 5,000.": "عدد البنود اليومي من 1 إلى 5,000.",
  "Condition rates are 0 to 100 percent, Used no higher than Refurbished.": "نسب الحالة من 0 إلى 100 بالمئة، على ألا تزيد نسبة المستعمل على نسبة المجدَّد.",
  "The shipment number prefix is 1 to 10 characters.": "بادئة رقم الشحنة من حرف واحد إلى 10 أحرف.",
- "Nothing is due for counting in this store today.": "لا يوجد ما يستحق الجرد في هذا المخزن اليوم."
+ "Nothing is due for counting in this store today.": "لا يوجد ما يستحق الجرد في هذا المخزن اليوم.",
+ "Parts ready: {0}": "القطع جاهزة: {0}",
+ "Parts for {0} are ready at {1}, bin {2}": "قطع {0} جاهزة في {1}، الرف {2}",
+ "Parts for {0} are ready at {1}": "قطع {0} جاهزة في {1}",
+ "Some parts for {0} are ready at {1}, bin {2}": "بعض قطع {0} جاهزة في {1}، الرف {2}",
+ "Some parts for {0} are ready at {1}": "بعض قطع {0} جاهزة في {1}",
+ "Staging bin": "رف التجهيز"
 }

@@ -135,6 +135,8 @@ public static class StockLedger
         };
         db.StockTransactions.Add(tx);
         await db.SaveChangesAsync(ct);
+        // An issue to a job lowers what is staged for it (0.34.0); an import's rows never stage, and skipping them saves a query per row.
+        if (p.Type == StockTransactionType.Issue && p.WorkOrderId is { } workOrderId && p.LegacyRef is null) await Staging.AfterIssueAsync(db, workOrderId, part.Id, p.Quantity, ct);
         return tx;
     }
 

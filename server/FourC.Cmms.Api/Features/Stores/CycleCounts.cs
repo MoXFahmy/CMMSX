@@ -51,17 +51,13 @@ public static class CycleCounts
 
     public const string NothingDue = "Nothing is due for counting in this store today.";
 
-    /// <summary>Bins in shelf order for now: ordinal, a part without a bin last. One place, so the pick list's order can replace it.</summary>
-    private static int CompareBins(string? a, string? b) =>
-        string.IsNullOrWhiteSpace(a) ? (string.IsNullOrWhiteSpace(b) ? 0 : 1) : string.IsNullOrWhiteSpace(b) ? -1 : string.CompareOrdinal(a, b);
-
     /// <summary>
     /// The parts to count today, at most <paramref name="cap"/>: the levels due by <paramref name="today"/>, overdue ones first, then class A, B, C,
     /// then bin order, then part number.
     /// </summary>
     public static IReadOnlyList<Guid> DueList(IEnumerable<DueLevel> levels, DateOnly today, int cap) =>
         levels.Where(l => l.NextCountOn <= today)
-            .OrderBy(l => l.NextCountOn < today ? 0 : 1).ThenBy(l => l.Class).ThenBy(l => l.Bin, Comparer<string?>.Create(CompareBins)).ThenBy(l => l.PartNumber, StringComparer.Ordinal)
+            .OrderBy(l => l.NextCountOn < today ? 0 : 1).ThenBy(l => l.Class).ThenBy(l => l.Bin, Comparer<string?>.Create(PickLists.CompareBins)).ThenBy(l => l.PartNumber, StringComparer.Ordinal)
             .Take(Math.Max(cap, 0)).Select(l => l.PartId).ToList();
 
     /// <summary>The daily number of lines of a store: the one set for it, or what keeps up with its intervals.</summary>

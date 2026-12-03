@@ -16,7 +16,8 @@ public static class InventoryEndpoints
         // 0.28.0: Name is in the reader's language; purchasing copies the main name onto its lines.
         string? MainName = null);
 
-    public sealed record StoreInput(string Code, string Name, Guid? SiteId, string? Description, bool IsActive = true);
+    /// <param name="StagingBin">0.34.0: the bin parts for jobs are set aside in (null = none). Left out of an import, which never changes it.</param>
+    public sealed record StoreInput(string Code, string Name, Guid? SiteId, string? Description, bool IsActive = true, string? StagingBin = null);
     public sealed record PartInput(string PartNumber, string Name, string? Specification, string? Manufacturer, string? ManufacturerPartNumber, string UnitOfMeasure,
         Guid? GroupId, decimal StandardPrice, int? LeadTimeDays, bool IsCritical, bool IsShelfItem, bool AllowNegativeStock, Guid? PreferredSupplierId,
         string? Barcode, List<Guid>? AlternatePartIds, string? Notes, bool IsActive = true, List<LevelInput>? Levels = null, string? RowVersion = null,
@@ -120,14 +121,15 @@ public static class InventoryEndpoints
         {
             var value = await db.StockLevels.GroupBy(l => l.StoreId).Select(g => new { g.Key, Lines = g.Count(), Value = g.Sum(l => l.QuantityOnHand * l.Part!.AverageCost) })
                 .ToDictionaryAsync(x => x.Key, ct);
-            var list = await db.Stores.AsNoTracking().OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, s.SiteId, SiteName = s.Site!.Name, s.Description, s.IsActive }).ToListAsync(ct);
-            return list.Select(s => new { s.Id, s.Code, s.Name, s.SiteId, s.SiteName, s.Description, s.IsActive, Parts = value.GetValueOrDefault(s.Id)?.Lines ?? 0, StockValue = Math.Round(value.GetValueOrDefault(s.Id)?.Value ?? 0, 2) });
+            var list = await db.Stores.AsNoTracking().OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, s.SiteId, SiteName = s.Site!.Name, s.Description, s.IsActive, s.StagingBin }).ToListAsync(ct);
+            return list.Select(s => new { s.Id, s.Code, s.Name, s.SiteId, s.SiteName, s.Description, s.IsActive, s.StagingBin, Parts = value.GetValueOrDefault(s.Id)?.Lines ?? 0, StockValue = Math.Round(value.GetValueOrDefault(s.Id)?.Value ?? 0, 2) });
         }).RequirePermission(Permissions.InventoryView);
         st.MapPost("/", async (StoreInput i, CmmsDbContext db, CancellationToken ct) =>
         {
             var v = await ValidateStoreAsync(i, null, db, ct);
             if (!v.IsValid) return v.Problem();
             var s = CreateStore(db, i);
+            s.StagingBin = i.StagingBin.Clean();
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/stores/{s.Id}", new { s.Id });
         }).RequirePermission(Permissions.InventoryManage);
@@ -139,6 +141,7 @@ public static class InventoryEndpoints
             if (s.SiteId != i.SiteId && await db.StockLevels.AnyAsync(l => l.StoreId == id && l.QuantityOnHand != 0, ct)) v.Add("siteId", "Move the stock out before changing the store's site.");
             if (!v.IsValid) return v.Problem();
             UpdateStore(s, i);
+            s.StagingBin = i.StagingBin.Clean();
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { s.Id });
         }).RequirePermission(Permissions.InventoryManage);
@@ -653,7 +656,7 @@ public static class InventoryEndpoints
     }
 
     /// <summary>The checks that need no database (shared with the import).</summary>
-    internal static Validator StoreRules(StoreInput i) => new Validator().Required("code", i.Code, "Code", 50).Required("name", i.Name, "Name", 200);
+    internal static Validator StoreRules(StoreInput i) => new Validator().Required("code", i.Code, "Code", 50).Required("name", i.Name, "Name", 200).MaxLength("stagingBin", i.StagingBin, "Staging bin", 50);
 
     internal static Store CreateStore(CmmsDbContext db, StoreInput i)
     {

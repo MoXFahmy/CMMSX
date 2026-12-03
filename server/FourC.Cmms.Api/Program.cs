@@ -313,6 +313,7 @@ api.MapAssetChecklistEndpoints();
 api.MapInventoryEndpoints();
 api.MapKitEndpoints();
 api.MapCycleCountEndpoints();
+api.MapPickListEndpoints();
 api.MapPurchasingEndpoints();
 api.MapSerialUnitEndpoints();
 api.MapPurchaseRequestEndpoints();

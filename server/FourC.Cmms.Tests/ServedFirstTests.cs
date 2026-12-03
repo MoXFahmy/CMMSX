@@ -77,4 +77,15 @@ public class ServedFirstTests
         Assert.Equal(0m, Reservations.CanStage(-2m, [a, b, c], b.LineId));
         Assert.Equal(0m, Reservations.CanStage(6m, [a, b, c], b.LineId));
     }
+
+    [Fact]
+    public void A_partial_issue_lowers_the_staged_of_that_line_by_what_was_issued()
+    {
+        // The job still needs 8 and has 5 staged; 3 are issued to it, so afterwards it needs 5 and has 2 staged (not 5).
+        var staged = Line("WO-2", D(10), 8, staged: 5);
+        var other = Line("WO-1", D(1), 4);
+        // Before: 5 staged are kept for it, the earlier job takes the other 3 (1 short). After: on hand 5, 2 staged kept, the earlier job again takes 3 (1 short).
+        // Had the staged stayed at 5, all 5 on hand would be kept for the staged job and the earlier job would be 4 short: 3 more.
+        Assert.Empty(Reservations.WouldShort(8m, [staged, other], 3m, staged.WorkOrderId));
+    }
 }
