@@ -702,10 +702,11 @@ export type UnitRow = {
   id: string; assetNumber: string; serialNumber?: string | null; partId: string; partNumber?: string | null; partName?: string | null; state: UnitState;
   storeId?: string | null; storeName?: string | null; fittedToId?: string | null; fittedToNumber?: string | null; fittedToName?: string | null;
   siteId: string; siteName?: string | null; endOfLifeOn?: string | null; repairCount: number; repairCost: number;
+  /** 0.34.0: New, Refurbished or Used; a unit with none reads New. */ condition?: 'New' | 'Refurbished' | 'Used';
 };
 /** The units list answers at most 500 rows; capped says more matched (0.26.1). */
 export type UnitList = { items: UnitRow[]; capped: boolean };
-export type UnitMovementKind = 'Received' | 'Registered' | 'Fitted' | 'Removed' | 'SentForRepair' | 'BackFromRepair' | 'Scrapped' | 'Transferred';
+export type UnitMovementKind = 'Received' | 'Registered' | 'Fitted' | 'Removed' | 'SentForRepair' | 'BackFromRepair' | 'Scrapped' | 'Transferred' | 'ConditionChanged';
 export type UnitOutcome = 'Store' | 'Repair' | 'Scrap';
 export type UnitMovement = {
   kind: UnitMovementKind; at: string; storeId?: string | null; storeName?: string | null; assetId?: string | null; assetNumber?: string | null; assetName?: string | null;

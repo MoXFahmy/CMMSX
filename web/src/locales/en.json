@@ -3253,6 +3253,14 @@
     "repairCost": "Repair cost",
     "repairCostHint": "Counts on the unit, not on the stock value.",
     "condition": "Condition note",
+    "conditionLabel": "Condition",
+    "allConditions": "All conditions",
+    "setCondition": "Set condition",
+    "conditions": {
+      "New": "New",
+      "Refurbished": "Refurbished",
+      "Used": "Used"
+    },
     "line": "Line",
     "action": {
       "transfer": "Transfer",
@@ -3291,7 +3299,8 @@
       "SentForRepair": "Sent for repair",
       "BackFromRepair": "Back from repair",
       "Scrapped": "Scrapped",
-      "Transferred": "Transferred"
+      "Transferred": "Transferred",
+      "ConditionChanged": "Condition changed"
     },
     "showSpares": "Show spare units",
     "allUnits": "Serial units",

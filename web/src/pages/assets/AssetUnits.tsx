@@ -7,7 +7,8 @@ import { get, post } from '@/api/client';
 import type { AssetDetail, FittedUnits, Paged, PartListItem, UnitDetail } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { fmtDate, fmtDateTime, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
-import { UnitActionModal, UnitStateBadge, actionsFor, refreshUnits, type UnitAction } from '@/pages/inventory/PartUnits';
+import { SetConditionModal, UnitActionModal, UnitStateBadge, actionsFor, refreshUnits, useConditionLabel, useTrackCondition, type UnitAction } from '@/pages/inventory/PartUnits';
+import { conditionNote, type UnitCondition } from '@/pages/inventory/units';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></Stack>;
@@ -19,18 +20,25 @@ export function UnitCard({ a }: { a: AssetDetail }) {
   const { me, can } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
   const [acting, setActing] = useState<UnitAction | null>(null);
+  const [settingCondition, setSettingCondition] = useState(false);
+  const trackCondition = useTrackCondition();
+  const conditionLabel = useConditionLabel();
   const { data: u } = useQuery({ queryKey: ['serial-unit', a.id], queryFn: () => get<UnitDetail>(`/serial-units/${a.id}`), enabled: !!a.partId });
   if (!a.partId || !u) return null;
   return (
     <Card>
       <Group justify="space-between" mb="md">
         <Group gap="xs"><Text fw={600}>{t('units.unitCard')}</Text><UnitStateBadge state={u.state} /></Group>
-        {can(P.inventoryTransact) && <Group gap="xs">{actionsFor(u.state).map((x) =>
-          <Button key={x} size="compact-sm" variant={x === 'scrap' ? 'light' : 'default'} color={x === 'scrap' ? 'red' : undefined} onClick={() => setActing(x)}>{t(`units.action.${x}`)}</Button>)}</Group>}
+        <Group gap="xs">
+          {trackCondition && can(P.inventoryManage) && u.state !== 'Scrapped' && <Button size="compact-sm" variant="default" onClick={() => setSettingCondition(true)}>{t('units.setCondition')}</Button>}
+          {can(P.inventoryTransact) && actionsFor(u.state).map((x) =>
+            <Button key={x} size="compact-sm" variant={x === 'scrap' ? 'light' : 'default'} color={x === 'scrap' ? 'red' : undefined} onClick={() => setActing(x)}>{t(`units.action.${x}`)}</Button>)}
+        </Group>
       </Group>
       <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="md" verticalSpacing="md">
         <Field label={t('inv.part')}><Anchor component={Link} to={`/inventory/parts/${u.partId}`} fz="sm">{u.partNumber} · {u.partName}</Anchor></Field>
         <Field label={t('units.serial')}>{u.serialNumber}</Field>
+        {trackCondition && <Field label={t('units.conditionLabel')}>{conditionLabel(u.condition)}</Field>}
         <Field label={t('units.where')}>{u.state === 'Fitted' && u.fittedToId
           ? <Anchor component={Link} to={`/assets/${u.fittedToId}`} fz="sm">{u.fittedToNumber} · {u.fittedToName}</Anchor> : u.storeName}</Field>
         <Field label={t('units.endOfLife')}>{u.endOfLifeOn ? fmtDate(u.endOfLifeOn) : null}</Field>
@@ -51,13 +59,14 @@ export function UnitCard({ a }: { a: AssetDetail }) {
                     {m.purchaseOrderId && <> · <Anchor component={Link} to={`/purchasing/orders/${m.purchaseOrderId}`} fz="xs">{m.purchaseOrderNumber}</Anchor></>}
                     {m.cost != null && <> · {fmtPrice(m.cost, currency)}</>}
                   </Text>
-                  {m.note && <Text fz="xs">{m.note}</Text>}</Table.Td>
+                  {m.note && <Text fz="xs">{m.kind === 'ConditionChanged' ? conditionNote(m.note, (c: UnitCondition) => t(`units.conditions.${c}`)) : m.note}</Text>}</Table.Td>
                 <Table.Td ta="end"><Text fz="xs" c="dimmed">{m.byName}</Text></Table.Td>
               </Table.Tr>
             ))}
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
+      {settingCondition && <SetConditionModal unit={u} onClose={() => setSettingCondition(false)} />}
       {acting && <UnitActionModal unit={{ id: u.id, serialNumber: u.serialNumber, storeId: u.storeId }} action={acting} onClose={() => setActing(null)} />}
     </Card>
   );

@@ -3399,6 +3399,14 @@
     "repairCost": "تكلفة الإصلاح",
     "repairCostHint": "تُحسب على الوحدة لا على قيمة المخزون.",
     "condition": "ملاحظة الحالة",
+    "conditionLabel": "الحالة",
+    "allConditions": "كل الحالات",
+    "setCondition": "تحديد الحالة",
+    "conditions": {
+      "New": "جديدة",
+      "Refurbished": "مجددة",
+      "Used": "مستعملة"
+    },
     "line": "السطر",
     "action": {
       "transfer": "نقل",
@@ -3437,7 +3445,8 @@
       "SentForRepair": "أُرسلت للإصلاح",
       "BackFromRepair": "عادت من الإصلاح",
       "Scrapped": "أُتلفت",
-      "Transferred": "نُقلت"
+      "Transferred": "نُقلت",
+      "ConditionChanged": "تغيّرت الحالة"
     },
     "showSpares": "إظهار الوحدات الاحتياطية",
     "allUnits": "الوحدات ذات الأرقام التسلسلية",
