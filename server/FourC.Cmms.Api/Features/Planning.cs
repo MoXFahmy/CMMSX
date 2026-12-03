@@ -40,16 +40,19 @@ public static class Planning
     }
 
     /// <summary>The planned lines of open work orders holding a part in a store, with what each still reserves.</summary>
-    public static async Task<List<PlanLine>> OpenLinesAsync(CmmsDbContext db, Guid partId, Guid storeId, CancellationToken ct)
+    public static async Task<List<PlanLine>> OpenLinesAsync(CmmsDbContext db, Guid partId, Guid storeId, CancellationToken ct,
+        bool allSites = false)
     {
-        var rows = await db.WorkOrderParts.AsNoTracking().Where(p => p.PartId == partId && p.StoreId == storeId)
-            .Join(db.WorkOrders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
+        var parts = allSites ? db.WorkOrderParts.AllSites() : db.WorkOrderParts;
+        var orders = allSites ? db.WorkOrders.AllSites() : db.WorkOrders;
+        var rows = await parts.AsNoTracking().Where(p => p.PartId == partId && p.StoreId == storeId)
+            .Join(orders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
             {
-                p.Id, p.Quantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
+                p.Id, p.Quantity, p.StagedQuantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
                 Net = -(db.StockTransactions.Where(t => t.WorkOrderId == w.Id && t.PartId == partId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
                     .Sum(t => (decimal?)t.Quantity) ?? 0),
             }).ToListAsync(ct);
-        return rows.Select(r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status))).ToList();
+        return rows.Select(r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status), r.StagedQuantity)).ToList();
     }
 
     /// <summary>
@@ -57,17 +60,19 @@ public static class Planning
     /// by (part, store).
     /// </summary>
     public static async Task<ILookup<(Guid PartId, Guid StoreId), PlanLine>> OpenLinesAsync(CmmsDbContext db, IReadOnlyCollection<Guid> partIds,
-        IReadOnlyCollection<Guid> storeIds, CancellationToken ct)
+        IReadOnlyCollection<Guid> storeIds, CancellationToken ct, bool allSites = false)
     {
-        var rows = await db.WorkOrderParts.AsNoTracking().Where(p => partIds.Contains(p.PartId) && p.StoreId != null && storeIds.Contains(p.StoreId.Value))
-            .Join(db.WorkOrders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
+        var parts = allSites ? db.WorkOrderParts.AllSites() : db.WorkOrderParts;
+        var orders = allSites ? db.WorkOrders.AllSites() : db.WorkOrders;
+        var rows = await parts.AsNoTracking().Where(p => partIds.Contains(p.PartId) && p.StoreId != null && storeIds.Contains(p.StoreId.Value))
+            .Join(orders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
             {
-                p.Id, p.PartId, StoreId = p.StoreId!.Value, p.Quantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
+                p.Id, p.PartId, StoreId = p.StoreId!.Value, p.Quantity, p.StagedQuantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
                 Net = -(db.StockTransactions.Where(t => t.WorkOrderId == w.Id && t.PartId == p.PartId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
                     .Sum(t => (decimal?)t.Quantity) ?? 0),
             }).ToListAsync(ct);
         return rows.ToLookup(r => (r.PartId, r.StoreId),
-            r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status)));
+            r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status), r.StagedQuantity));
     }
 
     /// <summary>Net quantity issued to a work order per part (issues less returns), from any store.</summary>
