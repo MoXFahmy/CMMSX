@@ -1,5 +1,5 @@
 import type { NameplateReadingView, NameplateSaveInput, NameplateStatus, Proposal, ProposalRow } from '@/api/types';
-import { formatRating } from '@/pages/assets/specs';
+import { formatRating } from '@/components/specs';
 
 /**
  * The nameplate review's rules (0.32.0), shared by the office web and the phone. Pure. Nothing is saved without the person's Save,
@@ -32,10 +32,22 @@ export function toggleRow(rows: ReviewRow[], field: string): ReviewRow[] {
 }
 
 /**
- * What Save sends: each ticked row with something to save, at its current value. A brand or model keeps its list match only while its
- * value is still the plate's; edited, the server finds or adds it by name. "Also on the plate" is always sent as it stands.
+ * "Also on the plate" in the review: its text and its own tick (ruling R30). It starts ticked, since the proposal is the asset's text plus
+ * the plate's new lines, so saving it only adds; editing it (clearing included) ticks it.
  */
-export function saveBody(rows: ReviewRow[], also: string): NameplateSaveInput {
+export type AlsoRow = { text: string; ticked: boolean };
+export const initialAlso = (p: Proposal): AlsoRow => ({ text: p.alsoOnPlate ?? '', ticked: true });
+export const editAlso = (_also: AlsoRow, text: string): AlsoRow => ({ text, ticked: true });
+export const toggleAlso = (also: AlsoRow): AlsoRow => ({ ...also, ticked: !also.ticked });
+/** What Save sends for it: the text when ticked ("" clears the asset's), null when unticked (the asset's text stays as it is). */
+export const alsoToSend = (also: AlsoRow): string | null => (also.ticked ? also.text : null);
+
+/**
+ * What Save sends: each ticked row with something to save, at its current value. A brand or model keeps its list match only while its
+ * value is still the plate's; edited, the server finds or adds it by name. `also` is "Also on the plate" as {@link alsoToSend} gives it:
+ * null leaves the asset's text as it is.
+ */
+export function saveBody(rows: ReviewRow[], also: string | null): NameplateSaveInput {
   return {
     values: rows.filter((r) => r.ticked && !nothingToSave(r))
       .map((r) => ({ field: r.field, value: r.value, matchedId: r.value === r.proposed ? r.matchedId : null })),

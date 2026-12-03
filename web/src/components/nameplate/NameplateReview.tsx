@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { NameplateReadingView, NameplateSaveInput } from '@/api/types';
 import { confirmAction } from '@/components/confirm';
 import { notifyError } from '@/components/utils';
-import { formatRating } from '@/pages/assets/specs';
-import { editRow, initialRows, nothingToSave, saveBody, saveErrors, toggleRow, unitOf, type ReviewRow } from './review';
+import { formatRating } from '@/components/specs';
+import { alsoToSend, editAlso, editRow, initialAlso, initialRows, nothingToSave, saveBody, saveErrors, toggleAlso, toggleRow, unitOf, type ReviewRow } from './review';
 
 type Props = {
   reading: NameplateReadingView;
@@ -28,7 +28,7 @@ const iso = (s: string) => `⁨${s}⁩`;
 export function NameplateReview({ reading, onSave, onDiscard, compact }: Props) {
   const { t, i18n } = useTranslation();
   const [rows, setRows] = useState(() => initialRows(reading.proposal ?? { rows: [], alsoOnPlate: '' }));
-  const [also, setAlso] = useState(reading.proposal?.alsoOnPlate ?? '');
+  const [also, setAlso] = useState(() => initialAlso(reading.proposal ?? { rows: [], alsoOnPlate: '' }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const size = compact ? 'xs' : 'sm';
@@ -42,7 +42,7 @@ export function NameplateReview({ reading, onSave, onDiscard, compact }: Props) 
     setSaving(true);
     setErrors({});
     try {
-      await onSave(saveBody(rows, also));
+      await onSave(saveBody(rows, alsoToSend(also)));
     } catch (err) {
       const byField = saveErrors(err);
       if (!byField) { notifyError(err); return; }
@@ -80,9 +80,16 @@ export function NameplateReview({ reading, onSave, onDiscard, compact }: Props) 
           onToggle={() => setRows((rs) => toggleRow(rs, r.field))} onEdit={(v) => edit(r.field, v)} />
       ))}
 
-      <Textarea label={t('nameplate.alsoOnPlate')} description={t('nameplate.alsoHint')} value={also} size={size}
-        autosize minRows={2} maxRows={8} maxLength={4000} error={errors.alsoOnPlate}
-        onChange={(e) => { setAlso(e.currentTarget.value); setErrors(({ alsoOnPlate: _gone, ...rest }) => rest); }} />
+      {/* "Also on the plate" is a row too, with its own tick (R30): unticked, Save leaves the asset's text as it is. */}
+      <Paper withBorder p={compact ? 6 : 'xs'} radius="sm" data-row="alsoOnPlate">
+        <Group wrap="nowrap" align="flex-start" gap="sm">
+          <Checkbox checked={also.ticked} onChange={() => setAlso(toggleAlso)} aria-label={t('nameplate.useAlso')} mt={4} />
+          <Textarea label={t('nameplate.alsoOnPlate')} description={t('nameplate.alsoHint')} value={also.text} size={size} style={{ flex: 1, minWidth: 0 }}
+            autosize minRows={2} maxRows={8} maxLength={4000} error={errors.alsoOnPlate}
+            onChange={(e) => { const text = e.currentTarget.value; setAlso((a) => editAlso(a, text)); setErrors(({ alsoOnPlate: _gone, ...rest }) => rest); }} />
+        </Group>
+        {!also.ticked && <Text size="xs" c="dimmed" mt={4}>{t('nameplate.alsoKept')}</Text>}
+      </Paper>
 
       <Group justify="space-between" gap="xs">
         <Button onClick={() => void save()} loading={saving} size={size}>{t('nameplate.save')}</Button>

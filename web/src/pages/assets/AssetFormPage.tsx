@@ -16,7 +16,7 @@ import { listDefault, listItems } from '@/components/listLabels';
 import { BrandModelPicker, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
 import { formKey } from '@/components/formInit';
-import { isRating } from './specs';
+import { isRating } from '@/components/specs';
 
 type Values = {
   assetNumber: string; name: string; description: string; categoryId: string | null; siteId: string | null; locationId: string | null; parentAssetId: string | null;

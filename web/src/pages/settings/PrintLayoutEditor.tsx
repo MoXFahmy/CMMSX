@@ -12,7 +12,7 @@ import { sheetFor } from '@/pages/labels/sheet';
 import { moveBlock, pruneAssetFields, saveErrorText, toggleBlock, toggleField, toggleLabelField } from '@/print/editor';
 import { JobCardBody } from '@/print/JobCardBody';
 import { ASSET_FIELDS_BLOCK, blocksInOrder, FIXED_FIELDS, LABEL_FIELDS, LABEL_SIZES, PAPER_BLOCKS, PAPER_SIZES, shows, type Paper, type PrintLayout } from '@/print/layouts';
-import { printedAssetFields } from '@/pages/assets/specs';
+import { printedAssetFields } from '@/components/specs';
 import { PoBody } from '@/print/PoBody';
 import { RequestBody } from '@/print/RequestBody';
 

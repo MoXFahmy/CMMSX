@@ -12,7 +12,7 @@ import { JobCardBody } from '@/print/JobCardBody';
 import { shows } from '@/print/layouts';
 import { PageSize } from '@/print/PrintTexts';
 import { LayoutChooser, readyToPrint, usePrintLayout } from '@/print/usePrintLayout';
-import { printedAssetFields } from '@/pages/assets/specs';
+import { printedAssetFields } from '@/components/specs';
 
 /** A paper job card for a work order, in the layout that applies to it (0.23.0; today's card when none is set up). */
 export function WorkOrderPrintPage() {

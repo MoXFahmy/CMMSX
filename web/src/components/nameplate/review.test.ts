@@ -5,7 +5,7 @@ import type { NameplateReadingView, Proposal, ProposalRow } from '@/api/types';
 import { ApiError } from '@/api/client';
 import { renderHtml } from '@/test/render';
 import { NameplateReview } from './NameplateReview';
-import { editRow, initialRows, pollEvery, saveBody, saveErrors, toggleRow, unitOf } from './review';
+import { alsoToSend, editAlso, editRow, initialAlso, initialRows, pollEvery, saveBody, saveErrors, toggleAlso, toggleRow, unitOf } from './review';
 
 const row = (over: Partial<ProposalRow>): ProposalRow => ({
   field: 'x', label: 'X', current: null, proposed: null, display: null, asPrinted: null, state: 'NotOnPlate', ticked: false,
@@ -102,9 +102,27 @@ describe('review rows', () => {
     expect(saveBody(rows, '').values[0]).toEqual({ field: 'brand', value: 'WEG', matchedId: 'b1' });
   });
 
-  it('saveBody always sends "Also on the plate", empty included', () => {
-    expect(saveBody(initialRows(proposal), '').alsoOnPlate).toBe('');
+  it('saveBody sends "Also on the plate" as given: the text, "" to clear it, or null to leave the asset\'s as it is', () => {
     expect(saveBody([], 'Made in Brazil').alsoOnPlate).toBe('Made in Brazil');
+    expect(saveBody(initialRows(proposal), '').alsoOnPlate).toBe('');
+    expect(saveBody(initialRows(proposal), null).alsoOnPlate).toBeNull();
+  });
+
+  it('"Also on the plate" starts ticked with the proposal\'s text, and editing it ticks it', () => {
+    const also = initialAlso(proposal);
+    expect(also).toEqual({ text: 'IP55\nIns. class F', ticked: true });
+    const unticked = toggleAlso(also);
+    expect(unticked).toEqual({ text: 'IP55\nIns. class F', ticked: false });
+    expect(toggleAlso(unticked).ticked).toBe(true);
+    expect(editAlso(unticked, 'IP55')).toEqual({ text: 'IP55', ticked: true });
+    expect(editAlso(unticked, '')).toEqual({ text: '', ticked: true }); // clearing is an edit too
+  });
+
+  it('"Also on the plate" is sent when ticked and left (null) when unticked', () => {
+    const also = initialAlso(proposal);
+    expect(saveBody(initialRows(proposal), alsoToSend(also)).alsoOnPlate).toBe('IP55\nIns. class F');
+    expect(saveBody(initialRows(proposal), alsoToSend(toggleAlso(also))).alsoOnPlate).toBeNull();
+    expect(alsoToSend(editAlso(toggleAlso(also), ''))).toBe('');
   });
 
   it('unitOf reads the unit from the plate value as shown', () => {
@@ -176,6 +194,7 @@ describe('NameplateReview', () => {
     expect(tickBox(rowHtml(html, 'brand'))).toMatch(/\schecked=""/);
     expect(tickBox(rowHtml(html, 'power_kw'))).not.toBe('');
     expect(tickBox(rowHtml(html, 'power_kw'))).not.toMatch(/\schecked=""/);
+    expect(tickBox(rowHtml(html, 'alsoOnPlate'))).toMatch(/\schecked=""/); // "Also on the plate" has its own tick, ticked to start
   });
 
   it('shows the photos, "Also on the plate" and Discard only when the person may discard', () => {

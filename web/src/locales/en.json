@@ -379,7 +379,9 @@
     "newModel": "New model: {{name}}",
     "alsoOnPlate": "Also on the plate",
     "alsoHint": "Other text printed on the plate, with no field of its own.",
+    "alsoKept": "Not ticked: the asset's text stays as it is.",
     "useValue": "Use the plate's {{field}}",
+    "useAlso": "Save this text to the asset",
     "photo": "Nameplate photo {{n}}",
     "empty": "The reading found no values to fill in.",
     "noSpecs": "No specifications yet."

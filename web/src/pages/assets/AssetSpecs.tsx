@@ -11,7 +11,7 @@ import { pick } from '@/components/bilingual';
 import { isWorking, POLL_MS } from '@/components/nameplate/review';
 import { fmtDate } from '@/components/utils';
 import { NameplateReadDialog } from './NameplateReadDialog';
-import { isOutside, isRating, rangeText, readButton, shownValue } from './specs';
+import { isOutside, isRating, rangeText, readButton, shownValue } from '@/components/specs';
 
 type Props = {
   asset: AssetDetail;
