@@ -138,6 +138,7 @@ public class CycleCountTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var part = await PartAsync(w, "A-1");
         await SetAsync(part, w.Store, AbcClass.A, today);
         var other = await StoreAsync(w.C, w.O.Site, "SAT");
+        await SetAsync(await PartAsync(w, "A-2", store: other), other, AbcClass.A, today);
 
         // Starting again opens the same count; two people starting at once end up on the same one.
         var first = await StartAsync(w);
@@ -151,6 +152,17 @@ public class CycleCountTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await w.C.PostAsJsonAsync("/api/stock-counts", new { storeId = w.Store, name = "Full" }));
         await Ok(await w.C.PostAsync($"/api/stock-counts/{first}/cancel", null));
         Assert.NotEqual(first, await StartAsync(w));
+    }
+
+    [SkippableFact]
+    public async Task Starting_with_nothing_due_creates_nothing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync(); // a store with no classed levels
+        await PartAsync(w, "P-1");
+        var r = await w.C.PostAsync($"/api/inventory/cycle-counts/{w.Store}/start", null);
+        Assert.Contains("Nothing is due for counting in this store today.", await Bad(r));
+        Assert.Equal(0, await DbAsync(fx, db => db.StockCounts.IgnoreQueryFilters().CountAsync(c => c.TenantId == w.O.Tenant && c.Kind == StockCountKind.Cycle)));
     }
 
     [SkippableFact]

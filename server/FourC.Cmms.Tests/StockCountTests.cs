@@ -132,4 +132,26 @@ public class StockCountTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(Today, levels.Single(l => l.PartId == p1).LastCountedOn);
         Assert.Null(levels.Single(l => l.PartId == p2).LastCountedOn);
     }
+
+    [SkippableFact]
+    public async Task A_full_count_with_a_differing_shelf_life_line_is_refused_and_nothing_posts()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, store, p1, _, count) = await CountAsync();
+        var oil = await PartAsync(org.Admin, store, "OIL-2", shelf: true);
+        await Ok(await org.Admin.PostAsJsonAsync("/api/inventory/receive", new { partId = oil, storeId = store, quantity = 4, unitCost = 5, batchNumber = "B1", expiryDate = Today.AddDays(90) }));
+        await ActAsync(org.Admin, "count.line", new { countId = count, partId = p1, quantity = 2 });
+        // A line made before the part became shelf-life (the phone refuses new ones).
+        await DbAsync(fx, async db =>
+        {
+            db.StockCountLines.Add(new FourC.Cmms.Core.Inventory.StockCountLine { TenantId = org.Tenant, StockCountId = count, PartId = oil, CountedQuantity = 1, CountedAt = DateTimeOffset.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+
+        var r = await org.Admin.PostAsync($"/api/stock-counts/{count}/post", null);
+
+        Assert.Contains("Count shelf-life items per batch with an adjustment.", await Bad(r));
+        Assert.Equal(5m, await OnHandAsync(org.Admin, p1, store));
+        Assert.Equal("Open", (await Ok(await org.Admin.GetAsync($"/api/stock-counts/{count}"))).GetProperty("status").GetString());
+    }
 }

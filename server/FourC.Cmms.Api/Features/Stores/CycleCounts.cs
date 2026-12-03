@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Tenancy;
@@ -48,6 +49,8 @@ public static class CycleCounts
         return levels.Count;
     }
 
+    public const string NothingDue = "Nothing is due for counting in this store today.";
+
     /// <summary>Bins in shelf order for now: ordinal, a part without a bin last. One place, so the pick list's order can replace it.</summary>
     private static int CompareBins(string? a, string? b) =>
         string.IsNullOrWhiteSpace(a) ? (string.IsNullOrWhiteSpace(b) ? 0 : 1) : string.IsNullOrWhiteSpace(b) ? -1 : string.CompareOrdinal(a, b);
@@ -90,6 +93,7 @@ public static class CycleCounts
         var settings = await SlaQueries.SettingsAsync(db, ct);
         var today = OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
         var list = TodaysList(settings, storeId, await ClassedLevels(db, storeId).ToListAsync(ct), today);
+        if (list.Count == 0) throw new DomainException(NothingDue);
         var count = new StockCount
         {
             StoreId = storeId, Kind = StockCountKind.Cycle, Name = $"{storeCode} cycle {today:yyyy-MM-dd}",

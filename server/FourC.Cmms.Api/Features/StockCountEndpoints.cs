@@ -79,19 +79,26 @@ public static class StockCountEndpoints
                 db.ChangeTracker.Clear(); // may run again after a dropped connection: the count and the stock are loaded afresh (0.29.1)
                 var c = await db.StockCounts.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id, tk) ?? throw new DomainException("Count not found.");
                 if (c.Status != StockCountStatus.Open) throw new DomainException(Closed);
-                // Parts that stopped being counted since they were counted (made inactive, serial-tracked or shelf-life) are left out: no adjustment, no date.
-                var counted = c.Lines.Select(l => l.PartId).ToList();
-                var countable = await db.Parts.Where(p => counted.Contains(p.Id) && p.IsActive && !p.IsSerialTracked && !p.IsShelfItem).Select(p => p.Id).ToListAsync(tk);
-                var lines = c.Lines.Where(l => countable.Contains(l.PartId)).ToList();
+                // A cycle count's list was fixed when it started: parts that left scope since (made inactive, serial-tracked or shelf-life) are skipped,
+                // with no adjustment and no date. Other counts post every line as before.
+                var lines = c.Lines.ToList();
+                var skipped = new List<string>();
+                if (c.Kind == StockCountKind.Cycle)
+                {
+                    var counted = lines.Select(l => l.PartId).ToList();
+                    var countable = await db.Parts.Where(p => counted.Contains(p.Id) && p.IsActive && !p.IsSerialTracked && !p.IsShelfItem).Select(p => p.Id).ToListAsync(tk);
+                    skipped = await db.Parts.Where(p => counted.Contains(p.Id) && !countable.Contains(p.Id)).OrderBy(p => p.PartNumber).Select(p => p.PartNumber).ToListAsync(tk);
+                    lines = lines.Where(l => countable.Contains(l.PartId)).ToList();
+                }
                 // What was on the shelf when each part was counted, plus what moved in the store since then.
                 var moved = await MovedSinceAsync(db, c.StoreId, lines.Select(l => (l.PartId, l.CountedAt)).ToList(), tk);
                 var n = await InventoryEndpoints.PostCountAsync(db, ctx, c.StoreId, await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, tk),
                     lines.Select(l => (l.PartId, l.CountedQuantity + moved.GetValueOrDefault(l.PartId))).ToList(), $"Stock count {c.Name}", c.Kind, tk);
                 c.Status = StockCountStatus.Posted; c.PostedAt = DateTimeOffset.UtcNow; c.PostedById = ctx.UserId;
                 await db.SaveChangesAsync(tk);
-                return n;
+                return (n, skipped);
             }, ct);
-            return Results.Ok(new { adjusted });
+            return Results.Ok(new { adjusted = adjusted.n, adjusted.skipped });
         }).RequirePermission(Permissions.InventoryTransact);
 
         g.MapPost("/{id:guid}/cancel", async (Guid id, CmmsDbContext db, CancellationToken ct) =>

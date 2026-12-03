@@ -1645,5 +1645,6 @@
  "Count intervals are 1 to 730 days, A no longer than B, B no longer than C.": "فترات الجرد من 1 إلى 730 يومًا، على ألا تزيد فترة A على فترة B ولا فترة B على فترة C.",
  "A daily number of lines is 1 to 5,000.": "عدد البنود اليومي من 1 إلى 5,000.",
  "Condition rates are 0 to 100 percent, Used no higher than Refurbished.": "نسب الحالة من 0 إلى 100 بالمئة، على ألا تزيد نسبة المستعمل على نسبة المجدَّد.",
- "The shipment number prefix is 1 to 10 characters.": "بادئة رقم الشحنة من حرف واحد إلى 10 أحرف."
+ "The shipment number prefix is 1 to 10 characters.": "بادئة رقم الشحنة من حرف واحد إلى 10 أحرف.",
+ "Nothing is due for counting in this store today.": "لا يوجد ما يستحق الجرد في هذا المخزن اليوم."
 }
