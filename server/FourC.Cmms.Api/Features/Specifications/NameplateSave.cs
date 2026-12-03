@@ -61,6 +61,13 @@ public static class NameplateSave
         {
             serial = serialIn.Value.Clean();
             v.MaxLength("values.serial", serial, "Serial number", 200);
+            // A unit keeps a serial number of its own within its part (ruling R17), as the asset form requires.
+            if (asset.PartId is { } unitPart)
+            {
+                if (serial is null) v.Add("values.serial", "A unit needs a serial number.");
+                else if (await db.Assets.AllSites().AnyAsync(a => a.PartId == unitPart && a.Id != asset.Id && a.SerialNumber == serial, ct))
+                    v.Add("values.serial", $"Serial number {serial} is already used by a unit of this part.");
+            }
         }
 
         var maker = await ResolveAsync(db, v, asset, sent.GetValueOrDefault("brand"), sent.GetValueOrDefault("model"), ct);

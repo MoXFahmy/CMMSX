@@ -18,7 +18,6 @@ namespace FourC.Cmms.Tests;
 public class NameplateSaveTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
     private const string AlreadyClosed = "This reading was already saved or discarded.";
-    private const string Secret = "SECRET-PLATE-TEXT-9317";
 
     // ---------- setup ----------
 
@@ -460,7 +459,6 @@ public class NameplateSaveTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await FieldAsync(org, "power_kw", "Number", spec: true, unit: "kW");
         var asset = await AssetAsync(org, serial: "S-OLD");
         var reading = await ReadyAsync(org.Admin, asset);
-        await SetAsync(reading, NameplateStatus.Ready, $"{{\"rows\":[],\"alsoOnPlate\":\"{Secret}\"}}");
         var before = DateTimeOffset.UtcNow;
 
         await Ok(await SaveAsync(org.Admin, reading, [V("brand", "WEG"), V("model", "W22"), V("serial", "S-NEW"), V("power_kw", "15")], "IP55", sendAlso: true));
@@ -470,7 +468,37 @@ public class NameplateSaveTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains(entries, e => e.EntityType == "Asset" && e.EntityId == asset && e.Action == "Updated" && e.Changes!.Contains("S-NEW"));
         Assert.Contains(entries, e => e.EntityType == "Brand" && e.Action == "Created");
         Assert.Contains(entries, e => e.EntityType == "NameplateReading" && e.EntityId == reading);
-        // The proposal holds plate text: it is never written to the activity log.
-        Assert.DoesNotContain(entries, e => (e.Changes ?? "").Contains(Secret) || (e.Changes ?? "").Contains("ProposalJson"));
+    }
+
+    /// <summary>A serialised-part unit (0.24.0) made straight in the database: its serial number is its own within the part.</summary>
+    private async Task<Guid> UnitAsync(Loop.Org org, Guid part, string? serial) => await DbAsync(fx, async db =>
+    {
+        var a = new Asset { TenantId = org.Tenant, AssetNumber = $"U-{Guid.NewGuid():N}"[..14], Name = "Unit", SiteId = org.Site, PartId = part, SerialNumber = serial };
+        db.Assets.Add(a);
+        await db.SaveChangesAsync();
+        return a.Id;
+    });
+
+    [SkippableFact]
+    public async Task A_unit_keeps_its_own_serial_number()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var part = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/parts", new
+        {
+            partNumber = "P-UNIT", name = "Motor", unitOfMeasure = "EA", standardPrice = 10, isCritical = false, isShelfItem = false, allowNegativeStock = false, levels = Array.Empty<object>(),
+        })));
+        var first = await UnitAsync(org, part, "SN-1");
+        var second = await UnitAsync(org, part, "SN-2");
+        var reading = await ReadyAsync(org.Admin, second);
+
+        // Blank clears nothing on a unit, and a serial of another unit of the same part is refused; nothing changes.
+        Assert.Contains("A unit needs a serial number.", await Bad(await SaveAsync(org.Admin, reading, [V("serial", " ")])));
+        Assert.Contains("Serial number SN-1 is already used by a unit of this part.", await Bad(await SaveAsync(org.Admin, reading, [V("serial", "SN-1")])));
+        Assert.Equal("SN-2", (await RowAsync(second)).SerialNumber);
+        Assert.Equal(NameplateStatus.Ready, (await ReadingAsync(reading)).Status);
+
+        await Ok(await SaveAsync(org.Admin, reading, [V("serial", "SN-3")]));
+        Assert.Equal(("SN-3", "SN-1"), ((await RowAsync(second)).SerialNumber, (await RowAsync(first)).SerialNumber));
     }
 }

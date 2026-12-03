@@ -105,6 +105,25 @@ public class NameplateWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         return await RowAsync(id);
     }
 
+    // ---------- the activity log ----------
+
+    [SkippableFact]
+    public async Task Plate_text_in_the_proposal_never_reaches_the_activity_log()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        Answer(Plate(serial: "R15-MARKER-5521"));
+        var id = await QueueAsync(s.Org.Admin, s.Asset);
+        var row = await RunOneAsync(id);
+        Assert.Contains("R15-MARKER-5521", row.ProposalJson); // the worker stored it
+
+        await Ok(await s.Org.Admin.PostAsJsonAsync($"/api/nameplate-readings/{id}/save", new { values = new[] { new { field = "spec_power", value = "15", matchedId = (Guid?)null } } }));
+
+        var entries = await DbAsync(fx, db => db.AuditEntries.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == s.Org.Tenant).ToListAsync());
+        Assert.Contains(entries, e => e.EntityType == "NameplateReading" && e.EntityId == id); // the reading's changes are logged
+        Assert.DoesNotContain(entries, e => (e.Changes ?? "").Contains("R15-MARKER-5521") || (e.Changes ?? "").Contains("ProposalJson"));
+    }
+
     // ---------- the worker ----------
 
     [SkippableFact]
