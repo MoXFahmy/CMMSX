@@ -117,6 +117,11 @@ public class PickListTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(Iso(Today.AddDays(-1)), pulled.GetProperty("neededOn").GetString());
         var mark = Assert.Single(pulled.GetProperty("requests").EnumerateArray());
         Assert.Equal((1m, Iso(Today.AddDays(-1))), (mark.GetProperty("quantity").GetDecimal(), mark.GetProperty("neededBy").GetString()));
+        Assert.Equal("Tech", mark.GetProperty("requestedBy").GetString());
+        Assert.NotEqual(Guid.Empty, mark.GetProperty("requestId").GetGuid());
+        Assert.Equal("P-1", pulled.GetProperty("partNumber").GetString());
+        Assert.Equal("Later", pulled.GetProperty("title").GetString());
+        Assert.NotEqual(System.Text.Json.JsonValueKind.Null, pulled.GetProperty("unit").ValueKind);
 
         // The work order view lists that job's lines whatever their dates, and an undated job too.
         var one = await ListAsync(w, $"workOrderId={undated}");
@@ -162,6 +167,8 @@ public class PickListTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         var row = await Ok(await StageAsync(w, line));   // the whole line
         Assert.Equal(4m, row.GetProperty("staged").GetDecimal());
+        Assert.Equal(line, row.GetProperty("lineId").GetGuid());
+        Assert.Equal("P-1", row.GetProperty("partNumber").GetString());
         Assert.Equal(4m, (await LineAsync(line)).StagedQuantity);
         Assert.NotNull((await LineAsync(line)).StagedAt);
         Assert.Equal(w.O.AdminId, (await LineAsync(line)).StagedById);
@@ -457,6 +464,67 @@ public class PickListTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var (oa3, ob3, ok3, value3) = await StockAsync();
         Assert.Equal((6m, 8m, 0m), (oa3, ob3, ok3));
         Assert.Equal(140m - 48m, value3);                                // the spare's 24 is back in its parts
+    }
+
+    [SkippableFact]
+    public async Task A_staged_line_cannot_change_store_or_be_deleted_and_neither_can_its_job()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var other = await StoreAsync(w.C, w.O.Site, "OTHER");
+        var part = await PartAsync(w.C, w.Store, "P-1");
+        await ReceiveAsync(w.C, part, w.Store, 10);
+        var wo = await WoAsync(w, "Job", plannedStart: Today);
+        var line = await PlanAsync(w, wo, part, 4);
+        await Ok(await StageAsync(w, line));
+
+        await Bad(await w.C.PutAsJsonAsync($"/api/work-orders/{wo}/planned-parts/{line}", new { partId = part, storeId = other, quantity = 4 }));
+        Assert.Equal(w.Store, (await LineAsync(line)).StoreId);
+        await Bad(await w.C.DeleteAsync($"/api/work-orders/{wo}/planned-parts/{line}"));
+        await Bad(await w.C.DeleteAsync($"/api/work-orders/{wo}"));
+        Assert.Equal(4m, (await LineAsync(line)).StagedQuantity);
+
+        // The same store (a quantity change) is fine; once put back, each is allowed.
+        await Ok(await w.C.PutAsJsonAsync($"/api/work-orders/{wo}/planned-parts/{line}", new { partId = part, storeId = w.Store, quantity = 5 }));
+        Assert.Equal(HttpStatusCode.NoContent, (await w.C.PostAsJsonAsync("/api/inventory/pick-list/unstage", new { lineId = line })).StatusCode);
+        await Ok(await w.C.PutAsJsonAsync($"/api/work-orders/{wo}/planned-parts/{line}", new { partId = part, storeId = other, quantity = 5 }));
+        Assert.Equal(HttpStatusCode.NoContent, (await w.C.DeleteAsync($"/api/work-orders/{wo}/planned-parts/{line}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.C.DeleteAsync($"/api/work-orders/{wo}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Unstage_and_put_back_clear_parts_ready_when_nothing_is_staged_any_more()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var p = await PartAsync(w.C, w.Store, "P-1");
+        var q = await PartAsync(w.C, w.Store, "Q-1");
+        await ReceiveAsync(w.C, p, w.Store, 10);
+        await ReceiveAsync(w.C, q, w.Store, 10);
+        var wo = await WoAsync(w, "Job", plannedStart: Today);
+        var lp = await PlanAsync(w, wo, p, 2);
+        var lq = await PlanAsync(w, wo, q, 3);
+        await Ok(await StageAsync(w, lp));
+        await Ok(await StageAsync(w, lq));
+        await Ok(await w.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = w.Store, workOrderIds = new[] { wo } }));
+
+        await w.C.PostAsJsonAsync("/api/inventory/pick-list/unstage", new { lineId = lp });
+        Assert.NotNull((await JobAsync(wo)).PartsReadyAt);          // the other line is still staged
+        // Cutting the plan below what is staged, then putting back, leaves the line staged at what it needs.
+        await Ok(await w.C.PutAsJsonAsync($"/api/work-orders/{wo}/planned-parts/{lq}", new { partId = q, storeId = w.Store, quantity = 1 }));
+        await w.C.PostAsJsonAsync("/api/inventory/pick-list/put-back", new { lineId = lq });
+        Assert.NotNull((await JobAsync(wo)).PartsReadyAt);
+        await w.C.PostAsJsonAsync("/api/inventory/pick-list/unstage", new { lineId = lq });
+        Assert.Null((await JobAsync(wo)).PartsReadyAt);
+
+        // Put back on a closed job clears it too.
+        var closed = await WoAsync(w, "Closed", plannedStart: Today);
+        var lc = await PlanAsync(w, closed, p, 2);
+        await Ok(await StageAsync(w, lc));
+        await Ok(await w.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = w.Store, workOrderIds = new[] { closed } }));
+        await Ok(await w.C.PostAsJsonAsync($"/api/work-orders/{closed}/status", new { status = "Cancelled", cancelReasonId = await AnyCancelReasonAsync(w.C) }));
+        await w.C.PostAsJsonAsync("/api/inventory/pick-list/put-back", new { lineId = lc });
+        Assert.Null((await JobAsync(closed)).PartsReadyAt);
     }
 
     [SkippableFact]

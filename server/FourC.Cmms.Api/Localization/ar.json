@@ -1652,5 +1652,6 @@
  "Parts for {0} are ready at {1}": "قطع {0} جاهزة في {1}",
  "Some parts for {0} are ready at {1}, bin {2}": "بعض قطع {0} جاهزة في {1}، الرف {2}",
  "Some parts for {0} are ready at {1}": "بعض قطع {0} جاهزة في {1}",
- "Staging bin": "رف التجهيز"
+ "Staging bin": "رف التجهيز",
+ "Put the staged parts back first.": "أعد القطع المجهّزة إلى أماكنها أولًا."
 }

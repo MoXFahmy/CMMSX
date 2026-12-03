@@ -17,11 +17,11 @@ public static class PickListEndpoints
     private static readonly WorkOrderStatus[] OpenStatuses = [WorkOrderStatus.Open, WorkOrderStatus.InProgress, WorkOrderStatus.OnHold];
 
     /// <summary>A technician's open request for more of the part, with the day it is needed by.</summary>
-    public sealed record RequestMark(decimal Quantity, DateOnly NeededBy);
+    public sealed record RequestMark(Guid RequestId, string RequestedBy, decimal Quantity, DateOnly NeededBy);
 
     /// <summary>One line to pick. <c>Available</c> is what the store can give this line (what it still needs less what is short); <c>Short</c> is the rest.</summary>
-    public sealed record PickRow(Guid LineId, Guid WorkOrderId, string WorkOrderNumber, string WorkOrderTitle, Guid PartId, string PartNumber, string PartName,
-        string UnitOfMeasure, string? Bin, bool IsKit, decimal StillToIssue, decimal Staged, decimal Available, decimal Short, DateOnly? NeededOn, bool Late,
+    public sealed record PickRow(Guid LineId, Guid WorkOrderId, string WorkOrderNumber, string Title, Guid PartId, string PartNumber, string PartName,
+        string Unit, string? Bin, bool IsKit, decimal StillToIssue, decimal Staged, decimal Available, decimal Short, DateOnly? NeededOn, bool Late,
         IReadOnlyList<RequestMark> Requests, DateTimeOffset? StagedAt, DateTimeOffset? PartsReadyAt);
 
     /// <summary>Staged stock that no job needs any more (a closed job, or a plan cut below what was staged): it goes back to its bin.</summary>
@@ -33,6 +33,8 @@ public static class PickListEndpoints
         DateOnly? DueDate, DateTimeOffset? PartsReadyAt, Guid PartId, string PartNumber, string Name, string? PartNameAr, string UnitOfMeasure, bool IsKit,
         decimal Quantity, decimal StagedQuantity, DateTimeOffset? StagedAt, decimal Net, string? Bin);
 
+    public sealed record PickListView(Guid StoreId, string StoreCode, string StoreName, string? StagingBin, DateOnly Day, IReadOnlyList<PickRow> Rows, IReadOnlyList<PutBackRow> PutBack);
+
     public sealed record LineInput(Guid LineId, decimal? Quantity = null);
     public sealed record ReadyInput(Guid StoreId, IReadOnlyList<Guid>? WorkOrderIds);
 
@@ -42,75 +44,7 @@ public static class PickListEndpoints
 
         // One store's list for a day (or for one work order, whatever its dates), in shelf order, with what goes back to the shelf.
         g.MapGet("/", async (Guid storeId, DateOnly? day, Guid? workOrderId, CmmsDbContext db, CancellationToken ct) =>
-        {
-            var store = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => new { s.Id, s.Code, s.Name, s.StagingBin }).FirstOrDefaultAsync(ct);
-            if (store is null) return Results.NotFound();
-            var settings = await SlaQueries.SettingsAsync(db, ct);
-            var forDay = day ?? OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
-            var ar = Bilingual.Arabic;
-
-            // The store's lines of jobs the keeper can see: still to issue on open jobs (those due by the day, or asked for by it), or holding staged stock.
-            var lines = db.WorkOrderParts.AsNoTracking().Where(p => p.StoreId == storeId)
-                .Join(db.WorkOrders.AsNoTracking(), p => p.WorkOrderId, w => w.Id, (p, w) => new { p, w });
-            if (workOrderId is { } only) lines = lines.Where(x => x.w.Id == only);
-            var candidates = await lines.Select(x => new
-            {
-                LineId = x.p.Id, x.p.WorkOrderId, x.w.Number, x.w.Title, x.w.TitleAr, x.w.Status, x.w.PlannedStart, x.w.DueDate, x.w.PartsReadyAt,
-                x.p.PartId, x.p.Part!.PartNumber, x.p.Part.Name, PartNameAr = x.p.Part.NameAr, x.p.Part.UnitOfMeasure, x.p.Part.IsKit,
-                x.p.Quantity, x.p.StagedQuantity, x.p.StagedAt,
-                Net = -(db.StockTransactions.Where(t => t.WorkOrderId == x.w.Id && t.PartId == x.p.PartId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
-                    .Sum(t => (decimal?)t.Quantity) ?? 0),
-                Bin = db.StockLevels.Where(l => l.PartId == x.p.PartId && l.StoreId == storeId).Select(l => l.Bin).FirstOrDefault(),
-                FirstRequest = db.PartRequests.Where(r => r.WorkOrderId == x.w.Id && r.PartId == x.p.PartId && r.StoreId == storeId && r.Status == PartRequestStatus.Open)
-                    .Min(r => (DateOnly?)r.NeededBy),
-            }).Where(x => x.StagedQuantity > 0
-                || (OpenStatuses.Contains(x.Status) && x.Quantity - x.Net > 0
-                    && (workOrderId != null || (x.PlannedStart ?? x.DueDate) <= forDay || x.FirstRequest <= forDay)))
-                .ToListAsync(ct);
-            var found = candidates.Select(x => new Candidate(x.LineId, x.WorkOrderId, x.Number, x.Title, x.TitleAr, x.Status, x.PlannedStart, x.DueDate, x.PartsReadyAt,
-                x.PartId, x.PartNumber, x.Name, x.PartNameAr, x.UnitOfMeasure, x.IsKit, x.Quantity, x.StagedQuantity, x.StagedAt, x.Net, x.Bin)).ToList();
-
-            var jobIds = found.Select(c => c.WorkOrderId).Distinct().ToList();
-            var requests = (await db.PartRequests.AsNoTracking().Where(r => r.StoreId == storeId && r.Status == PartRequestStatus.Open && jobIds.Contains(r.WorkOrderId))
-                .OrderBy(r => r.NeededBy).ThenBy(r => r.RequestedAt).Select(r => new { r.WorkOrderId, r.PartId, r.Quantity, r.NeededBy }).ToListAsync(ct))
-                .ToLookup(r => (r.WorkOrderId, r.PartId), r => new RequestMark(r.Quantity, r.NeededBy));
-
-            var open = found.Select(c => (C: c, Left: Reservations.StillReserved(c.Quantity, c.Net, c.Status))).ToList();
-            var onList = new List<(Candidate C, decimal Left, bool Late, DateOnly? NeededOn)>();
-            foreach (var (c, left) in open.Where(o => o.Left > 0))
-            {
-                var firstRequest = requests[(c.WorkOrderId, c.PartId)].Select(r => (DateOnly?)r.NeededBy).Min();
-                var (include, late) = PickLists.ForDay(forDay, c.PlannedStart, c.DueDate, firstRequest);
-                if (workOrderId is null && !include) continue;
-                var dates = new[] { c.PlannedStart ?? c.DueDate, firstRequest }.Where(d => d != null).ToList();
-                onList.Add((c, left, late, dates.Count == 0 ? null : dates.Min()));
-            }
-
-            // Every open job's lines share the store's stock, also those at sites the keeper cannot see (quantities only, nothing of them is shown).
-            var partIds = onList.Select(r => r.C.PartId).Distinct().ToList();
-            var shared = partIds.Count == 0 ? null : await Planning.OpenLinesAsync(db, partIds, [storeId], ct, allSites: true);
-            var onHand = partIds.Count == 0 ? [] : (await db.StockLevels.AsNoTracking().Where(l => l.StoreId == storeId && partIds.Contains(l.PartId))
-                .Select(l => new { l.PartId, l.QuantityOnHand }).ToListAsync(ct)).ToDictionary(x => x.PartId, x => x.QuantityOnHand);
-            var shortages = partIds.ToDictionary(p => p, p => Reservations.Shortages(onHand.GetValueOrDefault(p), shared![(p, storeId)]));
-
-            string NameOf(Candidate c) => ar && c.PartNameAr != null ? c.PartNameAr : c.Name;
-            var rows = onList.Select(r =>
-            {
-                var c = r.C;
-                var shortQty = shortages[c.PartId].GetValueOrDefault(c.LineId);
-                return new PickRow(c.LineId, c.WorkOrderId, c.Number, Bilingual.Pick(c.Title, c.TitleAr), c.PartId, c.PartNumber, NameOf(c), c.UnitOfMeasure, c.Bin, c.IsKit,
-                    r.Left, Math.Min(c.StagedQuantity, r.Left), r.Left - shortQty, shortQty, r.NeededOn, r.Late, requests[(c.WorkOrderId, c.PartId)].ToList(), c.StagedAt, c.PartsReadyAt);
-            }).OrderBy(r => r.Bin, Comparer<string?>.Create(PickLists.CompareBins)).ThenBy(r => r.PartNumber, StringComparer.Ordinal)
-                .ThenBy(r => r.WorkOrderNumber, StringComparer.Ordinal).ToList();
-
-            var putBack = open.Where(o => o.C.StagedQuantity > 0 && PickLists.PutBack(o.C.StagedQuantity, o.Left) > 0)
-                .Select(o => new PutBackRow(o.C.LineId, o.C.WorkOrderId, o.C.Number, o.C.PartId, o.C.PartNumber, NameOf(o.C), o.C.UnitOfMeasure, o.C.Bin, store.StagingBin,
-                    PickLists.PutBack(o.C.StagedQuantity, o.Left), OpenStatuses.Contains(o.C.Status) ? "cut" : "closed"))
-                .OrderBy(r => r.Bin, Comparer<string?>.Create(PickLists.CompareBins)).ThenBy(r => r.PartNumber, StringComparer.Ordinal).ThenBy(r => r.WorkOrderNumber, StringComparer.Ordinal)
-                .ToList();
-
-            return Results.Ok(new { StoreId = store.Id, StoreCode = store.Code, StoreName = store.Name, store.StagingBin, Day = forDay, Rows = rows, PutBack = putBack });
-        }).RequirePermission(Permissions.InventoryTransact);
+            await BuildAsync(db, storeId, day, workOrderId, ct) is { } view ? Results.Ok(view) : Results.NotFound()).RequirePermission(Permissions.InventoryTransact);
 
         // Sets the staged quantity of a line (the whole line when none is given), never more than it still needs or than the store can give it
         // after what is staged for other jobs. Nothing moves in the stock ledger and nothing changes in the reservations.
@@ -135,7 +69,8 @@ public static class PickListEndpoints
                 line.StagedById = ctx.UserId;
             }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { LineId = line.Id, line.WorkOrderId, line.PartId, Staged = line.StagedQuantity, StillToIssue = left, line.Part!.IsKit });
+            var view = await BuildAsync(db, store, null, line.WorkOrderId, ct);
+            return view?.Rows.FirstOrDefault(r => r.LineId == line.Id) is { } row ? Results.Ok(row) : Results.NotFound();
         }).RequirePermission(Permissions.InventoryTransact);
 
         g.MapPost("/unstage", async (LineInput i, CmmsDbContext db, CancellationToken ct) =>
@@ -143,6 +78,7 @@ public static class PickListEndpoints
             var line = await db.WorkOrderParts.FirstOrDefaultAsync(p => p.Id == i.LineId, ct);
             if (line is null) return Results.NotFound();
             Staging.Clear(line);
+            await ClearReadyAsync(db, line, ct);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.InventoryTransact);
@@ -157,6 +93,7 @@ public static class PickListEndpoints
             var keep = Math.Min(line.StagedQuantity, Reservations.StillReserved(line.Quantity, net, status));
             if (keep <= 0) Staging.Clear(line);
             else line.StagedQuantity = keep;
+            await ClearReadyAsync(db, line, ct);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.InventoryTransact);
@@ -190,5 +127,85 @@ public static class PickListEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(done);
         }).RequirePermission(Permissions.InventoryTransact);
+    }
+
+    /// <summary>The job is no longer "parts ready" once no line of it (any store) has anything staged. Call after changing <paramref name="line"/>, before saving.</summary>
+    private static async Task ClearReadyAsync(CmmsDbContext db, WorkOrderPart line, CancellationToken ct)
+    {
+        if (line.StagedQuantity > 0 || await db.WorkOrderParts.AnyAsync(l => l.WorkOrderId == line.WorkOrderId && l.Id != line.Id && l.StagedQuantity > 0, ct)) return;
+        var job = await db.WorkOrders.FirstOrDefaultAsync(w => w.Id == line.WorkOrderId, ct);
+        if (job is not null) job.PartsReadyAt = null;
+    }
+
+    /// <summary>The list for a store (see the GET route); null when the store is not found.</summary>
+    private static async Task<PickListView?> BuildAsync(CmmsDbContext db, Guid storeId, DateOnly? day, Guid? workOrderId, CancellationToken ct)
+    {
+        var store = await db.Stores.AsNoTracking().Where(s => s.Id == storeId).Select(s => new { s.Id, s.Code, s.Name, s.StagingBin }).FirstOrDefaultAsync(ct);
+        if (store is null) return null;
+        var settings = await SlaQueries.SettingsAsync(db, ct);
+        var forDay = day ?? OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
+        var ar = Bilingual.Arabic;
+
+        // The store's lines of jobs the keeper can see: still to issue on open jobs (those due by the day, or asked for by it), or holding staged stock.
+        var lines = db.WorkOrderParts.AsNoTracking().Where(p => p.StoreId == storeId)
+            .Join(db.WorkOrders.AsNoTracking(), p => p.WorkOrderId, w => w.Id, (p, w) => new { p, w });
+        if (workOrderId is { } only) lines = lines.Where(x => x.w.Id == only);
+        var candidates = await lines.Select(x => new
+        {
+            LineId = x.p.Id, x.p.WorkOrderId, x.w.Number, x.w.Title, x.w.TitleAr, x.w.Status, x.w.PlannedStart, x.w.DueDate, x.w.PartsReadyAt,
+            x.p.PartId, x.p.Part!.PartNumber, x.p.Part.Name, PartNameAr = x.p.Part.NameAr, x.p.Part.UnitOfMeasure, x.p.Part.IsKit,
+            x.p.Quantity, x.p.StagedQuantity, x.p.StagedAt,
+            Net = -(db.StockTransactions.Where(t => t.WorkOrderId == x.w.Id && t.PartId == x.p.PartId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
+                .Sum(t => (decimal?)t.Quantity) ?? 0),
+            Bin = db.StockLevels.Where(l => l.PartId == x.p.PartId && l.StoreId == storeId).Select(l => l.Bin).FirstOrDefault(),
+            FirstRequest = db.PartRequests.Where(r => r.WorkOrderId == x.w.Id && r.PartId == x.p.PartId && r.StoreId == storeId && r.Status == PartRequestStatus.Open)
+                .Min(r => (DateOnly?)r.NeededBy),
+        }).Where(x => x.StagedQuantity > 0
+            || (OpenStatuses.Contains(x.Status) && x.Quantity - x.Net > 0
+                && (workOrderId != null || (x.PlannedStart ?? x.DueDate) <= forDay || x.FirstRequest <= forDay)))
+            .ToListAsync(ct);
+        var found = candidates.Select(x => new Candidate(x.LineId, x.WorkOrderId, x.Number, x.Title, x.TitleAr, x.Status, x.PlannedStart, x.DueDate, x.PartsReadyAt,
+            x.PartId, x.PartNumber, x.Name, x.PartNameAr, x.UnitOfMeasure, x.IsKit, x.Quantity, x.StagedQuantity, x.StagedAt, x.Net, x.Bin)).ToList();
+
+        var jobIds = found.Select(c => c.WorkOrderId).Distinct().ToList();
+        var requests = (await db.PartRequests.AsNoTracking().Where(r => r.StoreId == storeId && r.Status == PartRequestStatus.Open && jobIds.Contains(r.WorkOrderId))
+            .OrderBy(r => r.NeededBy).ThenBy(r => r.RequestedAt).Select(r => new { r.WorkOrderId, r.PartId, r.Id, r.RequestedByName, r.Quantity, r.NeededBy }).ToListAsync(ct))
+            .ToLookup(r => (r.WorkOrderId, r.PartId), r => new RequestMark(r.Id, r.RequestedByName, r.Quantity, r.NeededBy));
+
+        var open = found.Select(c => (C: c, Left: Reservations.StillReserved(c.Quantity, c.Net, c.Status))).ToList();
+        var onList = new List<(Candidate C, decimal Left, bool Late, DateOnly? NeededOn)>();
+        foreach (var (c, left) in open.Where(o => o.Left > 0))
+        {
+            var firstRequest = requests[(c.WorkOrderId, c.PartId)].Select(r => (DateOnly?)r.NeededBy).Min();
+            var (include, late) = PickLists.ForDay(forDay, c.PlannedStart, c.DueDate, firstRequest);
+            if (workOrderId is null && !include) continue;
+            var dates = new[] { c.PlannedStart ?? c.DueDate, firstRequest }.Where(d => d != null).ToList();
+            onList.Add((c, left, late, dates.Count == 0 ? null : dates.Min()));
+        }
+
+        // Every open job's lines share the store's stock, also those at sites the keeper cannot see (quantities only, nothing of them is shown).
+        var partIds = onList.Select(r => r.C.PartId).Distinct().ToList();
+        var shared = partIds.Count == 0 ? null : await Planning.OpenLinesAsync(db, partIds, [storeId], ct, allSites: true);
+        var onHand = partIds.Count == 0 ? [] : (await db.StockLevels.AsNoTracking().Where(l => l.StoreId == storeId && partIds.Contains(l.PartId))
+            .Select(l => new { l.PartId, l.QuantityOnHand }).ToListAsync(ct)).ToDictionary(x => x.PartId, x => x.QuantityOnHand);
+        var shortages = partIds.ToDictionary(p => p, p => Reservations.Shortages(onHand.GetValueOrDefault(p), shared![(p, storeId)]));
+
+        string NameOf(Candidate c) => ar && c.PartNameAr != null ? c.PartNameAr : c.Name;
+        var rows = onList.Select(r =>
+        {
+            var c = r.C;
+            var shortQty = shortages[c.PartId].GetValueOrDefault(c.LineId);
+            return new PickRow(c.LineId, c.WorkOrderId, c.Number, Bilingual.Pick(c.Title, c.TitleAr), c.PartId, c.PartNumber, NameOf(c), c.UnitOfMeasure, c.Bin, c.IsKit,
+                r.Left, Math.Min(c.StagedQuantity, r.Left), r.Left - shortQty, shortQty, r.NeededOn, r.Late, requests[(c.WorkOrderId, c.PartId)].ToList(), c.StagedAt, c.PartsReadyAt);
+        }).OrderBy(r => r.Bin, Comparer<string?>.Create(PickLists.CompareBins)).ThenBy(r => r.PartNumber, StringComparer.Ordinal)
+            .ThenBy(r => r.WorkOrderNumber, StringComparer.Ordinal).ToList();
+
+        var putBack = open.Where(o => o.C.StagedQuantity > 0 && PickLists.PutBack(o.C.StagedQuantity, o.Left) > 0)
+            .Select(o => new PutBackRow(o.C.LineId, o.C.WorkOrderId, o.C.Number, o.C.PartId, o.C.PartNumber, NameOf(o.C), o.C.UnitOfMeasure, o.C.Bin, store.StagingBin,
+                PickLists.PutBack(o.C.StagedQuantity, o.Left), OpenStatuses.Contains(o.C.Status) ? "cut" : "closed"))
+            .OrderBy(r => r.Bin, Comparer<string?>.Create(PickLists.CompareBins)).ThenBy(r => r.PartNumber, StringComparer.Ordinal).ThenBy(r => r.WorkOrderNumber, StringComparer.Ordinal)
+            .ToList();
+
+        return new PickListView(store.Id, store.Code, store.Name, store.StagingBin, forDay, rows, putBack);
     }
 }

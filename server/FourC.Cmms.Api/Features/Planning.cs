@@ -65,6 +65,10 @@ public static class Planning
     /// <see cref="OpenLinesAsync(CmmsDbContext, Guid, Guid, CancellationToken)"/> for several parts and stores in one query,
     /// by (part, store).
     /// </summary>
+    /// <param name="allSites">
+    /// Pick list available (spec §4.2, plan P4): every open job's planned lines share the store's stock, also at sites the keeper can't see; only quantities
+    /// are used, no hidden job is shown. (The guard test GuardFilterLiftTests does not see this lift, which is held in a variable: its blind spot c.)
+    /// </param>
     public static async Task<ILookup<(Guid PartId, Guid StoreId), PlanLine>> OpenLinesAsync(CmmsDbContext db, IReadOnlyCollection<Guid> partIds,
         IReadOnlyCollection<Guid> storeIds, CancellationToken ct, bool allSites = false)
     {

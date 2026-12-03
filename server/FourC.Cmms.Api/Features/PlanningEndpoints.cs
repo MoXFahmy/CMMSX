@@ -59,6 +59,7 @@ public static class PlanningEndpoints
             line.Notes = Notes(i.Notes);
             if (i.StoreId is { } sid)
             {
+                if (line.StagedQuantity > 0 && sid != line.StoreId) throw new DomainException("Put the staged parts back first.");
                 line.StoreId = await ActiveStoreAsync(db, sid, ct);
                 await EnsureLevelAsync(db, line.PartId, sid, ct);
             }
@@ -71,6 +72,7 @@ public static class PlanningEndpoints
             if (await PlannableAsync(db, id, ct) is null) return Results.NotFound();
             var line = await db.WorkOrderParts.FirstOrDefaultAsync(x => x.Id == lineId && x.WorkOrderId == id, ct);
             if (line is null) return Results.NotFound();
+            if (line.StagedQuantity > 0) throw new DomainException("Put the staged parts back first.");
             db.WorkOrderParts.Remove(line);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
