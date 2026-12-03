@@ -241,4 +241,33 @@ public class UnitConditionTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode); // the version moved: the phone fetches it again
         Assert.Equal("Refurbished", (await Ok(changed)).GetProperty("units").EnumerateArray().Single(x => Id(x) == s.U1).GetProperty("condition").GetString());
     }
+
+    [SkippableFact]
+    public async Task Every_valuation_surface_follows_one_rule()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx);
+        var part = await SerialPartAsync(o.Admin, o, "ONE-1", "W1", "W2", "W3"); // 3 x 500
+        var u = await UnitsAsync(fx, part);
+        // Old enough to be dormant.
+        await Loop.DbAsync(fx, db => db.StockTransactions.IgnoreQueryFilters().Where(x => x.PartId == part).ExecuteUpdateAsync(x => x.SetProperty(y => y.Date, DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-400)))));
+        async Task<decimal[]> Surfaces()
+        {
+            var list = (await Ok(await o.Admin.GetAsync("/api/parts?search=ONE-1"))).GetProperty("items").EnumerateArray().Single(x => Id(x) == part).GetProperty("value").GetDecimal();
+            var detail = (await Ok(await o.Admin.GetAsync($"/api/parts/{part}"))).GetProperty("stockValue").GetDecimal();
+            var store = (await Ok(await o.Admin.GetAsync("/api/stores"))).EnumerateArray().Single(x => Id(x) == o.Store).GetProperty("stockValue").GetDecimal();
+            var report = (await Ok(await o.Admin.GetAsync("/api/reports/stock-valuation"))).GetProperty("summary")[0].GetProperty("value").GetDecimal();
+            var dormant = (await Ok(await o.Admin.GetAsync("/api/reports/dormant-stock?days=30"))).GetProperty("rows").EnumerateArray()
+                .Single(r => r.GetProperty("part").GetString()!.StartsWith("ONE-1")).GetProperty("value").GetDecimal();
+            return [list, detail, store, report, dormant];
+        }
+        Assert.All(await Surfaces(), v => Assert.Equal(1500m, v));
+        await TurnOnAsync(o.Admin);
+        Assert.All(await Surfaces(), v => Assert.Equal(1500m, v));
+        await Ok(await SetCondition(o.Admin, u[0].Id, "Refurbished"));
+        await Ok(await SetCondition(o.Admin, u[1].Id, "Used"));
+        Assert.All(await Surfaces(), v => Assert.Equal(1150m, v)); // 400 + 250 + 500, on all five
+        await TurnOnAsync(o.Admin, on: false);
+        Assert.All(await Surfaces(), v => Assert.Equal(1500m, v));
+    }
 }

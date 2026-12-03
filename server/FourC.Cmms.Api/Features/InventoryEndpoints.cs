@@ -96,8 +96,14 @@ public static class InventoryEndpoints
             OnOrder = db.PurchaseOrderLines.Where(x => x.PartId == p.Id && db.PurchaseOrders.Any(o => o.Id == x.PurchaseOrderId && OpenPo.Contains(o.Status)))
                 .Sum(x => (decimal?)((x.Quantity - x.QuantityReceived) * x.PackSize)) ?? 0,
         }).ToPagedAsync(page, pageSize, ct, maxPageSize);
+        // A serial part's value is its units at their conditions, store by store (0.34.0): the one rule, in the stores this list covers.
+        var serialIds = paged.Items.Where(p => p.IsSerialTracked).Select(p => p.Id).ToList();
+        var values = new Dictionary<Guid, decimal>();
+        if (serialIds.Count > 0 && await SerialUnits.InStoreValuesAsync(db, ct) is { Count: > 0 } unitValues)
+            values = (await db.StockLevels.AsNoTracking().Where(l => serialIds.Contains(l.PartId) && (storeId == null || l.StoreId == storeId)).Select(l => new { l.PartId, l.StoreId, l.QuantityOnHand }).ToListAsync(ct))
+                .GroupBy(l => l.PartId).ToDictionary(g => g.Key, g => g.Sum(l => SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, true, l.QuantityOnHand, paged.Items.First(p => p.Id == l.PartId).AverageCost)));
         return new PagedResult<PartListItem>(paged.Items.Select(p => new PartListItem(p.Id, p.PartNumber, p.Name, p.Manufacturer, p.UnitOfMeasure, p.GroupName,
-            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString())).ToList(),
+            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(values.TryGetValue(p.Id, out var v) ? v : p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString())).ToList(),
             paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -125,7 +131,7 @@ public static class InventoryEndpoints
             // Serial parts' stock is valued per unit at its condition when conditions are on (0.34.0): swap their quantity × average for the units' sum.
             var unitValues = await SerialUnits.InStoreValuesAsync(db, ct);
             var serial = unitValues.Count == 0 ? [] : await db.StockLevels.Where(l => l.Part!.IsSerialTracked && l.QuantityOnHand != 0).Select(l => new { l.StoreId, l.PartId, l.QuantityOnHand, l.Part!.AverageCost }).ToListAsync(ct);
-            var serialChange = serial.GroupBy(l => l.StoreId).ToDictionary(g => g.Key, g => g.Sum(l => unitValues.GetValueOrDefault((l.StoreId, l.PartId)) - l.QuantityOnHand * l.AverageCost));
+            var serialChange = serial.GroupBy(l => l.StoreId).ToDictionary(g => g.Key, g => g.Sum(l => SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, true, l.QuantityOnHand, l.AverageCost) - l.QuantityOnHand * l.AverageCost));
             var list = await db.Stores.AsNoTracking().OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, s.SiteId, SiteName = s.Site!.Name, s.Description, s.IsActive, s.StagingBin }).ToListAsync(ct);
             return list.Select(s => new { s.Id, s.Code, s.Name, s.SiteId, s.SiteName, s.Description, s.IsActive, s.StagingBin, Parts = value.GetValueOrDefault(s.Id)?.Lines ?? 0,
                 StockValue = Math.Round((value.GetValueOrDefault(s.Id)?.Value ?? 0) + serialChange.GetValueOrDefault(s.Id), 2) });
@@ -236,7 +242,7 @@ public static class InventoryEndpoints
             var reservedTotal = levels.Sum(l => l.Reserved);
             // A serial part's stock is worth its units at their conditions when conditions are on (0.34.0), in the stores the person sees.
             var stockValue = onHand * p.AverageCost;
-            if (p.IsSerialTracked && await SerialUnits.InStoreValuesAsync(db, ct, id) is { Count: > 0 } unitValues) stockValue = levels.Sum(l => unitValues.GetValueOrDefault((l.StoreId, id)));
+            if (p.IsSerialTracked && await SerialUnits.InStoreValuesAsync(db, ct, id) is { Count: > 0 } unitValues) stockValue = levels.Sum(l => SerialUnits.LineValue(unitValues, l.StoreId, id, true, l.QuantityOnHand, p.AverageCost));
             // On the road (0.34.0): what the shipments the person sees still carry, per receiving store, by its code (shipped stock is in no store yet).
             var transit = await db.ShipmentLines.AsNoTracking().Where(l => l.PartId == id && l.Quantity - l.Received - l.SentBack - l.Lost > 0)
                 .Join(db.Shipments, l => l.ShipmentId, s => s.Id, (l, s) => new { s.ToStoreId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })

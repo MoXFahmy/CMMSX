@@ -84,6 +84,13 @@ public static class SerialUnits
         return counts.GroupBy(c => (c.StoreId, c.PartId)).ToDictionary(g => g.Key, g => g.Sum(c => c.N * UnitConditions.Value(average.GetValueOrDefault(c.PartId), c.Condition, s)));
     }
 
+    /// <summary>
+    /// The one valuation rule for a stock line (0.34.0): a serial part's line in a store is worth its in-store units at their conditions (from
+    /// <see cref="InStoreValuesAsync"/>); any other line, a line with no units to value, or any line while conditions are off, is quantity × average cost.
+    /// </summary>
+    public static decimal LineValue(IReadOnlyDictionary<(Guid StoreId, Guid PartId), decimal> unitValues, Guid storeId, Guid partId, bool isSerial, decimal quantity, decimal averageCost) =>
+        isSerial && unitValues.TryGetValue((storeId, partId), out var units) ? units : quantity * averageCost;
+
     /// <summary>A new unit record: an asset at the store's site, named after the part, in the store.</summary>
     private static async Task<Asset> NewUnitAsync(CmmsDbContext db, FourC.Cmms.Core.Tenancy.TenantSettings settings, Part part, Store store, string serial, decimal cost,
         DateOnly date, UnitCondition condition, CancellationToken ct)
