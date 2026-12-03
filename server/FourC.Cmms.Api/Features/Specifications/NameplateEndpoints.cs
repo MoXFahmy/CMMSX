@@ -33,7 +33,7 @@ internal static class NameplateAccess
 /// <summary>How a reading's proposal is stored in <see cref="NameplateReading.ProposalJson"/> (the worker writes it, the view reads it).</summary>
 public static class NameplateProposalJson
 {
-    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
@@ -77,7 +77,7 @@ public static class NameplateEndpoints
     /// each photo's type from its first bytes, each size), stored as the asset's attachments linked to a new Queued reading. Answers 201 { id }.
     /// </summary>
     private static async Task<IResult> UploadAsync(Guid id, HttpRequest req, CmmsDbContext db, IFileStorage storage, ITenantContext ctx, PermissionService permissions,
-        AiService ai, CancellationToken ct)
+        AiService ai, ILoggerFactory logs, CancellationToken ct)
     {
         if (!NameplateAccess.CanRecord(await PermsAsync(permissions, ctx))) return Results.Forbid();
         if (!await AssetVisibleAsync(db, id, ct)) return Results.NotFound();
@@ -119,7 +119,7 @@ public static class NameplateEndpoints
         }
         catch
         {
-            await RemoveFilesAsync(storage, keys, null, CancellationToken.None);
+            await RemoveFilesAsync(storage, keys, logs.CreateLogger(typeof(NameplateEndpoints)), CancellationToken.None);
             throw;
         }
         await Housekeeping.SaveOrRemoveFilesAsync(storage, keys, () => db.SaveChangesAsync(ct), ct);
@@ -176,7 +176,8 @@ public static class NameplateEndpoints
         if (Closed(r.Status)) return Refuse(StatusCodes.Status409Conflict, Translator.T(AlreadyClosed));
         var keys = await MarkDiscardedAsync(db, db.Attachments, [r], ctx.UserId, DateTimeOffset.UtcNow, ct);
         await db.SaveChangesAsync(ct);
-        await RemoveFilesAsync(storage, keys, logs.CreateLogger(typeof(NameplateEndpoints)), ct);
+        // Once the rows are gone nothing points at the files: they go even if the caller has left.
+        await RemoveFilesAsync(storage, keys, logs.CreateLogger(typeof(NameplateEndpoints)), CancellationToken.None);
         return Results.Ok((await ViewsAsync(db, ai, [r], ctx.UserId, perms, ct))[0]);
     }
 
@@ -332,7 +333,7 @@ public static class NameplateCleanup
             var keys = await NameplateEndpoints.MarkDiscardedAsync(db, db.Attachments.IgnoreQueryFilters(), old, null, now, ct);
             await db.SaveChangesAsync(ct);
             db.ChangeTracker.Clear();
-            await NameplateEndpoints.RemoveFilesAsync(storage, keys, log, ct);
+            await NameplateEndpoints.RemoveFilesAsync(storage, keys, log, CancellationToken.None); // the rows are gone: the files must go too
             discarded += old.Count;
             if (old.Count < Batch) break;
         }
