@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
@@ -85,10 +86,36 @@ public static class AssetCategoryEndpoints
 
 public static partial class CustomFieldEndpoints
 {
+    /// <summary>
+    /// A custom field as sent. 0.32.0 added the specification mark, unit, usual range and Arabic label; a caller written before then
+    /// leaves them out, so an edit keeps what is stored for any it leaves out (like an asset's NameplateText): for the mark, unit and
+    /// Arabic label null leaves it and empty clears it; Min and Max, which have no "empty", change only when sent, and sent as null they
+    /// clear. The web sends them all. StarterKey is never set from input.
+    /// </summary>
     public sealed record FieldInput(string EntityType, string? Key, string Label, CustomFieldType DataType, List<string>? Options, bool IsRequired,
         int SortOrder, List<Guid>? CategoryIds, bool ShowInList,
-        // 0.32.0: a specification is a number with a unit, a usual range and an Arabic label. StarterKey is never set from input.
-        bool IsSpecification = false, string? Unit = null, decimal? Min = null, decimal? Max = null, string? LabelAr = null);
+        bool? IsSpecification = null, string? Unit = null, string? LabelAr = null)
+    {
+        private readonly decimal? _min, _max;
+        public decimal? Min { get => _min; init { _min = value; MinSent = true; } }
+        public decimal? Max { get => _max; init { _max = value; MaxSent = true; } }
+        [JsonIgnore] public bool MinSent { get; private init; }
+        [JsonIgnore] public bool MaxSent { get; private init; }
+
+        /// <summary>This edit over the stored field: whatever it left out is the stored value (the unit and range only while it stays a number).</summary>
+        internal FieldInput Over(CustomFieldDefinition f)
+        {
+            var number = DataType == CustomFieldType.Number;
+            return this with
+            {
+                IsSpecification = IsSpecification ?? f.IsSpecification,
+                Unit = Unit ?? (number ? f.Unit : null),
+                Min = MinSent ? Min : number ? f.Min : null,
+                Max = MaxSent ? Max : number ? f.Max : null,
+                LabelAr = LabelAr ?? f.LabelAr,
+            };
+        }
+    }
 
     public static void MapCustomFieldEndpoints(this RouteGroupBuilder api)
     {
@@ -116,6 +143,7 @@ public static partial class CustomFieldEndpoints
         {
             var f = await db.CustomFields.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (f is null) return Results.NotFound();
+            input = input.Over(f); // 0.32.0: what the edit leaves out stays as stored
             var v = await ValidateAsync(input with { Key = f.Key, EntityType = f.EntityType }, id, db, ct, f.StarterKey is not null);
             if (!v.IsValid) return v.Problem();
             f.Label = input.Label.Trim();
@@ -141,7 +169,7 @@ public static partial class CustomFieldEndpoints
         f.CategoryIds = (i.CategoryIds ?? []).Distinct().ToList();
         // 0.32.0: units and ranges belong to numbers only; a known unit is stored as its symbol ("KW" -> "kW"), another as typed.
         var numeric = i.DataType == CustomFieldType.Number;
-        f.IsSpecification = i.IsSpecification; // any field type can be a specification; only the unit and range are number-only
+        f.IsSpecification = i.IsSpecification ?? false; // any field type can be a specification; only the unit and range are number-only
         f.Unit = numeric && i.Unit.Clean() is { } unit ? Units.Normalize(unit) ?? unit : null;
         f.Min = numeric ? i.Min : null; f.Max = numeric ? i.Max : null;
         f.LabelAr = i.LabelAr.Clean();

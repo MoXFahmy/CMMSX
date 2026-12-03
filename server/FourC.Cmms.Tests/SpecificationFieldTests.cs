@@ -99,6 +99,52 @@ public class SpecificationFieldTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Field_update_that_leaves_out_the_new_properties_keeps_them()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var id = Id(await Ok(await FieldAsync(org.Admin, "power", "Number", spec: true, unit: "kW", min: 0.37m, max: 315m)));
+        async Task<(bool Spec, string? Unit, decimal? Min, decimal? Max, string? LabelAr)> SpecOf()
+        {
+            var f = await FieldNamedAsync(org, "power");
+            decimal? Number(string name) => f.GetProperty(name).ValueKind == JsonValueKind.Null ? null : f.GetProperty(name).GetDecimal();
+            return (f.GetProperty("isSpecification").GetBoolean(), f.GetProperty("unit").GetString(), Number("min"), Number("max"), f.GetProperty("labelAr").GetString());
+        }
+        Task<HttpResponseMessage> Put(Dictionary<string, object?> body) => org.Admin.PutAsJsonAsync($"/api/custom-fields/{id}", body);
+
+        // A caller written before 0.32.0 renames the field and sends only what it knew: the specification mark, unit, range and Arabic label stay.
+        var before032 = new Dictionary<string, object?>
+        {
+            ["entityType"] = "Asset", ["key"] = "power", ["label"] = "Rated power", ["dataType"] = "Number", ["isRequired"] = false, ["sortOrder"] = 3, ["showInList"] = true,
+        };
+        await Ok(await Put(before032));
+        var renamed = await FieldNamedAsync(org, "power");
+        Assert.Equal(("Rated power", 3), (renamed.GetProperty("label").GetString(), renamed.GetProperty("sortOrder").GetInt32()));
+        Assert.Equal((true, "kW", 0.37m, 315m, "حقل"), await SpecOf());
+
+        // The web sends them all, as specFieldBody makes them: a change changes them...
+        Dictionary<string, object?> Web(bool spec, string unit, decimal? min, decimal? max, string labelAr) => new(before032)
+        {
+            ["isSpecification"] = spec, ["unit"] = unit, ["min"] = min, ["max"] = max, ["labelAr"] = labelAr,
+        };
+        await Ok(await Put(Web(true, "hp", 1m, 400m, "القدرة")));
+        Assert.Equal((true, "hp", 1m, 400m, "القدرة"), await SpecOf());
+        // ...and clearing clears: an empty unit or label, a null min or max, the tick off.
+        await Ok(await Put(Web(false, "", null, null, "")));
+        Assert.Equal((false, null, null, null, null), await SpecOf());
+
+        // A range sent by halves is checked against the stored other end.
+        await Ok(await Put(Web(true, "kW", 1m, 400m, "القدرة")));
+        Assert.Contains("highest", await Bad(await Put(new Dictionary<string, object?>(before032) { ["min"] = 500m })));
+        await Ok(await Put(new Dictionary<string, object?>(before032) { ["max"] = 500m }));
+        Assert.Equal((true, "kW", 1m, 500m, "القدرة"), await SpecOf());
+
+        // Turned into a text field, its unit and range go even when left out; the tick and the Arabic label stay.
+        await Ok(await Put(new Dictionary<string, object?>(before032) { ["dataType"] = "Text" }));
+        Assert.Equal((true, null, null, null, "القدرة"), await SpecOf());
+    }
+
+    [SkippableFact]
     public async Task Nameplate_text_null_leaves_empty_clears()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
