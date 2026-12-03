@@ -783,7 +783,8 @@
     "safety": "السلامة",
     "openFullPage": "فتح الصفحة الكاملة",
     "assignTechnician": "إسناد فنيين",
-    "partsReady": "القطع جاهزة"
+    "partsReady": "القطع جاهزة",
+    "pickList": "قائمة التجهيز"
   },
   "wr": {
     "title": "طلبات العمل",

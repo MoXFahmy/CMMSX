@@ -29,3 +29,13 @@ export function jobsToMark(rows: PickRow[]): string[] {
   const ready = new Set(rows.filter((r) => r.partsReadyAt).map((r) => r.workOrderId));
   return [...staged].filter((id) => !ready.has(id));
 }
+
+/**
+ * Where a work order's pick list opens: the store of its first planned line that still has parts to issue, else any planned line's store.
+ * Null when no planned line has a store (nothing to pick).
+ */
+export function pickListLink(workOrderId: string, parts: { storeId?: string | null; quantity: number; issued: number }[]): string | null {
+  const withStore = parts.filter((p) => p.storeId);
+  const store = (withStore.find((p) => p.quantity - p.issued > 0) ?? withStore[0])?.storeId;
+  return store ? `/inventory/pick-lists?workOrder=${workOrderId}&store=${store}` : null;
+}

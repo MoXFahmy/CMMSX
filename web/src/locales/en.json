@@ -783,7 +783,8 @@
     "safety": "Safety",
     "openFullPage": "Open full page",
     "assignTechnician": "Assign technicians",
-    "partsReady": "Parts ready"
+    "partsReady": "Parts ready",
+    "pickList": "Pick list"
   },
   "wr": {
     "title": "Work requests",

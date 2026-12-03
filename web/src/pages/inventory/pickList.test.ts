@@ -41,3 +41,12 @@ describe('jobsToMark', () => {
     expect(jobsToMark(rows)).toEqual(['w1', 'w4']);
   });
 });
+
+describe('pickListLink', () => {
+  it('opens the store of the first line still to issue, else any line store', async () => {
+    const { pickListLink } = await import('./pickList');
+    expect(pickListLink('w1', [{ storeId: 'a', quantity: 2, issued: 2 }, { storeId: 'b', quantity: 3, issued: 1 }])).toBe('/inventory/pick-lists?workOrder=w1&store=b');
+    expect(pickListLink('w1', [{ storeId: 'a', quantity: 2, issued: 2 }])).toBe('/inventory/pick-lists?workOrder=w1&store=a');
+    expect(pickListLink('w1', [{ storeId: null, quantity: 2, issued: 0 }])).toBeNull();
+  });
+});
