@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DateInput } from '@mantine/dates';
 import { ActionIcon, Alert, Anchor, Badge, Button, Card, Group, List, Modal, NumberInput, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -7,7 +8,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ApiError, get, post, put } from '@/api/client';
 import { useAuth, P } from '@/auth/AuthContext';
 import { PartPicker, useStores } from '@/components/PartPicker';
-import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess } from '@/components/utils';
+import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 
 export type KitComponentRow = { partId: string; partNumber: string; name: string; unit: string; quantityPerKit: number; averageCost: number };
 export type KitHistoryRow = { reference?: string | null; date: string; storeCode: string; kind: 'assemble' | 'break'; kits: number; kitUnitCost: number };
@@ -164,6 +165,21 @@ function KitEditor({ partId, kit, currency, onClose }: { partId: string; kit: Ki
   );
 }
 
+/** The fields of the assemble and break dialogs: the store, how many kits, and the date (today at most). */
+export function KitMoveFields({ stores, storeId, kits, date, onStore, onKits, onDate }: {
+  stores: { id: string; code: string; name: string }[]; storeId: string | null; kits: number | ''; date: Date | string | null;
+  onStore: (v: string | null) => void; onKits: (v: number | '') => void; onDate: (v: Date | string | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Select label={t('inv.store')} required data={stores.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={onStore} />
+      <NumberInput label={t('kits.howMany')} required min={1} allowDecimal={false} value={kits} onChange={(v) => onKits(v === '' ? '' : Number(v))} />
+      <DateInput label={t('inv.date')} required maxDate={new Date()} valueFormat="DD MMM YYYY" value={date} onChange={onDate} />
+    </>
+  );
+}
+
 /** Assemble (parts out of a store, kits in) or break (kits out, parts back): the store, how many kits, and the cost of one kit before it is done. */
 function KitMoveModal({ partId, kind, kit, currency, onClose }: { partId: string; kind: 'assemble' | 'break'; kit: KitInfo; currency: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -171,15 +187,16 @@ function KitMoveModal({ partId, kind, kit, currency, onClose }: { partId: string
   const { data: stores } = useStores();
   const [storeId, setStoreId] = useState<string | null>(null);
   const [kits, setKits] = useState<number | ''>(1);
+  const [date, setDate] = useState<Date | string | null>(new Date());
   const [reserved, setReserved] = useState<KitReserved | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setReserved(null); }, [storeId, kits]);
+  useEffect(() => { setReserved(null); }, [storeId, kits, date]);
   const send = async () => {
     if (!storeId || kits === '') return;
     setBusy(true); setError(null);
     try {
-      await post(`/inventory/parts/${partId}/${kind}`, { storeId, kits, ...(kind === 'assemble' ? { confirm: reserved !== null } : {}) });
+      await post(`/inventory/parts/${partId}/${kind}`, { storeId, kits, date: toIsoDate(date), ...(kind === 'assemble' ? { confirm: reserved !== null } : {}) });
       notifySuccess(t(kind === 'assemble' ? 'kits.assembledDone' : 'kits.brokenDone'));
       await Promise.all(['kit', 'part', 'parts', 'stock-tx', 'stores', 'part-lookup'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       onClose();
@@ -192,8 +209,7 @@ function KitMoveModal({ partId, kind, kit, currency, onClose }: { partId: string
     <Modal opened onClose={onClose} title={t(kind === 'assemble' ? 'kits.assemble' : 'kits.break')}>
       <Stack>
         <Text fz="sm" c="dimmed">{t(kind === 'assemble' ? 'kits.assembleHint' : 'kits.breakHint')}</Text>
-        <Select label={t('inv.store')} required data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} />
-        <NumberInput label={t('kits.howMany')} required min={1} allowDecimal={false} value={kits} onChange={(v) => setKits(v === '' ? '' : Number(v))} />
+        <KitMoveFields stores={(stores ?? []).filter((s) => s.isActive)} storeId={storeId} kits={kits} date={date} onStore={setStoreId} onKits={setKits} onDate={setDate} />
         <Text fz="sm">{t('kits.costOfOne')}: <b>{fmtPrice(kitTotal(kit.components), currency)}</b></Text>
         {reserved && (
           <Alert color="orange" title={t('plan.reservedTitle')}>

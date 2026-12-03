@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '@/i18n';
 import { renderHtml, withoutStyles } from '@/test/render';
-import { KitPanelView, kitTotal, type KitInfo } from './KitPanel';
+import { KitMoveFields, KitPanelView, kitTotal, type KitInfo } from './KitPanel';
 
 const kit: KitInfo = {
   isKit: true,
@@ -49,5 +49,13 @@ describe('KitPanel', () => {
     const none: KitInfo = { isKit: false, components: [], usedIn: [], history: [] };
     expect(view({ info: none })).not.toContain('Make this a kit');
     expect(view({ info: none, canManage: true })).toContain('Make this a kit');
+  });
+});
+
+describe('KitMoveFields', () => {
+  it('asks for the store, how many kits and the date', () => {
+    const html = withoutStyles(renderHtml(<KitMoveFields stores={[{ id: 's1', code: 'MAIN', name: 'Main' }]} storeId="s1" kits={2} date={new Date('2026-12-02')}
+      onStore={() => {}} onKits={() => {}} onDate={() => {}} />));
+    for (const w of ['Store', 'How many kits', 'Date']) expect(html).toContain(w);
   });
 });
