@@ -15,6 +15,9 @@ public class KitComponent : TenantEntity
 /// <summary>One line of a kit definition as sent: a part and how many of it go into one kit.</summary>
 public sealed record KitComponentInput(Guid PartId, decimal QuantityPerKit);
 
+/// <summary>A component part a short kit needs on the short-for-work list: what is needed, what the store can give, and what is still short.</summary>
+public sealed record KitNeed(Guid PartId, string PartNumber, string PartName, string Unit, decimal Needed, decimal Available, decimal Short);
+
 /// <summary>Kit rules that need no database (0.34.0). The texts are English message keys: the API's translator puts them into the reader's language.</summary>
 public static class Kits
 {

@@ -467,19 +467,36 @@ public static class InventoryEndpoints
                 .Select(p => new { p.Id, p.WorkOrderId, WorkOrderNumber = db.WorkOrders.Where(w => w.Id == p.WorkOrderId).Select(w => w.Number).FirstOrDefault(),
                     DueDate = db.WorkOrders.Where(w => w.Id == p.WorkOrderId).Select(w => w.DueDate).FirstOrDefault(),
                     // Purchasing screen (requests are raised from it): the part's main name (0.28.0).
-                    p.Part!.PartNumber, PartName = p.Part.Name, p.Part.UnitOfMeasure, StoreCode = p.Store!.Code })
+                    p.Part!.PartNumber, PartName = p.Part.Name, p.Part.UnitOfMeasure, p.Part.IsKit, StoreCode = p.Store!.Code })
                 .ToDictionaryAsync(p => p.Id, ct);
+            // A short kit is not bought: it lists the component parts the store needs to assemble what is short (0.34.0), including those not short.
+            var kitIds = shorts.Where(s => info.TryGetValue(s.LineId, out var x) && x.IsKit).Select(s => s.PartId).Distinct().ToList();
+            var recipes = (await db.KitComponents.AsNoTracking().Where(k => kitIds.Contains(k.KitPartId))
+                    .Select(k => new { k.KitPartId, k.ComponentPartId, k.QuantityPerKit, k.ComponentPart!.PartNumber, PartName = k.ComponentPart.Name, k.ComponentPart.UnitOfMeasure })
+                    .ToListAsync(ct)).ToLookup(k => k.KitPartId);
+            var componentIds = recipes.SelectMany(r => r).Select(k => k.ComponentPartId).Distinct().ToList();
+            var kitStoreIds = shorts.Where(s => kitIds.Contains(s.PartId)).Select(s => s.StoreId).Distinct().ToList();
+            var partOnHand = await db.StockLevels.AsNoTracking().Where(l => componentIds.Contains(l.PartId) && kitStoreIds.Contains(l.StoreId))
+                .ToDictionaryAsync(l => (l.PartId, l.StoreId), l => l.QuantityOnHand, ct);
+            var partReserved = await db.StockReservations.AsNoTracking().Where(r => componentIds.Contains(r.PartId) && kitStoreIds.Contains(r.StoreId))
+                .ToDictionaryAsync(r => (r.PartId, r.StoreId), r => r.Reserved, ct);
+            IReadOnlyList<KitNeed>? KitParts(Guid partId, Guid storeId, decimal kitsShort) => !kitIds.Contains(partId) ? null : recipes[partId].OrderBy(k => k.PartNumber).Select(k =>
+            {
+                var needed = kitsShort * k.QuantityPerKit;
+                var available = Math.Max(partOnHand.GetValueOrDefault((k.ComponentPartId, storeId)) - partReserved.GetValueOrDefault((k.ComponentPartId, storeId)), 0m);
+                return new KitNeed(k.ComponentPartId, k.PartNumber, k.PartName, k.UnitOfMeasure, needed, available, Math.Max(needed - available, 0m));
+            }).ToList();
             return Results.Ok(shorts.Where(s => info.ContainsKey(s.LineId)).Select(s => new
             {
                 info[s.LineId].WorkOrderId, info[s.LineId].WorkOrderNumber, info[s.LineId].DueDate, s.PartId, info[s.LineId].PartNumber, info[s.LineId].PartName,
-                info[s.LineId].UnitOfMeasure, s.StoreId, info[s.LineId].StoreCode, Short = s.Short,
+                info[s.LineId].UnitOfMeasure, s.StoreId, info[s.LineId].StoreCode, Short = s.Short, info[s.LineId].IsKit, KitParts = KitParts(s.PartId, s.StoreId, s.Short),
             }).OrderBy(x => x.DueDate ?? DateOnly.MaxValue).ThenBy(x => x.WorkOrderNumber));
         }).RequirePermission(Permissions.InventoryView);
 
         // Purchase proposal (4CSQL): store levels at or below re-order, considering quantity already on order.
         t.MapGet("/proposal", async (CmmsDbContext db, Guid? siteId, Guid? storeId, CancellationToken ct) =>
         {
-            var q = db.StockLevels.AsNoTracking().Where(l => l.ReorderQuantity > 0 && l.Part!.IsActive);
+            var q = db.StockLevels.AsNoTracking().Where(l => l.ReorderQuantity > 0 && l.Part!.IsActive && !l.Part.IsKit); // kits are assembled, not bought (0.34.0)
             if (storeId is not null) q = q.Where(l => l.StoreId == storeId);
             if (siteId is not null) q = q.Where(l => l.Store!.SiteId == siteId);
             var rows = await q.Select(l => new

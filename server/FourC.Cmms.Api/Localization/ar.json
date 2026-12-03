@@ -967,6 +967,7 @@
  "Line {0}: quantity must be more than 0.": "البند {0}: يجب أن تكون الكمية أكبر من 0.",
  "Line {0}: choose the store this part should arrive in.": "البند {0}: اختر المخزن الذي ستصل إليه هذه القطعة.",
  "Line {0}: enter a description or choose a part.": "البند {0}: أدخل وصفًا أو اختر قطعة.",
+ "{0} is a kit: assemble it from its parts instead of buying it.": "{0} طقم: قم بتجميعه من أجزائه بدلاً من شرائه.",
  "Line {0}: unknown part.": "البند {0}: قطعة غير معروفة.",
  "Line {0}: the price can't be below 0.": "البند {0}: لا يمكن أن يقل السعر عن 0.",
  "Line {0}: the description can be at most 500 characters.": "البند {0}: لا يمكن أن يتجاوز الوصف 500 حرف.",
