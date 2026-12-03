@@ -1,6 +1,6 @@
 # CMX 0.32.0: Nameplates and specifications (design)
 
-Status: DRAFT for the owner's approval (builder check done; the owner answered its three open questions on 3 Dec). Written 3 Dec 2026 on branch `feature/photo-inspections-0.32.0` (cut from main `54d34dc`, tag `v0.31.0`). On the re-sorted Maximo parity roadmap (artifact version 10) this card is "Photo inspections, nameplates and specifications". The owner trimmed it to nameplates and specifications (see Non-goals). Decisions marked **(owner)** are the owner's. Everything else is the designer's call and open to correction.
+Status: APPROVED by the owner 3 Dec 2026 ("Approved, write plan"), after the builder check and the owner's answers to its three open questions. Written 3 Dec 2026 on branch `feature/photo-inspections-0.32.0` (cut from main `54d34dc`, tag `v0.31.0`). On the re-sorted Maximo parity roadmap (artifact version 10) this card is "Photo inspections, nameplates and specifications". The owner trimmed it to nameplates and specifications (see Non-goals). Decisions marked **(owner)** are the owner's. Everything else is the designer's call and open to correction.
 
 ## Why
 
