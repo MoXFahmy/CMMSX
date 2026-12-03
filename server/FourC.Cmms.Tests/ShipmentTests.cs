@@ -394,7 +394,7 @@ public class ShipmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var destinations = (await Ok(await mainKeeper.Client.GetAsync("/api/inventory/stores/destinations"))).EnumerateArray().ToList();
         Assert.Equal(["FAR", "MAIN"], destinations.Select(d => d.GetProperty("code").GetString()));
         var far = destinations.Single(d => d.GetProperty("code").GetString() == "FAR");
-        Assert.Equal(["id", "code", "name", "siteName"], far.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(["id", "code", "name", "siteId", "siteName"], far.EnumerateObject().Select(p => p.Name));
         Assert.Equal((w.Far, "Far", "Far site"), (Id(far), far.GetProperty("name").GetString(), far.GetProperty("siteName").GetString()));
 
         var (id, _, _) = await ShipAsync(w, 4, mainKeeper.Client);

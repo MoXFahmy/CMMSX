@@ -72,9 +72,9 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
     const lvl = detail?.levels.find((l) => l.storeId === s.id);
     return { value: s.id, label: detail ? `${s.code} (${fmtQty(lvl?.quantityOnHand ?? 0)} ${detail.unitOfMeasure})` : `${s.code} · ${s.name}` };
   }), [stores, detail]);
-  // Where the stores are decides whether a transfer ships: the sending store's site comes from the stores the person sees, the receiving store's from the destinations (names only).
-  const fromSite = (stores ?? []).find((s) => s.id === v.storeId)?.siteName ?? null;
-  const toSite = (destinations ?? []).find((d) => d.id === v.toStoreId)?.siteName ?? null;
+  // Where the stores are decides whether a transfer ships: the sending store's site id comes from the stores the person sees, the receiving store's from the destinations.
+  const fromSite = (stores ?? []).find((s) => s.id === v.storeId)?.siteId ?? null;
+  const toSite = (destinations ?? []).find((d) => d.id === v.toStoreId)?.siteId ?? null;
   const mode: TransferMode = serial ? 'now' : pickedMode ?? defaultMode(fromSite, toSite, serial);
   const toOpts = useMemo(() => (destinations ?? []).filter((d) => d.id !== v.storeId).map((d) => ({ value: d.id, label: `${d.code} · ${d.name} (${d.siteName})` })), [destinations, v.storeId]);
   const onHand = detail?.levels.find((l) => l.storeId === v.storeId)?.quantityOnHand;

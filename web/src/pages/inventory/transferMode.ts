@@ -22,7 +22,7 @@ export type ShipmentDetail = {
   id: string; number: string; status: ShipmentStatus; from: ShipmentEnd | null; to: ShipmentEnd | null; shippedOn: string; shippedByName?: string | null; note?: string | null;
   valueInTransit: number; lines: ShipmentLine[]; actions: ShipmentActions;
 };
-export type DestinationStore = { id: string; code: string; name: string; siteName: string };
+export type DestinationStore = { id: string; code: string; name: string; siteId: string; siteName: string };
 
 /** The receive request: each line with a quantity (what is still in transit unless the person typed another); lines with nothing to receive are left out. */
 export function receiveBody(lines: { id: string; inTransit: number }[], typed: Record<string, number | ''>, date: string | null) {

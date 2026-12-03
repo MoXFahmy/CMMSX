@@ -36,7 +36,7 @@ public static class ShipmentEndpoints
     {
         // Where a store keeper can ship to: every active store of the organization, whatever sites they see (owner ruling, §5.2), by code, name and site only.
         api.MapGet("/inventory/stores/destinations", async (CmmsDbContext db, CancellationToken ct) =>
-            await db.Stores.AllSites().AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, SiteName = s.Site!.Name }).ToListAsync(ct))
+            await db.Stores.AllSites().AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.Code).Select(s => new { s.Id, s.Code, s.Name, s.SiteId, SiteName = s.Site!.Name }).ToListAsync(ct))
             .WithTags("Shipments").RequirePermission(Permissions.InventoryTransact);
 
         var g = api.MapGroup("/inventory/shipments").WithTags("Shipments");
