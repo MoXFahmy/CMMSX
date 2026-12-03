@@ -388,6 +388,16 @@ public class NameplateReadingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var row = await RowAsync(id);
         Assert.Equal((NameplateStatus.Queued, 0, (DateTimeOffset?)null, (string?)null), (row.Status, row.Tries, row.NextTryAt, row.Failure));
 
+        // A retry is another press (ruling R13): the worker runs as the person who pressed last, so a reading started by someone else is theirs now.
+        await RoleAsync(org, "Plate recorder", ["assets.nameplate"]);
+        var recorder = await UserAsync(fx, org.Admin, "Plate recorder", name: "Rita Recorder");
+        var others = await ReadingAsync(recorder.Client, asset);
+        Assert.Equal((recorder.Id, "Rita Recorder"), ((await RowAsync(others)).RequestedById, (await RowAsync(others)).RequestedByName));
+        await SetAsync(others, NameplateStatus.Failed, NameplateFailures.NoAnswer, tries: 3);
+        await Ok(await RetryAsync(org.Admin, others));
+        var retried = await RowAsync(others);
+        Assert.Equal((NameplateStatus.Queued, org.AdminId, "Admin"), (retried.Status, retried.RequestedById, retried.RequestedByName));
+
         // The other failure messages.
         await SetAsync(id, NameplateStatus.Failed, NameplateFailures.NoPlate);
         Assert.Equal("No nameplate found in the photos", (await ViewAsync(org.Admin, id)).GetProperty("failure").GetString());

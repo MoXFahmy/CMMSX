@@ -25,6 +25,8 @@ public sealed record AiReadingsStatus(bool Available, int Ceiling, int Limit, in
 public sealed class AiProblem(int status, string message) : Exception(message)
 {
     public int Status { get; } = status;
+    /// <summary>The call-log row this refusal or failure was written to (0.32.0), when there is one; none when nothing was logged (AI off, not set up).</summary>
+    public Guid? CallId { get; init; }
 }
 
 /// <summary>Claude's answer to one press, and the call-log row it was written to.</summary>
@@ -142,7 +144,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
             return month.RenewsOn;
         }, ct);
         if (call.Result == AiResult.OverLimit)
-            throw new AiProblem(StatusCodes.Status429TooManyRequests, string.Format(pool == AiPool.Nameplate ? ReadingsUsedUp : UsedUp, limit, Translator.Date(renews)));
+            throw new AiProblem(StatusCodes.Status429TooManyRequests, string.Format(pool == AiPool.Nameplate ? ReadingsUsedUp : UsedUp, limit, Translator.Date(renews))) { CallId = call.Id };
 
         var watch = Stopwatch.StartNew();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -161,7 +163,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
             call.Result = AiResult.Failed;
             log.LogWarning(e, "AI call failed ({Feature})", feature);
             if (ct.IsCancellationRequested) throw;
-            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer);
+            throw new AiProblem(StatusCodes.Status502BadGateway, NoAnswer) { CallId = call.Id };
         }
         finally
         {

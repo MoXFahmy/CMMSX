@@ -146,7 +146,7 @@ public static class NameplateEndpoints
         return Results.Ok((await ViewsAsync(db, ai, [r], ctx.UserId, perms, ct))[0]);
     }
 
-    /// <summary>A failed reading back to the queue (another press, so the switch and allowance are checked again), its tries from the start.</summary>
+    /// <summary>A failed reading back to the queue (another press, so the switch and allowance are checked again, and it is now the retrier's), its tries from the start.</summary>
     private static async Task<IResult> RetryAsync(Guid id, CmmsDbContext db, ITenantContext ctx, PermissionService permissions, AiService ai, CancellationToken ct)
     {
         var perms = await PermsAsync(permissions, ctx);
@@ -160,6 +160,9 @@ public static class NameplateEndpoints
         r.Tries = 0;
         r.NextTryAt = null;
         r.Failure = null;
+        // Another press: the worker runs as the person who pressed last (ruling R13), so a reading someone else started is now the retrier's.
+        r.RequestedById = ctx.UserId;
+        r.RequestedByName = Clip(ctx.UserName, 200);
         await db.SaveChangesAsync(ct);
         return Results.Ok((await ViewsAsync(db, ai, [r], ctx.UserId, perms, ct))[0]);
     }
