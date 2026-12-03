@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.Phone;
 
@@ -112,5 +113,23 @@ public class StockCountTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await org.Admin.PostAsync($"/api/stock-counts/{count}/cancel", null));
         Assert.Equal("Cancelled", (await Ok(await org.Admin.GetAsync($"/api/stock-counts/{count}"))).GetProperty("status").GetString());
         Assert.DoesNotContain((await Ok(await org.Admin.GetAsync("/api/tech/stock"))).GetProperty("counts").EnumerateArray(), c => Id(c) == count);
+    }
+
+    [SkippableFact]
+    public async Task A_full_count_has_kind_full_and_no_list_and_posting_dates_what_was_counted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var (org, store, p1, p2, count) = await CountAsync();
+        var detail = await Ok(await org.Admin.GetAsync($"/api/stock-counts/{count}"));
+        Assert.Equal("Full", detail.GetProperty("kind").GetString());
+        Assert.Empty(detail.GetProperty("items").EnumerateArray());
+        Assert.Equal("Full", (await Ok(await org.Admin.GetAsync($"/api/stock-counts?storeId={store}"))).EnumerateArray().Single(c => Id(c) == count).GetProperty("kind").GetString());
+
+        // One part counted as it was (no difference), the other not counted at all.
+        await ActAsync(org.Admin, "count.line", new { countId = count, partId = p1, quantity = 5 });
+        Assert.Equal(0, (await Ok(await org.Admin.PostAsync($"/api/stock-counts/{count}/post", null))).GetProperty("adjusted").GetInt32());
+        var levels = await DbAsync(fx, db => db.StockLevels.IgnoreQueryFilters().AsNoTracking().Where(l => l.StoreId == store).ToListAsync());
+        Assert.Equal(Today, levels.Single(l => l.PartId == p1).LastCountedOn);
+        Assert.Null(levels.Single(l => l.PartId == p2).LastCountedOn);
     }
 }

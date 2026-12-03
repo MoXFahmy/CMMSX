@@ -23,7 +23,7 @@ public static class StockCountEndpoints
         g.MapGet("/", async (Guid? storeId, StockCountStatus? status, CmmsDbContext db, CancellationToken ct) =>
             await db.StockCounts.AsNoTracking().Where(c => (storeId == null || c.StoreId == storeId) && (status == null || c.Status == status))
                 .OrderByDescending(c => c.CreatedAt).Take(200)
-                .Select(c => new { c.Id, c.Name, c.StoreId, StoreCode = c.Store!.Code, c.Status, Lines = c.Lines.Count, c.CreatedAt, c.PostedAt }).ToListAsync(ct))
+                .Select(c => new { c.Id, c.Name, c.StoreId, StoreCode = c.Store!.Code, c.Status, c.Kind, Lines = c.Lines.Count, c.CreatedAt, c.PostedAt }).ToListAsync(ct))
             .RequirePermission(Permissions.InventoryView);
 
         g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
@@ -32,13 +32,19 @@ public static class StockCountEndpoints
             if (c is null) return Results.NotFound();
             var lines = await db.StockCountLines.AsNoTracking().Where(l => l.StockCountId == id)
                 .Select(l => new { l.PartId, l.Part!.PartNumber, PartName = Bilingual.Arabic && l.Part.NameAr != null ? l.Part.NameAr : l.Part.Name, l.Part.UnitOfMeasure, l.CountedQuantity, l.CountedByName, l.CountedAt }).ToListAsync(ct);
-            var partIds = lines.Select(l => l.PartId).ToList();
+            // A cycle count's list, in the order it is counted (0.34.0).
+            var items = await (from i in db.StockCountItems.AsNoTracking().Where(i => i.StockCountId == id)
+                               join p in db.Parts.AsNoTracking() on i.PartId equals p.Id
+                               orderby i.Order
+                               select new { i.PartId, p.PartNumber, PartName = Bilingual.Arabic && p.NameAr != null ? p.NameAr : p.Name, p.UnitOfMeasure }).ToListAsync(ct);
+            var partIds = lines.Select(l => l.PartId).Concat(items.Select(i => i.PartId)).Distinct().ToList();
             var levels = await db.StockLevels.AsNoTracking().Where(l => l.StoreId == c.StoreId && partIds.Contains(l.PartId))
                 .ToDictionaryAsync(l => l.PartId, l => new { l.QuantityOnHand, l.Bin }, ct);
             var moved = c.Status == StockCountStatus.Open ? await MovedSinceAsync(db, c.StoreId, lines.Select(l => (l.PartId, l.CountedAt)).ToList(), ct) : [];
             return Results.Ok(new
             {
-                c.Id, c.Name, c.StoreId, Store = new { c.Store!.Id, c.Store.Code, c.Store.Name }, c.Status, c.CreatedAt, c.PostedAt,
+                c.Id, c.Name, c.StoreId, Store = new { c.Store!.Id, c.Store.Code, c.Store.Name }, c.Status, c.Kind, c.CreatedAt, c.PostedAt,
+                Items = items.Select(i => new { i.PartId, i.PartNumber, i.PartName, i.UnitOfMeasure, levels.GetValueOrDefault(i.PartId)?.Bin }),
                 SerialPartsLeftOut = await db.StockLevels.CountAsync(l => l.StoreId == c.StoreId && l.Part!.IsSerialTracked, ct),
                 Lines = lines.OrderBy(l => levels.GetValueOrDefault(l.PartId)?.Bin).ThenBy(l => l.PartNumber).Select(l =>
                 {
@@ -73,10 +79,14 @@ public static class StockCountEndpoints
                 db.ChangeTracker.Clear(); // may run again after a dropped connection: the count and the stock are loaded afresh (0.29.1)
                 var c = await db.StockCounts.Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id, tk) ?? throw new DomainException("Count not found.");
                 if (c.Status != StockCountStatus.Open) throw new DomainException(Closed);
+                // Parts that stopped being counted since they were counted (made inactive, serial-tracked or shelf-life) are left out: no adjustment, no date.
+                var counted = c.Lines.Select(l => l.PartId).ToList();
+                var countable = await db.Parts.Where(p => counted.Contains(p.Id) && p.IsActive && !p.IsSerialTracked && !p.IsShelfItem).Select(p => p.Id).ToListAsync(tk);
+                var lines = c.Lines.Where(l => countable.Contains(l.PartId)).ToList();
                 // What was on the shelf when each part was counted, plus what moved in the store since then.
-                var moved = await MovedSinceAsync(db, c.StoreId, c.Lines.Select(l => (l.PartId, l.CountedAt)).ToList(), tk);
-                var n = await InventoryEndpoints.PostCountAsync(db, ctx, c.StoreId, DateOnly.FromDateTime(DateTime.UtcNow),
-                    c.Lines.Select(l => (l.PartId, l.CountedQuantity + moved.GetValueOrDefault(l.PartId))).ToList(), $"Stock count {c.Name}", tk);
+                var moved = await MovedSinceAsync(db, c.StoreId, lines.Select(l => (l.PartId, l.CountedAt)).ToList(), tk);
+                var n = await InventoryEndpoints.PostCountAsync(db, ctx, c.StoreId, await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, tk),
+                    lines.Select(l => (l.PartId, l.CountedQuantity + moved.GetValueOrDefault(l.PartId))).ToList(), $"Stock count {c.Name}", c.Kind, tk);
                 c.Status = StockCountStatus.Posted; c.PostedAt = DateTimeOffset.UtcNow; c.PostedById = ctx.UserId;
                 await db.SaveChangesAsync(tk);
                 return n;

@@ -35,6 +35,24 @@ public class PhoneStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task The_stock_download_marks_kits_and_carries_each_open_counts_kind()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await EmployeeAsync(org.Admin, "ME", userId: org.AdminId);
+        var store = await StoreAsync(org.Admin, org.Site);
+        var part = await PartAsync(org.Admin, store);
+        var count = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/stock-counts", new { storeId = store, name = "November" })));
+
+        var stock = await Ok(await org.Admin.GetAsync("/api/tech/stock"));
+
+        Assert.False(stock.GetProperty("parts").EnumerateArray().Single(p => Id(p) == part).GetProperty("isKit").GetBoolean());
+        var open = stock.GetProperty("counts").EnumerateArray().Single(c => Id(c) == count);
+        Assert.Equal("Full", open.GetProperty("kind").GetString());
+        Assert.Empty(open.GetProperty("items").EnumerateArray());
+    }
+
+    [SkippableFact]
     public async Task Purchase_orders_come_with_the_receive_permission()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

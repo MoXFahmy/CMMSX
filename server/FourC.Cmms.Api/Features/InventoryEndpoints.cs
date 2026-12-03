@@ -440,12 +440,12 @@ public static class InventoryEndpoints
             .RequirePermission(Permissions.InventoryView);
         t.MapPost("/stock-take", async (StockTakeInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
-            var date = i.Date ?? Today;
+            var date = i.Date ?? await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, ct);
             var note = $"Stock take {date:yyyy-MM-dd}" + (i.Notes.Clean() is { } n ? $": {n}" : "");
             var adjusted = await db.InTransactionAsync(tk =>
             {
                 db.ChangeTracker.Clear(); // may run again after a dropped connection: start from what is stored (0.29.1)
-                return PostCountAsync(db, ctx, i.StoreId, date, i.Lines.GroupBy(l => l.PartId).Select(g => (g.Key, g.Last().CountedQuantity)).ToList(), note, tk);
+                return PostCountAsync(db, ctx, i.StoreId, date, i.Lines.GroupBy(l => l.PartId).Select(g => (g.Key, g.Last().CountedQuantity)).ToList(), note, StockCountKind.Full, tk);
             }, ct);
             return Results.Ok(new { adjusted });
         }).RequirePermission(Permissions.InventoryTransact);
@@ -549,16 +549,12 @@ public static class InventoryEndpoints
     }
 
     /// <summary>
-    /// What the re-order proposal suggests for a store level: the re-order quantity, enough to reach the max level from available
-    /// stock and open orders when a max level is set, or enough to cover planned need beyond stock and open orders — whichever is
-    /// most, never below 0. With nothing reserved the last term is never positive, so the suggestion is the one before 0.3.0.
-    /// </summary>
-    /// <summary>
     /// Posts counted quantities as adjustments (the one-step stock-take and posting a stock count, 0.11.0). Returns how many parts
-    /// changed. The caller holds the transaction.
+    /// changed. Every counted part, whether or not it differed, gets its last-counted day, and, when it is classed and cycle counting is on,
+    /// its next due day (0.34.0): a full interval after a cycle count, back on its own slots after any other. The caller holds the transaction.
     /// </summary>
     internal static async Task<int> PostCountAsync(CmmsDbContext db, ITenantContext ctx, Guid storeId, DateOnly date, IReadOnlyList<(Guid PartId, decimal Counted)> lines,
-        string note, CancellationToken tk)
+        string note, StockCountKind kind, CancellationToken tk)
     {
         var count = 0;
         foreach (var (partId, counted) in lines)
@@ -573,9 +569,36 @@ public static class InventoryEndpoints
             await StockLedger.PostAsync(db, ctx, new StockPost(StockTransactionType.Adjustment, partId, storeId, diff, date, Notes: note), tk);
             count++;
         }
+        await MarkCountedAsync(db, storeId, date, lines.Select(l => l.PartId).ToList(), kind, tk);
         return count;
     }
 
+    /// <summary>Records when the counted parts were counted and, for classed ones with cycle counting on, when they are next due.</summary>
+    private static async Task MarkCountedAsync(CmmsDbContext db, Guid storeId, DateOnly date, IReadOnlyList<Guid> partIds, StockCountKind kind, CancellationToken tk)
+    {
+        if (partIds.Count == 0) return;
+        var settings = await SlaQueries.SettingsAsync(db, tk);
+        var today = await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, tk);
+        var classes = await db.StockLevels.AsNoTracking().Where(l => l.StoreId == storeId && partIds.Contains(l.PartId)).ToDictionaryAsync(l => l.PartId, l => l.AbcClass, tk);
+        foreach (var partId in partIds.Distinct())
+        {
+            if (!classes.TryGetValue(partId, out var cls)) continue; // no level in this store: nothing to date
+            var level = db.StockLevels.Where(l => l.StoreId == storeId && l.PartId == partId);
+            if (settings.Inventory.CycleCounting && cls is { } c)
+            {
+                var cycle = CycleCounts.CycleFor(settings, c);
+                var next = kind == StockCountKind.Cycle ? CountSlots.AfterCycleCount(cycle, partId, storeId, date) : CountSlots.AfterOtherCount(cycle, partId, storeId, date, today);
+                await level.ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date).SetProperty(l => l.NextCountOn, next), tk);
+            }
+            else await level.ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date), tk);
+        }
+    }
+
+    /// <summary>
+    /// What the re-order proposal suggests for a store level: the re-order quantity, enough to reach the max level from available
+    /// stock and open orders when a max level is set, or enough to cover planned need beyond stock and open orders — whichever is
+    /// most, never below 0. With nothing reserved the last term is never positive, so the suggestion is the one before 0.3.0.
+    /// </summary>
     internal static decimal SuggestedQuantity(decimal onHand, decimal reserved, decimal onOrder, decimal reorderQuantity, decimal maxLevel)
     {
         var available = onHand - reserved;
