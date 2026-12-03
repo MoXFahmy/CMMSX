@@ -68,8 +68,11 @@ public static class NameplateEndpoints
             .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxPhotos * MaxPhotoBytes + 2 * 1024 * 1024));
         api.MapGet("/assets/{id:guid}/nameplate-readings", ListAsync).WithTags("Nameplate readings").RequireAuthorization();
         api.MapGet("/nameplate-readings/{id:guid}", ViewAsync).WithTags("Nameplate readings").RequireAuthorization();
-        api.MapPost("/nameplate-readings/{id:guid}/retry", RetryAsync).WithTags("Nameplate readings").RequireAuthorization();
-        api.MapPost("/nameplate-readings/{id:guid}/discard", DiscardAsync).WithTags("Nameplate readings").RequireAuthorization();
+        api.MapPost("/nameplate-readings/{id:guid}/retry", async (Guid id, CmmsDbContext db, ITenantContext ctx, PermissionService permissions, AiService ai, CancellationToken ct) =>
+            await RetryAsync(db, ctx, ai, id, await PermsAsync(permissions, ctx), ct)).WithTags("Nameplate readings").RequireAuthorization();
+        api.MapPost("/nameplate-readings/{id:guid}/discard", async (Guid id, CmmsDbContext db, IFileStorage storage, ITenantContext ctx, PermissionService permissions, AiService ai,
+            ILoggerFactory logs, CancellationToken ct) => await DiscardAsync(db, storage, ctx, ai, logs, id, await PermsAsync(permissions, ctx), ct))
+            .WithTags("Nameplate readings").RequireAuthorization();
         api.MapPost("/nameplate-readings/{id:guid}/save", async (Guid id, NameplateSaveInput input, CmmsDbContext db, ITenantContext ctx, PermissionService permissions, CancellationToken ct) =>
             await NameplateSave.SaveAsync(db, ctx, id, input, await PermsAsync(permissions, ctx), ct)).WithTags("Nameplate readings").RequireAuthorization();
     }
@@ -148,10 +151,12 @@ public static class NameplateEndpoints
         return Results.Ok((await ViewsAsync(db, ai, [r], ctx.UserId, perms, ct))[0]);
     }
 
-    /// <summary>A failed reading back to the queue (another press, so the switch and allowance are checked again, and it is now the retrier's), its tries from the start.</summary>
-    private static async Task<IResult> RetryAsync(Guid id, CmmsDbContext db, ITenantContext ctx, PermissionService permissions, AiService ai, CancellationToken ct)
+    /// <summary>
+    /// A failed reading back to the queue (another press, so the switch and allowance are checked again, and it is now the retrier's), its tries from the start.
+    /// The web's retry and the phone's <c>nameplate.retry</c> (ruling R35) both run this.
+    /// </summary>
+    internal static async Task<IResult> RetryAsync(CmmsDbContext db, ITenantContext ctx, AiService ai, Guid id, IReadOnlySet<string> perms, CancellationToken ct)
     {
-        var perms = await PermsAsync(permissions, ctx);
         if (!NameplateAccess.CanRecord(perms)) return Results.Forbid();
         var r = await db.NameplateReadings.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (r is null || !await AssetVisibleAsync(db, r.AssetId, ct)) return Results.NotFound();
@@ -169,11 +174,14 @@ public static class NameplateEndpoints
         return Results.Ok((await ViewsAsync(db, ai, [r], ctx.UserId, perms, ct))[0]);
     }
 
-    /// <summary>Discards a reading that isn't closed: the person who pressed, or someone who may edit assets. Its photos go (rows and files); the reading stays as Discarded.</summary>
-    private static async Task<IResult> DiscardAsync(Guid id, CmmsDbContext db, IFileStorage storage, ITenantContext ctx, PermissionService permissions, AiService ai,
-        ILoggerFactory logs, CancellationToken ct)
+    /// <summary>
+    /// Discards a reading that isn't closed: the person who pressed, or someone who may edit assets. Its photos go (rows and files); the reading stays as Discarded.
+    /// The web's discard and the phone's <c>nameplate.discard</c> (ruling R35) both run this. On the phone it runs inside the change's transaction: should the
+    /// commit fail after the files went, the phone sends the change again and the reading is discarded then.
+    /// </summary>
+    internal static async Task<IResult> DiscardAsync(CmmsDbContext db, IFileStorage storage, ITenantContext ctx, AiService ai, ILoggerFactory logs, Guid id,
+        IReadOnlySet<string> perms, CancellationToken ct)
     {
-        var perms = await PermsAsync(permissions, ctx);
         if (!NameplateAccess.CanRecord(perms)) return Results.Forbid();
         var r = await db.NameplateReadings.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (r is null || !await AssetVisibleAsync(db, r.AssetId, ct)) return Results.NotFound();

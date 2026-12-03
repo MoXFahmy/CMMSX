@@ -4,6 +4,7 @@ using System.Text.Json;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Files;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.Phone;
 
@@ -226,6 +227,99 @@ public class TechNameplateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("rejected", Status(await ActAsync(org.Admin, "nameplate.save", new { readingId = Guid.NewGuid(), values = Array.Empty<object>() })));
         var viewer = await UserAsync(fx, org.Admin, "Viewer");
         Assert.Equal("rejected", Status(await ActAsync(viewer.Client, "nameplate.save", new { readingId = reading, values = Array.Empty<object>() })));
+    }
+
+    /// <summary>A press that reached the server and then failed to be read, as the worker leaves it.</summary>
+    private async Task<Guid> FailedReadingAsync(HttpClient c, Guid asset)
+    {
+        var press = Guid.NewGuid();
+        await PhotoAsync(c, asset, press);
+        await PhotoAsync(c, asset, press);
+        Assert.Equal("done", Status(await ActAsync(c, "nameplate.read", new { readingClientId = press })));
+        var id = (await RowByClientAsync(press))!.Id;
+        await DbAsync(fx, db => db.NameplateReadings.IgnoreQueryFilters().Where(r => r.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.Status, NameplateStatus.Failed).SetProperty(r => r.Failure, NameplateFailures.NoAnswer)
+            .SetProperty(r => r.Tries, 3).SetProperty(r => r.NextTryAt, DateTimeOffset.UtcNow.AddMinutes(8))));
+        return id;
+    }
+
+    private Task<NameplateReading> RowAsync(Guid id) =>
+        DbAsync(fx, db => db.NameplateReadings.IgnoreQueryFilters().AsNoTracking().SingleAsync(r => r.Id == id));
+
+    private async Task<bool> StoredAsync(string key)
+    {
+        await using var s = await fx.Factory!.Services.GetRequiredService<IFileStorage>().OpenReadAsync(key);
+        return s is not null;
+    }
+
+    [SkippableFact]
+    public async Task Failed_reading_retried_from_the_phone_is_queued_again()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var asset = await AssetAsync(org);
+        var tech = await UserAsync(fx, org.Admin, "Technician", name: "Tina Tech");
+        var id = await FailedReadingAsync(org.Admin, asset);
+
+        // Another press (ruling R35, the web's retry): queued again from the start, and now the reading of the person who pressed Retry.
+        var retry = Guid.NewGuid();
+        Assert.Equal("done", Status(await ActAsync(tech.Client, "nameplate.retry", new { readingId = id }, clientId: retry)));
+        var row = await RowAsync(id);
+        Assert.Equal((NameplateStatus.Queued, 0, (DateTimeOffset?)null, (string?)null), (row.Status, row.Tries, row.NextTryAt, row.Failure));
+        Assert.Equal((tech.Id, "Tina Tech"), (row.RequestedById, row.RequestedByName));
+        // The same send twice is the stored answer.
+        Assert.Equal("done", Status(await ActAsync(tech.Client, "nameplate.retry", new { readingId = id }, clientId: retry)));
+
+        // Refusals are rejected changes with the server's words, and change nothing.
+        var notFailed = await ActAsync(tech.Client, "nameplate.retry", new { readingId = id });
+        Assert.Equal(("rejected", "Only a failed reading can be tried again."), (Status(notFailed), Message(notFailed)));
+        var gone = await ActAsync(tech.Client, "nameplate.retry", new { readingId = Guid.NewGuid() });
+        Assert.Equal(("rejected", "This reading no longer exists."), (Status(gone), Message(gone)));
+        var viewer = await UserAsync(fx, org.Admin, "Viewer");
+        var denied = await ActAsync(viewer.Client, "nameplate.retry", new { readingId = id });
+        Assert.Equal(("rejected", "You don't have permission to do this."), (Status(denied), Message(denied)));
+
+        var off = await FailedReadingAsync(org.Admin, asset);
+        await Ok(await AiSettingsTests.PutSettingsAsync(org.Admin, s => s["aiNameplateLimit"] = 0));
+        var refused = await ActAsync(org.Admin, "nameplate.retry", new { readingId = off });
+        Assert.Equal(("rejected", "Nameplate readings are off for this organization."), (Status(refused), Message(refused)));
+        var kept = await RowAsync(off);
+        Assert.Equal((NameplateStatus.Failed, org.AdminId), (kept.Status, kept.RequestedById));
+    }
+
+    [SkippableFact]
+    public async Task Failed_reading_discarded_from_the_phone_loses_its_photos()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var asset = await AssetAsync(org);
+        var presser = await UserAsync(fx, org.Admin, "Technician", name: "Tech One");
+        var other = await UserAsync(fx, org.Admin, "Technician", name: "Tech Two");
+        var id = await FailedReadingAsync(presser.Client, asset);
+        var keys = (await PhotosAsync(id)).Select(p => p.StorageKey).ToList();
+        Assert.Equal(2, keys.Count);
+
+        // Someone else's reading, without "Edit assets": refused, nothing changes.
+        var denied = await ActAsync(other.Client, "nameplate.discard", new { readingId = id });
+        Assert.Equal(("rejected", "You don't have permission to do this."), (Status(denied), Message(denied)));
+        Assert.Equal(NameplateStatus.Failed, (await RowAsync(id)).Status);
+
+        var discard = Guid.NewGuid();
+        Assert.Equal("done", Status(await ActAsync(presser.Client, "nameplate.discard", new { readingId = id }, clientId: discard)));
+        var row = await RowAsync(id);
+        Assert.Equal((NameplateStatus.Discarded, presser.Id), (row.Status, row.ClosedById));
+        Assert.Empty(await PhotosAsync(id));
+        foreach (var key in keys) Assert.False(await StoredAsync(key));
+        Assert.Empty((await Ok(await presser.Client.GetAsync("/api/tech/nameplate-readings"))).EnumerateArray());
+
+        // The same send twice is the stored answer; another discard or a retry of a closed reading is refused.
+        Assert.Equal("done", Status(await ActAsync(presser.Client, "nameplate.discard", new { readingId = id }, clientId: discard)));
+        var again = await ActAsync(presser.Client, "nameplate.discard", new { readingId = id });
+        Assert.Equal(("rejected", AlreadyClosed), (Status(again), Message(again)));
+        var retry = await ActAsync(presser.Client, "nameplate.retry", new { readingId = id });
+        Assert.Equal(("rejected", AlreadyClosed), (Status(retry), Message(retry)));
+        var gone = await ActAsync(presser.Client, "nameplate.discard", new { readingId = Guid.NewGuid() });
+        Assert.Equal(("rejected", "This reading no longer exists."), (Status(gone), Message(gone)));
     }
 
     [SkippableFact]

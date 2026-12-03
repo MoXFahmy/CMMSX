@@ -14,13 +14,15 @@ namespace FourC.Cmms.Api.Features;
 
 /// <summary>
 /// Nameplate readings from the phone (0.32.0): the photos of a press (a Draft reading the phone names with its own id), the press itself
-/// (<c>nameplate.read</c>, Draft to Queued), saving the checked values (<c>nameplate.save</c>) and the phone's list of its waiting readings.
+/// (<c>nameplate.read</c>, Draft to Queued), saving the checked values (<c>nameplate.save</c>), trying a failed reading again or discarding it
+/// (<c>nameplate.retry</c>, <c>nameplate.discard</c>, ruling R35) and the phone's list of its waiting readings.
 /// Every refusal is thrown as <see cref="Rejected"/> before anything is written, so nothing is left half-done.
 /// </summary>
 public static partial class TechEndpoints
 {
     private sealed record ReadPayload(Guid ReadingClientId);
     private sealed record SavePayload(Guid ReadingId, List<SaveValue>? Values, string? AlsoOnPlate);
+    private sealed record ReadingIdPayload(Guid ReadingId);
 
     private const string ReadingGone = "This reading no longer exists.";
     private const string ReadingOtherAsset = "This reading belongs to another asset.";
@@ -88,9 +90,24 @@ public static partial class TechEndpoints
     }
 
     /// <summary>Saves the checked values as the web does; any refusal (a reading saved on the web first included) is a rejected change with its message.</summary>
-    private static async Task<Answer> NameplateSaveAsync(CmmsDbContext db, ITenantContext ctx, HashSet<string> allowed, SavePayload p, CancellationToken ct)
+    private static async Task<Answer> NameplateSaveAsync(CmmsDbContext db, ITenantContext ctx, HashSet<string> allowed, SavePayload p, CancellationToken ct) =>
+        Outcome(await NameplateSave.SaveAsync(db, ctx, p.ReadingId, new NameplateSaveInput(p.Values ?? [], p.AlsoOnPlate), allowed, ct));
+
+    /// <summary>A failed reading back to the queue, as the web's Retry does (another press: it is now this person's).</summary>
+    private static async Task<Answer> NameplateRetryAsync(CmmsDbContext db, ITenantContext ctx, AiService ai, HashSet<string> allowed, ReadingIdPayload p, CancellationToken ct) =>
+        Outcome(await NameplateEndpoints.RetryAsync(db, ctx, ai, p.ReadingId, allowed, ct));
+
+    /// <summary>Discards a reading and its photos, as the web's Discard does.</summary>
+    private static async Task<Answer> NameplateDiscardAsync(CmmsDbContext db, IFileStorage storage, ITenantContext ctx, AiService ai, ILoggerFactory logs, HashSet<string> allowed,
+        ReadingIdPayload p, CancellationToken ct) =>
+        Outcome(await NameplateEndpoints.DiscardAsync(db, storage, ctx, ai, logs, p.ReadingId, allowed, ct));
+
+    /// <summary>
+    /// A web answer as the phone's: 2xx is done; anything else is a rejected change with the server's message (ruling R21), never done.
+    /// Thrown, so whatever the refused call wrote is rolled back with the change.
+    /// </summary>
+    private static Answer Outcome(IResult result)
     {
-        var result = await NameplateSave.SaveAsync(db, ctx, p.ReadingId, new NameplateSaveInput(p.Values ?? [], p.AlsoOnPlate), allowed, ct);
         var status = result is IStatusCodeHttpResult { StatusCode: { } code } ? code : result is ForbidHttpResult ? StatusCodes.Status403Forbidden : StatusCodes.Status200OK;
         if (status is >= 200 and < 300) return new Answer("done");
         throw new Rejected(status switch
