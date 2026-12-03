@@ -62,6 +62,14 @@ describe('the sections (§7.5)', () => {
     expect(String(lookup(ar, 'trust.access.p4'))).toContain('CWorks');
   });
 
+  it('says only a saved reading keeps its nameplate photos (0.32.0)', () => {
+    const text = String(lookup(en, 'trust.ai.i5'));
+    expect(text).toContain('When the reading is saved, its photos stay on the asset');
+    expect(text).toContain('discarded, or nobody saves it within a month, its photos are deleted');
+    expect(text).not.toContain('The photos stay on the asset');
+    expect(String(lookup(ar, 'trust.ai.i5'))).toContain('حُذفت صورها');
+  });
+
   it('keeps product names in Latin script in Arabic', () => {
     const arabic = JSON.stringify((ar as { trust: unknown }).trust);
     for (const name of ['CMX', 'AWS', 'Anthropic', 'Firebase']) expect(arabic).toContain(name);

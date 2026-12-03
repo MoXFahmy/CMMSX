@@ -338,8 +338,9 @@ photos already on assets, or when someone only opens an asset. Anthropic's terms
 Claude only transcribes what is printed. CMX itself does the unit conversion, the range marks, the list matching and the ticks.
 Text printed on a plate is only ever a proposed value: it can't change anything without a person's tick.
 
-The photos and what was read are kept for the reading's life: until it is saved or discarded, or for 30 days at most. Logs carry
-ids only, never photos or plate text.
+Only a saved reading's photos stay: they become the asset's nameplate photos. Discarding a reading deletes its photos, and a
+reading nobody saves or discards in 30 days is discarded the same way. What was read stays with the reading in the organization's
+own database. Logs carry ids only, never photos or plate text.
 
 ## Not in this version
 
