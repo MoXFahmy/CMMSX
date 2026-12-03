@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconPlus, IconTrash, IconAdjustmentsHorizontal } from '@tabler/icons-react';
 import type { CustomField } from '@/api/types';
 import { pick } from '@/components/bilingual';
-import { choiceUsable, parseSpecParam, rangeOk, SPEC_MAX_ROWS, specParams, type SpecFilterTerm } from './specFilter';
+import { choiceUsable, rangeOk, rowsFromAddress, SPEC_MAX_ROWS, specParams, type SpecFilterTerm } from './specFilter';
 
 type Row = { id: number; key: string; kind: SpecFilterTerm['kind']; from: string; to: string; values: string[]; text: string };
 
@@ -26,7 +26,7 @@ function toRow(term: SpecFilterTerm): Row {
 }
 const toTerm = (r: Row): SpecFilterTerm =>
   r.kind === 'range' ? { key: r.key, kind: 'range', from: r.from, to: r.to } : r.kind === 'choice' ? { key: r.key, kind: 'choice', values: r.values } : { key: r.key, kind: 'contains', text: r.text };
-const fromParams = (values: string[]): Row[] => values.map(parseSpecParam).filter((x): x is SpecFilterTerm => x !== null).map(toRow);
+const fromParams = (values: string[], keys: string[] | null): Row[] => rowsFromAddress(values, keys).map(toRow);
 
 type Props = {
   fields: CustomField[]; categoryId: string | null;
@@ -41,26 +41,24 @@ type Props = {
 export function SpecFilter({ fields, categoryId, values, onChange }: Props) {
   const { t } = useTranslation();
   const options = filterFields(fields, categoryId);
-  const [rows, setRows] = useState<Row[]>(() => fromParams(values));
+  // Until the fields are known nothing is dropped from the address's terms; after, only terms whose field applies to the category stay.
+  const keys = fields.length > 0 ? options.map((f) => f.key) : null;
+  const [rows, setRows] = useState<Row[]>(() => fromParams(values, keys));
   const [open, setOpen] = useState(false);
-  const written = useRef(values.join('\n'));
+  const addressOf = (vals: string[]) => `${categoryId ?? ''}|${vals.join('\n')}`;
+  const written = useRef(addressOf(values));
 
-  // The address changed by itself (a view was applied, filters cleared, the category changed): show its rows.
-  const urlKey = values.join('\n');
+  // The address changed by itself (a view was applied, back or forward, filters cleared, the category changed): show the rows it holds.
+  // The category and its terms arrive together, so one key covers both.
+  const addressKey = addressOf(values);
   useEffect(() => {
-    if (urlKey !== written.current) { written.current = urlKey; setRows(fromParams(values)); }
-  }, [urlKey]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Another category has other ratings: start with no rows (the page clears the `spec` values with the category change).
-  const lastCategory = useRef(categoryId);
-  useEffect(() => {
-    if (lastCategory.current !== categoryId) { lastCategory.current = categoryId; written.current = ''; setRows([]); }
-  }, [categoryId]);
+    if (addressKey !== written.current) { written.current = addressKey; setRows(fromParams(values, keys)); }
+  }, [addressKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const update = (next: Row[]) => {
     setRows(next);
     const out = specParams(next.map(toTerm));
-    written.current = out.join('\n');
+    written.current = addressOf(out);
     onChange(out);
   };
   const change = (id: number, patch: Partial<Row>) => update(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));

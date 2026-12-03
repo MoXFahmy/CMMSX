@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toQuery } from '@/api/client';
 import { apiQuery } from '@/components/list/apiQueries';
 import { viewQuery } from '@/components/list/useListParams';
-import { cleanSpecParams, parseSpecParam, specParams, SPEC_MAX_ROWS } from './specFilter';
+import { cleanSpecParams, parseSpecParam, rowsFromAddress, specParams, SPEC_MAX_ROWS } from './specFilter';
 
 describe('specParams', () => {
   it('writes a range, a choice and a contains term', () => {
@@ -82,5 +82,23 @@ describe('the filter in the address, the query and the saved view', () => {
 
   it('other lists still join a list of values with commas', () => {
     expect(toQuery({ status: ['Open', 'Closed'] })).toBe('?status=Open%2CClosed');
+  });
+});
+
+describe('rowsFromAddress', () => {
+  const address = ['power_kw:15..22', 'insulation_class:=F|H', 'pipe_mm:~50', 'junk'];
+
+  it('shows the terms of an address whose category and spec values changed together (a saved view, back)', () => {
+    const rows = rowsFromAddress(address, ['power_kw', 'insulation_class']);
+    expect(specParams(rows)).toEqual(['power_kw:15..22', 'insulation_class:=F|H']);
+  });
+
+  it('drops terms whose field does not apply to the category, and unreadable ones', () => {
+    expect(rowsFromAddress(address, ['pipe_mm']).map((r) => r.key)).toEqual(['pipe_mm']);
+    expect(rowsFromAddress(address, [])).toEqual([]);
+  });
+
+  it('keeps every readable term while the fields are not loaded yet', () => {
+    expect(rowsFromAddress(address, null)).toHaveLength(3);
   });
 });

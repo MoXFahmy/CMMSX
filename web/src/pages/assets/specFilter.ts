@@ -71,3 +71,12 @@ export function parseSpecParam(raw: string): SpecFilterTerm | null {
 
 /** The `spec` values of an address that the server will accept; anything else (a hand-typed address) is left out. */
 export const cleanSpecParams = (values: string[]): string[] => values.filter((v) => parseSpecParam(v) !== null);
+
+/**
+ * The filter rows an address shows: its terms that can be read and, once the category's rating fields are known (`keys`), only those
+ * whose field applies to it. `keys` null means the fields haven't loaded yet, so nothing is dropped. Applying a saved view or going
+ * back changes the category and the terms together; this is the one place that decides what rows result.
+ */
+export function rowsFromAddress(values: string[], keys: string[] | null): SpecFilterTerm[] {
+  return values.map(parseSpecParam).filter((t): t is SpecFilterTerm => t !== null && (keys === null || keys.includes(t.key)));
+}

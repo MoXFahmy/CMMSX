@@ -29,10 +29,10 @@ export function ComparePage() {
   const countOk = ids.length >= COMPARE_MIN && ids.length <= COMPARE_MAX;
 
   const results = useQueries({ queries: ids.slice(0, COMPARE_MAX + 1).map((id) => ({ queryKey: ['asset', id], queryFn: () => get<AssetDetail>(`/assets/${id}`), enabled: countOk })) });
-  const { data: fields } = useQuery({ queryKey: ['custom-fields', 'Asset'], queryFn: () => get<CustomField[]>('/custom-fields', { entityType: 'Asset' }), enabled: countOk });
+  const { data: fields, isLoading: fieldsLoading, error: fieldsError } = useQuery({ queryKey: ['custom-fields', 'Asset'], queryFn: () => get<CustomField[]>('/custom-fields', { entityType: 'Asset' }), enabled: countOk });
 
-  const loading = countOk && (results.some((r) => r.isLoading) || !fields);
-  const failed = results.find((r) => r.error)?.error;
+  const loading = countOk && (results.some((r) => r.isLoading) || fieldsLoading);
+  const failed = results.find((r) => r.error)?.error ?? fieldsError;
   const assets = results.map((r) => r.data).filter((a): a is AssetDetail => !!a);
   const verdict = countOk && !loading && !failed ? canCompare(assets) : null;
 
