@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Files;
 using static FourC.Cmms.Tests.ImportFiles;
 using static FourC.Cmms.Tests.Loop;
@@ -129,29 +130,49 @@ public class SpecificationFieldTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
-    public async Task Detail_has_the_newest_nameplate_photo()
+    public async Task Detail_has_the_first_photo_of_the_latest_saved_reading()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx);
         var (id, _) = await NewAssetAsync(org);
         Assert.Equal(JsonValueKind.Null, (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").ValueKind);
+        var now = DateTimeOffset.UtcNow;
 
-        Task<Guid> Add(bool plate, string name) => DbAsync(fx, async db =>
+        Task<Guid> Reading(NameplateStatus status, DateTimeOffset? closed) => DbAsync(fx, async db =>
         {
-            var a = new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = id, FileName = name, ContentType = "image/jpeg", StorageKey = $"{org.Tenant}/{name}", IsNameplate = plate };
+            var r = new NameplateReading { TenantId = org.Tenant, AssetId = id, Status = status, ClosedAt = closed };
+            db.NameplateReadings.Add(r);
+            await db.SaveChangesAsync();
+            return r.Id;
+        });
+        Task<Guid> Add(string name, bool plate, Guid? reading, int seconds) => DbAsync(fx, async db =>
+        {
+            var a = new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = id, FileName = name, ContentType = "image/jpeg", StorageKey = $"{org.Tenant}/{name}",
+                IsNameplate = plate, NameplateReadingId = reading, CreatedAt = now.AddSeconds(seconds) };
             db.Attachments.Add(a);
             await db.SaveChangesAsync();
             return a.Id;
         });
 
-        var older = await Add(true, "plate-old.jpg");
-        await Task.Delay(50);
-        var newest = await Add(true, "plate-new.jpg");
-        await Task.Delay(50);
-        await Add(false, "ordinary.jpg"); // newer still, but not a nameplate
+        // A flagged photo that belongs to no reading is not it.
+        await Add("loose.jpg", true, null, 0);
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").ValueKind);
+
+        var older = await Reading(NameplateStatus.Saved, now.AddMinutes(-10));
+        var olderFirst = await Add("old-1.jpg", true, older, 1);
+        await Add("old-2.jpg", true, older, 2);
+        Assert.Equal(olderFirst, (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").GetGuid());
+
+        var newer = await Reading(NameplateStatus.Saved, now.AddMinutes(-5));
+        var newerFirst = await Add("new-1.jpg", true, newer, 11);
+        await Add("new-2.jpg", true, newer, 12);
+        // A discarded reading closed later, and an unflagged photo of the newer reading, don't count.
+        var discarded = await Reading(NameplateStatus.Discarded, now);
+        await Add("gone-1.jpg", true, discarded, -5);
+        await Add("ordinary.jpg", false, newer, -9);
 
         var got = (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").GetGuid();
-        Assert.Equal(newest, got);
-        Assert.NotEqual(older, got);
+        Assert.Equal(newerFirst, got);
+        Assert.NotEqual(olderFirst, got);
     }
 }

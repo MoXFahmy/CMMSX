@@ -424,12 +424,17 @@ public static class AssetEndpoints
             .Select(x => Enum.TryParse<T>(x, true, out var e) ? (T?)e : null).OfType<T>().ToList();
 
     /// <summary>
-    /// The asset's nameplate photo for now (0.32.0 R1): its newest attachment flagged as a nameplate, or null. A later release picks the
-    /// photo of the latest saved reading instead; this is the one place that rule lives.
+    /// The asset's nameplate photo (0.32.0, ruling R1): the first photo (oldest) of its most recently saved reading (newest close) that is flagged
+    /// as a nameplate photo, or null when there is none. This is the one place that rule lives.
     /// </summary>
-    private static Task<Guid?> NameplatePhotoIdAsync(CmmsDbContext db, Guid assetId, CancellationToken ct) =>
-        db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == assetId && x.IsNameplate)
-            .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+    private static async Task<Guid?> NameplatePhotoIdAsync(CmmsDbContext db, Guid assetId, CancellationToken ct)
+    {
+        var reading = await db.NameplateReadings.AsNoTracking().Where(r => r.AssetId == assetId && r.Status == NameplateStatus.Saved)
+            .OrderByDescending(r => r.ClosedAt).ThenByDescending(r => r.Id).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
+        if (reading is null) return null;
+        return await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == assetId && x.IsNameplate && x.NameplateReadingId == reading)
+            .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+    }
 
     /// <summary>The checks that need no database (shared with the import).</summary>
     internal static Validator AssetRules(AssetInput i, Guid? id, bool requireNumber)
@@ -450,13 +455,21 @@ public static class AssetEndpoints
     }
 
     /// <summary>The custom-field values to keep (defined keys only), with required and type rules added to <paramref name="v"/>.</summary>
-    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, AssetInput i)
+    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, AssetInput i) =>
+        CustomFieldValues(v, defs, i.CategoryId, i.CustomFields, "customFields.");
+
+    /// <summary>
+    /// The same rules for values given as they are (a saved nameplate reading, 0.32.0): only fields that apply to <paramref name="categoryId"/> are
+    /// looked at, and their errors are filed under <paramref name="errorPrefix"/> plus the key.
+    /// </summary>
+    internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, Guid? categoryId,
+        IReadOnlyDictionary<string, string?>? values, string errorPrefix)
     {
         var custom = new Dictionary<string, string?>();
-        foreach (var d in defs.Where(d => d.CategoryIds.Count == 0 || (i.CategoryId is { } cat && d.CategoryIds.Contains(cat))))
+        foreach (var d in defs.Where(d => d.CategoryIds.Count == 0 || (categoryId is { } cat && d.CategoryIds.Contains(cat))))
         {
-            var raw = i.CustomFields?.GetValueOrDefault(d.Key).Clean();
-            var key = $"customFields.{d.Key}";
+            var raw = values?.GetValueOrDefault(d.Key).Clean();
+            var key = $"{errorPrefix}{d.Key}";
             if (raw is null) { if (d.IsRequired) v.Add(key, $"{d.Label} is required."); continue; }
             // A specification (0.32.0) holds a single value, a pair ("400/690") or a range ("380-415"); it is stored in one canonical form.
             if (d is { IsSpecification: true, DataType: CustomFieldType.Number } && Rating.TryParse(raw, out var rating)) raw = rating.ToStored();

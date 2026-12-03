@@ -70,6 +70,8 @@ public static class NameplateEndpoints
         api.MapGet("/nameplate-readings/{id:guid}", ViewAsync).WithTags("Nameplate readings").RequireAuthorization();
         api.MapPost("/nameplate-readings/{id:guid}/retry", RetryAsync).WithTags("Nameplate readings").RequireAuthorization();
         api.MapPost("/nameplate-readings/{id:guid}/discard", DiscardAsync).WithTags("Nameplate readings").RequireAuthorization();
+        api.MapPost("/nameplate-readings/{id:guid}/save", async (Guid id, NameplateSaveInput input, CmmsDbContext db, ITenantContext ctx, PermissionService permissions, CancellationToken ct) =>
+            await NameplateSave.SaveAsync(db, ctx, id, input, await PermsAsync(permissions, ctx), ct)).WithTags("Nameplate readings").RequireAuthorization();
     }
 
     /// <summary>
@@ -301,14 +303,14 @@ public static class NameplateEndpoints
 
     private static bool Closed(NameplateStatus s) => s is NameplateStatus.Saved or NameplateStatus.Discarded;
 
-    private static async Task<bool> AssetVisibleAsync(CmmsDbContext db, Guid assetId, CancellationToken ct) =>
+    internal static async Task<bool> AssetVisibleAsync(CmmsDbContext db, Guid assetId, CancellationToken ct) =>
         await db.Assets.AnyAsync(a => a.Id == assetId, ct) && await SiteAccess.VisibleAsync(db, "Asset", assetId, ct);
 
     private static async Task<IReadOnlySet<string>> PermsAsync(PermissionService permissions, ITenantContext ctx) =>
         ctx.UserId is { } userId ? await permissions.GetAsync(userId) : new HashSet<string>();
 
     /// <summary>A refusal with its (already translated) message.</summary>
-    private static IResult Refuse(int status, string translated) => Results.Problem(title: translated, statusCode: status);
+    internal static IResult Refuse(int status, string translated) => Results.Problem(title: translated, statusCode: status);
 
     private static string Clip(string? s, int max) => s is null ? "" : s.Length > max ? s[..max] : s;
 }

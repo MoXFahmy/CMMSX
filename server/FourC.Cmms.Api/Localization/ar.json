@@ -1600,5 +1600,9 @@
  "Only a failed reading can be tried again.": "لا يمكن إعادة المحاولة إلا لقراءة فشلت.",
  "No nameplate found in the photos": "لم يُعثر على لوحة تعريفية في الصور",
  "Couldn't read the plate": "تعذّرت قراءة اللوحة",
- "The AI assistant didn't answer": "لم يُجب المساعد الذكي"
+ "The AI assistant didn't answer": "لم يُجب المساعد الذكي",
+ "This reading isn't ready to save.": "هذه القراءة ليست جاهزة للحفظ بعد.",
+ "This field can't be saved from a nameplate reading.": "لا يمكن حفظ هذا الحقل من قراءة اللوحة التعريفية.",
+ "Each field can be sent only once.": "يمكن إرسال كل حقل مرة واحدة فقط.",
+ "Choose a brand from the list.": "اختر علامة تجارية من القائمة."
 }
