@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { fetchBundle, fetchMe, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, setTechUser, SignedOut } from './api';
+import { Anchor } from '@mantine/core';
+import { notifications } from '@mantine/notifications';
+import { useNavigate } from 'react-router';
+import { fetchBundle, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, setTechUser, SignedOut } from './api';
 import { confirmUser, forgetUser, type IdentityDeps } from './identity';
 import { drain, retryNow, type QueuedChange, type SendResult } from './outbox';
 import { stillShown, type SentChange } from './overlay';
@@ -11,6 +14,9 @@ import { stillPaused } from './pause';
 import i18n from '@/i18n';
 import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
+import type { NameplateReadingView } from '@/api/types';
+import { POLL_MS } from '@/components/nameplate/review';
+import { assetLabel, noticeText, phoneReadings, savedReadings, syncReadings, type NewChange, type PhoneReading } from './nameplate';
 import type { Subscription } from '@/subscription';
 import type { Support } from '@/support';
 
@@ -42,6 +48,10 @@ type TechState = {
   problem?: string;
   refresh(): Promise<void>; drainNow(now?: boolean): Promise<void>;
   add(change: { type: string; workOrderId?: string; payload: unknown }, file?: { blob: Blob; fileName: string }): Promise<void>;
+  /** Queues several changes in order, then sends (a nameplate press: its photos, then the read). */
+  addAll(items: NewChange[]): Promise<void>;
+  /** Nameplate readings (0.32.0): mine as the server last listed them, with the presses and answers still on the phone on top. */
+  nameplate: PhoneReading[];
   retry(c: QueuedChange, force?: boolean): Promise<void>; discard(c: QueuedChange): Promise<void>;
   /** Signs this device out and wipes the jobs on it (the queue waits for its owner); false when there is no signal. */
   signOut(): Promise<boolean>;
@@ -74,6 +84,16 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const [paused, setPaused] = useState(false);
   const [support, setSupport] = useState<Support | null>();
   const [supportVisits, setSupportVisits] = useState<string[]>();
+  // Nameplate readings (0.32.0): the server's list, when it was fetched, and the nameplate changes sent since (kept apart from the
+  // jobs' sent changes, which are let go by the jobs' own fetch).
+  const [readings, setReadings] = useState<NameplateReadingView[]>([]);
+  const [readingsAt, setReadingsAt] = useState<number>();
+  const [nameplateSent, setNameplateSent] = useState<SentChange[]>([]);
+  const syncing = useRef(false);
+  const navigate = useNavigate();
+  /** For the notices: the latest places and jobs (asset numbers) and navigate, without making the sync depend on them. */
+  const latest = useRef({ places, bundle, navigate });
+  useEffect(() => { latest.current = { places, bundle, navigate }; }, [places, bundle, navigate]);
   const draining = useRef(false);
   const user = useRef<string | undefined>(undefined);
   /** Whether the server has confirmed who is signed in since the view opened (not yet after an offline start). */
@@ -84,7 +104,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
   /** The server said this device was signed out: forget the jobs and places on the phone (the queue stays with its owner). */
   const revoked = useCallback(async () => {
     if (user.current) await wipeCopy(user.current);
-    setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]); setPhase('revoked');
+    setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]); setReadings([]); setNameplateSent([]); setPhase('revoked');
   }, []);
 
   /**
@@ -120,8 +140,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (!me.employeeId) { window.location.replace('/'); return false; }
       if (me.userId !== user.current) {
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
-        setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]);
+        setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]); setNameplateSent([]); setReadingsAt(undefined);
         setNotes((await getMeta<Note[]>(`notes:${me.userId}`)) ?? []);
+        setReadings(await savedReadings(me.userId, getMeta));
         await reloadQueue();
       }
       await contact();
@@ -132,6 +153,45 @@ export function TechProvider({ children }: { children: ReactNode }) {
       return false;
     }
   }, [contact, ended, reloadQueue, rememberSubscription, rememberSupport]);
+
+  /** A nameplate reading is ready or failed (0.32.0): one notice, which opens it (none while the person is looking at it already). */
+  const tell = useCallback((r: NameplateReadingView) => {
+    const id = `nameplate-${r.id}`;
+    const href = `/tech/nameplate-reading/${r.id}`;
+    const open = window.location.pathname.replace(/\/$/, '');
+    if (open === href || (r.clientId && open === `/tech/nameplate-reading/${r.clientId}`)) return;
+    const { places: p, bundle: b, navigate: go } = latest.current;
+    notifications.show({
+      id, color: r.status === 'Ready' ? 'teal' : 'orange', autoClose: false,
+      message: (
+        <Anchor href={href} size="sm" onClick={(e) => { e.preventDefault(); notifications.hide(id); go(href); }}>
+          {noticeText(r, assetLabel(r.assetId, p, b?.jobs))}
+        </Anchor>
+      ),
+    });
+  }, []);
+
+  /**
+   * My nameplate readings (0.32.0), with each refresh and while one is being read: kept for an offline start, and a notice for each
+   * newly ready or failed one. Best effort, as the subscription check: without an answer the phone keeps its list.
+   */
+  const syncNameplates = useCallback(async (background: boolean) => {
+    const id = user.current;
+    if (!id || syncing.current) return;
+    syncing.current = true;
+    const started = Date.now();
+    try {
+      const r = await syncReadings(id, { fetch: () => fetchNameplateReadings(background), getMeta, setMeta });
+      if (!r || user.current !== id) return;
+      setReadings(r.readings);
+      setReadingsAt(started);
+      setNameplateSent((s) => stillShown(s, started));
+      for (const x of r.notice) tell(x);
+    } catch (e) {
+      if (e instanceof SignedOut) await ended(e);
+      else if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);
+    } finally { syncing.current = false; }
+  }, [ended, tell]);
 
   // `background`: a timer asked (R49), so the server doesn't count the calls as the person's use.
   const run = useCallback(async (background: boolean) => {
@@ -157,6 +217,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
       try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
+      await syncNameplates(background);
       await contact();
       setLastRefresh(Date.now());
       setProblem(undefined);
@@ -165,7 +226,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);
       else if (e instanceof SignedOut) await ended(e);
     } finally { setBusy(false); }
-  }, [contact, ended, ensureUser, rememberSubscription, rememberSupport]);
+  }, [contact, ended, ensureUser, rememberSubscription, rememberSupport, syncNameplates]);
   const refresh = useCallback(() => run(false), [run]);
   const refreshOnTimer = useCallback(() => run(true), [run]);
 
@@ -179,7 +240,10 @@ export function TechProvider({ children }: { children: ReactNode }) {
     try {
       const r = await drain(idbOutboxStore(), id, async (c, f) => (last = await sendChange(c, f)), Date.now, (_c, text) => {
         setNotes((n) => { const next = [{ at: new Date().toISOString(), text }, ...n].slice(0, 20); void setMeta(`notes:${id}`, next); return next; });
-      }, { ignoreBackoff: now, onSent: (c) => setSent((s) => [...s, { ...c, sentAt: Date.now() }]) });
+      }, { ignoreBackoff: now, onSent: (c) => {
+        const done = { ...c, sentAt: Date.now() };
+        if (c.type.startsWith('nameplate.')) setNameplateSent((s) => [...s, done]); else setSent((s) => [...s, done]);
+      } });
       if (r.sent > 0) { await contact(); void refresh(); }
       if (r.stoppedBy === 'retry') setOnline(false);
       if (r.stoppedBy === 'serverError') await contact(); // there is signal; the server failed
@@ -212,6 +276,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
         const cached = await loadBundle(me.userId);
         if (cached) setBundle(cached.data);
         setNotes((await getMeta<Note[]>(`notes:${me.userId}`)) ?? []);
+        setReadings(await savedReadings(me.userId, getMeta));
         await reloadQueue();
         setPhase('ready');
         await refresh();
@@ -230,6 +295,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
         if (!cached) { setPhase('noCopy'); return; }
         setBundle(cached.data); setPlaces((await loadPlaces(id))?.data); setStock((await loadStock(id))?.data); setLastRefresh(cached.savedAt);
         setNotes((await getMeta<Note[]>(`notes:${id}`)) ?? []);
+        setReadings(await savedReadings(id, getMeta));
         setPhase('ready');
       }
     })();
@@ -248,15 +314,18 @@ export function TechProvider({ children }: { children: ReactNode }) {
     return () => { window.clearInterval(send); window.clearInterval(fresh); window.removeEventListener('online', back); window.removeEventListener('offline', gone); };
   }, [phase, drainNow, refresh, refreshOnTimer]);
 
-  const add = useCallback<TechState['add']>(async (change, file) => {
+  const addAll = useCallback<TechState['addAll']>(async (items) => {
     const id = user.current;
     if (!id) return;
-    const clientId = crypto.randomUUID();
-    await enqueue({ clientId, userId: id, at: new Date().toISOString(), ...change, fileKey: file ? clientId : undefined,
-      payload: file ? { ...(change.payload as object), fileName: file.fileName } : change.payload }, file?.blob);
+    for (const { file, ...change } of items) {
+      const clientId = crypto.randomUUID();
+      await enqueue({ clientId, userId: id, at: new Date().toISOString(), ...change, fileKey: file ? clientId : undefined,
+        payload: file ? { ...(change.payload as object), fileName: file.fileName } : change.payload }, file?.blob);
+    }
     await reloadQueue();
     void drainNow(true);
   }, [drainNow, reloadQueue]);
+  const add = useCallback<TechState['add']>((change, file) => addAll([{ ...change, file }]), [addAll]);
 
   const retry = useCallback(async (c: QueuedChange, force = false) => {
     const store = idbOutboxStore();
@@ -285,8 +354,18 @@ export function TechProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (queue.length === 0) setPaused(false); }, [queue.length]);
 
   const sent = useMemo(() => stillShown(sentRaw, fetchedAt), [sentRaw, fetchedAt]);
-  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, refresh, drainNow, add, retry, discard, signOut }),
-    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, refresh, drainNow, add, retry, discard, signOut]);
+  const nameplate = useMemo(() => phoneReadings(readings, queue, stillShown(nameplateSent, readingsAt)), [readings, queue, nameplateSent, readingsAt]);
+
+  // While a reading is being read, ask about it every few seconds (a timer's call, not the person's use).
+  const beingRead = nameplate.some((r) => r.state === 'working');
+  useEffect(() => {
+    if (phase !== 'ready' || !online || !beingRead) return;
+    const poll = window.setInterval(() => { void syncNameplates(true); }, POLL_MS);
+    return () => window.clearInterval(poll);
+  }, [phase, online, beingRead, syncNameplates]);
+
+  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut }),
+    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -1599,7 +1599,12 @@
       "workorder.create": "New work order",
       "file": "Video or document",
       "unit.fit": "Unit fitted",
-      "unit.remove": "Unit removed"
+      "unit.remove": "Unit removed",
+      "nameplate.photo": "Nameplate photo",
+      "nameplate.read": "Read nameplate",
+      "nameplate.save": "Nameplate values",
+      "nameplate.retry": "Read nameplate again",
+      "nameplate.discard": "Nameplate reading discarded"
     },
     "state": {
       "waiting": "Waiting",
@@ -2978,6 +2983,19 @@
     "addHours": "Add hours",
     "otherWorkOrder": "Add hours on another work order",
     "weekHint": "Logged hours / hours available. Red: more than available; orange: less. Click a day to open it."
+  },
+  "techNameplate": {
+    "willRead": "Will read when you're back online",
+    "readyToCheck": "Ready to check",
+    "savedWaiting": "Saved, waiting to send",
+    "discardedWaiting": "Discarded, waiting to send",
+    "refused": "Not accepted",
+    "refusedHint": "Try it again or discard it on the Sync page.",
+    "toCheck": "Nameplates to check",
+    "takeNewPhotos": "Take new photos",
+    "waitsForPhotos": "Goes after its photos.",
+    "unavailable": "Nameplate readings aren't available now.",
+    "readings": "This asset's readings"
   },
   "techDay": {
     "title": "My day",

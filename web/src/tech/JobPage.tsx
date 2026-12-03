@@ -5,7 +5,7 @@ import { DateInput } from '@mantine/dates';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
-import { IconCamera, IconPhoto, IconChevronLeft, IconClock, IconMicrophone, IconSparkles } from '@tabler/icons-react';
+import { IconCamera, IconPhoto, IconChevronLeft, IconClock, IconId, IconMicrophone, IconSparkles } from '@tabler/icons-react';
 import { HOLD_REASONS, type HoldReason } from '@/api/types';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils';
@@ -106,6 +106,10 @@ export function JobPage() {
                 </div>
                 <StatusChip tone={assetDown ? 'stopped' : 'running'} label={t(assetDown ? 'tech.assetDown' : 'tech.assetRunning')} />
               </Group>
+            )}
+            {job.asset && bundle?.nameplate?.enabled && (
+              <Button size="xs" variant="light" leftSection={<IconId size={14} />} style={{ alignSelf: 'flex-start' }}
+                onClick={() => navigate(`/tech/nameplate/${job.asset!.id}`)}>{t('nameplate.read')}</Button>
             )}
             {(job.location?.path || siteName) && <Text fz={12} c="var(--cmx-label)">{placeText({ siteName, locationPath: job.location?.path }, { withSite: true })}</Text>}
             {job.teamName && <Text fz="xs" c="dimmed">{t('tech.team', { team: job.teamName })}</Text>}

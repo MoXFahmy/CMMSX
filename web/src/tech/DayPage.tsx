@@ -9,12 +9,14 @@ import { dayRows, myDayChanges } from './day';
 import { HoursModal } from './JobPage';
 import { CodeText } from '@/components/CodeText';
 import { useTech } from './useTech';
+import { assetLabel, stateText, toCheck } from './nameplate';
 
 /** My day (0.19.0): my hours per job for a day of the last 30, against the hours I have that day; hours are added offline. */
 export function DayPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { bundle, queue, sent, add } = useTech();
+  const { bundle, places, queue, sent, add, nameplate, online } = useTech();
+  const check = toCheck(nameplate);
   const today = dayjs().format('YYYY-MM-DD');
   const [date, setDate] = useState(today);
   const [adding, setAdding] = useState<string | null>(null);
@@ -40,6 +42,17 @@ export function DayPage() {
           <Text fz="xs" c="dimmed">{bundle.myDay!.available.find((d) => d.day === date)!.away.join(', ')}</Text>
         )}
       </Card>
+      {check.length > 0 && (
+        <Card withBorder p="sm">
+          <Text fw={600} mb={6}>{t('techNameplate.toCheck')} · {check.length}</Text>
+          {check.map((r) => (
+            <Group key={r.key} justify="space-between" wrap="nowrap" py={4} style={{ cursor: 'pointer' }} onClick={() => navigate(`/tech/nameplate-reading/${r.key}`)}>
+              <Text fz="sm"><CodeText>{assetLabel(r.assetId, places, bundle.jobs) ?? ''}</CodeText></Text>
+              <Text fz="sm" c={r.state === 'failed' ? 'orange' : 'teal'}>{stateText(r, online)}</Text>
+            </Group>
+          ))}
+        </Card>
+      )}
       {day.rows.length === 0 && <Text c="dimmed" ta="center" py="lg">{t('techDay.nothing')}</Text>}
       {day.rows.map((r) => (
         <Card key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>

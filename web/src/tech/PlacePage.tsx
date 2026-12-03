@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Anchor, Button, Card, Checkbox, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { IconChevronLeft, IconGauge, IconMessageReport } from '@tabler/icons-react';
+import { IconChevronLeft, IconGauge, IconId, IconMessageReport } from '@tabler/icons-react';
 import type { WorkPriority } from '@/api/types';
 import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDateTime, fmtQty } from '@/components/utils';
@@ -70,6 +70,10 @@ export function PlacePage() {
         </Card>
       )}
       <Button variant="light" leftSection={<IconMessageReport size={16} />} onClick={() => setRequestOpen(true)}>{t('tech.raiseRequest')}</Button>
+      {/* 0.32.0: shown only while readings are available and the person may record nameplates. */}
+      {asset && bundle?.nameplate?.enabled && (
+        <Button variant="light" leftSection={<IconId size={16} />} onClick={() => navigate(`/tech/nameplate/${asset.id}`)}>{t('nameplate.read')}</Button>
+      )}
 
       <ReadingModal meter={meters.find((m) => m.id === meter)} onClose={() => setMeter(null)}
         onSave={(p) => void add({ type: 'reading.add', payload: { meterId: meter, ...p } })} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backoffMs, drain, FILE_TRIES, retryNow, type OutboxStore, type QueuedChange, type SendResult } from './outbox';
+import { backoffMs, drain, FILE_TRIES, retryNow, waitsForPhotos, type OutboxStore, type QueuedChange, type SendResult } from './outbox';
 
 /** An in-memory queue, as IndexedDB would keep it. */
 function memoryStore(items: QueuedChange[], files: Record<string, Blob> = {}): OutboxStore & { items: Map<string, QueuedChange>; files: Record<string, Blob> } {
@@ -208,3 +208,58 @@ describe('drain: who is signed in, and server errors', () => {
   });
 });
 
+
+describe('drain: a nameplate reading goes after its photos (0.32.0)', () => {
+  const photo = (clientId: string, seq: number, press = 'p1') =>
+    change(clientId, seq, 'u1', { type: 'nameplate.photo', workOrderId: undefined, payload: { kind: 'nameplate', assetId: 'a1', readingClientId: press }, fileKey: clientId });
+  const read = (clientId: string, seq: number, press = 'p1') =>
+    change(clientId, seq, 'u1', { type: 'nameplate.read', workOrderId: undefined, payload: { readingClientId: press, assetId: 'a1' } });
+
+  it('holds the read while a photo of the same press is refused, and sends it after the photo once retried', async () => {
+    const store = memoryStore([photo('ph1', 1), photo('ph2', 2), read('rd', 3), read('other', 4, 'p2')], { ph1: new Blob(['1']), ph2: new Blob(['2']) });
+    const first = answers({ ph2: { kind: 'rejected', message: 'Asset not found.' } });
+    const r = await drain(store, 'u1', first.send, () => 0);
+    // The read of p1 is held (not sent, still waiting); the next press is not held up.
+    expect(first.sent).toEqual(['ph1', 'ph2', 'other']);
+    expect(r).toEqual({ sent: 2, failed: 1 });
+    expect(store.items.get('rd')).toMatchObject({ state: 'waiting', tries: 0 });
+    expect(waitsForPhotos(store.items.get('rd')!, [...store.items.values()])).toBe(true);
+    // Still held on the next round: a refused photo stays until Retry or Discard.
+    const idle = answers({});
+    await drain(store, 'u1', idle.send, () => 0);
+    expect(idle.sent).toEqual([]);
+    // Retry (a new id, same place): the photo goes first, then the read.
+    const failed = store.items.get('ph2')!;
+    store.items.delete('ph2');
+    store.items.set('ph2b', retryNow(failed, false, 'ph2b'));
+    const after = answers({});
+    await drain(store, 'u1', after.send, () => 0);
+    expect(after.sent).toEqual(['ph2b', 'rd']);
+    expect(store.items.size).toBe(0);
+  });
+
+  it('never sends the read while a photo is retrying (no signal), and sends it once a refused photo is discarded', async () => {
+    const store = memoryStore([photo('ph1', 1), read('rd', 2)], { ph1: new Blob(['1']) });
+    const slow = answers({ ph1: { kind: 'retry', timedOut: true } });
+    expect((await drain(store, 'u1', slow.send, () => 0)).stoppedBy).toBe('retry');
+    expect(slow.sent).toEqual(['ph1']);
+    // A photo upload that times out keeps trying (only videos and documents are set aside), so the read can't overtake it.
+    store.items.set('ph1', { ...store.items.get('ph1')!, tries: FILE_TRIES + 2, nextTryAt: undefined });
+    const again = answers({ ph1: { kind: 'retry', timedOut: true } });
+    await drain(store, 'u1', again.send, () => 0);
+    expect(again.sent).toEqual(['ph1']);
+    // Refused, then discarded: the read goes (the server answers it; with no photo at all it is refused with its reason).
+    store.items.delete('ph1');
+    const last = answers({ rd: { kind: 'rejected', message: 'A reading takes 1 to 3 photos.' } });
+    await drain(store, 'u1', last.send, () => 0);
+    expect(last.sent).toEqual(['rd']);
+    expect(store.items.get('rd')).toMatchObject({ state: 'failed', message: 'A reading takes 1 to 3 photos.' });
+  });
+
+  it('only a nameplate read waits, and only for photos of its own press', () => {
+    const queue = [photo('ph1', 1, 'p1'), read('rd2', 2, 'p2'), change('c', 3)];
+    expect(waitsForPhotos(queue[1], queue)).toBe(false);
+    expect(waitsForPhotos(queue[2], queue)).toBe(false);
+    expect(waitsForPhotos(read('rd1', 4, 'p1'), queue)).toBe(true);
+  });
+});
