@@ -14,7 +14,12 @@ import { StatusChip } from '@/components/StatusChip';
 import { type Tone } from '@/components/tones';
 
 type Store = { id: string; code: string; name: string; siteId: string };
-type Shortage = { workOrderId: string; workOrderNumber: string; dueDate?: string | null; partId: string; partNumber: string; partName: string; unitOfMeasure: string; storeId: string; storeCode: string; short: number };
+type KitNeed = { componentPartId: string; partNumber: string; partName: string; unitOfMeasure: string; needed: number; available: number; short: number };
+type Shortage = { workOrderId: string; workOrderNumber: string; dueDate?: string | null; partId: string; partNumber: string; partName: string; unitOfMeasure: string; storeId: string; storeCode: string; short: number;
+  /** 0.34.0: a short kit is assembled, not bought: its parts are listed; onItsWay is what shipments to the store still carry. */
+  isKit?: boolean; kitParts?: KitNeed[] | null; onItsWay?: number };
+/** A row of the table: a short line, or one part of a short kit under it. */
+type ShortLine = { key: string; line: Shortage; part?: KitNeed };
 type CountRow = { id: string; name: string; storeId: string; storeCode: string; status: 'Open' | 'Posted' | 'Cancelled'; lines: number; createdAt: string; postedAt?: string | null };
 type CountDetail = {
   id: string; name: string; status: CountRow['status']; store: { id: string; code: string; name: string };
@@ -33,28 +38,34 @@ export function ShortagesTab() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [store, setStore] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Shortage[]>([]);
   const [busy, setBusy] = useState(false);
   const { data: stores } = useStores();
   const { data, isFetching } = useQuery({ queryKey: ['shortages', store], queryFn: () => get<Shortage[]>('/inventory/shortages', { storeId: store ?? undefined }) });
   const mayRequest = can(P.purchasingRequest);
+  const lines: ShortLine[] = (data ?? []).flatMap((r) => [{ key: `${r.workOrderId}-${r.partId}-${r.storeId}`, line: r },
+    ...(r.isKit ? (r.kitParts ?? []).filter((k) => k.short > 0).map((k) => ({ key: `${r.workOrderId}-${r.partId}-${r.storeId}-${k.componentPartId}`, line: r, part: k })) : [])]);
+  const [selected, setSelected] = useState<ShortLine[]>([]);
   // 0.16.0: what's short becomes draft purchase requests, one per site, each line for its work order.
   const request = async () => {
     setBusy(true);
     try {
       const siteOf = new Map((stores ?? []).map((s) => [s.id, s.siteId]));
-      const { drafts, skipped } = draftsFromShortages(selected.map((r) => ({ partId: r.partId, storeId: r.storeId, siteId: siteOf.get(r.storeId) ?? '', short: r.short, workOrderId: r.workOrderId,
-        dueDate: r.dueDate ?? null, description: r.partName, unitOfMeasure: r.unitOfMeasure })));
+      const rowOf = (x: ShortLine) => x.part
+        ? { partId: x.part.componentPartId, storeId: x.line.storeId, siteId: siteOf.get(x.line.storeId) ?? '', short: x.part.short, workOrderId: x.line.workOrderId, dueDate: x.line.dueDate ?? null,
+          description: x.part.partName, unitOfMeasure: x.part.unitOfMeasure, kit: { number: x.line.partNumber, workOrderNumber: x.line.workOrderNumber } }
+        : { partId: x.line.partId, storeId: x.line.storeId, siteId: siteOf.get(x.line.storeId) ?? '', short: x.line.short, workOrderId: x.line.workOrderId, dueDate: x.line.dueDate ?? null,
+          description: x.line.partName, unitOfMeasure: x.line.unitOfMeasure, isKit: x.line.isKit };
+      const { drafts, skipped } = draftsFromShortages(selected.map(rowOf), (kit, wo) => t('pr.forKit', { kit, wo }));
       // Lines it can't use are named, with why; the others carry on as before (0.29.1).
       const unused = skipped.map((x) => {
-        const line = selected.find((r) => r.partId === x.row.partId && r.storeId === x.row.storeId && r.workOrderId === x.row.workOrderId);
-        return t('pr.shortSkippedLine', { work: line?.workOrderNumber ?? '', part: `${line?.partNumber ?? ''} · ${line?.partName ?? x.row.description}`, store: line?.storeCode ?? '' });
+        const found = selected.find((r) => { const o = rowOf(r); return o.partId === x.row.partId && o.storeId === x.row.storeId && o.workOrderId === x.row.workOrderId; });
+        return t('pr.shortSkippedLine', { work: found?.line.workOrderNumber ?? '', part: `${found?.part?.partNumber ?? found?.line.partNumber ?? ''} · ${found?.part?.partName ?? found?.line.partName ?? x.row.description}`, store: found?.line.storeCode ?? '' });
       });
       if (unused.length) notifyWarning(`${t('pr.shortSkipped')} ${unused.join('; ')}`);
       const made: { id: string; number: string }[] = [];
       for (const d of drafts) made.push(await post<{ id: string; number: string }>('/purchase-requests', { siteId: d.siteId, lines: d.lines }));
       if (made.length) notifySuccess(t('pr.requestsCreated', { count: made.length, numbers: made.map((m) => m.number).join(', ') }));
-      setSelected(unused.length ? selected.filter((r) => skipped.some((x) => x.row.partId === r.partId && x.row.storeId === r.storeId && x.row.workOrderId === r.workOrderId)) : []);
+      setSelected(unused.length ? selected.filter((r) => { const o = rowOf(r); return skipped.some((x) => x.row.partId === o.partId && x.row.storeId === o.storeId && x.row.workOrderId === o.workOrderId); }) : []);
       await qc.invalidateQueries({ queryKey: ['purchase-requests'] });
       if (made.length === 1 && !unused.length) navigate(`/purchasing/requests/${made[0].id}`);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
@@ -68,15 +79,23 @@ export function ShortagesTab() {
           <Select placeholder={t('invPhone.allStores')} clearable w={220} data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
         </Group>
       </Group>
-      <DataTable withTableBorder borderRadius="sm" minHeight={140} fetching={isFetching} records={data ?? []} idAccessor={(r) => `${r.workOrderId}-${r.partId}-${r.storeId}`}
-        selectedRecords={mayRequest ? selected : undefined} onSelectedRecordsChange={mayRequest ? setSelected : undefined}
+      <DataTable withTableBorder borderRadius="sm" minHeight={140} fetching={isFetching} records={lines} idAccessor="key"
+        selectedRecords={mayRequest ? selected : undefined} onSelectedRecordsChange={mayRequest ? setSelected : undefined} isRecordSelectable={(r) => !r.line.isKit || !!r.part}
         noRecordsText={t('invPhone.noShortages')}
         columns={[
-          { accessor: 'workOrderNumber', title: t('wo.number'), render: (r) => <Link to={`/work-orders/${r.workOrderId}`}>{r.workOrderNumber}</Link> },
-          { accessor: 'dueDate', title: t('wo.due'), render: (r) => fmtDate(r.dueDate) },
-          { accessor: 'partNumber', title: t('inv.part'), render: (r) => <Link to={`/inventory/parts/${r.partId}`}>{r.partNumber} · {r.partName}</Link> },
-          { accessor: 'storeCode', title: t('invPhone.store') },
-          { accessor: 'short', title: t('invPhone.short'), textAlign: 'right', render: (r) => <StatusChip tone="warning" label={`${fmtQty(r.short)} ${r.unitOfMeasure}`} /> },
+          { accessor: 'workOrderNumber', title: t('wo.number'), render: (r) => (r.part ? null : <Link to={`/work-orders/${r.line.workOrderId}`}>{r.line.workOrderNumber}</Link>) },
+          { accessor: 'dueDate', title: t('wo.due'), render: (r) => (r.part ? null : fmtDate(r.line.dueDate)) },
+          { accessor: 'partNumber', title: t('inv.part'), render: (r) => r.part
+            ? <Text fz="sm" ps="md">{r.part.partNumber} · {r.part.partName}</Text>
+            : <Group gap={6}><Link to={`/inventory/parts/${r.line.partId}`}>{r.line.partNumber} · {r.line.partName}</Link>{r.line.isKit && <StatusChip tone="neutral" label={t('kits.isKit')} />}</Group> },
+          { accessor: 'storeCode', title: t('invPhone.store'), render: (r) => (r.part ? null : r.line.storeCode) },
+          { accessor: 'short', title: t('invPhone.short'), textAlign: 'right', render: (r) => (
+            <Group gap={6} justify="flex-end">
+              {!r.part && !!r.line.onItsWay && r.line.onItsWay > 0 && <StatusChip tone="open" label={t('invPhone.onItsWay', { qty: `${fmtQty(r.line.onItsWay)} ${r.line.unitOfMeasure}` })} />}
+              <StatusChip tone="warning" label={r.part ? `${fmtQty(r.part.short)} ${r.part.unitOfMeasure}` : `${fmtQty(r.line.short)} ${r.line.unitOfMeasure}`} />
+            </Group>) },
+          { accessor: 'actions', title: '', render: (r) => (r.line.isKit && !r.part
+            ? <Button size="compact-xs" variant="light" component={Link} to={`/inventory/parts/${r.line.partId}?tab=kit`}>{t('kits.assemble')}</Button> : null) },
         ]} />
     </Stack>
   );

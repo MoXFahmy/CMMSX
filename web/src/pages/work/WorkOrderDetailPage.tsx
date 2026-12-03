@@ -102,7 +102,7 @@ export function WorkOrderDetailPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: t('wo.title'), to: '/work-orders' }, { label: w.number }]} title={<><CodeText>{w.number}</CodeText>{' '}{pick(w.title, w.titleAr)}</>}
-        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}</Group>}
+        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}{w.partsReadyAt && <Tooltip label={fmtDateTime(w.partsReadyAt)}><Badge color="teal" variant="light">{t('wo.partsReady')}</Badge></Tooltip>}</Group>}
         subtitle={<>{w.onlyWhenStopped && <><StoppedBadge show size="sm" />{' '}</>}{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.status === 'OnHold' && w.holdReason && ` · ${t(`holdReason.${w.holdReason}`)}`}
           {w.request && <> · <Anchor component={Link} to={`/work-requests?open=${w.request.id}`} fz="sm">{t('wo.fromRequest', { number: w.request.number })}</Anchor></>}
           {w.pm && <> · <Anchor component={Link} to={`/pm/schedules/${w.pm.id}`} fz="sm">{t('pm.fromPm', { code: w.pm.code })}</Anchor></>}</>}

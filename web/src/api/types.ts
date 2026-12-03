@@ -330,6 +330,8 @@ export type WorkOrderDetail = {
   planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; totalCost: number };
   contractors: ContractorLine[]; contractId?: string | null; contract?: { id: string; number: string; title: string; companyName: string } | null; coveredBy?: CoveredBy | null;
   dueAt?: string | null; dueFromTarget: boolean; startBy?: string | null; respondedAt?: string | null; sla: SlaView;
+  /** 0.34.0: when the store keeper said the parts are set aside for it. */
+  partsReadyAt?: string | null;
   allowedTransitions: WorkOrderStatus[]; isOverdue: boolean; createdAt: string; updatedAt?: string; legacyRef?: string; rowVersion: string;
   /** 0.12.0: the work template it was made from (documents shown, not copied), its own recipients, its group and the group's comments. */
   template?: { id: string; code: string; name: string; expectedStopHours?: number | null; documents: { id: string; fileName: string; contentType: string; size: number }[] } | null;

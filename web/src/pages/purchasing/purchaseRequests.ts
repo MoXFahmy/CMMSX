@@ -59,25 +59,37 @@ export const proposalMode = (canCreate: boolean, canRequest: boolean): ProposalM
 
 /** Short planned parts become one request per site, each line for its work order and needed by its due date. */
 export function draftFromShortages(rows: { partId: string; storeId: string; siteId: string; short: number; workOrderId?: string | null; dueDate?: string | null;
-  description: string; unitOfMeasure: string }[]): { siteId: string; lines: PrLineDraft[] }[] {
+  description: string; unitOfMeasure: string; reason?: string }[]): { siteId: string; lines: PrLineDraft[] }[] {
   const bySite = new Map<string, PrLineDraft[]>();
   for (const r of rows) {
     const list = bySite.get(r.siteId) ?? [];
     list.push({ partId: r.partId, description: r.description, unitOfMeasure: r.unitOfMeasure, quantity: r.short, storeId: r.storeId, workOrderId: r.workOrderId ?? null,
-      neededBy: r.dueDate ?? null, estimatedUnitPrice: null, reason: '' });
+      neededBy: r.dueDate ?? null, estimatedUnitPrice: null, reason: r.reason ?? '' });
     bySite.set(r.siteId, list);
   }
   return [...bySite.entries()].map(([siteId, lines]) => ({ siteId, lines }));
 }
 
-export type ShortageRow = Parameters<typeof draftFromShortages>[0][number];
+/**
+ * A short line. A kit (<c>isKit</c>) is assembled, not bought, so it never goes on a request; a part of a short kit carries <c>kit</c> and its
+ * request line says which kit and job it is for (0.34.0).
+ */
+export type ShortageRow = Omit<Parameters<typeof draftFromShortages>[0][number], 'reason'> & { isKit?: boolean; kit?: { number: string; workOrderNumber: string } };
 /** A short line that can't go on a request, and why ("noSite": its store isn't in the stores list, so its site is unknown). */
 export type SkippedShortage = { row: ShortageRow; reason: 'noSite' };
 
-/** As <c>draftFromShortages</c>, but a line whose store has no known site is kept apart and named instead of dropped (0.29.1). */
-export function draftsFromShortages(rows: ShortageRow[]): { drafts: { siteId: string; lines: PrLineDraft[] }[]; skipped: SkippedShortage[] } {
-  const skipped: SkippedShortage[] = rows.filter((r) => !r.siteId).map((row) => ({ row, reason: 'noSite' as const }));
-  return { drafts: draftFromShortages(rows.filter((r) => r.siteId)), skipped };
+/** The note on a request line for a part of a short kit (the screen passes its translation). */
+const kitNoteEn = (kit: string, wo: string) => `for kit ${kit} on ${wo}`;
+
+/**
+ * As <c>draftFromShortages</c>, but a line whose store has no known site is kept apart and named instead of dropped (0.29.1). Kit rows are left
+ * out (a kit is assembled, not bought); a part of a kit gets the note <c>kitNote</c> makes.
+ */
+export function draftsFromShortages(rows: ShortageRow[], kitNote: (kit: string, workOrder: string) => string = kitNoteEn): { drafts: { siteId: string; lines: PrLineDraft[] }[]; skipped: SkippedShortage[] } {
+  const buyable = rows.filter((r) => !r.isKit);
+  const skipped: SkippedShortage[] = buyable.filter((r) => !r.siteId).map((row) => ({ row, reason: 'noSite' as const }));
+  const usable = buyable.filter((r) => r.siteId).map(({ kit, isKit: _isKit, ...r }) => (kit ? { ...r, reason: kitNote(kit.number, kit.workOrderNumber) } : r));
+  return { drafts: draftFromShortages(usable), skipped };
 }
 
 const closed: PurchaseRequestStatus[] = ['Ordered', 'Closed', 'Cancelled'];

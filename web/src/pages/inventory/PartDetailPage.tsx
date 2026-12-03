@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Center, Grid, Group, Loader, Menu, SimpleGrid, Stack, Table, Tabs, Text, Title, ActionIcon, Anchor, Progress, Tooltip } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconAdjustments, IconArrowBackUp, IconArrowsExchange, IconBarcode, IconDots, IconEdit, IconPackageExport, IconPackageImport, IconShoppingCart, IconTrash } from '@tabler/icons-react';
 import { del, get, put } from '@/api/client';
@@ -68,7 +68,8 @@ export function PartDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const currency = me?.tenant.settings.currency ?? 'USD';
-  const [tab, setTab] = useState<string | null>('stock');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<string | null>(params.get('tab') ?? 'stock'); // ?tab=kit opens the Kit tab (from a short kit)
   const [tx, setTx] = useState<{ kind: StockTxKind; storeId?: string } | null>(null);
   const [tracking, setTracking] = useState(false);
   const { data: p, isLoading, error } = useQuery({ queryKey: ['part', id], queryFn: () => get<PartDetail>(`/parts/${id}`) });
