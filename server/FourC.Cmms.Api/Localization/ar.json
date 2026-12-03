@@ -1604,5 +1604,9 @@
  "This reading isn't ready to save.": "هذه القراءة ليست جاهزة للحفظ بعد.",
  "This field can't be saved from a nameplate reading.": "لا يمكن حفظ هذا الحقل من قراءة اللوحة التعريفية.",
  "Each field can be sent only once.": "يمكن إرسال كل حقل مرة واحدة فقط.",
- "Choose a brand from the list.": "اختر علامة تجارية من القائمة."
+ "Choose a brand from the list.": "اختر علامة تجارية من القائمة.",
+ "This reading no longer exists.": "هذه القراءة لم تعد موجودة.",
+ "This reading belongs to another asset.": "هذه القراءة تخص أصلًا آخر.",
+ "This reading was already sent to be read.": "تم إرسال هذه القراءة بالفعل لتُقرأ.",
+ "This change couldn't be applied.": "تعذر تطبيق هذا التغيير."
 }

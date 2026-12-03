@@ -279,11 +279,20 @@ public static class NameplateEndpoints
     /// </summary>
     private static async Task<IResult?> UnavailableAsync(AiService ai, CancellationToken ct)
     {
+        if (await UnavailableReasonAsync(ai, ct) is not { } why) return null;
+        return why.Status == StatusCodes.Status429TooManyRequests ? Refuse(why.Status, Translator.T(why.English)) : AiEndpoints.Problem(why.Status, why.English);
+    }
+
+    /// <summary>
+    /// The same check as <see cref="UnavailableAsync"/> as a status and the message in English (the phone's actions are worded and translated on the way out), or null.
+    /// </summary>
+    internal static async Task<(int Status, string English)?> UnavailableReasonAsync(AiService ai, CancellationToken ct)
+    {
         var s = await ai.StatusAsync(ct);
         if (s.Readings.Available) return null;
-        if (!s.Configured) return AiEndpoints.Problem(StatusCodes.Status409Conflict, AiService.NotSetUp);
-        if (!s.Enabled || s.Readings.Limit == 0) return AiEndpoints.Problem(StatusCodes.Status409Conflict, AiService.ReadingsOff);
-        return Refuse(StatusCodes.Status429TooManyRequests, UsedUpText(s.Readings));
+        if (!s.Configured) return (StatusCodes.Status409Conflict, AiService.NotSetUp);
+        if (!s.Enabled || s.Readings.Limit == 0) return (StatusCodes.Status409Conflict, AiService.ReadingsOff);
+        return (StatusCodes.Status429TooManyRequests, string.Format(AiService.ReadingsUsedUp, s.Readings.Limit, Translator.Date(s.Readings.RenewsOn)));
     }
 
     /// <summary>JPEG, PNG or WebP by the file's first bytes (what the file is, whatever its name or the browser says), else null.</summary>
@@ -301,12 +310,12 @@ public static class NameplateEndpoints
         : head.Length >= 12 && head[..4].SequenceEqual("RIFF"u8) && head[8..12].SequenceEqual("WEBP"u8) ? "image/webp"
         : null;
 
-    private static bool Closed(NameplateStatus s) => s is NameplateStatus.Saved or NameplateStatus.Discarded;
+    internal static bool Closed(NameplateStatus s) => s is NameplateStatus.Saved or NameplateStatus.Discarded;
 
     internal static async Task<bool> AssetVisibleAsync(CmmsDbContext db, Guid assetId, CancellationToken ct) =>
         await db.Assets.AnyAsync(a => a.Id == assetId, ct) && await SiteAccess.VisibleAsync(db, "Asset", assetId, ct);
 
-    private static async Task<IReadOnlySet<string>> PermsAsync(PermissionService permissions, ITenantContext ctx) =>
+    internal static async Task<IReadOnlySet<string>> PermsAsync(PermissionService permissions, ITenantContext ctx) =>
         ctx.UserId is { } userId ? await permissions.GetAsync(userId) : new HashSet<string>();
 
     /// <summary>A refusal with its (already translated) message.</summary>
