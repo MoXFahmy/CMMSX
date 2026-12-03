@@ -19,7 +19,7 @@ public static partial class TenantProvisioning
         ("Technician", "Executes work orders and raises requests",
             [Permissions.DashboardView, Permissions.LocationsView, Permissions.AssetsView, Permissions.PeopleView, Permissions.RequestsView, Permissions.RequestsCreate,
              Permissions.WorkOrdersView, Permissions.WorkOrdersCreate, Permissions.WorkOrdersExecute, Permissions.PmView, Permissions.MetersRecord, Permissions.InventoryView, Permissions.InventoryTransact,
-             Permissions.PurchasingRequest, Permissions.ContractsView]),
+             Permissions.PurchasingRequest, Permissions.ContractsView, Permissions.AssetsNameplate]),
         ("Requester", "Submits and follows their own work requests", [Permissions.RequestsCreate, Permissions.LocationsView, Permissions.AssetsView]),
         ("Viewer", "Read-only access", [Permissions.DashboardView, Permissions.LocationsView, Permissions.AssetsView, Permissions.PeopleView, Permissions.RequestsView, Permissions.WorkOrdersView, Permissions.PmView,
              Permissions.InventoryView, Permissions.PurchasingView, Permissions.ReportsView, Permissions.ContractsView]),

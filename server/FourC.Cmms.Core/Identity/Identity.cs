@@ -94,6 +94,8 @@ public static class Permissions
     public const string AssetsEdit = "assets.edit";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsTransfer = "assets.transfer";
+    /// <summary>Read nameplates and save the proposed values (0.32.0).</summary>
+    public const string AssetsNameplate = "assets.nameplate";
     public const string PeopleView = "people.view";
     public const string PeopleManage = "people.manage";
     public const string RequestsView = "requests.view";
@@ -143,6 +145,7 @@ public static class Permissions
         new(AssetsEdit, "Assets", "Edit assets"),
         new(AssetsDelete, "Assets", "Delete assets"),
         new(AssetsTransfer, "Assets", "Transfer assets between locations"),
+        new(AssetsNameplate, "Assets", "Record nameplates"),
         new(PeopleView, "People", "View employees and trades"),
         new(PeopleManage, "People", "Manage employees, trades and rates"),
         new(RequestsView, "Work requests", "View all work requests (everyone sees their own)"),
