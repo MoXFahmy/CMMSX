@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ShortagesTab, StockCountsTab } from './CountsAndShortages';
 import { CycleCountsTab } from './CycleCountsTab';
 import { PickListsTab } from './PickListsTab';
+import { TransfersTab } from './TransfersTab';
 import { entered } from './stockTake';
 import { useRecalculateClasses } from './useRecalculateClasses';
 import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
@@ -37,7 +38,7 @@ import { StatusChip } from '@/components/StatusChip';
 const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
 export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
 
-const TABS = ['parts', 'stores', 'transactions', 'shortages', 'pick-lists', 'counts', 'cycle-counts', 'stock-take', 'groups'] as const;
+const TABS = ['parts', 'stores', 'transactions', 'transfers', 'shortages', 'pick-lists', 'counts', 'cycle-counts', 'stock-take', 'groups'] as const;
 
 export function InventoryPage() {
   const { t } = useTranslation();
@@ -73,6 +74,7 @@ export function InventoryPage() {
       {tab === 'parts' && <PartsTab />}
       {tab === 'stores' && <StoresTab />}
       {tab === 'transactions' && <TransactionsTab />}
+      {tab === 'transfers' && <TransfersTab />}
       {tab === 'shortages' && <ShortagesTab />}
       {tab === 'pick-lists' && can(P.inventoryTransact) && <PickListsTab />}
       {tab === 'counts' && <StockCountsTab />}
