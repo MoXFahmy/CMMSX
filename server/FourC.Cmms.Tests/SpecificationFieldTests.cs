@@ -1,0 +1,142 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using FourC.Cmms.Core.Files;
+using static FourC.Cmms.Tests.ImportFiles;
+using static FourC.Cmms.Tests.Loop;
+
+namespace FourC.Cmms.Tests;
+
+/// <summary>0.32.0: specification fields (pairs and ranges), "Also on the plate" and the nameplate photo on an asset.</summary>
+public class SpecificationFieldTests(ApiFixture fx) : IClassFixture<ApiFixture>
+{
+    private static Task<HttpResponseMessage> FieldAsync(HttpClient c, string key, string type, bool spec, string? unit = null, decimal? min = null, decimal? max = null) =>
+        c.PostAsJsonAsync("/api/custom-fields", new { entityType = "Asset", key, label = key, dataType = type, isRequired = false, sortOrder = 1, showInList = false,
+            isSpecification = spec, unit, min, max, labelAr = spec ? "حقل" : null });
+
+    /// <summary>An asset body; <paramref name="nameplateText"/> is sent only when <paramref name="sendText"/> is true (null alone means "left out").</summary>
+    private static Dictionary<string, object?> AssetBody(Loop.Org org, string name, string? number = null, Dictionary<string, string?>? custom = null, string? nameplateText = null, bool sendText = false)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["assetNumber"] = number, ["name"] = name, ["siteId"] = org.Site, ["status"] = "Active", ["criticality"] = "Medium", ["warrantyType"] = "None", ["customFields"] = custom,
+        };
+        if (sendText) body["nameplateText"] = nameplateText;
+        return body;
+    }
+
+    private static async Task<(Guid Id, string Number)> NewAssetAsync(Loop.Org org, string name = "Pump motor", string? text = null, bool sendText = false)
+    {
+        var made = await Ok(await org.Admin.PostAsJsonAsync("/api/assets", AssetBody(org, name, nameplateText: text, sendText: sendText)));
+        return (Id(made), made.GetProperty("assetNumber").GetString()!);
+    }
+
+    private static async Task<JsonElement> DetailAsync(Loop.Org org, Guid id) => await Ok(await org.Admin.GetAsync($"/api/assets/{id}"));
+
+    private static async Task<JsonElement> FieldNamedAsync(Loop.Org org, string key) =>
+        (await Ok(await org.Admin.GetAsync("/api/custom-fields?entityType=Asset"))).EnumerateArray().Single(f => f.GetProperty("key").GetString() == key);
+
+    [SkippableFact]
+    public async Task Spec_number_field_accepts_pairs_and_ranges()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await Ok(await FieldAsync(org.Admin, "volts", "Number", spec: true, unit: "V"));
+        await Ok(await FieldAsync(org.Admin, "band", "Number", spec: true, unit: "V"));
+        var (id, number) = await NewAssetAsync(org);
+
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/assets/{id}", AssetBody(org, "Pump motor", number, new() { ["volts"] = "400/690", ["band"] = "380-415" })));
+        var fields = (await DetailAsync(org, id)).GetProperty("customFields");
+        Assert.Equal("400/690", fields.GetProperty("volts").GetString());
+        Assert.Equal("380..415", fields.GetProperty("band").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Plain_number_field_still_rejects_pairs()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await Ok(await FieldAsync(org.Admin, "weight", "Number", spec: false));
+        var problem = await Bad(await org.Admin.PostAsJsonAsync("/api/assets", AssetBody(org, "Heavy", custom: new() { ["weight"] = "400/690" })));
+        Assert.Contains("customFields.weight", problem);
+    }
+
+    [SkippableFact]
+    public async Task Unit_and_range_only_on_numbers()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        Assert.Contains("Units and ranges are for number fields.", await Bad(await FieldAsync(org.Admin, "colour", "Text", spec: false, unit: "kW")));
+        Assert.Contains("Units and ranges are for number fields.", await Bad(await FieldAsync(org.Admin, "colour2", "Text", spec: false, min: 1m)));
+        Assert.Contains("highest", await Bad(await FieldAsync(org.Admin, "power", "Number", spec: true, unit: "kW", min: 20m, max: 10m)));
+
+        // Good ones: a known unit is stored as its symbol, an unknown one as typed; the list returns the new columns.
+        await Ok(await FieldAsync(org.Admin, "power", "Number", spec: true, unit: "KW", min: 1m, max: 10m));
+        await Ok(await FieldAsync(org.Admin, "odd", "Number", spec: false, unit: "  widgets "));
+        var power = await FieldNamedAsync(org, "power");
+        Assert.Equal("kW", power.GetProperty("unit").GetString());
+        Assert.Equal(1m, power.GetProperty("min").GetDecimal());
+        Assert.Equal(10m, power.GetProperty("max").GetDecimal());
+        Assert.True(power.GetProperty("isSpecification").GetBoolean());
+        Assert.Equal("حقل", power.GetProperty("labelAr").GetString());
+        Assert.Equal(JsonValueKind.Null, power.GetProperty("starterKey").ValueKind);
+        Assert.Equal("widgets", (await FieldNamedAsync(org, "odd")).GetProperty("unit").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Nameplate_text_null_leaves_empty_clears()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var (id, number) = await NewAssetAsync(org, text: "IP55 Class F Made in Italy", sendText: true);
+        Assert.Equal("IP55 Class F Made in Italy", (await DetailAsync(org, id)).GetProperty("nameplateText").GetString());
+
+        // Left out (null): kept.
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/assets/{id}", AssetBody(org, "Renamed", number)));
+        Assert.Equal("IP55 Class F Made in Italy", (await DetailAsync(org, id)).GetProperty("nameplateText").GetString());
+
+        // Empty text: cleared.
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/assets/{id}", AssetBody(org, "Renamed", number, nameplateText: "", sendText: true)));
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(org, id)).GetProperty("nameplateText").ValueKind);
+    }
+
+    [SkippableFact]
+    public async Task Asset_import_leaves_nameplate_text()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var (id, number) = await NewAssetAsync(org, text: "Service factor 1.15", sendText: true);
+
+        var result = await RunAsync(org.Admin, Book(new Sheet("Assets", ["Asset number", "Name", "Site code"], [number, "Pump motor (imported)", "S1"])));
+        Assert.Equal(1, Count(SheetOf(result, "Assets"), "changed"));
+        var detail = await DetailAsync(org, id);
+        Assert.Equal("Pump motor (imported)", detail.GetProperty("name").GetString());
+        Assert.Equal("Service factor 1.15", detail.GetProperty("nameplateText").GetString());
+    }
+
+    [SkippableFact]
+    public async Task Detail_has_the_newest_nameplate_photo()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var (id, _) = await NewAssetAsync(org);
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").ValueKind);
+
+        Task<Guid> Add(bool plate, string name) => DbAsync(fx, async db =>
+        {
+            var a = new Attachment { TenantId = org.Tenant, EntityType = "Asset", EntityId = id, FileName = name, ContentType = "image/jpeg", StorageKey = $"{org.Tenant}/{name}", IsNameplate = plate };
+            db.Attachments.Add(a);
+            await db.SaveChangesAsync();
+            return a.Id;
+        });
+
+        var older = await Add(true, "plate-old.jpg");
+        await Task.Delay(50);
+        var newest = await Add(true, "plate-new.jpg");
+        await Task.Delay(50);
+        await Add(false, "ordinary.jpg"); // newer still, but not a nameplate
+
+        var got = (await DetailAsync(org, id)).GetProperty("nameplatePhotoId").GetGuid();
+        Assert.Equal(newest, got);
+        Assert.NotEqual(older, got);
+    }
+}

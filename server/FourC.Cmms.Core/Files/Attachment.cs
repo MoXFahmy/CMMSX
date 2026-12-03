@@ -19,6 +19,10 @@ public class Attachment : Entity, ITenantOwned, IAuditable
     public string? SignedBy { get; set; }
     /// <summary>A work order photo taken on one of its checklist steps (0.13.0).</summary>
     public Guid? WorkOrderTaskId { get; set; }
+    /// <summary>0.32.0: a photo of the asset's nameplate.</summary>
+    public bool IsNameplate { get; set; }
+    /// <summary>0.32.0: the nameplate reading this photo belongs to (set once readings exist).</summary>
+    public Guid? NameplateReadingId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedById { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

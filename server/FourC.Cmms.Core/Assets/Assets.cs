@@ -70,6 +70,8 @@ public class Asset : TenantEntity
     public string? WarrantyNotes { get; set; }
 
     public string? Notes { get; set; }
+    /// <summary>0.32.0 "Also on the plate": the nameplate's other lines (IP rating, class, made in...), as read or typed. Null = nothing.</summary>
+    public string? NameplateText { get; set; }
     public string? NotesToTechnician { get; set; }
     public string? NotesToTechnicianAr { get; set; }
     /// <summary>Maintenance only while the asset is stopped; copied to its requests, work orders and PMs.</summary>
@@ -124,4 +126,15 @@ public class CustomFieldDefinition : TenantEntity
     /// <summary>Restrict to asset categories; empty = all categories.</summary>
     public List<Guid> CategoryIds { get; set; } = [];
     public bool ShowInList { get; set; }
+    /// <summary>0.32.0: a specification: a number (a single value, a pair "400/690" or a range "380..415") with a unit and a usual range, shown on the asset's plate.</summary>
+    public bool IsSpecification { get; set; }
+    /// <summary>The unit's symbol ("kW"); numbers only.</summary>
+    public string? Unit { get; set; }
+    /// <summary>The usual range for this specification; a value outside it is flagged. Numbers only.</summary>
+    public decimal? Min { get; set; }
+    public decimal? Max { get; set; }
+    /// <summary>The label in Arabic; empty = the main label for everyone.</summary>
+    public string? LabelAr { get; set; }
+    /// <summary>Set when a starter attached the field (never from input); lets a later starter know the field is its own.</summary>
+    public string? StarterKey { get; set; }
 }

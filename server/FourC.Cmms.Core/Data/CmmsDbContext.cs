@@ -329,6 +329,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.PartId, x.SerialNumber }).IsUnique().HasFilter("[PartId] IS NOT NULL AND [IsDeleted] = 0");
             e.Property(x => x.AssetNumber).HasMaxLength(100);
             e.Property(x => x.Name).HasMaxLength(300); e.Property(x => x.NameAr).HasMaxLength(300);
+            e.Property(x => x.NameplateText).HasMaxLength(4000);
             e.Property(x => x.Manufacturer).HasMaxLength(200);
             e.Property(x => x.Model).HasMaxLength(200);
             e.Property(x => x.SerialNumber).HasMaxLength(200);
@@ -385,6 +386,11 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.EntityType).HasMaxLength(50);
             e.Property(x => x.Key).HasMaxLength(100);
             e.Property(x => x.Label).HasMaxLength(200);
+            e.Property(x => x.Unit).HasMaxLength(20);
+            e.Property(x => x.LabelAr).HasMaxLength(200);
+            e.Property(x => x.StarterKey).HasMaxLength(60);
+            e.Property(x => x.Min).HasPrecision(18, 4);
+            e.Property(x => x.Max).HasPrecision(18, 4);
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.Key }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
 
@@ -527,6 +533,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.StorageKey).HasMaxLength(400);
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
             e.HasIndex(x => x.WorkOrderTaskId).HasFilter("[WorkOrderTaskId] IS NOT NULL");
+            e.HasIndex(x => x.NameplateReadingId).HasFilter("[NameplateReadingId] IS NOT NULL");
         });
 
         b.Entity<NumberSequence>(e =>

@@ -86,7 +86,9 @@ public static class AssetCategoryEndpoints
 public static partial class CustomFieldEndpoints
 {
     public sealed record FieldInput(string EntityType, string? Key, string Label, CustomFieldType DataType, List<string>? Options, bool IsRequired,
-        int SortOrder, List<Guid>? CategoryIds, bool ShowInList);
+        int SortOrder, List<Guid>? CategoryIds, bool ShowInList,
+        // 0.32.0: a specification is a number with a unit, a usual range and an Arabic label. StarterKey is never set from input.
+        bool IsSpecification = false, string? Unit = null, decimal? Min = null, decimal? Max = null, string? LabelAr = null);
 
     public static void MapCustomFieldEndpoints(this RouteGroupBuilder api)
     {
@@ -94,7 +96,8 @@ public static partial class CustomFieldEndpoints
 
         g.MapGet("/", async (string? entityType, CmmsDbContext db, CancellationToken ct) =>
             await db.CustomFields.AsNoTracking().Where(c => entityType == null || c.EntityType == entityType).OrderBy(c => c.SortOrder).ThenBy(c => c.Label)
-                .Select(c => new { c.Id, c.EntityType, c.Key, c.Label, c.DataType, c.Options, c.IsRequired, c.SortOrder, c.CategoryIds, c.ShowInList })
+                .Select(c => new { c.Id, c.EntityType, c.Key, c.Label, c.DataType, c.Options, c.IsRequired, c.SortOrder, c.CategoryIds, c.ShowInList,
+                    c.IsSpecification, c.Unit, c.Min, c.Max, c.LabelAr, c.StarterKey })
                 .ToListAsync(ct)).RequireAuthorization();
 
         g.MapPost("/", async (FieldInput input, CmmsDbContext db, CancellationToken ct) =>
@@ -136,6 +139,12 @@ public static partial class CustomFieldEndpoints
         f.DataType = i.DataType; f.IsRequired = i.IsRequired; f.SortOrder = i.SortOrder; f.ShowInList = i.ShowInList;
         f.Options = (i.Options ?? []).Select(o => o.Trim()).Where(o => o.Length > 0).Distinct().ToList();
         f.CategoryIds = (i.CategoryIds ?? []).Distinct().ToList();
+        // 0.32.0: units and ranges belong to numbers only; a known unit is stored as its symbol ("KW" -> "kW"), another as typed.
+        var numeric = i.DataType == CustomFieldType.Number;
+        f.IsSpecification = numeric && i.IsSpecification;
+        f.Unit = numeric && i.Unit.Clean() is { } unit ? Units.Normalize(unit) ?? unit : null;
+        f.Min = numeric ? i.Min : null; f.Max = numeric ? i.Max : null;
+        f.LabelAr = i.LabelAr.Clean();
     }
 
     private static async Task<Validator> ValidateAsync(FieldInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
@@ -143,7 +152,10 @@ public static partial class CustomFieldEndpoints
         var v = new Validator().Required("label", i.Label, "Label", 200).Required("key", i.Key, "Key", 100)
             .When(i.EntityType is not "Asset" and not "Location", "entityType", "Unsupported entity type.")
             .When(!Enum.IsDefined(i.DataType), "dataType", "Choose a valid field type.")
-            .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.");
+            .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.")
+            .MaxLength("unit", i.Unit, "Unit", 20).MaxLength("labelAr", i.LabelAr, "Label (Arabic)", 200)
+            .When(i.DataType != CustomFieldType.Number && (i.IsSpecification || !string.IsNullOrWhiteSpace(i.Unit) || i.Min is not null || i.Max is not null), "unit", "Units and ranges are for number fields.")
+            .When(i.Min is { } lo && i.Max is { } hi && lo > hi, "min", "The usual range's lowest value is above its highest.");
         if (!string.IsNullOrWhiteSpace(i.Key) && !KeyPattern().IsMatch(i.Key)) v.Add("key", "Key may contain only letters, digits and underscores.");
         if (!string.IsNullOrWhiteSpace(i.Key) && await db.CustomFields.AnyAsync(c => c.EntityType == i.EntityType && c.Key == i.Key && c.Id != id, ct))
             v.Add("key", "A field with this key already exists.");

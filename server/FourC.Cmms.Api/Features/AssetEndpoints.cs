@@ -28,7 +28,9 @@ public static class AssetEndpoints
         // 0.28.0: Arabic texts; left out (older screens and apps, the import without these columns) = kept, blank = cleared.
         string? NameAr = null, string? NotesToTechnicianAr = null,
         // 0.29.1: the screen's empty "Runs hours a day" box means all day (24); older screens and the import leave it out and keep what is stored.
-        bool? ManagesRunsHoursPerDay = null);
+        bool? ManagesRunsHoursPerDay = null,
+        // 0.32.0 "Also on the plate": left out (null) = kept, "" = cleared. Must stay last: the import, bulk edit, duplicate and the phone never send it.
+        string? NameplateText = null);
 
     /// <summary>A unit's status and place change only through fit, remove and the unit actions (0.24.0).</summary>
     /// <summary>Not a spare unit: a plain asset, or a unit fitted to another asset (spares stay off the asset list and dashboard, 0.24.0).</summary>
@@ -187,6 +189,7 @@ public static class AssetEndpoints
             var storeName = a.StoreId is { } sid ? await db.Stores.AllSites().AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
             var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/"))
                 .OrderByDescending(x => x.IsPrimaryImage).ThenBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+            var nameplatePhotoId = await NameplatePhotoIdAsync(db, id, ct);
             return Results.Ok(new
             {
                 a.Id, a.AssetNumber, a.Name, a.Description, a.CategoryId, Category = a.Category is null ? null : new { a.Category.Id, a.Category.Code, Name = Bilingual.Pick(a.Category.Name, a.Category.NameAr), a.Category.Color, a.Category.DowntimeCostPerHour },
@@ -194,7 +197,7 @@ public static class AssetEndpoints
                 a.ParentAssetId, ParentAsset = a.ParentAsset is null ? null : new { a.ParentAsset.Id, a.ParentAsset.AssetNumber, Name = Bilingual.Pick(a.ParentAsset.Name, a.ParentAsset.NameAr) },
                 a.Status, a.Criticality, a.Manufacturer, a.Model, a.SerialNumber, a.Barcode, a.OperationNumber,
                 a.CommissionedOn, a.DisposedOn, a.PurchasePrice, a.CurrentValue, a.SalvageValue, a.ExpectedLifeYears, a.DowntimeCostPerHour,
-                a.WarrantyType, a.WarrantyExpiresOn, a.WarrantyNotes, a.Notes, a.NotesToTechnician, a.NameAr, a.NotesToTechnicianAr, a.CustomFields, a.OnlyWhenStopped, a.CostCentreId, a.BrandId, a.ModelId,
+                a.WarrantyType, a.WarrantyExpiresOn, a.WarrantyNotes, a.Notes, a.NotesToTechnician, a.NameAr, a.NotesToTechnicianAr, a.NameplateText, NameplatePhotoId = nameplatePhotoId, a.CustomFields, a.OnlyWhenStopped, a.CostCentreId, a.BrandId, a.ModelId,
                 GroupIds = db.AssetGroupMembers.Where(m => m.AssetId == a.Id && db.AssetGroups.Any(g => g.Id == m.AssetGroupId)).Select(m => m.AssetGroupId).ToList(),
                 a.RunsHoursPerDay, a.RunsOn, a.PartId, PartNumber = unitPart?.PartNumber, PartName = unitPart is null ? null : Bilingual.Pick(unitPart.Name, unitPart.NameAr), a.StoreId, StoreName = storeName, a.EndOfLifeOn,
                 UnitState = a.PartId is null ? null : UnitRules.StateOf(a).ToString(),
@@ -419,13 +422,21 @@ public static class AssetEndpoints
         (csv ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => Enum.TryParse<T>(x, true, out var e) ? (T?)e : null).OfType<T>().ToList();
 
+    /// <summary>
+    /// The asset's nameplate photo for now (0.32.0 R1): its newest attachment flagged as a nameplate, or null. A later release picks the
+    /// photo of the latest saved reading instead; this is the one place that rule lives.
+    /// </summary>
+    private static Task<Guid?> NameplatePhotoIdAsync(CmmsDbContext db, Guid assetId, CancellationToken ct) =>
+        db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == assetId && x.IsNameplate)
+            .OrderByDescending(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
+
     /// <summary>The checks that need no database (shared with the import).</summary>
     internal static Validator AssetRules(AssetInput i, Guid? id, bool requireNumber)
     {
         var v = new Validator().Required("name", i.Name, "Name", 300).MaxLength("nameAr", i.NameAr, "Name (Arabic)", 300)
             .MaxLength("manufacturer", i.Manufacturer, "Manufacturer", 200).MaxLength("model", i.Model, "Model", 200)
             .MaxLength("serialNumber", i.SerialNumber, "Serial number", 200).MaxLength("barcode", i.Barcode, "Barcode", 200)
-            .MaxLength("operationNumber", i.OperationNumber, "Operation number", 50)
+            .MaxLength("operationNumber", i.OperationNumber, "Operation number", 50).MaxLength("nameplateText", i.NameplateText, "Also on the plate", 4000)
             .When(!Enum.IsDefined(i.Status), "status", "Choose a valid status.")
             .When(!Enum.IsDefined(i.Criticality), "criticality", "Choose a valid criticality.")
             .When(i.PurchasePrice < 0 || i.CurrentValue < 0 || i.SalvageValue < 0, "purchasePrice", "Amounts cannot be negative.")
@@ -446,9 +457,11 @@ public static class AssetEndpoints
             var raw = i.CustomFields?.GetValueOrDefault(d.Key).Clean();
             var key = $"customFields.{d.Key}";
             if (raw is null) { if (d.IsRequired) v.Add(key, $"{d.Label} is required."); continue; }
+            // A specification (0.32.0) holds a single value, a pair ("400/690") or a range ("380-415"); it is stored in one canonical form.
+            if (d is { IsSpecification: true, DataType: CustomFieldType.Number } && Rating.TryParse(raw, out var rating)) raw = rating.ToStored();
             var ok = d.DataType switch
             {
-                CustomFieldType.Number => decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
+                CustomFieldType.Number => d.IsSpecification ? Rating.TryParse(raw, out _) : decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _),
                 CustomFieldType.Date => DateOnly.TryParseExact(raw, "yyyy-MM-dd", out _),
                 CustomFieldType.Boolean => raw is "true" or "false",
                 CustomFieldType.Select => d.Options.Contains(raw),
@@ -544,6 +557,7 @@ public static class AssetEndpoints
         a.Notes = i.Notes.Clean(); a.NotesToTechnician = i.NotesToTechnician.Clean();
         if (i.NameAr is not null) a.NameAr = i.NameAr.Clean();
         if (i.NotesToTechnicianAr is not null) a.NotesToTechnicianAr = i.NotesToTechnicianAr.Clean();
+        if (i.NameplateText is not null) a.NameplateText = i.NameplateText.Clean();
         // Left out (older screens, the import without these columns): the running time stays as it is. A screen that manages the box
         // (0.29.1) sends it always: an empty box is all day.
         if (i.RunsHoursPerDay is { } hours) a.RunsHoursPerDay = Math.Round(hours, 2); // kept to 2 decimals, as stored
