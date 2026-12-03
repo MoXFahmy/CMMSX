@@ -116,7 +116,7 @@ public static partial class CustomFieldEndpoints
         {
             var f = await db.CustomFields.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (f is null) return Results.NotFound();
-            var v = await ValidateAsync(input with { Key = f.Key, EntityType = f.EntityType }, id, db, ct);
+            var v = await ValidateAsync(input with { Key = f.Key, EntityType = f.EntityType }, id, db, ct, f.StarterKey is not null);
             if (!v.IsValid) return v.Problem();
             f.Label = input.Label.Trim();
             Apply(f, input);
@@ -147,7 +147,7 @@ public static partial class CustomFieldEndpoints
         f.LabelAr = i.LabelAr.Clean();
     }
 
-    private static async Task<Validator> ValidateAsync(FieldInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
+    private static async Task<Validator> ValidateAsync(FieldInput i, Guid? id, CmmsDbContext db, CancellationToken ct, bool fromStarter = false)
     {
         var v = new Validator().Required("label", i.Label, "Label", 200).Required("key", i.Key, "Key", 100)
             .When(i.EntityType is not "Asset" and not "Location", "entityType", "Unsupported entity type.")
@@ -155,7 +155,9 @@ public static partial class CustomFieldEndpoints
             .When(i.DataType == CustomFieldType.Select && (i.Options ?? []).All(string.IsNullOrWhiteSpace), "options", "Add at least one option.")
             .MaxLength("unit", i.Unit, "Unit", 20).MaxLength("labelAr", i.LabelAr, "Label (Arabic)", 200)
             .When(i.DataType != CustomFieldType.Number && (!string.IsNullOrWhiteSpace(i.Unit) || i.Min is not null || i.Max is not null), "unit", "Units and ranges are for number fields.")
-            .When(i.Min is { } lo && i.Max is { } hi && lo > hi, "min", "The usual range's lowest value is above its highest.");
+            .When(i.Min is { } lo && i.Max is { } hi && lo > hi, "min", "The usual range's lowest value is above its highest.")
+            // 0.32.0: a field a starter made belongs to the categories it was attached to; with none it would mean "every category".
+            .When(fromStarter && (i.CategoryIds ?? []).Count == 0, "categoryIds", "Pick at least one category, or delete the field.");
         if (!string.IsNullOrWhiteSpace(i.Key) && !KeyPattern().IsMatch(i.Key)) v.Add("key", "Key may contain only letters, digits and underscores.");
         if (!string.IsNullOrWhiteSpace(i.Key) && await db.CustomFields.AnyAsync(c => c.EntityType == i.EntityType && c.Key == i.Key && c.Id != id, ct))
             v.Add("key", "A field with this key already exists.");

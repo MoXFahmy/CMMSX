@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using FourC.Cmms.Api.Features;
+using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -265,6 +266,7 @@ api.MapAssetEndpoints();
 api.MapAssetPartEndpoints();
 api.MapAssetCategoryEndpoints();
 api.MapCustomFieldEndpoints();
+api.MapSpecificationEndpoints();
 api.MapAttachmentEndpoints();
 api.MapAuditEndpoints();
 api.MapAdminEndpoints();

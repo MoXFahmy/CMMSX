@@ -1585,5 +1585,10 @@
  "Label (Arabic)": "التسمية (عربي)",
  "Also on the plate": "أيضًا على اللوحة",
  "Units and ranges are for number fields.": "الوحدات والنطاقات خاصة بالحقول الرقمية.",
- "The usual range's lowest value is above its highest.": "أدنى قيمة في النطاق المعتاد أعلى من أقصاها."
+ "The usual range's lowest value is above its highest.": "أدنى قيمة في النطاق المعتاد أعلى من أقصاها.",
+ "Pick at least one category, or delete the field.": "اختر فئة واحدة على الأقل، أو احذف الحقل.",
+ "Pick at least one category.": "اختر فئة واحدة على الأقل.",
+ "Pick at least one rating.": "اختر مواصفة واحدة على الأقل.",
+ "One of the ratings is not in this template.": "إحدى المواصفات ليست ضمن هذا القالب.",
+ "One of the categories was not found.": "لم يتم العثور على إحدى الفئات."
 }
