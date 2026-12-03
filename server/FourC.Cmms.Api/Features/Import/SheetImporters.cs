@@ -787,6 +787,7 @@ internal sealed class PartImporter : RecordImporter<Part>
         if (existing is not null && !serial && existing.IsSerialTracked
             && await c.Db.Assets.AllSites().AnyAsync(a => a.PartId == existing.Id && a.Status != FourC.Cmms.Core.Assets.AssetStatus.Disposed, ct))
             rules.Add("serialTracked", "This part still has units that aren't scrapped.");
+        if (existing is not null && await KitEndpoints.SwitchProblemAsync(c.Db, existing, serial, input.IsShelfItem, ct) is { } kitProblem) rules.Add("serialTracked", kitProblem);
         if (row.HasProblems || !Accept(row, rules)) return null;
         // A new group is added only once the row is known to be good.
         if (groupCode is not null && groupId is null) input = input with { GroupId = c.EnsureLookup(c.PartGroups, groupCode, "PartGroups") };

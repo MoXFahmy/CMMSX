@@ -119,6 +119,7 @@ public static class SerialUnitEndpoints
             if (!part.IsSerialTracked)
             {
                 if (part.IsShelfItem) throw new DomainException(UnitRules.SerialShelf);
+                await KitEndpoints.CheckSwitchAsync(db, part, serial: true, shelf: false, ct); // 0.34.0
                 var stores = i.Stores ?? [];
                 if (stores.GroupBy(s => s.StoreId).Any(g => g.Count() > 1)) throw new DomainException("Each store can be listed only once.");
                 var given = stores.ToDictionary(s => s.StoreId, s => UnitRules.CleanSerials(s.Serials ?? []));

@@ -311,6 +311,7 @@ api.MapMeasurementPointEndpoints();
 api.MapWorkGroupEndpoints();
 api.MapAssetChecklistEndpoints();
 api.MapInventoryEndpoints();
+api.MapKitEndpoints();
 api.MapPurchasingEndpoints();
 api.MapSerialUnitEndpoints();
 api.MapPurchaseRequestEndpoints();

@@ -259,6 +259,7 @@ public static class InventoryEndpoints
             if (!v.IsValid) return v.Problem();
             if (i.RowVersion is not null) db.Entry(p).Property(x => x.RowVersion).OriginalValue = i.RowVersion.ToVersion();
             if (p.IsSerialTracked && i.IsShelfItem && !p.IsShelfItem) throw new DomainException(UnitRules.SerialShelf);
+            await KitEndpoints.CheckSwitchAsync(db, p, serial: false, i.IsShelfItem, ct); // a kit, or a part inside one, can't become a shelf-life item (0.34.0)
             UpdatePart(p, i);
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
             if (i.Levels is not null)
