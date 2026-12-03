@@ -167,7 +167,12 @@ export type Category = { id: string; code: string; name: string; description?: s
 export type CustomField = {
   id: string; entityType: string; key: string; label: string; dataType: CustomFieldType; options: string[];
   isRequired: boolean; sortOrder: number; categoryIds: string[]; showInList: boolean;
+  /** 0.32.0: a specification (any type); unit and range are for Number fields. `starterKey` is set only by attaching a template. */
+  isSpecification?: boolean; unit?: string | null; min?: number | null; max?: number | null; labelAr?: string | null; starterKey?: string | null;
 };
+/** A specification template (0.32.0), already in the reader's language. */
+export type SpecStarterRating = { key: string; label: string; type: CustomFieldType; unit: string | null; options: string[] | null };
+export type SpecStarter = { key: string; name: string; ratings: SpecStarterRating[] };
 export type Attachment = { id: string; fileName: string; contentType: string; size: number; description?: string; isPrimaryImage: boolean; createdAt: string; createdBy?: string };
 export type AuditItem = {
   id: string; action: string; changes?: string; userName?: string; timestamp: string;

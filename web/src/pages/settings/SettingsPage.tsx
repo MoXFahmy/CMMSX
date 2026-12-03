@@ -55,6 +55,8 @@ import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
 import { DataExportSettings } from './DataExportSettings';
 import { seatsLine, type Seats } from './seats';
+import { SpecFieldInputs } from './SpecFieldInputs';
+import { SpecStarterDialog } from './SpecStarterDialog';
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -342,26 +344,32 @@ function FieldSettings() {
   const { data, isFetching } = useQuery({ queryKey: ['custom-fields', 'Asset'], queryFn: () => get<CustomField[]>('/custom-fields', { entityType: 'Asset' }) });
   const { data: cats } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories') });
   const [opened, m] = useDisclosure();
+  const [templateOpened, tpl] = useDisclosure();
   const [editing, setEditing] = useState<CustomField | null>(null);
-  const blank = { label: '', key: '', dataType: 'Text' as string, options: [] as string[], isRequired: false, sortOrder: 0, categoryIds: [] as string[], showInList: false };
+  const blank = { label: '', key: '', dataType: 'Text' as string, options: [] as string[], isRequired: false, sortOrder: 0, categoryIds: [] as string[], showInList: false,
+    isSpecification: false, unit: '', min: '' as number | '', max: '' as number | '', labelAr: '' };
   const form = useForm({ initialValues: blank });
   const open = (f: CustomField | null) => {
     setEditing(f);
-    form.setValues(f ? { label: f.label, key: f.key, dataType: f.dataType, options: f.options, isRequired: f.isRequired, sortOrder: f.sortOrder, categoryIds: f.categoryIds, showInList: f.showInList } : { ...blank, sortOrder: (data?.length ?? 0) + 1 });
+    form.setValues(f ? { label: f.label, key: f.key, dataType: f.dataType, options: f.options, isRequired: f.isRequired, sortOrder: f.sortOrder, categoryIds: f.categoryIds, showInList: f.showInList,
+      isSpecification: f.isSpecification ?? false, unit: f.unit ?? '', min: f.min ?? '', max: f.max ?? '', labelAr: f.labelAr ?? '' } : { ...blank, sortOrder: (data?.length ?? 0) + 1 });
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    const body = { ...v, entityType: 'Asset', key: v.key || null };
+    // Unit and range belong to Number fields: for any other type they are cleared, so the server never gets them.
+    const isNumber = v.dataType === 'Number';
+    const body = { ...v, entityType: 'Asset', key: v.key || null, unit: isNumber ? v.unit : '', min: isNumber && v.min !== '' ? v.min : null, max: isNumber && v.max !== '' ? v.max : null };
     try { if (editing) await put(`/custom-fields/${editing.id}`, body); else await post('/custom-fields', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['custom-fields'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });
   const catName = (id: string) => cats?.find((c) => c.id === id)?.name ?? '?';
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('settings.customFields')}</Title><Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newField')}</Button></Group>
+      <Group justify="space-between" p="md"><Title order={5}>{t('settings.customFields')}</Title><Group gap="xs"><Button size="xs" variant="default" onClick={tpl.open}>{t('settings.addTemplate')}</Button><Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newField')}</Button></Group></Group>
+      <SpecStarterDialog opened={templateOpened} onClose={tpl.close} />
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} columns={[
         { accessor: 'sortOrder', title: '#', width: 50 },
-        { accessor: 'label', title: t('settings.label'), render: (f) => <Stack gap={0}><Text fz="sm">{f.label}{f.isRequired && <Text span c="red"> *</Text>}</Text><Text fz="xs" c="dimmed">{f.key}</Text></Stack> },
+        { accessor: 'label', title: t('settings.label'), render: (f) => <Stack gap={0}><Group gap={6} wrap="nowrap"><Text fz="sm">{f.label}{f.unit ? ` (${f.unit})` : ''}{f.isRequired && <Text span c="red"> *</Text>}</Text>{f.isSpecification && <Badge size="xs" variant="light">{t('settings.specification')}</Badge>}</Group><Text fz="xs" c="dimmed">{f.key}</Text></Stack> },
         { accessor: 'dataType', title: t('settings.fieldType'), render: (f) => t(`settings.fieldTypes.${f.dataType}`) },
         { accessor: 'categoryIds', title: t('settings.categories'), render: (f) => f.categoryIds.length ? f.categoryIds.map(catName).join(', ') : t('common.all') },
         { accessor: 'showInList', title: t('settings.showInList'), render: (f) => (f.showInList ? '✓' : '') },
@@ -381,6 +389,7 @@ function FieldSettings() {
           </SimpleGrid>
           {form.values.dataType === 'Select' && <TagsInput label={t('settings.options')} description={t('settings.optionsHint')} {...form.getInputProps('options')} />}
           <MultiSelect label={t('settings.categories')} description={t('settings.categoriesHint')} data={(cats ?? []).map((c) => ({ value: c.id, label: c.name }))} searchable clearable {...form.getInputProps('categoryIds')} />
+          <SpecFieldInputs form={form} dataType={form.values.dataType} />
           <Group><Checkbox label={t('settings.requiredField')} {...form.getInputProps('isRequired', { type: 'checkbox' })} /><Checkbox label={t('settings.showInList')} {...form.getInputProps('showInList', { type: 'checkbox' })} /></Group>
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
