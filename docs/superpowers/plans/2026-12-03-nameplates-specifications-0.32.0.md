@@ -24,6 +24,8 @@ phone view `/tech/` with the IndexedDB outbox.
 **Spec:** `docs/superpowers/specs/2026-12-03-nameplates-specifications-0.32.0-design.md` (approved 3 Dec 2026). "§N" means the spec's
 section "The design" §N. Read the spec before any task. Plan against main `54d34dc` (tag `v0.31.0`).
 
+**Build method:** subagent-driven, the owner's choice on 3 Dec 2026, with the plan accepted.
+
 ## Global Constraints
 
 - **Where things are:**
