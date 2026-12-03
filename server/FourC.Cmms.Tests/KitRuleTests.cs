@@ -50,4 +50,29 @@ public class KitRuleTests
         Assert.Equal("A kit can't be serial-tracked or a shelf-life item.", Problem(P("K", serial: true), (P("A"), 1)));
         Assert.Equal("A kit can't be serial-tracked or a shelf-life item.", Problem(P("K", shelf: true), (P("A"), 1)));
     }
+
+    [Fact]
+    public void Break_costs_follow_average_times_quantity()
+    {
+        // Kit worth 30: A x2 at 10 weighs 20, B x1 at 4 weighs 4, so A takes 30*20/24 over 2 and B 30*4/24 over 1.
+        var costs = Kits.BreakUnitCosts(30m, [(10m, 2m), (4m, 1m)]);
+        Assert.Equal([12.5m, 5m], costs);
+    }
+
+    [Fact]
+    public void Break_costs_share_by_quantity_when_all_zero()
+    {
+        var costs = Kits.BreakUnitCosts(30m, [(0m, 2m), (0m, 1m)]);
+        Assert.Equal([10m, 10m], costs);
+    }
+
+    [Fact]
+    public void Break_costs_add_up_to_the_kit_value()
+    {
+        (decimal, decimal)[] parts = [(3.3333m, 3m), (7.1m, 0.5m), (1.0001m, 7m)];
+        var value = 41.27m;
+        var costs = Kits.BreakUnitCosts(value, parts);
+        Assert.Equal(parts.Length, costs.Count);
+        Assert.InRange(costs.Select((c, i) => c * parts[i].Item2).Sum(), value - 0.01m, value + 0.01m);
+    }
 }

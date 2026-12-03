@@ -11,6 +11,7 @@ namespace FourC.Cmms.Api.Features;
 public static class KitEndpoints
 {
     public sealed record KitInput(bool IsKit, List<KitComponentInput>? Components);
+    public sealed record KitMoveInput(Guid StoreId, int Kits, DateOnly? Date, bool Confirm = false);
 
     /// <summary>
     /// A part about to become serial-tracked or a shelf-life item (<paramref name="serial"/> / <paramref name="shelf"/>: the flag being switched ON) can't be a kit,
@@ -47,7 +48,12 @@ public static class KitEndpoints
             {
                 k.KitPartId, PartNumber = k.KitPart!.PartNumber, Name = ar && k.KitPart.NameAr != null ? k.KitPart.NameAr : k.KitPart.Name,
             }).ToListAsync(ct);
-            return Results.Ok(new { part.IsKit, components, usedIn });
+            // Every assembly and break of this kit: its own KitIn and KitOut entries, one row each (two on the same day share a reference, not a row).
+            var history = (await db.StockTransactions.AsNoTracking().Where(t => t.PartId == id && t.KitPartId == id && (t.Type == StockTransactionType.KitIn || t.Type == StockTransactionType.KitOut))
+                .OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt).Take(50)
+                .Select(t => new { t.Reference, t.Date, StoreCode = t.Store!.Code, t.Type, t.Quantity, t.UnitCost }).ToListAsync(ct))
+                .Select(t => new { t.Reference, t.Date, t.StoreCode, Kind = t.Type == StockTransactionType.KitIn ? "assemble" : "break", Kits = Math.Abs(t.Quantity), KitUnitCost = t.UnitCost });
+            return Results.Ok(new { part.IsKit, components, usedIn, history });
         }).RequirePermission(Permissions.InventoryView);
 
         g.MapPut("/", async (Guid id, KitInput i, CmmsDbContext db, CancellationToken ct) =>
@@ -78,5 +84,29 @@ public static class KitEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { part.Id, part.IsKit });
         }).RequirePermission(Permissions.InventoryManage);
+
+        var m = api.MapGroup("/inventory/parts/{id:guid}").WithTags("Kits");
+
+        m.MapPost("/assemble", async (Guid id, KitMoveInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            if (!i.Confirm && await ReservedAsync(db, id, i.StoreId, i.Kits, ct) is { Count: > 0 } reserved) return InventoryEndpoints.ReservedAnswer(reserved);
+            return Results.Ok(await KitService.AssembleAsync(db, ctx, id, i.StoreId, i.Kits, i.Date ?? InventoryEndpoints.Today, ct));
+        }).RequirePermission(Permissions.InventoryTransact);
+
+        m.MapPost("/break", async (Guid id, KitMoveInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+            Results.Ok(await KitService.BreakAsync(db, ctx, id, i.StoreId, i.Kits, i.Date ?? InventoryEndpoints.Today, ct))).RequirePermission(Permissions.InventoryTransact);
+    }
+
+    /// <summary>The "Make them anyway?" question: the open work orders that taking the kits' parts out of the store would leave short, one row per work order and part.</summary>
+    private static async Task<List<object>> ReservedAsync(CmmsDbContext db, Guid kitPartId, Guid storeId, int kits, CancellationToken ct)
+    {
+        var rows = new List<object>();
+        if (kits < 1 || !await db.Parts.AnyAsync(p => p.Id == kitPartId && p.IsKit, ct)) return rows; // the service says what is wrong
+        var parts = await db.KitComponents.AsNoTracking().Where(k => k.KitPartId == kitPartId).OrderBy(k => k.ComponentPart!.PartNumber)
+            .Select(k => new { k.ComponentPartId, k.ComponentPart!.PartNumber, k.QuantityPerKit }).ToListAsync(ct);
+        foreach (var part in parts)
+            rows.AddRange((await InventoryEndpoints.ReservedConflictsAsync(db, part.ComponentPartId, storeId, part.QuantityPerKit * kits, null, ct))
+                .Select(c => new { c.WorkOrderId, c.WorkOrderNumber, c.Title, c.MoreShort, part.PartNumber }));
+        return rows;
     }
 }

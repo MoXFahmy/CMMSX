@@ -1632,5 +1632,10 @@
  "{0} is a shelf-life item: a kit can't hold it.": "{0} صنف له مدة صلاحية: لا يمكن أن يحتوي الطقم عليه.",
  "A kit can't be serial-tracked or a shelf-life item.": "لا يمكن أن يكون الطقم مُتتبَّعًا بأرقام تسلسلية أو صنفًا له مدة صلاحية.",
  "{0} is inside kit {1}: take it out of the kit first.": "{0} داخل الطقم {1}: أخرجها من الطقم أولًا.",
- "{0} has assembled kits in stock: break them first.": "{0} لديه أطقم مجمّعة في المخزون: فكّكها أولًا."
+ "{0} has assembled kits in stock: break them first.": "{0} لديه أطقم مجمّعة في المخزون: فكّكها أولًا.",
+ "Assemble at least one kit.": "جمّع طقمًا واحدًا على الأقل.",
+ "Break at least one kit.": "فكّك طقمًا واحدًا على الأقل.",
+ "This part isn't a kit.": "هذه القطعة ليست طقمًا.",
+ "Not enough parts to assemble: {0}": "لا توجد قطع كافية للتجميع: {0}",
+ "Only {0} kits in {1}.": "يوجد {0} أطقم فقط في {1}."
 }

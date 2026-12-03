@@ -39,7 +39,7 @@ public static class InventoryEndpoints
     public sealed record CountLine(Guid PartId, decimal CountedQuantity);
     public sealed record StockTakeInput(Guid StoreId, DateOnly? Date, List<CountLine> Lines, string? Notes);
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    internal static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
     private static readonly PurchaseOrderStatus[] OpenPo = [PurchaseOrderStatus.Approved, PurchaseOrderStatus.PartiallyReceived];
 
     private static readonly Dictionary<string, Expression<Func<Part, object?>>> SortMap = new(StringComparer.OrdinalIgnoreCase)
@@ -568,20 +568,31 @@ public static class InventoryEndpoints
     /// </summary>
     private static async Task<IResult?> ReservedConflictAsync(CmmsDbContext db, Guid partId, Guid storeId, decimal quantity, Guid? toWorkOrderId, CancellationToken ct)
     {
-        if (quantity <= 0) return null;
+        var rows = await ReservedConflictsAsync(db, partId, storeId, quantity, toWorkOrderId, ct);
+        return rows.Count == 0 ? null : ReservedAnswer(rows.Select(c => new { c.WorkOrderId, c.WorkOrderNumber, c.Title, c.MoreShort }));
+    }
+
+    internal const string ReservedTitle = "This takes stock reserved for other work.";
+
+    /// <summary>The 409 that asks "Issue anyway?": <paramref name="reserved"/> are the rows to show.</summary>
+    internal static IResult ReservedAnswer<T>(IEnumerable<T> reserved) =>
+        Results.Json(new { Status = 409, Title = ReservedTitle, Reserved = reserved }, statusCode: StatusCodes.Status409Conflict);
+
+    internal sealed record ReservedRow(Guid WorkOrderId, string WorkOrderNumber, string? Title, decimal MoreShort);
+
+    /// <summary>The other open work orders that taking <paramref name="quantity"/> from the store would leave short or more short (none when nobody is shorted, or the ledger will refuse the move anyway).</summary>
+    internal static async Task<IReadOnlyList<ReservedRow>> ReservedConflictsAsync(CmmsDbContext db, Guid partId, Guid storeId, decimal quantity, Guid? toWorkOrderId, CancellationToken ct)
+    {
+        if (quantity <= 0) return [];
         var lines = await Planning.OpenLinesAsync(db, partId, storeId, ct);
-        if (!lines.Any(l => l.StillReserved > 0 && l.WorkOrderId != toWorkOrderId)) return null;
+        if (!lines.Any(l => l.StillReserved > 0 && l.WorkOrderId != toWorkOrderId)) return [];
         var onHand = await Planning.OnHandAsync(db, partId, storeId, ct);
-        if (quantity > onHand && !await db.Parts.Where(p => p.Id == partId).Select(p => p.AllowNegativeStock).FirstOrDefaultAsync(ct)) return null;
+        if (quantity > onHand && !await db.Parts.Where(p => p.Id == partId).Select(p => p.AllowNegativeStock).FirstOrDefaultAsync(ct)) return [];
         var changes = Reservations.WouldShort(onHand, lines, quantity, toWorkOrderId);
-        if (changes.Count == 0) return null;
+        if (changes.Count == 0) return [];
         var ids = changes.Select(c => c.WorkOrderId).ToList();
         var titles = await db.WorkOrders.AsNoTracking().Where(w => ids.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => Bilingual.Pick(w.Title, w.TitleAr), ct);
-        return Results.Json(new
-        {
-            Status = 409, Title = "This takes stock reserved for other work.",
-            Reserved = changes.Select(c => new { c.WorkOrderId, c.WorkOrderNumber, Title = titles.GetValueOrDefault(c.WorkOrderId), c.MoreShort }),
-        }, statusCode: StatusCodes.Status409Conflict);
+        return changes.Select(c => new ReservedRow(c.WorkOrderId, c.WorkOrderNumber, titles.GetValueOrDefault(c.WorkOrderId), c.MoreShort)).ToList();
     }
 
     private static async Task RequireIssueTargetAsync(CmmsDbContext db, Guid? workOrderId, Guid? locationId, CancellationToken ct)

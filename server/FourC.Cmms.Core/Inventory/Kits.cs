@@ -28,6 +28,11 @@ public static class Kits
     public const string KitFlags = "A kit can't be serial-tracked or a shelf-life item.";
     public const string InsideKit = "{0} is inside kit {1}: take it out of the kit first.";
     public const string InStock = "{0} has assembled kits in stock: break them first.";
+    public const string AssembleOne = "Assemble at least one kit.";
+    public const string BreakOne = "Break at least one kit.";
+    public const string NotAKit = "This part isn't a kit.";
+    public const string ShortParts = "Not enough parts to assemble: {0}";
+    public const string OnlyKits = "Only {0} kits in {1}.";
 
     /// <summary>The first problem with this kit definition, or null.</summary>
     public static string? Problem(Part kit, IReadOnlyList<(Part Part, decimal QuantityPerKit)> components)
@@ -45,6 +50,18 @@ public static class Kits
             if (part.IsShelfItem) return Format(HoldsShelf, part.PartNumber);
         }
         return null;
+    }
+
+    /// <summary>
+    /// What each part of a broken kit comes back at: the value of the kits going out, shared by average cost times quantity (by quantity alone
+    /// when none of the parts has a cost), as a unit cost per part. Together the parts come back worth the kits' value (to rounding).
+    /// </summary>
+    public static IReadOnlyList<decimal> BreakUnitCosts(decimal kitValueOut, IReadOnlyList<(decimal AverageCost, decimal Quantity)> parts)
+    {
+        var weights = parts.Select(p => p.AverageCost * p.Quantity).ToList();
+        if (weights.All(w => w == 0)) weights = parts.Select(p => p.Quantity).ToList();
+        var total = weights.Sum();
+        return parts.Select((p, i) => total == 0 || p.Quantity == 0 ? 0m : Math.Round(kitValueOut * weights[i] / total / p.Quantity, 4)).ToList();
     }
 
     public static string Format(string message, params object[] values) => string.Format(System.Globalization.CultureInfo.InvariantCulture, message, values);
