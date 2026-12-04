@@ -1,5 +1,6 @@
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Locations;
 
 namespace FourC.Cmms.Core.Tenancy;
 
@@ -100,8 +101,21 @@ public sealed class InventorySettings
     public int UsedRate { get; set; } = 50;
 }
 
+/// <summary>0.37.0: how asset health is weighed and how the criticality matrix levels an assessed asset.</summary>
+public sealed class HealthSettings
+{
+    /// <summary>Weights 0-10 of age, PM, breakdowns, readings, backlog, downtime, cost and steps, in that order.</summary>
+    public int[] Weights { get; set; } = [3, 2, 3, 2, 1, 2, 1, 1];
+    /// <summary>25 levels, index = (likelihood - 1) * 5 + (consequence - 1).</summary>
+    public List<Criticality> Matrix { get; set; } = CriticalityMatrix.BuildDefault();
+    /// <summary>Maintenance cost to replacement cost (percent) above which an asset is flagged.</summary>
+    public int MrrFlagPercent { get; set; } = 30;
+}
+
 public class TenantSettings
 {
+    /// <summary>0.37.0: health weights, the criticality matrix and the replace-or-repair flag.</summary>
+    public HealthSettings Health { get; set; } = new();
     /// <summary>0.34.0: cycle counting, ABC classes and unit condition.</summary>
     public InventorySettings Inventory { get; set; } = new();
     /// <summary>0.34.0: the prefix of transfer shipments.</summary>

@@ -86,6 +86,8 @@ public static class AuditScope
         typeof(FourC.Cmms.Core.Imports.LegacyBackup), typeof(FourC.Cmms.Core.Imports.LegacyImportJob),
         // 0.30.1
         typeof(FourC.Cmms.Core.Platform.SupportVisit),
+        // 0.37.0: the health trace and its daily history (an AssetLink is recorded: it is a TenantEntity).
+        typeof(AssetHealth), typeof(AssetHealthDay),
     };
 
     /// <summary>The record type a child row belongs to ("WorkOrder" for a labour line); null for a record of its own.</summary>

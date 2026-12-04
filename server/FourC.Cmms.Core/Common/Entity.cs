@@ -80,8 +80,11 @@ public sealed class FixedTenantContext(Guid? tenantId, Guid? userId = null, stri
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-/// <summary>Business rule violation; surfaced to clients as HTTP 400 with the message.</summary>
-public class DomainException(string message) : Exception(message);
+/// <summary>Business rule violation; surfaced to clients as HTTP 400 with the message, or with <paramref name="status"/> when one is given (409 for "already running").</summary>
+public class DomainException(string message, int status = 400) : Exception(message)
+{
+    public int Status { get; } = status;
+}
 
 /// <summary>Simple per-tenant lookup with a code and a name (trades, failure codes, categories...).</summary>
 public interface ICodeLookup

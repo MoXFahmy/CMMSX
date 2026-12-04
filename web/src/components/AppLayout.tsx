@@ -17,7 +17,7 @@ import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconLayoutGrid, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconHeartbeat } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
@@ -63,6 +63,8 @@ export function AppLayout() {
     { title: t('nav.operations'), items: [
       { label: terms.locations, to: '/locations', icon: IconMapPin, ...menuModule('locations') },
       { label: terms.assets, to: '/assets', icon: IconBox, ...menuModule('assets') },
+      // 0.37.0: part of the Assets module, so a role that hides Assets hides this too.
+      { label: t('nav.assetHealth'), to: '/assets/health', icon: IconHeartbeat, ...menuModule('assets') },
     ] },
     { title: t('nav.maintenance'), items: [
       { label: t('nav.workRequests'), to: '/work-requests', icon: IconClipboardText, ...menuModule('work-requests') },

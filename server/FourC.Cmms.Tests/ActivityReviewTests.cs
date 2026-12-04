@@ -187,6 +187,30 @@ public class ActivityReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // The general page's save doesn't repeat the lists, the logo or the security rules.
         foreach (var key in new[] { "settings.listLabels", "settings.logo", "settings.security" }) Assert.DoesNotContain(key, name.Changes!);
     }
+
+    [SkippableFact]
+    public async Task Site_limited_person_does_not_see_the_history_of_a_link_to_another_site()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var siteB = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Other site", isActive = true })));
+        async Task<Guid> Asset(Guid site, string name) => Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new { name, siteId = site, status = "Active", criticality = "Low", warrantyType = "None" })));
+        var mine = await Asset(org.Site, "Mine");
+        var near = await Asset(org.Site, "Near");
+        var theirs = await Asset(siteB, "Theirs");
+        async Task<Guid> Link(Guid from, Guid to) => Id(await Ok(await org.Admin.PostAsJsonAsync($"/api/assets/{from}/links", new { toAssetId = to, kind = "Feeds" })));
+        var local = await Link(mine, near);
+        var across = await Link(mine, theirs);
+        var limited = await UserAsync(fx, org.Admin, "Administrator", [org.Site]);
+
+        async Task<List<Guid>> Seen(HttpClient c) => (await Ok(await c.GetAsync("/api/activity?entityType=AssetLink"))).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("entityId").GetGuid()).ToList();
+        var all = await Seen(org.Admin);
+        Assert.Contains(local, all);
+        Assert.Contains(across, all);
+        var mineOnly = await Seen(limited.Client);
+        Assert.Contains(local, mineOnly);
+        Assert.DoesNotContain(across, mineOnly);
+    }
 }
 
 /// <summary>Every site-limited record type the activity log records is checked against the person's sites (0.25.0); no database needed.</summary>

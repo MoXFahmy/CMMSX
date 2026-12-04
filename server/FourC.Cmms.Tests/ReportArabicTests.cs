@@ -31,6 +31,8 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ["parts-consumption"] = ["unit"],
         ["dormant-stock"] = ["part", "store"],
         ["open-purchase-orders"] = ["number", "supplier"],
+        ["asset-risk"] = ["name", "site", "category"], // names people typed; the level, bands and contributor are CMX's words
+        ["maintenance-replacement"] = ["name"],
     };
 
     /// <summary>Fixed words CMX writes into a report's data columns (a missing trade, a stop entered by hand…): never left in English for an Arabic reader.</summary>
@@ -54,6 +56,7 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         var o = await OrgAsync(fx, emailOn: false);
         await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+        await Ok(await o.Admin.PostAsync("/api/asset-health/recalculate", null)); // the health reports read the scores the daily run stores
         var asset = await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == o.Tenant && w.AssetId != null)
             .GroupBy(w => w.AssetId!.Value).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstAsync());
         return (o, asset);

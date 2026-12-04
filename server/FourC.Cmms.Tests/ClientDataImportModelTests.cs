@@ -57,7 +57,7 @@ public class ClientDataImportModelTests(ApiFixture fx) : IClassFixture<ApiFixtur
     public async Task Big_tables_are_page_compressed()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
-        Assert.Equal(8, CmmsDbContext.CompressedTables.Count);
+        Assert.Equal(10, CmmsDbContext.CompressedTables.Count);
         var rows = await DbAsync(fx, async db =>
         {
             var names = string.Join(",", CmmsDbContext.CompressedTables.Select(t => $"'{t}'"));

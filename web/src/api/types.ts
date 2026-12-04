@@ -161,7 +161,55 @@ export type AssetDetail = {
   unitState?: UnitState | null;
   /** 0.32.0: "Also on the plate" (printed text with no field), and the latest saved reading's first photo. */
   nameplateText?: string | null; nameplatePhotoId?: string | null;
+  /** 0.37.0: the criticality assessment (four consequence ratings and the likelihood, 1 to 5 or null), and the health inputs. */
+  assessed?: boolean; safetyConsequence?: number | null; productionConsequence?: number | null; costConsequence?: number | null; environmentConsequence?: number | null;
+  failureLikelihood?: number | null; replacementCost?: number | null; ageAdjustYears?: number | null;
 };
+
+/** 0.37.0: asset health, criticality and risk. */
+export type HealthBand = 'good' | 'fair' | 'poor' | 'veryPoor' | 'failing';
+export type RiskBand = 'low' | 'medium' | 'high' | 'veryHigh';
+export type ContributorKey = 'age' | 'pm' | 'breakdowns' | 'readings' | 'backlog' | 'downtime' | 'cost' | 'steps';
+/** One contributor of the score; `facts` carries what the calculation saw (the cost facts hold only `ratio` unless the person may see money). */
+export type HealthContributor = { key: ContributorKey | string; score: number | null; weight: number; pointsLost: number; facts: Record<string, unknown> | null };
+export type HealthRatings = { safety: number | null; production: number | null; cost: number | null; environment: number | null; likelihood: number | null };
+export type AssetHealthDetail = {
+  asOf: string; health: number | null; band: HealthBand | null; likelihood: number | null; consequence: number; consequenceSource: 'assessment' | 'level';
+  risk: number | null; riskBand: RiskBand | null; contributors: HealthContributor[];
+  assessment: HealthRatings & { assessed: boolean; criticality: Criticality };
+  effectiveAge?: number | null; expectedLife?: number | null; endOfLife?: string | null; mrr?: number | null; mrrSource?: 'replacement' | 'purchase' | null; mrrFlag?: boolean;
+  /** Only for people who may see work-order costs. */
+  money?: { c1: number; c0: number; replacementCost: number | null };
+  trend: { day: string; health: number | null; risk: number | null }[];
+};
+/** An asset that has not been calculated yet comes back as just `{ asOf: null }`. */
+export type AssetHealthResponse = AssetHealthDetail | { asOf: null };
+/** 0.37.0: the Asset health page. The map has 25 cells (consequence 1 to 5 across, likelihood 1 to 5 up), counts per risk band and the assets not scored. */
+export type HealthMapCell = { consequence: number; likelihood: number; count: number };
+export type HealthMap = { asOf: string | null; cells: HealthMapCell[]; bands: Record<RiskBand, number>; notScored: number };
+/** One line of the ranked list; `band` is the health band, `riskBand` the risk band. */
+export type HealthListRow = {
+  assetId: string; assetNumber: string; name: string; siteName: string; categoryName: string | null; criticality: Criticality; consequence: number;
+  health: number | null; band: HealthBand | null; likelihood: number | null; risk: number | null; riskBand: RiskBand | null;
+  topContributor: ContributorKey | null; endOfLife: string | null; mrr: number | null; mrrFlag: boolean;
+};
+export type HealthListResponse = { total: number; rows: HealthListRow[] };
+export type HealthTrendDay = { day: string; low: number; medium: number; high: number; veryHigh: number; averageHealth: number | null };
+export type HealthQueueKey = 'no-install-date' | 'no-expected-life' | 'not-assessed' | 'missing-specifications' | 'below-what-stops';
+export type HealthQuality = {
+  counts: { noInstallDate: number; noExpectedLife: number; notAssessed: number; missingSpecifications: number; belowWhatStops: number };
+  rows: { assetId: string; assetNumber: string; name: string; siteName: string }[];
+};
+/** Settings > Asset health: eight weights (the contributors' order), 25 levels (likelihood-major) and the replace-or-repair threshold. */
+export type HealthSettingsDoc = { weights: number[]; matrix: Criticality[]; mrrFlagPercent: number };
+export type HealthRunResult = { assets: number; scored: number; seconds: number };
+export type HealthSaveResult = { relevelled: number; recalculated: HealthRunResult | null };
+export type AssetLinkItem = { linkId: string; assetId: string; assetNumber: string; name: string; consequence: number; status: AssetStatus; note?: string | null };
+export type AssetStop = { assetId: string; assetNumber: string; name: string; consequence: number; depth: number };
+export type AssetLinks = {
+  feeds: AssetLinkItem[]; drives: AssetLinkItem[]; fedBy: AssetLinkItem[]; drivenBy: AssetLinkItem[]; backsUp: AssetLinkItem[]; backedUpBy: AssetLinkItem[]; stops: AssetStop[];
+};
+export type AssetLinkKind = 'Feeds' | 'Drives' | 'BacksUp';
 export type DowntimeSource = 'Request' | 'WorkOrder' | 'Manual';
 /** A stop of an asset: no end while it is still down. */
 export type DowntimeStop = {
@@ -173,7 +221,7 @@ export type AssetDowntime = {
   availability30?: number | null; plannedHours30: number; downHours30: number; stops: DowntimeStop[];
 };
 export type AssetPartLine = { partId: string; partNumber: string; name: string; unitOfMeasure: string; quantity: number; note?: string | null };
-export type Category = { id: string; code: string; name: string; description?: string; color?: string; isActive: boolean; assetCount: number; downtimeCostPerHour?: number | null;
+export type Category = { id: string; code: string; name: string; description?: string; color?: string; isActive: boolean; assetCount: number; downtimeCostPerHour?: number | null; expectedLifeYears?: number | null;
   /** 0.28.0: the Arabic name, raw as stored. */ nameAr?: string | null };
 export type CustomField = {
   id: string; entityType: string; key: string; label: string; dataType: CustomFieldType; options: string[];
