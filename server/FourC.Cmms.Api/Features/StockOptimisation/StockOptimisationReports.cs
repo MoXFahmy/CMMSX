@@ -35,7 +35,7 @@ internal static class StockOptimisationReports
             ("class", Lists.Name(a.Settings, r.Class)), ("serviceLevel", r.ServiceLevel), ("monthlyUse", r.MonthlyUse), ("leadTime", r.LeadTimeDays), ("leadSource", Word(r.LeadTimeSource)),
             ("currentMin", r.Current.Min), ("currentReorder", r.Current.Reorder), ("currentMax", r.Current.Max), ("currentQuantity", r.Current.ReorderQuantity),
             ("newMin", r.Recommended?.Min), ("newReorder", r.Recommended?.Reorder), ("newMax", r.Recommended?.Max), ("newQuantity", r.Recommended?.ReorderQuantity),
-            ("valueBefore", r.ValueBefore), ("valueAfter", r.ValueAfter), ("excess", r.ExcessValue), ("kind", Word(r.Kind)))).ToList();
+            ("valueBefore", r.ValueBefore), ("valueAfter", r.ValueAfter), ("excess", r.ExcessValue), ("kind", Translator.T(KindWord(r.Kind))))).ToList();
         return new("stock-recommendations", "Stock level recommendations", AsOf(Today(a), cut ? Cut : null),
             [new("part", "Part"), new("store", "Store"), new("site", "Site"), new("class", "Class"), new("serviceLevel", "Service level (%)", "number"),
              new("monthlyUse", "Use a month", "number"), new("leadTime", "Lead time (days)", "number"), new("leadSource", "Lead time from"),
@@ -65,12 +65,23 @@ internal static class StockOptimisationReports
              new("None held", found.Count(r => r.Status == CriticalSpareStatus.NoneHeld))]);
     }
 
-    private static string Status(CriticalSpareStatus status) => Translator.T(status switch
+    /// <summary>A kind in English, before translation, in the screen's words (web <c>stock.kind</c>); the report and the Excel use it.</summary>
+    internal static string KindWord(StockKind kind) => kind switch
+    {
+        StockKind.Sporadic => "Irregular use",
+        StockKind.CriticalInsurance => "Critical spare (insurance)",
+        _ => TableExport.Words(kind.ToString()),
+    };
+
+    /// <summary>A critical spare's status in English, before translation, in the screen's words (web <c>stock.spare.status</c>).</summary>
+    internal static string StatusWord(CriticalSpareStatus status) => status switch
     {
         CriticalSpareStatus.BelowMinimum => "Below minimum",
         CriticalSpareStatus.NoneHeld => "None held",
-        _ => "Enough",
-    });
+        _ => "OK",
+    };
+
+    private static string Status(CriticalSpareStatus status) => Translator.T(StatusWord(status));
 
     private static Dictionary<string, object?> Row(params (string Key, object? Value)[] cells) => cells.ToDictionary(c => c.Key, c => c.Value);
 }

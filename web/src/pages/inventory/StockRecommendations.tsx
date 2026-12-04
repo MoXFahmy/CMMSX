@@ -16,11 +16,10 @@ import { getSite } from '@/components/siteSwitch';
 import { fmtDate, fmtMoney, fmtNumber, fmtPrice, fmtQty, notifyError, notifySuccess } from '@/components/utils';
 import i18n from '@/i18n';
 import {
-  STOCK_CLASSES, STOCK_KINDS, STOCK_SORTS, activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, oneDecimal, whyLines,
+  LIST_PAGE_SIZE, STOCK_CLASSES, STOCK_KINDS, STOCK_SORTS, activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, oneDecimal, whyLines,
   type StockDetail, type StockExplanation, type StockFour, type StockList, type StockRow, type StockTotals,
 } from './stockLevels';
 
-const PAGE_SIZE = 50;
 const KIND_TONE: Record<string, string> = { Regular: 'blue', Sporadic: 'cyan', CriticalInsurance: 'red', New: 'gray', NotEnoughHistory: 'gray', SlowMoving: 'orange', Obsolete: 'orange', NoUse: 'orange' };
 const CHANGE_TONE = { up: 'teal', down: 'blue', same: 'gray', stop: 'orange' } as const;
 /** A kind that gives no numbers: nothing to propose, nothing to explain. */
@@ -130,7 +129,7 @@ export function StockDetailView({ detail, aiOn: showExplain, explanation, explai
   const { t } = useTranslation();
   const axes = useChartAxes();
   const bars = monthBars(detail.months);
-  const lines = whyLines(detail.why, t);
+  const lines = whyLines(detail.why, t, currency);
   const rec = detail.recommended;
   const four: (keyof StockFour)[] = ['min', 'reorder', 'max', 'reorderQuantity'];
   return (
@@ -222,7 +221,7 @@ export function StockRecommendations() {
 
   const { data, isFetching } = useQuery({
     queryKey: ['stock-levels', 'list', filter, page],
-    queryFn: () => get<StockList>('/stock-optimisation', { ...filterQuery(filter), page, pageSize: PAGE_SIZE }),
+    queryFn: () => get<StockList>('/stock-optimisation', { ...filterQuery(filter), page, pageSize: LIST_PAGE_SIZE }),
     placeholderData: (prev) => prev,
   });
   // Ticked rows belong to the list on screen: another filter or page starts a new selection.
@@ -248,7 +247,7 @@ export function StockRecommendations() {
 
   const xlsx = `/api/stock-optimisation.xlsx${toQuery({ ...filterQuery(filter), cmxSite: getSite() ?? undefined, 'ui-culture': i18n.language === 'ar' ? 'ar' : 'en' })}`;
   const rows = data?.rows ?? [];
-  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / LIST_PAGE_SIZE));
   const active = activeFilters(filter);
 
   return (

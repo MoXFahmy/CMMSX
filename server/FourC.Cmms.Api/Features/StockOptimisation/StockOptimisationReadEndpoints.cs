@@ -80,6 +80,9 @@ public sealed record SlowUsedIn(Guid StoreId, string StoreName, string SiteName)
 public sealed record SlowRow(Guid Id, Guid StockLevelId, Guid PartId, string PartNumber, string PartName, Guid StoreId, string StoreName, Guid SiteId, string SiteName, StockKind Kind,
     decimal OnHand, decimal Value, DateOnly? LastUseOn, IReadOnlyList<SlowUsedIn> UsedIn);
 
+/// <summary>One page of the slow list: the number of lines and their value at risk over the whole list (to 2 places), and this page's lines.</summary>
+public sealed record SlowPage(int Total, decimal Value, IReadOnlyList<SlowRow> Rows);
+
 /// <summary>A store on a critical spare's site and what it holds.</summary>
 public sealed record SpareStore(Guid StoreId, string StoreName, decimal OnHand);
 
@@ -197,7 +200,7 @@ public static class StockOptimisationReadEndpoints
 
     // ---------------- Excel ----------------
 
-    private sealed record ExportRow(string PartNumber, string Part, string Store, string Site, StockKind Kind, Criticality Class, decimal ServiceLevel, decimal MonthlyUse,
+    private sealed record ExportRow(string PartNumber, string Part, string Store, string Site, string Kind, Criticality Class, decimal ServiceLevel, decimal MonthlyUse,
         decimal LeadTimeDays, LeadTimeSource LeadTimeFrom, decimal MinNow, decimal ReorderNow, decimal MaxNow, decimal ReorderQuantityNow, decimal? MinRecommended,
         decimal? ReorderRecommended, decimal? MaxRecommended, decimal? ReorderQuantityRecommended, decimal OnHand, decimal ValueNow, decimal ValueAfter, decimal? StockoutsNow,
         decimal? StockoutsAfter, decimal Excess, DateOnly? LastUse, bool CriticalSpare);
@@ -216,9 +219,11 @@ public static class StockOptimisationReadEndpoints
             http.Response.Headers[ListExport.TruncatedHeader] = "true";
             rows = rows.Take(most).ToList();
         }
-        var export = rows.Select(r => (object)new ExportRow(r.PartNumber, r.PartName, r.StoreName, r.SiteName, r.Kind, r.Class, r.ServiceLevel, r.MonthlyUse, r.LeadTimeDays,
-            r.LeadTimeSource, r.Current.Min, r.Current.Reorder, r.Current.Max, r.Current.ReorderQuantity, r.Recommended?.Min, r.Recommended?.Reorder, r.Recommended?.Max,
-            r.Recommended?.ReorderQuantity, r.OnHand, r.ValueBefore, r.ValueAfter, r.StockoutsBefore, r.StockoutsAfter, r.ExcessValue, r.LastUseOn, r.IsCriticalSpare)).ToList();
+        // The kind in the screen's words, as the report says it.
+        var export = rows.Select(r => (object)new ExportRow(r.PartNumber, r.PartName, r.StoreName, r.SiteName, Translator.T(StockOptimisationReports.KindWord(r.Kind)), r.Class,
+            r.ServiceLevel, r.MonthlyUse, r.LeadTimeDays, r.LeadTimeSource, r.Current.Min, r.Current.Reorder, r.Current.Max, r.Current.ReorderQuantity, r.Recommended?.Min,
+            r.Recommended?.Reorder, r.Recommended?.Max, r.Recommended?.ReorderQuantity, r.OnHand, r.ValueBefore, r.ValueAfter, r.StockoutsBefore, r.StockoutsAfter,
+            r.ExcessValue, r.LastUseOn, r.IsCriticalSpare)).ToList();
         IReadOnlyList<ExportColumn> columns =
         [
             new("partNumber", Translator.T("Part no.")), new("part", Translator.T("Part")), new("store", Translator.T("Store")), new("site", Translator.T("Site")),
@@ -238,40 +243,59 @@ public static class StockOptimisationReadEndpoints
 
     // ---------------- The slow list ----------------
 
+    /// <summary>The cost a stored row's money figures use (the one fact the slow list's order and totals need).</summary>
+    private sealed record FactCost(decimal UnitCost);
+
+    private static decimal CostOf(string facts) => (JsonSerializer.Deserialize<FactCost>(facts, FactsJson)
+        ?? throw new InvalidOperationException("A stock recommendation has no facts.")).UnitCost;
+
     /// <summary>
     /// Design §5: levels whose kind is SlowMoving or Obsolete, plus any other level whose last use is at least SlowMovingDays before its calculation,
-    /// with stock on hand. Covered levels of critical spares (insurance) and serial-tracked parts are never on it. By value at risk, highest first.
+    /// with stock on hand. Covered levels of critical spares (insurance) and serial-tracked parts are never on it. By value at risk, highest first
+    /// (then part number, store code, id). Every line's value is read for the order and the totals; names and "used in" only for the page's lines.
     /// </summary>
-    internal static async Task<List<SlowRow>> SlowAsync(CmmsDbContext db, CancellationToken ct)
+    internal static async Task<SlowPage> SlowAsync(CmmsDbContext db, int page, int pageSize, CancellationToken ct)
     {
         var settings = await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstAsync(ct);
         var slowDays = (settings.Stock ?? new()).SlowMovingDays;
-        var data = await db.StockRecommendations.AsNoTracking()
+        var all = (await db.StockRecommendations.AsNoTracking()
             .Where(r => !r.IsCovered && db.Parts.Any(p => p.Id == r.PartId && !p.IsSerialTracked))
             .Where(r => r.Kind == StockKind.SlowMoving || r.Kind == StockKind.Obsolete || (r.LastUseOn != null && r.LastUseOn <= r.CalculatedOn.AddDays(-slowDays)))
             .Where(r => db.StockLevels.Any(l => l.Id == r.StockLevelId && l.QuantityOnHand > 0m))
             .Select(r => new
             {
-                r.Id, r.StockLevelId, r.PartId, r.StoreId, r.Kind, r.LastUseOn, r.Facts,
+                r.Id, r.Facts,
                 PartNumber = db.Parts.Where(p => p.Id == r.PartId).Select(p => p.PartNumber).FirstOrDefault(),
+                StoreCode = db.Stores.Where(s => s.Id == r.StoreId).Select(s => s.Code).FirstOrDefault(),
+                OnHand = db.StockLevels.Where(l => l.Id == r.StockLevelId).Select(l => l.QuantityOnHand).FirstOrDefault(),
+            }).ToListAsync(ct))
+            .Select(r => (r.Id, r.OnHand, Value: Math.Round(r.OnHand * CostOf(r.Facts), 2), PartNumber: r.PartNumber ?? "", StoreCode: r.StoreCode ?? ""))
+            .OrderByDescending(x => x.Value).ThenBy(x => x.PartNumber, StringComparer.Ordinal).ThenBy(x => x.StoreCode, StringComparer.Ordinal).ThenBy(x => x.Id)
+            .ToList();
+        var value = Math.Round(all.Sum(x => x.Value), 2);
+        var lines = all.Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue)).Take(pageSize).ToList();
+        if (lines.Count == 0) return new SlowPage(all.Count, value, []);
+
+        var ids = lines.Select(x => x.Id).ToList();
+        var named = await db.StockRecommendations.AsNoTracking().Where(r => ids.Contains(r.Id))
+            .Select(r => new
+            {
+                r.Id, r.StockLevelId, r.PartId, r.StoreId, r.Kind, r.LastUseOn, r.Facts,
                 PartName = db.Parts.Where(p => p.Id == r.PartId).Select(p => p.Name).FirstOrDefault(),
                 PartNameAr = db.Parts.Where(p => p.Id == r.PartId).Select(p => p.NameAr).FirstOrDefault(),
                 StoreName = db.Stores.Where(s => s.Id == r.StoreId).Select(s => s.Name).FirstOrDefault(),
-                StoreCode = db.Stores.Where(s => s.Id == r.StoreId).Select(s => s.Code).FirstOrDefault(),
                 SiteId = db.Stores.Where(s => s.Id == r.StoreId).Select(s => s.SiteId).FirstOrDefault(),
                 SiteName = db.Stores.Where(s => s.Id == r.StoreId).Select(s => s.Site!.Name).FirstOrDefault(),
-                OnHand = db.StockLevels.Where(l => l.Id == r.StockLevelId).Select(l => l.QuantityOnHand).FirstOrDefault(),
-            }).ToListAsync(ct);
-        return data.Select(r =>
-            {
-                var facts = FactsOf(r.Facts);
-                var row = new SlowRow(r.Id, r.StockLevelId, r.PartId, r.PartNumber ?? "", Bilingual.Pick(r.PartName ?? "", r.PartNameAr), r.StoreId, r.StoreName ?? "", r.SiteId,
-                    r.SiteName ?? "", r.Kind, r.OnHand, Math.Round(r.OnHand * facts.UnitCost, 2), r.LastUseOn,
-                    facts.UsedIn.Select(u => new SlowUsedIn(u.StoreId, u.StoreName, u.SiteName)).ToList());
-                return (Row: row, StoreCode: r.StoreCode ?? "");
-            })
-            .OrderByDescending(x => x.Row.Value).ThenBy(x => x.Row.PartNumber, StringComparer.Ordinal).ThenBy(x => x.StoreCode, StringComparer.Ordinal).ThenBy(x => x.Row.Id)
-            .Select(x => x.Row).ToList();
+            }).ToDictionaryAsync(r => r.Id, ct);
+        // A line replaced by a calculation between the two reads is left out of this page rather than shown half named.
+        var rows = lines.Where(x => named.ContainsKey(x.Id)).Select(x =>
+        {
+            var r = named[x.Id];
+            var facts = FactsOf(r.Facts);
+            return new SlowRow(r.Id, r.StockLevelId, r.PartId, x.PartNumber, Bilingual.Pick(r.PartName ?? "", r.PartNameAr), r.StoreId, r.StoreName ?? "", r.SiteId,
+                r.SiteName ?? "", r.Kind, x.OnHand, x.Value, r.LastUseOn, facts.UsedIn.Select(u => new SlowUsedIn(u.StoreId, u.StoreName, u.SiteName)).ToList());
+        }).ToList();
+        return new SlowPage(all.Count, value, rows);
     }
 
     // ---------------- The critical-spares check ----------------
@@ -317,7 +341,8 @@ public static class StockOptimisationReadEndpoints
             return Results.Ok(new { total, totals, rows });
         }).RequirePermission(Permissions.InventoryView);
 
-        g.MapGet("/slow", async (CmmsDbContext db, CancellationToken ct) => Results.Ok(await SlowAsync(db, ct))).RequirePermission(Permissions.InventoryView);
+        g.MapGet("/slow", async (int? page, int? pageSize, CmmsDbContext db, CancellationToken ct) =>
+            Results.Ok(await SlowAsync(db, Math.Max(1, page ?? 1), Math.Clamp(pageSize ?? MaxPageSize, 1, MaxPageSize), ct))).RequirePermission(Permissions.InventoryView);
 
         g.MapGet("/critical-spares", async (Guid? siteId, CmmsDbContext db, ITenantContext ctx, IServiceProvider sp, CancellationToken ct) =>
             Results.Ok(await CriticalSparesAsync(db, ctx.SiteIds, sp, siteId, ct))).RequirePermission(Permissions.InventoryView);

@@ -89,7 +89,8 @@ The rules:
 - A part that is still used can also appear, if it has stock on hand and its last use was at least the slow-moving days ago.
 - A level with nothing on hand is not listed, because there is no value at risk. Its recommendation (kind *No use*) still stops re-ordering.
 
-Each line shows the **value at risk** (on hand × the part's cost), the last use, and **the stores where the part is used**. For each line you can:
+Each line shows the **value at risk** (on hand × the part's cost), the last use, and **the stores where the part is used**. The list shows 100 lines
+a page, highest value first; the count and the value at risk above it are for the whole list. For each line you can:
 
 - **Propose its recommendation.** For slow, obsolete and no-use stock that means **stop re-ordering**: all four levels become 0, and the re-order
   proposal skips a level with a re-order quantity of 0. It goes through the same approval as any change.
@@ -153,7 +154,7 @@ kits, therefore has use. Receipts, adjustments, transfers in and kit assembly in
 
 - Months before the level's **first stock movement** are not counted, so a part added last month is not judged against a year it did not have.
 - **d** is the daily use: the use in the counted months divided by their days. **How much the use varies** is worked out from the monthly totals (their standard deviation, divided by the square root of 30.4375, the average days in a month).
-- A level whose use fell in fewer than 3 of the counted months is **sporadic**. With fewer than 3 counted months at all, there is **not enough history**.
+- A level whose use fell in fewer than 3 of the counted months has **irregular use**. With fewer than 3 counted months at all, there is **not enough history**.
 
 **Lead time.** For each purchase-order line received in the **last 24 months**, the days from the order date to the first receipt, kept if from 0
 to 365. With at least 3 such deliveries, the lead time **L** is their average, and **how much they vary** is kept too ("Actual, 5 deliveries"). Every
@@ -203,7 +204,7 @@ Every level has exactly one kind, decided in this order:
 | **Critical spare (insurance)** | a covered level of a critical spare that has no use, or fewer than 3 months of history, or has never moved | minimum n, re-order level n − 1, re-order quantity 1, maximum n (n is the critical spare minimum) |
 | **New** | the level has never moved; or it has never been used and its first movement is less than the slow-moving days ago | none (too soon) |
 | **Not enough history** | there is use, but fewer than 3 whole months of history (months since the level's first movement) | none |
-| **Sporadic** | there is use, at least 3 months of history, and use in fewer than 3 of those months | the formulas above; a covered critical spare is never below the insurance floor |
+| **Irregular use** | there is use, at least 3 months of history, and use in fewer than 3 of those months | the formulas above; a covered critical spare is never below the insurance floor |
 | **Regular** | there is use, at least 3 months of history, and use in at least 3 of those months | the same formulas and floor |
 | **Slow moving** | no use in the history, stock on hand, last used at least the slow-moving days and less than the obsolete days ago | stop re-ordering: all four 0 |
 | **Obsolete** | no use, stock on hand, last used at least the obsolete days ago | stop re-ordering |

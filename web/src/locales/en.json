@@ -5090,7 +5090,8 @@
     },
     "slow": {
       "hint": "Levels with stock on hand that are slow moving or obsolete, or have not been used for a long time. Propose their recommendations to stop re-ordering, or move or write off the stock.",
-      "total": "{{count}} levels, {{value}} of stock at risk",
+      "total_one": "{{count}} level, {{value}} of stock at risk",
+      "total_other": "{{count}} levels, {{value}} of stock at risk",
       "onHand": "On hand",
       "value": "Value at risk",
       "lastUse": "Last use",
@@ -5103,7 +5104,8 @@
     },
     "spare": {
       "hint": "Whether each critical spare is held where it must be: in a store on every site that has an asset it protects. Its stock is insurance, so it is never recommended down to nothing.",
-      "summary": "{{count}} critical spares: {{below}} below the minimum, {{none}} not held.",
+      "summary_one": "{{count}} critical spare: {{below}} below the minimum, {{none}} not held.",
+      "summary_other": "{{count}} critical spares: {{below}} below the minimum, {{none}} not held.",
       "site": "Site",
       "heldIn": "Held in",
       "required": "Required minimum",

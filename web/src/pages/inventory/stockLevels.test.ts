@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import { STOCK_SUBTABS, subtabOf } from './StockLevelsTab';
-import { activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, whyLines, type StockFour, type StockTotals } from './stockLevels';
+import { fmtPrice } from '@/components/utils';
+import { LIST_PAGE_SIZE, activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, whyLines, type StockFour, type StockTotals } from './stockLevels';
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
 const four = (min: number, reorder: number, max: number, reorderQuantity: number): StockFour => ({ min, reorder, max, reorderQuantity });
@@ -48,6 +49,13 @@ describe('whyLines', () => {
   it('has words for every why key in both languages', () => {
     const keys = ['demand', 'sporadic', 'leadActual', 'leadPlanned', 'serviceLevel', 'insurance', 'floor', 'pack', 'eoq', 'cover', 'stop', 'tooSoon'];
     for (const lng of ['en', 'ar']) for (const k of keys) expect(i18n.getFixedT(lng)(`stock.why.${k}`)).not.toBe(`stock.why.${k}`);
+  });
+  it('words the cost of ordering as money in the organization\'s currency', () => {
+    const eoq = { key: 'eoq', values: { orderingCost: '150', holdingRate: '25' } };
+    const [usd] = whyLines([eoq], t, 'USD');
+    expect(usd).toContain('($150.00)');
+    expect(usd).toContain('25%');
+    expect(whyLines([eoq], t, 'EGP')[0]).toContain(`(${fmtPrice(150, 'EGP')})`);
   });
   it('keeps the lines in the order sent', () => {
     const lines = whyLines([{ key: 'demand', values: { perMonth: '12', months: '12' } }, { key: 'cover', values: { days: '90' } }], t);
@@ -107,4 +115,8 @@ describe('the Stock levels sub-tabs (0.38.0)', () => {
     expect(subtabOf('nonsense')).toBe('recommendations');
     expect(subtabOf(null)).toBe('recommendations');
   });
+});
+
+describe('list pages', () => {
+  it('hold 100 lines, the most the server sends', () => expect(LIST_PAGE_SIZE).toBe(100));
 });

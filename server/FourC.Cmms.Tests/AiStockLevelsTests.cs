@@ -118,6 +118,25 @@ public class AiStockLevelsTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Ai_off_refuses_even_a_saved_explanation()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await Ok(await ExplainAsync(s.Org.Admin, s.RegularLevel));
+        Assert.Equal(Words, (await RowAsync(s.RegularLevel)).AiText); // saved on the recommendation
+        var calls = await DbAsync(fx, db => db.AiCalls.IgnoreQueryFilters().CountAsync(c => c.TenantId == s.Org.Tenant));
+        await Ok(await AiSettingsTests.PutSettingsAsync(s.Org.Admin, x => x["aiEnabled"] = false));
+        var off = await ExplainAsync(s.Org.Admin, s.RegularLevel);
+        Assert.Equal(HttpStatusCode.Conflict, off.StatusCode);
+        Assert.Contains(AiService.SwitchedOff, await off.Content.ReadAsStringAsync());
+        Assert.Single(fx.Ai.Asks); // no new call, and the saved text isn't served
+        Assert.Equal(calls, await DbAsync(fx, db => db.AiCalls.IgnoreQueryFilters().CountAsync(c => c.TenantId == s.Org.Tenant)));
+        // The order holds: not found and no numbers still answer before the switch.
+        Assert.Equal(HttpStatusCode.NotFound, (await ExplainAsync(s.Org.Admin, Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await ExplainAsync(s.Org.Admin, s.YoungLevel)).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Explain_counts_against_the_allowance_and_logs_part_id()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

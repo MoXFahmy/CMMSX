@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Badge, Button, Card, Checkbox, Group, Loader, Modal, Stack, Table, Text, Textarea } from '@mantine/core';
+import { Badge, Button, Card, Checkbox, Group, Loader, Modal, Pagination, Stack, Table, Text, Textarea } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconArrowsExchange, IconTrash } from '@tabler/icons-react';
@@ -7,7 +7,7 @@ import { get, post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { StockTxModal, type StockTxDefaults, type StockTxKind } from '@/components/StockTxModal';
 import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess } from '@/components/utils';
-import { kindLabel, type SlowRow } from './stockLevels';
+import { LIST_PAGE_SIZE, kindLabel, type SlowList, type SlowRow } from './stockLevels';
 
 /** What Move and Write off open: the existing transfer or adjustment dialog (inventory.transact), prefilled from the row. */
 export function txFor(row: SlowRow, action: 'move' | 'writeOff'): { kind: StockTxKind; defaults: StockTxDefaults } {
@@ -72,6 +72,22 @@ export function SlowTable({ rows, selected, onToggle, onToggleAll, canTransact, 
   );
 }
 
+/** One page of the slow list from the server (100 lines), with the count and value at risk of the whole list. */
+export const slowPage = (page: number) => get<SlowList>('/stock-optimisation/slow', { page, pageSize: LIST_PAGE_SIZE });
+
+/** How many lines the whole list has and their value at risk, as the server counts them (not just this page). */
+export function SlowSummary({ total, value, currency }: { total: number; value: number; currency: string }) {
+  const { t } = useTranslation();
+  return <Text fz="sm" fw={600}>{t('stock.slow.total', { count: total, value: fmtPrice(value, currency) })}</Text>;
+}
+
+/** The pager, once the list is longer than one page. */
+export function SlowPager({ total, page, onPage }: { total: number; page: number; onPage: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
+  if (pages <= 1) return null;
+  return <Group justify="center"><Pagination total={pages} value={Math.min(page, pages)} onChange={onPage} /></Group>;
+}
+
 /** Stock levels › Slow and obsolete: levels with little or no use and stock on hand, the value at risk, and where the part is used instead. */
 export function SlowStock() {
   const { t } = useTranslation();
@@ -84,11 +100,12 @@ export function SlowStock() {
   const [proposing, setProposing] = useState(false);
   const [note, setNote] = useState('');
   const [tx, setTx] = useState<ReturnType<typeof txFor> | null>(null);
-  const { data, isFetching } = useQuery({ queryKey: ['stock-levels', 'slow'], queryFn: () => get<SlowRow[]>('/stock-optimisation/slow') });
-  // Ticked rows belong to the list on screen: when it reloads without one, that row is no longer ticked.
-  useEffect(() => { if (data) setSelected((s) => new Set([...s].filter((id) => data.some((r) => r.id === id)))); }, [data]);
-  const rows = data ?? [];
-  const atRisk = rows.reduce((sum, r) => sum + r.value, 0);
+  const [page, setPage] = useState(1);
+  const { data, isFetching } = useQuery({ queryKey: ['stock-levels', 'slow', page], queryFn: () => slowPage(page), placeholderData: (prev) => prev });
+  // Ticks belong to the page on screen: another page starts with none, and a reload without a ticked row unticks it.
+  useEffect(() => setSelected(new Set()), [page]);
+  useEffect(() => { if (data) setSelected((s) => new Set([...s].filter((id) => data.rows.some((r) => r.id === id)))); }, [data]);
+  const rows = data?.rows ?? [];
 
   const propose = useMutation({
     mutationFn: () => post<{ number: string }>('/stock-level-changes', { recommendationIds: [...selected], note: note.trim() || undefined }),
@@ -103,7 +120,7 @@ export function SlowStock() {
     <Stack>
       <Text c="dimmed" fz="sm" maw={760}>{t('stock.slow.hint')}</Text>
       <Group justify="space-between" wrap="wrap">
-        <Text fz="sm" fw={600}>{t('stock.slow.total', { count: rows.length, value: fmtPrice(atRisk, currency) })}</Text>
+        <SlowSummary total={data?.total ?? 0} value={data?.value ?? 0} currency={currency} />
         {canManage && <Button disabled={selected.size === 0} onClick={() => setProposing(true)}>{t('stock.slow.propose', { count: selected.size })}</Button>}
       </Group>
       {isFetching && !data && <Group justify="center" py="xl"><Loader size="sm" /></Group>}
@@ -113,6 +130,7 @@ export function SlowStock() {
           onToggleAll={(all) => setSelected(all ? new Set(rows.map((r) => r.id)) : new Set())}
           onMove={(r) => setTx(txFor(r, 'move'))} onWriteOff={(r) => setTx(txFor(r, 'writeOff'))} />
       )}
+      {data && <SlowPager total={data.total} page={page} onPage={setPage} />}
       {tx && (
         <StockTxModal key={`${tx.kind}-${tx.defaults.partId}-${tx.defaults.storeId}`} kind={tx.kind} opened defaults={tx.defaults} onClose={() => setTx(null)}
           onDone={() => qc.invalidateQueries({ queryKey: ['stock-levels'] })} />

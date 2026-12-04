@@ -444,13 +444,34 @@ public static class StockOptimisationService
         {
             db.ChangeTracker.Clear();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-            await db.StockRecommendations.ExecuteDeleteAsync(ct);
+            await DeleteAllAsync(db, ct);
             var live = (await db.StockLevels.Select(l => l.Id).ToListAsync(ct)).ToHashSet();
             written = rows.Where(r => live.Contains(r.StockLevelId)).ToList();
             foreach (var batch in written.Chunk(BatchSize)) { db.StockRecommendations.AddRange(batch); await db.SaveChangesAsync(ct); db.ChangeTracker.Clear(); }
             await tx.CommitAsync(ct);
         });
         return written;
+    }
+
+    /// <summary>
+    /// Rows removed per statement when the organization's recommendations are replaced: under SQL Server's 5,000-lock point, so a large organization's
+    /// delete keeps row locks instead of escalating to a lock on the whole table (which every other organization reads).
+    /// </summary>
+    internal const int DeleteChunk = 4000;
+
+    /// <summary>
+    /// Removes the organization's recommendations, at most <paramref name="chunk"/> rows per statement (DELETE TOP, no order needed), inside the
+    /// caller's transaction. Returns how many.
+    /// </summary>
+    internal static async Task<int> DeleteAllAsync(CmmsDbContext db, CancellationToken ct, int chunk = DeleteChunk)
+    {
+        var (total, deleted) = (0, 0);
+        do
+        {
+            deleted = await db.StockRecommendations.Take(chunk).ExecuteDeleteAsync(ct);
+            total += deleted;
+        } while (deleted == chunk);
+        return total;
     }
 
     // ---------------- The critical-spares check ----------------

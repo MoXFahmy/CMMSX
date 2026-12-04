@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { fmtQty } from '@/components/utils';
+import { fmtPrice, fmtQty } from '@/components/utils';
 
 /** Stock-level recommendations (0.38.0): the shapes the server sends and the pure helpers the screen uses. */
 export type StockKind = 'Regular' | 'Sporadic' | 'CriticalInsurance' | 'New' | 'NotEnoughHistory' | 'SlowMoving' | 'Obsolete' | 'NoUse';
@@ -24,6 +24,9 @@ export type StockTotals = {
   valueBefore: number; valueAfter: number; stockoutsBefore: number; stockoutsAfter: number; excess: number; toChange: number; byKind: Record<string, number>;
 };
 
+/** Lines on one page of the recommendations and of the slow list: the most the server sends at once. */
+export const LIST_PAGE_SIZE = 100;
+
 export type StockList = { total: number; totals: StockTotals; rows: StockRow[] };
 export type WhyLine = { key: string; values: Record<string, string> };
 export type MonthUse = { month: string; use: number };
@@ -36,6 +39,9 @@ export type SlowRow = {
   id: string; stockLevelId: string; partId: string; partNumber: string; partName: string; storeId: string; storeName: string; siteId: string; siteName: string; kind: StockKind;
   onHand: number; value: number; lastUseOn: string | null; usedIn: SlowUsedIn[];
 };
+
+/** One page of the slow list: the count and value at risk of every line, and this page's lines. */
+export type SlowList = { total: number; value: number; rows: SlowRow[] };
 
 /** One critical spare on one covered site: `classRule` is "flag" (marked critical) or "asset" (used on a protected asset, named in `protectedAssets`, up to 5 of `protectedAssetCount`). */
 export type CriticalSpareStatus = 'Ok' | 'BelowMinimum' | 'NoneHeld';
@@ -111,7 +117,7 @@ export function monthBars(months: MonthUse[]): { month: string; label: string; u
   return [...months].sort((a, b) => a.month.localeCompare(b.month)).map((m) => ({ month: m.month, label: dayjs(`${m.month}-01`).format('MMM YY'), use: m.use }));
 }
 
-const NUMERIC = ['days', 'samples', 'n', 'perMonth', 'months', 'monthsWithUse', 'percent', 'orderingCost', 'holdingRate', 'size', 'packs'];
+const NUMERIC = ['days', 'samples', 'n', 'perMonth', 'months', 'monthsWithUse', 'percent', 'holdingRate', 'size', 'packs'];
 
 /** The words after "class": why the part has it, with the assets (up to the five the server names) and how many more. */
 function ruleText(values: Record<string, string>, t: T): string {
@@ -122,10 +128,11 @@ function ruleText(values: Record<string, string>, t: T): string {
   return parts.join(' ');
 }
 
-/** One "why" line in words: its `stock.why.<key>` text, filled with the server's values (numbers formatted, names translated). */
-export function whyLine(why: WhyLine, t: T): string {
+/** One "why" line in words: its `stock.why.<key>` text, filled with the server's values (numbers formatted, money in the organization's currency, names translated). */
+export function whyLine(why: WhyLine, t: T, currency = 'USD'): string {
   const v: Record<string, unknown> = { ...why.values };
   for (const k of NUMERIC) if (why.values[k] !== undefined) v[k] = fmtQty(Number(why.values[k]));
+  if (why.values.orderingCost !== undefined) v.orderingCost = fmtPrice(Number(why.values.orderingCost), currency);
   if (why.values.class) v.class = t(`criticality.${why.values.class}`);
   if (why.values.source) v.source = t(`stock.leadSource.${why.values.source}`);
   if (why.values.kind) v.kind = kindLabel(why.values.kind, t);
@@ -133,7 +140,7 @@ export function whyLine(why: WhyLine, t: T): string {
   return t(`stock.why.${why.key}`, v);
 }
 
-export const whyLines = (why: WhyLine[], t: T): string[] => why.map((w) => whyLine(w, t));
+export const whyLines = (why: WhyLine[], t: T, currency = 'USD'): string[] => why.map((w) => whyLine(w, t, currency));
 
 /** Stock-outs to one place (the server's own rounding), for showing. */
 export const oneDecimal = (v: number | null | undefined): string => (v === null || v === undefined ? '—' : fmtQty(Math.round(v * 10) / 10));

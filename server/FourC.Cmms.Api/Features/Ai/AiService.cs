@@ -108,6 +108,16 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         return new AiReadingsStatus(client.Configured && settings.AiEnabled && limit > 0 && used < limit, ceiling, limit, used, month.RenewsOn);
     }
 
+    /// <summary>
+    /// Refuses with the switched-off answer when the organization's AI switch is off, as <see cref="RunAsync"/> does; for an answer saved
+    /// earlier, which is not served once the switch is off either (0.38.0).
+    /// </summary>
+    public async Task EnsureSwitchedOnAsync(CancellationToken ct)
+    {
+        var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+        if (!settings.AiEnabled) throw new AiProblem(StatusCodes.Status409Conflict, SwitchedOff);
+    }
+
     /// <summary>US dollars for a reply's tokens at the server's prices.</summary>
     public static decimal Cost(AiReply r, AiOptions o) => Math.Round(
         (r.InputTokens * o.InputPrice + r.OutputTokens * o.OutputPrice + r.CacheReadTokens * o.CacheReadPrice + r.CacheWriteTokens * o.CacheWritePrice) / 1_000_000m, 6);

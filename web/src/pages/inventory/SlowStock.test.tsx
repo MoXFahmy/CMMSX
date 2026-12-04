@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import '@/i18n';
+import { describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
 import { renderHtml, withoutStyles } from '@/test/render';
-import { SlowTable, txFor } from './SlowStock';
+
+vi.mock('@/api/client', async (orig) => ({ ...(await orig<typeof import('@/api/client')>()), get: vi.fn() }));
+
+import { get } from '@/api/client';
+import { SlowPager, SlowSummary, SlowTable, slowPage, txFor } from './SlowStock';
 import type { SlowRow } from './stockLevels';
 
 const row = (over: Partial<SlowRow> = {}): SlowRow => ({
@@ -47,5 +51,35 @@ describe('Move and Write off open the existing dialogs, prefilled', () => {
     expect(txFor(row(), 'writeOff')).toEqual({
       kind: 'adjust', defaults: { partId: 'p1', part: { id: 'p1', partNumber: 'BRG-100', name: 'Bearing 6204' }, storeId: 's1', quantity: 14 },
     });
+  });
+});
+
+describe('the slow list is paged by the server', () => {
+  it('asks for one page of 100 lines', async () => {
+    vi.mocked(get).mockResolvedValueOnce({ total: 250, value: 12345.6, rows: [] });
+    expect(await slowPage(2)).toEqual({ total: 250, value: 12345.6, rows: [] });
+    expect(get).toHaveBeenCalledWith('/stock-optimisation/slow', { page: 2, pageSize: 100 });
+  });
+  it('shows the count and value at risk of the whole list, as the server sends them', () => {
+    expect(withoutStyles(renderHtml(<SlowSummary total={250} value={12345.6} currency="USD" />))).toContain('250 levels, $12,345.60 of stock at risk');
+  });
+  it('says one level in the singular', () => {
+    expect(withoutStyles(renderHtml(<SlowSummary total={1} value={40} currency="USD" />))).toContain('1 level, $40.00 of stock at risk');
+  });
+  it('has the Arabic forms for one, two and more', () => {
+    const ar = i18n.getFixedT('ar');
+    expect(ar('stock.slow.total', { count: 1, value: 'X' })).toContain('مستوى واحد');
+    expect(ar('stock.slow.total', { count: 2, value: 'X' })).toContain('مستويان');
+    expect(ar('stock.slow.total', { count: 5, value: 'X' })).toContain('5 مستويات');
+    for (const n of [0, 1, 2, 5, 11, 100]) expect(ar('stock.slow.total', { count: n, value: 'X' })).toContain('X');
+  });
+  it('shows the pager past 100 lines, on the page asked for', () => {
+    const html = renderHtml(<SlowPager total={250} page={2} onPage={() => {}} />);
+    expect(html).toMatch(/<button[^>]*aria-current="page"[^>]*>2<\/button>/);
+    expect(html).toMatch(/>3<\/button>/);
+    expect(html).not.toMatch(/>4<\/button>/);
+  });
+  it('shows no pager for 100 lines or fewer', () => {
+    expect(withoutStyles(renderHtml(<SlowPager total={100} page={1} onPage={() => {}} />))).toBe('');
   });
 });

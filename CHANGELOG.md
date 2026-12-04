@@ -43,8 +43,9 @@ parameters and no new secrets. Guide: [docs/STOCK_OPTIMISATION.md](docs/STOCK_OP
   everywhere. On the sites where it must be held it gets **insurance levels** (minimum n, re-order at n − 1, buy 1, with n set in the settings), is never
   recommended to zero and is never on the slow list. A part flagged critical with no asset list must be held on every site where it has a level. The
   **Critical spares** tab shows each one per site as **OK**, **Below minimum** or **None held**, with the assets it protects.
-- **Slow and obsolete.** Stock with no use for 180 days (slow moving) or 730 days (obsolete), with its value and the stores where it is used. Each line
-  can **propose stopping re-orders** (through the same approval), **Move** (the usual transfer) or **Write off** (the usual adjustment).
+- **Slow and obsolete.** Stock with no use for 180 days (slow moving) or 730 days (obsolete), with its value and the stores where it is used, 100 lines a
+  page with the count and value at risk of the whole list. Each line can **propose stopping re-orders** (through the same approval), **Move** (the usual
+  transfer) or **Write off** (the usual adjustment).
 - **Changes.** A proposal holds up to 5,000 levels and is numbered `SLC-000001` and up. **Nobody approves or rejects their own change**; the proposer can
   withdraw it. An approver who can't see every line of a change gets 403. A level that was **edited after it was proposed is skipped, not overwritten**
   (and so is one that was removed), and each line shows what happened. A level can be in one waiting change at a time. Waiting changes also show in

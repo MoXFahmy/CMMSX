@@ -139,11 +139,12 @@ public class StockOptimisationReportTests(ApiFixture fx) : IClassFixture<ApiFixt
         Assert.Contains("Regular", all.Select(r => S(r, "kind")));
         Assert.Contains("Slow moving", all.Select(r => S(r, "kind")));
         Assert.Contains("New", all.Select(r => S(r, "kind")));
-        Assert.Contains("Critical insurance", all.Select(r => S(r, "kind")));
+        Assert.Contains("Critical spare (insurance)", all.Select(r => S(r, "kind"))); // the screen's wording
         Assert.All(all, r => Assert.Contains(S(r, "leadSource"), new[] { "Actual", "Catalogue", "Part", "Default" }));
         var arabic = Rows(await GetAsync(w.C, "/api/reports/stock-recommendations", "ar"));
         Assert.Contains("منتظم", arabic.Select(r => S(r, "kind")));
         Assert.Contains("بطيء الحركة", arabic.Select(r => S(r, "kind")));
+        Assert.Contains("قطعة غيار حرجة (تأمين)", arabic.Select(r => S(r, "kind"))); // as the screen says it
     }
 
     [SkippableFact]
@@ -161,7 +162,7 @@ public class StockOptimisationReportTests(ApiFixture fx) : IClassFixture<ApiFixt
             Assert.Equal(endpoint.Select(r => S(r, "siteName")), rows.Select(r => S(r, "site")));
             Assert.Equal(endpoint.Select(r => (M(r, "onHand"), M(r, "requiredMinimum"), M(r, "leadTimeDays"))), rows.Select(r => (M(r, "onHand"), M(r, "requiredMinimum"), M(r, "leadTime"))));
             Assert.Equal(endpoint.Select(r => string.Join(", ", Items(r.GetProperty("protectedAssets")).Select(a => a.GetString()))), rows.Select(r => S(r, "assets")));
-            Assert.Equal(endpoint.Select(r => S(r, "status") switch { "BelowMinimum" => "Below minimum", "NoneHeld" => "None held", _ => "Enough" }), rows.Select(r => S(r, "status")));
+            Assert.Equal(endpoint.Select(r => S(r, "status") switch { "BelowMinimum" => "Below minimum", "NoneHeld" => "None held", _ => "OK" }), rows.Select(r => S(r, "status")));
             Assert.Equal(endpoint.Select(r => S(r, "classRule") == "asset" ? "Used on a protected asset" : "Marked as a critical spare"), rows.Select(r => S(r, "why")));
             Assert.Equal(endpoint.Select(r => string.Join(", ", Items(r.GetProperty("stores")).Select(s => $"{S(s, "storeName")} ({M(s, "onHand"):0.####})"))), rows.Select(r => S(r, "stores")));
             Assert.Equal(endpoint.Count, Convert.ToInt32(Kpi(report, "Critical spares")));
@@ -169,6 +170,35 @@ public class StockOptimisationReportTests(ApiFixture fx) : IClassFixture<ApiFixt
         var arabic = Rows(await GetAsync(w.C, "/api/reports/critical-spares", "ar"));
         Assert.Contains("محددة كقطعة غيار حرجة", arabic.Select(r => S(r, "why")));
         Assert.Contains("مستخدمة في أصل محمي", arabic.Select(r => S(r, "why")));
+    }
+
+    /// <summary>One set of names: the report and the Excel say each kind and status in the words the screen uses, in English and Arabic (0.38.0 final review).</summary>
+    [Fact]
+    public void Kind_and_status_words_match_the_screen()
+    {
+        using var en = JsonDocument.Parse(WebLocale("en"));
+        using var ar = JsonDocument.Parse(WebLocale("ar"));
+        string Screen(JsonDocument d, string group, string key) =>
+            group.Split('.').Aggregate(d.RootElement.GetProperty("stock"), (e, part) => e.GetProperty(part)).GetProperty(key).GetString()!;
+        foreach (var kind in Enum.GetValues<StockKind>())
+        {
+            var word = StockOptimisationReports.KindWord(kind);
+            Assert.Equal((kind, Screen(en, "kind", kind.ToString())), (kind, word));
+            Assert.Equal((kind, Screen(ar, "kind", kind.ToString())), (kind, Translator.T(word, "ar")));
+        }
+        foreach (var status in Enum.GetValues<CriticalSpareStatus>())
+        {
+            var word = StockOptimisationReports.StatusWord(status);
+            Assert.Equal((status, Screen(en, "spare.status", status.ToString())), (status, word));
+            Assert.Equal((status, Screen(ar, "spare.status", status.ToString())), (status, Translator.T(word, "ar")));
+        }
+    }
+
+    private static string WebLocale(string language)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "VERSION"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir?.FullName ?? throw new FileNotFoundException("VERSION"), "web", "src", "locales", $"{language}.json"));
     }
 
     [SkippableFact]

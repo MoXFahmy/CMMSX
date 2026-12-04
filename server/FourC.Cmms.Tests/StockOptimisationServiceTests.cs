@@ -685,6 +685,69 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal(1, (await StockOptimisationService.RecalculateOrgAsync(sp, w.Tenant, Now, default)).Levels); // the lock is free again
     }
 
+    /// <summary>The daily job reads writable organizations only: one being set up (its data still coming in) is left alone; a normal one is calculated.</summary>
+    [SkippableFact]
+    public async Task Daily_run_leaves_an_organization_being_set_up_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var live = await SetupAsync();
+        var setup = await SetupAsync();
+        var livePart = await PartAsync(live, "LIVE", [new(live.StoreA)]);
+        var setupPart = await PartAsync(setup, "SETUP", [new(setup.StoreA)]);
+        await PostAsync(live, Open(livePart, live.StoreA, 10, D(2025, 10, 1)));
+        await PostAsync(setup, Open(setupPart, setup.StoreA, 10, D(2025, 10, 1)));
+        // Start clean: a save may already have calculated either organization.
+        await InDbAsync(db => db.StockRecommendations.IgnoreQueryFilters().Where(r => r.TenantId == live.Tenant || r.TenantId == setup.Tenant).ExecuteDeleteAsync());
+        await InDbAsync(db => db.Tenants.IgnoreQueryFilters().Where(t => t.Id == setup.Tenant).ExecuteUpdateAsync(x => x.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow)));
+        try
+        {
+            using var scope = fx.Factory!.Services.CreateScope();
+            await StockOptimisationService.RunDailyAsync(scope.ServiceProvider, Now, default);
+        }
+        finally
+        {
+            await InDbAsync(db => db.Tenants.IgnoreQueryFilters().Where(t => t.Id == setup.Tenant).ExecuteUpdateAsync(x => x.SetProperty(t => t.SetupSince, (DateTimeOffset?)null)));
+        }
+        Assert.Equal(LocalToday, (await RowAsync(livePart, live.StoreA)).CalculatedOn);
+        Assert.Empty(await RowsAsync(setup));
+    }
+
+    /// <summary>
+    /// Replacing an organization's recommendations removes them a few thousand rows per statement (DELETE TOP), so a large organization's delete does not
+    /// escalate to a table lock that would hold up every other organization's reads.
+    /// </summary>
+    [SkippableFact]
+    public async Task Recommendations_are_deleted_in_chunks()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        foreach (var no in new[] { "C1", "C2", "C3", "C4", "C5" }) await PartAsync(w, no, [new(w.StoreA)]);
+        await RecalcAsync(w);
+        Assert.Equal(5, (await RowsAsync(w)).Count);
+        var deletes = new DeleteRecorder();
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = new DbContextOptionsBuilder<CmmsDbContext>(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>()).AddInterceptors(deletes).Options;
+        await using (var db = new CmmsDbContext(options, new FixedTenantContext(w.Tenant)))
+            Assert.Equal(5, await StockOptimisationService.DeleteAllAsync(db, default, chunk: 2));
+        Assert.Equal(3, deletes.Seen.Count); // 2 + 2 + 1
+        Assert.All(deletes.Seen, sql => Assert.Contains("DELETE TOP(", sql));
+        Assert.Empty(await RowsAsync(w));
+        Assert.Equal(4000, StockOptimisationService.DeleteChunk); // under SQL Server's 5,000-lock escalation point
+    }
+
+    /// <summary>Keeps the text of every DELETE the context sends.</summary>
+    private sealed class DeleteRecorder : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Seen { get; } = new();
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (command.CommandText.Contains("DELETE", StringComparison.OrdinalIgnoreCase)) Seen.Enqueue(command.CommandText);
+            return base.NonQueryExecutingAsync(command, eventData, result, ct);
+        }
+    }
+
     [Fact]
     public void The_daily_run_waits_60_seconds_for_the_lock() => Assert.Equal(60, StockOptimisationService.LockWait.TotalSeconds);
 

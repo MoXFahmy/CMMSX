@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import '@/i18n';
+import i18n from '@/i18n';
 import { renderHtml, withoutStyles } from '@/test/render';
-import { CriticalSparesTable, statusTone } from './CriticalSpares';
+import { CriticalSparesTable, SpareSummary, statusTone } from './CriticalSpares';
 import type { CriticalSpare } from './stockLevels';
 
 const spare = (over: Partial<CriticalSpare> = {}): CriticalSpare => ({
@@ -35,5 +35,19 @@ describe('critical spares', () => {
   });
   it('says when there are none', () => {
     expect(table([])).toContain('No records found');
+  });
+});
+
+describe('the critical spares summary', () => {
+  it('says one critical spare in the singular and more in the plural', () => {
+    expect(withoutStyles(renderHtml(<SpareSummary rows={[spare()]} />))).toContain('1 critical spare: 0 below the minimum, 0 not held.');
+    const three = [spare(), spare({ partId: 'p2', status: 'BelowMinimum', onHand: 1 }), spare({ partId: 'p3', status: 'NoneHeld', onHand: 0, stores: [] })];
+    expect(withoutStyles(renderHtml(<SpareSummary rows={three} />))).toContain('3 critical spares: 1 below the minimum, 1 not held.');
+  });
+  it('has the Arabic forms for one, two and more', () => {
+    const ar = i18n.getFixedT('ar');
+    expect(ar('stock.spare.summary', { count: 1, below: 0, none: 0 })).toContain('قطعة غيار حرجة واحدة');
+    expect(ar('stock.spare.summary', { count: 2, below: 0, none: 0 })).toContain('قطعتا غيار حرجتان');
+    expect(ar('stock.spare.summary', { count: 5, below: 1, none: 0 })).toContain('5 قطع غيار حرجة');
   });
 });

@@ -84,7 +84,7 @@ public class StockOptimisationReadTests(ApiFixture fx) : IClassFixture<ApiFixtur
         PostAsync(w, [Open(part, store, 60, D(2025, 10, 15)), .. Window().Select((m, i) => Issue(part, store, Use[i], m.AddDays(9)))]);
 
     /// <summary>Held since 1 Jun 2024 and last used on 1 Mar 2025, 640 days before 1 Dec 2026: SlowMoving, 8 on hand.</summary>
-    private Task SlowAsync(W w, Guid part, Guid store) => PostAsync(w, Open(part, store, 10, D(2024, 6, 1)), Issue(part, store, 2, D(2025, 3, 1)));
+    private Task SlowAsync(W w, Guid part, Guid store, decimal opened = 10) => PostAsync(w, Open(part, store, opened, D(2024, 6, 1)), Issue(part, store, 2, D(2025, 3, 1)));
 
     /// <summary>Held since 1 Jan 2024 and last used on 1 Nov 2024, 760 days before 1 Dec 2026: Obsolete, 8 on hand.</summary>
     private Task ObsoleteAsync(W w, Guid part, Guid store) => PostAsync(w, Open(part, store, 10, D(2024, 1, 1)), Issue(part, store, 2, D(2024, 11, 1)));
@@ -289,9 +289,11 @@ public class StockOptimisationReadTests(ApiFixture fx) : IClassFixture<ApiFixtur
         await Ok(await keeper.GetAsync($"/api/stock-optimisation/{(await RowAsync(both, w.StoreA)).StockLevelId}"));
 
         // The slow list.
-        var slowRows = Items(await Ok(await keeper.GetAsync("/api/stock-optimisation/slow")));
-        Assert.Equal([(slow, w.StoreA)], slowRows.Select(r => (G(r, "partId"), G(r, "storeId"))));
-        Assert.Equal(2, Items(await Ok(await w.C.GetAsync("/api/stock-optimisation/slow"))).Count);
+        var slowPage = await Ok(await keeper.GetAsync("/api/stock-optimisation/slow"));
+        Assert.Equal([(slow, w.StoreA)], RowsOf(slowPage).Select(r => (G(r, "partId"), G(r, "storeId"))));
+        Assert.Equal((1, M(RowsOf(slowPage)[0], "value")), (slowPage.GetProperty("total").GetInt32(), M(slowPage, "value"))); // the totals are theirs too
+        var everySlow = await Ok(await w.C.GetAsync("/api/stock-optimisation/slow"));
+        Assert.Equal((2, 2), (RowsOf(everySlow).Count, everySlow.GetProperty("total").GetInt32()));
 
         // Critical spares: no row for the part covered only on site B, and the flagged part on site A only.
         var spares = Items(await Ok(await keeper.GetAsync("/api/stock-optimisation/critical-spares")));
@@ -305,6 +307,8 @@ public class StockOptimisationReadTests(ApiFixture fx) : IClassFixture<ApiFixtur
         var store = sheet[0].ToList().IndexOf("Store");
         Assert.Equal(mine.Count, sheet.Count - 1);
         Assert.All(sheet.Skip(1), r => Assert.Equal("Store A", r[store]));
+        var kindColumn = sheet[0].ToList().IndexOf("Kind");
+        Assert.Contains("Critical spare (insurance)", sheet.Skip(1).Select(r => (string?)r[kindColumn])); // the screen's word for the kind
     }
 
     [SkippableFact]
@@ -387,7 +391,7 @@ public class StockOptimisationReadTests(ApiFixture fx) : IClassFixture<ApiFixtur
         var ago = await RowAsync(usedLongAgo, w.StoreA);
         Assert.Equal((StockKind.Regular, D(2026, 4, 10)), (ago.Kind, ago.LastUseOn));
 
-        var rows = Items(await Ok(await w.C.GetAsync("/api/stock-optimisation/slow")));
+        var rows = RowsOf(await Ok(await w.C.GetAsync("/api/stock-optimisation/slow")));
         // By value at risk, highest first.
         var names = new Dictionary<Guid, string> { [slow] = "S-SLOW", [obsolete] = "S-OBS", [usedLongAgo] = "S-AGO" };
         var listed = new List<(Guid Part, decimal OnHand, decimal Value)>();
@@ -413,9 +417,61 @@ public class StockOptimisationReadTests(ApiFixture fx) : IClassFixture<ApiFixtur
 
         // A reader limited to site A still sees store B as a place it is used.
         var keeper = (await UserAsync(fx, w.C, "Maintenance Manager", [w.SiteA])).Client;
-        var theirs = Items(await Ok(await keeper.GetAsync("/api/stock-optimisation/slow"))).Single(x => G(x, "partId") == usedLongAgo);
+        var theirs = RowsOf(await Ok(await keeper.GetAsync("/api/stock-optimisation/slow"))).Single(x => G(x, "partId") == usedLongAgo);
         var theirTarget = Assert.Single(Items(theirs.GetProperty("usedIn")));
         Assert.Equal((w.StoreB, "Store B", "Other site"), (G(theirTarget, "storeId"), S(theirTarget, "storeName"), S(theirTarget, "siteName")));
+    }
+
+    [SkippableFact]
+    public async Task Slow_list_pages_with_the_count_and_value_of_every_line()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        // Five slow lines with 10, 30, 20, 20 and 20 on hand: P-C's line and P-D's two tie, so the part number and then the store code order them.
+        var a = await PartAsync(w, "P-A", [new(w.StoreA)]);
+        await SlowAsync(w, a, w.StoreA, 12);
+        var b = await PartAsync(w, "P-B", [new(w.StoreA)]);
+        await SlowAsync(w, b, w.StoreA, 32);
+        var c = await PartAsync(w, "P-C", [new(w.StoreA)]);
+        await SlowAsync(w, c, w.StoreA, 22);
+        var d = await PartAsync(w, "P-D", [new(w.StoreA), new(w.StoreB)]);
+        await SlowAsync(w, d, w.StoreA, 22);
+        await SlowAsync(w, d, w.StoreB, 22);
+        await RecalcAsync(w);
+
+        var lines = new List<(string Name, Guid Store, decimal Value)>();
+        var names = new Dictionary<(Guid, Guid), string>();
+        foreach (var (part, store, name, onHand) in new[] { (a, w.StoreA, "P-A/SA", 10m), (b, w.StoreA, "P-B/SA", 30m), (c, w.StoreA, "P-C/SA", 20m),
+                     (d, w.StoreA, "P-D/SA", 20m), (d, w.StoreB, "P-D/SB", 20m) })
+        {
+            lines.Add((name, store, Math.Round(onHand * FactsOf(await RowAsync(part, store)).UnitCost, 2)));
+            names[(part, store)] = name;
+        }
+        var order = lines.OrderByDescending(x => x.Value).ThenBy(x => x.Name, StringComparer.Ordinal).Select(x => x.Name).ToList();
+        Assert.Equal(["P-B/SA", "P-C/SA", "P-D/SA", "P-D/SB", "P-A/SA"], order); // the fixture gives distinct values and ties
+        var value = Math.Round(lines.Sum(x => x.Value), 2);
+        string Names(IEnumerable<string> list) => string.Join(", ", list);
+
+        async Task<(int Total, decimal Value, string Rows)> PageAsync(HttpClient client, string query)
+        {
+            var page = await Ok(await client.GetAsync("/api/stock-optimisation/slow" + query));
+            return (page.GetProperty("total").GetInt32(), M(page, "value"), Names(RowsOf(page).Select(r => names[(G(r, "partId"), G(r, "storeId"))])));
+        }
+
+        // Every page counts and values every line; the rows are that page's, in the list's order.
+        Assert.Equal((5, value, Names(order.Take(2))), await PageAsync(w.C, "?page=1&pageSize=2"));
+        Assert.Equal((5, value, Names(order.Skip(2).Take(2))), await PageAsync(w.C, "?page=2&pageSize=2"));
+        Assert.Equal((5, value, Names(order.Skip(4))), await PageAsync(w.C, "?page=3&pageSize=2"));
+        Assert.Equal((5, value, ""), await PageAsync(w.C, "?page=4&pageSize=2"));
+        // The default and the largest page are 100; a page below 1 is the first, a size below 1 is 1.
+        Assert.Equal((5, value, Names(order)), await PageAsync(w.C, ""));
+        Assert.Equal((5, value, Names(order)), await PageAsync(w.C, "?pageSize=500"));
+        Assert.Equal((5, value, Names(order.Take(1))), await PageAsync(w.C, "?page=0&pageSize=0"));
+
+        // A reader limited to site A: their four lines, and their count and value.
+        var keeper = (await UserAsync(fx, w.C, "Maintenance Manager", [w.SiteA])).Client;
+        var mine = lines.Where(x => x.Store == w.StoreA).ToList();
+        Assert.Equal((4, Math.Round(mine.Sum(x => x.Value), 2), Names(order.Where(n => n.EndsWith("/SA")).Take(2))), await PageAsync(keeper, "?pageSize=2"));
     }
 
     [SkippableFact]

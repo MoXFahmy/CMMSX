@@ -46,6 +46,8 @@ public static class AiStockLevels
         var row = rec is null ? null : (await StockOptimisationReadEndpoints.RowsAsync(db, db.StockRecommendations.AsNoTracking().Where(r => r.Id == rec.Id), ct)).FirstOrDefault();
         if (rec is null || row is null) return Results.NotFound();
         if (rec.Kind is StockKind.New or StockKind.NotEnoughHistory) return AiEndpoints.Problem(StatusCodes.Status400BadRequest, NoNumbers);
+        // Switched off means no AI text at all, a saved one included (409, as for a new call).
+        await ai.EnsureSwitchedOnAsync(ct);
 
         var language = Translator.CurrentLanguage;
         if (!string.IsNullOrWhiteSpace(rec.AiText) && rec.AiLanguage == language) return Results.Ok(new StockExplanation(rec.AiText, true));

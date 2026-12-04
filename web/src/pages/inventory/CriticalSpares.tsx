@@ -66,17 +66,23 @@ export function CriticalSparesTable({ rows }: { rows: CriticalSpare[] }) {
   );
 }
 
+/** How many critical spares there are, and how many are below the minimum or not held. */
+export function SpareSummary({ rows }: { rows: CriticalSpare[] }) {
+  const { t } = useTranslation();
+  const below = rows.filter((r) => r.status === 'BelowMinimum').length;
+  const none = rows.filter((r) => r.status === 'NoneHeld').length;
+  return <Text fz="sm" fw={600}>{t('stock.spare.summary', { count: rows.length, below, none })}</Text>;
+}
+
 /** Stock levels › Critical spares: whether each critical spare is held where it must be. */
 export function CriticalSpares() {
   const { t } = useTranslation();
   const { data, isFetching } = useQuery({ queryKey: ['stock-levels', 'critical-spares'], queryFn: () => get<CriticalSpare[]>('/stock-optimisation/critical-spares') });
   const rows = data ?? [];
-  const below = rows.filter((r) => r.status === 'BelowMinimum').length;
-  const none = rows.filter((r) => r.status === 'NoneHeld').length;
   return (
     <Stack>
       <Text c="dimmed" fz="sm" maw={760}>{t('stock.spare.hint')}</Text>
-      {data && <Group gap="xs"><Text fz="sm" fw={600}>{t('stock.spare.summary', { count: rows.length, below, none })}</Text></Group>}
+      {data && <Group gap="xs"><SpareSummary rows={rows} /></Group>}
       {isFetching && !data && <Group justify="center" py="xl"><Loader size="sm" /></Group>}
       {data && <CriticalSparesTable rows={rows} />}
     </Stack>
