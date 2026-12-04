@@ -1,5 +1,6 @@
 import { del, get, post, put } from '@/api/client';
-import { apiQuery, type ApiQuery, type Can } from '@/components/list/apiQueries';
+import { apiQuery, type Can } from '@/components/list/apiQueries';
+import type { PagedQuery } from '@/pages/home/listCards';
 import { DEFAULT_KPIS } from '@/pages/reports/kpiTrend';
 import { paramsFromChoices, type ReportChoices } from '@/pages/reports/savedReports';
 
@@ -134,7 +135,7 @@ export function reportLink(key: string, choices: ReportChoices | null | undefine
 }
 
 /** A queue widget's request: the work order list's own query for the stored address (the same parser the list page uses), ten rows; and the list's link. */
-export function queueRequest(query: string | null | undefined, can: Can): { path: string; query: ApiQuery & { page: number; pageSize: number }; link: string } {
+export function queueRequest(query: string | null | undefined, can: Can): { path: string; query: PagedQuery; link: string } {
   const text = (query ?? '').replace(/^\?/, '');
   return {
     path: '/work-orders',

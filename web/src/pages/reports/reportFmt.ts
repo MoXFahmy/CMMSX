@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ReportColumnType } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
@@ -6,7 +5,7 @@ import { fmtDate, fmtDateTime, fmtNumber, fmtPrice } from '@/components/utils';
 import { planText, type PlanCell } from './reportCells';
 
 /** How a report's figure is written, by its column type: money in the organization's currency, percent, hours, dates, the PM plan in words. */
-export function useReportFmt(): (v: unknown, type: ReportColumnType) => ReactNode {
+export function useReportFmt(): (v: unknown, type: ReportColumnType) => string {
   const { t } = useTranslation();
   const { me } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
