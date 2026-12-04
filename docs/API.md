@@ -101,7 +101,7 @@ and the 120-requests-a-minute limit counts. A key whose account lacks `reports.v
 | `assets` | `assets.view` | yes | an asset |
 | `pm-schedules` | `pm.view` | yes | a PM schedule |
 | `stock-levels` | `inventory.view` | no | a part in a store |
-| `stock-transactions` | `inventory.view` | no | a stock move |
+| `stock-transactions` | `inventory.view` | yes (when the move was made) | a stock move |
 | `purchase-orders` | `purchasing.view` | yes | a purchase order |
 | `kpis-monthly` | the KPI's own report permission | no | one KPI for one month |
 
@@ -133,9 +133,9 @@ report built on the feed keeps working: select the columns you use by name, not 
 
 JSON answers `{ "rows": [ … ], "next": "…" }`; `next` is `null` on the last page. CSV answers a header line, then one line per row
 (RFC 4180, UTF-8, quotes doubled), and puts the cursor in the `X-Next-Cursor` response header; the header is missing on the last page. A page
-is read in a steady order, so walking `next` until it is empty returns every row once, even while rows are being added. `stock-levels` and
-`stock-transactions` have no change time: read `stock-levels` whole each time, and keep the last `next` of `stock-transactions` to read only
-what came after it. A row that is deleted does not appear in the feed; reload a table from the start now and then if you need to drop deleted rows.
+is read in a steady order, so walking `next` until it is empty returns every row once, even while rows are being added. For a refresh that
+reads only what is new, use `modifiedSince` (for `stock-transactions` it is the time the move was made); `stock-levels` has no change time,
+so read it whole each time. A row that is deleted does not appear in the feed; reload a table from the start now and then if you need to drop deleted rows.
 
 A bad `format`, `limit`, `after` or `modifiedSince` answers 400 with a message in the caller's language; an unknown dataset answers 404.
 

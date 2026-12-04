@@ -45,7 +45,7 @@ public class FeedTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ["kpis-monthly"] = ["month", "key", "name", "unit", "value"],
     };
 
-    private static readonly string[] WithoutChangeTime = ["stock-levels", "stock-transactions", "kpis-monthly"];
+    private static readonly string[] WithoutChangeTime = ["stock-levels", "kpis-monthly"];
 
     private sealed record Seed(Guid Tenant, Guid SiteA, Guid SiteB, HttpClient Admin, Guid[] WorkOrders, Guid[] WorkOrdersA, Guid[] WorkOrdersB, Guid PressAsset, Guid KilnAsset,
         Guid StoreA, Guid StoreB, string KeyA, string KeyAdminReadOnly, DateTimeOffset Recent);
@@ -279,6 +279,10 @@ public class FeedTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.Contains("This dataset has no change time.", body);
         }
         Assert.Contains("modifiedSince", await Bad(await s.Admin.GetAsync("/api/feed/work-orders?modifiedSince=yesterday")));
+        // Stock moves (made ten days ago) are filtered by the time they were made.
+        Assert.Empty(IdsOf(await RowsAsync(s.Admin, "stock-transactions", $"modifiedSince={since}")));
+        var before = Uri.EscapeDataString(DateTimeOffset.UtcNow.AddDays(-11).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+        Assert.Equal(2, IdsOf(await RowsAsync(s.Admin, "stock-transactions", $"modifiedSince={before}")).Count);
     }
 
     [SkippableFact]

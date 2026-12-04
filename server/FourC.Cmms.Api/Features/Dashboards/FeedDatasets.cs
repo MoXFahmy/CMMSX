@@ -157,7 +157,7 @@ public static class FeedDatasets
         new("assets", Permissions.AssetsView, true, typeof(AssetRow), AssetsAsync),
         new("pm-schedules", Permissions.PmView, true, typeof(PmScheduleRow), PmSchedulesAsync),
         new("stock-levels", Permissions.InventoryView, false, typeof(StockLevelRow), StockLevelsAsync),
-        new("stock-transactions", Permissions.InventoryView, false, typeof(StockTransactionRow), StockTransactionsAsync),
+        new("stock-transactions", Permissions.InventoryView, true, typeof(StockTransactionRow), StockTransactionsAsync),
         new("purchase-orders", Permissions.PurchasingView, true, typeof(PurchaseOrderRow), PurchaseOrdersAsync),
         new("kpis-monthly", Permissions.ReportsView, false, typeof(KpiMonthlyRow), KpisAsync),
     ];
@@ -281,6 +281,8 @@ public static class FeedDatasets
     private static async Task<FeedPage> StockTransactionsAsync(FeedContext c, FeedRequest r, CancellationToken ct)
     {
         var q = c.Db.StockTransactions.AsNoTracking();
+        // An append-only ledger: its change time is the time the move was made.
+        if (r.Since is { } since) q = q.Where(t => t.CreatedAt >= since);
         if (r.After is { } cursor)
         {
             var (at, id) = (At(cursor), cursor.Id);
