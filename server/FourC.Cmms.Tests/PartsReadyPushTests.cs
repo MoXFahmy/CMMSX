@@ -123,7 +123,7 @@ public class PartsReadyPushTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var (full, fullNumber) = await JobAsync(w, [tech.Employee, ar.Employee]);
         await PlanAndStageAsync(w, full, w.Part, 2, 2);
         var (some, someNumber) = await JobAsync(w, [tech.Employee]);
-        await PlanAndStageAsync(w, some, w.Part, 2, 0);
+        await PlanAndStageAsync(w, some, w.Part, 2, 1);
 
         await Ok(await w.O.Admin.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = w.Store, workOrderIds = new[] { full, some } }));
 
