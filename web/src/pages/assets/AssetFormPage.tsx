@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { get, post, put } from '@/api/client';
 import { DAY_NAMES, WARRANTY_TYPES, type AssetDetail, type Category, type CustomField, type DayName } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
+import { CriticalityBadge } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
 import { PlacePicker } from '@/components/place/PlacePicker';
 import { handleFormError, notifySuccess, toIsoDate } from '@/components/utils';
@@ -159,7 +160,16 @@ export function AssetFormPage() {
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
                 <Select label={t('assets.category')} data={(cats ?? []).filter((c) => c.isActive || c.id === form.values.categoryId).map((c) => ({ value: c.id, label: pick(c.name, c.nameAr) }))} searchable clearable {...form.getInputProps('categoryId')} />
                 <Select label={t('common.status')} required data={listItems('assetStatus', t, form.values.status)} disabled={isUnit} {...form.getInputProps('status')} />
-                <Select label={t('criticality.label')} required data={listItems('criticality', t, form.values.criticality)} {...form.getInputProps('criticality')} />
+                {/* 0.37.0: an assessed asset's level comes from the criticality assessment and the matrix; the server keeps it whatever this form sends. */}
+                {asset?.assessed ? (
+                  <Stack gap={4}>
+                    <Text fz="sm" fw={500}>{t('criticality.label')}</Text>
+                    <Group gap="xs"><CriticalityBadge value={asset.criticality} /></Group>
+                    <Text fz="xs" c="dimmed">{t('assetHealth.levelSetByAssessment')}</Text>
+                  </Stack>
+                ) : (
+                  <Select label={t('criticality.label')} required data={listItems('criticality', t, form.values.criticality)} {...form.getInputProps('criticality')} />
+                )}
               </SimpleGrid>
               <Textarea label={t('common.description')} autosize minRows={2} {...form.getInputProps('description')} />
             </Section>

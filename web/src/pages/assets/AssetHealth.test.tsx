@@ -70,4 +70,11 @@ describe('asset health tab', () => {
     expect(withLinks({ backedUpBy: [backup], feeds: [{ ...backup, linkId: 'l2' }] })).toContain('so nothing stops');
     expect(withLinks({})).toContain('Nothing else stops.');
   });
+  it('links a missing install date to its data-quality queue (R20), and an input with no queue to nothing', () => {
+    const rows = [row('age', null, 3, 0, { effectiveAge: null, expectedLife: 10 }), row('pm', null, 2, 0, { counted: 0, onTime: 0, overdue: 0 })];
+    const html = view(detail({ contributors: rows }));
+    expect(html).toContain('/assets/health?tab=quality&amp;queue=no-install-date');
+    expect(html).not.toContain('queue=no-expected-life');
+    expect((html.match(/tab=quality/g) ?? []).length).toBe(1);
+  });
 });

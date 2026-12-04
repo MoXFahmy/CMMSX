@@ -7,6 +7,7 @@
     "dashboard": "Dashboard",
     "locations": "Locations",
     "assets": "Assets",
+    "assetHealth": "Asset health",
     "workRequests": "Work Requests",
     "workOrders": "Work Orders",
     "preventive": "Preventive Maintenance",
@@ -4847,5 +4848,115 @@
       "steps": "{{notOk}} of {{total}} checklist steps not OK",
       "stepsNone": "No checklist steps recorded"
     }
+  },
+  "assetHealth": {
+    "title": "Asset health",
+    "subtitle": "Where the risk sits across your assets, which ones need attention first, and what your data is missing.",
+    "tab": {
+      "heatmap": "Heat map",
+      "list": "Ranked list",
+      "trend": "Trend",
+      "quality": "Data quality"
+    },
+    "notCalculated": "Not calculated yet",
+    "notCalculatedHint": "The first run calculates every asset. Open Settings › Asset health and choose Recalculate now to start it.",
+    "cellLabel": "Consequence {{consequence}}, likelihood {{likelihood}}: {{count}} assets, {{band}} risk",
+    "likelihoodShort": {
+      "1": "Rare",
+      "2": "Unlikely",
+      "3": "Possible",
+      "4": "Likely",
+      "5": "Almost certain"
+    },
+    "axisLikelihood": "Likelihood of failure (vertical)",
+    "axisConsequence": "Consequence (horizontal)",
+    "byBand": "Assets by risk band",
+    "notScored_one": "{{count}} asset is not scored",
+    "notScored_other": "{{count}} assets are not scored",
+    "mapHint": "Click a cell to see the assets in it, ranked. Assets with no health score have no risk and are counted as not scored.",
+    "searchPlaceholder": "Search by number or name",
+    "riskBandFilter": "Risk band",
+    "consequenceFilter": "Consequence",
+    "likelihoodFilter": "Likelihood",
+    "exportXlsx": "Excel (.xlsx)",
+    "col": {
+      "consequence": "Consequence",
+      "health": "Health",
+      "likelihood": "Likelihood",
+      "risk": "Risk",
+      "top": "Biggest contributor",
+      "endOfLife": "End of life",
+      "mrr": "Maintenance to replacement cost"
+    },
+    "period": "Period",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "trendTitle": "Risk over time",
+    "trendHint": "Assets in each risk band, day by day, with the average health as a line (0 to 100, on the opposite axis).",
+    "averageHealth": "Average health",
+    "noTrend": "There is not enough history yet to draw a trend.",
+    "qualityHint": "Gaps in your data that hold back the scores. Open an asset to fill them in.",
+    "queue": {
+      "no-install-date": "No install date",
+      "no-expected-life": "No expected life",
+      "not-assessed": "Not assessed",
+      "missing-specifications": "Missing specifications",
+      "below-what-stops": "Rated below what stops with it"
+    },
+    "queueHint": {
+      "no-install-date": "Assets with no install (commissioned) date, so their age cannot be worked out.",
+      "no-expected-life": "Assets with no expected life, on the asset or on its category.",
+      "not-assessed": "Assets whose criticality has not been assessed, so their level was set by hand.",
+      "missing-specifications": "Assets whose category asks for specifications and at least one is empty.",
+      "below-what-stops": "Assets that are not backed up and are rated lower than the most critical asset that stops when they fail."
+    },
+    "queueEmpty": "Nothing to fix here.",
+    "levelSetByAssessment": "Set by the criticality assessment"
+  },
+  "healthSettings": {
+    "title": "Asset health",
+    "intro": "How the health score weighs its contributors, how consequence and likelihood turn into a criticality level, and when to flag an asset for replacement. Saving recalculates every asset.",
+    "weightsTitle": "Weights",
+    "weightsHint": "From 0 (ignored) to 10, and at least one above 0. A contributor with no data for an asset does not count for it.",
+    "measures": {
+      "age": "Age against the expected life.",
+      "pm": "Preventive maintenance done on time.",
+      "breakdowns": "Breakdowns in the last 12 months, and whether they are rising.",
+      "readings": "Meter and measurement readings in alarm or alert.",
+      "backlog": "Open work, and how much of it is old.",
+      "downtime": "Time stopped against planned running time.",
+      "cost": "Maintenance cost against the year before.",
+      "steps": "Checklist steps answered not OK."
+    },
+    "matrixTitle": "Criticality matrix",
+    "matrixHint": "The level an assessed asset gets for each consequence and likelihood. Changing a cell re-levels the assessed assets on save.",
+    "resetMatrix": "Reset to default",
+    "cellLabel": "Level for consequence {{consequence}} and likelihood {{likelihood}}",
+    "mrrTitle": "Replace or repair",
+    "mrrLabel": "Flag when maintenance reaches",
+    "mrrHint": "Flag an asset when its maintenance cost over the last 12 months is this share of its replacement cost (1 to 500).",
+    "errWeightCount": "Give each of the eight contributors a weight.",
+    "errWeightRange": "Weights are whole numbers from 0 to 10.",
+    "errNoWeight": "Give at least one contributor a weight above 0.",
+    "errMrr": "Enter a whole number from 1 to 500.",
+    "savedCatchUp": "Saved. The next run will catch up.",
+    "catchUp": "The save stands. Another recalculation was running, so the next run catches up.",
+    "relevelled_one": "{{count}} assessed asset changed level.",
+    "relevelled_other": "{{count}} assessed assets changed level.",
+    "runResult": "Recalculated: {{scored}} of {{assets}} assets have a score.",
+    "recalculate": "Recalculate now",
+    "recalculateHint": "Recalculates every asset's health and risk straight away. This also runs every night.",
+    "recalculated": "Recalculated."
+  },
+  "assessBulk": {
+    "action": "Assess criticality",
+    "title": "Assess criticality",
+    "selected_one": "{{count}} asset selected",
+    "selected_other": "{{count}} assets selected",
+    "hint": "These ratings replace each asset's current ones. Its level then follows the organization's matrix.",
+    "needs": "Rate the likelihood and at least one consequence.",
+    "apply": "Apply",
+    "done_one": "{{count}} asset assessed",
+    "done_other": "{{count}} assets assessed"
   }
 }

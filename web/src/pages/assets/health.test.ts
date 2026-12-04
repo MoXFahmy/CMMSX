@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { CONTRIBUTOR_KEYS, bandTone, barPercent, factsText, parseOptionalNumber, riskTone, sortContributors, trendPoints, type ContributorKey } from './health';
+import { CONTRIBUTOR_KEYS, bulkBody, bulkReady, bandTone, barPercent, factsText, parseOptionalNumber, riskTone, sortContributors, trendPoints, type ContributorKey } from './health';
 
 describe('health tones (0.37.0)', () => {
   it('colours every health band', () => {
@@ -99,5 +99,19 @@ describe('optional numbers (0.37.0)', () => {
     expect(parseOptionalNumber('3')).toBe(3);
     expect(parseOptionalNumber('-')).toBeUndefined();
     expect(parseOptionalNumber(NaN)).toBeUndefined();
+  });
+});
+
+describe('bulk assessment (0.37.0)', () => {
+  const none = { safety: null, production: null, cost: null, environment: null, likelihood: null };
+  it('needs the likelihood and at least one consequence', () => {
+    expect(bulkReady(none)).toBe(false);
+    expect(bulkReady({ ...none, likelihood: '3' })).toBe(false);
+    expect(bulkReady({ ...none, safety: '4' })).toBe(false);
+    expect(bulkReady({ ...none, environment: '2', likelihood: '3' })).toBe(true);
+  });
+  it('sends the ids and the ratings as numbers, with null for not rated', () => {
+    expect(bulkBody(['a', 'b'], { safety: '4', production: null, cost: '2', environment: null, likelihood: '3' }))
+      .toEqual({ ids: ['a', 'b'], safety: 4, production: null, cost: 2, environment: null, likelihood: 3 });
   });
 });

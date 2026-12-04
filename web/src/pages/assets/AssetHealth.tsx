@@ -16,7 +16,8 @@ import { chartSeries, chartTheme } from '@/components/chartColors';
 import { useChartAxes } from '@/components/chartDirection';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, fmtNumber, fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
-import { bandTone, barPercent, factsText, parseOptionalNumber, riskTone, sortContributors, trendPoints } from './health';
+import { bandTone, barPercent, factsText, missingQueues, parseOptionalNumber, riskTone, sortContributors, trendPoints } from './health';
+import { queueLink } from './heatmap';
 
 const AXES = ['safety', 'production', 'cost', 'environment'] as const;
 const SCALE = ['1', '2', '3', '4', '5'] as const;
@@ -161,7 +162,14 @@ function ContributorRow({ r, most }: { r: HealthContributor; most: number }) {
     <Table.Tr>
       <Table.Td fw={500}>{t(`healthTab.contributorName.${r.key}`)}</Table.Td>
       <Table.Td>
-        {missing ? <><Text fz="sm" c="dimmed">{t('healthTab.noScore')}</Text><Text fz="xs" c="dimmed">{t(`healthTab.missing.${r.key}`)}</Text></> : factsText(r.key, r.facts, t)}
+        {missing ? (
+          <>
+            <Text fz="sm" c="dimmed">{t('healthTab.noScore')}</Text>
+            <Text fz="xs" c="dimmed">{t(`healthTab.missing.${r.key}`)}</Text>
+            {/* R20: a missing input that a data-quality queue lists links to that queue. */}
+            {missingQueues(r.key, r.facts).map((q) => <Anchor key={q} component={Link} to={queueLink(q)} fz="xs" display="block">{t(`assetHealth.queue.${q}`)}</Anchor>)}
+          </>
+        ) : factsText(r.key, r.facts, t)}
       </Table.Td>
       <Table.Td ta="end">{missing ? '—' : r.score}</Table.Td>
       <Table.Td ta="end">{r.weight}</Table.Td>

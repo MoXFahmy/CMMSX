@@ -27,6 +27,7 @@ import { formatRating, isOutside, isRating, rangeText } from '@/components/specs
 import { SpecFilter } from './SpecFilter';
 import { parseSpecParam, type SpecFilterTerm } from './specFilter';
 import { canCompare, COMPARE_MAX } from './compare';
+import { BulkAssessModal } from './BulkAssess';
 
 const PAGE_SIZES = [25, 50, 100];
 
@@ -77,6 +78,7 @@ export function AssetsPage() {
   const { data: groups } = useAssetGroups();
   const brandOf = brands?.find((b) => b.id === p('brandId'));
   const compare = canCompare(selected);
+  const [assessing, setAssessing] = useState(false);
   const [groupFor, setGroupFor] = useState<'add' | 'remove' | null>(null);
   const [groupChoice, setGroupChoice] = useState<string | null>(null);
   const changeGroup = async () => {
@@ -194,6 +196,7 @@ export function AssetsPage() {
             <Menu.Dropdown>{listItems('assetStatus', t).map((s) => <Menu.Item key={s.value} onClick={() => bulk.mutate({ status: s.value as AssetStatus })}>{s.label}</Menu.Item>)}</Menu.Dropdown></Menu>
           <Menu><Menu.Target><Button size="xs" variant="white">{t('assets.setCriticality')}</Button></Menu.Target>
             <Menu.Dropdown>{listItems('criticality', t).map((s) => <Menu.Item key={s.value} onClick={() => bulk.mutate({ criticality: s.value as Criticality })}>{s.label}</Menu.Item>)}</Menu.Dropdown></Menu>
+          <Button size="xs" variant="white" onClick={() => setAssessing(true)}>{t('assessBulk.action')}</Button>
           <Menu><Menu.Target><Button size="xs" variant="white">{t('assets.setCategory')}</Button></Menu.Target>
             <Menu.Dropdown mah={300} style={{ overflowY: 'auto' }}>{(cats ?? []).map((c) => <Menu.Item key={c.id} onClick={() => bulk.mutate({ categoryId: c.id })}>{pick(c.name, c.nameAr)}</Menu.Item>)}</Menu.Dropdown></Menu>
           <Menu><Menu.Target><Button size="xs" variant="white">{t('assetGroups.one')}</Button></Menu.Target>
@@ -211,6 +214,7 @@ export function AssetsPage() {
           </span>
         </Tooltip>
       </BulkBar>
+      {assessing && <BulkAssessModal ids={selected.map((x) => x.id)} onClose={() => setAssessing(false)} onDone={() => { setAssessing(false); setSelected([]); }} />}
       {groupFor && (
         <Modal opened onClose={() => setGroupFor(null)} title={t(groupFor === 'add' ? 'assetGroups.addTo' : 'assetGroups.removeFrom')}>
           <Stack>

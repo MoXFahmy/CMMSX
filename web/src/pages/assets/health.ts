@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { ContributorKey, HealthBand, RiskBand } from '@/api/types';
+import type { ContributorKey, HealthBand, HealthQueueKey, RiskBand } from '@/api/types';
 
 export type { ContributorKey } from '@/api/types';
 
@@ -102,4 +102,31 @@ export function parseOptionalNumber(v: number | string | null | undefined): numb
   if (v === '' || v === null || v === undefined) return null;
   const n = typeof v === 'number' ? v : Number(v);
   return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * The data-quality queues that hold an asset whose contributor has nothing to score (R20). Only the age has a queue: it needs an install date and an expected
+ * life, and the facts say which is missing (both, when they say nothing). The other contributors need records of work, which no queue lists.
+ */
+export function missingQueues(key: ContributorKey | string, facts: Record<string, unknown> | null | undefined): HealthQueueKey[] {
+  if (key !== 'age') return [];
+  const f = facts ?? {};
+  const noDate = num(f.effectiveAge) === null;
+  const noLife = (num(f.expectedLife) ?? 0) <= 0;
+  const both = noDate === noLife; // facts that say nothing about which is missing (or name neither): list both queues rather than none
+  return [...(noDate || both ? ['no-install-date' as const] : []), ...(noLife || both ? ['no-expected-life' as const] : [])];
+}
+
+/** The five ratings of the bulk "Assess criticality" dialog, '1' to '5' or null for not rated. */
+export type BulkRatings = { safety: string | null; production: string | null; cost: string | null; environment: string | null; likelihood: string | null };
+
+/** An assessment needs the likelihood and at least one consequence axis; with neither, applying would only clear the assets' assessments, which the Health tab's Clear does on purpose. */
+export function bulkReady(r: BulkRatings): boolean {
+  return r.likelihood !== null && [r.safety, r.production, r.cost, r.environment].some((v) => v !== null);
+}
+
+/** The request body for the bulk assessment of the given assets. */
+export function bulkBody(ids: readonly string[], r: BulkRatings) {
+  const n = (v: string | null) => (v === null ? null : Number(v));
+  return { ids: [...ids], safety: n(r.safety), production: n(r.production), cost: n(r.cost), environment: n(r.environment), likelihood: n(r.likelihood) };
 }
