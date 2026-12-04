@@ -4,7 +4,7 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
-## [0.37.0] - 2026-12-05
+## [0.37.0] - 2026-12-04
 
 Asset health, criticality and risk. Every asset now gets a **health score from 0 to 100**, built from eight things CMX already records
 (age, PM, breakdowns, readings, open work, downtime, cost and checklist answers). The asset's new **Health** tab shows each one with its
