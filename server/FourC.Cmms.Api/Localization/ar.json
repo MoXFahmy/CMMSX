@@ -806,6 +806,7 @@
  "Choose who to assign.": "اختر من تريد تكليفه.",
  "Each extra meter needs an interval above zero.": "كل عداد إضافي يحتاج إلى فترة أكبر من صفر.",
  "Enter between 0 and 10,000 hours.": "أدخل بين 0 و10,000 ساعة.",
+ "Enter between 0.5 and 100 years.": "أدخل بين 0.5 و100 سنة.",
  "Enter how often (1–999).": "أدخل عدد مرات التكرار (1–999).",
  "Extra meters need a single asset.": "العدادات الإضافية تحتاج إلى أصل واحد.",
  "Generate a spread PM's occurrences in order.": "أنشئ مواعيد خطة الصيانة الموزعة بالترتيب.",

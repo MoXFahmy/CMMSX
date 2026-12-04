@@ -300,16 +300,16 @@ function CategorySettings() {
   const { data, isFetching } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories') });
   const [opened, m] = useDisclosure();
   const [editing, setEditing] = useState<Category | null>(null);
-  const form = useForm<{ code: string; name: string; nameAr: string; description: string; color: string; isActive: boolean; downtimeCostPerHour: number | '' }>({
-    initialValues: { code: '', name: '', nameAr: '', description: '', color: '#228be6', isActive: true, downtimeCostPerHour: '' } });
+  const form = useForm<{ code: string; name: string; nameAr: string; description: string; color: string; isActive: boolean; downtimeCostPerHour: number | ''; expectedLifeYears: number | '' }>({
+    initialValues: { code: '', name: '', nameAr: '', description: '', color: '#228be6', isActive: true, downtimeCostPerHour: '', expectedLifeYears: '' } });
   const open = (c: Category | null) => {
     setEditing(c);
-    form.setValues(c ? { code: c.code, name: c.name, nameAr: c.nameAr ?? '', description: c.description ?? '', color: c.color ?? '#228be6', isActive: c.isActive, downtimeCostPerHour: c.downtimeCostPerHour ?? '' }
-      : { code: '', name: '', nameAr: '', description: '', color: '#228be6', isActive: true, downtimeCostPerHour: '' });
+    form.setValues(c ? { code: c.code, name: c.name, nameAr: c.nameAr ?? '', description: c.description ?? '', color: c.color ?? '#228be6', isActive: c.isActive, downtimeCostPerHour: c.downtimeCostPerHour ?? '', expectedLifeYears: c.expectedLifeYears ?? '' }
+      : { code: '', name: '', nameAr: '', description: '', color: '#228be6', isActive: true, downtimeCostPerHour: '', expectedLifeYears: '' });
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (values) => {
-    const v = { ...values, downtimeCostPerHour: values.downtimeCostPerHour === '' ? null : values.downtimeCostPerHour };
+    const v = { ...values, downtimeCostPerHour: values.downtimeCostPerHour === '' ? null : values.downtimeCostPerHour, expectedLifeYears: values.expectedLifeYears === '' ? null : values.expectedLifeYears };
     try { if (editing) await put(`/asset-categories/${editing.id}`, v); else await post('/asset-categories', v); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['categories'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });
@@ -335,6 +335,7 @@ function CategorySettings() {
           <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
           <ColorInput label={t('settings.color')} {...form.getInputProps('color')} />
           <NumberInput label={t('settings.downtimeCostPerHour')} description={t('settings.downtimeCostHint')} min={0} decimalScale={2} {...form.getInputProps('downtimeCostPerHour')} />
+          <NumberInput label={t('settings.expectedLife')} description={t('settings.expectedLifeHint')} min={0.5} max={100} decimalScale={1} {...form.getInputProps('expectedLifeYears')} />
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>

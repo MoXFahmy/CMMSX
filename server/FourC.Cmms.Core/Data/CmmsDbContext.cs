@@ -30,7 +30,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
 {
     /// <summary>0.29.7: the biggest history tables, rebuilt with page compression by the ClientDataImport migration. A later migration that rebuilds one must keep it (a test checks).</summary>
     public static readonly IReadOnlyList<string> CompressedTables =
-        ["WorkOrders", "AuditEntries", "WorkOrderStatusChanges", "WorkOrderTasks", "WorkOrderLabor", "WorkOrderAssets", "WorkRequests", "StockTransactions"];
+        ["WorkOrders", "AuditEntries", "WorkOrderStatusChanges", "WorkOrderTasks", "WorkOrderLabor", "WorkOrderAssets", "WorkRequests", "StockTransactions", "AssetHealthDays", "AssetHealth"];
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
@@ -67,6 +67,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<AssetTransfer> AssetTransfers => Set<AssetTransfer>();
     public DbSet<AssetPart> AssetParts => Set<AssetPart>();
     public DbSet<DowntimeEvent> DowntimeEvents => Set<DowntimeEvent>();
+    public DbSet<AssetLink> AssetLinks => Set<AssetLink>();
+    public DbSet<AssetHealth> AssetHealth => Set<AssetHealth>();
+    public DbSet<AssetHealthDay> AssetHealthDays => Set<AssetHealthDay>();
     public DbSet<CustomFieldDefinition> CustomFields => Set<CustomFieldDefinition>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
     public DbSet<PasswordHistory> PasswordHistories => Set<PasswordHistory>();
@@ -338,6 +341,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Name).HasMaxLength(200); e.Property(x => x.NameAr).HasMaxLength(200);
             e.Property(x => x.Color).HasMaxLength(20);
             e.Property(x => x.DowntimeCostPerHour).HasPrecision(18, 2);
+            e.Property(x => x.ExpectedLifeYears).HasPrecision(5, 1);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
 
@@ -356,9 +360,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.SerialNumber).HasMaxLength(200);
             e.Property(x => x.Barcode).HasMaxLength(200);
             e.Property(x => x.OperationNumber).HasMaxLength(50);
-            foreach (var p in new Expression<Func<Asset, decimal?>>[] { x => x.PurchasePrice, x => x.CurrentValue, x => x.SalvageValue, x => x.DowntimeCostPerHour })
+            foreach (var p in new Expression<Func<Asset, decimal?>>[] { x => x.PurchasePrice, x => x.CurrentValue, x => x.SalvageValue, x => x.DowntimeCostPerHour, x => x.ReplacementCost })
                 e.Property(p).HasPrecision(18, 2);
             e.Property(x => x.ExpectedLifeYears).HasPrecision(9, 2);
+            e.Property(x => x.AgeAdjustYears).HasPrecision(5, 2);
             e.Property(x => x.CustomFields).HasConversion(JsonConverter<Dictionary<string, string?>>()).Metadata.SetValueComparer(JsonComparer<Dictionary<string, string?>>());
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
@@ -392,6 +397,37 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             // One open stop per asset.
             e.HasIndex(x => new { x.TenantId, x.AssetId }).IsUnique().HasFilter("[EndedAt] IS NULL AND [IsDeleted] = 0").HasDatabaseName("IX_DowntimeEvents_OpenPerAsset");
             e.HasIndex(x => new { x.TenantId, x.AssetId, x.StartedAt });
+        });
+
+        b.Entity<AssetLink>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.Kind).HasConversion<int>();
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.FromAssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.ToAssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.FromAssetId, x.ToAssetId, x.Kind }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.ToAssetId });
+        });
+
+        b.Entity<AssetHealth>(e =>
+        {
+            e.ToTable("AssetHealth");
+            e.Property(x => x.Weights).HasMaxLength(40);
+            e.Property(x => x.Facts).HasColumnType("nvarchar(max)");
+            e.Property(x => x.Mrr).HasPrecision(9, 1);
+            e.Property(x => x.Criticality).HasConversion<int>();
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.AssetId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Risk });
+        });
+
+        b.Entity<AssetHealthDay>(e =>
+        {
+            e.ToTable("AssetHealthDays");
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.AssetId, x.Day }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Day });
         });
 
         b.Entity<AssetTransfer>(e =>
@@ -1544,6 +1580,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<MeasurementReading>().HasQueryFilter(SiteFilter, x => x.AssetId != null ? Assets.Any(a => a.Id == x.AssetId) : Sites.Any(s => s.Id == x.SiteId));
         b.Entity<MeasurementPointAsset>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
         b.Entity<DowntimeEvent>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
+        b.Entity<AssetHealth>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
+        b.Entity<AssetHealthDay>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
+        // A link needs both of its assets to be visible.
+        b.Entity<AssetLink>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.FromAssetId) && Assets.Any(a => a.Id == x.ToAssetId));
         b.Entity<AssetPart>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
         b.Entity<AssetTransfer>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
         b.Entity<PmScheduleTask>().HasQueryFilter(SiteFilter, x => PmSchedules.Any(p => p.Id == x.PmScheduleId));

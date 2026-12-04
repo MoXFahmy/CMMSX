@@ -197,6 +197,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal?>("AgeAdjustYears")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
                     b.Property<string>("AssetNumber")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -220,6 +224,9 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<Guid?>("CostCentreId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("CostConsequence")
+                        .HasColumnType("tinyint");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -254,9 +261,15 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<DateOnly?>("EndOfLifeOn")
                         .HasColumnType("date");
 
+                    b.Property<byte?>("EnvironmentConsequence")
+                        .HasColumnType("tinyint");
+
                     b.Property<decimal?>("ExpectedLifeYears")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
+
+                    b.Property<byte?>("FailureLikelihood")
+                        .HasColumnType("tinyint");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
@@ -314,7 +327,14 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("PartId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte?>("ProductionConsequence")
+                        .HasColumnType("tinyint");
+
                     b.Property<decimal?>("PurchasePrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("ReplacementCost")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
@@ -332,6 +352,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte?>("SafetyConsequence")
+                        .HasColumnType("tinyint");
 
                     b.Property<decimal?>("SalvageValue")
                         .HasPrecision(18, 2)
@@ -438,6 +461,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<decimal?>("DowntimeCostPerHour")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("ExpectedLifeYears")
+                        .HasPrecision(5, 1)
+                        .HasColumnType("decimal(5,1)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -636,6 +663,195 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("AssetId");
 
                     b.ToTable("AssetGroupMembers");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetHealth", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("AgeScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte?>("BacklogScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("BreakdownsScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateTimeOffset>("CalculatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte>("Consequence")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("CostScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int>("Criticality")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<byte?>("DowntimeScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Facts")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<byte?>("Health")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Likelihood")
+                        .HasColumnType("tinyint");
+
+                    b.Property<decimal?>("Mrr")
+                        .HasPrecision(9, 1)
+                        .HasColumnType("decimal(9,1)");
+
+                    b.Property<byte?>("PmScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("ReadingsScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Risk")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("StepsScore")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Weights")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("TenantId", "AssetId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "Risk");
+
+                    b.ToTable("AssetHealth", (string)null);
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetHealthDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Consequence")
+                        .HasColumnType("tinyint");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<byte?>("Health")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Likelihood")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Risk")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssetId");
+
+                    b.HasIndex("TenantId", "Day");
+
+                    b.HasIndex("TenantId", "AssetId", "Day")
+                        .IsUnique();
+
+                    b.ToTable("AssetHealthDays", (string)null);
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("FromAssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ToAssetId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromAssetId");
+
+                    b.HasIndex("ToAssetId");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "ToAssetId");
+
+                    b.HasIndex("TenantId", "FromAssetId", "ToAssetId", "Kind")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.ToTable("AssetLinks");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetPart", b =>
@@ -9351,6 +9567,39 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .WithMany()
                         .HasForeignKey("AssetId")
                         .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetHealth", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetHealthDay", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetLink", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("FromAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("ToAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

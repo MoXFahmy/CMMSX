@@ -19,6 +19,8 @@ public class AssetCategory : TenantEntity
     public bool IsActive { get; set; } = true;
     /// <summary>What an hour of downtime costs for assets of this category that have no cost of their own (0.14.0).</summary>
     public decimal? DowntimeCostPerHour { get; set; }
+    /// <summary>0.37.0: how long assets of this category are expected to last; used by asset health.</summary>
+    public decimal? ExpectedLifeYears { get; set; }
 }
 
 public class Asset : TenantEntity
@@ -66,6 +68,17 @@ public class Asset : TenantEntity
     public decimal? SalvageValue { get; set; }
     public decimal? ExpectedLifeYears { get; set; }
     public decimal? DowntimeCostPerHour { get; set; }
+
+    // 0.37.0: the criticality assessment (1-5 each) and the health inputs. An assessed asset (a likelihood and at least one consequence) has its Criticality derived from the matrix.
+    public byte? SafetyConsequence { get; set; }
+    public byte? ProductionConsequence { get; set; }
+    public byte? CostConsequence { get; set; }
+    public byte? EnvironmentConsequence { get; set; }
+    public byte? FailureLikelihood { get; set; }
+    /// <summary>What replacing the asset would cost; used for the maintenance cost ratio.</summary>
+    public decimal? ReplacementCost { get; set; }
+    /// <summary>Years added to (or taken off) the asset's age, for example -3 after an overhaul.</summary>
+    public decimal? AgeAdjustYears { get; set; }
 
     public WarrantyType WarrantyType { get; set; }
     public DateOnly? WarrantyExpiresOn { get; set; }

@@ -565,6 +565,8 @@
     "newRemedy": "New remedy",
     "downtimeCostPerHour": "Downtime cost per hour",
     "downtimeCostHint": "Used for assets of this category that have no cost of their own.",
+    "expectedLife": "Expected life (years)",
+    "expectedLifeHint": "Used by asset health for assets of this category that have no expected life of their own.",
     "logo": "Logo",
     "noLogo": "No logo yet.",
     "uploadLogo": "Upload logo",
