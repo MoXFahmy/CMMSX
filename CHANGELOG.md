@@ -4,6 +4,56 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.37.0] - 2026-12-05
+
+Asset health, criticality and risk. Every asset now gets a **health score from 0 to 100**, built from eight things CMX already records
+(age, PM, breakdowns, readings, open work, downtime, cost and checklist answers). The asset's new **Health** tab shows each one with its
+facts and the points it took off, so a score can always be traced. A **criticality assessment** (consequence on four axes and the likelihood
+of failure) sets the asset's level from a matrix the organization controls, **risk** is shown on a **heat map** and a ranked list, assets can be
+**linked** (feeds, drives, backs up) to show what stops when one fails, and two new reports rank risk and compare maintenance cost with
+replacement cost.
+**Nothing changes for an organization until someone opens it, except a nightly calculation.** Levels stay as they are until an asset is
+assessed, no existing screen, report or import changes its meaning, and nothing is e-mailed. The change adds the tables for the current health,
+its daily history and the links, and the new columns for ratings and expected life, in the migration `AssetHealth0370`, applied when the new version
+starts. There are no new permissions, no new stack parameters and no new secrets. The phone app is unchanged. Guide:
+[docs/ASSET_HEALTH.md](docs/ASSET_HEALTH.md); endpoints: [docs/API.md](docs/API.md#asset-health-0370).
+
+### For administrators
+- **The nightly calculation** ("Calculating asset health", with the other daily jobs) scores every active organization and keeps 1,100 days
+  of history. A refresh after a save never fails the save: if a full recalculation holds the lock for more than a minute, the next run
+  catches up.
+- **Settings › Asset health** (*settings.manage*): the eight **weights** (0 to 10; a weight of 0 turns a contributor off), the **criticality
+  matrix** (25 cells, with *Reset to default*), the **maintenance to replacement flag** (default 30%, range 1 to 500) and **Recalculate now**.
+  Saving **re-levels every assessed asset** from the matrix (each change in the history log, in the name of the person who saved) and then
+  recalculates the organization. If a recalculation is already running, the save stands and the recalculation is left to that run;
+  *Recalculate now* answers "A recalculation is already running."
+- **Expected life** is a new field on the **asset category** (0.5 to 100 years). An asset's own expected life still wins.
+- **No new permissions.** Seeing health needs *assets.view*; assessing, health inputs, links and *Calculate now* need *assets.edit*; money
+  (maintenance and replacement cost) is shown only to people with *workorders.view*. Everything follows a person's sites, and API keys follow
+  the asset endpoints' rules.
+- **Sample data** now gives a new sample organization an expected life on every category, ratings on about a quarter of its assets, and feeds,
+  drives and backup links.
+
+### For everyone who looks after assets
+- **Health tab** on the asset page: the score and band, the day it was calculated, the risk cell, the contributors with their facts, score,
+  weight and points lost (most first, adding up to 100 minus the health), and a 12-month line. An asset with no data shows what is
+  missing and links to the matching queue; one added since the last run shows *Calculate now*.
+- **Criticality assessment.** Rate safety, production, cost and environment from 1 to 5 and the likelihood of failure; the level comes from the
+  matrix. An assessed asset's form shows its level read-only, and an import, a bulk edit or the form keeps the derived level. *Clear* brings the
+  hand-set level back. **Assess criticality** on the Assets list does the same for 1 to 500 assets.
+- **Health inputs**: replacement cost (0 means no ratio; empty uses the purchase price) and an age adjustment of up to 50 years either way.
+  **Effective age** and the **expected end of life** are shown.
+- **Asset health page** (Assets › Asset health): a **heat map** (consequence by likelihood, with *not scored* counted apart), a **ranked list**
+  (filters, risk band, Excel up to 5,000 rows, unscored assets last), a **trend** of assets per risk band and average health, and five
+  **data-quality queues** (no install date, no expected life, not assessed, missing specifications, below what stops). The map's counts equal the
+  list's. Disposed assets and spare units are not scored or queued.
+- **Links.** *A feeds B* and *A drives B* mean B stops when A fails; *A backs up B* means A takes over. **What stops if this fails** lists the
+  assets that would stop with their consequence, and nothing stops when there is a live backup. Up to 50 links per asset; links to deleted assets
+  are ignored. A person limited to some sites sees a link only when both assets are on their sites, so a backup on another site is invisible
+  to them.
+- **Two new reports**: **Asset risk ranking** (the first 5,000 rows, with a summary of every scored asset) and **Maintenance to replacement
+  ratio** (the ratio is capped at 99,999.9). Both work as dashboard widgets, saved reports and scheduled e-mails.
+
 ## [0.36.0] - 2026-12-04
 
 Dashboards, saved reports and scheduled report e-mails. A maintenance manager can now **build a dashboard** from the cards, reports,

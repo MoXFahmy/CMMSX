@@ -31,6 +31,7 @@ public static class SampleData
         };
         var statuses = new[] { AssetStatus.Active, AssetStatus.Active, AssetStatus.Active, AssetStatus.Active, AssetStatus.UnderRepair, AssetStatus.InStorage, AssetStatus.Inactive };
         var count = 0;
+        var areaAssets = new List<List<Asset>>(); // the top-level assets of each new area, for the health sample below
         var seq = await db.Assets.CountAsync(ct);
         foreach (var (code, name, city, country, lat, lng) in sites)
         {
@@ -51,11 +52,13 @@ public static class SampleData
                     var area = new Location { SiteId = site.Id, ParentId = building.Id, Code = $"{bcode}-{acode}", Name = aname, Type = atype, Criticality = atype == LocationType.ProductionLine ? Criticality.High : Criticality.Medium };
                     await LocationTree.AssignPathAsync(db, area, ct);
                     db.Locations.Add(area);
+                    var here = new List<Asset>();
+                    areaAssets.Add(here);
                     for (var i = 0; i < assetsPerArea; i++)
                     {
                         var m = models[rnd.Next(models.Length)];
                         var asset = NewAsset(++seq, m, site, area, rnd, statuses, Cat(m.Cat));
-                        db.Assets.Add(asset); count++;
+                        db.Assets.Add(asset); count++; here.Add(asset);
                         if (m.Cat == "PROD" || m.Name == "Air Handling Unit")
                         {
                             foreach (var part in new[] { "Drive Motor", "Gearbox", "Control Panel" })
@@ -69,9 +72,54 @@ public static class SampleData
                 }
             }
         }
+        await SeedHealthAsync(db, areaAssets, seed, ct);
         await db.SaveChangesAsync(ct);
         await db.SetSequenceAtLeastAsync("Asset", seq + 1, ct);
         return count;
+    }
+
+    /// <summary>How long each default category is expected to last, in years (0.37.0). Other categories get 15.</summary>
+    private static readonly Dictionary<string, decimal> ExpectedLife = new()
+    {
+        ["HVAC"] = 15, ["ELEC"] = 25, ["MECH"] = 20, ["PLMB"] = 15, ["FIRE"] = 20, ["PROD"] = 20, ["VEH"] = 10, ["BLDG"] = 30, ["IT"] = 6, ["MED"] = 10,
+    };
+
+    /// <summary>
+    /// Asset health (0.37.0): an expected life for every category, ratings on about a quarter of the new assets (their level read from the organization's matrix, as
+    /// a real assessment would give it), a few replacement costs and age adjustments, and feeds, drives and backup links inside each area. Its own random source,
+    /// so the rest of the sample does not change.
+    /// </summary>
+    private static async Task SeedHealthAsync(CmmsDbContext db, List<List<Asset>> areas, int seed, CancellationToken ct)
+    {
+        foreach (var c in await db.AssetCategories.Where(c => c.ExpectedLifeYears == null).ToListAsync(ct))
+            c.ExpectedLifeYears = ExpectedLife.GetValueOrDefault(c.Code, 15);
+
+        var rnd = new Random(seed + 370);
+        IReadOnlyList<Criticality> matrix = CriticalityMatrix.Default;
+        var stored = (await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstAsync(ct)).Health?.Matrix;
+        if (CriticalityMatrix.IsValid(stored)) matrix = stored!;
+        byte Rating() => (byte)rnd.Next(1, 6);
+        byte? Maybe() => rnd.Next(3) == 0 ? null : Rating();
+        foreach (var asset in areas.SelectMany(a => a))
+        {
+            if (rnd.Next(4) == 0)
+            {
+                asset.SafetyConsequence = Rating(); // at least one axis, so the asset counts as assessed
+                asset.ProductionConsequence = Maybe(); asset.CostConsequence = Maybe(); asset.EnvironmentConsequence = Maybe();
+                asset.FailureLikelihood = Rating();
+                asset.Criticality = CriticalityMatrix.LevelOf(matrix, Consequence.Of(asset), asset.FailureLikelihood.Value);
+            }
+            if (rnd.Next(3) == 0 && asset.PurchasePrice is { } price) asset.ReplacementCost = Math.Round(price * 1.25m, 0);
+            if (rnd.Next(10) == 0) asset.AgeAdjustYears = -rnd.Next(1, 4); // overhauled
+        }
+
+        foreach (var area in areas)
+        {
+            if (area.Count < 4) continue;
+            db.AssetLinks.Add(new AssetLink { FromAssetId = area[0].Id, ToAssetId = area[1].Id, Kind = AssetLinkKind.Feeds });
+            db.AssetLinks.Add(new AssetLink { FromAssetId = area[2].Id, ToAssetId = area[3].Id, Kind = AssetLinkKind.BacksUp });
+            if (area.Count >= 5) db.AssetLinks.Add(new AssetLink { FromAssetId = area[1].Id, ToAssetId = area[4].Id, Kind = AssetLinkKind.Drives });
+        }
     }
 
     private static Asset NewAsset(int n, (string Cat, string Name, string Mfr, string Model) m, Site site, Location loc, Random rnd, AssetStatus[] statuses, Guid? catId)
