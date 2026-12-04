@@ -4,6 +4,75 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.36.0] - 2026-12-04
+
+Dashboards, saved reports and scheduled report e-mails. A maintenance manager can now **build a dashboard** from the cards, reports,
+KPI trends and work queues CMX already has, **share it with roles**, and **get it by e-mail every Monday**. Reports can be **saved under
+a name** and shared, periods can be **relative** ("Last 30 days"), ten **KPIs are shown month by month**, a **bulletin board** carries
+notices for everyone, and a **read-only feed** hands the data to Power BI.
+**Nothing changes for an organization until someone uses it.** There are no dashboards, saved reports, bulletin posts or schedules at
+first, no e-mail is sent until a schedule exists, and every figure comes from the reports and rules that were already there. The change adds
+the tables for saved reports, dashboards, bulletin posts, report schedules and e-mail attachments, and two new permissions, in migrations
+applied when the new version starts. There are no new stack parameters and no new secrets. The phone app is unchanged. Guide for the feed:
+[docs/API.md](docs/API.md#power-bi-and-other-bi-tools-0360).
+
+### For administrators
+- **Two new permissions**: **Build, share and schedule dashboards and saved reports** (`dashboards.manage`) and **Post on the bulletin
+  board** (`bulletin.manage`). The Administrator role has them. In existing organizations the migration gives both to the role named
+  exactly **Maintenance Manager**; **a renamed or custom role gets neither until you add them by hand** in Settings › Roles. Seeing
+  dashboards still needs the existing *dashboard.view*.
+- **Scheduled e-mails** are a new e-mail event, `report.scheduled`, so an organization can switch it off and each person can opt out in
+  their notification settings, like any other e-mail. The mail follows the existing rules: allowed organizations, disabled events,
+  opt-outs and undeliverable addresses.
+- **Keys.** `/api/saved-reports`, `/api/dashboards` and `/api/bulletin` can be read with an API key but not changed; `/api/report-schedules`
+  is closed to keys. The new feed is read-only and open to keys, including read-only keys (see below).
+- **Limits.** 100 saved reports, 30 dashboards (16 widgets each) and 50 scheduled e-mails per person.
+- The role home editor (Settings › Roles) offers the dashboards shared with that role, and the new **Dashboard** and **Bulletin** home cards.
+
+### For everyone who reads reports
+- **Relative periods.** Every report with a date range offers **Last 7 days, Last 30 days, This month, Last month, Last 90 days, Year to
+  date, Last 12 months** and **Last year**, worked out on the organization's own date. Scheduled and saved reports move on with the
+  calendar instead of staying on the dates they were made with.
+- **Saved reports.** Any of the 25 reports with its choices and chosen columns, in the order you pick, saved under a name with **Save
+  as…**. Keep it to yourself or **share it with roles**; it appears under **Saved** on the Reports page. A shared report always shows the
+  reader their own sites only, and is hidden from a reader whose role lacks that report's permission.
+- **KPI trends** (Reports). Ten KPIs month by month over the last 3 to 24 months, up to 10 on one chart, for all sites or one. Each month's
+  figure equals the report's own figure for that month, and the trends have their history from the first day, with nothing to switch on.
+  A figure appears only for KPIs the reader may see.
+- **Bulletin board.** Short notices for everyone, one site or some roles, with a start and an end, pinned ones first. They show as a home
+  card and as a dashboard widget. Someone whose access is limited to some sites can post and change only notices for those sites.
+
+### For managers and office users
+- **Dashboards** (new menu item **Dashboards**, *Mine* and *Shared with me*). Add widgets, each half or full width: a home card, a report
+  as a chart, table or summary figures, a saved report, KPI trends, a work-order queue (the first 10 rows, with *Open list*), a link
+  to a BI page (https only), or the bulletin board. Move, remove and retitle them in Edit mode. Share with roles, or **Copy** a shared one to
+  make it your own. A widget the viewer may not see shows "Not available to you" in its place, so the layout does not jump; data always
+  comes from the viewer's own sites and permissions.
+- **Send by e-mail…** on a saved report or a dashboard: daily, weekly or monthly, on a day and an hour of the organization's day, to up to
+  50 people. **Each person gets their own copy**, worked out for them: their own sites, their permissions and their language (Arabic reads
+  right to left), with the main figures and up to 25 rows in the mail, an **Excel file** of the data and an **Open in CMX** link. Someone who
+  could not open the report or dashboard in CMX is not on the list: saving refuses them by name, and a dashboard schedule needs recipients
+  who have *dashboard.view*. A dashboard e-mail leaves out the parts a recipient may not see and says how many.
+- **Each run sends once.** A schedule is claimed before anything is built, so a server that was down, or two servers running at once,
+  never repeats or bursts a send; after a pause it sends once and moves on. A schedule **pauses itself, with the reason shown**, when its
+  report or dashboard is deleted or its owner can no longer schedule. Under **Reports › Scheduled e-mails** each schedule shows its next run,
+  its last run and what happened ("Sent to 4", "Skipped 1: no access"). **Send now** tries it on yourself, up to 5 an hour.
+- **Attachments.** A file over 5 MB is replaced by a note to open the report in CMX, a run attaches at most 25 MB in all, and files are
+  cleared 7 days after the e-mail is sent.
+
+### For BI and integration users
+- **The BI feed.** `GET /api/feed` and `GET /api/feed/{dataset}` give nine flat tables as JSON or CSV with an API key, for Power BI
+  and similar tools: work orders, work order labour and parts, assets, PM schedules, stock levels, stock transactions, purchase orders and
+  monthly KPIs. Each needs its own view permission on top of *reports.view*, and a key limited to some sites reads only those sites. Pages of up to
+  5000 rows are walked with `next`; `modifiedSince` reads only what changed in the tables that have a change time. The 120-requests-a-minute
+  limit applies. **Columns may be added later but are never renamed or removed.** The Power BI steps and a ready query are in [docs/API.md](docs/API.md#power-bi-and-other-bi-tools-0360).
+
+### Fixes
+- The reports endpoint's checks and the 25 reports now run in one place used by the report page, saved reports, dashboards and e-mails,
+  so they cannot drift apart; the report page answers exactly as before.
+- A report that needs a year (such as the annual PM plan) now defaults to the year of the organization's own date, not UTC's.
+- The period error ("Choose a period from the list.") now reads in Arabic.
+
 ## [0.34.1] - 2026-12-04
 
 ### Fixed

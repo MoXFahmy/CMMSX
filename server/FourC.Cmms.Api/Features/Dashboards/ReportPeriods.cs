@@ -1,4 +1,6 @@
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Dashboards;
 
@@ -9,6 +11,13 @@ namespace FourC.Cmms.Api.Features.Dashboards;
 public static class ReportPeriods
 {
     public const string Choose = "Choose a period from the list.";
+
+    /// <summary>The organization's own date today (its time zone's, not UTC's): what every relative period, KPI trend and feed month ends on.</summary>
+    public static async Task<DateOnly> OrgTodayAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+        return Downtime.LocalDay(DateTimeOffset.UtcNow, Downtime.Zone(settings.TimeZone));
+    }
 
     public static readonly string[] Keys = ["last7", "last30", "thisMonth", "lastMonth", "last90", "ytd", "last12", "lastYear"];
 

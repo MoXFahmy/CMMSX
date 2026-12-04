@@ -35,8 +35,7 @@ public static class KpiEndpoints
             var mine = await perms.GetAsync(Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
             if (defs.Any(d => !mine.Contains(d!.Permission))) return Results.Forbid();
             // The months end with the organization's own today, as the reports' periods do.
-            var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
-            var today = Downtime.LocalDay(DateTimeOffset.UtcNow, Downtime.Zone(settings.TimeZone));
+            var today = await ReportPeriods.OrgTodayAsync(db, ct);
             return Results.Ok(await kpis.TrendAsync(defs.Select(d => d!.Key).ToList(), n, siteId, today, ct));
         });
     }

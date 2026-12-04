@@ -338,6 +338,7 @@ FourC.Cmms.Api.Features.Dashboards.SavedReportEndpoints.MapSavedReportEndpoints(
 FourC.Cmms.Api.Features.Dashboards.BulletinEndpoints.MapBulletinEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.DashboardBoardEndpoints.MapDashboardBoardEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.KpiEndpoints.MapKpiEndpoints(api);
+FourC.Cmms.Api.Features.Dashboards.FeedEndpoints.MapFeedEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.ReportScheduleEndpoints.MapReportScheduleEndpoints(api);
 api.MapDashboardEndpoints();
 api.MapAlertEndpoints();
