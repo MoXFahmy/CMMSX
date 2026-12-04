@@ -20,7 +20,7 @@ starts. There are no new permissions, no new stack parameters and no new secrets
 
 ### For administrators
 - **The nightly calculation** ("Calculating asset health", with the other daily jobs) scores every active organization and keeps 1,100 days
-  of history. A refresh after a save never fails the save: if a full recalculation holds the lock for more than a minute, the next run
+  of history. A refresh after a save never fails the save: if a full recalculation is still busy after a minute, the next run
   catches up.
 - **Settings › Asset health** (*settings.manage*): the eight **weights** (0 to 10; a weight of 0 turns a contributor off), the **criticality
   matrix** (25 cells, with *Reset to default*), the **maintenance to replacement flag** (default 30%, range 1 to 500) and **Recalculate now**.
@@ -45,7 +45,7 @@ starts. There are no new permissions, no new stack parameters and no new secrets
   **Effective age** and the **expected end of life** are shown.
 - **Asset health page** (Assets › Asset health): a **heat map** (consequence by likelihood, with *not scored* counted apart), a **ranked list**
   (filters, risk band, Excel up to 5,000 rows, unscored assets last), a **trend** of assets per risk band and average health, and five
-  **data-quality queues** (no install date, no expected life, not assessed, missing specifications, below what stops). The map's counts equal the
+  **data-quality queues** (no commissioning (install) date, no expected life, not assessed, missing specifications, below what stops). The map's counts equal the
   list's. Disposed assets and spare units are not scored or queued.
 - **Links.** *A feeds B* and *A drives B* mean B stops when A fails; *A backs up B* means A takes over. **What stops if this fails** lists the
   assets that would stop with their consequence, and nothing stops when there is a live backup. Up to 50 links per asset; links to deleted assets

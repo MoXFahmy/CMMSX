@@ -60,7 +60,7 @@ Under **Health inputs** on the same tab you can enter:
   Leave it empty to use the purchase price. **0 means "no ratio"**, not "free".
 - **Age adjustment**, years to add or take off the asset's age (−50 to 50): for example −3 after an overhaul, +2 for harsh duty.
 
-These saves take effect at once for that asset. They do not ask for a row version: the last save wins.
+These saves take effect at once for that asset. Two people saving at once do not conflict: the last save wins.
 
 ## Read an asset's health
 
@@ -75,7 +75,7 @@ The **Health** tab shows, from the top:
 The points lost by the contributors add up to 100 minus the health, within half a point (rounding). That is the test of a trustworthy score:
 add them up.
 
-An asset with **no data in any contributor** shows "Not enough data" and says which inputs are missing (no install date, no expected life), with a link
+An asset with **no data in any contributor** shows "Not enough data" and says which inputs are missing (no commissioning (install) date, no expected life), with a link
 to the matching [data-quality queue](#data-quality-queues). An asset added since the last calculation shows "Not calculated yet" with
 **Calculate now**, which scores just that asset.
 
@@ -171,11 +171,11 @@ likelihood.
 
 **Window.** Unless stated, a contributor looks at the **365 days** up to the organization's own today (its day, in its own time zone, not UTC's).
 
-**The eight contributors.** Each gives a score `s` from 0 to 100 (100 is good). "No data" leaves the contributor out of the score.
+**The eight contributors.** Each gives a score `s` from 0 to 100 (100 is good). "No data" leaves the contributor out of the score. In the table, `r` is a ratio, `n`, `a` and `b` are counts of breakdowns, `A` is availability in percent, and `c1` and `c0` are costs, each defined in its own row.
 
 | Contributor | Facts | Score `s` | No data when |
 | --- | --- | --- | --- |
-| **Age** (`age`) | effective age and expected life; r = age ÷ life | r up to 0.5: 100. Over 0.5 up to 1: 100 − 120 × (r − 0.5). Over 1 up to 1.5: 40 − 80 × (r − 1). Over 1.5: 0 | no install date, or no expected life |
+| **Age** (`age`) | effective age and expected life; r = age ÷ life | r up to 0.5: 100. Over 0.5 up to 1: 100 − 120 × (r − 0.5). Over 1 up to 1.5: 40 − 80 × (r − 1). Over 1.5: 0 | no commissioning date, or no expected life |
 | **PM** (`pm`) | PM work orders due in the window that were done on time, done late or missed; PM work orders overdue now | base = 100 × on time ÷ counted (100 when none counted). s = base − 20 × overdue now, between 0 and 100 | none counted and none overdue |
 | **Breakdowns** (`breakdowns`) | n = breakdowns in the 365 days; a = in the last 182 days; b = in the 182 before | s = 100 − 15 × n, less 10 more when a is more than b; between 0 and 100 | never (no breakdowns scores 100) |
 | **Readings** (`readings`) | the latest reading of each measurement point in the window: alarms, alerts | s = 100 − 40 × alarms − 20 × alerts; between 0 and 100 | no reading in the window |
@@ -191,10 +191,10 @@ PM, breakdowns and open work); costs count only on a work order's own asset, as 
 **Default weights:** age 3, PM 2, breakdowns 3, readings 2, open work 1, downtime 2, cost 1, checklist answers 1. Each weight is a whole number
 from 0 to 10.
 
-**Health** = Σ(weight × score) ÷ Σ(weight), rounded, over the contributors that have data and a weight above 0. With none, health is empty and the
+**Health** = the weighted average of the scores (each score times its weight, added up, divided by the weights added up), rounded, over the contributors that have data and a weight above 0. With none, health is empty and the
 page says "Not enough data".
 
-**Points lost** by a contributor = its weight ÷ Σ(weight) × (100 − its score), to one decimal. They add up to 100 − health. The contributors
+**Points lost** by a contributor = its weight ÷ the weights added up × (100 − its score), to one decimal. They add up to 100 − health. The contributors
 with the most points lost are the ones that pulled the score down, and the page lists them first.
 
 *Example.* Weights 3, 2, 3, 2, 1, 2, 1, 1 with scores age 60, PM 100, breakdowns 55, no readings, open work 85, downtime 90, cost 100 and no
@@ -204,10 +204,10 @@ health is 910 ÷ 12 = 75.8, shown as **76** (Fair).
 ## Expected life, effective age and end of life
 
 - **Expected life** is the asset's own, if it has one, otherwise its category's.
-- **Effective age** (years, one decimal) = the years from the install date to the organization's today, plus the age adjustment, never below 0.
+- **Effective age** (years, one decimal) = the years from the commissioning date to the organization's today, plus the age adjustment, never below 0.
 - **Expected end of life** = today + (expected life − effective age). It can be in the past: an asset past its life.
 
-Each is empty when the install date or the expected life is missing.
+Each is empty when the commissioning date or the expected life is missing.
 
 ## Risk and the heat map
 
@@ -228,7 +228,7 @@ So a failing asset (likelihood 5) with a consequence of 2 is already High risk, 
 
 **MRR** = the maintenance cost of the last 365 days ÷ the replacement cost × 100.
 
-- The replacement cost is the asset's **replacement cost**; if there is none, its **purchase price** (the page says "purchase price used").
+- The replacement cost is the asset's **replacement cost**; if there is none, its **purchase price** (the **Maintenance to replacement ratio** report shows which one was used, in its **Source** column; the Health tab shows only the percentage).
   A replacement cost of **0** means no ratio: it does not fall back to the purchase price. Clear the field to use the purchase price.
 - The stored ratio is capped at 99,999.9 so one wrong price cannot upset a calculation.
 - An asset is **flagged** when its MRR reaches the organization's threshold (30 by default): the cost of keeping it going is getting close to the
@@ -236,17 +236,19 @@ So a failing asset (likelihood 5) with a consequence of 2 is already High risk, 
 
 ## The daily calculation
 
-The **"Calculating asset health"** job runs with CMX's other daily jobs. For each active organization it calculates every scored asset,
-unless that organization's own today already has a complete snapshot. A single asset's refresh never cancels the day's full run, and the
-daily run waits for one that is going. A failure in one organization is logged and the others go on.
+The **"Calculating asset health"** job runs once a night, with CMX's other daily jobs, after midnight UTC. Each organization is judged by its own
+local day. For each active organization it calculates every scored asset, unless that day already has a complete stored result. A single asset's
+refresh never cancels the day's full run. If another calculation of the organization is going, the nightly run waits up to 60 seconds for it; if it
+is still busy, that organization is skipped and the next night catches up. A failure in one organization is logged and the others go on.
 
-It replaces each asset's **current** row and adds one **history** row per asset for the day, which the trend and the 12-month line read. History
+It replaces each asset's **current** row and adds one **stored day** per asset, which is its history, which the trend and the 12-month line read. History
 is kept **1,100 days**. Calculating twice on one day gives the same rows. Disposed, deleted and spare-unit assets leave the current rows on the next
-full calculation; their history rows stay (and stay hidden while the asset is deleted).
+full calculation; their stored days stay (and stay hidden while the asset is deleted).
 
-Between runs, edits that move a score refresh the assets they touch **at once**: saving an assessment, saving health inputs, or **Calculate now**.
-A refresh after a save never fails the save: if a full recalculation holds the lock for more than a minute, the saved change stands and the next
-run catches up. Edits to the asset form or an import do not refresh; the nightly run picks them up.
+Between runs, these refresh the assets they touch **at once**: saving an assessment, a bulk assessment from the Assets list, saving health inputs,
+**Calculate now**, and a bulk edit on the Assets list that changes the level of assets that are not assessed. Saving the health settings recalculates
+the whole organization. A refresh after a save never fails the save: if a full recalculation is still busy after a minute, the saved change
+stands and the next run catches up. A changed expected life on a category, edits in the asset form and imports wait for the nightly run.
 
 ## Data-quality queues
 
@@ -254,13 +256,13 @@ run catches up. Edits to the asset form or an import do not refresh; the nightly
 
 | Queue | Holds |
 | --- | --- |
-| No install date | assets with no install date |
+| No commissioning date | assets with no commissioning date |
 | No expected life | assets with no expected life, on the asset or its category |
 | Not assessed | assets that have not been assessed |
-| Missing specifications | assets whose category has specification fields and at least one value is empty |
+| Missing specifications | assets with specification fields (those of their category, and those that belong to no category, which apply to every category) where at least one value is empty |
 | Below what stops | assets with no backup whose consequence is lower than the highest consequence of what stops with them |
 
-The queues skip Disposed assets and spare units. The Health tab links "no install date" and "no expected life" to their queues. They are computed
+The queues skip Disposed assets and spare units. The Health tab links "no commissioning date" and "no expected life" to their queues. They are computed
 when you open them, so they are always current.
 
 ## Reports
