@@ -30,12 +30,12 @@ export function AlertsRule({ editable }: { editable: boolean }) {
   const row = last?.[0];
   return (
     <Card><Stack>
-      <Title order={5}>{t('alerts.title')}</Title>
-      <Text c="dimmed" fz="sm">{t('alerts.intro')}</Text>
-      <Switch label={t('alerts.switch')} description={t('alerts.switchHint')} disabled={!editable || save.isPending}
+      <Title order={5}>{t('signInAlerts.title')}</Title>
+      <Text c="dimmed" fz="sm">{t('signInAlerts.intro')}</Text>
+      <Switch label={t('signInAlerts.switch')} description={t('signInAlerts.switchHint')} disabled={!editable || save.isPending}
         checked={data.on} onChange={(e) => save.mutate(e.currentTarget.checked)} />
-      <Text c="dimmed" fz="xs">{t('alerts.noAddress')}</Text>
-      {row && <Text c="dimmed" fz="xs">{t('alerts.lastChanged', { name: row.userName ?? '—', when: fromNow(row.timestamp) })}</Text>}
+      <Text c="dimmed" fz="xs">{t('signInAlerts.noAddress')}</Text>
+      {row && <Text c="dimmed" fz="xs">{t('signInAlerts.lastChanged', { name: row.userName ?? '—', when: fromNow(row.timestamp) })}</Text>}
     </Stack></Card>
   );
 }

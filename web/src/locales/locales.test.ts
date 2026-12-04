@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import en from './en.json';
 import ar from './ar.json';
@@ -42,5 +43,69 @@ describe('cause labels (0.14.0)', () => {
       expect(wo.causeNotes).not.toBe(codes.cause);
       expect(tech.cause).not.toBe(tech.failureCode);
     }
+  });
+});
+
+/**
+ * Every "<path>.<key>" that appears twice inside one object of a JSON text. JSON.parse keeps only the last copy, so a repeat silently
+ * drops the first block (0.30.0 lost the bell's words this way). The same key in two sibling objects is fine: each object has its own set.
+ */
+function repeatedKeys(text: string): string[] {
+  const repeats: string[] = [];
+  const seen: (Set<string> | null)[] = []; // one set per open object, null for an array
+  const path: string[] = [];               // the keys of the open objects, for the message
+  let i = 0;
+  let lastKey = '';
+  const skipSpace = () => { while (i < text.length && /\s/.test(text[i])) i++; };
+  while (i < text.length) {
+    const c = text[i];
+    if (c === '"') {
+      let s = '';
+      i++;
+      while (i < text.length && text[i] !== '"') {
+        if (text[i] === '\\') { s += text[i] + text[i + 1]; i += 2; } else { s += text[i]; i++; }
+      }
+      i++; // closing quote
+      const at = i;
+      skipSpace();
+      const set = seen[seen.length - 1];
+      if (text[i] === ':' && set) {
+        if (set.has(s)) repeats.push([...path.filter(Boolean), s].join('.'));
+        else set.add(s);
+        lastKey = s;
+      }
+      i = text[i] === ':' ? i : at;
+      continue;
+    }
+    if (c === '{') { seen.push(new Set()); path.push(lastKey); lastKey = ''; }
+    else if (c === '[') { seen.push(null); path.push(lastKey); lastKey = ''; }
+    else if (c === '}' || c === ']') { seen.pop(); path.pop(); }
+    i++;
+  }
+  return repeats;
+}
+
+describe('locale files', () => {
+  it('repeat no key within an object', () => {
+    for (const f of ['en.json', 'ar.json']) {
+      expect({ f, repeats: repeatedKeys(readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')) }).toEqual({ f, repeats: [] });
+    }
+  });
+
+  it('finds a repeat, not a sibling, and reads escaped quotes', () => {
+    expect(repeatedKeys('{"a":{"x":"1","x":"2"},"b":{"x":"3"}}')).toEqual(['a.x']);
+    expect(repeatedKeys('{"a":{"x":"say \\"y\\": 1"},"b":{"x":"3"}}')).toEqual([]);
+    expect(repeatedKeys('{"a":"1","a":"2"}')).toEqual(['a']);
+    expect(repeatedKeys('{"l":[{"x":1},{"x":2}]}')).toEqual([]);
+  });
+
+  it('give the bell and the sign-in alerts page their own words', () => {
+    const e = en as unknown as Record<string, Record<string, string>>;
+    const a = ar as unknown as Record<string, Record<string, string>>;
+    expect(e.alerts.title).toBe('Needs attention');
+    expect(e.signInAlerts.title).toBe('Sign-in alerts');
+    expect(e.alerts.overdue_one).toBeDefined();
+    expect(a.alerts.overdue_one).toBeDefined();
+    expect(a.signInAlerts.intro).toBeDefined();
   });
 });
