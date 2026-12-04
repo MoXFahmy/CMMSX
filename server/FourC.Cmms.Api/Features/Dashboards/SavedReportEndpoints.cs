@@ -145,12 +145,15 @@ public static class SavedReportEndpoints
         var shared = (i.SharedRoleIds ?? []).Distinct().ToList();
         // Taking roles away is for anyone who may edit it; adding them needs "dashboards.manage".
         if (shared.Any(s => !alreadyShared.Contains(s)) && !perms.Contains(Permissions.DashboardsManage)) return Results.Forbid();
-        if (shared.Count > 0 && await db.Roles.CountAsync(r => shared.Contains(r.Id), ct) != shared.Count)
+        // Roles deleted since stay on the row until it is saved: those are dropped without a word (R9); only a new unknown role is refused.
+        var known = shared.Count == 0 ? [] : await db.Roles.Where(r => shared.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct);
+        if (shared.Any(s => !known.Contains(s) && !alreadyShared.Contains(s)))
         {
             var v = new Validator();
             v.Add("sharedRoleIds", "Choose roles from the list.");
             return v.Problem();
         }
+        shared = shared.Where(known.Contains).ToList();
         var choices = i.Choices ?? Empty;
         // An invalid period, asset or year throws the reports' own refusal (400).
         if (await runner.RunAsync(me, key, choices, ct) is not ReportOutcome.Ok ok)
@@ -159,8 +162,8 @@ public static class SavedReportEndpoints
             v.Add("choices", "One of the choices isn't available to you.");
             return v.Problem();
         }
-        var known = ok.Result.Columns.Select(c => c.Key).ToHashSet();
-        var columns = (i.Columns ?? []).Distinct().Where(known.Contains).ToList();
+        var columnKeys = ok.Result.Columns.Select(c => c.Key).ToHashSet();
+        var columns = (i.Columns ?? []).Distinct().Where(columnKeys.Contains).ToList();
         row.Name = i.Name!.Trim();
         row.ReportKey = key;
         row.Choices = choices with { Preset = string.IsNullOrWhiteSpace(choices.Preset) ? null : choices.Preset };

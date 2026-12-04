@@ -30,6 +30,31 @@ public class DashboardTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private static string[] Types(JsonElement d) => d.GetProperty("widgets").EnumerateArray().Select(w => w.GetProperty("type").GetString()!).ToArray();
 
     [SkippableFact]
+    public async Task A_deleted_role_does_not_block_saving_again()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var gone = await NewRoleAsync(org.Admin, "Soon gone", "dashboard.view");
+        var kept = await NewRoleAsync(org.Admin, "Stays", "dashboard.view");
+        var id = await SaveAsync(org.Admin, Body("Shared twice", roles: [gone, kept]));
+        Assert.Equal(HttpStatusCode.NoContent, (await org.Admin.DeleteAsync($"/api/roles/{gone}")).StatusCode);
+
+        // The board as the page got it still lists the deleted role; sending it back as it is saves, and the role is gone.
+        var got = await GetAsync(org.Admin, id);
+        var listed = got.GetProperty("sharedRoleIds").EnumerateArray().Select(r => r.GetGuid()).ToArray();
+        Assert.Contains(gone, listed);
+        var back = new { name = "Shared twice, renamed", widgets = got.GetProperty("widgets").EnumerateArray().Select(w => JsonSerializer.Deserialize<JsonElement>(w.GetRawText())).ToArray(), sharedRoleIds = listed };
+        Assert.Equal(HttpStatusCode.OK, (await org.Admin.PutAsJsonAsync($"/api/dashboards/{id}", back)).StatusCode);
+        var after = await GetAsync(org.Admin, id);
+        Assert.Equal("Shared twice, renamed", after.GetProperty("name").GetString());
+        Assert.Equal([kept], after.GetProperty("sharedRoleIds").EnumerateArray().Select(r => r.GetGuid()).ToArray());
+
+        // A role that never existed is still refused, and so is the deleted one once it is off the row.
+        Assert.Contains("Choose roles from the list.", await Bad(await org.Admin.PutAsJsonAsync($"/api/dashboards/{id}", Body("Shared twice", roles: [kept, Guid.NewGuid()]))));
+        Assert.Contains("Choose roles from the list.", await Bad(await org.Admin.PutAsJsonAsync($"/api/dashboards/{id}", Body("Shared twice", roles: [kept, gone]))));
+    }
+
+    [SkippableFact]
     public async Task Manager_builds_and_shares()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

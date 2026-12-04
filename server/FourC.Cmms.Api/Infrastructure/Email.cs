@@ -104,13 +104,27 @@ public sealed class SesEmailSender : IEmailSender, IDisposable
 /// <summary>The MIME message of an e-mail, for SMTP and for SES "raw" content: text and HTML as alternatives, then one part per file.</summary>
 public static class MimeMail
 {
+    /// <summary>
+    /// How a message is written, for SES and SMTP alike: CRLF line ends whatever the platform (RFC 5322; MimeKit's default takes the platform's, which is
+    /// LF in the Linux container) and file names as RFC 2047 words, which older Outlook reads where RFC 2231 would show them raw.
+    /// </summary>
+    public static readonly FormatOptions Format = CreateFormat();
+
+    private static FormatOptions CreateFormat()
+    {
+        var f = FormatOptions.Default.Clone();
+        f.NewLineFormat = NewLineFormat.Dos;
+        f.ParameterEncodingMethod = ParameterEncodingMethod.Rfc2047;
+        return f;
+    }
+
     public static byte[] Build(EmailMessage m)
     {
         var msg = BuildMessage(m);
         // 7-bit safe: the Arabic text and file names go out encoded, whatever the mail service does with 8-bit.
         msg.Prepare(EncodingConstraint.SevenBit);
         using var ms = new MemoryStream();
-        msg.WriteTo(FormatOptions.Default, ms);
+        msg.WriteTo(Format, ms);
         return ms.ToArray();
     }
 
@@ -123,7 +137,12 @@ public static class MimeMail
         msg.Subject = m.Subject;
         var body = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Text };
         foreach (var a in m.Attachments ?? [])
-            body.Attachments.Add(a.FileName, a.Content, ContentType.Parse(a.ContentType));
+        {
+            var part = body.Attachments.Add(a.FileName, a.Content, ContentType.Parse(a.ContentType));
+            // Each file-name parameter says how it is encoded (the format options alone don't reach a header that was already encoded when it was set).
+            foreach (var p in part.ContentType.Parameters.Concat(part.ContentDisposition?.Parameters ?? new ParameterList()).Where(p => p.Name is "name" or "filename"))
+                p.EncodingMethod = ParameterEncodingMethod.Rfc2047;
+        }
         msg.Body = body.ToMessageBody();
         return msg;
     }
@@ -143,7 +162,7 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSend
         using var client = new SmtpClient();
         await client.ConnectAsync(o.Host ?? "localhost", o.Port, Security(o), ct);
         if (!string.IsNullOrEmpty(o.User)) await client.AuthenticateAsync(o.User, o.Password ?? "", ct);
-        await client.SendAsync(msg, ct);
+        await client.SendAsync(MimeMail.Format, msg, ct);
         await client.DisconnectAsync(true, ct);
     }
 }

@@ -286,6 +286,32 @@ public class FeedTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Modified_since_takes_iso_8601_only_and_is_inclusive()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SeedAsync();
+        // A culture-shaped date is refused, not read as 12 January.
+        Assert.Contains("modifiedSince", await Bad(await s.Admin.GetAsync("/api/feed/work-orders?modifiedSince=01/12/2026")));
+        Assert.Contains("modifiedSince", await Bad(await s.Admin.GetAsync("/api/feed/work-orders?modifiedSince=12%20January%202026")));
+
+        // At exactly a row's own time (the oldest two share one) the row is included: the watermark is "from here on", not "after".
+        var page = await RowsAsync(s.Admin, "work-orders");
+        var first = page.GetProperty("rows").EnumerateArray().Single(r => Id(r) == s.WorkOrders[0]);
+        var at = first.GetProperty("createdAt").GetString()!;
+        Assert.Contains(s.WorkOrders[0], IdsOf(await RowsAsync(s.Admin, "work-orders", $"modifiedSince={Uri.EscapeDataString(at)}")));
+        // The short forms: a day, minutes, no offset (UTC), whole seconds with fractions.
+        Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders", "modifiedSince=2000-01-01")).Count);
+        Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders", "modifiedSince=2000-01-01T00:00")).Count);
+        Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders", "modifiedSince=2000-01-01T00:00:00")).Count);
+        Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders", "modifiedSince=2000-01-01T00:00:00.1234567Z")).Count);
+
+        // A "+02:00" offset sent unencoded (the plus arrives as a space) still means two hours ahead of UTC.
+        var local = s.Recent.AddHours(-1).ToOffset(TimeSpan.FromHours(2)).ToString("yyyy-MM-dd'T'HH:mm:ssK", CultureInfo.InvariantCulture);
+        Assert.EndsWith("+02:00", local);
+        Assert.Equal([s.WorkOrders[4]], IdsOf(await RowsAsync(s.Admin, "work-orders", $"modifiedSince={local}")));
+    }
+
+    [SkippableFact]
     public async Task Bad_inputs_are_refused_with_a_clear_message_in_both_languages()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -314,7 +340,14 @@ public class FeedTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var s = await SeedAsync();
         foreach (var limit in new[] { "0", "-1", "5001", "100000" }) Assert.Contains("Choose a limit from 1 to 5000.", await Bad(await s.Admin.GetAsync($"/api/feed/work-orders?limit={limit}")));
-        Assert.Equal(HttpStatusCode.BadRequest, (await s.Admin.GetAsync("/api/feed/work-orders?limit=abc")).StatusCode);
+        // Not a number: the feed's own message, in English and in Arabic (not the framework's bare 400).
+        foreach (var limit in new[] { "abc", "1.5", "1e3", "%2B5", "%205" })
+        {
+            Assert.Contains("Choose a limit from 1 to 5000.", await Bad(await s.Admin.GetAsync($"/api/feed/work-orders?limit={limit}")));
+            using var arabic = new HttpRequestMessage(HttpMethod.Get, $"/api/feed/work-orders?limit={limit}");
+            arabic.Headers.Add("Accept-Language", "ar");
+            Assert.Contains("اختر حدًا من 1 إلى 5000.", await Bad(await s.Admin.SendAsync(arabic)));
+        }
         Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders", "limit=5000")).Count);
         Assert.Single(IdsOf(await RowsAsync(s.Admin, "work-orders", "limit=1")));
         Assert.Equal(5, IdsOf(await RowsAsync(s.Admin, "work-orders")).Count); // the default holds everything here

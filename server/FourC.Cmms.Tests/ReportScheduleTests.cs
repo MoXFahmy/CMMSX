@@ -428,6 +428,49 @@ public class ReportScheduleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Dashboard_widget_that_fails_to_run_is_left_out_not_the_whole_email()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var board = await DashboardAsync(org.Admin, "Plant", [ReportWidget("wo-throughput", "r1"), ReportWidget("wo-backlog", "r2")]);
+        // A stored choice no screen would let through: an end date at the start of time makes the report's range throw an ArgumentOutOfRangeException, not a DomainException.
+        await DbAsync(fx, async db =>
+        {
+            var row = await db.Dashboards.IgnoreQueryFilters().FirstAsync(d => d.Id == board);
+            row.Widgets = row.Widgets.Select(w => { if (w.Id == "r2") w.Choices = w.Choices! with { Preset = null, From = null, To = DateOnly.MinValue }; return w; }).ToList();
+            return await db.SaveChangesAsync();
+        });
+        var id = await ScheduleAsync(org.Admin, Schedule(dashboard: board, to: [org.AdminId]));
+        await DueAsync(id);
+        await RunAsync(org);
+
+        var mail = Assert.Single(await MailAsync(id));
+        Assert.Contains("1 part of this dashboard is not shown to you", mail.Email.HtmlBody);
+        Assert.Single(Book(mail.Files.Single()).Sheets);
+        Assert.Equal("Sent to 1", (await RowAsync(id)).LastResult);
+    }
+
+    [SkippableFact]
+    public async Task Owner_can_pause_a_schedule_whose_recipient_lost_access()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var role = await NewRoleAsync(org.Admin, "Shelf readers", "reports.view", "dashboard.view", "inventory.view");
+        var reader = await UserAsync(fx, org.Admin, "Shelf readers", name: "Sami Shelf");
+        var stock = await SavedAsync(org.Admin, "Stock", "stock-valuation", roles: [role]);
+        var id = await ScheduleAsync(org.Admin, Schedule(stock, to: [org.AdminId, reader.Id]));
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/roles/{role}", new { name = "Shelf readers", description = "", permissions = new[] { "reports.view", "dashboard.view" } }));
+
+        // The page's Pause sends the whole schedule back: it still goes through, though the same body would be refused as it stands.
+        Assert.Contains("Sami Shelf", await Bad(await org.Admin.PutAsJsonAsync($"/api/report-schedules/{id}", Schedule(stock, to: [org.AdminId, reader.Id]))));
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/report-schedules/{id}", Schedule(stock, to: [org.AdminId, reader.Id], active: false)));
+        Assert.False((await RowAsync(id)).Active);
+        // Resuming is checked again.
+        Assert.Contains("Sami Shelf", await Bad(await org.Admin.PutAsJsonAsync($"/api/report-schedules/{id}", Schedule(stock, to: [org.AdminId, reader.Id], active: true))));
+        Assert.False((await RowAsync(id)).Active);
+    }
+
+    [SkippableFact]
     public async Task Too_large_attachment_sends_note_instead()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

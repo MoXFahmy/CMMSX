@@ -59,7 +59,16 @@ public class EmailAttachmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("مها", mime.To.Mailboxes.Single().Name);
         Assert.Equal("from@cmms.test", mime.From.Mailboxes.Single().Address);
         Assert.Equal("me@cmms.test", mime.ReplyTo.Mailboxes.Single().Address);
-        Assert.Contains("=?", System.Text.Encoding.ASCII.GetString(bytes).Split("\r\n\r\n")[0]); // the Arabic subject is encoded, not raw
+        // Lines end in CRLF whatever the platform (RFC 5322), the header block ends at the first blank line, and the Arabic names are encoded words, not raw.
+        var text = System.Text.Encoding.ASCII.GetString(bytes);
+        Assert.DoesNotMatch("(?<!\r)\n", text);
+        var headerEnd = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+        Assert.True(headerEnd > 0, "no blank line after the headers");
+        var headers = text[..headerEnd];
+        Assert.Contains("Subject: =?utf-8?", headers);
+        // The file name is an RFC 2047 word in the part's headers, which older Outlook reads.
+        Assert.Matches("name=\"?=\\?utf-8\\?", text);
+        Assert.Matches("filename=\"?=\\?utf-8\\?", text);
 
         var mixed = Assert.IsAssignableFrom<Multipart>(mime.Body);
         Assert.Equal("mixed", mixed.ContentType.MediaSubtype);
@@ -73,6 +82,7 @@ public class EmailAttachmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(Xlsx, part.ContentType.MimeType);
         Assert.True(part.IsAttachment);
         using var content = new MemoryStream();
+        Assert.NotNull(part.Content);
         part.Content.DecodeTo(content);
         Assert.Equal(file.Content, content.ToArray());
     }
@@ -85,7 +95,7 @@ public class EmailAttachmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("mixed", Assert.IsAssignableFrom<Multipart>(withFile.Body).ContentType.MediaSubtype);
         var plain = MimeMail.BuildMessage(Message());
         Assert.Equal("alternative", Assert.IsAssignableFrom<Multipart>(plain.Body).ContentType.MediaSubtype);
-        Assert.Equal(2, ((Multipart)plain.Body).Count);
+        Assert.Equal(2, Assert.IsAssignableFrom<Multipart>(plain.Body).Count);
         Assert.Equal("me@cmms.test", plain.ReplyTo.Mailboxes.Single().Address);
     }
 

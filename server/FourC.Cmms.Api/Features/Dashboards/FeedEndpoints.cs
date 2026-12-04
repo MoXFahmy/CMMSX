@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -15,7 +16,7 @@ namespace FourC.Cmms.Api.Features.Dashboards;
 /// its own view permission on top of reports.view and reads through the caller's own sites, so a key limited to some sites gets those only. Keys, read-only
 /// ones too, may read it; the key's 120-a-minute limit applies. The same for every language: English keys, ISO 8601 dates in UTC, ids, plain numbers.
 /// </summary>
-public static class FeedEndpoints
+public static partial class FeedEndpoints
 {
     public static void MapFeedEndpoints(this RouteGroupBuilder api)
     {
@@ -29,7 +30,7 @@ public static class FeedEndpoints
         });
 
         // format: json (default) or csv; modifiedSince: only where the dataset has a change time; after: the cursor of the last page; limit: 1 to 5000 (5000 when not given).
-        g.MapGet("/{dataset}", async (string dataset, HttpContext http, PermissionService perms, CmmsDbContext db, KpiService kpis, string? format, string? modifiedSince, string? after, int? limit,
+        g.MapGet("/{dataset}", async (string dataset, HttpContext http, PermissionService perms, CmmsDbContext db, KpiService kpis, string? format, string? modifiedSince, string? after, string? limit,
             CancellationToken ct) =>
         {
             if (FeedDatasets.All.FirstOrDefault(d => d.Key == dataset) is not { } def) return Results.NotFound();
@@ -38,15 +39,19 @@ public static class FeedEndpoints
 
             var csv = string.IsNullOrWhiteSpace(format) || format.Equals("json", StringComparison.OrdinalIgnoreCase) ? false
                 : format.Equals("csv", StringComparison.OrdinalIgnoreCase) ? true : throw new DomainException(FeedDatasets.BadFormat);
-            var take = limit ?? FeedDatasets.MostRows;
-            if (take is < 1 or > FeedDatasets.MostRows) throw new DomainException(FeedDatasets.BadLimit);
+            // Digits only: "abc" or "-1" gets this feed's own message, not the framework's bare 400.
+            var take = FeedDatasets.MostRows;
+            if (!string.IsNullOrWhiteSpace(limit)
+                && (!int.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out take) || take is < 1 or > FeedDatasets.MostRows))
+                throw new DomainException(FeedDatasets.BadLimit);
             DateTimeOffset? since = null;
             if (!string.IsNullOrWhiteSpace(modifiedSince))
             {
                 if (!def.Modifiable) throw new DomainException(FeedDatasets.NoChangeTime);
-                // A "+02:00" offset arrives as " 02:00" when the caller didn't encode the plus.
-                var text = modifiedSince.Trim().Replace(' ', '+');
-                if (!DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)) throw new DomainException(FeedDatasets.BadSince);
+                // A "+02:00" offset arrives as " 02:00" when the caller didn't encode the plus: put it back, after a time only.
+                var text = UnencodedOffset().Replace(modifiedSince.Trim(), "$1+$2");
+                if (!DateTimeOffset.TryParseExact(text, SinceFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                    throw new DomainException(FeedDatasets.BadSince);
                 since = parsed;
             }
             FeedCursor? cursor = null;
@@ -67,6 +72,18 @@ public static class FeedEndpoints
             return Results.Bytes(Json(shape, page), "application/json; charset=utf-8");
         });
     }
+
+    /// <summary>ISO 8601 only, so "01/12/2026" is never read as a culture's day and month; a time with no offset is UTC.</summary>
+    private static readonly string[] SinceFormats =
+    [
+        "yyyy-MM-dd",
+        "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mmK",
+        "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ssK",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+    ];
+
+    [GeneratedRegex(@"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?) (\d{2}:\d{2})$")]
+    private static partial Regex UnencodedOffset();
 
     private static Guid UserId(HttpContext http) => Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 

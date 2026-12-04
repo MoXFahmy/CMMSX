@@ -86,7 +86,7 @@ public static partial class DashboardBoardEndpoints
                 return v.Problem();
             }
             var row = new Dashboard { Name = "", OwnerUserId = me.Id };
-            if (await ApplyAsync(row, input, me, db, runner, ct) is { } refusal) return refusal;
+            if (await ApplyAsync(row, input, [], me, db, runner, ct) is { } refusal) return refusal;
             db.Dashboards.Add(row);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { row.Id });
@@ -97,7 +97,7 @@ public static partial class DashboardBoardEndpoints
             var me = await ViewerAsync(http, db, permissions, ct);
             if (await db.Dashboards.FirstOrDefaultAsync(d => d.Id == id, ct) is not { } row) return Results.NotFound();
             if (!CanEdit(row, me)) return await VisibleAsync(db, id, me.Id, track: false, ct) is null ? Results.NotFound() : Results.Forbid();
-            if (await ApplyAsync(row, input, me, db, runner, ct) is { } refusal) return refusal;
+            if (await ApplyAsync(row, input, [.. row.SharedRoleIds], me, db, runner, ct) is { } refusal) return refusal;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { row.Id });
         }).RequirePermission(Permissions.DashboardsManage);
@@ -209,7 +209,7 @@ public static partial class DashboardBoardEndpoints
     /// problems (each widget by its place, "Widget 3: …"), or 403 for a card, report, KPI or list the person may not use. A report widget is run once,
     /// which checks its choices and tells which columns exist.
     /// </summary>
-    private static async Task<IResult?> ApplyAsync(Dashboard row, DashboardInput i, Viewer me, CmmsDbContext db, ReportRunner runner, CancellationToken ct)
+    private static async Task<IResult?> ApplyAsync(Dashboard row, DashboardInput i, List<Guid> alreadyShared, Viewer me, CmmsDbContext db, ReportRunner runner, CancellationToken ct)
     {
         var v = new Validator();
         var check = new Validator(); // what the person may not use: told apart, since it is a 403 and not a 400
@@ -217,7 +217,10 @@ public static partial class DashboardBoardEndpoints
         v.When(name.Length == 0, "name", "Give the dashboard a name.")
          .When(name.Length > MaxName, "name", $"Keep the name to {MaxName} characters.");
         var shared = (i.SharedRoleIds ?? []).Distinct().ToList();
-        if (shared.Count > 0 && await db.Roles.CountAsync(r => shared.Contains(r.Id), ct) != shared.Count) v.Add("sharedRoleIds", "Choose roles from the list.");
+        // Roles deleted since stay on the row until it is saved: those are dropped without a word (R9); only a new unknown role is refused.
+        var knownRoles = shared.Count == 0 ? [] : await db.Roles.Where(r => shared.Contains(r.Id)).Select(r => r.Id).ToListAsync(ct);
+        if (shared.Any(s => !knownRoles.Contains(s) && !alreadyShared.Contains(s))) v.Add("sharedRoleIds", "Choose roles from the list.");
+        shared = shared.Where(knownRoles.Contains).ToList();
         var input = i.Widgets ?? [];
         if (input.Count > MaxWidgets) v.Add("widgets", $"A dashboard can have up to {MaxWidgets} widgets.");
         var widgets = new List<DashboardWidget>();
@@ -232,7 +235,8 @@ public static partial class DashboardBoardEndpoints
             if (!WidgetTypes.Widths.Contains(width)) v.Add("widgets", $"Widget {n}: choose half or full width.");
             // The id is only the place's name for the screen: a missing, odd or repeated one is replaced.
             var id = w.Id?.Trim() is { } given && ValidId().IsMatch(given) && ids.Add(given) ? given : NewId(ids);
-            var c = new DashboardWidget { Id = id, Type = w.Type, Title = title, Width = width };
+            var type = w.Type!; // checked against the list above
+            var c = new DashboardWidget { Id = id, Type = type, Title = title, Width = width };
             switch (w.Type)
             {
                 case WidgetTypes.Card:

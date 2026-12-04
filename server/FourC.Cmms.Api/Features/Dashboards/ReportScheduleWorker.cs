@@ -265,10 +265,10 @@ public sealed class ReportScheduleWorker(IServiceScopeFactory scopes, AsPerson a
                 var part = await DashboardBoardEndpoints.EmailWidgetAvailableAsync(db, w, uid, perms, ct) ? await WidgetAsync(sp, db, w, uid, perms, today, runner, ct) : null;
                 if (part is null) hidden++; else sections.Add(part);
             }
-            catch (DomainException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // A widget whose choices no longer hold (its asset was deleted): left out, the rest still go.
-                log.LogInformation(ex, "A widget of a scheduled dashboard didn't run");
+                // A widget that can't run (its asset was deleted, a timeout, an odd row) is left out and counted: the rest still go.
+                log.LogWarning(ex, "Widget {Type} ({Widget}) of a scheduled dashboard didn't run", w.Type, w.Id);
                 hidden++;
             }
         }

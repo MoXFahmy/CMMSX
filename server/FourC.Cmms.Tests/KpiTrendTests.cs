@@ -410,6 +410,42 @@ public class KpiTrendTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(TimeSpan.FromMinutes(5), KpiService.CacheFor);
     }
 
+    [SkippableFact]
+    public async Task Cairo_month_edge_counts_in_the_cairo_month_and_equals_the_report()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        var press = await AssetAsync(org.Admin, org.Site, "Press", 24);
+        var thisMonth = new DateOnly(Today.Year, Today.Month, 1);
+        var lastDayBefore = thisMonth.AddDays(-1);
+        // A one-hour stop from 22:30 UTC on the last day of last month: in Cairo (UTC+2 or +3) that is already the first of this month, so it is this month's.
+        var from = new DateTimeOffset(lastDayBefore.Year, lastDayBefore.Month, lastDayBefore.Day, 22, 30, 0, TimeSpan.Zero);
+        await DbAsync(fx, async db =>
+        {
+            db.DowntimeEvents.Add(new DowntimeEvent { TenantId = org.Tenant, AssetId = press, StartedAt = from, EndedAt = from.AddHours(1), Source = DowntimeSource.Manual });
+            return await db.SaveChangesAsync();
+        });
+
+        var trend = await TrendAsync(org.Admin, "breakdowns,downtime");
+        var months = trend.GetProperty("months").EnumerateArray().Select(m => DateOnly.ParseExact(m.GetString()! + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture)).ToArray();
+        Assert.Equal(thisMonth, months[^1]);
+        var series = trend.GetProperty("series").EnumerateArray().ToDictionary(x => x.GetProperty("key").GetString()!, Values);
+        // The Cairo month, not the UTC one.
+        Assert.Equal(0m, series["breakdowns"][^2]);
+        Assert.Equal(1m, series["breakdowns"][^1]);
+        Assert.Equal(0m, series["downtime"][^2]);
+        Assert.True(series["downtime"][^1] > 0m);
+        // Each month equals the report run for that month.
+        foreach (var (kpi, report, label) in new[] { ("breakdowns", "reliability", "Breakdowns"), ("downtime", "downtime", "Total hours") })
+            for (var i = 0; i < months.Length; i++)
+            {
+                var run = await Ok(await org.Admin.GetAsync($"/api/reports/{report}?from={months[i]:yyyy-MM-dd}&to={LastDay(months[i]):yyyy-MM-dd}"));
+                var shown = run.GetProperty("summary").EnumerateArray().Single(k => k.GetProperty("label").GetString() == label).GetProperty("value").GetDecimal();
+                Assert.True(shown == series[kpi][i], $"{kpi}, {months[i]:yyyy-MM}: the {report} report shows {shown}, the trend {series[kpi][i]}.");
+            }
+    }
+
     [Fact]
     public void Catalog_lists_ten_kpis_in_order_with_their_reports_permission()
     {

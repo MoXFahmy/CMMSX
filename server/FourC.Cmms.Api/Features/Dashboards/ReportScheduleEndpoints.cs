@@ -101,11 +101,16 @@ public static class ReportScheduleEndpoints
             else
             {
                 if (!perms.Contains(Permissions.DashboardsManage)) return Results.Forbid();
-                var v = Validate(input);
-                if (!v.IsValid) return v.Problem();
-                if (await CheckAsync(db, ctx, input, me, perms, permissions, ct) is { } refusal) return refusal;
-                Apply(row, input);
-                row.Active = input.Active ?? row.Active;
+                // Pausing changes nothing it sends, so it always works, even when a recipient lost access or the report is gone. Resuming checks again.
+                if (wasActive && input.Active == false && SameSends(row, input)) row.Active = false;
+                else
+                {
+                    var v = Validate(input);
+                    if (!v.IsValid) return v.Problem();
+                    if (await CheckAsync(db, ctx, input, me, perms, permissions, ct) is { } refusal) return refusal;
+                    Apply(row, input);
+                    row.Active = input.Active ?? row.Active;
+                }
             }
             // Turned back on, or a new time: the next run is worked out again from now, so a paused schedule doesn't send its missed runs.
             if (row.Active && (!wasActive || timing != (row.Frequency, row.DayOfWeek, row.DayOfMonth, row.Hour))) row.NextRunAt = await NextAsync(db, ctx, row, ct);

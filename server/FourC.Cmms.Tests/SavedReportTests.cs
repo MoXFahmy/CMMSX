@@ -130,6 +130,31 @@ public class SavedReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_deleted_role_does_not_block_saving_again()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var gone = await NewRoleAsync(org.Admin, "Soon gone", "reports.view", "workorders.view");
+        var kept = await NewRoleAsync(org.Admin, "Stays", "reports.view", "workorders.view");
+        var id = await SaveAsync(org.Admin, Body("Shared twice", roles: [gone, kept]));
+        Assert.Equal(HttpStatusCode.NoContent, (await org.Admin.DeleteAsync($"/api/roles/{gone}")).StatusCode);
+
+        // The row as the page got it still lists the deleted role; sending it back as it is saves, and the role is gone.
+        var got = await Ok(await org.Admin.GetAsync($"/api/saved-reports/{id}"));
+        Assert.Contains(gone, got.GetProperty("sharedRoleIds").EnumerateArray().Select(r => r.GetGuid()));
+        var back = new { name = "Shared twice, renamed", reportKey = got.GetProperty("reportKey").GetString(), choices = new { preset = "last30" },
+            sharedRoleIds = got.GetProperty("sharedRoleIds").EnumerateArray().Select(r => r.GetGuid()).ToArray() };
+        Assert.Equal(HttpStatusCode.OK, (await org.Admin.PutAsJsonAsync($"/api/saved-reports/{id}", back)).StatusCode);
+        var after = await Ok(await org.Admin.GetAsync($"/api/saved-reports/{id}"));
+        Assert.Equal([kept], after.GetProperty("sharedRoleIds").EnumerateArray().Select(r => r.GetGuid()).ToArray());
+
+        // A role that never existed is still refused.
+        Assert.Contains("Choose roles from the list.", await Bad(await org.Admin.PutAsJsonAsync($"/api/saved-reports/{id}", Body("Shared twice", roles: [kept, Guid.NewGuid()]))));
+        // And so is the deleted one, once it is no longer on the row.
+        Assert.Contains("Choose roles from the list.", await Bad(await org.Admin.PutAsJsonAsync($"/api/saved-reports/{id}", Body("Shared twice", roles: [kept, gone]))));
+    }
+
+    [SkippableFact]
     public async Task Share_roles_are_listed_for_dashboard_managers_only()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

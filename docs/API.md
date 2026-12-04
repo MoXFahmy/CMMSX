@@ -129,13 +129,19 @@ report built on the feed keeps working: select the columns you use by name, not 
 | `format` | `json` (default) or `csv`. |
 | `limit` | Rows per page, 1 to 5000 (5000 when left out). |
 | `after` | The `next` value of the previous page. Leave it out for the first page. |
-| `modifiedSince` | Only rows created or changed at or after this ISO 8601 time, such as `2026-12-01T00:00:00Z`. Only the datasets marked *yes* above take it; for the others it answers 400 "This dataset has no change time.". |
+| `modifiedSince` | Only rows created or changed at or after this ISO 8601 time: `2026-12-01`, `2026-12-01T00:00`, `2026-12-01T00:00:00Z` or with an offset such as `+02:00` (a time with no offset is UTC); other date shapes such as `01/12/2026` answer 400. Only the datasets marked *yes* above take it; for the others it answers 400 "This dataset has no change time.". |
 
 JSON answers `{ "rows": [ … ], "next": "…" }`; `next` is `null` on the last page. CSV answers a header line, then one line per row
 (RFC 4180, UTF-8, quotes doubled), and puts the cursor in the `X-Next-Cursor` response header; the header is missing on the last page. A page
-is read in a steady order, so walking `next` until it is empty returns every row once, even while rows are being added. For a refresh that
-reads only what is new, use `modifiedSince` (for `stock-transactions` it is the time the move was made); `stock-levels` has no change time,
-so read it whole each time. A row that is deleted does not appear in the feed; reload a table from the start now and then if you need to drop deleted rows.
+is read in a steady order, so walking `next` until it is empty reads each row once in that order. A row written while you walk can commit after
+the walk has passed its place, so the walk may miss it: **pick late writes up with `modifiedSince`**. For a refresh that reads only what is new,
+keep a watermark, the newest of `updatedAt` and `createdAt` you have read (a table where no row was ever edited has no `updatedAt` at all), and
+read again from that watermark minus an overlap, for example 10 minutes. De-duplicate by `id`, since the overlap returns some rows twice.
+For `stock-transactions` the time is the time the move was made; `stock-levels` has no change time, so read it whole each time. A row that is
+deleted does not appear in the feed; reload a table from the start now and then if you need to drop deleted rows.
+
+The CSV holds the data as stored. Open it through Power Query (or the Data tab, *From Text/CSV*), not by double-clicking it in Excel: Excel treats
+a cell that starts with `=`, `+`, `-` or `@` as a formula.
 
 A bad `format`, `limit`, `after` or `modifiedSince` answers 400 with a message in the caller's language; an unknown dataset answers 404.
 
@@ -173,8 +179,8 @@ in
     Table
 ```
 
-For a refresh that reads only what changed, add `modifiedSince` to `Query` (for the datasets that take it) and keep the newest `updatedAt` you
-have read. CSV works the same way with `Csv.Document(Web.Contents(…, [Query = [format = "csv"]]))`, but JSON is easier to page, because the
+For a refresh that reads only what changed, add `modifiedSince` to `Query` (for the datasets that take it), set it to the newest of `updatedAt` and `createdAt` you
+have read minus 10 minutes, and de-duplicate by `id`. CSV works the same way with `Csv.Document(Web.Contents(…, [Query = [format = "csv"]]))`, but JSON is easier to page, because the
 cursor is in the body. In the Power BI service, set the data source credentials to *Anonymous* (the key travels in the header you gave) and keep the
 refresh to a few times a day: each page counts toward the key's 120 requests a minute, and an answer of 429 means wait the `Retry-After` seconds.
 
