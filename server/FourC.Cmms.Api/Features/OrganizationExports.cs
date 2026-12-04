@@ -84,7 +84,8 @@ public static class OrganizationExports
     /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
         [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(KnownDevice), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
-            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(SupportVisit)];
+            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(SupportVisit),
+            typeof(OutboundEmailAttachment)]; // report files sent by e-mail: the e-mail line is exported, its file is not
 
     /// <summary>Columns left out of every table.</summary>
     private static readonly HashSet<string> SecretNames = new(StringComparer.Ordinal)

@@ -24,6 +24,23 @@ public static class Housekeeping
         return db.PushMessages.IgnoreQueryFilters().Where(p => p.Status != EmailStatus.Pending && p.CreatedAt < before).ExecuteDeleteAsync(ct);
     }
 
+    /// <summary>How long the file of an e-mail is kept once the e-mail is sent or has failed for good (0.36.0): it is a copy of a report, not a record.</summary>
+    public static readonly TimeSpan KeepEmailFiles = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Empties the content of the files of e-mails sent, or failed for good, more than <see cref="KeepEmailFiles"/> ago, for every organization;
+    /// the line (name, type, size) stays. A failed e-mail has no time of its own, so its creation counts (its retries all end within hours). Returns
+    /// how many files were cleared; one already empty is left alone, so it is safe to repeat.
+    /// </summary>
+    public static Task<int> TrimEmailAttachmentsAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var before = now - KeepEmailFiles;
+        return db.OutboundEmailAttachments.Where(a => db.OutboundEmails.IgnoreQueryFilters().Any(e => e.Id == a.OutboundEmailId
+                && ((e.Status == EmailStatus.Sent && e.SentAt < before) || (e.Status == EmailStatus.Failed && e.CreatedAt < before))))
+            .Where(a => EF.Functions.DataLength(a.Content) > 0)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Content, Array.Empty<byte>()), ct);
+    }
+
     /// <summary>How long a known device (0.30.0) is remembered without a sign-in from it.</summary>
     public static readonly TimeSpan KeepKnownDevices = TimeSpan.FromDays(180);
 

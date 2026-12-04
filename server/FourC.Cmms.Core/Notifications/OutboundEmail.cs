@@ -126,3 +126,17 @@ public class OutboundEmail : Entity, ITenantOwned
     /// <summary>0.30.0: a one-time link token, protected with the data-protection keys, put in the body when the e-mail is sent (never stored in the clear).</summary>
     public string? ProtectedToken { get; set; }
 }
+
+/// <summary>
+/// A file sent with an outbox e-mail (0.36.0: the Excel file of a scheduled report). It belongs to an organization through its e-mail and is
+/// removed with it; it has no site. <see cref="Content"/> is emptied a week after the e-mail was sent or failed for good, and the line stays.
+/// </summary>
+public class OutboundEmailAttachment : Entity
+{
+    public Guid OutboundEmailId { get; set; }
+    public required string FileName { get; set; }
+    public required string ContentType { get; set; }
+    public byte[] Content { get; set; } = [];
+    /// <summary>The file's size in bytes when it was queued (kept when <see cref="Content"/> is cleared).</summary>
+    public int Size { get; set; }
+}

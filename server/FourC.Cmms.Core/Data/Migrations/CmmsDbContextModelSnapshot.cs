@@ -3993,6 +3993,39 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.ToTable("OutboundEmails");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.Notifications.OutboundEmailAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("nvarchar(260)");
+
+                    b.Property<Guid>("OutboundEmailId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutboundEmailId");
+
+                    b.ToTable("OutboundEmailAttachments");
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.Notifications.PushMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -9579,6 +9612,15 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Navigation("Parent");
 
                     b.Navigation("Site");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Notifications.OutboundEmailAttachment", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Notifications.OutboundEmail", null)
+                        .WithMany()
+                        .HasForeignKey("OutboundEmailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.People.Employee", b =>

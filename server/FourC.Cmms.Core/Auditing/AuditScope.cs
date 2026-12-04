@@ -75,7 +75,7 @@ public static class AuditScope
     /// <summary>Entities the log leaves out: dated ledgers with their own pages, system rows and personal conveniences.</summary>
     public static readonly IReadOnlySet<Type> Excluded = new HashSet<Type>
     {
-        typeof(StockTransaction), typeof(UnitMovement), typeof(MeterReading), typeof(UserSession), typeof(KnownDevice), typeof(AccessReview), typeof(AuditEntry), typeof(OutboundEmail),
+        typeof(StockTransaction), typeof(UnitMovement), typeof(MeterReading), typeof(UserSession), typeof(KnownDevice), typeof(AccessReview), typeof(AuditEntry), typeof(OutboundEmail), typeof(OutboundEmailAttachment),
         typeof(PushMessage), typeof(TechAction), typeof(AiCall), typeof(AiDiagnosisVote), typeof(NumberSequence), typeof(StockReservation),
         typeof(SavedView), typeof(UserListSetting), typeof(WorkOrderStatusChange), typeof(AssetTransfer), typeof(Tenant), typeof(DataProtectionKey),
         typeof(IdentityUserClaim<Guid>), typeof(IdentityUserLogin<Guid>), typeof(IdentityUserToken<Guid>), typeof(IdentityUserPasskey<Guid>), typeof(PasswordHistory), typeof(FourC.Cmms.Core.Imports.ImportJob),

@@ -48,6 +48,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
+    public DbSet<OutboundEmailAttachment> OutboundEmailAttachments => Set<OutboundEmailAttachment>();
     public DbSet<SavedView> SavedViews => Set<SavedView>();
     public DbSet<UserListSetting> UserListSettings => Set<UserListSetting>();
     public DbSet<RoleListSetting> RoleListSettings => Set<RoleListSetting>();
@@ -278,6 +279,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.LastError).HasMaxLength(1000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+        });
+        // 0.36.0: files sent with an e-mail. Tenant-owned through the e-mail (no TenantId of its own), no site.
+        b.Entity<OutboundEmailAttachment>(e =>
+        {
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.Content).HasColumnType("varbinary(max)");
+            e.HasIndex(x => x.OutboundEmailId);
+            e.HasOne<OutboundEmail>().WithMany().HasForeignKey(x => x.OutboundEmailId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Role>(e =>

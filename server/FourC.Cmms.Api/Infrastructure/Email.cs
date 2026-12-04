@@ -8,8 +8,12 @@ using MimeKit;
 
 namespace FourC.Cmms.Api.Infrastructure;
 
+/// <summary>A file sent with an e-mail (0.36.0: a scheduled report's Excel file).</summary>
+public sealed record EmailAttachment(string FileName, string ContentType, byte[] Content);
+
 /// <summary>One e-mail, ready for the mail service.</summary>
-public sealed record EmailMessage(string To, string? ToName, string From, string FromName, string? ReplyTo, string Subject, string Html, string Text);
+public sealed record EmailMessage(string To, string? ToName, string From, string FromName, string? ReplyTo, string Subject, string Html, string Text,
+    IReadOnlyList<EmailAttachment>? Attachments = null);
 
 public interface IEmailSender
 {
@@ -74,19 +78,55 @@ public sealed class SesEmailSender : IEmailSender, IDisposable
     public SesEmailSender(IOptions<EmailOptions> options) =>
         _client = options.Value.Region is { Length: > 0 } r ? new(RegionEndpoint.GetBySystemName(r)) : new();
 
-    public async Task SendAsync(EmailMessage m, CancellationToken ct)
+    public Task SendAsync(EmailMessage m, CancellationToken ct) => _client.SendEmailAsync(BuildRequest(m), ct);
+
+    /// <summary>
+    /// The request for one message: simple content (as always) when it has no attachments, else a raw MIME message (<see cref="SesRaw"/>),
+    /// the only way SES sends files.
+    /// </summary>
+    public static SendEmailRequest BuildRequest(EmailMessage m)
     {
-        Content Utf8(string s) => new() { Data = s, Charset = "UTF-8" };
-        await _client.SendEmailAsync(new SendEmailRequest
+        Amazon.SimpleEmailV2.Model.Content Utf8(string s) => new() { Data = s, Charset = "UTF-8" };
+        return new SendEmailRequest
         {
             FromEmailAddress = EmailOptions.Mailbox(m.FromName, m.From),
             Destination = new Destination { ToAddresses = [EmailOptions.Mailbox(m.ToName, m.To)] },
             ReplyToAddresses = m.ReplyTo is null ? null : [m.ReplyTo],
-            Content = new EmailContent { Simple = new Message { Subject = Utf8(m.Subject), Body = new Body { Html = Utf8(m.Html), Text = Utf8(m.Text) } } },
-        }, ct);
+            Content = m.Attachments is { Count: > 0 }
+                ? new Amazon.SimpleEmailV2.Model.EmailContent { Raw = new RawMessage { Data = new MemoryStream(SesRaw.Build(m)) } }
+                : new Amazon.SimpleEmailV2.Model.EmailContent { Simple = new Message { Subject = Utf8(m.Subject), Body = new Body { Html = Utf8(m.Html), Text = Utf8(m.Text) } } },
+        };
     }
 
     public void Dispose() => _client.Dispose();
+}
+
+/// <summary>The MIME message for an e-mail with attachments (SES "raw" content): text and HTML as alternatives, then one part per file.</summary>
+public static class SesRaw
+{
+    public static byte[] Build(EmailMessage m)
+    {
+        var msg = BuildMessage(m);
+        // 7-bit safe: the Arabic text and file names go out encoded, whatever the mail service does with 8-bit.
+        msg.Prepare(EncodingConstraint.SevenBit);
+        using var ms = new MemoryStream();
+        msg.WriteTo(FormatOptions.Default, ms);
+        return ms.ToArray();
+    }
+
+    internal static MimeMessage BuildMessage(EmailMessage m)
+    {
+        var msg = new MimeMessage();
+        msg.From.Add(new MailboxAddress(m.FromName, m.From));
+        msg.To.Add(new MailboxAddress(m.ToName ?? "", m.To));
+        if (m.ReplyTo is not null) msg.ReplyTo.Add(new MailboxAddress("", m.ReplyTo));
+        msg.Subject = m.Subject;
+        var body = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Text };
+        foreach (var a in m.Attachments ?? [])
+            body.Attachments.Add(a.FileName, a.Content, ContentType.Parse(a.ContentType));
+        msg.Body = body.ToMessageBody();
+        return msg;
+    }
 }
 
 /// <summary>Any SMTP server: a local test mailbox (Mailpit), Microsoft 365, an SMTP relay...</summary>
@@ -104,7 +144,10 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSend
         msg.To.Add(new MailboxAddress(m.ToName ?? "", m.To));
         if (m.ReplyTo is not null) msg.ReplyTo.Add(new MailboxAddress("", m.ReplyTo));
         msg.Subject = m.Subject;
-        msg.Body = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Text }.ToMessageBody();
+        var body = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Text };
+        foreach (var a in m.Attachments ?? [])
+            body.Attachments.Add(a.FileName, a.Content, ContentType.Parse(a.ContentType));
+        msg.Body = body.ToMessageBody();
         using var client = new SmtpClient();
         await client.ConnectAsync(o.Host ?? "localhost", o.Port, Security(o), ct);
         if (!string.IsNullOrEmpty(o.User)) await client.AuthenticateAsync(o.User, o.Password ?? "", ct);
