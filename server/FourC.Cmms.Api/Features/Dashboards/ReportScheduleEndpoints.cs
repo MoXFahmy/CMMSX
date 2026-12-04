@@ -165,18 +165,19 @@ public static class ReportScheduleEndpoints
 
     /// <summary>
     /// What the schedule sends must be visible to its owner (else not found), a dashboard must have something an e-mail can carry, and every
-    /// recipient must be an active person of the organization who can see it: the refusal names those who can't.
+    /// recipient must be an active person of the organization who may have it (the run's rule): the refusal names those who can't, and why.
     /// </summary>
     private static async Task<IResult?> CheckAsync(CmmsDbContext db, ITenantContext ctx, ScheduleInput input, Guid me, IReadOnlySet<string> perms,
         PermissionService permissions, CancellationToken ct)
     {
         Guid owner;
         List<Guid> shared;
+        string? reportKey = null;
         var dashboard = input.DashboardId is not null;
         if (input.SavedReportId is { } rid)
         {
             if (await SavedReportEndpoints.OpenableAsync(db, rid, me, perms, ct) is not { } report) return Results.NotFound();
-            (owner, shared) = (report.OwnerUserId, report.SharedRoleIds);
+            (owner, shared, reportKey) = (report.OwnerUserId, report.SharedRoleIds, report.ReportKey);
         }
         else
         {
@@ -199,15 +200,22 @@ public static class ReportScheduleEndpoints
             check.Add("recipientUserIds", "Choose people of your organization who can sign in.");
             return check.Problem();
         }
-        var cannot = new List<string>();
+        // The run's own rule (ReportScheduleWorker.ReachAsync), so nobody is accepted here to be skipped on every run.
+        var notAllowed = new List<string>();
+        var notShared = new List<string>();
         foreach (var p in people.OrderBy(p => p.FullName))
-            if (!ReportScheduleWorker.CanReceive(await permissions.GetAsync(p.Id), dashboard)
-                || !TargetAccess.CanSee(p.Id, await TargetAccess.RoleIdsAsync(db, p.Id, ct), owner, shared))
-                cannot.Add(p.FullName);
-        if (cannot.Count == 0) return null;
-        var names = string.Join(", ", cannot);
-        if (dashboard) check.Add("recipientUserIds", $"Share the dashboard with their role first: {names}");
-        else check.Add("recipientUserIds", $"Share the report with their role first: {names}");
+        {
+            var reach = await ReportScheduleWorker.ReachAsync(db, p.Id, await permissions.GetAsync(p.Id), reportKey, dashboard, owner, shared, ct);
+            if (reach == ReportScheduleWorker.Reach.NotAllowed) notAllowed.Add(p.FullName);
+            else if (reach == ReportScheduleWorker.Reach.NotShared) notShared.Add(p.FullName);
+        }
+        if (notAllowed.Count == 0 && notShared.Count == 0) return null;
+        var cantSee = string.Join(", ", notAllowed);
+        var unshared = string.Join(", ", notShared);
+        if (notAllowed.Count > 0 && dashboard) check.Add("recipientUserIds", $"Their role doesn't let them see this dashboard: {cantSee}");
+        else if (notAllowed.Count > 0) check.Add("recipientUserIds", $"Their role doesn't let them see this report: {cantSee}");
+        if (notShared.Count > 0 && dashboard) check.Add("recipientUserIds", $"Share the dashboard with their role first: {unshared}");
+        else if (notShared.Count > 0) check.Add("recipientUserIds", $"Share the report with their role first: {unshared}");
         return check.Problem();
     }
 

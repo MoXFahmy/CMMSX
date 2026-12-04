@@ -177,6 +177,30 @@ public class ReportScheduleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Recipient_without_the_reports_permission_refused_on_save_with_names()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        // In the role the report is shared with, but the role can't see assets: the asset register isn't theirs to open, so it isn't theirs by e-mail.
+        var role = await NewRoleAsync(org.Admin, "Shelf readers", "reports.view", "dashboard.view", "inventory.view");
+        var reader = await UserAsync(fx, org.Admin, "Shelf readers", name: "Sami Shelf");
+        var report = await SavedAsync(org.Admin, "Asset register", roles: [role]);
+
+        var body = await Bad(await org.Admin.PostAsJsonAsync("/api/report-schedules", Schedule(report, to: [org.AdminId, reader.Id])));
+        Assert.Contains("Their role doesn't let them see this report", body);
+        Assert.Contains("Sami Shelf", body);
+        Assert.DoesNotContain("Share the report with their role first", body);
+
+        // The same rule on a run: a schedule made before the role lost the permission skips them as having no access.
+        var stock = await SavedAsync(org.Admin, "Stock", "stock-valuation", roles: [role]);
+        var id = await ScheduleAsync(org.Admin, Schedule(stock, to: [org.AdminId, reader.Id]));
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/roles/{role}", new { name = "Shelf readers", description = "", permissions = new[] { "reports.view", "dashboard.view" } }));
+        await DueAsync(id);
+        await RunAsync(org);
+        Assert.Equal("Sent to 1 · Skipped 1: no access", (await RowAsync(id)).LastResult);
+    }
+
+    [SkippableFact]
     public async Task Dashboard_without_emailable_widget_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

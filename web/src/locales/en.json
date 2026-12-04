@@ -1441,6 +1441,7 @@
       "when": "When",
       "to": "To",
       "next": "Next",
+      "lastRun": "Last run",
       "last": "Last result",
       "by": "Scheduled by {{name}}",
       "report": "Report",

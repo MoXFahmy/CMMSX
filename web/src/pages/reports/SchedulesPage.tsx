@@ -8,7 +8,7 @@ import { confirmDelete } from '@/components/confirm';
 import { PageHeader } from '@/components/PageHeader';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { ScheduleDialog } from './ScheduleDialog';
-import { deleteSchedule, describe, listSchedules, sendScheduleNow, toInput, updateSchedule, zonedText, type Schedule } from './schedule';
+import { deleteSchedule, describe, listSchedules, runText, sendScheduleNow, toInput, updateSchedule, type Schedule } from './schedule';
 
 /**
  * Scheduled e-mails (0.36.0), linked from the reports page: a dashboard manager's own schedules, or every schedule for a settings manager, who may
@@ -46,7 +46,7 @@ export function SchedulesPage() {
       {data && data.length === 0 && <Alert color="gray" variant="light">{t('rep.schedule.none')}</Alert>}
       {data && data.length > 0 && (
         <Card padding={0}>
-          <Table.ScrollContainer minWidth={820}>
+          <Table.ScrollContainer minWidth={940}>
             <Table verticalSpacing="sm" highlightOnHover>
               <Table.Thead>
                 <Table.Tr>
@@ -54,6 +54,7 @@ export function SchedulesPage() {
                   <Table.Th>{t('rep.schedule.when')}</Table.Th>
                   <Table.Th>{t('rep.schedule.to')}</Table.Th>
                   <Table.Th>{t('rep.schedule.next')}</Table.Th>
+                  <Table.Th>{t('rep.schedule.lastRun')}</Table.Th>
                   <Table.Th>{t('rep.schedule.last')}</Table.Th>
                   <Table.Th />
                 </Table.Tr>
@@ -73,8 +74,9 @@ export function SchedulesPage() {
                     <Table.Td><Text fz="sm">{describe(s, t)}</Text></Table.Td>
                     <Table.Td><Text fz="sm" lineClamp={2}>{s.recipients.map((p) => p.name).join(', ')}</Text></Table.Td>
                     <Table.Td>
-                      {s.active ? <Text fz="sm">{zonedText(s.nextRunAt, s.timeZone, locale)}</Text> : <Badge variant="light" color="gray">{t('rep.schedule.paused')}</Badge>}
+                      {s.active ? <Text fz="sm">{runText(s.nextRunAt, s.timeZone, locale)}</Text> : <Badge variant="light" color="gray">{t('rep.schedule.paused')}</Badge>}
                     </Table.Td>
+                    <Table.Td><Text fz="sm">{runText(s.lastRunAt, s.timeZone, locale)}</Text></Table.Td>
                     <Table.Td><Text fz="sm" c="dimmed">{s.lastResult ?? '—'}</Text></Table.Td>
                     <Table.Td>
                       <Group gap={4} justify="flex-end" wrap="nowrap">

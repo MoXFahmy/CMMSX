@@ -182,8 +182,7 @@ public sealed class ReportScheduleWorker(IServiceScopeFactory scopes, AsPerson a
         if (!EmailText.IsAddress(u.Email) || EmailOutbox.Undeliverable(u.Email!)) return (NoAddress, 0);
         if (u.EmailOptOuts.Contains(EmailEvents.ReportScheduled)) return (OptedOut, 0);
         var perms = await permissions.GetAsync(uid);
-        if (!CanReceive(perms, target.IsDashboard) || !TargetAccess.CanSee(uid, await TargetAccess.RoleIdsAsync(db, uid, ct), target.Owner, target.SharedRoleIds))
-            return (NoAccess, 0);
+        if (await ReachAsync(db, uid, perms, target.Report?.ReportKey, target.IsDashboard, target.Owner, target.SharedRoleIds, ct) != Reach.Yes) return (NoAccess, 0);
         try
         {
             // Nothing built for one person is used for another: their own scope, sites and language, from the report run to the file.
@@ -210,9 +209,22 @@ public sealed class ReportScheduleWorker(IServiceScopeFactory scopes, AsPerson a
         }
     }
 
-    /// <summary>What a person needs to have a schedule's e-mail at all: reports, and dashboards for a dashboard's (the link opens it).</summary>
-    internal static bool CanReceive(IReadOnlySet<string> perms, bool dashboard) =>
-        perms.Contains(Permissions.ReportsView) && (!dashboard || perms.Contains(Permissions.DashboardView));
+    /// <summary>Whether a person may have a schedule's e-mail: yes, not with their permissions, or not shared with them.</summary>
+    internal enum Reach { Yes, NotAllowed, NotShared }
+
+    /// <summary>
+    /// The one rule of who may have a schedule's e-mail, asked when it is saved (the refusal names them) and again for each recipient on every
+    /// run: reports, and the saved report's own permission (what opening it asks, <see cref="SavedReportEndpoints.OpenableAsync"/>) or dashboards
+    /// for a dashboard's (the link opens it); then the report or dashboard shared with them. A dashboard's widgets are each checked on the run.
+    /// </summary>
+    internal static async Task<Reach> ReachAsync(CmmsDbContext db, Guid userId, IReadOnlySet<string> perms, string? reportKey, bool dashboard, Guid owner,
+        IReadOnlyList<Guid> shared, CancellationToken ct)
+    {
+        var allowed = perms.Contains(Permissions.ReportsView)
+            && (dashboard ? perms.Contains(Permissions.DashboardView) : SavedReportEndpoints.DefOf(reportKey, perms) is not null);
+        if (!allowed) return Reach.NotAllowed;
+        return TargetAccess.CanSee(userId, await TargetAccess.RoleIdsAsync(db, userId, ct), owner, shared) ? Reach.Yes : Reach.NotShared;
+    }
 
     private sealed record Target(string Name, Guid Owner, List<Guid> SharedRoleIds, string Path, SavedReport? Report, Dashboard? Board)
     {

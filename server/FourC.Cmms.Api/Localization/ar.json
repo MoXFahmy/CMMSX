@@ -1761,5 +1761,7 @@
  "This dashboard has nothing to send by e-mail.": "لا تحتوي لوحة المتابعة هذه على شيء يُرسل بالبريد الإلكتروني.",
  "Choose people of your organization who can sign in.": "اختر أشخاصًا من مؤسستك يمكنهم تسجيل الدخول.",
  "Share the dashboard with their role first: {0}": "شارك لوحة المتابعة مع دورهم أولًا: {0}",
- "Share the report with their role first: {0}": "شارك التقرير مع دورهم أولًا: {0}"
+ "Share the report with their role first: {0}": "شارك التقرير مع دورهم أولًا: {0}",
+ "Their role doesn't let them see this report: {0}": "دورهم لا يسمح لهم برؤية هذا التقرير: {0}",
+ "Their role doesn't let them see this dashboard: {0}": "دورهم لا يسمح لهم برؤية لوحة المتابعة هذه: {0}"
 }

@@ -74,8 +74,9 @@ export function scheduleProblem(s: ScheduleInput): string | null {
   return null;
 }
 
-/** An instant in the organization's time zone, as the list shows the next run ("7 Dec 2026, 07:00"). */
-export function zonedText(iso: string, timeZone: string, locale: string): string {
+/** A run in the organization's time zone, as the list shows the next and the last ("7 Dec 2026, 07:00"); a dash for a run that never happened. */
+export function runText(iso: string | null, timeZone: string, locale: string): string {
+  if (!iso) return '—';
   try {
     return new Intl.DateTimeFormat(locale, { timeZone, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
   } catch {

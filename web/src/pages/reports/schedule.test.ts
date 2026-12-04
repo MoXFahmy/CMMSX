@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { describe, emptySchedule, hourText, keepKnown, recipientOptions, scheduleProblem, type Person } from './schedule';
+import { describe, emptySchedule, hourText, keepKnown, recipientOptions, runText, scheduleProblem, type Person } from './schedule';
 
 type Vars = Record<string, string | number>;
 /** i18next's t over a locale file: dotted keys, {{name}} filled in. */
@@ -63,5 +63,18 @@ group('scheduleProblem', () => {
       expect(say(en)(key)).not.toBe('');
       expect(say(ar)(key)).not.toBe(say(en)(key));
     }
+  });
+});
+
+group('runText', () => {
+  it('writes a run in the organization\'s time zone, and a dash when it never ran', () => {
+    // 05:00 UTC on Monday 7 December 2026 is 07:00 in Cairo.
+    expect(runText('2026-12-07T05:00:00Z', 'Africa/Cairo', 'en-GB')).toContain('07:00');
+    expect(runText('2026-12-07T05:00:00Z', 'Africa/Cairo', 'en-GB')).toContain('7 Dec 2026');
+    expect(runText(null, 'Africa/Cairo', 'en-GB')).toBe('—');
+  });
+
+  it('has the last run heading in both languages', () => {
+    expect(say(en)('rep.schedule.lastRun')).not.toBe(say(ar)('rep.schedule.lastRun'));
   });
 });
