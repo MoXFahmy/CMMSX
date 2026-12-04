@@ -1772,6 +1772,7 @@
  "Their role doesn't let them see this report: {0}": "دورهم لا يسمح لهم برؤية هذا التقرير: {0}",
  "Their role doesn't let them see this dashboard: {0}": "دورهم لا يسمح لهم برؤية لوحة المتابعة هذه: {0}",
  "A recalculation is already running.": "هناك عملية إعادة حساب قيد التشغيل بالفعل.",
+ "Stock levels are being calculated. Try again in a minute.": "يجري حساب مستويات المخزون. حاول مرة أخرى بعد دقيقة.",
  "Choose a rating from 1 to 5.": "اختر تقييمًا من 1 إلى 5.",
  "Give at least one contributor a weight.": "أعطِ وزنًا لعنصر واحد على الأقل.",
  "Weights run from 0 to 10.": "تتراوح الأوزان من 0 إلى 10.",

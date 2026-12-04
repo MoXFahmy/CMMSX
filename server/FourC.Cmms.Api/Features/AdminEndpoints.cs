@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.StockOptimisation;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -470,6 +471,8 @@ public static class AdminEndpoints
             // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
             // is logged and the nightly run catches up.
             await AssetHealthService.TryRecalculateOrgAsync(sp, db.CurrentTenantId!.Value, ctx.UserId, ctx.UserName, ct);
+            // 0.38.0: and one stock-level calculation, so the sample stock has recommendations at once. It never fails the load either.
+            await StockOptimisationService.TryRecalculateOrgAsync(sp, db.CurrentTenantId!.Value, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { created, history });
         }).RequirePermission(Permissions.SettingsManage);
     }
