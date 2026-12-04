@@ -299,6 +299,7 @@ FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();
+api.MapAssetLinkEndpoints();
 api.MapHealthSettingsEndpoints();
 api.MapPlanningEndpoints();
 api.MapPlanningBoardEndpoints();

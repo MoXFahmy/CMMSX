@@ -1778,5 +1778,9 @@
  "Enter between 1 and 500 per cent.": "أدخل قيمة بين 1 و500 بالمئة.",
  "Choose between 1 and 500 assets.": "اختر من 1 إلى 500 أصل.",
  "Enter a cost of 0 or more.": "أدخل تكلفة 0 أو أكثر.",
- "Enter between −50 and 50 years.": "أدخل قيمة بين −50 و50 سنة."
+ "Enter between −50 and 50 years.": "أدخل قيمة بين −50 و50 سنة.",
+ "An asset cannot be linked to itself.": "لا يمكن ربط الأصل بنفسه.",
+ "These assets are already linked that way.": "هذان الأصلان مرتبطان بهذه الطريقة بالفعل.",
+ "An asset can have up to 50 links.": "يمكن أن يحتوي الأصل على ما يصل إلى 50 رابطًا.",
+ "Choose how the assets are linked.": "اختر كيفية ربط الأصلين."
 }
