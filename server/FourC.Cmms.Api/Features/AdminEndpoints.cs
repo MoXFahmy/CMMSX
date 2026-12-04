@@ -376,6 +376,8 @@ public static class AdminEndpoints
             input.Settings.Security = t.Settings.Security ?? new();
             // The monthly copy (0.30.0) changes only through Settings › Your data (it also sets the month it starts from), whatever this page sends.
             input.Settings.MonthlyExport = t.Settings.MonthlyExport;
+            // The health weights, criticality matrix and replace-or-repair threshold (0.37.0) change only through Settings › Asset health, whatever this page sends.
+            input.Settings.Health = t.Settings.Health ?? new();
             // Cycle counting's start day is the day it was first switched on (the organization's day), kept from then on, whatever this page sends.
             var wasOn = t.Settings.Inventory.CycleCounting;
             var before = t.Settings.Inventory;

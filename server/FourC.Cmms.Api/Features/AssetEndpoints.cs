@@ -203,6 +203,9 @@ public static class AssetEndpoints
                 a.CommissionedOn, a.DisposedOn, a.PurchasePrice, a.CurrentValue, a.SalvageValue, a.ExpectedLifeYears, a.DowntimeCostPerHour,
                 a.WarrantyType, a.WarrantyExpiresOn, a.WarrantyNotes, a.Notes, a.NotesToTechnician, a.NameAr, a.NotesToTechnicianAr, a.NameplateText, NameplatePhotoId = nameplatePhotoId, a.CustomFields, a.OnlyWhenStopped, a.CostCentreId, a.BrandId, a.ModelId,
                 GroupIds = db.AssetGroupMembers.Where(m => m.AssetId == a.Id && db.AssetGroups.Any(g => g.Id == m.AssetGroupId)).Select(m => m.AssetGroupId).ToList(),
+                // 0.37.0: the criticality assessment and the two health inputs (the level itself is derived while assessed).
+                Assessed = Consequence.IsAssessed(a), a.SafetyConsequence, a.ProductionConsequence, a.CostConsequence, a.EnvironmentConsequence, a.FailureLikelihood,
+                a.ReplacementCost, a.AgeAdjustYears,
                 a.RunsHoursPerDay, a.RunsOn, a.PartId, PartNumber = unitPart?.PartNumber, PartName = unitPart is null ? null : Bilingual.Pick(unitPart.Name, unitPart.NameAr), a.StoreId, StoreName = storeName, a.EndOfLifeOn,
                 UnitState = a.PartId is null ? null : UnitRules.StateOf(a).ToString(),
                 DownSince = await db.DowntimeEvents.Where(e => e.AssetId == id && e.EndedAt == null).Select(e => (DateTimeOffset?)e.StartedAt).FirstOrDefaultAsync(ct),
@@ -339,20 +342,24 @@ public static class AssetEndpoints
             return Results.Ok(new { copy.Id, copy.AssetNumber });
         }).RequirePermission(Permissions.AssetsCreate);
 
-        g.MapPost("/bulk", async (BulkInput input, CmmsDbContext db, CancellationToken ct) =>
+        g.MapPost("/bulk", async (BulkInput input, CmmsDbContext db, IServiceProvider sp, CancellationToken ct) =>
         {
             var ids = Bulk.Ids(input.Ids, "assets"); // the same limit as the other lists (500)
             if (input.CategoryId is not null && !await db.AssetCategories.AnyAsync(c => c.Id == input.CategoryId, ct)) throw new DomainException("Category not found.");
             var assets = await db.Assets.Where(a => ids.Contains(a.Id)).ToListAsync(ct);
             if (input.Status is not null && assets.Any(a => a.PartId is not null)) throw new DomainException(UnitLocked);
+            // 0.37.0: an assessed asset's level comes from its criticality assessment, so a level sent here leaves it as it is.
+            var keptAssessed = 0;
             foreach (var a in assets)
             {
                 if (input.Status is { } s) a.Status = s;
-                if (input.Criticality is { } c) a.Criticality = c;
+                if (input.Criticality is { } c) { if (Consequence.IsAssessed(a)) keptAssessed++; else a.Criticality = c; }
                 if (input.CategoryId is { } cat) a.CategoryId = cat;
             }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { updated = assets.Count });
+            // An asset with no assessment takes its consequence from its level, so a changed level moves its score.
+            if (input.Criticality is not null) await CriticalityEndpoints.TryRefreshAsync(sp, db, assets.Where(a => !Consequence.IsAssessed(a)).Select(a => a.Id).ToList(), ct);
+            return Results.Ok(new { updated = assets.Count, keptAssessed });
         }).RequirePermission(Permissions.AssetsEdit);
     }
 
@@ -585,7 +592,9 @@ public static class AssetEndpoints
     internal static void Apply(Asset a, AssetInput i, Dictionary<string, string?> custom)
     {
         a.Description = i.Description.Clean(); a.CategoryId = i.CategoryId; a.LocationId = i.LocationId; a.ParentAssetId = i.ParentAssetId;
-        a.Status = i.Status; a.Criticality = i.Criticality;
+        a.Status = i.Status;
+        // 0.37.0: an assessed asset's level is the matrix cell of its ratings; a level sent here (the form, the import) leaves it as it is.
+        if (!Consequence.IsAssessed(a)) a.Criticality = i.Criticality;
         // 0.21.0: a page that manages the brand sets ids and names afterwards (BrandEndpoints.SetAsync); text from anywhere else
         // (older pages, the import) that changes the names unlinks them, and the reconcile links them again.
         var maker = i.Manufacturer.Clean(); var model = i.Model.Clean();
