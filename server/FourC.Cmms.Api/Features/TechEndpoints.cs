@@ -113,7 +113,7 @@ public static partial class TechEndpoints
                 .Select(p => new { p.WorkOrderId, p.Id, p.PartId, p.StoreId, p.Quantity, p.StagedQuantity }).ToListAsync(ct)).ToLookup(p => p.WorkOrderId);
             // Requests for more of a part (0.34.0): the open ones and the ones the store filled, with who asked (cancelled ones are gone from the list).
             var requests = (await db.PartRequests.AsNoTracking().Where(r => ids.Contains(r.WorkOrderId) && r.Status != PartRequestStatus.Cancelled)
-                    .OrderBy(r => r.RequestedAt).Select(r => new { r.WorkOrderId, r.PartId, r.Id, r.Quantity, r.Status, r.RequestedById }).ToListAsync(ct))
+                    .OrderBy(r => r.RequestedAt).Select(r => new { r.WorkOrderId, r.PartId, r.Id, r.Quantity, r.Status, r.RequestedById, r.RequestedAt }).ToListAsync(ct))
                 .ToLookup(r => (r.WorkOrderId, r.PartId));
             var issued = (await db.StockTransactions.AsNoTracking()
                     .Where(t => t.WorkOrderId != null && ids.Contains(t.WorkOrderId.Value) && (t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Issue || t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Return))
@@ -181,7 +181,7 @@ public static partial class TechEndpoints
                     PlannedLines = planned[j.Id].Select(p => new { p.Id, p.PartId, p.StoreId, p.Quantity,
                         Issued = p.StoreId is { } st ? issued.GetValueOrDefault((j.Id, p.PartId, st)) : 0m, Staged = p.StagedQuantity,
                         Requests = requests[(j.Id, p.PartId)].Select(r => new { r.Id, r.Quantity, r.Status,
-                            State = r.Status == PartRequestStatus.Done ? "used" : j.PartsReadyAt != null ? "ready" : "requested", Mine = r.RequestedById == ctx.UserId }) }),
+                            State = r.Status == PartRequestStatus.Done ? "used" : j.PartsReadyAt != null && j.PartsReadyAt >= r.RequestedAt ? "ready" : "requested", Mine = r.RequestedById == ctx.UserId }) }),
                     // Parts issued to the job with no planned line for that part and store, so the phone shows them and can give them back.
                     UsedParts = issued.Where(x => x.Key.Item1 == j.Id && x.Value > 0 && !planned[j.Id].Any(p => p.PartId == x.Key.PartId && p.StoreId == x.Key.StoreId))
                         .Select(x => new { x.Key.PartId, x.Key.StoreId, Issued = x.Value }),

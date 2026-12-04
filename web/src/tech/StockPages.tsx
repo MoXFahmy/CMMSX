@@ -15,6 +15,7 @@ const Back = ({ to, label }: { to: string; label: string }) => {
   return <Anchor fz="sm" onClick={() => navigate(to)}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{label}</Group></Anchor>;
 };
 
+/** Choose a store and a quantity for a part, warning when the store's copy can't cover it. */
 function QuantityForm({ part, storeId, ownReserved = 0, initial, label, onSave, allowAnyStore = true }: {
   part: StockPart; storeId?: string | null; ownReserved?: number; initial?: number; label: string; onSave: (storeId: string, qty: number) => void; allowAnyStore?: boolean;
 }) {

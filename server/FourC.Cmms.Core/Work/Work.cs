@@ -184,7 +184,7 @@ public class WorkOrder : TenantEntity
     public Guid? SourceTaskId { get; set; }
     /// <summary>The service contract the work is done under (0.17.0).</summary>
     public Guid? ContractId { get; set; }
-    /// <summary>0.34.0: when every part the job needs was in its staging bin; cleared when a part is short again.</summary>
+    /// <summary>0.34.0: when the store keeper last marked the job's parts ready. Set by Mark ready and kept; it is cleared only when nothing is staged for the job any more, or all of it is issued. A request made after it shows as Requested on the phone until the keeper marks the job ready again.</summary>
     public DateTimeOffset? PartsReadyAt { get; set; }
 
     public List<WorkOrderAssignee> Assignees { get; set; } = [];

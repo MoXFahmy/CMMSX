@@ -119,6 +119,12 @@ public static class PickListEndpoints
             {
                 var open = planned[job.Id].Select(p => (Left: p.Quantity - net.GetValueOrDefault((job.Id, p.PartId)), p.StagedQuantity)).Where(p => p.Left > 0).ToList();
                 if (open.Count == 0) continue; // nothing left to bring for it in this store
+                if (!open.Any(p => Math.Min(p.StagedQuantity, p.Left) > 0))
+                {
+                    // Nothing set aside yet: one job asked for by name is refused; in a list it is left out, as "Mark all staged jobs ready" expects.
+                    if (jobs.Count == 1) throw new DomainException("Nothing is staged for this job yet.");
+                    continue;
+                }
                 var some = open.Any(p => Math.Min(p.StagedQuantity, p.Left) < p.Left);
                 job.PartsReadyAt = now;
                 await push.PartsReadyAsync(db, ctx, job, store.Name, store.StagingBin, some, ct);

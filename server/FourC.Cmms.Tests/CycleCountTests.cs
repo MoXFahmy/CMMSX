@@ -202,6 +202,29 @@ public class CycleCountTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_stock_take_of_hundreds_of_lines_dates_every_level()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var (settings, today) = await NowAsync(w);
+        var parts = new List<Guid>();
+        for (var i = 0; i < 300; i++) parts.Add(await PartAsync(w, $"BULK-{i:000}", stock: 0));
+        var classA = parts.Take(120).ToList(); var classB = parts.Skip(120).Take(120).ToList(); var unclassed = parts.Skip(240).ToList();
+        await DbAsync(fx, db => db.StockLevels.IgnoreQueryFilters().Where(l => l.StoreId == w.Store && classA.Contains(l.PartId)).ExecuteUpdateAsync(s => s.SetProperty(l => l.AbcClass, AbcClass.A)));
+        await DbAsync(fx, db => db.StockLevels.IgnoreQueryFilters().Where(l => l.StoreId == w.Store && classB.Contains(l.PartId)).ExecuteUpdateAsync(s => s.SetProperty(l => l.AbcClass, AbcClass.B)));
+
+        await Ok(await w.C.PostAsJsonAsync("/api/inventory/stock-take", new { storeId = w.Store, lines = parts.Select(p => new { partId = p, countedQuantity = 0 }).ToArray() }));
+
+        var levels = await DbAsync(fx, db => db.StockLevels.IgnoreQueryFilters().AsNoTracking().Where(l => l.StoreId == w.Store).ToListAsync());
+        Assert.Equal(300, levels.Count);
+        Assert.All(levels, l => Assert.Equal(today, l.LastCountedOn));
+        foreach (var l in levels.Where(l => l.AbcClass is not null))
+            Assert.Equal(CountSlots.AfterOtherCount(CycleCounts.CycleFor(settings, l.AbcClass!.Value), l.PartId, w.Store, today, today), l.NextCountOn);
+        Assert.All(levels.Where(l => unclassed.Contains(l.PartId)), l => Assert.Null(l.NextCountOn));
+        Assert.True(levels.Where(l => l.AbcClass is not null).Select(l => l.NextCountOn).Distinct().Count() > 1, "the parts' own slots differ, so the days differ");
+    }
+
+    [SkippableFact]
     public async Task Uncounted_listed_parts_keep_their_due_date()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

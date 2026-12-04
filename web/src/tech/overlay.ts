@@ -86,7 +86,8 @@ export function withQueued(job: TechJob, queue: QueuedChange[], opts: { canIssue
         const qty = Number(p.quantity) || 0;
         const request: PartRequestMark = { id: `queued-${c.clientId}`, quantity: qty, status: 'Open', state: 'requested', mine: true };
         const line = j.plannedLines?.find((l) => l.partId === p.partId);
-        if (line) { line.quantity += qty; line.requests = [...(line.requests ?? []), request]; }
+        // B14: the larger of what was planned and what was already issued, plus what was asked.
+        if (line) { line.quantity = Math.max(line.quantity, line.issued) + qty; line.requests = [...(line.requests ?? []), request]; }
         else j.plannedLines = [...(j.plannedLines ?? []), { id: `queued-${c.clientId}`, partId: String(p.partId), storeId: (p.storeId as string) ?? j.defaultStoreId ?? null, quantity: qty, issued: 0, requests: [request] }];
         break;
       }

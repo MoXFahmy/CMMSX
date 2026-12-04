@@ -152,6 +152,7 @@ public static class InventoryEndpoints
             var v = await ValidateStoreAsync(i, id, db, ct);
             if (s.SiteId != i.SiteId && await db.StockLevels.AnyAsync(l => l.StoreId == id && l.QuantityOnHand != 0, ct)) v.Add("siteId", "Move the stock out before changing the store's site.");
             if (!v.IsValid) return v.Problem();
+            if ((s.SiteId != i.SiteId || (s.IsActive && !i.IsActive)) && await HasOpenShipmentAsync(db, id, ct)) throw new DomainException(OpenShipmentsMessage);
             UpdateStore(s, i);
             s.StagingBin = i.StagingBin.Clean();
             await db.SaveChangesAsync(ct);
@@ -161,6 +162,7 @@ public static class InventoryEndpoints
         {
             var s = await db.Stores.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (s is null) return Results.NotFound();
+            if (await HasOpenShipmentAsync(db, id, ct)) throw new DomainException(OpenShipmentsMessage);
             if (await db.StockTransactions.AnyAsync(t => t.StoreId == id, ct)) throw new DomainException("This store has stock history. Mark it inactive instead.");
             // Its levels, then the store: together or not at all (0.29.1).
             await Atomic.RunAsync(db, async tk =>
@@ -458,6 +460,12 @@ public static class InventoryEndpoints
                 var shipment = await ShipmentService.ShipAsync(db, ctx, i.FromStoreId!.Value, i.ToStoreId.Value, date, i.Notes, line, ct);
                 return Results.Ok(new { Id = shipment.Lines[0].TransferOutId, ShipmentId = shipment.Id, shipment.Number });
             }
+            if (!await db.Stores.AnyAsync(x => x.Id == i.ToStoreId, ct))
+            {
+                // Exists in the organization but out of this person's sight: say so, not "Store not found." (0.34.0).
+                var elsewhere = await db.Stores.AllSites().AnyAsync(x => x.Id == i.ToStoreId, ct);
+                if (elsewhere) throw new DomainException("That store is at another site. Ship the stock instead.");
+            }
             await StockLedger.CheckAsync(db, new StockPost(StockTransactionType.TransferOut, i.PartId!.Value, i.FromStoreId!.Value, i.Quantity, i.Date ?? Today,
                 BatchNumber: i.BatchNumber.Clean()), ct);
             if (!i.ConfirmReserved && i.ToStoreId != i.FromStoreId && await ReservedConflictAsync(db, i.PartId!.Value, i.FromStoreId!.Value, i.Quantity, null, ct) is { } reserved) return reserved;
@@ -593,6 +601,12 @@ public static class InventoryEndpoints
         return v.IsValid ? null : v.Problem();
     }
 
+    private const string OpenShipmentsMessage = "Receive or send back this store's open shipments first.";
+
+    /// <summary>A shipment from or to the store is still on its way (spec §5): its stock would be stuck if the store were removed, moved or switched off. Read at every site on purpose.</summary>
+    private static Task<bool> HasOpenShipmentAsync(CmmsDbContext db, Guid storeId, CancellationToken ct) =>
+        db.Shipments.AllSites().AnyAsync(s => (s.Status == ShipmentStatus.InTransit || s.Status == ShipmentStatus.PartlyReceived) && (s.FromStoreId == storeId || s.ToStoreId == storeId), ct);
+
     /// <summary>
     /// Posts counted quantities as adjustments (the one-step stock-take and posting a stock count, 0.11.0). Returns how many parts
     /// changed. Every counted part, whether or not it differed, gets its last-counted day, and, when it is classed and cycle counting is on,
@@ -618,24 +632,38 @@ public static class InventoryEndpoints
         return count;
     }
 
-    /// <summary>Records when the counted parts were counted and, for classed ones with cycle counting on, when they are next due.</summary>
+    /// <summary>
+    /// Records when the counted parts were counted and, for classed ones with cycle counting on, when they are next due. A full stock-take can have thousands
+    /// of lines, so the days are worked out in memory and written set-based: one update per chunk of parts for those with no due day to set, and one per
+    /// chunk and due day for the rest (the day depends only on the part's slots, so a store has far fewer distinct days than parts). Written with updates,
+    /// not tracked saves, as before: counting a part is not an edit of the level, so it adds no activity-log entry per part.
+    /// </summary>
     private static async Task MarkCountedAsync(CmmsDbContext db, Guid storeId, DateOnly date, IReadOnlyList<Guid> partIds, StockCountKind kind, CancellationToken tk)
     {
         if (partIds.Count == 0) return;
         var settings = await SlaQueries.SettingsAsync(db, tk);
         var today = await PhoneStock.DayAsync(db, DateTimeOffset.UtcNow, tk);
-        var classes = await db.StockLevels.AsNoTracking().Where(l => l.StoreId == storeId && partIds.Contains(l.PartId)).ToDictionaryAsync(l => l.PartId, l => l.AbcClass, tk);
-        foreach (var partId in partIds.Distinct())
+        foreach (var chunk in partIds.Distinct().Chunk(1000))
         {
-            if (!classes.TryGetValue(partId, out var cls)) continue; // no level in this store: nothing to date
-            var level = db.StockLevels.Where(l => l.StoreId == storeId && l.PartId == partId);
-            if (settings.Inventory.CycleCounting && cls is { } c)
+            var ids = chunk.ToList();
+            var classes = await db.StockLevels.AsNoTracking().Where(l => l.StoreId == storeId && ids.Contains(l.PartId)).ToDictionaryAsync(l => l.PartId, l => l.AbcClass, tk); // parts with no level here are left out: nothing to date
+            var dated = new List<Guid>();
+            var byDay = new Dictionary<DateOnly, List<Guid>>();
+            foreach (var (partId, cls) in classes)
             {
-                var cycle = CycleCounts.CycleFor(settings, c);
-                var next = kind == StockCountKind.Cycle ? CountSlots.AfterCycleCount(cycle, partId, storeId, date) : CountSlots.AfterOtherCount(cycle, partId, storeId, date, today);
-                await level.ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date).SetProperty(l => l.NextCountOn, next), tk);
+                if (settings.Inventory.CycleCounting && cls is { } c)
+                {
+                    var cycle = CycleCounts.CycleFor(settings, c);
+                    var next = kind == StockCountKind.Cycle ? CountSlots.AfterCycleCount(cycle, partId, storeId, date) : CountSlots.AfterOtherCount(cycle, partId, storeId, date, today);
+                    if (!byDay.TryGetValue(next, out var group)) byDay[next] = group = [];
+                    group.Add(partId);
+                }
+                else dated.Add(partId);
             }
-            else await level.ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date), tk);
+            if (dated.Count > 0)
+                await db.StockLevels.Where(l => l.StoreId == storeId && dated.Contains(l.PartId)).ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date), tk);
+            foreach (var (day, group) in byDay)
+                await db.StockLevels.Where(l => l.StoreId == storeId && group.Contains(l.PartId)).ExecuteUpdateAsync(s => s.SetProperty(l => l.LastCountedOn, date).SetProperty(l => l.NextCountOn, day), tk);
         }
     }
 

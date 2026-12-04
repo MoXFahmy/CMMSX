@@ -122,6 +122,13 @@ describe('part requests on the phone (0.34.0)', () => {
     // The copy from the server is not changed.
     expect(planned.plannedLines[0].quantity).toBe(4);
   });
+  it('on a line issued beyond its plan, a request adds to what was issued (B14)', () => {
+    const over = { ...planned, plannedLines: [{ ...planned.plannedLines[0], quantity: 2, issued: 3 }] };
+    const j = withQueued(over, [q(1, 'part.request', { partId: 'p1', quantity: 2 })]);
+    expect(j.plannedLines![0].quantity).toBe(5);
+    // Taking it back lands on what was issued at the lowest.
+    expect(withQueued(j, [q(2, 'part.request.cancel', { requestId: 'queued-c1' })]).plannedLines![0].quantity).toBe(3);
+  });
   it('a request for a part the job does not plan makes a line at the chosen store', () => {
     const j = withQueued(planned, [q(1, 'part.request', { partId: 'p9', storeId: 's2', quantity: 3 }), q(2, 'part.request', { partId: 'p9', quantity: 1 })]);
     const line = j.plannedLines!.find((l) => l.partId === 'p9')!;

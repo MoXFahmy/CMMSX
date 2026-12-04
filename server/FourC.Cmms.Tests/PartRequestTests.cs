@@ -477,6 +477,43 @@ public class PartRequestTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_request_made_after_mark_ready_shows_requested_until_the_job_is_marked_ready_again()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync(stock: 10);
+        var line = await PlanAsync(s, 4);
+        await Ok(await s.C.PostAsJsonAsync("/api/inventory/pick-list/stage", new { lineId = line }));
+        await Ok(await s.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = s.Store, workOrderIds = new[] { s.Wo } }));
+        static string[] States(JsonElement job) => job.GetProperty("plannedLines").EnumerateArray().Single().GetProperty("requests").EnumerateArray().Select(m => m.GetProperty("state").GetString()!).ToArray();
+
+        await AskAsync(s.C, s, 2); // after the keeper said "ready"
+        var asked = await JobInFeedAsync(s.C, s.Wo);
+        Assert.Equal(["requested"], States(asked));
+        Assert.NotEqual(JsonValueKind.Null, asked.GetProperty("partsReady").ValueKind); // the job's own mark stays
+
+        await Ok(await s.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = s.Store, workOrderIds = new[] { s.Wo } }));
+        Assert.Equal(["ready"], States(await JobInFeedAsync(s.C, s.Wo)));
+    }
+
+    [SkippableFact]
+    public async Task A_request_on_a_closed_job_cannot_be_cancelled()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        await PlanAsync(s, 4);
+        await AskAsync(s.C, s, 2);
+        var request = (await RequestsAsync(s.Wo)).Single();
+        await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == s.Wo).ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, WorkOrderStatus.Closed)));
+
+        var refused = await ActAsync(s.C, "part.request.cancel", new { requestId = request.Id }, s.Wo);
+
+        Assert.Equal("rejected", Status(refused));
+        Assert.Contains("closed", Message(refused));
+        Assert.Equal(6m, Assert.Single(await LinesAsync(s.Wo)).Quantity);
+        Assert.Equal(PartRequestStatus.Open, (await RequestsAsync(s.Wo)).Single().Status);
+    }
+
+    [SkippableFact]
     public async Task Stock_bundle_version_does_not_change_when_staging()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

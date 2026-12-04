@@ -26,5 +26,3 @@ export function PartSearch({ onPick, autoFocus }: { onPick: (p: StockPart) => vo
     </Stack>
   );
 }
-
-/** Choose a store and a quantity for a part, warning when the store's copy can't cover it. */

@@ -127,7 +127,7 @@ export function PickListsTab() {
   const [params, setParams] = useSearchParams();
   const workOrderId = params.get('workOrder');
   const [store, setStore] = useState<string | null>(params.get('store'));
-  const [day, setDay] = useState<Date | null>(null);
+  const [day, setDay] = useState<string | null>(null); // Mantine 8 hands back 'YYYY-MM-DD': kept as picked, never through a UTC Date
   const [grouped, setGrouped] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number | ''>>({});
   const [busy, setBusy] = useState(false);
@@ -153,7 +153,7 @@ export function PickListsTab() {
       <Group justify="space-between" className="no-print" align="flex-end">
         <Group align="flex-end">
           <Select label={t('invPhone.store')} w={220} allowDeselect={false} data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
-          {!workOrderId && <DateInput label={t('inv.pick.day')} placeholder={t('inv.pick.today')} clearable valueFormat="DD MMM YYYY" value={day} onChange={(v) => setDay(v ? new Date(v) : null)} />}
+          {!workOrderId && <DateInput label={t('inv.pick.day')} placeholder={t('inv.pick.today')} clearable valueFormat="DD MMM YYYY" value={day} onChange={setDay} />}
           <SegmentedControl value={grouped ? 'job' : 'bin'} onChange={(v) => setGrouped(v === 'job')}
             data={[{ value: 'bin', label: t('inv.pick.binOrder') }, { value: 'job', label: t('inv.pick.byJob') }]} />
         </Group>

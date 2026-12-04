@@ -528,6 +528,30 @@ public class PickListTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Mark_ready_with_nothing_staged_is_refused_but_a_list_only_takes_staged_jobs()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var p = await PartAsync(w.C, w.Store, "P-1");
+        await ReceiveAsync(w.C, p, w.Store, 10);
+        var bare = await WoAsync(w, "Bare", plannedStart: Today);
+        await PlanAsync(w, bare, p, 2);
+        var staged = await WoAsync(w, "Staged", plannedStart: Today);
+        await Ok(await StageAsync(w, await PlanAsync(w, staged, p, 3)));
+
+        var refused = await w.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = w.Store, workOrderIds = new[] { bare } });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Nothing is staged for this job yet.", await refused.Content.ReadAsStringAsync());
+        Assert.Null((await JobAsync(bare)).PartsReadyAt);
+
+        // Several at once, as "Mark all staged jobs ready" does: the one with nothing staged is left out, not an error.
+        var done = await Ok(await w.C.PostAsJsonAsync("/api/inventory/pick-list/ready", new { storeId = w.Store, workOrderIds = new[] { bare, staged } }));
+        Assert.Equal(staged, Assert.Single(done.EnumerateArray()).GetProperty("workOrderId").GetGuid());
+        Assert.Null((await JobAsync(bare)).PartsReadyAt);
+        Assert.NotNull((await JobAsync(staged)).PartsReadyAt);
+    }
+
+    [SkippableFact]
     public async Task Pick_list_needs_inventory_transact()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

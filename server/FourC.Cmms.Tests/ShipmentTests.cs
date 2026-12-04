@@ -440,6 +440,76 @@ public class ShipmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await w.C.PutAsJsonAsync($"/api/parts/{w.Part}", Edit(shelf: true)));
     }
 
+    private const string OpenShipments = "Receive or send back this store's open shipments first.";
+
+    private static Task<HttpResponseMessage> EditStore(World w, Guid store, string code, string name, Guid site, bool active) =>
+        w.C.PutAsJsonAsync($"/api/stores/{store}", new { code, name, siteId = site, isActive = active });
+
+    [SkippableFact]
+    public async Task A_store_with_an_open_shipment_cannot_be_deleted_until_it_is_closed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await WorldAsync();
+        var (id, _, _) = await ShipAsync(w, 4);
+
+        await Refused(await w.C.DeleteAsync($"/api/stores/{w.Far}"), OpenShipments); // the receiving end
+        await Refused(await w.C.DeleteAsync($"/api/stores/{w.Main}"), OpenShipments); // the sending end
+
+        await Ok(await w.C.PostAsJsonAsync($"/api/inventory/shipments/{id}/send-back", new { }));
+        Assert.Equal(HttpStatusCode.NoContent, (await w.C.DeleteAsync($"/api/stores/{w.Far}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task A_store_with_an_open_shipment_cannot_change_site_until_it_is_closed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await WorldAsync();
+        var (id, _, _) = await ShipAsync(w, 4);
+
+        await Refused(await EditStore(w, w.Far, "FAR", "Far", w.Org.Site, true), OpenShipments);
+        // Other edits of the store still go through while the shipment is on its way.
+        await Ok(await EditStore(w, w.Far, "FAR", "Far store", w.SiteB, true));
+
+        await Ok(await w.C.PostAsJsonAsync($"/api/inventory/shipments/{id}/send-back", new { }));
+        await Ok(await EditStore(w, w.Far, "FAR", "Far store", w.Org.Site, true));
+    }
+
+    [SkippableFact]
+    public async Task A_store_with_an_open_shipment_cannot_be_switched_off_until_it_is_closed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await WorldAsync();
+        var (id, line, _) = await ShipAsync(w, 4);
+
+        await Refused(await EditStore(w, w.Far, "FAR", "Far", w.SiteB, false), OpenShipments);
+        await Refused(await EditStore(w, w.Main, "MAIN", "Main", w.Org.Site, false), OpenShipments);
+        // Partly received is still open.
+        await Ok(await ReceiveLines(w.C, id, (line, 1)));
+        Assert.Equal("PartlyReceived", await StatusAsync(w.C, id));
+        await Refused(await EditStore(w, w.Far, "FAR", "Far", w.SiteB, false), OpenShipments);
+
+        await Ok(await w.C.PostAsJsonAsync($"/api/inventory/shipments/{id}/send-back", new { }));
+        await Ok(await EditStore(w, w.Far, "FAR", "Far", w.SiteB, false));
+        // Switching it back on was never blocked.
+        await Ok(await EditStore(w, w.Far, "FAR", "Far", w.SiteB, true));
+    }
+
+    [SkippableFact]
+    public async Task Arrives_now_to_a_store_at_another_site_says_to_ship_instead()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await WorldAsync();
+        var mainKeeper = await UserAsync(fx, w.C, "Technician", [w.Org.Site], "Main keeper");
+
+        await Refused(await mainKeeper.Client.PostAsJsonAsync("/api/inventory/transfer", new { partId = w.Part, fromStoreId = w.Main, toStoreId = w.Far, quantity = 1, mode = "now" }),
+            "That store is at another site. Ship the stock instead.");
+        await Refused(await mainKeeper.Client.PostAsJsonAsync("/api/inventory/transfer", new { partId = w.Part, fromStoreId = w.Main, toStoreId = Guid.NewGuid(), quantity = 1, mode = "now" }),
+            "Store not found.");
+        Assert.Equal(10m, await LevelAsync(w.C, w.Part, w.Main));
+        // Shipping it is what works.
+        await Ok(await mainKeeper.Client.PostAsJsonAsync("/api/inventory/transfer", new { partId = w.Part, fromStoreId = w.Main, toStoreId = w.Far, quantity = 1, mode = "ship" }));
+    }
+
     [SkippableFact]
     public async Task Transfer_now_is_unchanged()
     {

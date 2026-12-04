@@ -355,7 +355,11 @@ public static partial class TechEndpoints
             case "part.request.cancel":
             {
                 Require(allowed, Permissions.WorkOrdersExecute);
-                await PartRequests.CancelAsync(db, ctx, Read<PartRequestCancelPayload>(input.Payload, options).RequestId, ct);
+                var cancel = Read<PartRequestCancelPayload>(input.Payload, options);
+                // A closed or cancelled job can't be changed, so its requests can't be taken back either (a missing request is answered by CancelAsync).
+                if (await db.PartRequests.Where(r => r.Id == cancel.RequestId).Select(r => (Guid?)r.WorkOrderId).FirstOrDefaultAsync(ct) is { } requestJob)
+                    RequireNotClosed(await WorkOrderAsync(db, requestJob, ct));
+                await PartRequests.CancelAsync(db, ctx, cancel.RequestId, ct);
                 await db.SaveChangesAsync(ct);
                 return new Answer("done");
             }
