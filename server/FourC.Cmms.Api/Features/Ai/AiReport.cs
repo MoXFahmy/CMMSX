@@ -133,7 +133,7 @@ public static class AiReport
             .Append("Technician's notes:\n<notes>\n").Append(notes).Append("\n</notes>").ToString();
         var ask = new AiAsk(AiFeature.Report, Instructions, CodeContext(symptoms, causes, remedies), prompt, Schema, AiEffort.Low, 4000);
 
-        var run = await ai.RunAsync(AiFeature.Report, wo.Id, null, ask, ct);
+        var run = await ai.RunAsync(AiFeature.Report, wo.Id, null, partId: null, ask, ct);
         if (run.Reply.Refused || run.Reply.Json is null) return AiEndpoints.Problem(StatusCodes.Status422UnprocessableEntity, Refused);
         Answer? a;
         try { a = JsonSerializer.Deserialize<Answer>(run.Reply.Json, AiText.Read); }

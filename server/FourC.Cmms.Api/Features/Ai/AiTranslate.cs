@@ -192,7 +192,7 @@ public static class AiTranslate
             var keys = items.Select((i, n) => (Key: (n + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), i.Id)).ToDictionary(x => x.Key, x => x.Id);
             var prompt = JsonSerializer.Serialize(items.Select((i, n) => new { id = (n + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), text = i.Text }));
             var ask = new AiAsk(AiFeature.Translation, Instructions, context, prompt, Schema(), AiEffort.Low, 16000);
-            var run = await ai.RunAsync(AiFeature.Translation, null, null, ask, ct);
+            var run = await ai.RunAsync(AiFeature.Translation, null, null, partId: null, ask, ct);
             var answered = Answers(run.Reply).Where(a => keys.ContainsKey(a.Key)).ToDictionary(a => keys[a.Key], a => a.Value);
             var drafts = items.Where(i => answered.TryGetValue(i.Id, out var ar) && ar.Length <= source.Max)
                 .Select(i => new TranslateDraftItem(i.Id, i.Text, answered[i.Id])).ToList();

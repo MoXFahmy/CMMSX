@@ -1886,5 +1886,7 @@
  "Only the person who proposed this change can withdraw it.": "لا يسحب هذا التغيير إلا من اقترحه.",
  "Send recommendation ids or a filter, not both.": "أرسل أرقام التوصيات أو عامل تصفية، لا كليهما.",
  "Keep the note to 500 characters.": "اجعل الملاحظة في حدود 500 حرف.",
- "Keep the reason to 500 characters.": "اجعل السبب في حدود 500 حرف."
+ "Keep the reason to 500 characters.": "اجعل السبب في حدود 500 حرف.",
+ "There are no recommended levels to explain for this part yet.": "لا توجد مستويات موصى بها لشرحها لهذا الصنف بعد.",
+ "The AI assistant couldn't explain these levels.": "تعذّر على المساعد الذكي شرح هذه المستويات."
 }

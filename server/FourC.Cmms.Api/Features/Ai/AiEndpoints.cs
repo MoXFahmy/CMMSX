@@ -28,6 +28,7 @@ public static class AiEndpoints
 
         AiDiagnose.Map(api);
         AiTranslate.Map(api);
+        AiStockLevels.Map(api);
         AiUsage.Map(g);
     }
 }

@@ -184,7 +184,7 @@ public static class AiDiagnose
         var (symptoms, causes, remedies) = await AiReport.CodesAsync(db, ct);
         var ask = new AiAsk(AiFeature.Diagnosis, Instructions, AiReport.CodeContext(symptoms, causes, remedies),
             Prompt(s, history, used, hours, Translator.CurrentLanguage == "ar" ? "Arabic" : "English"), Schema, AiEffort.Medium, 12000);
-        var run = await ai.RunAsync(AiFeature.Diagnosis, s.WorkOrderId, s.WorkRequestId, ask, ct);
+        var run = await ai.RunAsync(AiFeature.Diagnosis, s.WorkOrderId, s.WorkRequestId, partId: null, ask, ct);
         if (run.Reply.Refused || run.Reply.Json is null) return AiEndpoints.Problem(StatusCodes.Status422UnprocessableEntity, Refused);
         Answer? a;
         try { a = JsonSerializer.Deserialize<Answer>(run.Reply.Json, AiText.Read); }

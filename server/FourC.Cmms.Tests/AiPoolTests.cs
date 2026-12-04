@@ -37,7 +37,7 @@ public class AiPoolTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var ai = new AiService(db, new FixedTenantContext(org.Tenant, null, "Reader"), fx.Ai,
             scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>(), NullLogger<AiService>.Instance);
         var ask = new AiAsk(AiFeature.Nameplate, "Read the plate", "", "plate", new System.Text.Json.Nodes.JsonObject(), AiEffort.Low, 1000);
-        return await ai.RunAsync(AiFeature.Nameplate, null, null, ask, CancellationToken.None);
+        return await ai.RunAsync(AiFeature.Nameplate, null, null, partId: null, ask, CancellationToken.None);
     }
 
     private Task AddCallAsync(Loop.Org org, AiFeature feature, AiResult result, decimal cost = 0m) => DbAsync(fx, async db =>

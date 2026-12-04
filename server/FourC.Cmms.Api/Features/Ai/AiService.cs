@@ -117,7 +117,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
     /// the call log are taken under a lock per organization (so two presses at once can't pass the limit); Claude is called outside
     /// it, and the row is finished with the answer, the tokens and the cost. A call that fails before an answer doesn't count.
     /// </summary>
-    public async Task<AiRun> RunAsync(AiFeature feature, Guid? workOrderId, Guid? workRequestId, AiAsk ask, CancellationToken ct)
+    public async Task<AiRun> RunAsync(AiFeature feature, Guid? workOrderId, Guid? workRequestId, Guid? partId, AiAsk ask, CancellationToken ct)
     {
         if (!client.Configured) throw new AiProblem(StatusCodes.Status409Conflict, NotSetUp);
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct);
@@ -130,7 +130,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         var call = new AiCall
         {
             TenantId = tenant.Id, UserId = ctx.UserId, UserName = (ctx.UserName ?? "").Length > 200 ? ctx.UserName![..200] : ctx.UserName ?? "",
-            Feature = feature, WorkOrderId = workOrderId, WorkRequestId = workRequestId, Model = o.Model, Result = AiResult.Pending,
+            Feature = feature, WorkOrderId = workOrderId, WorkRequestId = workRequestId, PartId = partId, Model = o.Model, Result = AiResult.Pending,
         };
         var renews = await db.InTransactionAsync(async token =>
         {
