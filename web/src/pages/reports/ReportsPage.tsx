@@ -1,12 +1,6 @@
 import { useMemo, useState } from 'react';
-import { useMediaQuery } from '@mantine/hooks';
-import { Anchor, Badge, Box, Button, Card, Center, Group, Loader, NumberInput, Select, SimpleGrid, Stack, Switch, Text, TextInput, ThemeIcon, Title, Alert, useDirection } from '@mantine/core';
+import { Box, Button, Card, Center, Group, Loader, NumberInput, Select, SimpleGrid, Stack, Switch, Text, TextInput, ThemeIcon, Title, Alert } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
-import { BarChart, DonutChart } from '@mantine/charts';
-import { useChartAxes } from '@/components/chartDirection';
-import { CHART_HIGHLIGHT, chartSeries, chartTheme, groupSlices, isCurrentPeriod, sliceColor } from '@/components/chartColors';
-import { StatusChip } from '@/components/StatusChip';
-import type { Tone } from '@/components/tones';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -23,11 +17,12 @@ import { reportPlacePatch, reportPlaceValue } from './reportPlace';
 import { CostCentrePicker, useCostCentres } from '@/components/CostCentrePicker';
 import { PrintHeader } from '@/components/PrintHeader';
 import { printFilters } from './printFilters';
-import { isTree, PLAN_PARTS, planText, rowLink, statusColor, treeRows, type PlanCell } from './reportCells';
+import { isTree, planText, type PlanCell } from './reportCells';
 import { ReportKpis } from './ReportKpis';
+import { ReportCell } from './ReportCell';
+import { chartRowsOf, ReportChart } from './ReportChart';
 import { useReportFmt } from './reportFmt';
 import { localToday, PRESETS } from './presets';
-import { fmtNumber, fmtPrice } from '@/components/utils';
 import { downloadCsv } from '../inventory/InventoryPage';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { ReportColumnPicker } from './ReportColumnPicker';
@@ -36,7 +31,6 @@ import { SavedReportsSection } from './SavedReportsSection';
 import { choicesFromView, shownColumns } from './savedReports';
 
 const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart };
-const STATUS_TONE: Record<'red' | 'orange' | 'gray', Tone> = { red: 'stopped', orange: 'warning', gray: 'neutral' };
 
 export function ReportsPage() {
   const { t } = useTranslation();
@@ -81,7 +75,6 @@ export function ReportViewPage() {
   const { t } = useTranslation();
   const { key = '' } = useParams();
   const { me, can } = useAuth();
-  const currency = me?.tenant.settings.currency ?? 'USD';
   const [params, setParams] = useSearchParams();
   const { data: catalog } = useQuery({ queryKey: ['reports'], queryFn: () => get<ReportDef[]>('/reports') });
   const def = catalog?.find((r) => r.key === key);
@@ -135,23 +128,6 @@ export function ReportViewPage() {
   const chartHidden = !!data?.chart && !(shown.some((c) => c.key === data.chart!.x) && data.chart.series.every((s) => shown.some((c) => c.key === s)));
   const exportCsv = () => data && downloadCsv(`${data.key}-${dayjs().format('YYYYMMDD')}.csv`,
     [shown.map((c) => c.label), ...data.rows.map((r) => shown.map((c) => (c.type === 'plan' ? planText(r[c.key] as PlanCell, t) : r[c.key] as string | number | null)))]);
-  const narrow = useMediaQuery('(max-width: 48em)');
-  const axisW = narrow ? 110 : 240;
-  const clip = (v: string) => { const max = narrow ? 14 : 34; return v.length > max ? `${v.slice(0, max - 1)}…` : v; };
-  const { dir } = useDirection();
-  // Single-line category labels (Recharts would otherwise wrap long names onto several lines).
-  const AxisTick = ({ x, y, payload }: { x: number; y: number; payload: { value: unknown } }) => (
-    <text x={x} y={y} dy={4} textAnchor={dir === 'rtl' ? 'start' : 'end'} fontSize={12} fill="var(--mantine-color-dimmed)"><title>{String(payload.value)}</title>{clip(String(payload.value))}</text>
-  );
-  const chartRows = treeRows(data?.rows ?? []).slice(0, data?.chart?.type === 'donut' ? 200 : 15);
-  const monthAxis = data?.chart?.x === 'month' || (data?.chart?.x === 'group' && q.groupBy === 'month');
-  const barColors = chartSeries(data?.chart?.series.length ?? 0);
-  const ch = data?.chart;
-  const slices = ch?.type === 'donut' ? groupSlices(chartRows.map((r) => ({ name: String(r[ch.x]), value: Number(r[ch.series[0]] ?? 0) })), t('rep.other')) : [];
-  const horizontalBars = chartRows.length > 6 && !monthAxis;
-  const axes = useChartAxes({ yAxisProps: horizontalBars ? { width: axisW, interval: 0, tick: AxisTick } : undefined });
-  const label = (k: string) => data?.columns.find((c) => c.key === k)?.label ?? k;
-  const chartFmt = (v: number) => (data?.columns.find((c) => data.chart?.series.includes(c.key))?.type === 'currency' ? fmtPrice(v, currency, 0) : fmtNumber(v));
 
   if (catalog && !def) return <Alert color="red">{t('rep.notFound')}</Alert>;
   return (
@@ -202,20 +178,9 @@ export function ReportViewPage() {
           <ReportKpis summary={data.summary} fmt={fmt} />
           {/* 0.31.0: the per-bar Flagged column counts the bar's breakdowns; "Flagged, still to check" counts all work finished in the period. */}
           {data.key === 'failure-pareto' && data.columns.some((c) => c.key === 'flagged') && <Text fz="xs" c="dimmed">{t('codeCheck.paretoHelp')}</Text>}
-          {data.chart && !chartHidden && chartRows.length > 0 && (
+          {data.chart && !chartHidden && chartRowsOf(data).length > 0 && (
             <Card>
-              {data.chart.type === 'donut'
-                ? <Group justify="center" gap="xl" wrap="wrap">
-                    <DonutChart size={220} thickness={34} withTooltip valueFormatter={chartFmt}
-                      data={slices.map((r, i) => ({ name: r.name, value: r.value, color: sliceColor(i) }))} />
-                    <Stack gap={4}>{slices.map((r, i) => <Group key={i} gap={8} wrap="nowrap"><span style={{ width: 10, height: 10, borderRadius: 5, background: sliceColor(i) }} /><Text fz="sm">{r.name}</Text><Text fz="sm" c="dimmed">{fmt(r.value, 'currency')}</Text></Group>)}</Stack>
-                  </Group>
-                : <BarChart h={Math.min(420, Math.max(220, chartRows.length * (data.chart.x === 'month' || data.chart.x === 'group' && q.groupBy === 'month' ? 0 : 28) + 60))}
-                    data={data.chart.series.length === 1 ? chartRows.map((r) => (isCurrentPeriod(r[data.chart!.x]) ? { ...r, color: CHART_HIGHLIGHT } : r)) : chartRows}
-                    dataKey={data.chart.x} type={data.chart.stacked ? 'stacked' : 'default'} withLegend={data.chart.series.length > 1} valueFormatter={chartFmt}
-                    orientation={chartRows.length > 6 && !(data.chart.x === 'month' || (data.chart.x === 'group' && q.groupBy === 'month')) ? 'vertical' : 'horizontal'}
-                    {...axes} {...chartTheme}
-                    series={data.chart.series.map((s, i) => ({ name: s, label: label(s), color: barColors[i] }))} />}
+              <ReportChart data={data} groupBy={q.groupBy} />
             </Card>
           )}
           <Card p={0}>
@@ -224,19 +189,7 @@ export function ReportViewPage() {
               noRecordsText={t('rep.noData')} sortStatus={sort} onSortStatusChange={setSort}
               columns={shown.map((c, i) => ({
                 accessor: c.key, title: c.label, sortable: !tree, textAlign: c.type === 'text' || c.type === 'date' || c.type === 'plan' ? 'left' as const : 'right' as const, noWrap: c.type !== 'text',
-                render: (r: Record<string, unknown>) => {
-                  if (c.type === 'plan') return <PlanCellView cell={r[c.key] as PlanCell | null} />;
-                  const v = fmt(r[c.key], c.type);
-                  const to = i === 0 ? rowLink(r, key) : null;
-                  // A tree report (0.14.0): the first column is indented by level, the upper levels in bold.
-                  if (i === 0 && typeof r.level === 'number') {
-                    const style = { paddingInlineStart: Number(r.level) * 20, fontWeight: r.level === 0 ? 700 : r.level === 1 ? 600 : 400 };
-                    return to ? <Anchor component={Link} to={to} fz="sm" style={style}>{v}</Anchor> : <Text fz="sm" style={style}>{v}</Text>;
-                  }
-                  if (to) return <Anchor component={Link} to={to} fz="sm">{v}</Anchor>;
-                  if (c.key === 'status' && typeof r[c.key] === 'string') return <StatusChip tone={STATUS_TONE[statusColor(r)]} label={v} />;
-                  return <Text fz="sm" c={c.key === 'daysLate' && r[c.key] ? 'var(--cmx-stopped-fg)' : undefined} fw={c.key === 'total' ? 600 : undefined}>{v}</Text>;
-                },
+                render: (r: Record<string, unknown>) => <ReportCell row={r} column={c} index={i} reportKey={key} fmt={fmt} />,
               }))}
             />
           </Card>
@@ -246,17 +199,3 @@ export function ReportViewPage() {
     </>
   );
 }
-
-const PLAN_COLORS: Record<(typeof PLAN_PARTS)[number], string> = { done: 'green', late: 'orange', missed: 'red', cancelled: 'gray', planned: 'gray' };
-
-/** A month of the PM annual plan (0.14.0): small coloured counts, with the counts in words for screen readers. */
-function PlanCellView({ cell }: { cell: PlanCell | null }) {
-  const { t } = useTranslation();
-  if (!cell || PLAN_PARTS.every((k) => cell[k] === 0)) return null;
-  return (
-    <Group gap={2} wrap="nowrap" aria-label={planText(cell, t)} title={planText(cell, t)}>
-      {PLAN_PARTS.filter((k) => cell[k] > 0).map((k) => <Badge key={k} size="xs" variant={k === 'planned' ? 'outline' : 'filled'} color={PLAN_COLORS[k]}>{cell[k]}</Badge>)}
-    </Group>
-  );
-}
-

@@ -19,8 +19,17 @@ function refusal(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** One dashboard (0.36.0): its widgets, each worked out for the person looking; an Edit mode for the owner (or a settings manager) to build it. */
+/**
+ * One dashboard (0.36.0): its widgets, each worked out for the person looking; an Edit mode for the owner (or a settings manager) to build it.
+ * Keyed by the dashboard id: the router keeps one page instance when only `:id` changes (Make a copy, browser Back), so without the key the
+ * draft and the save error of one dashboard would show, and be saved, under another.
+ */
 export function DashboardPage() {
+  const { id = '' } = useParams();
+  return <DashboardBody key={id} />;
+}
+
+function DashboardBody() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const { can } = useAuth();
