@@ -262,6 +262,29 @@ public class SlaWorkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(DateTimeOffset.Parse("2026-12-05T21:59:59Z"), At(await RequestAsync(o.C, rid), "dueAt"));
     }
 
+    [SkippableFact]
+    public async Task Backfill_for_all_organizations_leaves_one_being_set_up_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync(targets: false);
+        var wid = await CreateAsync(o.C, Wo(o.Site, dueDate: "2026-11-30"));
+        DateTimeOffset? whileSetUp = DateTimeOffset.MinValue, afterOwnPass = null;
+        await WithDbAsync(async db =>
+        {
+            var tenantId = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wid).Select(w => w.TenantId).FirstAsync();
+            // An import in progress: the organization is being set up and its imported work has a due date without a due time.
+            await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow));
+            await db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wid).ExecuteUpdateAsync(s => s.SetProperty(w => w.DueAt, (DateTimeOffset?)null));
+            await DueBackfill.RunAsync(db); // another server starting, or the hourly scheduler
+            whileSetUp = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wid).Select(w => w.DueAt).FirstAsync();
+            await DueBackfill.RunAsync(db, tenantId, batch: 500); // the importer's own pass when it ends
+            afterOwnPass = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wid).Select(w => w.DueAt).FirstAsync();
+            await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, (DateTimeOffset?)null));
+        });
+        Assert.Null(whileSetUp);
+        Assert.Equal(DateTimeOffset.Parse("2026-11-30T21:59:59Z"), afterOwnPass);
+    }
+
     // ---- Task 3: late and due soon everywhere, and the "Targets met" report ----
 
     /// <summary>Moves a work order's creation and deadlines back (or on) in time, as if raised earlier.</summary>

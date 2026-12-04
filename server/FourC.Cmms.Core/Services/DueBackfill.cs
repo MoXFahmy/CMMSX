@@ -8,13 +8,17 @@ namespace FourC.Cmms.Core.Services;
 /// Gives due dates saved before 0.5.0, or imported, their due time: the end of that day in the organization's time zone
 /// (or, while the organization is still on "UTC", the one zone all its sites share). Idempotent: only empty due times.
 /// Runs at startup, after sample data and imports, and with the hourly PM scheduler (rows written by an older server during
-/// a rolling deploy). One UPDATE per run of days with the same UTC offset, so years of imported work take a few statements.
+/// a rolling deploy). The all-organization pass skips organizations still being set up; their import runs its own pass.
+/// One UPDATE per run of days with the same UTC offset, so years of imported work take a few statements.
 /// </summary>
 public static class DueBackfill
 {
     public static async Task RunAsync(CmmsDbContext db, CancellationToken ct = default)
     {
-        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Select(t => new { t.Id, t.Settings }).ToListAsync(ct);
+        // An organization being set up (a 4CSQL import in progress) is left alone: the importer gives its due dates their due time
+        // itself when it ends. Touching its rows mid-import would change the row versions of work orders and requests it is still
+        // linking, and its next save would fail as "changed since loaded" (seen in CI when another server started during an import).
+        var tenants = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.SetupSince == null).Select(t => new { t.Id, t.Settings }).ToListAsync(ct);
         foreach (var t in tenants) await TenantAsync(db, t.Id, t.Settings.TimeZone, int.MaxValue, ct);
     }
 

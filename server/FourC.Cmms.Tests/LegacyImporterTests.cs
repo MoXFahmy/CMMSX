@@ -117,6 +117,32 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
     }
 
+    /// <summary>
+    /// Runs the all-organization due-time pass, as another server starting or the hourly PM scheduler would, right after the first save
+    /// that added rows of <typeparamref name="T"/>: the import is then in the middle of its work.
+    /// </summary>
+    private sealed class DuePassAfterSaveOf<T>(DbContextOptions<CmmsDbContext> plain) : SaveChangesInterceptor where T : class
+    {
+        private bool _holds, _done;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            _holds = eventData.Context!.ChangeTracker.Entries<T>().Any(e => e.State == EntityState.Added);
+            return base.SavingChangesAsync(eventData, result, ct);
+        }
+
+        public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken ct = default)
+        {
+            if (_holds && !_done)
+            {
+                _done = true;
+                await using var root = new CmmsDbContext(plain, new FixedTenantContext(null));
+                await DueBackfill.RunAsync(root, ct);
+            }
+            return await base.SavedChangesAsync(eventData, result, ct);
+        }
+    }
+
     /// <summary>Stops the import (cancels <paramref name="stop"/>) right after the first save that added rows of <typeparamref name="T"/> has gone through.</summary>
     private sealed class StopAfterSaveOf<T>(CancellationTokenSource stop) : SaveChangesInterceptor where T : class
     {
@@ -294,6 +320,32 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var report = await ImportAsync(source, options, clean, batchSize: 1);
             Assert.Equal(3, report.Warnings.Count(w => w == "Assets of one round work order: 2 rows, more than one save's 1, were saved together."));
             Assert.Equal(await CountsAsync(options, clean), await CountsAsync(options, stopped));
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+    }
+
+    [SkippableFact]
+    public async Task The_all_organization_due_pass_leaves_an_import_in_progress_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            // 0.37.0 CI: another test server started mid-import, its due-time pass gave the imported work orders their due time and so
+            // changed their row versions, and the import's next save of a work order failed as "changed since loaded".
+            var tenantId = await TenantAsync(options);
+            var busy = new DbContextOptionsBuilder<CmmsDbContext>(options).AddInterceptors(new DuePassAfterSaveOf<WorkOrderStatusChange>(options)).Options;
+            await ImportAsync(source, busy, tenantId, batchSize: 1);
+
+            // The import finished and gave its own due dates their due time when it ended.
+            await using var check = new CmmsDbContext(options, new FixedTenantContext(null));
+            Assert.False(await check.WorkOrders.IgnoreQueryFilters().AnyAsync(w => w.TenantId == tenantId && w.DueDate != null && w.DueAt == null));
+            Assert.True(await check.WorkOrders.IgnoreQueryFilters().AnyAsync(w => w.TenantId == tenantId && w.DueAt != null));
         }
         finally
         {
