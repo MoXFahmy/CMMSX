@@ -222,7 +222,7 @@ public static class ActivitySites
 
     /// <summary>Site-limited rows checked by themselves: records of their own, and lines whose record is organization-wide (a part's stock level in one store).</summary>
     public static readonly HashSet<string> Own =
-        [.. Parents, "Team", "PrintLayout", "CostCentre", "StockLevel", "MeasurementReading", "MeasurementPointAsset", "AssetChecklist"];
+        [.. Parents, "Team", "PrintLayout", "CostCentre", "BulletinPost", "StockLevel", "MeasurementReading", "MeasurementPointAsset", "AssetChecklist"];
 
     public static bool Checks(string type, string? parentType) => (parentType is not null && Parents.Contains(parentType)) || Own.Contains(type);
 

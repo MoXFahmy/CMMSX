@@ -10,6 +10,7 @@ import type { AssetListItem, Dashboard, Paged, PartListItem, WorkOrderListItem }
 import { P, useAuth } from '@/auth/AuthContext';
 import { StatusBadge } from '@/components/Badges';
 import { buildTree, LocationTree, type TreeNode } from '@/components/LocationTree';
+import { BulletinList } from '@/components/BulletinList';
 import { useHierarchy } from '@/components/LocationPicker';
 import { PriorityBadge } from '@/components/WorkBadges';
 import { fmtDate } from '@/components/utils';
@@ -158,6 +159,11 @@ function LocationTreeCard() {
   );
 }
 
+function BulletinCard() {
+  const { t } = useTranslation();
+  return <Frame title={t('home.cards.bulletin')}><BulletinList /></Frame>;
+}
+
 /** A tile's label in the reader's language: the Arabic wording when there is one. */
 export function tileLabel(tile: HomeTile, language: string) {
   return language === 'ar' && tile.labelAr ? tile.labelAr : tile.label;
@@ -185,6 +191,7 @@ function CardView({ card, dashboard }: { card: HomeCard; dashboard?: Dashboard }
     case 'my-approvals': return <ApprovalsCard />;
     case 'quick-request': return <QuickRequestCard />;
     case 'location-tree': return <LocationTreeCard />;
+    case 'bulletin': return <BulletinCard />;
     case 'shortcuts': return <ShortcutsCard tiles={card.tiles ?? []} />;
     default: return null;
   }

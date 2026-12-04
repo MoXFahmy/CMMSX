@@ -1719,5 +1719,7 @@
  "Widget {0}: one of the report's choices isn't available to you.": "الأداة {0}: أحد خيارات التقرير غير متاح لك.",
  "A dashboard card needs a dashboard.": "بطاقة لوحة المتابعة تحتاج إلى لوحة متابعة.",
  "Only the dashboard card has a dashboard.": "بطاقة لوحة المتابعة وحدها تحمل لوحة متابعة.",
- "Choose a dashboard from the list.": "اختر لوحة متابعة من القائمة."
+ "Choose a dashboard from the list.": "اختر لوحة متابعة من القائمة.",
+ "Body": "النص",
+ "People with limited access post for a site of their own.": "من لديهم وصول محدود ينشرون لموقع خاص بهم."
 }

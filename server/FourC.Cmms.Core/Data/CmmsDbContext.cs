@@ -54,6 +54,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<PrintLayout> PrintLayouts => Set<PrintLayout>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
+    public DbSet<BulletinPost> BulletinPosts => Set<BulletinPost>();
     public DbSet<UnitMovement> UnitMovements => Set<UnitMovement>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -671,6 +672,14 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Widgets).HasConversion(JsonConverter<List<DashboardWidget>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<DashboardWidget>>());
             e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
             e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+        });
+        b.Entity<BulletinPost>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Title).HasMaxLength(BulletinPost.MaxTitle); e.Property(x => x.Body).HasMaxLength(BulletinPost.MaxBody);
+            e.Property(x => x.RoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.StartsAt });
         });
         b.Entity<PrintLayout>(e =>
         {
@@ -1485,6 +1494,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<PurchaseOrder>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
         b.Entity<Team>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<PrintLayout>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
+        b.Entity<BulletinPost>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<Costs.CostCentre>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<AssetGroup>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
 

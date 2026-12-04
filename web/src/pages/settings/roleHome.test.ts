@@ -8,7 +8,7 @@ describe('role home editor', () => {
     expect(left).not.toContain('my-work');
     expect(left).not.toContain('shortcuts');
     expect(left[0]).toBe('work-summary');
-    expect(left).toHaveLength(16);
+    expect(left).toHaveLength(17);
   });
 
   it('names what a role is missing for a card', () => {

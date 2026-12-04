@@ -3439,6 +3439,7 @@
       "my-approvals": "Waiting for my approval",
       "quick-request": "Report a problem",
       "location-tree": "Locations",
+      "bulletin": "Bulletin board",
       "shortcuts": "Shortcut tiles"
     },
     "empty": {
@@ -3534,6 +3535,7 @@
       "my-approvals": "Purchase requests and orders waiting for the person's approval.",
       "quick-request": "A button to report a problem.",
       "location-tree": "The sites and locations, with buttons to report, create work or add assets there.",
+      "bulletin": "A board of short notices for everyone, a site or some roles.",
       "shortcuts": "Coloured tiles that open CMX pages."
     }
   },
@@ -4493,5 +4495,39 @@
     "makeAnyway": "Make them anyway",
     "assembledDone": "Kits assembled.",
     "brokenDone": "Kits broken apart."
+  },
+  "bulletin": {
+    "title": "Bulletin board",
+    "hint": "Short notices for the home page. Post for everyone or one site, and for every role or only some.",
+    "new": "New post",
+    "edit": "Edit post",
+    "none": "No posts yet.",
+    "empty": "Nothing on the board.",
+    "postTitle": "Title",
+    "body": "Text",
+    "bodyHint": "Plain text. Line breaks are kept; links are not made clickable.",
+    "for": "For",
+    "everyone": "Everyone",
+    "allRoles": "Every role",
+    "roles": "Roles",
+    "rolesHint": "Leave empty to show it to every role.",
+    "roleGone": "A role that was deleted",
+    "siteHint": "Leave empty to post for every site. People with limited access post for their own sites only.",
+    "shows": "Showing",
+    "starts": "Shows from",
+    "ends": "Shows until",
+    "noEnd": "No end",
+    "pin": "Pin to the top",
+    "pinHint": "Pinned posts come first.",
+    "pinned": "Pinned",
+    "postedBy": "Posted by",
+    "everyoneLocked": "This post is for every site. Only people who see every site can change it.",
+    "more": "Show more",
+    "less": "Show less",
+    "state": {
+      "live": "On the board",
+      "coming": "Starts later",
+      "ended": "Ended"
+    }
   }
 }
