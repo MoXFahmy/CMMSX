@@ -943,10 +943,29 @@ public static class ReportEndpoints
     private static IQueryable<StockLevel> Levels(CmmsDbContext db, ReportArgs a) =>
         a.SiteId is { } s ? db.StockLevels.AsNoTracking().Where(l => l.Store!.SiteId == s) : db.StockLevels.AsNoTracking();
 
+    /// <summary>One valued holding of a part: a store's stock, or (0.34.0) what is in transit to a store, which is in no store yet.</summary>
+    private sealed record Holding(string Store, string? Group, Guid PartId, decimal QuantityOnHand, decimal Value, bool IsCritical, bool InTransit = false);
+
     private static async Task<ReportResult> ValuationAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
-        var xs = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
-            .Select(l => new { Store = l.Store!.Code + " · " + l.Store.Name, Group = l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, Value = l.QuantityOnHand * l.Part.AverageCost, l.Part.IsCritical }).ToListAsync(ct);
+        var levels = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
+            .Select(l => new { l.StoreId, Store = l.Store!.Code + " · " + l.Store.Name, Group = l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, l.Part.AverageCost, l.Part.IsCritical, l.Part.IsSerialTracked }).ToListAsync(ct);
+        // A serial part's stock is its units, each at its condition's share of the average cost when conditions are on (0.34.0): the sum, not quantity × average.
+        var unitValues = levels.Any(l => l.IsSerialTracked) ? await SerialUnits.InStoreValuesAsync(db, ct) : [];
+        var held = levels.Select(l => new Holding(l.Store, l.Group, l.PartId, l.QuantityOnHand,
+            SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, l.IsSerialTracked, l.QuantityOnHand, l.AverageCost), l.IsCritical, false)).ToList();
+        // Stock on the road (0.34.0) is still the organization's: one row per receiving store, at the part's current average cost, so shipping moves value
+        // between rows and leaves the total as it was. A site filter keeps shipments to that site's stores.
+        var shipments = a.SiteId is { } site ? db.Shipments.Where(s => s.ToSiteId == site) : db.Shipments;
+        var transit = await db.ShipmentLines.AsNoTracking().Where(l => l.Quantity - l.Received - l.SentBack - l.Lost > 0)
+            .Join(shipments, l => l.ShipmentId, s => s.Id, (l, s) => new { s.ToStoreId, l.PartId, Quantity = l.Quantity - l.Received - l.SentBack - l.Lost })
+            .Join(db.Parts, x => x.PartId, p => p.Id, (x, p) => new { x.ToStoreId, x.PartId, x.Quantity, Group = p.Group!.Name, p.AverageCost, p.IsCritical })
+            .ToListAsync(ct);
+        var ends = await ShipmentEndpoints.EndsAsync(db, transit.Select(x => x.ToStoreId), ct);
+        var onTheRoad = Translator.T("{0} (in transit)");
+        var xs = held.Concat(transit.Select(x => new Holding(
+            string.Format(CultureInfo.InvariantCulture, onTheRoad, ends.TryGetValue(x.ToStoreId, out var e) ? $"{e.Code} · {e.Name}" : ""),
+            x.Group, x.PartId, x.Quantity, x.Quantity * x.AverageCost, x.IsCritical, true))).ToList();
         var total = xs.Sum(x => x.Value);
         var rows = (a.GroupBy == "group" ? xs.GroupBy(x => x.Group ?? "Ungrouped") : xs.GroupBy(x => x.Store)).Select(g => Row(("group", g.Key), ("parts", g.Select(x => x.PartId).Distinct().Count()),
             ("quantity", g.Sum(x => x.QuantityOnHand)), ("value", R2(g.Sum(x => x.Value))), ("share", Pct(g.Sum(x => x.Value), total)), ("critical", g.Count(x => x.IsCritical))))
@@ -955,14 +974,14 @@ public static class ReportEndpoints
             [new("group", a.GroupBy == "group" ? "Part group" : "Store"), new("parts", "Parts in stock", "number"), new("quantity", "Quantity", "number"), new("value", "Value", "currency"),
              new("share", "Share", "percent"), new("critical", "Critical parts", "number")],
             rows, new Chart("donut", "group", ["value"]),
-            [new("Stock value", R2(total), "currency"), new("Parts in stock", xs.Select(x => x.PartId).Distinct().Count()), new("Negative balances", xs.Count(x => x.QuantityOnHand < 0))]);
+            [new("Stock value", R2(total), "currency"), new("Parts in stock", xs.Select(x => x.PartId).Distinct().Count()), new("Negative balances", xs.Count(x => !x.InTransit && x.QuantityOnHand < 0))]);
     }
 
     private static async Task<ReportResult> ReorderAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var open = new[] { PurchaseOrderStatus.Draft, PurchaseOrderStatus.Submitted, PurchaseOrderStatus.Approved, PurchaseOrderStatus.PartiallyReceived };
         // The parts list's "below re-order level" rule: available stock (on hand less reserved for open work).
-        var xs = await Levels(db, a).Where(l => l.ReorderQuantity > 0 && l.QuantityOnHand - (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0) <= l.ReorderLevel && l.Part!.IsActive).Select(l => new
+        var xs = await Levels(db, a).Where(l => l.ReorderQuantity > 0 && l.QuantityOnHand - (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0) <= l.ReorderLevel && l.Part!.IsActive && !l.Part.IsKit).Select(l => new
         {
             Reserved = (db.StockReservations.Where(r => r.PartId == l.PartId && r.StoreId == l.StoreId).Sum(r => (decimal?)r.Reserved) ?? 0),
             l.PartId, l.Part!.PartNumber, Name = (Bilingual.Arabic && l.Part.NameAr != null ? l.Part.NameAr : l.Part.Name), l.Part.UnitOfMeasure, l.Part.IsCritical, Store = l.Store!.Code, l.QuantityOnHand, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity,
@@ -1019,12 +1038,20 @@ public static class ReportEndpoints
     private static async Task<ReportResult> DormantAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var cutoff = Today.AddDays(-a.Days);
-        var xs = await Levels(db, a).Where(l => l.QuantityOnHand > 0).Select(l => new
+        var lines = await Levels(db, a).Where(l => l.QuantityOnHand > 0).Select(l => new
         {
-            l.PartId, l.Part!.PartNumber, Name = (Bilingual.Arabic && l.Part.NameAr != null ? l.Part.NameAr : l.Part.Name), Store = l.Store!.Code, l.QuantityOnHand, Value = l.QuantityOnHand * l.Part.AverageCost,
+            l.PartId, l.StoreId, l.Part!.PartNumber, Name = (Bilingual.Arabic && l.Part.NameAr != null ? l.Part.NameAr : l.Part.Name), Store = l.Store!.Code, l.QuantityOnHand,
+            l.Part.AverageCost, l.Part.IsSerialTracked,
             LastIssue = db.StockTransactions.Where(t => t.PartId == l.PartId && t.StoreId == l.StoreId && t.Type == StockTransactionType.Issue).Max(t => (DateOnly?)t.Date),
             LastReceipt = db.StockTransactions.Where(t => t.PartId == l.PartId && t.StoreId == l.StoreId && (t.Type == StockTransactionType.Receipt || t.Type == StockTransactionType.TransferIn)).Max(t => (DateOnly?)t.Date),
         }).ToListAsync(ct);
+        // Valued by the one rule for serial parts (0.34.0).
+        var unitValues = lines.Any(l => l.IsSerialTracked) ? await SerialUnits.InStoreValuesAsync(db, ct) : [];
+        var xs = lines.Select(l => new
+        {
+            l.PartId, l.PartNumber, l.Name, l.Store, l.QuantityOnHand, Value = SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, l.IsSerialTracked, l.QuantityOnHand, l.AverageCost),
+            l.LastIssue, l.LastReceipt,
+        }).ToList();
         var total = xs.Sum(x => x.Value);
         var dormant = xs.Where(x => (x.LastIssue ?? DateOnly.MinValue) < cutoff && (x.LastReceipt ?? DateOnly.MinValue) < cutoff).OrderByDescending(x => x.Value).ToList();
         var rows = dormant.Select(x => Row(("partId", x.PartId), ("part", $"{x.PartNumber} · {x.Name}"), ("store", x.Store), ("onHand", x.QuantityOnHand), ("value", R2(x.Value)),

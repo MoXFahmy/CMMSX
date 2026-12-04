@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
@@ -72,11 +73,15 @@ public static class PhoneStock
         return notes.Count == 0 ? null : string.Join(" ", notes);
     }
 
-    /// <summary>Someone who can't take parts from the store asks for them: the quantity is added to the job's planned parts.</summary>
-    public static async Task<string> AskAsync(CmmsDbContext db, WorkOrder w, Guid partId, Guid storeId, decimal quantity, CancellationToken ct)
+    /// <summary>
+    /// Someone who can't take parts from the store asks for them: the quantity is added to the job's planned parts, and what the plan went up by is
+    /// recorded as a request (0.34.0) the store keeper sees on the pick list. Asking for less than the plan already covers raises nothing and records nothing.
+    /// </summary>
+    public static async Task<string> AskAsync(CmmsDbContext db, ITenantContext ctx, WorkOrder w, Guid partId, Guid storeId, decimal quantity, string? clientId, CancellationToken ct)
     {
         await CheckAsync(db, partId, storeId, quantity, ct, allowShelf: true);
-        await PlanAsync(db, w.Id, partId, storeId, quantity, ct);
+        var (line, raised) = await PlanAsync(db, w.Id, partId, storeId, quantity, ct);
+        if (raised > 0) await PartRequests.RecordAsync(db, ctx, w, line, raised, null, clientId, ct);
         return AskedMessage;
     }
 
@@ -96,7 +101,7 @@ public static class PhoneStock
     }
 
     /// <summary>The part and store (only a store of the person's sites), and a quantity that makes sense.</summary>
-    private static async Task<(Part Part, Store Store)> CheckAsync(CmmsDbContext db, Guid partId, Guid storeId, decimal quantity, CancellationToken ct,
+    internal static async Task<(Part Part, Store Store)> CheckAsync(CmmsDbContext db, Guid partId, Guid storeId, decimal quantity, CancellationToken ct,
         bool allowShelf = false)
     {
         if (quantity <= 0) throw new DomainException("Quantity must be positive.");
@@ -108,21 +113,37 @@ public static class PhoneStock
         return (part, store);
     }
 
-    /// <summary>Makes the job's planned quantity of the part in the store cover what was issued plus <paramref name="more"/>.</summary>
-    private static async Task PlanAsync(CmmsDbContext db, Guid workOrderId, Guid partId, Guid storeId, decimal more, CancellationToken ct)
+    /// <summary>
+    /// Makes the job's planned quantity of the part cover what was issued plus <paramref name="atLeastMore"/>. A job has one line per part (a unique index), so the
+    /// line is found whatever its store: a part planned in another store raises that line. Returns the line (new when there was none) and how much the plan went up.
+    /// </summary>
+    internal static async Task<(WorkOrderPart Line, decimal Raised)> PlanAsync(CmmsDbContext db, Guid workOrderId, Guid partId, Guid storeId, decimal atLeastMore,
+        CancellationToken ct)
     {
-        var issuedHere = -(await db.StockTransactions.Where(x => x.WorkOrderId == workOrderId && x.PartId == partId && x.StoreId == storeId
-                && (x.Type == StockTransactionType.Issue || x.Type == StockTransactionType.Return)).SumAsync(x => (decimal?)x.Quantity, ct) ?? 0)
-            + db.ChangeTracker.Entries<StockTransaction>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId && e.Entity.PartId == partId
-                && e.Entity.StoreId == storeId).Sum(e => -e.Entity.Quantity);
-        var line = await db.WorkOrderParts.FirstOrDefaultAsync(p => p.WorkOrderId == workOrderId && p.PartId == partId && p.StoreId == storeId, ct);
-        var needed = Math.Max(issuedHere, 0) + more;
+        var issued = Math.Max(await NetIssuedAsync(db, workOrderId, partId, ct), 0);
+        var needed = issued + atLeastMore;
+        var line = await db.WorkOrderParts.FirstOrDefaultAsync(p => p.WorkOrderId == workOrderId && p.PartId == partId, ct);
         if (line is null)
-            db.WorkOrderParts.Add(new WorkOrderPart { WorkOrderId = workOrderId, PartId = partId, StoreId = storeId, Quantity = needed, Notes = "From the phone" });
-        else if (line.Quantity < needed) line.Quantity = needed;
+        {
+            line = new WorkOrderPart { WorkOrderId = workOrderId, PartId = partId, StoreId = storeId, Quantity = needed, Notes = "From the phone" };
+            db.WorkOrderParts.Add(line);
+            return (line, atLeastMore);
+        }
+        line.StoreId ??= storeId; // a line with no store yet reserves nothing: the first store used on it becomes its store
+        // What was already planned or issued, whichever is more, is not asked for again.
+        var raised = Math.Max(needed - Math.Max(line.Quantity, issued), 0);
+        line.Quantity = Math.Max(line.Quantity, needed);
+        return (line, raised);
     }
 
-    /// <summary>The organization's local day of <paramref name="at"/> (stock moves are dated by day).</summary>
-    private static async Task<DateOnly> DayAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct) =>
-        Sla.LocalDay(at, Sla.Zone((await SlaQueries.SettingsAsync(db, ct)).TimeZone));
+    /// <summary>What the job has taken of the part net of returns, across stores, counting issues the caller has not saved yet.</summary>
+    internal static async Task<decimal> NetIssuedAsync(CmmsDbContext db, Guid workOrderId, Guid partId, CancellationToken ct) =>
+        -(await db.StockTransactions.Where(x => x.WorkOrderId == workOrderId && x.PartId == partId
+                && (x.Type == StockTransactionType.Issue || x.Type == StockTransactionType.Return)).SumAsync(x => (decimal?)x.Quantity, ct) ?? 0)
+        + db.ChangeTracker.Entries<StockTransaction>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId && e.Entity.PartId == partId)
+            .Sum(e => -e.Entity.Quantity);
+
+    /// <summary>The organization's local day of <paramref name="at"/> (stock moves are dated by day); the one "today" for stock, also for ABC classes.</summary>
+    internal static async Task<DateOnly> DayAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct) =>
+        OrganizationTime.Today(at, (await SlaQueries.SettingsAsync(db, ct)).TimeZone);
 }

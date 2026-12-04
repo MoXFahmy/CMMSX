@@ -395,7 +395,9 @@ public static class PurchaseRequestEndpoints
         var lines = i.Lines ?? [];
         if (lines.Count > 200) v.Add("lines", "A request can have at most 200 lines.");
         var partIds = lines.Where(l => l.PartId is not null).Select(l => l.PartId!.Value).Distinct().ToList();
-        var parts = await db.Parts.AsNoTracking().Where(p => partIds.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct);
+        var found = await db.Parts.AsNoTracking().Where(p => partIds.Contains(p.Id)).Select(p => new { p.Id, p.PartNumber, p.IsKit }).ToListAsync(ct);
+        var parts = found.Select(p => p.Id).ToList();
+        var kits = found.Where(p => p.IsKit).ToDictionary(p => p.Id, p => p.PartNumber);
         var storeIds = lines.Where(l => l.StoreId is not null).Select(l => l.StoreId!.Value).Distinct().ToList();
         var stores = await db.Stores.AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.SiteId, ct);
         var woIds = lines.Where(l => l.WorkOrderId is not null).Select(l => l.WorkOrderId!.Value).Distinct().ToList();
@@ -408,6 +410,7 @@ public static class PurchaseRequestEndpoints
             var n = k + 1;
             if (l.PartId is null && string.IsNullOrWhiteSpace(l.Description)) v.Add($"lines[{k}].description", $"Line {n}: enter a description or choose a part.");
             if (l.PartId is { } p && !parts.Contains(p)) v.Add($"lines[{k}].partId", $"Line {n}: unknown part.");
+            else if (l.PartId is { } kit && kits.TryGetValue(kit, out var kitNumber)) v.Add($"lines[{k}].partId", $"{kitNumber} is a kit: assemble it from its parts instead of buying it.");
             if (l.Quantity < 0) v.Add($"lines[{k}].quantity", $"Line {n}: quantity must be more than 0.");
             if (l.EstimatedUnitPrice < 0) v.Add($"lines[{k}].estimatedUnitPrice", $"Line {n}: the price can't be below 0.");
             if ((l.Description?.Length ?? 0) > 500) v.Add($"lines[{k}].description", $"Line {n}: the description can be at most 500 characters.");

@@ -12,7 +12,7 @@ public sealed record StockPost(
     decimal? UnitCost = null, Guid? WorkOrderId = null, Guid? LocationId = null, Guid? SupplierId = null,
     Guid? PurchaseOrderId = null, Guid? PurchaseOrderLineId = null, string? Reference = null, string? BatchNumber = null,
     DateOnly? ExpiryDate = null, string? Notes = null, Guid? RelatedTransactionId = null, string? LegacyRef = null, Guid? CostCentreId = null,
-    bool UnitMove = false);
+    bool UnitMove = false, Guid? KitPartId = null);
 
 /// <summary>
 /// The only place stock quantities change. Each call writes one immutable ledger entry and moves the store balance with a
@@ -37,8 +37,8 @@ public static class StockLedger
         if (!store.IsActive) throw new DomainException($"Store {store.Code} is inactive.");
         var delta = p.Type switch
         {
-            StockTransactionType.Receipt or StockTransactionType.Return or StockTransactionType.TransferIn => p.Quantity,
-            StockTransactionType.Issue or StockTransactionType.TransferOut => -p.Quantity,
+            StockTransactionType.Receipt or StockTransactionType.Return or StockTransactionType.TransferIn or StockTransactionType.KitIn => p.Quantity,
+            StockTransactionType.Issue or StockTransactionType.TransferOut or StockTransactionType.KitOut => -p.Quantity,
             _ => p.Quantity,
         };
         var batch = string.IsNullOrWhiteSpace(p.BatchNumber) ? null : p.BatchNumber.Trim();
@@ -76,22 +76,33 @@ public static class StockLedger
         if (await db.Parts.AnyAsync(x => x.Id == partId && x.IsSerialTracked, ct)) throw new DomainException(SerialRefusal(type));
     }
 
+    /// <summary>
+    /// The quantity an average-cost calculation weighs a new receipt against (0.34.0): the part's stock in every store plus what is still
+    /// in transit on shipments (sent, not yet received, sent back or written off), never below zero.
+    /// </summary>
+    public static async Task<decimal> AverageBasisAsync(CmmsDbContext db, Guid partId, CancellationToken ct)
+    {
+        var onHand = await db.StockLevels.AllSites().Where(l => l.PartId == partId).SumAsync(l => (decimal?)l.QuantityOnHand, ct) ?? 0;
+        var inTransit = await db.ShipmentLines.AllSites().Where(l => l.PartId == partId).SumAsync(l => (decimal?)(l.Quantity - l.Received - l.SentBack - l.Lost), ct) ?? 0;
+        return Math.Max(onHand + inTransit, 0);
+    }
+
     public static async Task<StockTransaction> PostAsync(CmmsDbContext db, ITenantContext ctx, StockPost p, CancellationToken ct = default)
     {
         var (part, store, delta, batch) = await ValidateAsync(db, p, ct);
 
         // Unit cost: receipts at the purchase price (recomputing the weighted average); everything else at average cost.
         var unitCost = p.UnitCost ?? part.AverageCost;
-        if (p.Type == StockTransactionType.Receipt)
+        if (p.Type is StockTransactionType.Receipt or StockTransactionType.KitIn)
         {
-            if (p.UnitCost is not { } price || price < 0) throw new DomainException("Enter the unit price.");
-            // The part's stock in every store: its average cost is the organization's, whatever sites the person sees.
-            var balance = await db.StockLevels.AllSites().Where(l => l.PartId == part.Id).SumAsync(l => (decimal?)l.QuantityOnHand, ct) ?? 0;
-            var basis = Math.Max(balance, 0);
+            var isReceipt = p.Type == StockTransactionType.Receipt;
+            if (p.UnitCost is not { } price || price < 0) throw new DomainException(isReceipt ? "Enter the unit price." : "Enter the unit cost.");
+            // The part's stock in every store, and in transit between them: its average cost is the organization's, whatever sites the person sees.
+            var basis = await AverageBasisAsync(db, part.Id, ct);
             part.AverageCost = basis + p.Quantity > 0 ? Math.Round((part.AverageCost * basis + price * p.Quantity) / (basis + p.Quantity), 4) : price;
-            part.LastPurchasePrice = price;
+            if (isReceipt) part.LastPurchasePrice = price;
         }
-        else if (p.Type == StockTransactionType.TransferIn && p.RelatedTransactionId is { } outId)
+        else if (p.Type == StockTransactionType.TransferIn && p.UnitCost is null && p.RelatedTransactionId is { } outId)
             unitCost = await db.StockTransactions.Where(t => t.Id == outId).Select(t => t.UnitCost).FirstAsync(ct);
         else if (p.Type == StockTransactionType.Return && p.RelatedTransactionId is { } issueId)
             unitCost = await db.StockTransactions.Where(t => t.Id == issueId).Select(t => t.UnitCost).FirstOrDefaultAsync(ct);
@@ -117,13 +128,15 @@ public static class StockLedger
         var tx = new StockTransaction
         {
             Type = p.Type, PartId = part.Id, StoreId = store.Id, Quantity = delta, UnitCost = Math.Round(unitCost, 4), Date = p.Date,
-            WorkOrderId = p.WorkOrderId, LocationId = p.LocationId, SupplierId = p.SupplierId, PurchaseOrderId = p.PurchaseOrderId, PurchaseOrderLineId = p.PurchaseOrderLineId,
+            WorkOrderId = p.WorkOrderId, LocationId = p.LocationId, SupplierId = p.SupplierId, PurchaseOrderId = p.PurchaseOrderId, PurchaseOrderLineId = p.PurchaseOrderLineId, KitPartId = p.KitPartId,
             CostCentreId = p.WorkOrderId is null ? p.CostCentreId : null,
             Reference = Trim(p.Reference, 100), BatchNumber = Trim(batch, 100), ExpiryDate = p.ExpiryDate, Notes = Trim(p.Notes, 1000), RelatedTransactionId = p.RelatedTransactionId,
             CreatedAt = DateTimeOffset.UtcNow, CreatedById = ctx.UserId, CreatedByName = ctx.UserName, LegacyRef = p.LegacyRef,
         };
         db.StockTransactions.Add(tx);
         await db.SaveChangesAsync(ct);
+        // An issue to a job lowers what is staged for it (0.34.0); an import's rows never stage, and skipping them saves a query per row.
+        if (p.Type == StockTransactionType.Issue && p.WorkOrderId is { } workOrderId && p.LegacyRef is null) await Staging.AfterIssueAsync(db, workOrderId, part.Id, p.Quantity, ct);
         return tx;
     }
 
@@ -170,13 +183,13 @@ public static class StockLedger
         return db.Database.CurrentTransaction is not null ? Work(ct) : db.InTransactionAsync(Work, ct);
     }
 
-    /// <summary>Moves stock between stores at the outgoing average cost; returns (out, in).</summary>
+    /// <summary>Moves stock between stores at the outgoing average cost (or <paramref name="unitCost"/>: a unit's value at its condition, 0.34.0); returns (out, in).</summary>
     public static async Task<(StockTransaction Out, StockTransaction In)> TransferAsync(CmmsDbContext db, ITenantContext ctx, Guid partId, Guid fromStore, Guid toStore,
-        decimal qty, DateOnly date, string? batch, string? notes, CancellationToken ct = default, bool unitMove = false)
+        decimal qty, DateOnly date, string? batch, string? notes, CancellationToken ct = default, bool unitMove = false, decimal? unitCost = null)
     {
         if (fromStore == toStore) throw new DomainException("Choose two different stores.");
         var expiry = batch is null ? null : await db.StockTransactions.Where(t => t.PartId == partId && t.StoreId == fromStore && t.BatchNumber == batch).MaxAsync(t => t.ExpiryDate, ct);
-        var o = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferOut, partId, fromStore, qty, date, BatchNumber: batch, Notes: notes, UnitMove: unitMove), ct);
+        var o = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferOut, partId, fromStore, qty, date, UnitCost: unitCost, BatchNumber: batch, Notes: notes, UnitMove: unitMove), ct);
         var i = await PostAsync(db, ctx, new StockPost(StockTransactionType.TransferIn, partId, toStore, qty, date, BatchNumber: batch, ExpiryDate: expiry, Notes: notes, RelatedTransactionId: o.Id, UnitMove: unitMove), ct);
         o.RelatedTransactionId = i.Id;
         await db.SaveChangesAsync(ct);

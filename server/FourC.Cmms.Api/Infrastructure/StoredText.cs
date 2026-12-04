@@ -47,6 +47,8 @@ public static partial class StoredText
         // Stock movement notes.
         "From the phone", "Stock take {0}", "Stock take {0}: {1}", "Stock count {0}", "Received on {0}", "Opening balance (import)", "Unit found",
         "Unit {0} fitted to {1}", "Unit {0} removed", "Unit {0} sent for repair", "Unit {0} back from repair", "Unit {0} scrapped",
+        // Shipments between stores (0.34.0).
+        "Shipment {0} to {1}", "Shipment {0} from {1}", "Shipment {0} sent back", "Shipment {0} closed short", "Lost in transit, shipment {0}: {1}",
     ];
 
     /// <summary>PM generation results and their reasons (<c>PmGenerator</c>): never stored, so never matched against a note column.</summary>

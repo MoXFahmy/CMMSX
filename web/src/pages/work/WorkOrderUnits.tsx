@@ -7,8 +7,8 @@ import { IconPlus } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import type { MeterItem, SiteSettings, UnitRow, WoUnit, WorkOrderDetail } from '@/api/types';
 import { fmtDate, notifyError, notifySuccess } from '@/components/utils';
-import { UnitActionModal, refreshUnits } from '@/pages/inventory/PartUnits';
-import { defaultHoursMeter } from '@/pages/inventory/units';
+import { UnitActionModal, refreshUnits, useConditionLabel, useTrackCondition } from '@/pages/inventory/PartUnits';
+import { defaultHoursMeter, unitLabel } from '@/pages/inventory/units';
 
 type AssetRef = { id: string; assetNumber: string; name: string };
 
@@ -23,6 +23,8 @@ function FitUnitModal({ w, assets, onClose }: { w: WorkOrderDetail; assets: Asse
   const [countHours, setCountHours] = useState(true);
   const [meterId, setMeterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const trackCondition = useTrackCondition();
+  const conditionLabel = useConditionLabel();
   const { data: meters } = useQuery({ queryKey: ['meters', assetId ?? 'none'], queryFn: () => get<MeterItem[]>('/meters', { assetId: assetId ?? undefined }), enabled: !!assetId });
   useEffect(() => setMeterId(meters ? defaultHoursMeter(meters) : null), [meters]);
   const parts = useMemo(() => {
@@ -30,7 +32,7 @@ function FitUnitModal({ w, assets, onClose }: { w: WorkOrderDetail; assets: Asse
     for (const u of spares ?? []) if (!seen.has(u.partId)) seen.set(u.partId, `${u.partNumber ?? ''} · ${u.partName ?? ''}`);
     return [...seen].map(([value, label]) => ({ value, label }));
   }, [spares]);
-  const units = (spares ?? []).filter((u) => u.partId === partId).map((u) => ({ value: u.id, label: `${u.serialNumber} · ${u.storeName ?? ''}` }));
+  const units = (spares ?? []).filter((u) => u.partId === partId).map((u) => ({ value: u.id, label: `${unitLabel(u.serialNumber ?? '', trackCondition ? conditionLabel(u.condition) : null)} · ${u.storeName ?? ''}` }));
   const submit = async () => {
     setBusy(true);
     try {

@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Center, Grid, Group, Loader, Menu, SimpleGrid, Stack, Table, Tabs, Text, Title, ActionIcon, Anchor, Progress, Tooltip } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconAdjustments, IconArrowBackUp, IconArrowsExchange, IconBarcode, IconDots, IconEdit, IconPackageExport, IconPackageImport, IconShoppingCart, IconTrash } from '@tabler/icons-react';
-import { del, get } from '@/api/client';
-import type { PartDetail } from '@/api/types';
+import { del, get, put } from '@/api/client';
+import type { AbcClass, PartDetail, StockLevelItem } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { StockTxModal, type StockTxKind } from '@/components/StockTxModal';
 import { AuditTimeline } from '@/components/AuditTimeline';
 import { Attachments } from '@/components/Attachments';
 import { confirmDelete } from '@/components/confirm';
-import { fmtDate, fmtPrice, fmtQty, notifyError } from '@/components/utils';
-import { TransactionsTable } from './InventoryPage';
+import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess } from '@/components/utils';
+import { TransactionsTable, abcColor } from './InventoryPage';
+import { KitPanel } from './KitPanel';
 import { PartSuppliers } from './PartSuppliers';
 import { PartUnits, SerialTrackingModal } from './PartUnits';
 import { pick } from '@/components/bilingual';
@@ -29,6 +30,37 @@ export function Stat({ label, value, sub, color }: { label: string; value: React
   return <Card p="md"><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz={24} fw={700} c={color} lh={1.3}>{value}</Text>{sub && <Text fz="xs" c="dimmed">{sub}</Text>}</Card>;
 }
 
+/** A stock line's ABC class (0.34.0): the badge, "set by hand" when pinned, and with Manage inventory a menu to set the class or go back to automatic. */
+function LevelClass({ level, canManage }: { level: StockLevelItem; canManage: boolean }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const set = async (abcClass: AbcClass | null) => {
+    try {
+      await put(`/inventory/stock-levels/${level.id}/abc`, { abcClass });
+      notifySuccess(t('inv.abc.saved'));
+      await Promise.all([qc.invalidateQueries({ queryKey: ['part'] }), qc.invalidateQueries({ queryKey: ['parts'] })]);
+    } catch (e) { notifyError(e); }
+  };
+  const badge = level.abcClass
+    ? <Tooltip label={level.abcValue != null ? t('inv.abc.useValue', { value: fmtQty(level.abcValue) }) : t('inv.abc.class')}><Badge variant="light" color={abcColor(level.abcClass)} radius="sm">{level.abcClass}</Badge></Tooltip>
+    : <Text c="dimmed" fz="sm">—</Text>;
+  return (
+    <Group gap={6} wrap="nowrap">
+      {badge}
+      {level.abcClass && level.abcPinned && <Text fz="xs" c="dimmed">{t('inv.abc.byHand')}</Text>}
+      {canManage && (
+        <Menu position="bottom-start">
+          <Menu.Target><ActionIcon size="xs" variant="subtle" aria-label={t('inv.abc.setClass')}><IconEdit size={12} /></ActionIcon></Menu.Target>
+          <Menu.Dropdown>
+            {(['A', 'B', 'C'] as AbcClass[]).map((c) => <Menu.Item key={c} onClick={() => set(c)}>{t('inv.abc.class')} {c}</Menu.Item>)}
+            {level.abcPinned && <><Menu.Divider /><Menu.Item onClick={() => set(null)}>{t('inv.abc.backToAuto')}</Menu.Item></>}
+          </Menu.Dropdown>
+        </Menu>
+      )}
+    </Group>
+  );
+}
+
 export function PartDetailPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
@@ -36,7 +68,8 @@ export function PartDetailPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const currency = me?.tenant.settings.currency ?? 'USD';
-  const [tab, setTab] = useState<string | null>('stock');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<string | null>(params.get('tab') ?? 'stock'); // ?tab=kit opens the Kit tab (from a short kit)
   const [tx, setTx] = useState<{ kind: StockTxKind; storeId?: string } | null>(null);
   const [tracking, setTracking] = useState(false);
   const { data: p, isLoading, error } = useQuery({ queryKey: ['part', id], queryFn: () => get<PartDetail>(`/parts/${id}`) });
@@ -90,6 +123,7 @@ export function PartDetailPage() {
         <Tabs.List mb="md">
           <Tabs.Tab value="stock">{t('inv.stockLevels')}</Tabs.Tab>
           {serial && <Tabs.Tab value="units">{t('units.tab')}</Tabs.Tab>}
+          {!serial && !p.isShelfItem && <Tabs.Tab value="kit">{t('kits.tab')}</Tabs.Tab>}
           <Tabs.Tab value="suppliers">{t('catalogue.title')}</Tabs.Tab>
           <Tabs.Tab value="history">{t('inv.tabs.transactions')}</Tabs.Tab>
           <Tabs.Tab value="details">{t('common.details')}</Tabs.Tab>
@@ -101,12 +135,12 @@ export function PartDetailPage() {
             <Table.ScrollContainer minWidth={720}>
               <Table verticalSpacing="sm" highlightOnHover>
                 <Table.Thead><Table.Tr>
-                  <Table.Th>{t('inv.store')}</Table.Th><Table.Th>{t('inv.bin')}</Table.Th><Table.Th ta="end">{t('inv.onHand')}</Table.Th>
+                  <Table.Th>{t('inv.store')}</Table.Th><Table.Th>{t('inv.bin')}</Table.Th><Table.Th>{t('inv.abc.class')}</Table.Th><Table.Th>{t('inv.abc.nextCount')}</Table.Th><Table.Th ta="end">{t('inv.onHand')}</Table.Th>
                   <Table.Th ta="end">{t('plan.reserved')}</Table.Th><Table.Th ta="end">{t('plan.available')}</Table.Th>
                   <Table.Th ta="end">{t('inv.min')}</Table.Th><Table.Th ta="end">{t('inv.reorderAt')}</Table.Th><Table.Th ta="end">{t('inv.max')}</Table.Th><Table.Th ta="end">{t('inv.reorderQty')}</Table.Th><Table.Th w={160} />
                 </Table.Tr></Table.Thead>
                 <Table.Tbody>
-                  {p.levels.length === 0 && <Table.Tr><Table.Td colSpan={10}><Text c="dimmed" ta="center" py="md">{t('inv.noLevels')}</Text></Table.Td></Table.Tr>}
+                  {p.levels.length === 0 && <Table.Tr><Table.Td colSpan={12}><Text c="dimmed" ta="center" py="md">{t('inv.noLevels')}</Text></Table.Td></Table.Tr>}
                   {p.levels.map((l) => {
                     const atReorder = l.reorderQuantity > 0 && l.available <= l.reorderLevel;
                     const pct = l.maxLevel > 0 ? Math.min(100, (l.quantityOnHand / l.maxLevel) * 100) : 0;
@@ -114,6 +148,8 @@ export function PartDetailPage() {
                       <Table.Tr key={l.id}>
                         <Table.Td><Text fz="sm" fw={600}>{l.storeCode}</Text><Text fz="xs" c="dimmed">{l.storeName}</Text></Table.Td>
                         <Table.Td>{l.bin ?? '—'}</Table.Td>
+                        <Table.Td><LevelClass level={l} canManage={can(P.inventoryManage)} /></Table.Td>
+                        <Table.Td>{l.nextCountOn ? fmtDate(l.nextCountOn) : '—'}</Table.Td>
                         <Table.Td ta="end"><Text fz="sm" fw={600} c={l.quantityOnHand <= 0 ? 'red' : atReorder ? 'orange' : undefined}>{fmtQty(l.quantityOnHand)}</Text>
                           {l.maxLevel > 0 && <Tooltip label={`${Math.round(pct)}% of max`}><Progress value={pct} size={4} mt={4} color={atReorder ? 'orange' : 'teal'} /></Tooltip>}</Table.Td>
                         <Table.Td ta="end">{l.reserved > 0 ? fmtQty(l.reserved) : '—'}</Table.Td>
@@ -129,6 +165,12 @@ export function PartDetailPage() {
               </Table>
             </Table.ScrollContainer>
           </Card>
+          {(p.inTransit ?? []).length > 0 && (
+            <Card mt="md">
+              <Text fw={600} mb="xs">{t('inv.inTransit')}</Text>
+              <Stack gap={4}>{(p.inTransit ?? []).map((x) => <Text key={x.toStoreId} fz="sm">{t('inv.inTransitTo', { qty: fmtQty(x.quantity), unit: p.unitOfMeasure, store: x.code ?? '—' })}</Text>)}</Stack>
+            </Card>
+          )}
           {p.reservedFor.length > 0 && (
             <Card p={0} mt="md">
               <Text fw={600} p="md" pb={0}>{t('inv.reservedFor')}</Text>
@@ -168,6 +210,7 @@ export function PartDetailPage() {
           )}
         </Tabs.Panel>
         {serial && <Tabs.Panel value="units"><PartUnits part={p} /></Tabs.Panel>}
+        {!serial && !p.isShelfItem && <Tabs.Panel value="kit"><KitPanel partId={p.id} unit={p.unitOfMeasure} /></Tabs.Panel>}
         <Tabs.Panel value="suppliers"><PartSuppliers partId={p.id} unit={p.unitOfMeasure} /></Tabs.Panel>
         <Tabs.Panel value="history"><TransactionsTable partId={p.id} /></Tabs.Panel>
         <Tabs.Panel value="details">

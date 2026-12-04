@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { available, canUseByQuantity, canUseStock, findPart, queuedCount, searchParts, shortBy, stillReserved } from './stock';
+import { available, canCancelRequest, canUseByQuantity, canUseStock, findPart, queuedCount, requestStores, searchParts, shortBy, stillReserved } from './stock';
 import type { StockPart, TechStock } from './types';
 import type { QueuedChange } from './outbox';
 
@@ -65,5 +65,27 @@ describe('serial parts on the phone (0.24.0)', () => {
     expect(canUseStock({ can: { issueStock: false } })).toBe(false);
     expect(canUseStock({ can: {} })).toBe(true);
     expect(canUseStock(undefined)).toBe(true);
+  });
+});
+
+describe('part requests (0.34.0)', () => {
+  const withStores = { ...stock([]), stores: [{ id: 's1', code: 'A', name: 'A', siteId: 'x' }, { id: 's2', code: 'B', name: 'B', siteId: 'x' }, { id: 's3', code: 'C', name: 'C', siteId: 'y' }] };
+  const job = { siteId: 'x', defaultStoreId: 's2', plannedLines: [{ id: 'l1', partId: 'p1', storeId: 's1', quantity: 1, issued: 0 }] };
+  it('uses the planned line store and fixes it', () => {
+    expect(requestStores(job, withStores, 'p1')).toMatchObject({ storeId: 's1', fixed: true });
+    expect(requestStores(job, withStores, 'p1').options.map((s) => s.id)).toEqual(['s1']);
+  });
+  it('otherwise starts at the job store and offers the stores of the job site', () => {
+    const r = requestStores(job, withStores, 'p9');
+    expect(r).toMatchObject({ storeId: 's2', fixed: false });
+    expect(r.options.map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(requestStores({ ...job, defaultStoreId: null }, withStores, 'p9').storeId).toBe('s1');
+  });
+  it('cancels only my requests, known to the server, not yet used', () => {
+    expect(canCancelRequest({ id: 'r1', mine: true, state: 'requested' })).toBe(true);
+    expect(canCancelRequest({ id: 'r1', mine: true, state: 'ready' })).toBe(true);
+    expect(canCancelRequest({ id: 'r1', mine: true, state: 'used' })).toBe(false);
+    expect(canCancelRequest({ id: 'r1', mine: false, state: 'requested' })).toBe(false);
+    expect(canCancelRequest({ id: 'queued-c1', mine: true, state: 'requested' })).toBe(false);
   });
 });

@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { CountPage, PartPage, StockSearchPage } from './StockPages';
+import { CountPage, JobParts, PartPage, StockSearchPage } from './StockPages';
 import { TechContext } from './useTech';
+import type { QueuedChange } from './outbox';
 import type { StockPart, TechBundle, TechJob, TechStock } from './types';
 
 const part: StockPart = {
@@ -37,5 +38,59 @@ describe('phone stock actions follow the stock permission', () => {
 
   it('keeps showing them when the server is older and sends no flag', () => {
     expect(page('/tech/parts/p1', '/tech/parts/:id', <PartPage />, bundle(undefined))).toContain('Issue to a job');
+  });
+});
+
+/** A page with its own stock and queue (the first helper above fixes both). */
+const pageWith = (path: string, route: string, el: ReactNode, value: Record<string, unknown>) => renderToStaticMarkup(
+  <MantineProvider>
+    <TechContext.Provider value={{ bundle: bundle(true), queue: [], sent: [], online: true, add: async () => {}, ...value } as never}>
+      <MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={el} /></Routes></MemoryRouter>
+    </TechContext.Provider>
+  </MantineProvider>);
+
+describe('cycle counts on the phone (0.34.0)', () => {
+  const two: StockPart = { ...part, id: 'p2', partNumber: 'SEAL-2', name: 'Seal', levels: [{ storeId: 's1', onHand: 3, reserved: 0, bin: 'B7' }] };
+  const three: StockPart = { ...part, id: 'p3', partNumber: 'BELT-3', name: 'Belt', levels: [{ storeId: 's1', onHand: 1, reserved: 0, bin: null }] };
+  const cycle = { ...stock, parts: [part, two, three], counts: [{ id: 'c1', name: 'ST1 cycle', storeId: 's1', kind: 'Cycle', items: ['p2', 'p1'] }] } as unknown as TechStock;
+  const line = (partId: string): QueuedChange => ({ clientId: `q-${partId}`, userId: 'u', seq: 1, at: '2026-12-04T08:00:00Z', type: 'count.line', payload: { countId: 'c1', partId, quantity: 4 }, state: 'waiting', tries: 0 });
+
+  it('cycle count page lists parts in bin order with ticks', () => {
+    const html = pageWith('/tech/counts/c1', '/tech/counts/:id', <CountPage />, { stock: cycle, queue: [line('p1')] });
+    // The list is the server's order (p2 before p1); the part not on the list is not shown there.
+    expect(html.indexOf('SEAL-2')).toBeGreaterThan(-1);
+    expect(html.indexOf('SEAL-2')).toBeLessThan(html.indexOf('BRG-1'));
+    expect(html).not.toContain('BELT-3');
+    expect(html).toContain('B7');
+    expect(html).toContain('A1');
+    expect(html).toMatch(/data-counted="true"[^>]*>(?:(?!data-counted)[\s\S])*BRG-1/);
+    expect(html).toMatch(/data-counted="false"[^>]*>(?:(?!data-counted)[\s\S])*SEAL-2/);
+  });
+
+  it('ticks a part whose line was already sent, and shows no list on a full count', () => {
+    const sentLine = { ...line('p2'), sentAt: 1 };
+    const html = pageWith('/tech/counts/c1', '/tech/counts/:id', <CountPage />, { stock: cycle, sent: [sentLine] });
+    expect(html).toMatch(/data-counted="true"[^>]*>(?:(?!data-counted)[\s\S])*SEAL-2/);
+    const full = { ...cycle, counts: [{ id: 'c1', name: 'ST1 full', storeId: 's1', kind: 'Full', items: [] }] } as unknown as TechStock;
+    expect(pageWith('/tech/counts/c1', '/tech/counts/:id', <CountPage />, { stock: full })).not.toContain('data-counted');
+  });
+});
+
+describe('part requests on a job (0.34.0)', () => {
+  const req = (id: string, state: 'requested' | 'ready' | 'used', mine: boolean, quantity = 2) => ({ id, quantity, status: state === 'used' ? 'Done' : 'Open', state, mine }) as never;
+  const job = { id: 'j1', number: 'WO-1', title: 'Swap bearing', siteId: 'x', defaultStoreId: 's1', plannedParts: [], plannedLines: [{ id: 'l1', partId: 'p1', storeId: 's1', quantity: 9, issued: 0, requests: [
+    req('r1', 'requested', true), req('r2', 'ready', true), req('r3', 'used', true), req('r4', 'requested', false), req('queued-c9', 'requested', true)] }] } as unknown as TechJob;
+  const html = pageWith('/tech/jobs/j1', '/tech/jobs/:id', <JobParts job={job} />, { stock });
+
+  it('shows each request as Requested, Ready or Used, and a Request parts button', () => {
+    expect(html).toContain('Request parts');
+    expect(html).toContain('Requested');
+    expect(html).toContain('Ready');
+    expect(html).toContain('Used');
+  });
+
+  it('offers Cancel only on my requests the server knows that are not used yet', () => {
+    const cancels = (html.match(/data-cancel-request="([^"]+)"/g) ?? []).map((m) => m.split('"')[1]);
+    expect(cancels).toEqual(['r1', 'r2']);
   });
 });

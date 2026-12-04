@@ -184,6 +184,8 @@ public class WorkOrder : TenantEntity
     public Guid? SourceTaskId { get; set; }
     /// <summary>The service contract the work is done under (0.17.0).</summary>
     public Guid? ContractId { get; set; }
+    /// <summary>0.34.0: when the store keeper last marked the job's parts ready. Set by Mark ready and kept; it is cleared only when nothing is staged for the job any more, or all of it is issued. A request made after it shows as Requested on the phone until the keeper marks the job ready again.</summary>
+    public DateTimeOffset? PartsReadyAt { get; set; }
 
     public List<WorkOrderAssignee> Assignees { get; set; } = [];
     /// <summary>Assets a PM round work order covers, in round order. Empty for all other work orders (they use <see cref="AssetId"/>).</summary>
@@ -223,6 +225,10 @@ public class WorkOrderPart : Entity, ITenantOwned, IAuditable
     /// <summary>Planned quantity, in the part's unit.</summary>
     public decimal Quantity { get; set; }
     public string? Notes { get; set; }
+    /// <summary>0.34.0: how much of the planned quantity is in the staging bin, and who put it there and when.</summary>
+    public decimal StagedQuantity { get; set; }
+    public DateTimeOffset? StagedAt { get; set; }
+    public Guid? StagedById { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedById { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

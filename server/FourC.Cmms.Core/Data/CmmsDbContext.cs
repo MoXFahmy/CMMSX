@@ -113,6 +113,11 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<FourC.Cmms.Core.Ai.AiDiagnosisVote> AiDiagnosisVotes => Set<FourC.Cmms.Core.Ai.AiDiagnosisVote>();
     public DbSet<StockCount> StockCounts => Set<StockCount>();
     public DbSet<StockCountLine> StockCountLines => Set<StockCountLine>();
+    public DbSet<StockCountItem> StockCountItems => Set<StockCountItem>();
+    public DbSet<KitComponent> KitComponents => Set<KitComponent>();
+    public DbSet<Shipment> Shipments => Set<Shipment>();
+    public DbSet<ShipmentLine> ShipmentLines => Set<ShipmentLine>();
+    public DbSet<PartRequest> PartRequests => Set<PartRequest>();
     public DbSet<PushMessage> PushMessages => Set<PushMessage>();
     public DbSet<WorkOrderStatusChange> WorkOrderStatusChanges => Set<WorkOrderStatusChange>();
     public DbSet<PmTask> PmTasks => Set<PmTask>();
@@ -716,6 +721,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<WorkOrderPart>(e =>
         {
             e.Property(x => x.Quantity).HasPrecision(18, 3); e.Property(x => x.Notes).HasMaxLength(500);
+            e.Property(x => x.StagedQuantity).HasPrecision(18, 3).HasDefaultValue(0m);
             e.HasOne(x => x.Part).WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.WorkOrderId, x.PartId }).IsUnique();
@@ -827,7 +833,59 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Name).HasMaxLength(200);
             e.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.StockCountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.StockCountId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.TenantId, x.StoreId, x.Status });
+            // 0.34.0: one open cycle count per store (Kind 2 = Cycle, Status 1 = Open).
+            e.HasIndex(x => x.StoreId).IsUnique().HasFilter("[Kind] = 2 AND [Status] = 1").HasDatabaseName("IX_StockCounts_OneOpenCycle");
+        });
+        b.Entity<StockCountItem>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.StockCountId, x.PartId }).IsUnique();
+        });
+        // Kits, shipments and part requests (0.34.0)
+        b.Entity<KitComponent>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.QuantityPerKit).HasPrecision(18, 3);
+            e.HasOne(x => x.KitPart).WithMany().HasForeignKey(x => x.KitPartId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ComponentPart).WithMany().HasForeignKey(x => x.ComponentPartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.KitPartId, x.ComponentPartId }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<Shipment>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Number).HasMaxLength(50); e.Property(x => x.ShippedByName).HasMaxLength(200); e.Property(x => x.Note).HasMaxLength(1000);
+            e.HasOne<Store>().WithMany().HasForeignKey(x => x.FromStoreId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Store>().WithMany().HasForeignKey(x => x.ToStoreId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.FromSiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.ToSiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.Status });
+        });
+        b.Entity<ShipmentLine>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Quantity).HasPrecision(18, 3); e.Property(x => x.Received).HasPrecision(18, 3);
+            e.Property(x => x.SentBack).HasPrecision(18, 3); e.Property(x => x.Lost).HasPrecision(18, 3);
+            e.Property(x => x.UnitCost).HasPrecision(18, 4);
+            e.Property(x => x.BatchNumber).HasMaxLength(100); e.Property(x => x.LossReason).HasMaxLength(500);
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<StockTransaction>().WithMany().HasForeignKey(x => x.TransferOutId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.TransferOutId);
+        });
+        b.Entity<PartRequest>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Quantity).HasPrecision(18, 3); e.Property(x => x.PlannedAfter).HasPrecision(18, 3);
+            e.Property(x => x.RequestedByName).HasMaxLength(200); e.Property(x => x.ClientId).HasMaxLength(100);
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Store>().WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.RequestedById, x.ClientId }).IsUnique().HasFilter("[ClientId] IS NOT NULL");
+            e.HasIndex(x => new { x.WorkOrderId, x.PartId, x.Status });
         });
         b.Entity<StockCountLine>(e =>
         {
@@ -1025,7 +1083,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<Store>(e =>
         {
             ConfigureTenantEntity(e);
-            e.Property(x => x.Code).HasMaxLength(50); e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Code).HasMaxLength(50); e.Property(x => x.Name).HasMaxLength(200); e.Property(x => x.StagingBin).HasMaxLength(50);
             e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
@@ -1048,11 +1106,13 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<StockLevel>(e =>
         {
             e.Property(x => x.Bin).HasMaxLength(100); e.Property(x => x.LegacyRef).HasMaxLength(200);
+            e.Property(x => x.AbcValue).HasPrecision(18, 4);
             foreach (var p in new System.Linq.Expressions.Expression<Func<StockLevel, decimal>>[] { x => x.MinLevel, x => x.ReorderLevel, x => x.MaxLevel, x => x.ReorderQuantity, x => x.QuantityOnHand })
                 e.Property(p).HasPrecision(18, 3);
             e.HasOne(x => x.Part).WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.Store).WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.PartId, x.StoreId }).IsUnique();
+            e.HasIndex(x => new { x.StoreId, x.NextCountOn });
         });
         b.Entity<StockTransaction>(e =>
         {
@@ -1064,6 +1124,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.PartId, x.Date });
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
             e.HasIndex(x => new { x.TenantId, x.LegacyRef }).HasFilter("[LegacyRef] IS NOT NULL");
+            e.HasIndex(x => x.KitPartId).HasFilter("[KitPartId] IS NOT NULL");
         });
         b.Entity<Supplier>(e =>
         {
@@ -1421,6 +1482,11 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<StockLevel>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
         b.Entity<StockCount>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
         b.Entity<StockCountLine>().HasQueryFilter(SiteFilter, x => StockCounts.Any(c => c.Id == x.StockCountId));
+        b.Entity<StockCountItem>().HasQueryFilter(SiteFilter, x => StockCounts.Any(c => c.Id == x.StockCountId));
+        // 0.34.0: a shipment is seen from either end; its lines and part requests follow their parents.
+        b.Entity<Shipment>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.FromSiteId) || CurrentSiteIds!.Contains(e.ToSiteId));
+        b.Entity<ShipmentLine>().HasQueryFilter(SiteFilter, x => Shipments.Any(s => s.Id == x.ShipmentId));
+        b.Entity<PartRequest>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<StockTransaction>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
         b.Entity<Meter>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
         b.Entity<MeterReading>().HasQueryFilter(SiteFilter, x => Meters.Any(m => m.Id == x.MeterId));

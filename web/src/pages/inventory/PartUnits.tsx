@@ -4,7 +4,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconDots, IconPlus, IconTags } from '@tabler/icons-react';
-import { get, post } from '@/api/client';
+import { get, post, put } from '@/api/client';
 import type { PartDetail, UnitList, UnitOutcome, UnitRow, UnitState } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PlacePicker } from '@/components/place/PlacePicker';
@@ -13,13 +13,57 @@ import { useStores } from '@/components/PartPicker';
 import { SerialsBox, serialsError } from '@/components/SerialsBox';
 import { fmtDate, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
 import { openLabels } from '@/pages/labels/LabelsPage';
-import { UNIT_STATES, UNIT_STATE_COLOR, parseSerials } from './units';
+import { UNIT_CONDITIONS, UNIT_STATES, UNIT_STATE_COLOR, parseSerials, type UnitCondition } from './units';
 import { StatusChip } from '@/components/StatusChip';
 import { toneOfColor } from '@/components/tones';
 
 export function UnitStateBadge({ state }: { state: UnitState }) {
   const { t } = useTranslation();
   return <StatusChip tone={toneOfColor(UNIT_STATE_COLOR[state])} label={t(`units.state.${state}`)} />;
+}
+
+/** Whether unit conditions are on in Settings › Inventory (0.34.0); nothing about conditions shows until an administrator switches it on. */
+export function useTrackCondition(): boolean {
+  const { me } = useAuth();
+  return !!me?.tenant.settings.inventory?.trackUnitCondition;
+}
+
+/** The translated condition name; a unit with none reads New. */
+export function useConditionLabel(): (c?: string | null) => string {
+  const { t } = useTranslation();
+  return (c) => t(`units.conditions.${(c as UnitCondition | null | undefined) ?? 'New'}`);
+}
+
+export function conditionOptions(t: (k: string) => string) {
+  return UNIT_CONDITIONS.map((c) => ({ value: c, label: t(`units.conditions.${c}`) }));
+}
+
+/** Set a unit's condition by hand (0.34.0): recorded on its history, no stock posted. */
+export function SetConditionModal({ unit, onClose }: { unit: { id: string; serialNumber?: string | null; condition?: string | null }; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [condition, setCondition] = useState<string | null>(unit.condition ?? 'New');
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    try {
+      await put(`/serial-units/${unit.id}/condition`, { condition });
+      notifySuccess(t('common.saved'));
+      await refreshUnits(qc);
+      onClose();
+    } catch (e) { notifyError(e); } finally { setBusy(false); }
+  };
+  return (
+    <Modal opened onClose={onClose} title={`${t('units.setCondition')} · ${unit.serialNumber ?? ''}`}>
+      <Stack>
+        <Select label={t('units.conditionLabel')} data={conditionOptions(t)} value={condition} onChange={setCondition} allowDeselect={false} />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button loading={busy} onClick={submit} disabled={!condition || condition === (unit.condition ?? 'New')}>{t('common.save')}</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
 }
 
 /** Everything that shows a unit's place or a part's stock, refreshed after a unit moves. */
@@ -135,11 +179,13 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
   const [place, setPlace] = useState<PlaceValue>({ siteId: null, locationId: null, assetId: null }); // the machine is chosen by place; assetId is the machine
   const [serial, setSerial] = useState('');
   const [note, setNote] = useState('');
+  const trackCondition = useTrackCondition();
+  const [condition, setCondition] = useState<string>('New');
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
     try {
-      await post(`/parts/${part.id}/units/${kind}`, kind === 'found' ? { storeId, serial, note: note || null } : { assetId: place.assetId, serial, note: note || null });
+      await post(`/parts/${part.id}/units/${kind}`, kind === 'found' ? { storeId, serial, note: note || null, ...(trackCondition ? { condition } : {}) } : { assetId: place.assetId, serial, note: note || null });
       notifySuccess(t('common.saved'));
       await refreshUnits(qc);
       onClose();
@@ -153,6 +199,7 @@ function RegisterUnitModal({ part, kind, onClose }: { part: PartDetail; kind: 'f
           ? <Select label={t('inv.store')} required data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} searchable />
           : <PlacePicker mode="filter" cols={1} value={place} onChange={setPlace} assetLabel={t('units.fittedTo')} />}
         <TextInput label={t('units.serial')} required value={serial} onChange={(e) => setSerial(e.currentTarget.value)} />
+        {kind === 'found' && trackCondition && <Select label={t('units.conditionLabel')} data={conditionOptions(t)} value={condition} onChange={(v) => setCondition(v ?? 'New')} allowDeselect={false} />}
         <TextInput label={t('common.notes')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
@@ -182,6 +229,11 @@ export function PartUnits({ part }: { part: PartDetail }) {
   const today = new Date().toISOString().slice(0, 10);
   const soon = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
   const transact = can(P.inventoryTransact);
+  const trackCondition = useTrackCondition();
+  const conditionLabel = useConditionLabel();
+  const canSetCondition = trackCondition && can(P.inventoryManage);
+  const [setting, setSetting] = useState<UnitRow | null>(null);
+  const columns = 7 + (trackCondition ? 1 : 0);
   return (
     <Card p={0}>
       <Group justify="space-between" p="md" gap="sm">
@@ -208,11 +260,11 @@ export function PartUnits({ part }: { part: PartDetail }) {
           <Table.Thead><Table.Tr>
             <Table.Th w={36}><Checkbox aria-label={t('units.selectAll')} checked={shown.length > 0 && selected.length === shown.length}
               onChange={(e) => setSelected(e.currentTarget.checked ? shown.map((r) => r.id) : [])} /></Table.Th>
-            <Table.Th>{t('units.serial')}</Table.Th><Table.Th>{t('common.status')}</Table.Th><Table.Th>{t('units.where')}</Table.Th>
+            <Table.Th>{t('units.serial')}</Table.Th><Table.Th>{t('common.status')}</Table.Th>{trackCondition && <Table.Th>{t('units.conditionLabel')}</Table.Th>}<Table.Th>{t('units.where')}</Table.Th>
             <Table.Th>{t('units.endOfLife')}</Table.Th><Table.Th ta="end">{t('units.repairs')}</Table.Th><Table.Th w={48} />
           </Table.Tr></Table.Thead>
           <Table.Tbody>
-            {!isLoading && shown.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">{t('units.none')}</Text></Table.Td></Table.Tr>}
+            {!isLoading && shown.length === 0 && <Table.Tr><Table.Td colSpan={columns}><Text c="dimmed" ta="center" py="md">{t('units.none')}</Text></Table.Td></Table.Tr>}
             {shown.map((r) => {
               const ending = r.state !== 'Scrapped' && r.endOfLifeOn && r.endOfLifeOn <= soon;
               return (
@@ -221,15 +273,17 @@ export function PartUnits({ part }: { part: PartDetail }) {
                     onChange={(e) => setSelected((s) => (e.currentTarget.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} /></Table.Td>
                   <Table.Td><Anchor component={Link} to={`/assets/${r.id}`} fz="sm" fw={600}>{r.serialNumber}</Anchor><Text fz="xs" c="dimmed">{r.assetNumber}</Text></Table.Td>
                   <Table.Td><UnitStateBadge state={r.state} /></Table.Td>
+                  {trackCondition && <Table.Td><Text fz="sm">{conditionLabel(r.condition)}</Text></Table.Td>}
                   <Table.Td>{r.state === 'Fitted' && r.fittedToId
                     ? <Anchor component={Link} to={`/assets/${r.fittedToId}`} fz="sm">{r.fittedToNumber} · {r.fittedToName}</Anchor>
                     : <Text fz="sm">{r.storeName ?? '—'}</Text>}<Text fz="xs" c="dimmed">{r.siteName}</Text></Table.Td>
                   <Table.Td><Text fz="sm" c={ending ? (r.endOfLifeOn! < today ? 'red' : 'orange') : undefined}>{fmtDate(r.endOfLifeOn)}</Text></Table.Td>
                   <Table.Td ta="end">{r.repairCount > 0 ? <Text fz="sm">{r.repairCount} · {fmtPrice(r.repairCost, currency)}</Text> : '—'}</Table.Td>
-                  <Table.Td>{transact && actionsFor(r.state).length > 0 && <Menu position="bottom-end">
+                  <Table.Td>{((transact && actionsFor(r.state).length > 0) || (canSetCondition && r.state !== 'Scrapped')) && <Menu position="bottom-end">
                     <Menu.Target><ActionIcon variant="subtle" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
-                    <Menu.Dropdown>{actionsFor(r.state).map((a) =>
-                      <Menu.Item key={a} color={a === 'scrap' ? 'red' : undefined} onClick={() => setActing({ unit: r, action: a })}>{t(`units.action.${a}`)}</Menu.Item>)}</Menu.Dropdown>
+                    <Menu.Dropdown>{transact && actionsFor(r.state).map((a) =>
+                      <Menu.Item key={a} color={a === 'scrap' ? 'red' : undefined} onClick={() => setActing({ unit: r, action: a })}>{t(`units.action.${a}`)}</Menu.Item>)}
+                      {canSetCondition && r.state !== 'Scrapped' && <Menu.Item onClick={() => setSetting(r)}>{t('units.setCondition')}</Menu.Item>}</Menu.Dropdown>
                   </Menu>}</Table.Td>
                 </Table.Tr>
               );
@@ -239,6 +293,7 @@ export function PartUnits({ part }: { part: PartDetail }) {
       </Table.ScrollContainer>
       {data?.capped && <Text fz="xs" c="dimmed" p="md">{t('units.capped')}</Text>}
       {acting && <UnitActionModal unit={acting.unit} action={acting.action} onClose={() => setActing(null)} />}
+      {setting && <SetConditionModal unit={setting} onClose={() => setSetting(null)} />}
       {register && <RegisterUnitModal part={part} kind={register} onClose={() => setRegister(null)} />}
     </Card>
   );

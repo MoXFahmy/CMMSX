@@ -53,6 +53,8 @@ public class Asset : TenantEntity
     public Guid? StoreId { get; set; }
     /// <summary>A serial unit's end of operating life.</summary>
     public DateOnly? EndOfLifeOn { get; set; }
+    /// <summary>0.34.0: a serial unit's condition; null on assets that are not units.</summary>
+    public Inventory.UnitCondition? Condition { get; set; }
     public string? Barcode { get; set; }
     /// <summary>Legacy "Op No" – operation/position number on a line.</summary>
     public string? OperationNumber { get; set; }

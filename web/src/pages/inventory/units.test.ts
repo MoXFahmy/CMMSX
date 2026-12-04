@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UNIT_STATE_COLOR, defaultHoursMeter, parseSerials, serialProblem } from './units';
+import { UNIT_STATE_COLOR, conditionNote, defaultHoursMeter, parseSerials, serialProblem, unitLabel } from './units';
 
 describe('serial numbers', () => {
   it('parseSerials trims and drops blank lines', () => {
@@ -21,5 +21,22 @@ describe('serial numbers', () => {
     expect(defaultHoursMeter(meters)).toBe('run');
     expect(defaultHoursMeter([{ id: 'ar', unit: ' ساعات ', isActive: true }])).toBe('ar');
     expect(defaultHoursMeter([{ id: 'km', unit: 'km', isActive: true }])).toBeNull();
+  });
+});
+
+describe('unit conditions', () => {
+  it('unitLabel shows the condition', () => {
+    expect(unitLabel('SN 4471', 'Refurbished')).toBe('SN 4471 · Refurbished');
+  });
+  it('unitLabel leaves it out when unknown', () => {
+    expect(unitLabel('SN 4471')).toBe('SN 4471');
+    expect(unitLabel('SN 4471', null)).toBe('SN 4471');
+    expect(unitLabel('SN 4471', '')).toBe('SN 4471');
+  });
+  it('conditionNote translates the two names in a change note', () => {
+    const tr = (c: string) => ({ New: 'جديدة', Refurbished: 'مجددة', Used: 'مستعملة' })[c] ?? c;
+    expect(conditionNote('New → Used', tr)).toBe('جديدة → مستعملة');
+    expect(conditionNote('Something else', tr)).toBe('Something else');
+    expect(conditionNote('New → Broken', tr)).toBe('New → Broken');
   });
 });

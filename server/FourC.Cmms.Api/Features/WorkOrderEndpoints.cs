@@ -236,7 +236,7 @@ public static class WorkOrderEndpoints
                 w.SymptomId, Symptom = w.Symptom is null ? null : new { w.Symptom.Id, w.Symptom.Code, Name = Bilingual.Pick(w.Symptom.Name, w.Symptom.NameAr) },
                 w.RemedyId, Remedy = w.Remedy is null ? null : new { w.Remedy.Id, w.Remedy.Code, Name = Bilingual.Pick(w.Remedy.Name, w.Remedy.NameAr) },
                 Assignees = w.Assignees.Select(a => new { a.EmployeeId, a.Employee!.FullName, a.Employee.Code, a.PlannedHours, a.Employee.HourlyRate }),
-                w.PlannedStart, w.DueDate, w.DueAt, w.DueFromTarget, w.StartBy, w.RespondedAt, w.EstimatedHours, w.StartedAt, w.CompletedAt, w.ClosedAt, w.CompletionNotes, w.CauseNotes, w.AssetWasDown, w.DowntimeHours,
+                w.PlannedStart, w.DueDate, w.PartsReadyAt, w.DueAt, w.DueFromTarget, w.StartBy, w.RespondedAt, w.EstimatedHours, w.StartedAt, w.CompletedAt, w.ClosedAt, w.CompletionNotes, w.CauseNotes, w.AssetWasDown, w.DowntimeHours,
                 Downtime = downtime, AssetDownSince = assetDownSince,
                 LocationNotesToTechnician = locationNotes,
                 // Planned on a day none of its access windows touches.
@@ -367,6 +367,7 @@ public static class WorkOrderEndpoints
             var w = await db.WorkOrders.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (w is null) return Results.NotFound();
             if (await db.WorkOrderLabor.AnyAsync(l => l.WorkOrderId == id, ct)) throw new DomainException("Work with logged labour cannot be deleted. Cancel it instead.");
+            if (await db.WorkOrderParts.AnyAsync(l => l.WorkOrderId == id && l.StagedQuantity > 0, ct)) throw new DomainException("Put the staged parts back first.");
             db.WorkOrders.Remove(w);
             // Its request waits again for a decision (an accepted one stays closed); nothing waits for the requester any more, and their link stops working.
             var unlinked = await db.WorkRequests.Where(r => r.WorkOrderId == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.WorkOrderId, (Guid?)null)

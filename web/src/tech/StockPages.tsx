@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Image, Modal, NumberInput, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Image, Modal, NumberInput, Select, Stack, Text, Title } from '@mantine/core';
 import { useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { IconChevronLeft, IconPackage, IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconCheck, IconChevronLeft, IconPackage, IconPlus, IconSend } from '@tabler/icons-react';
 import { fmtQty, notifyError, notifySuccess } from '@/components/utils';
-import { available, canUseByQuantity, canUseStock, findPart, queuedCount, searchParts, shortBy, stillReserved } from './stock';
+import { PartSearch } from './PartSearch';
+import { RequestParts } from './RequestParts';
+import { available, canCancelRequest, canUseByQuantity, canUseStock, queuedCount, shortBy, stillReserved } from './stock';
 import { useTech } from './useTech';
 import type { PlannedLine, StockPart, TechJob } from './types';
 
@@ -12,27 +14,6 @@ const Back = ({ to, label }: { to: string; label: string }) => {
   const navigate = useNavigate();
   return <Anchor fz="sm" onClick={() => navigate(to)}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{label}</Group></Anchor>;
 };
-
-/** Search the phone's copy of parts (also typed or scanned codes). */
-function PartSearch({ onPick, autoFocus }: { onPick: (p: StockPart) => void; autoFocus?: boolean }) {
-  const { t } = useTranslation();
-  const { stock } = useTech();
-  const [text, setText] = useState('');
-  const exact = findPart(stock, text);
-  const found = exact ? [exact] : searchParts(stock, text);
-  return (
-    <Stack gap="xs">
-      <TextInput leftSection={<IconSearch size={16} />} placeholder={t('techStock.searchParts')} value={text} onChange={(e) => setText(e.currentTarget.value)} data-autofocus={autoFocus} />
-      {!stock && <Text fz="sm" c="dimmed">{t('techStock.noCopy')}</Text>}
-      {text.trim() && found.length === 0 && stock && <Text fz="sm" c="dimmed">{t('techStock.noMatch')}</Text>}
-      {found.map((p) => (
-        <Card key={p.id} withBorder p="xs" onClick={() => onPick(p)} style={{ cursor: 'pointer' }}>
-          <Text fz="sm" fw={600}>{p.partNumber}</Text><Text fz="xs" c="dimmed">{p.name}</Text>
-        </Card>
-      ))}
-    </Stack>
-  );
-}
 
 /** Choose a store and a quantity for a part, warning when the store's copy can't cover it. */
 function QuantityForm({ part, storeId, ownReserved = 0, initial, label, onSave, allowAnyStore = true }: {
@@ -64,6 +45,7 @@ export function JobParts({ job }: { job: TechJob }) {
   const [using, setUsing] = useState<PlannedLine | null>(null);
   const [returning, setReturning] = useState<PlannedLine | null>(null);
   const [adding, setAdding] = useState(false);
+  const [requesting, setRequesting] = useState(false);
   const [picked, setPicked] = useState<StockPart | null>(null);
   const partOf = (id: string) => stock?.parts.find((p) => p.id === id);
   const lines = job.plannedLines ?? [];
@@ -77,22 +59,33 @@ export function JobParts({ job }: { job: TechJob }) {
   return (
     <Card><Stack gap="xs">
       <Group justify="space-between"><Title order={6}>{t('techStock.parts')}</Title>
-        <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setPicked(null); setAdding(true); }} disabled={!stock}>{t('techStock.addPart')}</Button></Group>
+        <Group gap={4} wrap="nowrap">
+          <Button size="xs" variant="light" leftSection={<IconSend size={14} />} onClick={() => setRequesting(true)} disabled={!stock}>{t('techStock.requestParts')}</Button>
+          <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setPicked(null); setAdding(true); }} disabled={!stock}>{t('techStock.addPart')}</Button></Group></Group>
       {lines.map((l) => {
         const p = partOf(l.partId);
         const left = stillReserved(l);
         return (
-          <Group key={l.id} justify="space-between" wrap="nowrap">
-            <div style={{ minWidth: 0 }}>
-              <Text fz="sm" fw={500} truncate>{p ? `${p.partNumber} · ${p.name}` : l.partId}</Text>
-              <Text fz="xs" c="dimmed">{t('techStock.usedOf', { used: fmtQty(l.issued), planned: fmtQty(l.quantity), unit: p?.unitOfMeasure ?? '' })}</Text>
-            </div>
-            <Group gap={4} wrap="nowrap">
-              {p && !canUseByQuantity(p) && <Text fz="xs" c="dimmed">{t('techStock.fitInstead')}</Text>}
-              {left > 0 && p && canUseByQuantity(p) && <Button size="xs" onClick={() => setUsing(l)}>{t('techStock.markUsed')}</Button>}
-              {l.issued > 0 && p && canIssue && canUseByQuantity(p) && <Button size="xs" variant="subtle" onClick={() => setReturning(l)}>{t('techStock.giveBack')}</Button>}
+          <Stack key={l.id} gap={4}>
+            <Group justify="space-between" wrap="nowrap">
+              <div style={{ minWidth: 0 }}>
+                <Text fz="sm" fw={500} truncate>{p ? `${p.partNumber} · ${p.name}` : l.partId}</Text>
+                <Text fz="xs" c="dimmed">{t('techStock.usedOf', { used: fmtQty(l.issued), planned: fmtQty(l.quantity), unit: p?.unitOfMeasure ?? '' })}</Text>
+              </div>
+              <Group gap={4} wrap="nowrap">
+                {p && !canUseByQuantity(p) && <Text fz="xs" c="dimmed">{t('techStock.fitInstead')}</Text>}
+                {left > 0 && p && canUseByQuantity(p) && <Button size="xs" onClick={() => setUsing(l)}>{t('techStock.markUsed')}</Button>}
+                {l.issued > 0 && p && canIssue && canUseByQuantity(p) && <Button size="xs" variant="subtle" onClick={() => setReturning(l)}>{t('techStock.giveBack')}</Button>}
+              </Group>
             </Group>
-          </Group>
+            {(l.requests ?? []).map((r) => (
+              <Group key={r.id} gap={6} ms="sm" wrap="nowrap">
+                <Badge variant="light" color={r.state === 'used' ? 'gray' : r.state === 'ready' ? 'teal' : 'blue'}>{t(`techStock.request.${r.state}`)}</Badge>
+                <Text fz="xs" c="dimmed">{fmtQty(r.quantity)} {p?.unitOfMeasure ?? ''}{r.mine ? '' : ` · ${t('techStock.requestByOther')}`}</Text>
+                {canCancelRequest(r) && <Button size="compact-xs" variant="subtle" color="red" data-cancel-request={r.id} onClick={() => void send('part.request.cancel', { requestId: r.id })}>{t('common.cancel')}</Button>}
+              </Group>
+            ))}
+          </Stack>
         );
       })}
       {(job.usedParts ?? []).map((u) => {
@@ -120,6 +113,7 @@ export function JobParts({ job }: { job: TechJob }) {
             onSave={(storeId, quantity) => { void send('part.return', { partId: returning.partId, storeId, quantity }); setReturning(null); }} />
         )}
       </Modal>
+      <RequestParts job={job} opened={requesting} onClose={() => setRequesting(false)} onSend={(payload) => { void send('part.request', payload); }} />
       <Modal opened={adding} onClose={() => setAdding(false)} title={t('techStock.addPart')}>
         {!picked ? <PartSearch onPick={setPicked} autoFocus /> : !canUseByQuantity(picked) ? <Text fz="sm" c="orange">{t('techStock.fitInstead')}</Text> : (
           <QuantityForm part={picked} storeId={job.defaultStoreId} label={t('techStock.use')}
@@ -195,11 +189,14 @@ export function PartPage() {
 export function CountPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
-  const { stock, bundle, queue, add } = useTech();
+  const { stock, bundle, queue, sent, add } = useTech();
   const [part, setPart] = useState<StockPart | null>(null);
   const [qty, setQty] = useState<number | ''>('');
   const count = canUseStock(bundle) ? stock?.counts.find((c) => c.id === id) : undefined;
   const counted = useMemo(() => (stock?.parts ?? []).map((p) => ({ p, q: queuedCount(queue, id, p.id) })).filter((x) => x.q !== undefined), [stock, queue, id]);
+  // A cycle count's list (0.34.0): the parts to count in the server's (bin) order; a tick once a line for the part is waiting or sent.
+  const listed = (count?.kind === 'Cycle' ? count.items ?? [] : []).map((pid) => stock?.parts.find((p) => p.id === pid)).filter((p): p is StockPart => !!p)
+    .map((p) => ({ p, bin: p.levels.find((l) => l.storeId === count!.storeId)?.bin, q: queuedCount([...(sent ?? []), ...queue], id, p.id) }));
   if (!count) return <Stack><Back to="/tech/stock" label={t('techStock.stock')} /><Text c="dimmed">{t('techStock.countGone')}</Text></Stack>;
   const store = stock!.stores.find((s) => s.id === count.storeId);
   const save = async () => {
@@ -223,6 +220,19 @@ export function CountPage() {
             ? <Text fz="sm" c="orange">{t('techStock.shelfCount')}</Text>
             : <NumberInput label={`${t('techStock.countedQty')} (${part.unitOfMeasure})`} min={0} decimalScale={3} value={qty} onChange={(v) => setQty(v === '' ? '' : Number(v))} data-autofocus />}
           <Group>{!part.isShelfItem && !part.isSerialTracked && <Button onClick={save} disabled={qty === '' || Number(qty) < 0}>{t('techStock.saveCount')}</Button>}<Button variant="subtle" onClick={() => setPart(null)}>{t('common.cancel')}</Button></Group>
+        </Stack></Card>
+      )}
+      {!part && listed.length > 0 && (
+        <Card><Stack gap={4}><Title order={6}>{t('techStock.toCount', { done: listed.filter((x) => x.q !== undefined).length, total: listed.length })}</Title>
+          {listed.map(({ p, bin, q }) => (
+            <Group key={p.id} justify="space-between" wrap="nowrap" data-counted={q !== undefined ? 'true' : 'false'} onClick={() => setPart(p)} style={{ cursor: 'pointer' }}>
+              <div style={{ minWidth: 0 }}>
+                <Text fz="sm" fw={500} truncate>{p.partNumber} · {p.name}</Text>
+                <Text fz="xs" c="dimmed">{bin ? `${t('techStock.bin')} ${bin}` : t('techStock.noBin')}</Text>
+              </div>
+              {q !== undefined ? <Badge variant="light" color="teal" leftSection={<IconCheck size={12} aria-hidden />}>{fmtQty(q)} {p.unitOfMeasure}</Badge> : <span />}
+            </Group>
+          ))}
         </Stack></Card>
       )}
       {counted.length > 0 && (

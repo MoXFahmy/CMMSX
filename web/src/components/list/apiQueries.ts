@@ -94,7 +94,7 @@ export function apiQuery(list: ListKey, params: URLSearchParams, can: Can): ApiQ
       return clean({ search: p('search'), siteId: p('siteId'), locationId: p('locationId'), assetId: p('assetId'), activeOnly: p('showInactive') !== 'true', ...sorted });
     case 'parts':
       return clean({
-        search: p('search'), groupId: p('groupId'), storeId: p('storeId'), belowReorder: p('low'), critical: p('critical'), activeOnly: p('inactive') ? '' : 'true', ...sorted,
+        search: p('search'), groupId: p('groupId'), storeId: p('storeId'), abc: p('storeId') ? p('abc') : '', belowReorder: p('low'), critical: p('critical'), activeOnly: p('inactive') ? '' : 'true', ...sorted,
       });
     case 'purchase-orders': {
       const view = p('view') || 'open';

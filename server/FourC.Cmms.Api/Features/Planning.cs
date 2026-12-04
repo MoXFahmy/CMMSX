@@ -13,7 +13,9 @@ public sealed record PlannedLabour(decimal Hours, decimal Cost);
 public sealed record PlannedPartView(Guid Id, Guid PartId, string PartNumber, string PartName, string UnitOfMeasure, Guid? StoreId, string? StoreCode,
     decimal Quantity, decimal Issued, decimal Reserved, decimal Short, decimal UnitCost, decimal PlannedCost, string? Notes,
     // 0.28.0: PartName is in the reader's language; a purchase request raised from the line takes this main name.
-    string? MainPartName = null);
+    string? MainPartName = null,
+    // 0.34.0: how much of the line the store keeper has set aside for it (never more than it still reserves).
+    decimal Staged = 0);
 
 /// <summary>Queries behind planned parts and reservations, shared by the work order, inventory, purchasing and PM endpoints.</summary>
 public static class Planning
@@ -40,34 +42,47 @@ public static class Planning
     }
 
     /// <summary>The planned lines of open work orders holding a part in a store, with what each still reserves.</summary>
-    public static async Task<List<PlanLine>> OpenLinesAsync(CmmsDbContext db, Guid partId, Guid storeId, CancellationToken ct)
+    /// <param name="allSites">
+    /// Pick list available (spec §4.2, plan P4): every open job's planned lines share the store's stock, also at sites the keeper can't see; only quantities
+    /// are used, no hidden job is shown. (The guard test GuardFilterLiftTests does not see this lift, which is held in a variable: its blind spot c.)
+    /// </param>
+    public static async Task<List<PlanLine>> OpenLinesAsync(CmmsDbContext db, Guid partId, Guid storeId, CancellationToken ct,
+        bool allSites = false)
     {
-        var rows = await db.WorkOrderParts.AsNoTracking().Where(p => p.PartId == partId && p.StoreId == storeId)
-            .Join(db.WorkOrders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
+        var parts = allSites ? db.WorkOrderParts.AllSites() : db.WorkOrderParts;
+        var orders = allSites ? db.WorkOrders.AllSites() : db.WorkOrders;
+        var rows = await parts.AsNoTracking().Where(p => p.PartId == partId && p.StoreId == storeId)
+            .Join(orders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
             {
-                p.Id, p.Quantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
+                p.Id, p.Quantity, p.StagedQuantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
                 Net = -(db.StockTransactions.Where(t => t.WorkOrderId == w.Id && t.PartId == partId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
                     .Sum(t => (decimal?)t.Quantity) ?? 0),
             }).ToListAsync(ct);
-        return rows.Select(r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status))).ToList();
+        return rows.Select(r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status), r.StagedQuantity)).ToList();
     }
 
     /// <summary>
     /// <see cref="OpenLinesAsync(CmmsDbContext, Guid, Guid, CancellationToken)"/> for several parts and stores in one query,
     /// by (part, store).
     /// </summary>
+    /// <param name="allSites">
+    /// Pick list available (spec §4.2, plan P4): every open job's planned lines share the store's stock, also at sites the keeper can't see; only quantities
+    /// are used, no hidden job is shown. (The guard test GuardFilterLiftTests does not see this lift, which is held in a variable: its blind spot c.)
+    /// </param>
     public static async Task<ILookup<(Guid PartId, Guid StoreId), PlanLine>> OpenLinesAsync(CmmsDbContext db, IReadOnlyCollection<Guid> partIds,
-        IReadOnlyCollection<Guid> storeIds, CancellationToken ct)
+        IReadOnlyCollection<Guid> storeIds, CancellationToken ct, bool allSites = false)
     {
-        var rows = await db.WorkOrderParts.AsNoTracking().Where(p => partIds.Contains(p.PartId) && p.StoreId != null && storeIds.Contains(p.StoreId.Value))
-            .Join(db.WorkOrders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
+        var parts = allSites ? db.WorkOrderParts.AllSites() : db.WorkOrderParts;
+        var orders = allSites ? db.WorkOrders.AllSites() : db.WorkOrders;
+        var rows = await parts.AsNoTracking().Where(p => partIds.Contains(p.PartId) && p.StoreId != null && storeIds.Contains(p.StoreId.Value))
+            .Join(orders.Where(w => OpenStatuses.Contains(w.Status)), p => p.WorkOrderId, w => w.Id, (p, w) => new
             {
-                p.Id, p.PartId, StoreId = p.StoreId!.Value, p.Quantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
+                p.Id, p.PartId, StoreId = p.StoreId!.Value, p.Quantity, p.StagedQuantity, WorkOrderId = w.Id, w.Number, w.DueDate, w.PlannedStart, w.Status,
                 Net = -(db.StockTransactions.Where(t => t.WorkOrderId == w.Id && t.PartId == p.PartId && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return))
                     .Sum(t => (decimal?)t.Quantity) ?? 0),
             }).ToListAsync(ct);
         return rows.ToLookup(r => (r.PartId, r.StoreId),
-            r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status)));
+            r => new PlanLine(r.Id, r.WorkOrderId, r.Number, r.DueDate, r.PlannedStart, Reservations.StillReserved(r.Quantity, r.Net, r.Status), r.StagedQuantity));
     }
 
     /// <summary>Net quantity issued to a work order per part (issues less returns), from any store.</summary>
@@ -83,7 +98,7 @@ public static class Planning
     public static async Task<List<PlannedPartView>> LinesAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct)
     {
         var lines = await db.WorkOrderParts.AsNoTracking().Where(p => p.WorkOrderId == w.Id).OrderBy(p => p.Part!.PartNumber)
-            .Select(p => new { p.Id, p.PartId, p.Part!.PartNumber, Name = Bilingual.Arabic && p.Part.NameAr != null ? p.Part.NameAr : p.Part.Name, MainName = p.Part.Name, p.Part.UnitOfMeasure, p.Part.AverageCost, p.StoreId, StoreCode = p.Store != null ? p.Store.Code : null, p.Quantity, p.Notes })
+            .Select(p => new { p.Id, p.PartId, p.Part!.PartNumber, Name = Bilingual.Arabic && p.Part.NameAr != null ? p.Part.NameAr : p.Part.Name, MainName = p.Part.Name, p.Part.UnitOfMeasure, p.Part.AverageCost, p.StoreId, StoreCode = p.Store != null ? p.Store.Code : null, p.Quantity, p.Notes, p.StagedQuantity })
             .ToListAsync(ct);
         if (lines.Count == 0) return [];
         var issued = await NetIssuedAsync(db, w.Id, ct);
@@ -102,7 +117,7 @@ public static class Planning
             if (l.StoreId is { } store && reserved > 0 && open is not null)
                 shortQty = Reservations.Shortages(onHand.GetValueOrDefault((l.PartId, store)), open[(l.PartId, store)]).GetValueOrDefault(l.Id);
             result.Add(new PlannedPartView(l.Id, l.PartId, l.PartNumber, l.Name, l.UnitOfMeasure, l.StoreId, l.StoreCode, l.Quantity, net, reserved, shortQty,
-                l.AverageCost, Math.Round(l.Quantity * l.AverageCost, 2), l.Notes, l.MainName));
+                l.AverageCost, Math.Round(l.Quantity * l.AverageCost, 2), l.Notes, l.MainName, Math.Min(l.StagedQuantity, reserved)));
         }
         return result;
     }

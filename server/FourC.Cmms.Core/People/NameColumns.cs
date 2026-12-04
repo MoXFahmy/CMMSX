@@ -43,6 +43,8 @@ public static class NameColumns
         (typeof(ContractAmendment), nameof(ContractAmendment.CreatedByName), null),
         (typeof(StockCountLine), nameof(StockCountLine.CountedByName), nameof(StockCountLine.CountedById)),
         (typeof(StockTransaction), nameof(StockTransaction.CreatedByName), nameof(StockTransaction.CreatedById)),
+        (typeof(Shipment), nameof(Shipment.ShippedByName), nameof(Shipment.ShippedById)),
+        (typeof(PartRequest), nameof(PartRequest.RequestedByName), nameof(PartRequest.RequestedById)),
         (typeof(UnitMovement), nameof(UnitMovement.ByName), nameof(UnitMovement.ByUserId)),
         (typeof(Attachment), nameof(Attachment.SignedBy), null),
         (typeof(AiCall), nameof(AiCall.UserName), nameof(AiCall.UserId)),

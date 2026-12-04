@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ShortagesTab, StockCountsTab } from './CountsAndShortages';
-import { ActionIcon, Anchor, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
+import { CycleCountsTab } from './CycleCountsTab';
+import { PickListsTab } from './PickListsTab';
+import { TransfersTab } from './TransfersTab';
+import { entered } from './stockTake';
+import { useRecalculateClasses } from './useRecalculateClasses';
+import { ActionIcon, Anchor, Badge, Button, Card, Checkbox, Group, Menu, Modal, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { DatePickerInput } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
@@ -11,7 +16,7 @@ import { DataTable } from 'mantine-datatable';
 import { IconAlertTriangle, IconArrowsExchange, IconClipboardCheck, IconDownload, IconEdit, IconFilterOff, IconPackageExport, IconPackageImport, IconPlus, IconSearch, IconTrash, IconAdjustments, IconArrowBackUp, IconQrcode } from '@tabler/icons-react';
 import { openLabels } from '@/pages/labels/LabelsPage';
 import { del, get, post, put } from '@/api/client';
-import type { Lookup, Paged, PartListItem, StockTransactionItem, StockTransactionType, StoreItem } from '@/api/types';
+import type { AbcClass, Lookup, Paged, PartListItem, StockTransactionItem, StockTransactionType, StoreItem } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { LookupTable } from '@/components/LookupTable';
@@ -30,13 +35,17 @@ import { CodeText } from '@/components/CodeText';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
 
-const TABS = ['parts', 'stores', 'transactions', 'shortages', 'counts', 'stock-take', 'groups'] as const;
+const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
+export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
+
+const TABS = ['parts', 'stores', 'transactions', 'transfers', 'shortages', 'pick-lists', 'counts', 'cycle-counts', 'stock-take', 'groups'] as const;
 
 export function InventoryPage() {
   const { t } = useTranslation();
-  const { can } = useAuth();
+  const { me, can } = useAuth();
   const navigate = useNavigate();
   const { tab = 'parts' } = useParams();
+  const cycleCounting = !!me?.tenant.settings.inventory?.cycleCounting;
   const [txKind, setTxKind] = useState<StockTxKind | null>(null);
   return (
     <>
@@ -58,15 +67,18 @@ export function InventoryPage() {
           {can(P.inventoryManage) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/inventory/parts/new">{t('inv.newPart')}</Button>}
         </>} />
       <Tabs value={tab} onChange={(v) => navigate(v === 'parts' ? '/inventory' : `/inventory/${v}`)} mb="md" keepMounted={false}>
-        <Tabs.List>
-          {TABS.filter((x) => x !== 'stock-take' || can(P.inventoryTransact)).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
+        <Tabs.List className="no-print">
+          {TABS.filter((x) => ((x !== 'stock-take' && x !== 'pick-lists') || can(P.inventoryTransact)) && (x !== 'cycle-counts' || cycleCounting)).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
         </Tabs.List>
       </Tabs>
       {tab === 'parts' && <PartsTab />}
       {tab === 'stores' && <StoresTab />}
       {tab === 'transactions' && <TransactionsTab />}
+      {tab === 'transfers' && <TransfersTab />}
       {tab === 'shortages' && <ShortagesTab />}
+      {tab === 'pick-lists' && can(P.inventoryTransact) && <PickListsTab />}
       {tab === 'counts' && <StockCountsTab />}
+      {tab === 'cycle-counts' && cycleCounting && <CycleCountsTab />}
       {tab === 'stock-take' && <StockTakeTab />}
       {tab === 'groups' && <LookupTable path="/part-groups" title={t('inv.tabs.groups')} newLabel={t('inv.newGroup')} editable={can(P.inventoryManage)} />}
       {txKind && <StockTxModal kind={txKind} opened onClose={() => setTxKind(null)} />}
@@ -89,7 +101,7 @@ function PartsTab() {
   });
   const { data: groups } = useQuery({ queryKey: ['part-groups'], queryFn: () => get<Lookup[]>('/part-groups') });
   const { data: stores } = useStores();
-  const filtersActive = ['search', 'groupId', 'storeId', 'low', 'critical', 'inactive'].some((k) => p(k));
+  const filtersActive = ['search', 'groupId', 'storeId', 'abc', 'low', 'critical', 'inactive'].some((k) => p(k));
   const allColumns: ListColumn<PartListItem>[] = [
     { accessor: 'partNumber', title: t('inv.partNumber'), sortable: true, noWrap: true,
       render: (x) => <Anchor component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.partNumber}</CodeText></Anchor> },
@@ -99,6 +111,9 @@ function PartsTab() {
     { accessor: 'onHand', title: t('inv.onHand'), textAlign: 'right', noWrap: true, export: [{ key: 'onHand' }, { key: 'unitOfMeasure', title: t('inv.unit') }],
       render: (x) => <Group gap={4} justify="flex-end" wrap="nowrap">{x.low && <Tooltip label={t('inv.atReorder')}><IconAlertTriangle size={14} color="var(--mantine-color-orange-6)" /></Tooltip>}
         <Text fz="sm" fw={x.low ? 600 : undefined} c={x.onHand <= 0 ? 'red' : x.low ? 'orange' : undefined}>{fmtQty(x.onHand)} {x.unitOfMeasure}</Text></Group> },
+    // The class is the store's: the list only has one once a store is chosen (0.34.0).
+    ...(p('storeId') ? [{ accessor: 'abcClass', title: t('inv.abc.class'), noWrap: true, export: [{ key: 'abcClass' }],
+      render: (x: PartListItem) => x.abcClass ? <Badge variant="light" color={abcColor(x.abcClass)} radius="sm">{x.abcClass}</Badge> : <Text c="dimmed" fz="sm">—</Text> } as ListColumn<PartListItem>] : []),
     { accessor: 'reserved', title: t('plan.reserved'), textAlign: 'right', noWrap: true, render: (x) => x.reserved ? fmtQty(x.reserved) : <Text c="dimmed" fz="sm">—</Text> },
     { accessor: 'available', title: t('plan.available'), textAlign: 'right', noWrap: true,
       render: (x) => <Text fz="sm" c={x.available < 0 ? 'red' : undefined}>{fmtQty(x.available)}</Text> },
@@ -115,6 +130,7 @@ function PartsTab() {
     { keys: ['search'], label: t('common.search') },
     { keys: ['groupId'], label: t('inv.group'), format: ([v]) => groups?.find((g) => g.id === v)?.name ?? '…' },
     { keys: ['storeId'], label: t('inv.store'), format: ([v]) => { const st = stores?.find((x) => x.id === v); return st ? `${st.code} · ${st.name}` : '…'; } },
+    { keys: ['abc'], label: t('inv.abc.class') },
     { keys: ['low'], label: t('inv.belowReorder'), format: () => t('common.yes') },
     { keys: ['critical'], label: t('inv.criticalOnly'), format: () => t('common.yes') },
     { keys: ['inactive'], label: t('common.showInactive'), format: () => t('common.yes') },
@@ -129,13 +145,16 @@ function PartsTab() {
     onSuccess: (r) => { showBulkResult(t, r); setSelected([]); void qc.invalidateQueries({ queryKey: ['parts'] }); },
     onError: notifyError,
   });
+  const recalc = useRecalculateClasses();
   return (
     <>
       <Card p="sm" mb="md">
         <Group gap="xs" wrap="wrap">
           <TextInput placeholder={t('inv.searchParts')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
           <Select placeholder={t('inv.group')} data={(groups ?? []).map((g) => ({ value: g.id, label: g.name }))} value={p('groupId') || null} onChange={(v) => set({ groupId: v })} clearable w={{ base: '100%', xs: 180 }} />
-          <Select placeholder={t('inv.store')} data={(stores ?? []).map((st) => ({ value: st.id, label: `${st.code} · ${st.name}` }))} value={p('storeId') || null} onChange={(v) => set({ storeId: v })} clearable w={{ base: '100%', xs: 200 }} />
+          <Select placeholder={t('inv.store')} data={(stores ?? []).map((st) => ({ value: st.id, label: `${st.code} · ${st.name}` }))} value={p('storeId') || null} onChange={(v) => set(v ? { storeId: v } : { storeId: null, abc: null })} clearable w={{ base: '100%', xs: 200 }} />
+          {p('storeId') && <Select placeholder={t('inv.abc.anyClass')} aria-label={t('inv.abc.class')} data={ABC_CLASSES.map((c) => ({ value: c, label: `${t('inv.abc.class')} ${c}` }))} value={p('abc') || null} onChange={(v) => set({ abc: v })} clearable w={{ base: '100%', xs: 150 }} />}
+          {p('storeId') && canManage && <Button variant="default" loading={recalc.isPending} onClick={() => recalc.mutate()}>{t('inv.abc.recalculate')}</Button>}
           <Checkbox label={t('inv.belowReorder')} checked={!!p('low')} onChange={(e) => set({ low: e.currentTarget.checked ? 'true' : null })} />
           <Checkbox label={t('inv.criticalOnly')} checked={!!p('critical')} onChange={(e) => set({ critical: e.currentTarget.checked ? 'true' : null })} />
           <Checkbox label={t('common.showInactive')} checked={!!p('inactive')} onChange={(e) => set({ inactive: e.currentTarget.checked ? '1' : null })} />
@@ -175,14 +194,15 @@ function StoresTab() {
   const { data: h } = useHierarchy();
   const [opened, m] = useDisclosure();
   const [editing, setEditing] = useState<StoreItem | null>(null);
-  const form = useForm({ initialValues: { code: '', name: '', siteId: null as string | null, description: '', isActive: true } });
+  const form = useForm({ initialValues: { code: '', name: '', siteId: null as string | null, description: '', stagingBin: '', isActive: true } });
   const open = (s: StoreItem | null) => {
     setEditing(s); form.clearErrors();
-    form.setValues(s ? { code: s.code, name: s.name, siteId: s.siteId, description: s.description ?? '', isActive: s.isActive } : { code: '', name: '', siteId: h?.sites[0]?.id ?? null, description: '', isActive: true });
+    form.setValues(s ? { code: s.code, name: s.name, siteId: s.siteId, description: s.description ?? '', stagingBin: s.stagingBin ?? '', isActive: s.isActive } : { code: '', name: '', siteId: h?.sites[0]?.id ?? null, description: '', stagingBin: '', isActive: true });
     m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    try { if (editing) await put(`/stores/${editing.id}`, v); else await post('/stores', v); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['stores'] }); m.close(); }
+    const body = { ...v, stagingBin: v.stagingBin.trim() || null };
+    try { if (editing) await put(`/stores/${editing.id}`, body); else await post('/stores', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['stores'] }); m.close(); }
     catch (e) { handleFormError(form, e); }
   });
   const total = (data ?? []).reduce((a, s) => a + s.stockValue, 0);
@@ -196,6 +216,7 @@ function StoresTab() {
         { accessor: 'code', title: t('common.code'), width: 120, render: (s) => <Text fw={600} fz="sm">{s.code}</Text> },
         { accessor: 'name', title: t('common.name') },
         { accessor: 'siteName', title: terms.site },
+        { accessor: 'stagingBin', title: t('inv.stagingBin'), render: (s) => s.stagingBin ?? '—' },
         { accessor: 'parts', title: t('inv.partsStocked'), textAlign: 'right' },
         { accessor: 'stockValue', title: t('inv.value'), textAlign: 'right', render: (s) => fmtPrice(s.stockValue, currency) },
         { accessor: 'isActive', title: t('common.status'), width: 110, render: (s) => <ActiveChip active={!!s.isActive} /> },
@@ -210,6 +231,7 @@ function StoresTab() {
           <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
           <Textarea label={t('common.description')} autosize minRows={2} {...form.getInputProps('description')} />
+          <TextInput label={t('inv.stagingBin')} description={t('inv.stagingBinHint')} maxLength={50} {...form.getInputProps('stagingBin')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
@@ -272,7 +294,7 @@ export function TransactionsTable({ partId, workOrderId, purchaseOrderId, compac
       {!compact && (
         <Group p="sm" gap="xs" wrap="wrap">
           <Select placeholder={t('inv.store')} data={(stores ?? []).map((s) => ({ value: s.id, label: s.code }))} value={storeId} onChange={(v) => { setStoreId(v); setPage(1); }} clearable w={160} />
-          <Select placeholder={t('common.type')} data={(['Receipt', 'Issue', 'Return', 'Adjustment', 'TransferOut', 'TransferIn'] as const).map((x) => ({ value: x, label: t(`txType.${x}`) }))}
+          <Select placeholder={t('common.type')} data={(['Receipt', 'Issue', 'Return', 'Adjustment', 'TransferOut', 'TransferIn', 'KitOut', 'KitIn'] as const).map((x) => ({ value: x, label: t(`txType.${x}`) }))}
             value={type} onChange={(v) => { setType(v as StockTransactionType | null); setPage(1); }} clearable w={170} />
           <DatePickerInput type="range" placeholder={t('inv.dateRange')} value={range} onChange={(v) => { setRange(v as [string | null, string | null]); setPage(1); }} clearable w={250} valueFormat="DD MMM YYYY" />
           <Button variant="default" leftSection={<IconDownload size={16} />} onClick={exportCsv} ms="auto">{t('common.export')}</Button>
@@ -318,12 +340,13 @@ function StockTakeTab() {
   const { data, isFetching } = useQuery({ queryKey: ['stock-take', storeId], queryFn: () => get<CountRow[]>('/inventory/stock-take', { storeId }), enabled: !!storeId });
   useEffect(() => setCounts({}), [storeId]);
   const rows = useMemo(() => (data ?? []).filter((r) => !filter || `${r.partNumber} ${r.name} ${r.bin ?? ''}`.toLowerCase().includes(filter.toLowerCase())), [data, filter]);
-  const changed = (data ?? []).filter((r) => counts[r.partId] !== undefined && counts[r.partId] !== '' && counts[r.partId] !== r.quantityOnHand);
+  // Every line with a count goes, even one equal to the system quantity: that records the part as counted (0.34.0).
+  const changed = entered((data ?? []).map((r) => ({ partId: r.partId, counted: counts[r.partId] ?? '' })));
   const postCount = async () => {
     if (!storeId) return;
     setSaving(true);
     try {
-      const res = await post<{ adjusted: number }>('/inventory/stock-take', { storeId, lines: changed.map((r) => ({ partId: r.partId, countedQuantity: counts[r.partId] })) });
+      const res = await post<{ adjusted: number }>('/inventory/stock-take', { storeId, lines: changed.map((r) => ({ partId: r.partId, countedQuantity: r.counted })) });
       notifySuccess(t('inv.stockTakePosted', { count: res.adjusted }));
       setCounts({});
       await Promise.all([qc.invalidateQueries({ queryKey: ['stock-take'] }), qc.invalidateQueries({ queryKey: ['parts'] }), qc.invalidateQueries({ queryKey: ['stock-tx'] }), qc.invalidateQueries({ queryKey: ['stores'] })]);

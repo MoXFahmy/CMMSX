@@ -4,7 +4,10 @@ using FourC.Cmms.Core.Common;
 namespace FourC.Cmms.Core.Inventory;
 
 /// <summary>What happened to a serial unit (0.24.0).</summary>
-public enum UnitMovementKind { Received = 1, Registered = 2, Fitted = 3, Removed = 4, SentForRepair = 5, BackFromRepair = 6, Scrapped = 7, Transferred = 8 }
+public enum UnitMovementKind { Received = 1, Registered = 2, Fitted = 3, Removed = 4, SentForRepair = 5, BackFromRepair = 6, Scrapped = 7, Transferred = 8, ConditionChanged = 9 }
+
+/// <summary>0.34.0: how worn a serial unit is; a refurbished or used unit is valued at a share of its cost.</summary>
+public enum UnitCondition { New = 1, Refurbished = 2, Used = 3 }
 
 /// <summary>Where a removed unit goes.</summary>
 public enum UnitOutcome { Store = 1, Repair = 2, Scrap = 3 }

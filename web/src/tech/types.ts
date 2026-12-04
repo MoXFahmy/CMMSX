@@ -47,14 +47,19 @@ export type TechJob = {
   crew?: { employeeId: string; name: string }[];
   /** 0.24.0: serial units fitted to the job's asset(s). */
   units?: TechUnit[];
+  /** 0.34.0: when the store keeper marked the job's parts ready (Mark ready); empty before that. */
+  partsReady?: string | null;
 };
 
 /** A serial unit fitted to one of a job's assets (0.24.0). */
 export type TechUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; partName?: string | null; fittedToId: string };
 /** A serial unit in a store of my sites (0.24.0), for fitting offline. */
-export type StockUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; storeId: string };
+/** 0.34.0: condition (never empty in the bundle; an older copy has none). */
+export type StockUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; storeId: string; condition?: import('@/pages/inventory/units').UnitCondition };
 
-export type PlannedLine = { id: string; partId: string; storeId?: string | null; quantity: number; issued: number };
+/** A request for parts on a job (0.34.0): state is as the server works it out (used once done, ready after Mark ready); mine is true for my own requests. Cancelled ones are not sent. */
+export type PartRequestMark = { id: string; quantity: number; status: 'Open' | 'Done'; state: 'requested' | 'ready' | 'used'; mine: boolean };
+export type PlannedLine = { id: string; partId: string; storeId?: string | null; quantity: number; issued: number; staged?: number; requests?: PartRequestMark[] };
 export type UsedPart = { partId: string; storeId: string; issued: number };
 
 /** A part as the phone keeps it (GET /api/tech/stock, 0.11.0): stock and bin in each store of my sites. */
@@ -63,6 +68,8 @@ export type StockPart = {
   photoId?: string | null; levels: { storeId: string; onHand: number; reserved: number; bin?: string | null }[];
   /** 0.24.0: its stock is serial units: fitted and removed, not used by quantity. */
   isSerialTracked?: boolean;
+  /** 0.34.0: a kit (its parts are issued with it). */
+  isKit?: boolean;
 };
 
 /** Parts, stores, cancel reasons, PM checklists, open counts and (to receive) open purchase orders, for working offline. */
@@ -71,7 +78,10 @@ export type TechStock = {
   parts: StockPart[];
   cancelReasons: { id: string; name: string }[];
   pmTasks: { id: string; code: string; name: string; otherName?: string | null; steps: string[] }[];
-  counts: { id: string; name: string; storeId: string }[];
+  /** 0.34.0: kind is Full or Cycle; items are a cycle count's parts to count, already in bin order (an older copy has neither). */
+  counts: { id: string; name: string; storeId: string; kind?: 'Full' | 'Cycle'; items?: string[] }[];
+  /** 0.34.0: units show their condition beside the serial (Settings > Inventory); an older copy has no flag. */
+  trackUnitCondition?: boolean;
   /** 0.24.0: serial units in store at my sites (the newest 500). */
   units?: StockUnit[];
   purchaseOrders: { id: string; number: string; supplier: string; lines: { id: string; lineNumber: number; partId: string; description: string; unitOfMeasure?: string | null; outstanding: number; storeId?: string | null; packSize?: number }[] }[] | null;

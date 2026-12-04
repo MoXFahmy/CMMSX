@@ -134,6 +134,28 @@ public sealed class PushOutbox(IConfiguration config, AccessService access)
     }
 
     /// <summary>
+    /// A job's parts are ready (0.34.0): its technicians, as assigned or through its team, hear where to collect them. Never the person who marked it;
+    /// each person once, in their language. <paramref name="some"/>: not every line is in the staging bin yet.
+    /// </summary>
+    public async Task PartsReadyAsync(CmmsDbContext db, ITenantContext ctx, WorkOrder w, string storeName, string? stagingBin, bool some, CancellationToken ct)
+    {
+        if (!Configured) return;
+        var employeeIds = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
+        if (w.TeamId is { } teamId) employeeIds.UnionWith(await db.Teams.AllSites().Where(t => t.Id == teamId).Select(t => t.MemberIds).FirstOrDefaultAsync(ct) ?? []);
+        if (employeeIds.Count == 0) return;
+        var users = await db.Employees.AsNoTracking().Where(e => employeeIds.Contains(e.Id) && e.IsActive && e.UserId != null).Select(e => e.UserId!.Value).Distinct().ToListAsync(ct);
+        var path = w.LocationId is { } lid ? await db.Locations.AllSites().Where(l => l.Id == lid).Select(l => l.Path).FirstOrDefaultAsync(ct) : null;
+        var bin = string.IsNullOrWhiteSpace(stagingBin) ? null : stagingBin.Trim();
+        await QueueAsync(db, ctx, users, w.SiteId, path, () => (Translator.T($"Parts ready: {w.Number}"), (some, bin) switch
+        {
+            (false, not null) => Translator.T($"Parts for {w.Number} are ready at {storeName}, bin {bin}"),
+            (true, not null) => Translator.T($"Some parts for {w.Number} are ready at {storeName}, bin {bin}"),
+            (false, null) => Translator.T($"Parts for {w.Number} are ready at {storeName}"),
+            (true, null) => Translator.T($"Some parts for {w.Number} are ready at {storeName}"),
+        }), $"/tech/jobs/{w.Id}", "WorkOrder", w.Id, ct);
+    }
+
+    /// <summary>
     /// A request approved: its requester hears when they raised it with their login. Tapping it opens the request on the full web
     /// page (the phone shell has no requests page; a link outside /tech leaves it for the web app).
     /// </summary>

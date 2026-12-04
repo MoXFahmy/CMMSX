@@ -36,6 +36,13 @@ describe('phone labels', () => {
     expect(missing).toEqual([]);
   });
 
+  it('labels part.request and part.request.cancel on the Sync page, in English and Arabic', () => {
+    expect(changeLabelKey({ type: 'part.request', payload: { partId: 'p1', quantity: 2 } })).toBe('tech.change.part.request');
+    expect(changeLabelKey({ type: 'part.request.cancel', payload: { requestId: 'r1' } })).toBe('tech.change.part.request.cancel');
+    const missing = languages.flatMap(([lang, tree]) => ['part.request', 'part.request.cancel'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
+    expect(missing).toEqual([]);
+  });
+
   it('labels videos and documents as files, not photos', () => {
     expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'file', fileName: 'a.mp4' } })).toBe('tech.change.file');
     expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'photo' } })).toBe('tech.change.photo.add');

@@ -51,7 +51,16 @@ export type TenantSettings = {
   codeCheckEnabled?: boolean;
   /** Which codes work must carry before it can be completed (0.31.0); null = the older "cause on breakdown work" rule. */
   requiredCodes?: RequiredCodes | null;
+  /** 0.34.0: cycle counting, ABC classes and unit condition, and the prefix of transfer shipments. */
+  inventory?: InventorySettingsValues; shipmentNumberPrefix?: string;
 };
+/** 0.34.0: cycle counting and unit condition. dailyLines is store id → lines a day (a store not listed keeps up with the intervals). */
+export type InventorySettingsValues = {
+  cycleCounting: boolean; cycleCountingSince?: string | null; abcShareA: number; abcShareB: number; intervalA: number; intervalB: number; intervalC: number;
+  dailyLines: Record<string, number>; trackUnitCondition: boolean; refurbishedRate: number; usedRate: number;
+};
+/** 0.34.0: one store's classed lines and the lines a day that keep up with the intervals. */
+export type KeepUp = { storeId: string; code: string; levelsA: number; levelsB: number; levelsC: number; keepUp: number };
 /** The codes a work order needs to complete: which of the three, for which kinds of work, and for any work where the asset was down. */
 export type RequiredCodes = { symptom: boolean; cause: boolean; remedy: boolean; workTypes: WorkType[]; whenAssetWasDown: boolean };
 export type SlaTarget = { priority: WorkPriority; respondMinutes?: number | null; completeMinutes?: number | null };
@@ -321,6 +330,8 @@ export type WorkOrderDetail = {
   planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; totalCost: number };
   contractors: ContractorLine[]; contractId?: string | null; contract?: { id: string; number: string; title: string; companyName: string } | null; coveredBy?: CoveredBy | null;
   dueAt?: string | null; dueFromTarget: boolean; startBy?: string | null; respondedAt?: string | null; sla: SlaView;
+  /** 0.34.0: when the store keeper said the parts are set aside for it. */
+  partsReadyAt?: string | null;
   allowedTransitions: WorkOrderStatus[]; isOverdue: boolean; createdAt: string; updatedAt?: string; legacyRef?: string; rowVersion: string;
   /** 0.12.0: the work template it was made from (documents shown, not copied), its own recipients, its group and the group's comments. */
   template?: { id: string; code: string; name: string; expectedStopHours?: number | null; documents: { id: string; fileName: string; contentType: string; size: number }[] } | null;
@@ -503,20 +514,34 @@ export type MeterItem = { id: string; code: string; name: string; assetId: strin
 export type MeterReadingItem = { id: string; value: number; readAt: string; note?: string; source: string; byName?: string; workOrderId?: string };
 
 // ---------------- Inventory ----------------
-export type StockTransactionType = 'Receipt' | 'Issue' | 'Return' | 'Adjustment' | 'TransferOut' | 'TransferIn';
-export type StoreItem = { id: string; code: string; name: string; siteId: string; siteName: string; description?: string; isActive: boolean; parts: number; stockValue: number };
+export type StockTransactionType = 'Receipt' | 'Issue' | 'Return' | 'Adjustment' | 'TransferOut' | 'TransferIn' | 'KitOut' | 'KitIn';
+export type StoreItem = { id: string; code: string; name: string; siteId: string; siteName: string; description?: string; isActive: boolean; parts: number; stockValue: number;
+  /** 0.34.0: the bin parts for jobs are set aside in (null = none). */ stagingBin?: string | null };
 export type PartListItem = {
   id: string; partNumber: string; name: string; manufacturer?: string; unitOfMeasure: string; groupName?: string; averageCost: number; isCritical: boolean; isShelfItem: boolean;
   isActive: boolean; onHand: number; reserved: number; available: number; onOrder: number; low: boolean; value: number;
   /** 0.24.0: its stock is serial units. */
   isSerialTracked?: boolean;
+  /** 0.34.0: its ABC class in the chosen store (only when a store is chosen). */
+  abcClass?: AbcClass | null;
+};
+/** 0.34.0 */
+export type AbcClass = 'A' | 'B' | 'C';
+/** 0.34.0: one week of the cycle view (its first day, and how many lines of each class fall due). */
+export type WeekLoad = { weekStart: string; a: number; b: number; c: number };
+/** 0.34.0: one store on the Cycle counts tab. */
+export type CycleStoreView = {
+  storeId: string; code: string; name: string; dueToday: number; overdue: number; dailyLines: number; nextWeeks: WeekLoad[];
+  summary: { a: number; b: number; c: number; valueA: number; valueB: number; valueC: number }; openCycleCountId: string | null;
 };
 export type PartLookup = { id: string; partNumber: string; name: string; /** 0.28.0: name is in the reader's language; purchasing lines take this main name. */ mainName?: string | null; unitOfMeasure: string; averageCost: number; lastPurchasePrice?: number; isShelfItem: boolean; preferredSupplierId?: string; onHand: number;
   /** How many the asset's spare-parts list says (only when looked up for an asset). */
   onAsset?: number | null };
 export type StockLevelItem = { id: string; storeId: string; storeCode: string; storeName: string; bin?: string; minLevel: number; reorderLevel: number; maxLevel: number; reorderQuantity: number; quantityOnHand: number;
   /** Reserved for open work orders' planned parts; available = on hand − reserved (may be negative). */
-  reserved: number; available: number };
+  reserved: number; available: number;
+  /** 0.34.0: the ABC class, the value it was ranked on, whether it was set by hand, and the count dates. */
+  abcClass?: AbcClass | null; abcValue?: number | null; abcPinned?: boolean; nextCountOn?: string | null; lastCountedOn?: string | null };
 export type PartDetail = {
   /** 0.28.0: the Arabic name, raw as stored. */ nameAr?: string | null;
   id: string; partNumber: string; name: string; specification?: string; manufacturer?: string; manufacturerPartNumber?: string; unitOfMeasure: string; groupId?: string; groupName?: string;
@@ -531,6 +556,8 @@ export type PartDetail = {
   legacyRef?: string; rowVersion: string;
   /** 0.24.0: each piece is a unit with a serial number; its life in months gives each unit's end of life. */
   isSerialTracked?: boolean; unitLifeMonths?: number | null;
+  /** 0.34.0: stock on a shipment still on the road, per receiving store. */
+  inTransit?: { toStoreId: string; code?: string | null; quantity: number }[];
 };
 export type StockTransactionItem = {
   id: string; type: StockTransactionType; date: string; partId: string; partNumber: string; partName: string; unit: string; storeId: string; storeCode: string;
@@ -675,10 +702,11 @@ export type UnitRow = {
   id: string; assetNumber: string; serialNumber?: string | null; partId: string; partNumber?: string | null; partName?: string | null; state: UnitState;
   storeId?: string | null; storeName?: string | null; fittedToId?: string | null; fittedToNumber?: string | null; fittedToName?: string | null;
   siteId: string; siteName?: string | null; endOfLifeOn?: string | null; repairCount: number; repairCost: number;
+  /** 0.34.0: New, Refurbished or Used; a unit with none reads New. */ condition?: 'New' | 'Refurbished' | 'Used';
 };
 /** The units list answers at most 500 rows; capped says more matched (0.26.1). */
 export type UnitList = { items: UnitRow[]; capped: boolean };
-export type UnitMovementKind = 'Received' | 'Registered' | 'Fitted' | 'Removed' | 'SentForRepair' | 'BackFromRepair' | 'Scrapped' | 'Transferred';
+export type UnitMovementKind = 'Received' | 'Registered' | 'Fitted' | 'Removed' | 'SentForRepair' | 'BackFromRepair' | 'Scrapped' | 'Transferred' | 'ConditionChanged';
 export type UnitOutcome = 'Store' | 'Repair' | 'Scrap';
 export type UnitMovement = {
   kind: UnitMovementKind; at: string; storeId?: string | null; storeName?: string | null; assetId?: string | null; assetNumber?: string | null; assetName?: string | null;

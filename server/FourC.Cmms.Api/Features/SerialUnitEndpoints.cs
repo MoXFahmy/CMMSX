@@ -23,17 +23,19 @@ public static class SerialUnitEndpoints
     public sealed record StoreMoveInput(Guid? StoreId, string? Note);
     public sealed record NoteInput(string? Note);
     public sealed record BackInput(Guid? StoreId, decimal? Cost, string? Note);
-    public sealed record FoundInput(Guid? StoreId, string? Serial, string? Note);
+    public sealed record FoundInput(Guid? StoreId, string? Serial, string? Note, string? Condition = null);
+    /// <param name="Condition">New, Refurbished or Used (0.34.0).</param>
+    public sealed record ConditionInput(string? Condition);
     public sealed record FittedInput(Guid? AssetId, string? Serial, string? Note);
     public sealed record MakeUnitInput(Guid? PartId);
 
     /// <summary>A unit as the lists show it. <c>State</c>: InStore, Fitted, AtRepair or Scrapped.</summary>
     public sealed record UnitRow(Guid Id, string AssetNumber, string? SerialNumber, Guid? PartId, string? PartNumber, string? PartName, string State,
         Guid? StoreId, string? StoreName, Guid? FittedToId, string? FittedToNumber, string? FittedToName, Guid SiteId, string? SiteName, DateOnly? EndOfLifeOn,
-        int RepairCount, decimal RepairCost);
+        int RepairCount, decimal RepairCost, string Condition);
 
     private sealed record UnitBase(Guid Id, string AssetNumber, string? SerialNumber, Guid? PartId, string? PartNumber, string? PartName, string State,
-        Guid? StoreId, Guid? FittedToId, Guid SiteId, DateOnly? EndOfLifeOn, int RepairCount, decimal RepairCost);
+        Guid? StoreId, Guid? FittedToId, Guid SiteId, DateOnly? EndOfLifeOn, int RepairCount, decimal RepairCost, UnitCondition? Condition);
 
     /// <summary>
     /// Units as the lists show them. The names of their stores, sites and assets are looked up afterwards: an <c>AllSites()</c>
@@ -47,7 +49,7 @@ public static class SerialUnitEndpoints
             a.Status == AssetStatus.Disposed ? "Scrapped" : a.Status == AssetStatus.UnderRepair ? "AtRepair" : a.ParentAssetId != null ? "Fitted" : "InStore",
             a.StoreId, a.ParentAssetId, a.SiteId, a.EndOfLifeOn,
             db.UnitMovements.Count(m => m.UnitId == a.Id && m.Kind == UnitMovementKind.BackFromRepair),
-            db.UnitMovements.Where(m => m.UnitId == a.Id && m.Kind == UnitMovementKind.BackFromRepair).Sum(m => m.Cost) ?? 0)).ToListAsync(ct);
+            db.UnitMovements.Where(m => m.UnitId == a.Id && m.Kind == UnitMovementKind.BackFromRepair).Sum(m => m.Cost) ?? 0, a.Condition)).ToListAsync(ct);
         var storeIds = rows.Where(r => r.StoreId != null).Select(r => r.StoreId!.Value).Distinct().ToList();
         var parentIds = rows.Where(r => r.FittedToId != null).Select(r => r.FittedToId!.Value).Distinct().ToList();
         var siteIds = rows.Select(r => r.SiteId).Distinct().ToList();
@@ -57,7 +59,7 @@ public static class SerialUnitEndpoints
         return rows.Select(r => new UnitRow(r.Id, r.AssetNumber, r.SerialNumber, r.PartId, r.PartNumber, r.PartName, r.State,
             r.StoreId, r.StoreId is { } st ? stores.GetValueOrDefault(st) : null,
             r.FittedToId, r.FittedToId is { } f ? parents.GetValueOrDefault(f)?.AssetNumber : null, r.FittedToId is { } f2 ? parents.GetValueOrDefault(f2)?.Name : null,
-            r.SiteId, sites.GetValueOrDefault(r.SiteId), r.EndOfLifeOn, r.RepairCount, r.RepairCost)).ToList();
+            r.SiteId, sites.GetValueOrDefault(r.SiteId), r.EndOfLifeOn, r.RepairCount, r.RepairCost, (r.Condition ?? UnitCondition.New).ToString())).ToList();
     }
 
     private static async Task<Store> StoreAsync(CmmsDbContext db, Guid? id, CancellationToken ct) =>
@@ -94,6 +96,8 @@ public static class SerialUnitEndpoints
     internal static UnitOutcome? OutcomeOf(string? text) =>
         Enum.TryParse<UnitOutcome>(text?.Trim(), ignoreCase: true, out var o) && Enum.IsDefined(o) && !int.TryParse(text, out _) ? o : null;
 
+    private const string ConditionChoice = "Choose the unit's condition.";
+
     /// <summary>The most units a list answers with.</summary>
     internal const int UnitListCap = 500;
 
@@ -119,6 +123,7 @@ public static class SerialUnitEndpoints
             if (!part.IsSerialTracked)
             {
                 if (part.IsShelfItem) throw new DomainException(UnitRules.SerialShelf);
+                await KitEndpoints.CheckSwitchAsync(db, part, serial: true, shelf: false, ct); // 0.34.0
                 var stores = i.Stores ?? [];
                 if (stores.GroupBy(s => s.StoreId).Any(g => g.Count() > 1)) throw new DomainException("Each store can be listed only once.");
                 var given = stores.ToDictionary(s => s.StoreId, s => UnitRules.CleanSerials(s.Serials ?? []));
@@ -144,6 +149,7 @@ public static class SerialUnitEndpoints
                     current.UnitLifeMonths = i.UnitLifeMonths;
                     current.IsSerialTracked = true;
                     await db.SaveChangesAsync(tk);
+                    await AbcService.ClearAsync(db, id, tk); // a serial part is not classed or counted by class (0.34.0)
                     // Every store holding the part, at every site: a store left without units would be stuck (its stock can't move any more).
                     var levels = await db.StockLevels.AllSites().Where(l => l.PartId == id && l.QuantityOnHand != 0).Select(l => new { l.StoreId, l.QuantityOnHand, l.Store!.Code }).ToListAsync(tk);
                     var visible = await db.Stores.Select(s => s.Id).ToListAsync(tk);
@@ -245,15 +251,37 @@ public static class SerialUnitEndpoints
         api.MapPost("/serial-units/{id:guid}/scrap", (Guid id, NoteInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
             OnUnitAsync(db, id, (u, tk) => SerialUnits.ScrapAsync(db, ctx, u, i.Note, DateTimeOffset.UtcNow, tk), ct)).RequirePermission(Permissions.InventoryTransact);
 
+        // A unit's condition by hand (0.34.0): recorded on its history, no stock posted; the unit's value follows the new condition from now on.
+        api.MapPut("/serial-units/{id:guid}/condition", async (Guid id, ConditionInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            var unit = await db.Assets.FirstOrDefaultAsync(a => a.Id == id && a.PartId != null, ct);
+            if (unit is null) return Results.NotFound();
+            if (!(await SlaQueries.SettingsAsync(db, ct)).Inventory.TrackUnitCondition) throw new DomainException(UnitConditions.TurnOnFirst);
+            var condition = UnitConditions.Parse(i.Condition) ?? throw new DomainException(ConditionChoice);
+            if (UnitRules.StateOf(unit) == UnitState.Scrapped) throw new DomainException("This unit is already scrapped.");
+            var was = unit.Condition ?? UnitCondition.New;
+            if (was != condition)
+            {
+                unit.Condition = condition;
+                SerialUnits.RecordConditionChange(db, ctx, unit, was, condition, DateTimeOffset.UtcNow);
+                await db.SaveChangesAsync(ct);
+            }
+            return Results.Ok(new { unit.Id });
+        }).RequirePermission(Permissions.InventoryManage);
+
         api.MapPost("/parts/{id:guid}/units/found", async (Guid id, FoundInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
             var part = await SerialPartAsync(db, id, ct);
             var store = await StoreAsync(db, i.StoreId, ct);
             var serial = SerialOf(i.Serial);
+            // The condition is read only while conditions are on: with them off the unit is New whatever the request says (0.34.0).
+            UnitCondition? condition = null;
+            if ((await SlaQueries.SettingsAsync(db, ct)).Inventory.TrackUnitCondition && i.Condition.Clean() is { } named)
+                condition = UnitConditions.Parse(named) ?? throw new DomainException(ConditionChoice);
             await SerialUnits.CheckNewSerialsAsync(db, part, [serial], 1, ct);
             var units = await db.InTransactionAsync(async tk =>
             {
-                var made = await SerialUnits.RegisterInStoreAsync(db, ctx, part, store, [serial], moveStock: true, i.Note.Clean() ?? "Unit found", tk);
+                var made = await SerialUnits.RegisterInStoreAsync(db, ctx, part, store, [serial], moveStock: true, i.Note.Clean() ?? "Unit found", tk, condition);
                 await db.SaveChangesAsync(tk);
                 return made;
             }, ct);
@@ -286,9 +314,11 @@ public static class SerialUnitEndpoints
         }).RequirePermission(Permissions.AssetsEdit);
 
         // ---- Lists and history ----
-        api.MapGet("/serial-units", async (CmmsDbContext db, Guid? partId, string? state, Guid? storeId, Guid? siteId, int? endingWithinDays, string? search, CancellationToken ct) =>
+        api.MapGet("/serial-units", async (CmmsDbContext db, Guid? partId, string? state, Guid? storeId, Guid? siteId, int? endingWithinDays, string? search, string? condition, CancellationToken ct) =>
         {
             var q = db.Assets.AsNoTracking().Where(a => a.PartId != null);
+            // A unit with no condition recorded is New.
+            if (UnitConditions.Parse(condition) is { } only) q = only == UnitCondition.New ? q.Where(a => a.Condition == null || a.Condition == UnitCondition.New) : q.Where(a => a.Condition == only);
             if (partId is not null) q = q.Where(a => a.PartId == partId);
             if (storeId is not null) q = q.Where(a => a.StoreId == storeId);
             if (siteId is not null) q = q.Where(a => a.SiteId == siteId);
@@ -342,7 +372,7 @@ public static class SerialUnitEndpoints
             return Results.Ok(new
             {
                 r.Id, r.AssetNumber, r.SerialNumber, r.PartId, r.PartNumber, r.PartName, r.State, r.StoreId, r.StoreName, r.FittedToId, r.FittedToNumber, r.FittedToName,
-                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, Movements = movements,
+                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, r.Condition, Movements = movements,
             });
         }).RequirePermission(Permissions.InventoryView);
 

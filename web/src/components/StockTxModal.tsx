@@ -12,6 +12,8 @@ import { CostCentrePicker } from './CostCentrePicker';
 import { PartPicker, useStores } from './PartPicker';
 import { SerialsBox, serialsError } from './SerialsBox';
 import { parseSerials } from '@/pages/inventory/units';
+import { defaultMode, type TransferMode } from '@/pages/inventory/transferMode';
+import { useDestinations } from '@/pages/inventory/ShipmentDialogs';
 import { WorkOrderPicker } from './WorkOrderPicker';
 import { fmtPrice, fmtQty, handleFormError, notifySuccess, toIsoDate } from './utils';
 
@@ -38,6 +40,9 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
   const [conflict, setConflict] = useState<ReservedConflict | null>(null);
   // A serial part's receipt (0.24.0): a serial number for each piece.
   const [serials, setSerials] = useState('');
+  // A transfer's mode when the person chose one; until then it follows the stores (0.34.0).
+  const [pickedMode, setPickedMode] = useState<TransferMode | null>(null);
+  const { data: destinations } = useDestinations(opened && kind === 'transfer');
   const form = useForm({
     initialValues: {
       partId: '' as string | null, storeId: '' as string | null, toStoreId: '' as string | null, quantity: '' as number | '', unitCost: '' as number | '', date: new Date() as Date | string | null,
@@ -49,7 +54,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
     if (!opened) return;
     form.setValues({ partId: defaults?.partId ?? null, storeId: defaults?.storeId ?? (stores?.length === 1 ? stores[0].id : null), toStoreId: null, quantity: defaults?.quantity ?? '', unitCost: '', date: new Date(),
       supplierId: null, reference: '', batchNumber: '', expiryDate: null, workOrderId: defaults?.workOrderId ?? null, locationId: null, notes: '', costCentreId: null });
-    form.clearErrors(); setPart(null); setTarget('wo'); setDirection('remove'); setConflict(null); setSerials('');
+    form.clearErrors(); setPart(null); setTarget('wo'); setDirection('remove'); setConflict(null); setSerials(''); setPickedMode(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened]);
   const v = form.getValues();
@@ -61,11 +66,17 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail?.id]);
   const shelf = detail?.isShelfItem ?? part?.isShelfItem ?? false;
+  const serial = !!detail?.isSerialTracked;
   const serialReceipt = kind === 'receive' && !!detail?.isSerialTracked;
   const storeOpts = useMemo(() => (stores ?? []).filter((s) => s.isActive).map((s) => {
     const lvl = detail?.levels.find((l) => l.storeId === s.id);
     return { value: s.id, label: detail ? `${s.code} (${fmtQty(lvl?.quantityOnHand ?? 0)} ${detail.unitOfMeasure})` : `${s.code} · ${s.name}` };
   }), [stores, detail]);
+  // Where the stores are decides whether a transfer ships: the sending store's site id comes from the stores the person sees, the receiving store's from the destinations.
+  const fromSite = (stores ?? []).find((s) => s.id === v.storeId)?.siteId ?? null;
+  const toSite = (destinations ?? []).find((d) => d.id === v.toStoreId)?.siteId ?? null;
+  const mode: TransferMode = serial ? 'now' : pickedMode ?? defaultMode(fromSite, toSite, serial);
+  const toOpts = useMemo(() => (destinations ?? []).filter((d) => d.id !== v.storeId).map((d) => ({ value: d.id, label: `${d.code} · ${d.name} (${d.siteName})` })), [destinations, v.storeId]);
   const onHand = detail?.levels.find((l) => l.storeId === v.storeId)?.quantityOnHand;
   const batches = (detail?.batches ?? []).filter((b) => b.storeId === v.storeId && b.quantity > 0);
   const locOpts = useMemo(() => (h ? (h.sites ?? []).flatMap((s) => locationOptions(h.locations, s.id).map((o) => ({ ...o, label: `${s.name} › ${o.label}` }))) : []), [h]);
@@ -83,8 +94,8 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
         await post(`/inventory/${kind}`, { ...base, storeId: x.storeId, workOrderId: target === 'wo' ? x.workOrderId : null, locationId: target === 'location' ? x.locationId : null,
           costCentreId: target === 'location' ? x.costCentreId : null });
       else if (kind === 'adjust') await post('/inventory/adjust', { ...base, storeId: x.storeId, quantity: (direction === 'remove' ? -1 : 1) * Number(x.quantity || 0), notes: x.notes });
-      else await post('/inventory/transfer', { ...base, fromStoreId: x.storeId, toStoreId: x.toStoreId });
-      notifySuccess(t(`inv.done.${kind}`));
+      else await post('/inventory/transfer', { ...base, fromStoreId: x.storeId, toStoreId: x.toStoreId, mode });
+      notifySuccess(t(kind === 'transfer' && mode === 'ship' ? 'inv.ship.shipped' : `inv.done.${kind}`));
       await Promise.all([qc.invalidateQueries({ queryKey: ['part'] }), qc.invalidateQueries({ queryKey: ['parts'] }), qc.invalidateQueries({ queryKey: ['stock-tx'] }),
         qc.invalidateQueries({ queryKey: ['stores'] }), qc.invalidateQueries({ queryKey: ['part-lookup'] }), qc.invalidateQueries({ queryKey: ['proposal'] })]);
       await onDone?.();
@@ -104,9 +115,15 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label={kind === 'transfer' ? t('inv.fromStore') : t('inv.store')} required data={storeOpts} {...form.getInputProps('storeId')} searchable />
             {kind === 'transfer'
-              ? <Select label={t('inv.toStore')} required data={storeOpts.filter((o) => o.value !== v.storeId)} {...form.getInputProps('toStoreId')} searchable />
+              ? <Select label={t('inv.toStore')} required data={toOpts} {...form.getInputProps('toStoreId')} searchable />
               : <DateInput label={t('inv.date')} required maxDate={new Date()} valueFormat="DD MMM YYYY" {...form.getInputProps('date')} />}
           </SimpleGrid>
+          {kind === 'transfer' && !serial && (
+            <div>
+              <SegmentedControl value={mode} onChange={(x) => setPickedMode(x as TransferMode)} data={[{ value: 'now', label: t('inv.ship.modeNow') }, { value: 'ship', label: t('inv.ship.modeShip') }]} />
+              <Text fz="xs" c="dimmed" mt={4}>{t(mode === 'ship' ? 'inv.ship.modeShipHint' : 'inv.ship.modeNowHint')}</Text>
+            </div>
+          )}
           {kind === 'adjust' && <SegmentedControl value={direction} onChange={(x) => setDirection(x as 'add' | 'remove')} data={[{ value: 'remove', label: t('inv.adjustRemove') }, { value: 'add', label: t('inv.adjustAdd') }]} />}
           <SimpleGrid cols={{ base: 1, sm: kind === 'receive' ? 2 : 1 }}>
             <NumberInput label={`${t('inv.quantity')}${detail ? ` (${detail.unitOfMeasure})` : ''}`} required min={0} decimalScale={3} {...form.getInputProps('quantity')}
@@ -154,7 +171,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
           )}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={form.submitting} color={conflict ? 'orange' : undefined}>{conflict ? t(kind === 'transfer' ? 'plan.transferAnyway' : 'plan.issueAnyway') : t(`inv.tx.${kind}`)}</Button>
+            <Button type="submit" loading={form.submitting} color={conflict ? 'orange' : undefined}>{conflict ? t(kind === 'transfer' ? (mode === 'ship' ? 'inv.ship.shipAnyway' : 'plan.transferAnyway') : 'plan.issueAnyway') : t(kind === 'transfer' && mode === 'ship' ? 'inv.ship.ship' : `inv.tx.${kind}`)}</Button>
           </Group>
         </Stack>
       </form>

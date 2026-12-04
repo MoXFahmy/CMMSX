@@ -5,7 +5,9 @@ namespace FourC.Cmms.Core.Inventory;
 
 /// <summary>A planned line of an open work order, as the reservation rules see it.</summary>
 /// <param name="StillReserved">Planned less net issued, never below 0 (see <see cref="Reservations.StillReserved"/>).</param>
-public sealed record PlanLine(Guid LineId, Guid WorkOrderId, string WorkOrderNumber, DateOnly? DueDate, DateOnly? PlannedStart, decimal StillReserved);
+/// <param name="Staged">What the store keeper has set aside for this line; only what is still reserved of it counts.</param>
+public sealed record PlanLine(Guid LineId, Guid WorkOrderId, string WorkOrderNumber, DateOnly? DueDate, DateOnly? PlannedStart,
+    decimal StillReserved, decimal Staged = 0);
 
 /// <summary>A work order that a stock move would leave short, or more short, and by how much more.</summary>
 public sealed record ShortfallChange(Guid WorkOrderId, string WorkOrderNumber, decimal MoreShort);
@@ -32,21 +34,43 @@ public static class Reservations
         WorkOrderWorkflow.IsActive(status) ? Math.Max(planned - netIssued, 0m) : 0m;
 
     /// <summary>
-    /// How short each line is when a store's on-hand stock goes to its open jobs in order of need: due date, then planned
-    /// start, then work order number (undated last). On hand below zero counts as none.
+    /// How short each line is when a store's on-hand stock goes to its open jobs: first each job's staged stock (never more than
+    /// it still reserves), then what is left in order of need: due date, then planned start, then work order number (undated
+    /// last). On hand below zero counts as none. With nothing staged, only the second step applies.
     /// </summary>
     public static IReadOnlyDictionary<Guid, decimal> Shortages(decimal onHand, IEnumerable<PlanLine> lines)
     {
         var left = Math.Max(onHand, 0m);
-        var result = new Dictionary<Guid, decimal>();
-        foreach (var l in InOrderOfNeed(lines))
+        var ordered = InOrderOfNeed(lines).ToList();
+        var given = new Dictionary<Guid, decimal>();
+        foreach (var l in ordered)
         {
-            var covered = Math.Min(left, l.StillReserved);
+            var staged = Math.Min(left, StagedOf(l));
+            left -= staged;
+            given[l.LineId] = staged;
+        }
+        var result = new Dictionary<Guid, decimal>();
+        foreach (var l in ordered)
+        {
+            var covered = Math.Min(left, l.StillReserved - given[l.LineId]);
             left -= covered;
-            result[l.LineId] = l.StillReserved - covered;
+            result[l.LineId] = l.StillReserved - given[l.LineId] - covered;
         }
         return result;
     }
+
+    /// <summary>
+    /// How much more of a line can be staged now: what it still reserves, limited by the on-hand stock that the other lines'
+    /// staged quantities have not already taken.
+    /// </summary>
+    public static decimal CanStage(decimal onHand, IReadOnlyList<PlanLine> lines, Guid lineId)
+    {
+        var line = lines.First(l => l.LineId == lineId);
+        var others = lines.Where(l => l.LineId != lineId).Sum(StagedOf);
+        return Math.Min(line.StillReserved, Math.Max(Math.Max(onHand, 0m) - others, 0m));
+    }
+
+    private static decimal StagedOf(PlanLine l) => Math.Min(l.Staged, l.StillReserved);
 
     /// <summary>
     /// The other work orders that taking <paramref name="quantity"/> out of the store would leave short or more short.
@@ -61,7 +85,7 @@ public static class Reservations
             if (l.WorkOrderId != toWorkOrderId || own <= 0) return l;
             var used = Math.Min(own, l.StillReserved);
             own -= used;
-            return l with { StillReserved = l.StillReserved - used };
+            return l with { StillReserved = l.StillReserved - used, Staged = Math.Max(l.Staged - used, 0m) };
         }).ToList();
         var now = ShortByWorkOrder(Shortages(onHand - quantity, after), after);
         return lines.Where(l => l.WorkOrderId != toWorkOrderId).DistinctBy(l => l.WorkOrderId)

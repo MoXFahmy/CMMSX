@@ -39,6 +39,9 @@ public static partial class TechEndpoints
 
     /// <summary>A part used on, returned from or issued to a job (0.11.0); a planned line's store is used when no store is given.</summary>
     private sealed record PartPayload(Guid PartId, Guid? StoreId, decimal Quantity, Guid? LineId = null, Guid? WorkOrderId = null);
+    /// <summary>A request for more of a part on a job (0.34.0): the job's own line's store wins over StoreId; NeededBy defaults to the job's planned start, else today.</summary>
+    private sealed record PartRequestPayload(Guid PartId, Guid? StoreId, decimal Quantity, DateOnly? NeededBy = null);
+    private sealed record PartRequestCancelPayload(Guid RequestId);
     /// <summary>A delivery received against a purchase order line on the phone (0.11.0).</summary>
     private sealed record ReceivePayload(Guid PurchaseOrderId, Guid LineId, decimal Quantity, Guid? StoreId = null, string? BatchNumber = null, DateOnly? ExpiryDate = null);
     /// <summary>A serial unit fitted to one of the job's assets (0.24.0).</summary>
@@ -336,8 +339,29 @@ public static partial class TechEndpoints
                 // Someone who can't take parts from the store asks for them instead (the store keeper issues them).
                 var note = allowed.Contains(Permissions.InventoryTransact)
                     ? await PhoneStock.UseAsync(db, ctx, w, p.PartId, store, p.Quantity, at, ct)
-                    : await PhoneStock.AskAsync(db, w, p.PartId, store, p.Quantity, ct);
+                    : await PhoneStock.AskAsync(db, ctx, w, p.PartId, store, p.Quantity, input.ClientId.ToString(), ct);
                 return new Answer("done", note);
+            }
+            case "part.request":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var w = await WorkOrderAsync(db, input.WorkOrderId, ct);
+                RequireNotClosed(w);
+                var p = Read<PartRequestPayload>(input.Payload, options);
+                await PartRequests.RequestAsync(db, ctx, w, p.PartId, p.StoreId, p.Quantity, p.NeededBy, input.ClientId.ToString(), ct);
+                await db.SaveChangesAsync(ct);
+                return new Answer("done");
+            }
+            case "part.request.cancel":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var cancel = Read<PartRequestCancelPayload>(input.Payload, options);
+                // A closed or cancelled job can't be changed, so its requests can't be taken back either (a missing request is answered by CancelAsync).
+                if (await db.PartRequests.Where(r => r.Id == cancel.RequestId).Select(r => (Guid?)r.WorkOrderId).FirstOrDefaultAsync(ct) is { } requestJob)
+                    RequireNotClosed(await WorkOrderAsync(db, requestJob, ct));
+                await PartRequests.CancelAsync(db, ctx, cancel.RequestId, ct);
+                await db.SaveChangesAsync(ct);
+                return new Answer("done");
             }
             case "stock.issue":
             {

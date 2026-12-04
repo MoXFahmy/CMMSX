@@ -65,7 +65,7 @@ public static partial class TechEndpoints
                     // The job's own stop: completing it ends the stop and fills the downtime from it.
                     Downtime = db.DowntimeEvents.Where(e => e.Id == w.DowntimeEventId).Select(e => new { e.StartedAt, e.EndedAt }).FirstOrDefault(),
                     w.LocationId, LocationPath = w.Location == null ? null : w.Location.Path, LocationNotes = w.Location == null ? null : ar && w.Location.NotesToTechnicianAr != null ? w.Location.NotesToTechnicianAr : w.Location.NotesToTechnician,
-                    w.AccessWindows, w.OnlyWhenStopped, w.GroupId, w.PmTaskId, w.SymptomId, w.FailureCodeId, w.RemedyId,
+                    w.AccessWindows, w.OnlyWhenStopped, w.GroupId, w.PartsReadyAt, w.PmTaskId, w.SymptomId, w.FailureCodeId, w.RemedyId,
                     // Where the job sits for its code history (0.31.0): as the code-history endpoint reads it.
                     w.AssetId, HistoryCategoryId = w.Asset != null ? w.Asset.CategoryId : null,
                     HistoryMaker = w.Asset != null ? w.Asset.Manufacturer : null, HistoryModel = w.Asset != null ? w.Asset.Model : null,
@@ -110,7 +110,11 @@ public static partial class TechEndpoints
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             // Planned parts with what is already issued (net of returns) per part and store, and each site's default store (0.11.0).
             var planned = (await db.WorkOrderParts.AsNoTracking().Where(p => ids.Contains(p.WorkOrderId)).OrderBy(p => p.CreatedAt)
-                .Select(p => new { p.WorkOrderId, p.Id, p.PartId, p.StoreId, p.Quantity }).ToListAsync(ct)).ToLookup(p => p.WorkOrderId);
+                .Select(p => new { p.WorkOrderId, p.Id, p.PartId, p.StoreId, p.Quantity, p.StagedQuantity }).ToListAsync(ct)).ToLookup(p => p.WorkOrderId);
+            // Requests for more of a part (0.34.0): the open ones and the ones the store filled, with who asked (cancelled ones are gone from the list).
+            var requests = (await db.PartRequests.AsNoTracking().Where(r => ids.Contains(r.WorkOrderId) && r.Status != PartRequestStatus.Cancelled)
+                    .OrderBy(r => r.RequestedAt).Select(r => new { r.WorkOrderId, r.PartId, r.Id, r.Quantity, r.Status, r.RequestedById, r.RequestedAt }).ToListAsync(ct))
+                .ToLookup(r => (r.WorkOrderId, r.PartId));
             var issued = (await db.StockTransactions.AsNoTracking()
                     .Where(t => t.WorkOrderId != null && ids.Contains(t.WorkOrderId.Value) && (t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Issue || t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Return))
                     .GroupBy(t => new { t.WorkOrderId, t.PartId, t.StoreId }).Select(g => new { g.Key.WorkOrderId, g.Key.PartId, g.Key.StoreId, Net = -g.Sum(t => t.Quantity) }).ToListAsync(ct))
@@ -172,8 +176,12 @@ public static partial class TechEndpoints
                     Comments = comments[j.Id].Take(CommentsPerJob).Select(c => new { c.Body, c.UserName, c.CreatedAt }),
                     MyLabor = labor[j.Id].Select(l => new { l.WorkDate, l.Hours, l.OvertimeHours, l.Notes }),
                     HasLabor = withLabor.Contains(j.Id),
+                    // Parts ready (0.34.0): when the store keeper said the job's parts are waiting; each line carries what is staged for it and the requests on it.
+                    PartsReady = j.PartsReadyAt,
                     PlannedLines = planned[j.Id].Select(p => new { p.Id, p.PartId, p.StoreId, p.Quantity,
-                        Issued = p.StoreId is { } st ? issued.GetValueOrDefault((j.Id, p.PartId, st)) : 0m }),
+                        Issued = p.StoreId is { } st ? issued.GetValueOrDefault((j.Id, p.PartId, st)) : 0m, Staged = p.StagedQuantity,
+                        Requests = requests[(j.Id, p.PartId)].Select(r => new { r.Id, r.Quantity, r.Status,
+                            State = r.Status == PartRequestStatus.Done ? "used" : j.PartsReadyAt != null && j.PartsReadyAt >= r.RequestedAt ? "ready" : "requested", Mine = r.RequestedById == ctx.UserId }) }),
                     // Parts issued to the job with no planned line for that part and store, so the phone shows them and can give them back.
                     UsedParts = issued.Where(x => x.Key.Item1 == j.Id && x.Value > 0 && !planned[j.Id].Any(p => p.PartId == x.Key.PartId && p.StoreId == x.Key.StoreId))
                         .Select(x => new { x.Key.PartId, x.Key.StoreId, Issued = x.Value }),
@@ -252,30 +260,32 @@ public static partial class TechEndpoints
                 .GroupBy(a => a.EntityId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.IsPrimaryImage).ThenBy(a => a.CreatedAt).First().Id);
             var parts = await db.Parts.AsNoTracking().Where(p => partIds.Contains(p.Id)).OrderBy(p => p.PartNumber)
                 .Select(p => new { p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name,
-                    OtherName = p.NameAr == null ? null : ar ? p.Name : p.NameAr, p.UnitOfMeasure, p.Barcode, p.IsShelfItem, p.AllowNegativeStock, p.IsSerialTracked }).ToListAsync(ct);
+                    OtherName = p.NameAr == null ? null : ar ? p.Name : p.NameAr, p.UnitOfMeasure, p.Barcode, p.IsShelfItem, p.AllowNegativeStock, p.IsSerialTracked, p.IsKit }).ToListAsync(ct);
             // Serial units in store at my sites (0.24.0), newest first, for Fit a unit offline.
             var spareUnits = await db.Assets.AllSites().AsNoTracking()
                 .Where(a => a.PartId != null && a.StoreId != null && storeIds.Contains(a.StoreId.Value) && a.ParentAssetId == null
                             && a.Status != FourC.Cmms.Core.Assets.AssetStatus.Disposed && a.Status != FourC.Cmms.Core.Assets.AssetStatus.UnderRepair)
-                .OrderByDescending(a => a.CreatedAt).Take(MaxSpareUnits).Select(a => new { a.Id, a.AssetNumber, a.SerialNumber, a.PartId, a.StoreId }).ToListAsync(ct);
+                .OrderByDescending(a => a.CreatedAt).Take(MaxSpareUnits).Select(a => new { a.Id, a.AssetNumber, a.SerialNumber, a.PartId, a.StoreId, Condition = a.Condition ?? FourC.Cmms.Core.Inventory.UnitCondition.New }).ToListAsync(ct);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
             var body = new
             {
                 Stores = stores,
                 Parts = parts.Select(p => new
                 {
-                    p.Id, p.PartNumber, p.Name, p.OtherName, p.UnitOfMeasure, p.Barcode, p.IsShelfItem, p.AllowNegativeStock, p.IsSerialTracked,
+                    p.Id, p.PartNumber, p.Name, p.OtherName, p.UnitOfMeasure, p.Barcode, p.IsShelfItem, p.AllowNegativeStock, p.IsSerialTracked, p.IsKit,
                     PhotoId = photos.TryGetValue(p.Id, out var ph) ? ph : (Guid?)null,
                     Levels = levels[p.Id].Select(l => new { l.StoreId, OnHand = l.QuantityOnHand, Reserved = reserved.GetValueOrDefault((p.Id, l.StoreId)), l.Bin }),
                 }),
                 Units = spareUnits,
+                // The phone does not read settings: whether a unit's condition is shown beside its serial (0.34.0).
+                TrackUnitCondition = (await SlaQueries.SettingsAsync(db, ct)).Inventory.TrackUnitCondition,
                 CancelReasons = await db.CancelReasons.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.Name).Select(r => new { r.Id, Name = ar && r.NameAr != null ? r.NameAr : r.Name }).ToListAsync(ct),
                 PmTasks = await db.PmTasks.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Code)
                     .Select(t => new { t.Id, t.Code, Name = ar && t.NameAr != null ? t.NameAr : t.Name, OtherName = t.NameAr == null ? null : ar ? t.Name : t.NameAr, Steps = t.Steps.OrderBy(s => s.Sequence).Select(s => ar && s.DescriptionAr != null ? s.DescriptionAr : s.Description) }).ToListAsync(ct),
-                // Counting needs the stock permission (0.29.1): the others don't get the open counts, and the server refuses their lines.
+                // Counting needs the stock permission (0.29.1): the others don't get the open counts, and the server refuses their lines. A cycle count comes with its list (0.34.0).
                 Counts = allowed.Contains(Permissions.InventoryTransact)
                     ? await db.StockCounts.AsNoTracking().Where(c => c.Status == FourC.Cmms.Core.Inventory.StockCountStatus.Open && storeIds.Contains(c.StoreId))
-                        .OrderBy(c => c.CreatedAt).Select(c => new { c.Id, c.Name, c.StoreId }).ToListAsync(ct)
+                        .OrderBy(c => c.CreatedAt).Select(c => new { c.Id, c.Name, c.StoreId, c.Kind, Items = c.Items.OrderBy(i => i.Order).Select(i => i.PartId) }).ToListAsync(ct)
                     : [],
                 PurchaseOrders = allowed.Contains(Permissions.PurchasingReceive)
                     ? await db.PurchaseOrders.AsNoTracking()

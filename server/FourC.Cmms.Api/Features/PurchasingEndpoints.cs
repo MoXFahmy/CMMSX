@@ -526,6 +526,7 @@ public static class PurchasingEndpoints
             {
                 var part = parts.GetValueOrDefault(l.PartId) ?? throw new DomainException("Unknown part.");
                 var store = stores.GetValueOrDefault(l.StoreId) ?? throw new DomainException("Unknown store.");
+                if (part.IsKit) throw new DomainException($"{part.PartNumber} is a kit: assemble it from its parts instead of buying it.");
                 var supplier = l.SupplierId ?? part.PreferredSupplierId ?? throw new DomainException($"Choose a supplier for {part.PartNumber}.");
                 if (l.Quantity <= 0) throw new DomainException($"Enter a quantity for {part.PartNumber}.");
                 return (Part: part, Store: store, SupplierId: supplier, l.Quantity, l.UnitPrice);

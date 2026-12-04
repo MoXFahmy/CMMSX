@@ -18,6 +18,7 @@ import { DiagnosisPanel } from '@/components/DiagnosisPanel';
 import { aiOn, useAiStatus } from '@/components/aiStatus';
 import { aiCodeConfidence, applyReport, reportHints, type AiReportResult } from '@/components/aiReport';
 import { P, useAuth } from '@/auth/AuthContext';
+import { pickListLink } from '@/pages/inventory/pickList';
 import { PageHeader } from '@/components/PageHeader';
 import { Attachments } from '@/components/Attachments';
 import { useEmployees } from '@/components/EmployeePicker';
@@ -102,11 +103,12 @@ export function WorkOrderDetailPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: t('wo.title'), to: '/work-orders' }, { label: w.number }]} title={<><CodeText>{w.number}</CodeText>{' '}{pick(w.title, w.titleAr)}</>}
-        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}</Group>}
+        badge={<Group gap={6}><WoStatusBadge status={w.status} /><PriorityBadge value={w.priority} />{w.isOverdue && <StatusChip tone="stopped" label={t('wo.overdueBadge')} />}{w.partsReadyAt && <Tooltip label={fmtDateTime(w.partsReadyAt)}><Badge color="teal" variant="light">{t('wo.partsReady')}</Badge></Tooltip>}</Group>}
         subtitle={<>{w.onlyWhenStopped && <><StoppedBadge show size="sm" />{' '}</>}{t(`workType.${w.type}`)}{w.tradeName && ` · ${w.tradeName}`}{w.status === 'OnHold' && w.holdReason && ` · ${t(`holdReason.${w.holdReason}`)}`}
           {w.request && <> · <Anchor component={Link} to={`/work-requests?open=${w.request.id}`} fz="sm">{t('wo.fromRequest', { number: w.request.number })}</Anchor></>}
           {w.pm && <> · <Anchor component={Link} to={`/pm/schedules/${w.pm.id}`} fz="sm">{t('pm.fromPm', { code: w.pm.code })}</Anchor></>}</>}
         actions={<>
+          {can(P.inventoryTransact) && isOpen && pickListLink(w.id, w.plannedParts) && <Button variant="default" component={Link} to={pickListLink(w.id, w.plannedParts)!}>{t('wo.pickList')}</Button>}
           <Tooltip label={t('wo.printJobCard')}><ActionIcon variant="default" size="lg" component={Link} to={`/work-orders/${w.id}/print`} target="_blank" aria-label={t('wo.printJobCard')}>
             <IconPrinter size={16} /></ActionIcon></Tooltip>
           {primary.map((s) => { const Icon = transitionIcon[s] ?? IconCheck; return (

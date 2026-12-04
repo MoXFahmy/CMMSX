@@ -3,6 +3,7 @@ import { Button, Card, Group, Modal, SegmentedControl, Select, Stack, Text, Text
 import { useTranslation } from 'react-i18next';
 import { IconPlus, IconScan } from '@tabler/icons-react';
 import { notifyError, notifySuccess } from '@/components/utils';
+import { unitLabel } from '@/pages/inventory/units';
 import { unitsWithQueued } from './overlay';
 import { parseCode } from './scan';
 import { useTech } from './useTech';
@@ -28,6 +29,8 @@ export function JobUnits({ job }: { job: TechJob }) {
   const spares = unitsWithQueued(stock?.units ?? [], [...sent, ...queue], bundle?.jobs ?? []).filter((u) => siteStores.has(u.storeId));
   const partName = (id: string) => stock?.parts.find((p) => p.id === id)?.name ?? '';
   const storeCode = (id: string) => stock?.stores.find((s) => s.id === id)?.code ?? '';
+  // The condition shows beside the serial only while the organization tracks it (0.34.0).
+  const serialOf = (u: StockUnit) => unitLabel(u.serialNumber ?? '', stock?.trackUnitCondition && u.condition ? t(`units.conditions.${u.condition}`) : null);
   const [fitting, setFitting] = useState(false);
   const [code, setCode] = useState('');
   const [unitId, setUnitId] = useState<string | null>(null);
@@ -71,8 +74,8 @@ export function JobUnits({ job }: { job: TechJob }) {
           <TextInput leftSection={<IconScan size={16} />} label={t('techUnits.scan')} placeholder={t('techUnits.scanHint')} value={code} onChange={(e) => setCode(e.currentTarget.value)} data-autofocus />
           {code.trim() && !scanned && <Text fz="sm" c="orange">{t('techUnits.notHere')}</Text>}
           {!code.trim() && <Select label={t('techUnits.orPick')} searchable value={unitId} onChange={setUnitId} nothingFoundMessage={t('units.noneInStore')}
-            data={spares.map((u) => ({ value: u.id, label: `${u.serialNumber} · ${partName(u.partId)} · ${storeCode(u.storeId)}` }))} />}
-          {chosen && <Text fz="sm" fw={600}>{chosen.serialNumber} · {partName(chosen.partId)}</Text>}
+            data={spares.map((u) => ({ value: u.id, label: `${serialOf(u)} · ${partName(u.partId)} · ${storeCode(u.storeId)}` }))} />}
+          {chosen && <Text fz="sm" fw={600}>{serialOf(chosen)} · {partName(chosen.partId)}</Text>}
           {assets.length > 1 && <Select label={t('units.fitTo')} value={assetId} onChange={setAssetId} data={assets.map((a) => ({ value: a.id, label: `${a.assetNumber} · ${a.name}` }))} />}
           <Button disabled={!chosen || !target} onClick={fit}>{t('units.fit')}</Button>
         </Stack>

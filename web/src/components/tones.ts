@@ -10,7 +10,7 @@ const request: Record<WorkRequestStatus, Tone> = { New: 'open', Approved: 'done'
 const asset: Record<AssetStatus, Tone> = { Active: 'running', UnderRepair: 'warning', Inactive: 'neutral', InStorage: 'neutral', Disposed: 'neutral' };
 const criticality: Record<Criticality, Tone> = { Critical: 'stopped', High: 'warning', Medium: 'neutral', Low: 'neutral' };
 const po: Record<PurchaseOrderStatus, Tone> = { Draft: 'open', Submitted: 'caution', Approved: 'waiting', PartiallyReceived: 'running', Received: 'done', Closed: 'neutral', Cancelled: 'neutral' };
-const tx: Record<StockTransactionType, Tone> = { Receipt: 'done', Issue: 'warning', Return: 'running', Adjustment: 'caution', TransferOut: 'waiting', TransferIn: 'waiting' };
+const tx: Record<StockTransactionType, Tone> = { Receipt: 'done', Issue: 'warning', Return: 'running', Adjustment: 'caution', TransferOut: 'waiting', TransferIn: 'waiting', KitOut: 'waiting', KitIn: 'waiting' };
 
 export const woTone = (s: WorkOrderStatus): Tone => wo[s];
 export const priorityTone = (p: WorkPriority): Tone => priority[p];

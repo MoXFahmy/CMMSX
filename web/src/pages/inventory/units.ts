@@ -25,3 +25,18 @@ const HOURS_UNITS = new Set(['h', 'hr', 'hrs', 'hour', 'hours', 'ساعة', 'س�
 export function defaultHoursMeter(meters: { id: string; unit: string; isActive: boolean }[]): string | null {
   return meters.find((m) => m.isActive && HOURS_UNITS.has(m.unit.trim().toLowerCase()))?.id ?? null;
 }
+
+/** Unit condition (0.34.0): the values the server speaks. */
+export type UnitCondition = 'New' | 'Refurbished' | 'Used';
+export const UNIT_CONDITIONS: UnitCondition[] = ['New', 'Refurbished', 'Used'];
+
+/** A unit as a picker shows it: "SN 4471 · Refurbished". The caller passes the translated condition, or null when unknown or the setting is off. */
+export function unitLabel(serial: string, conditionLabel?: string | null): string {
+  return conditionLabel ? `${serial} · ${conditionLabel}` : serial;
+}
+
+/** A condition-change note ("New → Used", English enum names from the server) with both names translated; any other note stays as it is. */
+export function conditionNote(note: string, label: (condition: UnitCondition) => string): string {
+  const m = /^(New|Refurbished|Used) → (New|Refurbished|Used)$/.exec(note);
+  return m ? `${label(m[1] as UnitCondition)} → ${label(m[2] as UnitCondition)}` : note;
+}

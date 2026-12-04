@@ -181,6 +181,8 @@ public static class ActivityLabels
             foreach (var x in await db.PurchaseOrders.IgnoreQueryFilters().Where(x => x.TenantId == tenant && po.Contains(x.Id)).Select(x => new { x.Id, x.Number }).ToListAsync(ct)) labels[("PurchaseOrder", x.Id)] = x.Number;
         if (byType.TryGetValue("PurchaseRequest", out var pr))
             foreach (var x in await db.PurchaseRequests.IgnoreQueryFilters().Where(x => x.TenantId == tenant && pr.Contains(x.Id)).Select(x => new { x.Id, x.Number }).ToListAsync(ct)) labels[("PurchaseRequest", x.Id)] = x.Number;
+        if (byType.TryGetValue("Shipment", out var sh))
+            foreach (var x in await db.Shipments.IgnoreQueryFilters().Where(x => x.TenantId == tenant && sh.Contains(x.Id)).Select(x => new { x.Id, x.Number }).ToListAsync(ct)) labels[("Shipment", x.Id)] = x.Number;
         if (byType.TryGetValue("Contract", out var c))
             foreach (var x in await db.Contracts.IgnoreQueryFilters().Where(x => x.TenantId == tenant && c.Contains(x.Id)).Select(x => new { x.Id, x.Number, x.Title }).ToListAsync(ct)) labels[("Contract", x.Id)] = $"{x.Number} · {x.Title}";
         if (byType.TryGetValue("PmSchedule", out var pm))
@@ -216,7 +218,7 @@ public static class ActivitySites
     /// <summary>Site-limited records whose lines' entries follow them.</summary>
     public static readonly HashSet<string> Parents =
         ["Site", "Location", "Asset", "WorkRequest", "WorkOrder", "WorkOrderGroup", "PmSchedule", "Store", "PurchaseOrder", "PurchaseRequest", "Contract",
-         "StockCount", "AssetGroup", "Meter", "DowntimeEvent"];
+         "StockCount", "AssetGroup", "Meter", "DowntimeEvent", "Shipment"];
 
     /// <summary>Site-limited rows checked by themselves: records of their own, and lines whose record is organization-wide (a part's stock level in one store).</summary>
     public static readonly HashSet<string> Own =

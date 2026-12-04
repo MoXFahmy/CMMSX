@@ -44,6 +44,7 @@ import { RoleSettings } from './RoleSettings';
 import { PrintLayoutsSettings } from './PrintLayoutsSettings';
 import { BrandsSettings } from './BrandsSettings';
 import { UnitsSettings } from './UnitsSettings';
+import { InventorySettings } from './InventorySettings';
 import { AssetGroupsSettings } from './AssetGroupsSettings';
 import { previewNumber } from './numbering';
 import { locationOptions } from '@/components/LocationPicker';
@@ -77,6 +78,7 @@ export function SettingsPage() {
     { value: 'lists', label: t('lists.title'), show: can(P.settingsManage) },
     { value: 'brands', label: t('brands.title'), show: can(P.assetsView) },
     { value: 'units', label: t('units.title'), show: can(P.inventoryView) || can(P.settingsManage) },
+    { value: 'inventory', label: t('settings.inventoryTab'), show: can(P.inventoryView) || can(P.settingsManage) },
     { value: 'asset-groups', label: t('assetGroups.title'), show: can(P.assetsView) },
     { value: 'cost-centres', label: t('costCentres.title'), show: can(P.woView) || can(P.settingsManage) },
     { value: 'purchasing', label: t('settings.purchasingTab'), show: can(P.settingsManage) },
@@ -124,6 +126,7 @@ export function SettingsPage() {
         <Tabs.Panel value="lists"><ListsSettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="brands"><BrandsSettings editable={can(P.assetsEdit)} /></Tabs.Panel>
         <Tabs.Panel value="units"><UnitsSettings editable={can(P.settingsManage)} /></Tabs.Panel>
+        <Tabs.Panel value="inventory"><InventorySettings /></Tabs.Panel>
         <Tabs.Panel value="asset-groups"><AssetGroupsSettings editable={can(P.assetsEdit)} /></Tabs.Panel>
         <Tabs.Panel value="cost-centres"><CostCentresSettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="purchasing"><PurchasingSettings /></Tabs.Panel>

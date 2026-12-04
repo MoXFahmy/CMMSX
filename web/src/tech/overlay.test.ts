@@ -110,3 +110,47 @@ describe('serial units on the phone (0.24.0)', () => {
     expect(unitsWithQueued([], [q(1, 'unit.remove', { unitId: 'u1', outcome: 'Repair' })], [fitted])).toEqual([]);
   });
 });
+
+describe('part requests on the phone (0.34.0)', () => {
+  const planned = { ...job, defaultStoreId: 's1', plannedLines: [{ id: 'l1', partId: 'p1', storeId: 's1', quantity: 4, issued: 1, requests: [] as never[] }] };
+  it('queued request adds to planned and shows Requested', () => {
+    const j = withQueued(planned, [q(1, 'part.request', { partId: 'p1', storeId: 's2', quantity: 2, neededBy: '2026-12-10' })]);
+    // The job's line wins over the store in the request (the server does the same), and the quantity adds.
+    expect(j.plannedLines).toHaveLength(1);
+    expect(j.plannedLines![0]).toMatchObject({ id: 'l1', storeId: 's1', quantity: 6, issued: 1 });
+    expect(j.plannedLines![0].requests).toEqual([{ id: 'queued-c1', quantity: 2, status: 'Open', state: 'requested', mine: true }]);
+    // The copy from the server is not changed.
+    expect(planned.plannedLines[0].quantity).toBe(4);
+  });
+  it('on a line issued beyond its plan, a request adds to what was issued (B14)', () => {
+    const over = { ...planned, plannedLines: [{ ...planned.plannedLines[0], quantity: 2, issued: 3 }] };
+    const j = withQueued(over, [q(1, 'part.request', { partId: 'p1', quantity: 2 })]);
+    expect(j.plannedLines![0].quantity).toBe(5);
+    // Taking it back lands on what was issued at the lowest.
+    expect(withQueued(j, [q(2, 'part.request.cancel', { requestId: 'queued-c1' })]).plannedLines![0].quantity).toBe(3);
+  });
+  it('a request for a part the job does not plan makes a line at the chosen store', () => {
+    const j = withQueued(planned, [q(1, 'part.request', { partId: 'p9', storeId: 's2', quantity: 3 }), q(2, 'part.request', { partId: 'p9', quantity: 1 })]);
+    const line = j.plannedLines!.find((l) => l.partId === 'p9')!;
+    expect(j.plannedLines).toHaveLength(2);
+    expect(line).toMatchObject({ storeId: 's2', quantity: 4, issued: 0 });
+    expect(line.requests!.map((r) => r.quantity)).toEqual([3, 1]);
+  });
+  it('queued cancel removes the request', () => {
+    const asked = { ...job, plannedLines: [{ id: 'l1', partId: 'p1', storeId: 's1', quantity: 6, issued: 1, requests: [
+      { id: 'r1', quantity: 2, status: 'Open' as const, state: 'requested' as const, mine: true }, { id: 'r2', quantity: 1, status: 'Open' as const, state: 'requested' as const, mine: false }] }] };
+    const j = withQueued(asked, [q(1, 'part.request.cancel', { requestId: 'r1' })]);
+    expect(j.plannedLines![0].quantity).toBe(4);
+    expect(j.plannedLines![0].requests!.map((r) => r.id)).toEqual(['r2']);
+    // Never below what has been issued.
+    const used = { ...asked, plannedLines: [{ ...asked.plannedLines[0], quantity: 3, issued: 2 }] };
+    expect(withQueued(used, [q(1, 'part.request.cancel', { requestId: 'r1' })]).plannedLines![0].quantity).toBe(2);
+    // A request the copy doesn't have changes nothing.
+    expect(withQueued(asked, [q(1, 'part.request.cancel', { requestId: 'zz' })]).plannedLines![0].quantity).toBe(6);
+  });
+  it('a request and its cancel together leave the line as it was', () => {
+    const j = withQueued(planned, [q(1, 'part.request', { partId: 'p1', quantity: 2 }), q(2, 'part.request.cancel', { requestId: 'queued-c1' })]);
+    expect(j.plannedLines![0].quantity).toBe(4);
+    expect(j.plannedLines![0].requests).toEqual([]);
+  });
+});

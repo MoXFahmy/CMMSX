@@ -3,7 +3,11 @@ using FourC.Cmms.Core.Locations;
 
 namespace FourC.Cmms.Core.Inventory;
 
-public enum StockTransactionType { Receipt = 1, Issue = 2, Return = 3, Adjustment = 4, TransferOut = 5, TransferIn = 6 }
+/// <summary>0.34.0: KitOut takes a kit's components out of a store when the kit is made up; KitIn puts the kit's pieces in.</summary>
+public enum StockTransactionType { Receipt = 1, Issue = 2, Return = 3, Adjustment = 4, TransferOut = 5, TransferIn = 6, KitOut = 7, KitIn = 8 }
+
+/// <summary>0.34.0: how much of a store's stock value a part makes up (A the most, C the least).</summary>
+public enum AbcClass { A = 1, B = 2, C = 3 }
 
 /// <summary>Store / warehouse within a site (legacy substore).</summary>
 public class Store : TenantEntity, ICodeLookup
@@ -14,6 +18,8 @@ public class Store : TenantEntity, ICodeLookup
     public Site? Site { get; set; }
     public string? Description { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>0.34.0: the bin parts for work orders are put in before pickup; null = none.</summary>
+    public string? StagingBin { get; set; }
 }
 
 /// <summary>Part grouping (legacy "Attribute Group": Electrical, Mechanical, Consumables...).</summary>
@@ -47,6 +53,8 @@ public class Part : TenantEntity
     public bool IsShelfItem { get; set; }
     /// <summary>Tracked unit by unit (0.24.0): each piece is an asset with a serial number; stock moves only through its units.</summary>
     public bool IsSerialTracked { get; set; }
+    /// <summary>0.34.0: made up of other parts (its <see cref="KitComponent"/> rows) and held in stock as a piece of its own.</summary>
+    public bool IsKit { get; set; }
     /// <summary>The default operating life of its units, in months: a unit's end of life is its receipt date plus this.</summary>
     public int? UnitLifeMonths { get; set; }
     public bool AllowNegativeStock { get; set; }
@@ -72,6 +80,14 @@ public class StockLevel : Entity, ITenantOwned
     /// <summary>0 excludes the part from purchase proposals (as in 4CSQL).</summary>
     public decimal ReorderQuantity { get; set; }
     public decimal QuantityOnHand { get; set; }
+    /// <summary>0.34.0: the part's class in this store, the value it was ranked on, and when; a pinned class is not re-ranked.</summary>
+    public AbcClass? AbcClass { get; set; }
+    public decimal? AbcValue { get; set; }
+    public DateTimeOffset? AbcSetAt { get; set; }
+    public bool AbcPinned { get; set; }
+    /// <summary>0.34.0: cycle counting: the last day the part was counted here, and the day it is next due.</summary>
+    public DateOnly? LastCountedOn { get; set; }
+    public DateOnly? NextCountOn { get; set; }
     public string? LegacyRef { get; set; }
 }
 
@@ -100,6 +116,8 @@ public class StockTransaction : Entity, ITenantOwned
     public DateOnly? ExpiryDate { get; set; }
     public string? Notes { get; set; }
     public Guid? RelatedTransactionId { get; set; }
+    /// <summary>0.34.0: the kit a KitOut / KitIn entry belongs to.</summary>
+    public Guid? KitPartId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedById { get; set; }
     public string? CreatedByName { get; set; }
