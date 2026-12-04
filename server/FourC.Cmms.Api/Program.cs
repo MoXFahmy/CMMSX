@@ -300,6 +300,7 @@ api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();
 api.MapAssetLinkEndpoints();
+api.MapAssetHealthReadEndpoints();
 api.MapHealthSettingsEndpoints();
 api.MapPlanningEndpoints();
 api.MapPlanningBoardEndpoints();
