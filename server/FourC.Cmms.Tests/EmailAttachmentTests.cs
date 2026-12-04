@@ -50,7 +50,7 @@ public class EmailAttachmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
     public void Ses_raw_message_has_html_text_and_xlsx_part()
     {
         var file = File("تقرير الأسبوع.xlsx", 300);
-        var bytes = SesRaw.Build(Message(file));
+        var bytes = MimeMail.Build(Message(file));
 
         Assert.All(bytes, b => Assert.True(b < 128, "the raw message must be 7-bit safe"));
         var mime = MimeMessage.Load(new MemoryStream(bytes));
@@ -75,6 +75,18 @@ public class EmailAttachmentTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var content = new MemoryStream();
         part.Content.DecodeTo(content);
         Assert.Equal(file.Content, content.ToArray());
+    }
+
+    [Fact]
+    public void Smtp_and_ses_share_one_mime_builder_with_or_without_files()
+    {
+        // SmtpEmailSender sends MimeMail.BuildMessage itself, so what it sends is what this builds.
+        var withFile = MimeMail.BuildMessage(Message(File("a.xlsx")));
+        Assert.Equal("mixed", Assert.IsAssignableFrom<Multipart>(withFile.Body).ContentType.MediaSubtype);
+        var plain = MimeMail.BuildMessage(Message());
+        Assert.Equal("alternative", Assert.IsAssignableFrom<Multipart>(plain.Body).ContentType.MediaSubtype);
+        Assert.Equal(2, ((Multipart)plain.Body).Count);
+        Assert.Equal("me@cmms.test", plain.ReplyTo.Mailboxes.Single().Address);
     }
 
     [Fact]

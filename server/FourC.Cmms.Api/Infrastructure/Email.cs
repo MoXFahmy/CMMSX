@@ -81,7 +81,7 @@ public sealed class SesEmailSender : IEmailSender, IDisposable
     public Task SendAsync(EmailMessage m, CancellationToken ct) => _client.SendEmailAsync(BuildRequest(m), ct);
 
     /// <summary>
-    /// The request for one message: simple content (as always) when it has no attachments, else a raw MIME message (<see cref="SesRaw"/>),
+    /// The request for one message: simple content (as always) when it has no attachments, else a raw MIME message (<see cref="MimeMail"/>),
     /// the only way SES sends files.
     /// </summary>
     public static SendEmailRequest BuildRequest(EmailMessage m)
@@ -93,7 +93,7 @@ public sealed class SesEmailSender : IEmailSender, IDisposable
             Destination = new Destination { ToAddresses = [EmailOptions.Mailbox(m.ToName, m.To)] },
             ReplyToAddresses = m.ReplyTo is null ? null : [m.ReplyTo],
             Content = m.Attachments is { Count: > 0 }
-                ? new Amazon.SimpleEmailV2.Model.EmailContent { Raw = new RawMessage { Data = new MemoryStream(SesRaw.Build(m)) } }
+                ? new Amazon.SimpleEmailV2.Model.EmailContent { Raw = new RawMessage { Data = new MemoryStream(MimeMail.Build(m)) } }
                 : new Amazon.SimpleEmailV2.Model.EmailContent { Simple = new Message { Subject = Utf8(m.Subject), Body = new Body { Html = Utf8(m.Html), Text = Utf8(m.Text) } } },
         };
     }
@@ -101,8 +101,8 @@ public sealed class SesEmailSender : IEmailSender, IDisposable
     public void Dispose() => _client.Dispose();
 }
 
-/// <summary>The MIME message for an e-mail with attachments (SES "raw" content): text and HTML as alternatives, then one part per file.</summary>
-public static class SesRaw
+/// <summary>The MIME message of an e-mail, for SMTP and for SES "raw" content: text and HTML as alternatives, then one part per file.</summary>
+public static class MimeMail
 {
     public static byte[] Build(EmailMessage m)
     {
@@ -114,7 +114,7 @@ public static class SesRaw
         return ms.ToArray();
     }
 
-    internal static MimeMessage BuildMessage(EmailMessage m)
+    public static MimeMessage BuildMessage(EmailMessage m)
     {
         var msg = new MimeMessage();
         msg.From.Add(new MailboxAddress(m.FromName, m.From));
@@ -139,15 +139,7 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSend
     public async Task SendAsync(EmailMessage m, CancellationToken ct)
     {
         var o = options.Value.Smtp;
-        var msg = new MimeMessage();
-        msg.From.Add(new MailboxAddress(m.FromName, m.From));
-        msg.To.Add(new MailboxAddress(m.ToName ?? "", m.To));
-        if (m.ReplyTo is not null) msg.ReplyTo.Add(new MailboxAddress("", m.ReplyTo));
-        msg.Subject = m.Subject;
-        var body = new BodyBuilder { HtmlBody = m.Html, TextBody = m.Text };
-        foreach (var a in m.Attachments ?? [])
-            body.Attachments.Add(a.FileName, a.Content, ContentType.Parse(a.ContentType));
-        msg.Body = body.ToMessageBody();
+        var msg = MimeMail.BuildMessage(m);
         using var client = new SmtpClient();
         await client.ConnectAsync(o.Host ?? "localhost", o.Port, Security(o), ct);
         if (!string.IsNullOrEmpty(o.User)) await client.AuthenticateAsync(o.User, o.Password ?? "", ct);
