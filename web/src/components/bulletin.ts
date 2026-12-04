@@ -1,3 +1,5 @@
+import dayjs from 'dayjs';
+
 /** A post on the bulletin board (0.36.0), as GET /api/bulletin gives it. */
 export type BulletinPost = {
   id: string; title: string; body: string; siteId: string | null; siteName: string | null; roleIds: string[];
@@ -28,3 +30,11 @@ export function postState(p: Pick<BulletinPost, 'startsAt' | 'endsAt'>, now: Dat
   if (new Date(p.startsAt).getTime() > now.getTime()) return 'coming';
   return p.endsAt && new Date(p.endsAt).getTime() <= now.getTime() ? 'ended' : 'live';
 }
+
+const PICKER_FORMAT = 'YYYY-MM-DD HH:mm:ss';
+
+/** A stored ISO time as the value a Mantine 8 date-time picker holds: a local "YYYY-MM-DD HH:mm:ss" string (not a Date). */
+export const toPickerValue = (iso: string | null | undefined): string | null => (iso ? dayjs(iso).format(PICKER_FORMAT) : null);
+
+/** What the picker gave back (that local string) as an ISO time for the API; null for nothing chosen. */
+export const pickerToIso = (value: string | null | undefined): string | null => (value ? dayjs(value).toISOString() : null);

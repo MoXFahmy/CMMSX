@@ -11,15 +11,14 @@ import type { Paged } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { useHierarchy } from '@/components/LocationPicker';
-import { postState, type BulletinInput, type ManagedPost, type PostState } from '@/components/bulletin';
+import { pickerToIso, postState, toPickerValue, type BulletinInput, type ManagedPost, type PostState } from '@/components/bulletin';
 import { dateTimeFormat, fmtDateTime, handleFormError, notifyError, notifySuccess } from '@/components/utils';
 
 const PAGE_SIZE = 25;
 const STATE_COLOR: Record<PostState, string> = { live: 'green', coming: 'blue', ended: 'gray' };
 
-type Form = { title: string; body: string; siteId: string | null; roleIds: string[]; startsAt: Date | null; endsAt: Date | null; pinned: boolean };
-const blank = (): Form => ({ title: '', body: '', siteId: null, roleIds: [], startsAt: new Date(), endsAt: null, pinned: false });
-const iso = (d: Date | null) => (d ? d.toISOString() : null);
+type Form = { title: string; body: string; siteId: string | null; roleIds: string[]; startsAt: string | null; endsAt: string | null; pinned: boolean };
+const blank = (): Form => ({ title: '', body: '', siteId: null, roleIds: [], startsAt: toPickerValue(new Date().toISOString()), endsAt: null, pinned: false });
 
 /** Settings › Bulletin board (0.36.0): the posts people with "bulletin.manage" put up for everyone, a site or some roles. */
 export function BulletinSettings() {
@@ -37,11 +36,11 @@ export function BulletinSettings() {
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['bulletin-all'] }), qc.invalidateQueries({ queryKey: ['bulletin'] })]);
   const open = (p: ManagedPost | null) => {
     setEditing(p); form.clearErrors();
-    form.setValues(p ? { title: p.title, body: p.body, siteId: p.siteId, roleIds: p.roleIds, startsAt: new Date(p.startsAt), endsAt: p.endsAt ? new Date(p.endsAt) : null, pinned: p.pinned } : blank());
+    form.setValues(p ? { title: p.title, body: p.body, siteId: p.siteId, roleIds: p.roleIds, startsAt: toPickerValue(p.startsAt), endsAt: toPickerValue(p.endsAt), pinned: p.pinned } : blank());
     m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    const body: BulletinInput = { title: v.title, body: v.body, siteId: v.siteId, roleIds: v.roleIds, startsAt: iso(v.startsAt), endsAt: iso(v.endsAt), pinned: v.pinned };
+    const body: BulletinInput = { title: v.title, body: v.body, siteId: v.siteId, roleIds: v.roleIds, startsAt: pickerToIso(v.startsAt), endsAt: pickerToIso(v.endsAt), pinned: v.pinned };
     try {
       if (editing) await put(`/bulletin/${editing.id}`, body); else await post('/bulletin', body);
       notifySuccess(t('common.saved')); await refresh(); m.close();
