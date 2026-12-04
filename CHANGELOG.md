@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); num
 ## [0.38.0] - 2026-12-05
 
 Stock-level optimisation. CMX now **recommends the four numbers of every store level**: minimum, re-order level, maximum and re-order quantity. They are
-worked out from the part's use in the last 12 months, how long its supplier really takes, and a **service level** set by how critical the part is. Every
+worked out from the part's use in the last 12 months (by default), how long its supplier really takes, and a **service level** set by how critical the part is. Every
 number can be traced: its page shows the use, the delivery times, the service level and why, and what the new levels do to the **stock value** and the
 **stock-outs a year**. A storekeeper **proposes** a batch as a **stock level change**; a manager **approves** it; approving writes the levels.
 **CMX never changes a store level by itself.** A nightly calculation only writes recommendations, no screen or report changes its meaning, the re-order

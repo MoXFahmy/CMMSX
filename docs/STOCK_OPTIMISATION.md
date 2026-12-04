@@ -152,14 +152,13 @@ what left the store: issues, transfers out and kit assembly, minus returns. A st
 kits, therefore has use. Receipts, adjustments, transfers in and kit assembly in are not use.
 
 - Months before the level's **first stock movement** are not counted, so a part added last month is not judged against a year it did not have.
-- **d** is the daily use: the use in the counted months divided by their days. **σd** is how much the monthly use varies (the standard
-  deviation of the monthly totals, divided by the square root of 30.4375, the average days in a month).
-- A level with use in fewer than 3 counted months is **sporadic**. With fewer than 3 counted months at all, there is **not enough history**.
+- **d** is the daily use: the use in the counted months divided by their days. **How much the use varies** is worked out from the monthly totals (their standard deviation, divided by the square root of 30.4375, the average days in a month).
+- A level whose use fell in fewer than 3 of the counted months is **sporadic**. With fewer than 3 counted months at all, there is **not enough history**.
 
 **Lead time.** For each purchase-order line received in the **last 24 months**, the days from the order date to the first receipt, kept if from 0
-to 365. With at least 3 such deliveries, the lead time **L** is their average and **σL** is how much they vary ("Actual, 5 deliveries"). Every
+to 365. With at least 3 such deliveries, the lead time **L** is their average, and **how much they vary** is kept too ("Actual, 5 deliveries"). Every
 delivery in the 24 months counts; the part's page shows the newest 24. Otherwise L comes from the first of these that is set: the preferred
-supplier's catalogue lead time, the part's own lead time, or the organization's default lead time, and σL is 0. Lead times are per part for the
+supplier's catalogue lead time, the part's own lead time, or the organization's default lead time, and the variation is 0. Lead times are per part for the
 whole organization, because suppliers deliver by part.
 
 **The service level.** The class sets it (99 for Critical, and so on), and each choice has a fixed factor **z**:
@@ -180,6 +179,8 @@ takes the highest criticality of the active assets that list it as a spare. A pa
 
 | Quantity | Formula |
 | --- | --- |
+| Daily use and its variation | d = daily use; σd = how much the daily use varies |
+| Lead time and its variation | L = lead time in days; σL = how much it varies |
 | Lead-time variation | σLT = √(L × σd² + d² × σL²) |
 | Safety stock | SS = z × σLT |
 | Re-order point | ROP = d × L + SS |
@@ -199,34 +200,36 @@ Every level has exactly one kind, decided in this order:
 
 | Kind | When | Recommended levels |
 | --- | --- | --- |
-| **Critical spare (insurance)** | a covered level of a critical spare with no use, too little history, or no movement | minimum n, re-order level n − 1, re-order quantity 1, maximum n (n is the critical spare minimum) |
-| **New** | the level has never moved, or has never been used and its first movement is less than the slow-moving days ago | none (too soon) |
-| **Not enough history** | there is use, but in fewer than 3 months | none |
-| **Regular** or **Sporadic** | there is use in at least 3 months (sporadic when it fell in fewer than 3) | the formulas above; a covered critical spare is never below the insurance floor |
+| **Critical spare (insurance)** | a covered level of a critical spare that has no use, or fewer than 3 months of history, or has never moved | minimum n, re-order level n − 1, re-order quantity 1, maximum n (n is the critical spare minimum) |
+| **New** | the level has never moved; or it has never been used and its first movement is less than the slow-moving days ago | none (too soon) |
+| **Not enough history** | there is use, but fewer than 3 whole months of history (months since the level's first movement) | none |
+| **Sporadic** | there is use, at least 3 months of history, and use in fewer than 3 of those months | the formulas above; a covered critical spare is never below the insurance floor |
+| **Regular** | there is use, at least 3 months of history, and use in at least 3 of those months | the same formulas and floor |
 | **Slow moving** | no use in the history, stock on hand, last used at least the slow-moving days and less than the obsolete days ago | stop re-ordering: all four 0 |
 | **Obsolete** | no use, stock on hand, last used at least the obsolete days ago | stop re-ordering |
 | **No use** | no use, nothing on hand, last used at least the slow-moving days ago | stop re-ordering |
+| **New** (the fallback) | a level that matches none of the rows above, for example one used only this month | none (too soon) |
 
-Stock that was bought recently and has not been used yet is **New**: it is left alone rather than recommended down to zero. A level that matches no
-other row (for example, one used only this month) is also New.
+Stock that was bought recently and has not been used yet is **New**: it is left alone rather than recommended down to zero. The rows are checked in
+the order shown, and the first that fits wins.
 
 ## Critical spares
 
 A part is a **critical spare** when it is flagged as critical, or when it is on the spare-parts list of an asset whose level is **Critical** or
 whose risk band is **Very high** (see [ASSET_HEALTH.md](ASSET_HEALTH.md)).
 
-- **Where it must be held.** On the sites of the protected assets that list it. A part that is critical only by its flag (no asset lists it) must be
+- **Where it must be held.** On the sites of the protected assets that list it. A part that is critical only by its flag (no protected asset lists it) must be
   held on **every site where it has a level**. The 4CSQL import sets the flag but fills no spare-parts lists, so this is the common case after an import.
 - **Insurance levels** (minimum n, re-order level n − 1, re-order quantity 1, maximum n) apply only on those covered sites, so one is ordered as soon as
   the stock falls below n. On other sites a critical spare follows the normal rules, still with the Critical service level.
-- **It is never recommended to zero**, and never on the slow list on a covered site.
+- **On its covered sites it is never recommended to zero**, and never on the slow list. On other sites it follows the normal rules, so a critical spare with no use there can be recommended to stop re-ordering.
 
 ## Before and after
 
 For each level the page compares **now** with **recommended**:
 
 - **Average stock value:** (the safety stock + half the order quantity) × the unit cost. A level that is not re-ordered counts its stock on hand.
-- **Expected stock-outs a year:** orders a year × the chance a cycle runs out. With a standard normal curve Φ, the chance is 1 − Φ(SS ÷ σLT). A
+- **Expected stock-outs a year:** orders a year × the chance a cycle runs out. The chance a cycle runs out comes from the standard normal curve, using the safety stock and the lead-time variation from the table above. A
   part that has use but is not re-ordered counts as running out as often as its stock on hand lasts, at most 12 a year.
 - **Excess:** the value of the stock above the recommended maximum.
 
@@ -257,7 +260,8 @@ again in a minute." The calculation only writes recommendations. It never writes
 - **Critical spares** (*inventory.view*): one row per critical spare per site, filtered by site.
 - **Excel:** the **Excel** button on the Recommendations screen downloads the list with the screen's filters.
 
-Each report and the Excel file hold at most **5,000 rows** and say "the first 5,000" when they cut; their summaries count every row. Both reports
+Each report and the Excel file hold at most **5,000 rows**. The reports say "the first 5,000" when they cut and their summaries count every row; the Excel file
+marks a cut with the `X-Export-Truncated` header. Both reports
 work as dashboard widgets, saved reports and scheduled e-mails.
 
 ## Who sees what
@@ -272,6 +276,6 @@ work as dashboard widgets, saved reports and scheduled e-mails.
 
 - **Sites.** A person limited to some sites sees only the stores on their sites, in the list, the cards, the slow list, critical spares, Excel, both
   reports and the changes. **The facts behind each number are organization-wide**: the delivery times, the stores where a part is used, and the assets
-  a spare protects are worked out over the whole organization, so a limited reader sees the same facts as anyone else for the rows they can see.
+  a spare protects, and the sites where it must be held, are worked out over the whole organization, so a limited reader sees the same facts as anyone else for the rows they can see.
 - **Changes.** A change is visible when any of its lines is in the person's stores; they see only those lines. Deciding it needs all of them.
 - The endpoints are in [API.md](API.md#stock-level-optimisation-0380).
