@@ -226,7 +226,7 @@ function columns(t: (k: string, o?: Record<string, unknown>) => string, siteLabe
       : <Badge color={riskTone(r.riskBand)} variant="light">{r.risk} · {t(`healthTab.riskBand.${r.riskBand}`)}</Badge> },
     { accessor: 'topContributor', title: t('assetHealth.col.top'), noWrap: true, render: (r: HealthListRowRecord) => r.topContributor ? t(`healthTab.contributorName.${r.topContributor}`) : '—' },
     { accessor: 'endOfLife', title: t('assetHealth.col.endOfLife'), noWrap: true, render: (r: HealthListRowRecord) => fmtDate(r.endOfLife) },
-    { accessor: 'mrr', title: t('assetHealth.col.mrr'), noWrap: true, textAlign: 'end' as const, render: (r: HealthListRowRecord) => r.mrr === null ? '—'
+    { accessor: 'mrr', title: t('assetHealth.col.mrr'), noWrap: true, render: (r: HealthListRowRecord) => r.mrr === null ? '—'
       : <Group gap={4} wrap="nowrap" justify="flex-end"><Text fz="sm">{fmtNumber(r.mrr)}%</Text>{r.mrrFlag && <Badge color="orange" variant="light" size="sm">{t('healthTab.mrrFlag')}</Badge>}</Group> },
   ];
 }
