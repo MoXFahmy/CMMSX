@@ -143,7 +143,7 @@ public sealed class NameplateReadingWorker(IServiceScopeFactory scopes, IConfigu
         try
         {
             var ai = new AiService(db, ctx, services.GetRequiredService<IAiClient>(), services.GetRequiredService<IOptions<AiOptions>>(), services.GetRequiredService<ILogger<AiService>>());
-            run = await ai.RunAsync(AiFeature.Nameplate, null, null, NameplateReader.BuildAsk(fields, photos), ct);
+            run = await ai.RunAsync(AiFeature.Nameplate, null, null, partId: null, NameplateReader.BuildAsk(fields, photos), ct);
         }
         catch (AiProblem p) when (p.Status is StatusCodes.Status409Conflict) { return Fail(NameplateFailures.Off, p.CallId); }
         catch (AiProblem p) when (p.Status is StatusCodes.Status429TooManyRequests) { return Fail(NameplateFailures.UsedUp, p.CallId); }

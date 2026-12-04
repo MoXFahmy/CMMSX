@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features.Specifications;
+using FourC.Cmms.Api.Features.StockOptimisation;
 using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -78,6 +79,7 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
         await RunServiceJobAsync("Reminding about access reviews", sp => AccessReviews.RemindAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Recalculating ABC classes", sp => AbcService.RunMonthlyAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Calculating asset health", sp => AssetHealthService.RunDailyAsync(sp, now, ct), ct);
+        await RunServiceJobAsync("Calculating stock levels", sp => StockOptimisationService.RunDailyAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Discarding old nameplate readings", async sp =>
         {
             await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));

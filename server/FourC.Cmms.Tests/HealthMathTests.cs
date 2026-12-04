@@ -239,6 +239,15 @@ public class HealthMathTests
     }
 
     [Fact]
+    public void End_of_life_is_null_when_expected_life_is_zero_or_less()
+    {
+        // 0.38.0 (R28): a life of 0 or less is no life, not "at the end of its life today"; the data-quality queue already counts it as missing.
+        var today = new DateOnly(2026, 6, 1);
+        Assert.Null(HealthMath.EndOfLife(5m, 0m, today));
+        Assert.Null(HealthMath.EndOfLife(5m, -1m, today));
+    }
+
+    [Fact]
     public void Mrr_prefers_replacement_cost_then_purchase_price()
     {
         Assert.Equal((10.0m, "replacement"), HealthMath.Mrr(15000m, 150000m, null));

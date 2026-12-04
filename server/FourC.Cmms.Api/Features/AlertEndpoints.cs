@@ -39,9 +39,9 @@ public static class AlertEndpoints
             }
             if (MyApprovals.Approves(mine))
             {
-                // Requests and orders waiting for my signature (0.16.0), by the same rules as My approvals.
+                // Requests and orders waiting for my signature (0.16.0) and stock level changes waiting for my approval (0.38.0), by the same rules as My approvals.
                 var lists = await MyApprovals.ListsAsync(db, perms, access, Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!), mine, includeSentBack: false, ct);
-                approvals = lists.Requests.Count + lists.Orders.Count;
+                approvals = lists.Requests.Count + lists.Orders.Count + lists.StockLevelChanges.Count;
             }
             if (mine.Contains(Permissions.ContractsView))
                 // Contracts in their alert window (0.17.0), the ones the person's sites let them see.

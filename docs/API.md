@@ -208,6 +208,44 @@ limited to some sites sees only those sites. Money (`c1`, `c0`, replacement cost
 
 The reports `asset-risk` and `maintenance-replacement` run through the usual reports endpoints.
 
+## Stock-level optimisation (0.38.0)
+
+Reads need `inventory.view`. Proposing, withdrawing and recalculating need `inventory.manage`; approving and rejecting need `inventory.approveLevels`;
+the settings need `settings.manage`. Keys follow the inventory endpoints' rules, and a key limited to some sites sees only the stores on those sites
+(the facts behind each number are organization-wide). The guide is [STOCK_OPTIMISATION.md](STOCK_OPTIMISATION.md).
+
+**`StockFilter`** is the one filter behind the list, its totals, its Excel file and a proposal: `siteId`, `storeId`, `class` (`Low`, `Medium`, `High`,
+`Critical`), `kind`, `criticalSpare`, `search`, `changesOnly` (default false) and `sort` (`excess` (default), `stockouts` or `part`; anything else answers
+400 "Choose a sort from the list."). **`kind`** is `Regular`, `Sporadic`, `CriticalInsurance`, `New`, `NotEnoughHistory`, `SlowMoving`, `Obsolete` or `NoUse`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/stock-optimisation` | The list: `StockFilter` as query parameters, `page`, `pageSize` (up to 100). Answers `{ total, totals, rows }`. `totals` covers the whole filter: `valueBefore`, `valueAfter`, `stockoutsBefore`, `stockoutsAfter`, `excess`, `toChange` and `byKind` (every kind, 0 included). A row has the ids and names of the part, store and site, `kind`, `class`, `serviceLevel`, `monthlyUse`, `leadTimeDays`, `leadTimeSource` (`Actual`, `Catalogue`, `Part`, `Default`), `leadTimeSamples`, `current` and `recommended` (each `{ min, reorder, max, reorderQuantity }`; `recommended` is `null` for `New` and `NotEnoughHistory`), the values and stock-outs before and after, `excessValue`, `onHand`, `lastUseOn`, `isCriticalSpare` and `isCovered`. |
+| `GET /api/stock-optimisation/{stockLevelId}` | One level's trace: the row, `months` (the counted months' use), `leadSamples` (the newest 24 delivery times, in days) and `why`. 404 when there is none. |
+| `GET /api/stock-optimisation/slow` | The slow list, by value at risk (highest first): `page`, `pageSize` (up to 100). Answers `{ total, value, rows }`: `total` and `value` (to 2 places) count every line of the list, `rows` is the page, each `{ id, stockLevelId, partId, partNumber, partName, storeId, storeName, siteId, siteName, kind, onHand, value, lastUseOn, usedIn }`, `usedIn` being the other stores where the part had use. |
+| `GET /api/stock-optimisation/critical-spares` | A row per critical spare per site where it must be held (`siteId` filters): the part, the site, `stores` (each with `onHand`), `onHand`, `requiredMinimum`, `status` (`Ok`, `BelowMinimum` or `NoneHeld`), `classRule`, `protectedAssets` (up to 5), `protectedAssetCount`, `leadTimeDays` and `leadTimeSource`. Serial-tracked parts are included. |
+| `GET /api/stock-optimisation.xlsx` | The list as Excel: the same `StockFilter` parameters, up to 5,000 rows, with `X-Export-Truncated: true` when cut. |
+| `POST /api/stock-optimisation/recalculate` | Recalculates the whole organization; answers `{ levels, withNumbers, byKind, seconds }`, or 409 "Stock levels are being calculated. Try again in a minute." while another run is going. Writes recommendations only, never levels. |
+| `POST /api/stock-optimisation/{stockLevelId}/explain` | The AI explanation of one level: `{ text, cached }`. 400 for a level with no numbers (`New`, `NotEnoughHistory`); 409 "The AI assistant is off for this organization." when AI is off (a text saved earlier is not served either); 404 when the level has no recommendation; 422 when the AI refuses; 502 when it gives no answer; counts one action against the month's allowance, unless `cached`. The text is kept per language until the numbers change. Needs `inventory.view` and the organization's AI switch. |
+| `GET /api/stock-level-changes` | The changes (`status` = `Proposed`, `Applied`, `Rejected` or `Withdrawn`; `page`), newest first: `{ total, rows }`. A change shows when any of its lines is in the reader's stores; `lineCount` counts every line. Needs `inventory.view` or `inventory.approveLevels`. |
+| `GET /api/stock-level-changes/{id}` | One change and a page of 100 of the lines the reader sees (`page`): each line holds the level, the part and store, `old` and `new` (each `{ min, reorder, max, reorderQuantity }`), `result` and the value and stock-outs before and after. |
+| `POST /api/stock-level-changes` | Proposes a change: `{ recommendationIds, filter, note }`, with the ids **or** a `StockFilter` (the "all in this view" case), never both ("Send recommendation ids or a filter, not both."), and a note up to 500. Up to 5,000 lines. Lines already at the recommended levels are dropped, and `New` and `NotEnoughHistory` rows can't be proposed ("None of the chosen levels has a recommended change."). A level already in a waiting change answers 409 "Already in change SLC-000012." Answers 201 with the change. With approval switched off it applies at once. |
+| `POST /api/stock-level-changes/{id}/approve` | Applies the change in one transaction. 400 "You can't approve your own change." for the proposer; 403 "Some levels in this change are at sites you can't see." when the approver sees fewer lines than it holds; 400 when it isn't waiting or holds more than 5,000 lines. |
+| `POST /api/stock-level-changes/{id}/reject` | `{ reason }` (required, up to 500). Same rules as approving; the proposer is told to withdraw instead. |
+| `POST /api/stock-level-changes/{id}/withdraw` | The proposer withdraws their waiting change. |
+| `GET /api/settings/stock`, `PUT /api/settings/stock` | `{ serviceLevels, historyMonths (6 to 36), defaultLeadTimeDays (1 to 365), orderCoverDays (7 to 365), orderingCost (empty or 0 or more), holdingRatePercent (1 to 100), slowMovingDays (30 to 730, at most historyMonths × 30), obsoleteDays (more than slowMovingDays, up to 1825), criticalSpareMinimum (1 to 100), unlinkedClass, needsApproval }`. The PUT needs **all four** service levels (`Low`, `Medium`, `High`, `Critical`), each one of 90, 95, 97.5, 98, 99 or 99.5, and every other field except `orderingCost`, which may be left empty. It does not recalculate. |
+
+**`status` of a change** is `Proposed`, `Applied`, `Rejected` or `Withdrawn`. **`result` of a line** is `Pending`, `Applied`, `SkippedChanged` (the level was
+edited after the proposal, so it was left alone) or `SkippedGone` (the level was removed).
+
+**`why`** is a list of `{ key, values }` that a screen words in English or Arabic. The keys are `demand`, `sporadic`, `leadActual`, `leadPlanned`, `serviceLevel`,
+`floor`, `eoq`, `cover`, `pack`, `insurance`, `stop` and `tooSoon`; `values` holds the numbers each one fills in, as text.
+
+**`GET /api/approvals/mine`** also answers `stockLevelChanges`: the waiting changes (`id`, `number`, `proposedByName`, `proposedAt`, `lineCount`) for a person with
+`inventory.approveLevels`, leaving out their own and any that holds a line in a store they can't see.
+
+The reports `stock-recommendations` (filter: `siteId`) and `critical-spares` (filter: `siteId`) run through the usual reports endpoints, and need `inventory.view`.
+
 ## Examples
 
 Open work orders:

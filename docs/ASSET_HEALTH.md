@@ -211,7 +211,9 @@ health is 910 ÷ 12 = 75.8, shown as **76** (Fair).
 - **Effective age** (years, one decimal) = the years from the commissioning date to the organization's today, plus the age adjustment, never below 0.
 - **Expected end of life** = today + (expected life − effective age). It can be in the past: an asset past its life.
 
-Each is empty when the commissioning date or the expected life is missing.
+Each is empty when the commissioning date or the expected life is missing. **An expected life of 0 or less counts as missing** (since 0.38.0):
+it gives no expected end of life, where before it gave a date in the past. The *No expected life* queue already counted
+such assets as missing (since 0.37.0), so only the date changed.
 
 ## Risk and the heat map
 
@@ -263,7 +265,7 @@ expected life on a category, edits in the asset form and imports wait for the ni
 | Queue | Holds |
 | --- | --- |
 | No commissioning date | assets with no commissioning date |
-| No expected life | assets with no expected life, on the asset or its category |
+| No expected life | assets with no expected life, on the asset or its category (an expected life of 0 or less counts as none) |
 | Not assessed | assets that have not been assessed |
 | Missing specifications | assets with specification fields (those of their category, and those that belong to no category, which apply to every category) where at least one value is empty |
 | Below what stops | assets with no backup whose consequence is lower than the highest consequence of what stops with them |

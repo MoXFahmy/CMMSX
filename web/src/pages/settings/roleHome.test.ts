@@ -17,7 +17,7 @@ describe('role home editor', () => {
     expect(missingFor('work-summary', ['dashboard.view'])).toEqual(['workorders.view']);
     expect(missingFor('work-summary', ['dashboard.view', 'workorders.view'])).toBeNull();
     expect(missingFor('my-approvals', ['purchasing.approveRequests'])).toBeNull();
-    expect(missingFor('my-approvals', [])).toEqual(['purchasing.approve', 'purchasing.approveRequests']);
+    expect(missingFor('my-approvals', [])).toEqual(['purchasing.approve', 'purchasing.approveRequests', 'inventory.approveLevels']);
     expect(missingFor('shortcuts', [])).toBeNull();
   });
 

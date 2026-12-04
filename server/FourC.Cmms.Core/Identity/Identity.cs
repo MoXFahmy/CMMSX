@@ -116,6 +116,8 @@ public static class Permissions
     public const string InventoryView = "inventory.view";
     public const string InventoryManage = "inventory.manage";
     public const string InventoryTransact = "inventory.transact";
+    /// <summary>Approve or reject proposed changes to stock levels (0.38.0).</summary>
+    public const string InventoryApproveLevels = "inventory.approveLevels";
     public const string PurchasingView = "purchasing.view";
     public const string PurchasingCreate = "purchasing.create";
     public const string PurchasingApprove = "purchasing.approve";
@@ -169,6 +171,7 @@ public static class Permissions
         new(InventoryView, "Inventory", "View parts, stores, stock and transactions"),
         new(InventoryManage, "Inventory", "Create and edit parts, stores and stock levels"),
         new(InventoryTransact, "Inventory", "Receive, issue, return, adjust, transfer and count stock"),
+        new(InventoryApproveLevels, "Inventory", "Approve stock level changes"),
         new(PurchasingView, "Purchasing", "View suppliers and purchase orders"),
         new(PurchasingCreate, "Purchasing", "Create, edit and submit purchase orders"),
         new(PurchasingApprove, "Purchasing", "Approve purchase orders (by approval levels, or up to the user's limit)"),

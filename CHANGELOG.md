@@ -4,6 +4,65 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.38.0] - 2026-12-05
+
+Stock-level optimisation. CMX now **recommends the four numbers of every store level**: minimum, re-order level, maximum and re-order quantity. They are
+worked out from the part's use in the last 12 months (by default), how long its supplier really takes, and a **service level** set by how critical the part is. Every
+number can be traced: its page shows the use, the delivery times, the service level and why, and what the new levels do to the **stock value** and the
+**stock-outs a year**. A storekeeper **proposes** a batch as a **stock level change**; a manager **approves** it; approving writes the levels.
+**CMX never changes a store level by itself.** A nightly calculation only writes recommendations, no screen or report changes its meaning, the re-order
+proposal keeps its rules, nothing is e-mailed and the phone app is unchanged. The change adds the tables for the recommendations and the changes, a new
+column on the AI call log, and one new permission, in the migration `StockOptimisation0380`, applied when the new version starts. There are no new stack
+parameters and no new secrets. Guide: [docs/STOCK_OPTIMISATION.md](docs/STOCK_OPTIMISATION.md); endpoints: [docs/API.md](docs/API.md#stock-level-optimisation-0380).
+
+### For administrators
+- **A new permission**, **Approve stock level changes** (`inventory.approveLevels`). The Administrator role has it. In existing organizations the migration
+  gives it to the roles named exactly **Administrator** and **Maintenance Manager**; **a renamed or custom role does not get it until you add it by hand** in
+  Settings › Roles. A storekeeper with *Manage inventory* proposes and a manager approves.
+- **Settings › Stock optimisation** (*settings.manage*): the **service level for each class** (Low 90, Medium 95, High 97.5, Critical 99 by default; each
+  one of 90, 95, 97.5, 98, 99, 99.5), months of history (12), default lead time (30 days), order cover (90 days), the optional **cost of placing an order**
+  and holding cost (the economic order quantity is used only when the ordering cost is set), **slow-moving days** (180) and **obsolete days** (730), the
+  **critical spare minimum** (1), the class of parts linked to no asset (Medium), **Changes need approval** (on) and **Recalculate now**. Saving does not
+  recalculate: the new values apply at the next nightly calculation or at *Recalculate now*.
+- **Approval can be switched off** for a one-person team: proposing then applies the change at once.
+- **The nightly calculation** ("Calculating stock levels", with the other daily jobs) recommends for every active organization. *Recalculate now* answers
+  "Stock levels are being calculated. Try again in a minute." while a calculation is running.
+- **Sample data** needs nothing new: the calculation runs after a sample load.
+
+### For storekeepers and managers
+- **Inventory › Stock levels** is a new tab with four parts: **Recommendations**, **Slow and obsolete**, **Critical spares** and **Changes**.
+- **Recommendations.** Filters (site, store, class, kind, critical spares, changes only), cards for the stock value and the stock-outs a year now and
+  recommended, the **excess** value and how many levels would change, and the list with an Excel file (up to 5,000 rows). A row opens the **why** in plain
+  words, the monthly use, the delivery times and the levels side by side. **Explain** asks the AI assistant for a short explanation, when the organization's AI is on.
+- **Use** counts issues, transfers out and kit assembly, less returns, so a store that feeds other stores, or a part used in kits, is not seen as unused.
+  Months before a level's first stock movement are not counted, and stock that was bought recently and not used yet is left alone (**New**) instead of being
+  recommended down to zero.
+- **Lead time** uses every purchase-order delivery in the last 24 months (0 to 365 days) once there are at least 3, how much they vary included; the page shows
+  the newest 24. With fewer, it uses the supplier's catalogue lead time, then the part's, then the default.
+- **Critical spares.** A part that is flagged critical, or listed on a Critical asset or a Very high risk asset, uses the Critical class and service level
+  everywhere. On the sites where it must be held it gets **insurance levels** (minimum n, re-order at n − 1, buy 1, with n set in the settings), is never
+  recommended to zero and is never on the slow list. A part flagged critical with no asset list must be held on every site where it has a level. The
+  **Critical spares** tab shows each one per site as **OK**, **Below minimum** or **None held**, with the assets it protects.
+- **Slow and obsolete.** Stock with no use for 180 days (slow moving) or 730 days (obsolete), with its value and the stores where it is used, 100 lines a
+  page with the count and value at risk of the whole list. Each line can **propose stopping re-orders** (through the same approval), **Move** (the usual
+  transfer) or **Write off** (the usual adjustment).
+- **Changes.** A proposal holds up to 5,000 levels and is numbered `SLC-000001` and up. **Nobody approves or rejects their own change**; the proposer can
+  withdraw it. An approver who can't see every line of a change gets 403. A level that was **edited after it was proposed is skipped, not overwritten**
+  (and so is one that was removed), and each line shows what happened. A level can be in one waiting change at a time. Waiting changes also show in
+  **My approvals**.
+- **Two new reports**: **Stock level recommendations** (filtered by site only; the store and kind filters are on the Recommendations screen and its Excel
+  file) and **Critical spares**. Both show the first 5,000 rows, with a summary of every row, and work as dashboard widgets, saved reports and scheduled
+  e-mails.
+- **Scope.** Kits and serial-tracked parts are left out of the recommendations, the slow list and the value totals (serial-tracked critical spares are
+  in the critical-spares check). A site-limited person sees only the stores on their sites, while the facts behind each number (delivery times, the stores
+  where a part is used, the assets a spare protects) stay organization-wide.
+- **The AI only explains.** *Explain* needs *View inventory* and the organization's AI switch (switched off, it answers "The AI assistant is off for this
+  organization."), counts as one AI action, and is kept per language until the numbers change. It never sets a number.
+
+### Fixed
+- **An expected life of 0 or less no longer gives an end-of-life date** on the asset's Health tab. The "no expected life" check already counted such
+  assets as missing (since 0.37.0), so only the date changed.
+
 ## [0.37.0] - 2026-12-04
 
 Asset health, criticality and risk. Every asset now gets a **health score from 0 to 100**, built from eight things CMX already records

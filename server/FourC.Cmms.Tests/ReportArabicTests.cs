@@ -30,6 +30,8 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ["stock-reorder"] = ["part", "store"],
         ["parts-consumption"] = ["unit"],
         ["dormant-stock"] = ["part", "store"],
+        ["stock-recommendations"] = ["part", "store", "site"], // names; class, kind and lead-time source are CMX's words
+        ["critical-spares"] = ["part", "site", "stores", "assets"], // names and asset numbers; status and why are CMX's words
         ["open-purchase-orders"] = ["number", "supplier"],
         ["asset-risk"] = ["name", "site", "category"], // names people typed; the level, bands and contributor are CMX's words
         ["maintenance-replacement"] = ["name"],

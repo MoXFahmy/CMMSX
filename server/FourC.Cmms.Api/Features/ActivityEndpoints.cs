@@ -224,7 +224,9 @@ public static class ActivitySites
     public static readonly HashSet<string> Own =
         [.. Parents, "Team", "PrintLayout", "CostCentre", "BulletinPost", "StockLevel", "MeasurementReading", "MeasurementPointAsset", "AssetChecklist",
          // 0.37.0: a link between two assets is visible when both assets are (the same rule as its site filter).
-         "AssetLink"];
+         "AssetLink",
+         // 0.38.0: a change to stock levels is visible when any of its lines' stores is (the same rule as its site filter).
+         "StockLevelChange"];
 
     public static bool Checks(string type, string? parentType) => (parentType is not null && Parents.Contains(parentType)) || Own.Contains(type);
 

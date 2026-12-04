@@ -45,6 +45,9 @@ public static class NameColumns
         (typeof(StockTransaction), nameof(StockTransaction.CreatedByName), nameof(StockTransaction.CreatedById)),
         (typeof(Shipment), nameof(Shipment.ShippedByName), nameof(Shipment.ShippedById)),
         (typeof(PartRequest), nameof(PartRequest.RequestedByName), nameof(PartRequest.RequestedById)),
+        // 0.38.0: who proposed a change to stock levels, and who approved or rejected it.
+        (typeof(StockLevelChange), nameof(StockLevelChange.ProposedByName), nameof(StockLevelChange.ProposedById)),
+        (typeof(StockLevelChange), nameof(StockLevelChange.DecidedByName), nameof(StockLevelChange.DecidedById)),
         (typeof(UnitMovement), nameof(UnitMovement.ByName), nameof(UnitMovement.ByUserId)),
         (typeof(Attachment), nameof(Attachment.SignedBy), null),
         (typeof(AiCall), nameof(AiCall.UserName), nameof(AiCall.UserId)),

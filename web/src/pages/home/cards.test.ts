@@ -17,6 +17,7 @@ describe('home cards', () => {
     expect(canUseCard(c('work-summary'), only('dashboard.view', 'workorders.view'), {})).toBe(true);
     expect(canUseCard(c('my-approvals'), only('purchasing.approve'), {})).toBe(true);
     expect(canUseCard(c('my-approvals'), only('purchasing.approveRequests'), {})).toBe(true);
+    expect(canUseCard(c('my-approvals'), only('inventory.approveLevels'), {})).toBe(true);
     expect(canUseCard(c('my-approvals'), only('purchasing.view'), {})).toBe(false);
     expect(canUseCard(c('my-work'), only('workorders.view'), { employeeId: null })).toBe(false);
     expect(canUseCard(c('my-work'), only('workorders.view'), { employeeId: 'e1' })).toBe(true);

@@ -87,6 +87,8 @@ public static class ReportEndpoints
             [Range, SiteP, GroupBy("part", ("part", "Part"), ("group", "Part group"), ("asset", "Asset"))]),
         new("dormant-stock", "Inventory", "Dormant stock", "Stock with no issues for a number of days — candidates for reduction.", Permissions.InventoryView,
             [SiteP, new Param("days", "number", null, 180)]),
+        new("stock-recommendations", "Inventory", "Stock level recommendations", "Each store level's minimum, re-order level, maximum and re-order quantity now and as recommended, with the stock value and excess.", Permissions.InventoryView, [SiteP]),
+        new("critical-spares", "Inventory", "Critical spares", "Every critical spare on each site it protects: what is held against the minimum, why it is critical, and the assets it protects.", Permissions.InventoryView, [SiteP]),
         new("spend-by-supplier", "Purchasing", "Spend by supplier", "Goods and services received per supplier, with on-time delivery.", Permissions.PurchasingView, [Range, SiteP]),
         new("open-purchase-orders", "Purchasing", "Open purchase orders", "Orders awaiting approval or delivery, with outstanding value and lateness.", Permissions.PurchasingView, [SiteP]),
     ];

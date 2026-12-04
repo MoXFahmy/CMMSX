@@ -19,7 +19,7 @@ public abstract record ReportOutcome
 /// The one place a report is run (0.36.0): the reports endpoint, saved reports, dashboards, scheduled e-mails and the BI feed all call it,
 /// so a figure is the same wherever it is shown. It runs on the caller's database context, so the caller's sites apply.
 /// </summary>
-public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
+public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, IServiceProvider? services = null)
 {
     /// <summary>The year a year report is for when none was chosen: the organization's current year (not UTC's, which differs around New Year).</summary>
     public static int DefaultYear(int? year, DateOnly orgToday) => year ?? orgToday.Year;
@@ -75,6 +75,8 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
             "stock-reorder" => await ReorderAsync(db, a, ct),
             "parts-consumption" => await ConsumptionAsync(db, a, ct),
             "dormant-stock" => await DormantAsync(db, a, ct),
+            "stock-recommendations" => await StockOptimisation.StockOptimisationReports.RecommendationsAsync(db, a, ct),
+            "critical-spares" => await StockOptimisation.StockOptimisationReports.CriticalSparesAsync(db, services ?? throw new InvalidOperationException("The critical spares report needs the service provider."), a, ct),
             "spend-by-supplier" => await SpendAsync(db, a, ct),
             "open-purchase-orders" => await OpenPoAsync(db, a, ct),
             _ => throw new InvalidOperationException(),

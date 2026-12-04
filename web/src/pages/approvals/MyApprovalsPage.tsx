@@ -13,7 +13,36 @@ type RequestItem = { id: string; number: string; siteName: string; requestedByNa
 type OrderItem = { id: string; number: string; siteName: string; supplierName: string; total: number; currency: string; totalInBase: number; levelName?: string | null;
   signedBefore: string[]; next: string[]; submittedAt?: string | null };
 type SentBack = { kind: 'request' | 'order'; id: string; number: string; reason?: string | null; at?: string | null };
-type Mine = { requests: RequestItem[]; orders: OrderItem[]; sentBack: SentBack[] };
+type StockChangeItem = { id: string; number: string; proposedByName: string; proposedAt: string; lineCount: number };
+type Mine = { requests: RequestItem[]; orders: OrderItem[]; sentBack: SentBack[]; stockLevelChanges?: StockChangeItem[] };
+
+/** Nothing waits for the person to sign: no request, no order and no stock level change (a person who approves only stock level changes has work here). */
+export const isNothing = (m: Mine): boolean => m.requests.length === 0 && m.orders.length === 0 && (m.stockLevelChanges ?? []).length === 0;
+
+/** Stock level changes waiting for the person (0.38.0), with their count; each opens its detail, where it is approved or rejected. Nothing at all when none wait. */
+export function StockChangesCard({ items }: { items: StockChangeItem[] }) {
+  const { t } = useTranslation();
+  if (items.length === 0) return null;
+  return (
+    <Card p={0}>
+      <Group gap="xs" p="md"><Title order={5}>{t('myApprovals.stockChanges')}</Title><Badge variant="light" radius="sm">{items.length}</Badge></Group>
+      <Table.ScrollContainer minWidth={520}>
+        <Table verticalSpacing="sm">
+          <Table.Thead><Table.Tr><Table.Th>{t('stock.changes.number')}</Table.Th><Table.Th>{t('stock.changes.proposedBy')}</Table.Th><Table.Th ta="end">{t('stock.changes.levels')}</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {items.map((c) => (
+              <Table.Tr key={c.id}>
+                <Table.Td><Anchor component={Link} to={`/inventory/stock-changes/${c.id}`} fw={600} fz="sm">{c.number}</Anchor></Table.Td>
+                <Table.Td><Text fz="sm">{c.proposedByName}</Text><Text fz="xs" c="dimmed">{fmtDateTime(c.proposedAt)}</Text></Table.Td>
+                <Table.Td ta="end">{c.lineCount}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+    </Card>
+  );
+}
 
 /** My approvals (0.16.0): requests and orders waiting for my signature, and what was sent back to me. */
 export function MyApprovalsPage() {
@@ -28,7 +57,7 @@ export function MyApprovalsPage() {
     try { await post(path, body); notifySuccess(msg); await refresh(); return true; } catch (e) { notifyError(e); return false; }
   };
   if (isLoading || !data) return <Center h={300}><Loader /></Center>;
-  const nothing = data.requests.length === 0 && data.orders.length === 0;
+  const nothing = isNothing(data);
 
   return (
     <>
@@ -84,6 +113,7 @@ export function MyApprovalsPage() {
             </Table>
           </Table.ScrollContainer>
         </Card>}
+        <StockChangesCard items={data.stockLevelChanges ?? []} />
         {data.sentBack.length > 0 && <Card>
           <Title order={5} mb="sm">{t('myApprovals.sentBack')}</Title>
           <Stack gap="xs">

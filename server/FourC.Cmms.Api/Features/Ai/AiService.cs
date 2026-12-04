@@ -108,6 +108,16 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         return new AiReadingsStatus(client.Configured && settings.AiEnabled && limit > 0 && used < limit, ceiling, limit, used, month.RenewsOn);
     }
 
+    /// <summary>
+    /// Refuses with the switched-off answer when the organization's AI switch is off, as <see cref="RunAsync"/> does; for an answer saved
+    /// earlier, which is not served once the switch is off either (0.38.0).
+    /// </summary>
+    public async Task EnsureSwitchedOnAsync(CancellationToken ct)
+    {
+        var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+        if (!settings.AiEnabled) throw new AiProblem(StatusCodes.Status409Conflict, SwitchedOff);
+    }
+
     /// <summary>US dollars for a reply's tokens at the server's prices.</summary>
     public static decimal Cost(AiReply r, AiOptions o) => Math.Round(
         (r.InputTokens * o.InputPrice + r.OutputTokens * o.OutputPrice + r.CacheReadTokens * o.CacheReadPrice + r.CacheWriteTokens * o.CacheWritePrice) / 1_000_000m, 6);
@@ -117,7 +127,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
     /// the call log are taken under a lock per organization (so two presses at once can't pass the limit); Claude is called outside
     /// it, and the row is finished with the answer, the tokens and the cost. A call that fails before an answer doesn't count.
     /// </summary>
-    public async Task<AiRun> RunAsync(AiFeature feature, Guid? workOrderId, Guid? workRequestId, AiAsk ask, CancellationToken ct)
+    public async Task<AiRun> RunAsync(AiFeature feature, Guid? workOrderId, Guid? workRequestId, Guid? partId, AiAsk ask, CancellationToken ct)
     {
         if (!client.Configured) throw new AiProblem(StatusCodes.Status409Conflict, NotSetUp);
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct);
@@ -130,7 +140,7 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
         var call = new AiCall
         {
             TenantId = tenant.Id, UserId = ctx.UserId, UserName = (ctx.UserName ?? "").Length > 200 ? ctx.UserName![..200] : ctx.UserName ?? "",
-            Feature = feature, WorkOrderId = workOrderId, WorkRequestId = workRequestId, Model = o.Model, Result = AiResult.Pending,
+            Feature = feature, WorkOrderId = workOrderId, WorkRequestId = workRequestId, PartId = partId, Model = o.Model, Result = AiResult.Pending,
         };
         var renews = await db.InTransactionAsync(async token =>
         {

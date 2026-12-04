@@ -286,7 +286,7 @@ public class RoleHomeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ("contracts", ["contracts.view"]),
         ("inventory", ["inventory.view"]),
         ("purchasing", ["purchasing.view", "purchasing.request", "purchasing.approveRequests"]),
-        ("approvals", ["purchasing.approve", "purchasing.approveRequests"]),
+        ("approvals", ["purchasing.approve", "purchasing.approveRequests", "inventory.approveLevels"]),
         ("reports", ["reports.view"]),
         ("dashboards", ["dashboard.view"]),
         ("budgets", ["reports.view"]),

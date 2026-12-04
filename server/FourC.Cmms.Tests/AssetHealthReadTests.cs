@@ -439,6 +439,25 @@ public class AssetHealthReadTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task An_expected_life_of_zero_counts_as_missing()
+    {
+        // 0.38.0 (R28, pre-flight F9): a regression pin; the queue already counted a life of 0 or less as missing in 0.37.0.
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var zero = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/asset-categories", new { code = "ZERO", name = "Zero life", isActive = true, expectedLifeYears = 10m })));
+        var ten = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/asset-categories", new { code = "TEN", name = "Ten years", isActive = true, expectedLifeYears = 10m })));
+        await InDbAsync(db => db.AssetCategories.IgnoreQueryFilters().Where(c => c.Id == zero).ExecuteUpdateAsync(s => s.SetProperty(c => c.ExpectedLifeYears, 0m)));
+        var own = await AssetAsync(o.Admin, o.Site, "OwnZero", category: ten); // its own life of 0 wins over its category's 10
+        await InDbAsync(db => db.Assets.IgnoreQueryFilters().Where(a => a.Id == own).ExecuteUpdateAsync(s => s.SetProperty(a => a.ExpectedLifeYears, 0m)));
+        await AssetAsync(o.Admin, o.Site, "CategoryZero", category: zero); // no life of its own; its category's is 0
+        await AssetAsync(o.Admin, o.Site, "TenYears", category: ten); // a real life: not in the queue
+
+        var queue = await Ok(await o.Admin.GetAsync("/api/asset-health/quality?queue=no-expected-life"));
+        Assert.Equal(["CategoryZero", "OwnZero"], queue.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("name").GetString()!).Order().ToList());
+        Assert.Equal(2, queue.GetProperty("counts").GetProperty("noExpectedLife").GetInt32());
+    }
+
+    [SkippableFact]
     public async Task Unknown_queue_is_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
