@@ -79,3 +79,27 @@ export function factsText(key: ContributorKey | string, facts: Record<string, un
     default: return '';
   }
 }
+
+/** Largest loss first; equal losses keep the spec's contributor order. Returns a new list. */
+export function sortContributors<T extends { key: string; pointsLost: number }>(rows: readonly T[]): T[] {
+  const at = (k: string) => CONTRIBUTOR_KEYS.indexOf(k as ContributorKey);
+  return [...rows].sort((a, b) => b.pointsLost - a.pointsLost || at(a.key) - at(b.key));
+}
+
+/** A points-lost bar's width in percent, against the largest loss. */
+export function barPercent(pointsLost: number, most: number): number {
+  return most > 0 ? Math.round((pointsLost / most) * 100) : 0;
+}
+
+/** The 12-month chart's rows (an unscored day stays a gap, null) and whether there is a line to draw: at least two scored days. */
+export function trendPoints(trend: readonly { day: string; health: number | null }[]): { rows: { day: string; health: number | null }[]; hasLine: boolean } {
+  const rows = trend.map((p) => ({ day: p.day, health: p.health }));
+  return { rows, hasLine: rows.filter((r) => r.health !== null).length >= 2 };
+}
+
+/** An optional number field: empty is none (null), a number is itself, and anything else (a half-typed "-") is invalid (undefined), never silently none. */
+export function parseOptionalNumber(v: number | string | null | undefined): number | null | undefined {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : undefined;
+}

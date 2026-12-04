@@ -16,7 +16,7 @@ import { chartSeries, chartTheme } from '@/components/chartColors';
 import { useChartAxes } from '@/components/chartDirection';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, fmtNumber, fmtPrice, handleFormError, notifyError, notifySuccess } from '@/components/utils';
-import { CONTRIBUTOR_KEYS, bandTone, factsText, riskTone, type ContributorKey } from './health';
+import { bandTone, barPercent, factsText, parseOptionalNumber, riskTone, sortContributors, trendPoints } from './health';
 
 const AXES = ['safety', 'production', 'cost', 'environment'] as const;
 const SCALE = ['1', '2', '3', '4', '5'] as const;
@@ -39,7 +39,8 @@ export function AssetHealth({ asset }: { asset: AssetDetail }) {
   if (!health) return null;
   const scored = asset.status !== 'Disposed' && !(asset.partId && !asset.parentAssetId);
   return (
-    <HealthView assetId={asset.id} health={health} links={links} canEdit={can(P.assetsEdit)} scored={scored} currency={me?.tenant.settings.currency ?? 'USD'}
+    // Keyed on the asset: the assessment and input forms hold their own state, which must not carry over when the page moves from one asset to another.
+    <HealthView key={asset.id} assetId={asset.id} health={health} links={links} canEdit={can(P.assetsEdit)} scored={scored} currency={me?.tenant.settings.currency ?? 'USD'}
       criticality={asset.criticality} assessed={!!asset.assessed}
       ratings={{ safety: asset.safetyConsequence ?? null, production: asset.productionConsequence ?? null, cost: asset.costConsequence ?? null, environment: asset.environmentConsequence ?? null, likelihood: asset.failureLikelihood ?? null }}
       replacementCost={asset.replacementCost ?? null} ageAdjustYears={asset.ageAdjustYears ?? null} />
@@ -132,8 +133,7 @@ function ScoreCard({ d }: { d: AssetHealthDetail }) {
 
 function ContributorsCard({ d, currency }: { d: AssetHealthDetail; currency: string }) {
   const { t } = useTranslation();
-  // The server sends them largest loss first; a stable sort here keeps that order and the spec's order for equal losses.
-  const rows = [...d.contributors].sort((a, b) => b.pointsLost - a.pointsLost || CONTRIBUTOR_KEYS.indexOf(a.key as ContributorKey) - CONTRIBUTOR_KEYS.indexOf(b.key as ContributorKey));
+  const rows = sortContributors(d.contributors);
   const most = Math.max(0.0001, ...rows.map((r) => r.pointsLost));
   return (
     <Card p={0}>
@@ -168,7 +168,7 @@ function ContributorRow({ r, most }: { r: HealthContributor; most: number }) {
       <Table.Td>
         <Group gap="xs" wrap="nowrap">
           <div role="presentation" style={{ flex: 1, height: 8, borderRadius: 4, background: 'var(--cmx-line)', overflow: 'hidden' }}>
-            <div style={{ width: `${Math.round((r.pointsLost / most) * 100)}%`, height: '100%', background: 'var(--cmx-chart-1)', insetInlineStart: 0 }} />
+            <div style={{ width: `${barPercent(r.pointsLost, most)}%`, height: '100%', background: 'var(--cmx-chart-1)', insetInlineStart: 0 }} />
           </div>
           <Text fz="sm" w={36} ta="end">{fmtNumber(Math.round(r.pointsLost * 10) / 10)}</Text>
         </Group>
@@ -180,11 +180,12 @@ function ContributorRow({ r, most }: { r: HealthContributor; most: number }) {
 function TrendCard({ d }: { d: AssetHealthDetail }) {
   const { t } = useTranslation();
   const axes = useChartAxes({ yAxisProps: { domain: [0, 100] } });
-  const data = d.trend.map((p) => ({ day: dayjs(p.day).format('DD MMM YYYY'), health: p.health }));
+  const { rows, hasLine } = trendPoints(d.trend);
+  const data = rows.map((p) => ({ day: dayjs(p.day).format('DD MMM YYYY'), health: p.health }));
   return (
     <Card>
       <Title order={5} mb="xs">{t('healthTab.trendTitle')}</Title>
-      {data.length < 2 ? <Text fz="sm" c="dimmed">{t('healthTab.noTrend')}</Text> : (
+      {!hasLine ? <Text fz="sm" c="dimmed">{t('healthTab.noTrend')}</Text> : (
         <LineChart h={220} data={data} dataKey="day" {...axes} {...chartTheme} withDots={false} connectNulls={false} curveType="linear" tickLine="x"
           series={[{ name: 'health', label: t('healthTab.score'), color: chartSeries(1)[0] }]} valueFormatter={(v) => fmtNumber(v)} />
       )}
@@ -257,11 +258,15 @@ function InputsCard({ assetId, replacementCost, ageAdjustYears }: { assetId: str
   const [cost, setCost] = useState<number | string>(replacementCost ?? '');
   const [adjust, setAdjust] = useState<number | string>(ageAdjustYears ?? '');
   const [busy, setBusy] = useState(false);
-  const num = (v: number | string) => (v === '' || v === null ? null : Number(v));
+  const [errors, setErrors] = useState<{ cost?: string; adjust?: string }>({});
   const save = async () => {
+    const c = parseOptionalNumber(cost), a = parseOptionalNumber(adjust);
+    // A half-typed value (a lone "-") is refused, never saved as "none".
+    if (c === undefined || a === undefined) { setErrors({ cost: c === undefined ? t('healthTab.invalidNumber') : undefined, adjust: a === undefined ? t('healthTab.invalidNumber') : undefined }); return; }
+    setErrors({});
     setBusy(true);
     try {
-      await put(`/assets/${assetId}/health-inputs`, { replacementCost: num(cost), ageAdjustYears: num(adjust) });
+      await put(`/assets/${assetId}/health-inputs`, { replacementCost: c, ageAdjustYears: a });
       notifySuccess(t('healthTab.inputsSaved'));
       await Promise.all([qc.invalidateQueries({ queryKey: ['asset', assetId] }), qc.invalidateQueries({ queryKey: ['asset-health', assetId] })]);
     } catch (e) { notifyError(e); } finally { setBusy(false); }
@@ -270,8 +275,8 @@ function InputsCard({ assetId, replacementCost, ageAdjustYears }: { assetId: str
     <Card>
       <Title order={5} mb="md">{t('healthTab.inputsTitle')}</Title>
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-        <NumberInput label={t('healthTab.replacementCost')} description={t('healthTab.replacementHelp')} value={cost} onChange={setCost} min={0} decimalScale={2} thousandSeparator="," />
-        <NumberInput label={t('healthTab.ageAdjust')} description={t('healthTab.ageAdjustHelp')} value={adjust} onChange={setAdjust} min={-50} max={50} decimalScale={2} />
+        <NumberInput label={t('healthTab.replacementCost')} description={t('healthTab.replacementHelp')} value={cost} onChange={setCost} error={errors.cost} min={0} decimalScale={2} thousandSeparator="," />
+        <NumberInput label={t('healthTab.ageAdjust')} description={t('healthTab.ageAdjustHelp')} value={adjust} onChange={setAdjust} error={errors.adjust} min={-50} max={50} decimalScale={2} />
       </SimpleGrid>
       <Group mt="md" justify="flex-end"><Button onClick={save} loading={busy}>{t('healthTab.saveInputs')}</Button></Group>
     </Card>
@@ -356,7 +361,8 @@ function AddLinkModal({ assetId, onClose, onAdded }: { assetId: string; onClose:
 function StopsCard({ links }: { links?: AssetLinks }) {
   const { t } = useTranslation();
   if (!links) return null;
-  const backedUp = links.backedUpBy.some((b) => b.status !== 'Disposed');
+  // A backup only matters for an asset that feeds or drives something; otherwise there was nothing to stop.
+  const backedUp = links.backedUpBy.some((b) => b.status !== 'Disposed') && links.feeds.length + links.drives.length > 0;
   return (
     <Card>
       <Title order={5}>{t('healthTab.whatStops')}</Title>

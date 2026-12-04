@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { CONTRIBUTOR_KEYS, bandTone, factsText, riskTone, type ContributorKey } from './health';
+import { CONTRIBUTOR_KEYS, bandTone, barPercent, factsText, parseOptionalNumber, riskTone, sortContributors, trendPoints, type ContributorKey } from './health';
 
 describe('health tones (0.37.0)', () => {
   it('colours every health band', () => {
@@ -56,5 +56,48 @@ describe('facts in words (0.37.0)', () => {
   });
   it('covers all eight keys', () => {
     expect(new Set(cases.map((c) => c.key))).toEqual(new Set(CONTRIBUTOR_KEYS));
+  });
+});
+
+const c = (key: string, pointsLost: number) => ({ key, score: 50, weight: 1, pointsLost, facts: {} });
+
+describe('contributor order and bars (0.37.0)', () => {
+  it('sorts by points lost, largest first, with ties in the spec order', () => {
+    const shuffled = [c('backlog', 0.5), c('steps', 0), c('cost', 0.9), c('pm', 1.2), c('downtime', 0), c('age', 4.1), c('breakdowns', 6.5), c('readings', 0)];
+    expect(sortContributors(shuffled).map((r) => r.key)).toEqual(['breakdowns', 'age', 'pm', 'cost', 'backlog', 'readings', 'downtime', 'steps']);
+  });
+  it('does not change its input', () => {
+    const input = [c('cost', 1), c('age', 2)];
+    sortContributors(input);
+    expect(input.map((r) => r.key)).toEqual(['cost', 'age']);
+  });
+  it('sizes a bar against the largest loss', () => {
+    expect(barPercent(3, 6)).toBe(50);
+    expect(barPercent(6, 6)).toBe(100);
+    expect(barPercent(0, 0)).toBe(0);
+  });
+});
+
+describe('trend points (0.37.0)', () => {
+  it('keeps nulls as gaps and says a line needs two scored days', () => {
+    const r = trendPoints([{ day: '2026-12-01', health: null}, { day: '2026-12-02', health: 50 }, { day: '2026-12-03', health: null}]);
+    expect(r.rows.map((x) => x.health)).toEqual([null, 50, null]);
+    expect(r.hasLine).toBe(false);
+  });
+  it('has a line with two scored days', () => {
+    expect(trendPoints([{ day: '2026-12-01', health: 50 }, { day: '2026-12-02', health: 55 }]).hasLine).toBe(true);
+  });
+  it('has no line for no days', () => {
+    expect(trendPoints([])).toEqual({ rows: [], hasLine: false });
+  });
+});
+
+describe('optional numbers (0.37.0)', () => {
+  it('reads empty as none, numbers as numbers and anything else as invalid', () => {
+    expect(parseOptionalNumber('')).toBeNull();
+    expect(parseOptionalNumber(12.5)).toBe(12.5);
+    expect(parseOptionalNumber('3')).toBe(3);
+    expect(parseOptionalNumber('-')).toBeUndefined();
+    expect(parseOptionalNumber(NaN)).toBeUndefined();
   });
 });

@@ -4790,6 +4790,7 @@
     "ageAdjust": "Age adjustment (years)",
     "ageAdjustHelp": "Add years for an asset that was used before it was installed, or subtract for one that was refurbished. Between −50 and 50.",
     "saveInputs": "Save inputs",
+    "invalidNumber": "Enter a number.",
     "inputsSaved": "Health inputs saved.",
     "relationships": "Relationships",
     "addLink": "Add link",
