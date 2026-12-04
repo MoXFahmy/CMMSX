@@ -329,6 +329,7 @@ api.MapAssetChecklistEndpoints();
 api.MapInventoryEndpoints();
 api.MapStockOptimisationReadEndpoints();
 api.MapStockSettingsEndpoints();
+api.MapStockLevelChangeEndpoints();
 api.MapKitEndpoints();
 api.MapCycleCountEndpoints();
 api.MapPickListEndpoints();

@@ -2,14 +2,16 @@ using System.Security.Claims;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Purchasing;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
 
 /// <summary>
-/// "My approvals" (0.16.0): the requests and orders waiting for my signature, and what was sent back to me. Uses the same checks
-/// as the approve buttons, so it never lists something I can't act on. Site access applies through the queries' site filters.
+/// "My approvals" (0.16.0): the requests and orders waiting for my signature, the stock level changes waiting for my approval (0.38.0), and what was
+/// sent back to me. Uses the same checks as the approve buttons, so it never lists something I can't act on. Site access applies through the
+/// queries' site filters.
 /// </summary>
 public static class MyApprovals
 {
@@ -17,12 +19,14 @@ public static class MyApprovals
     public sealed record OrderItem(Guid Id, string Number, string SiteName, string SupplierName, decimal Total, string Currency, decimal TotalInBase, string? LevelName,
         List<string> SignedBefore, List<string> Next, DateTimeOffset? SubmittedAt);
     public sealed record SentBackItem(string Kind, Guid Id, string Number, string? Reason, DateTimeOffset? At);
-    public sealed record Lists(List<RequestItem> Requests, List<OrderItem> Orders, List<SentBackItem> SentBack);
+    public sealed record StockLevelChangeItem(Guid Id, string Number, string ProposedByName, DateTimeOffset ProposedAt, int LineCount);
+    public sealed record Lists(List<RequestItem> Requests, List<OrderItem> Orders, List<SentBackItem> SentBack, List<StockLevelChangeItem> StockLevelChanges);
 
     private const int Cap = 200;
 
     /// <summary>Whether this person may approve anything at all (else the bell shows no count).</summary>
-    public static bool Approves(IReadOnlySet<string> mine) => mine.Contains(Permissions.PurchasingApprove) || mine.Contains(Permissions.PurchasingApproveRequests);
+    public static bool Approves(IReadOnlySet<string> mine) => mine.Contains(Permissions.PurchasingApprove) || mine.Contains(Permissions.PurchasingApproveRequests)
+        || mine.Contains(Permissions.InventoryApproveLevels);
 
     public static async Task<Lists> ListsAsync(CmmsDbContext db, PermissionService perms, AccessService access, Guid me, IReadOnlySet<string> mine, bool includeSentBack,
         CancellationToken ct)
@@ -80,6 +84,14 @@ public static class MyApprovals
             }
         }
 
+        // Stock level changes (0.38.0): Proposed, not mine, and every line in a store on my sites (the lines' site filter), as approving needs.
+        var changes = new List<StockLevelChangeItem>();
+        if (mine.Contains(Permissions.InventoryApproveLevels))
+            changes = await db.StockLevelChanges.AsNoTracking()
+                .Where(c => c.Status == StockLevelChangeStatus.Proposed && c.ProposedById != me && db.StockLevelChangeLines.Count(l => l.ChangeId == c.Id) == c.LineCount)
+                .OrderBy(c => c.ProposedAt).ThenBy(c => c.Number).Take(Cap)
+                .Select(c => new StockLevelChangeItem(c.Id, c.Number, c.ProposedByName, c.ProposedAt, c.LineCount)).ToListAsync(ct);
+
         var back = new List<SentBackItem>();
         if (includeSentBack)
         {
@@ -96,7 +108,7 @@ public static class MyApprovals
                 if (rejections[d.Id].Where(s => s.Round == d.ApprovalRound).OrderByDescending(s => s.At).FirstOrDefault() is { } no)
                     back.Add(new SentBackItem("order", d.Id, d.Number, no.Comment, no.At));
         }
-        return new Lists(requests, orders, back.OrderByDescending(b => b.At).ToList());
+        return new Lists(requests, orders, back.OrderByDescending(b => b.At).ToList(), changes);
     }
 
     public static void MapMyApprovalsEndpoints(this RouteGroupBuilder api)

@@ -1860,5 +1860,17 @@
  "Slow moving": "بطيء الحركة",
  "Obsolete": "راكد",
  "No use": "بلا استخدام",
- "Catalogue": "الكتالوج"
+ "Catalogue": "الكتالوج",
+ "You can't approve your own change.": "لا يمكنك اعتماد تغييرك بنفسك.",
+ "You can't reject your own change. Withdraw it instead.": "لا يمكنك رفض تغييرك بنفسك. اسحبه بدلًا من ذلك.",
+ "This change isn't waiting for approval.": "هذا التغيير لا ينتظر الاعتماد.",
+ "Already in change {0}.": "مدرج بالفعل في التغيير {0}.",
+ "None of the chosen levels has a recommended change.": "لا يوجد تغيير موصى به لأي من المستويات المختارة.",
+ "A change can hold at most 5,000 levels. Narrow the list first.": "يمكن أن يضم التغيير 5000 مستوى على الأكثر. ضيّق القائمة أولًا.",
+ "A change of more than 5,000 levels can't be approved.": "لا يمكن اعتماد تغيير يضم أكثر من 5000 مستوى.",
+ "Some levels in this change are at sites you can't see.": "بعض المستويات في هذا التغيير في مواقع لا يمكنك رؤيتها.",
+ "Only the person who proposed this change can withdraw it.": "لا يسحب هذا التغيير إلا من اقترحه.",
+ "Send recommendation ids or a filter, not both.": "أرسل أرقام التوصيات أو عامل تصفية، لا كليهما.",
+ "Keep the note to 500 characters.": "اجعل الملاحظة في حدود 500 حرف.",
+ "Keep the reason to 500 characters.": "اجعل السبب في حدود 500 حرف."
 }
