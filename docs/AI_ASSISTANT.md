@@ -1,7 +1,7 @@
 # AI assistant (0.15.0)
 
-CMX can use Claude (Anthropic's AI) in three places: turning a technician's notes into the completion report, diagnosing
-a fault from the asset's own history, and (since 0.32.0) reading an asset's nameplate from photos. cworks holds one Claude key for the server and pays for it, so every use is counted
+CMX can use Claude (Anthropic's AI) in four places: turning a technician's notes into the completion report, diagnosing
+a fault from the asset's own history, (since 0.32.0) reading an asset's nameplate from photos, and (since 0.38.0) explaining a stock level recommendation. cworks holds one Claude key for the server and pays for it, so every use is counted
 and capped.
 
 ## Turning it on
@@ -13,7 +13,7 @@ Settings › Organization › **AI assistant** (needs *Manage settings*):
 - **Monthly limit** — AI actions a month for this organization. Empty means the server's ceiling (300 unless the server
   says otherwise); a higher number is refused. 0 means no AI.
 
-One AI action is one press of *Fill with AI*, *Fill from notes*, *Diagnose* or *Run again* that reaches Claude, a refusal
+One AI action is one press of *Fill with AI*, *Fill from notes*, *Diagnose*, *Run again* or *Explain* that reaches Claude, a refusal
 included. A call that fails before Claude answers doesn't count. The month runs in the organization's time zone; when it
 is used up, the buttons answer *This month's AI allowance (N) is used up. It renews on …*.
 
@@ -89,6 +89,24 @@ are in [NAMEPLATES_AND_SPECIFICATIONS.md](NAMEPLATES_AND_SPECIFICATIONS.md).
   the shared allowance.
 - **Readings are off by default.** With the AI switch off, or the limit at 0, the **Read nameplate** button isn't shown. A
   reading already made can still be checked and saved with AI off.
+
+## Stock level explanations (0.38.0)
+
+**Explain** on a stock level recommendation (Inventory › Stock levels › Recommendations, in a row's page) asks Claude for at most three short
+sentences on why the recommended levels are what they are. The guide is [STOCK_OPTIMISATION.md](STOCK_OPTIMISATION.md).
+
+- **AI only explains.** The numbers are plain arithmetic worked out by CMX; the AI never sets or changes one. It is told to use only the
+  numbers it is given and not to advise anything beyond the recommendation.
+- **Who can ask.** Anyone with *View inventory* (*inventory.view*), when **Use the AI assistant** is on for the organization. Work-order
+  permissions are not needed, so storekeepers can use it. With the switch off the button isn't shown, and the call answers 409 "The AI assistant is
+  off for this organization."
+- **One AI action.** It counts against the shared **Monthly limit** (not the readings allowance), and the over-limit message is the usual one.
+  A level with no recommended numbers (kinds *New* and *Not enough history*) has nothing to explain and is refused without calling Claude.
+- **Kept, per language.** The answer is stored on the recommendation and shown again, without calling Claude, until a recalculation changes the
+  level's numbers, kind or service level. It is kept for one language at a time: asking in the other language makes a new answer.
+- **What is sent.** This level's numbers (use a month, lead time and where it came from, class and service level, stock on hand, the current and
+  recommended levels, the values and the stock-outs) and the "why" lines. Never people's names, e-mail addresses or phone numbers, and no photos or
+  files. The call is logged under the feature **Stock levels**, with the part.
 
 ## AI diagnosis
 
