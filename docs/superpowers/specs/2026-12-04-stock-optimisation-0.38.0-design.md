@@ -30,7 +30,7 @@ The card's test of done: **"each recommendation can be traced to its demand, lea
 - **AI.** `AiService.RunAsync(AiFeature, …)` with a JSON schema, the monthly allowance and the `AiCall` log. `AiFeature { Report, Diagnosis, Translation, Nameplate }`. `AiCall` links only a work order or request.
 - **Reports.** `ReportEndpoints.Catalog` plus `ReportRunner`.
   - Existing: stock-valuation, stock-reorder, parts-consumption, dormant-stock (days default 180).
-  - Labels go through `Translator.T` and names through `Bilingual.Arabic`; the row cap is 5,000 with a notice.
+  - Labels go through `Translator.T` and names through `Bilingual.Pick` (or inline `Bilingual.Arabic` checks inside queries); the row cap is 5,000 with a notice.
 - **Background work.** `PlatformJobs` plus `RunServiceJobAsync`. The per-organization pattern is `AssetHealthService.RunDailyAsync`: fixed tenant context, one-at-a-time gate, per-organization try/catch, and the 0.37.0 waits of 60 s daily, 15 s save and 30 s refresh.
 - **Settings.** `TenantSettings` blocks such as `Inventory` and `Health`, with their own endpoint (`/settings/health`), a `SettingsDiff` and an `AuditLog.Event`. The general `PUT /settings` must keep the block it does not edit.
 - **Bulk.** `Bulk.MaxRows` = 500. `POST /api/assets/bulk` is the precedent.
@@ -156,7 +156,7 @@ Per part (organization-wide):
 
 **Rates:**
 - D = use in counted months;
-- d = D ÷ the counted months' total days (daily rate);
+- d = max(D, 0) ÷ the counted months' total days (daily rate), and 0 when no month is counted. Returns in the window can exceed issues (pre-flight F2);
 - σm = population standard deviation of the counted monthly totals;
 - σd = σm ÷ √30.4375.
 
@@ -195,7 +195,15 @@ Let z come from the class's service level and c be the unit cost: `AverageCost`,
 | Obsolete | d = 0, on hand > 0, at least `ObsoleteDays` ago | stop re-ordering |
 | NoUse | d = 0 and nothing on hand, at least `SlowMovingDays` ago | stop re-ordering |
 
-With `SlowMovingDays` at most HistoryMonths × 30, d = 0 always means the last use was at least `SlowMovingDays` ago, unless the level was never used. That case is New or slow by its history start, so every level gets exactly one Kind. **New** protects recently bought stock from being recommended down to zero.
+**d** is max(D, 0) ÷ the counted days, and 0 when no month is counted (§2).
+
+**Every level gets exactly one Kind** (pre-flight F2):
+- With `SlowMovingDays` at most HistoryMonths × 30, use before the window is always at least `SlowMovingDays` ago.
+- A never-used level is New or slow by its history start.
+- **The gap:** a level that is not covered, has d = 0, and was used less than `SlowMovingDays` ago matches no row. That happens with use only in the current month (last use counts the current month), or only in the uncounted month of the history start.
+- **The rule:** a level that no row matches is New: no numbers, too soon.
+
+**New** protects recently bought stock from being recommended down to zero.
 
 **4.1 Regular (d > 0):**
 - σLT = √(L × σd² + d² × σL²);
@@ -268,6 +276,9 @@ Inactive parts, kits and serial-tracked parts get no row.
 - **The AI cache** is cleared whenever any recommended value, kind or service level changes on recalculation.
 - **`StockOptimisationService`** follows `AssetHealthService` exactly:
   - `RecalculateOrgAsync` (upsert, delete rows whose level is gone);
+  - **Foreign keys** (pre-flight F8): store deletion, part edits and part deletion hard-delete store levels.
+    - `StockRecommendation` goes with its level: a cascade foreign key, or none. Never `Restrict`.
+    - `StockLevelChangeLine` has no foreign key to `StockLevel`, so a line outlives a removed level and approval marks it SkippedGone (§8).
   - a one-at-a-time gate per organization. As health does, the daily run waits up to 60 s, while "Recalculate now" waits 0 s and answers 409 at once when a calculation is running;
   - `RunDailyAsync` registered in `PlatformJobs`, skipping organizations already calculated today.
 - **"Recalculate now"** (`POST /api/stock-optimisation/recalculate`) needs `inventory.manage`.
@@ -293,6 +304,7 @@ Inactive parts, kits and serial-tracked parts get no row.
 - **With `NeedsApproval` off,** proposing with `inventory.manage` applies at once: Status Applied, decided by the proposer.
 - **`GET /approvals/mine`** also lists Proposed stock level changes for people with `inventory.approveLevels` (not their own), with the count.
 - **Site rule:** a person sees and proposes only levels in stores on their sites, following the existing inventory endpoints' site rule. Approving needs every line's store to be on the approver's sites.
+  - **How** (pre-flight F6): `StockRecommendation` and `StockLevelChangeLine` carry the store's site query filter, as `StockLevel` does. A `StockLevelChange` is visible when any of its lines is. Approving with fewer visible lines than the change holds answers 403.
 
 ### 9. Reading
 
@@ -306,6 +318,10 @@ All reads need `inventory.view`. Money facts need `inventory.view` (stock value 
 - **`GET /api/stock-optimisation/critical-spares`:** a row per critical spare per covered site (§1), including serial-tracked parts.
   - Columns: the stores on that site holding it, total on hand (serial parts: units in stock), the required minimum (the larger of n and the sum of the site's recommended minimums), status (OK / Below minimum / None held), why it is critical (flag or the protected assets, up to 5 plus a count) and lead time.
   - "None held" means the site has no store level for the part, or all its levels hold 0.
+- **Organization-wide facts** (pre-flight F14):
+  - The facts behind the numbers are worked out by the service in its full-organization context and kept in `Facts`: covered sites, lead-time samples, "used in" stores and protected assets.
+  - The critical-spares check is built by the service, then filtered to the reader's sites.
+  - So a site-limited reader sees only their rows, but never facts computed from their sites alone.
 - **`GET /api/stock-optimisation.xlsx`:** the list as Excel, up to 5,000 rows, with the existing truncation header.
 - **`POST /api/stock-optimisation/{stockLevelId}/explain`:** the AI explanation (§10).
 
