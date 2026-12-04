@@ -94,7 +94,10 @@ public sealed class KpiService(CmmsDbContext db, IMemoryCache cache, ITenantCont
     /// <summary>The trend of <paramref name="keys"/> (each once, in the order given) over <paramref name="months"/> months, names in the person's language.</summary>
     public async Task<KpiTrend> TrendAsync(IReadOnlyList<string> keys, int months, Guid? siteId, DateOnly today, CancellationToken ct)
     {
+        // Dashboards and the BI feed call this directly, so it guards its own inputs (the endpoint's 400s come first and are unchanged).
         var wanted = keys.Distinct().ToList();
+        if (wanted.Count is < 1 or > KpiCatalog.MostKeys) throw new ArgumentOutOfRangeException(nameof(keys), wanted.Count, KpiCatalog.ChooseKpis);
+        if (months is < KpiCatalog.FewestMonths or > KpiCatalog.MostMonths) throw new ArgumentOutOfRangeException(nameof(months), months, KpiCatalog.ChooseMonths);
         if (wanted.Any(k => KpiCatalog.Find(k) is null)) throw new DomainException(KpiCatalog.UnknownKpi);
         var periods = Months(today, months);
         string Key(string k) => CacheKey(ctx.TenantId, ctx.SiteIds, ctx.BranchPaths, k, months, siteId, today);

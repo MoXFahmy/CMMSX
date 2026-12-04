@@ -327,6 +327,7 @@ api.MapApprovalLevelEndpoints();
 api.MapMyApprovalsEndpoints();
 api.MapReportEndpoints();
 FourC.Cmms.Api.Features.Dashboards.SavedReportEndpoints.MapSavedReportEndpoints(api);
+FourC.Cmms.Api.Features.Dashboards.DashboardBoardEndpoints.MapDashboardBoardEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.KpiEndpoints.MapKpiEndpoints(api);
 api.MapDashboardEndpoints();
 api.MapAlertEndpoints();

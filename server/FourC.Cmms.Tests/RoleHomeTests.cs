@@ -6,6 +6,7 @@ using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using static FourC.Cmms.Tests.Loop;
 
 namespace FourC.Cmms.Tests;
 
@@ -103,9 +104,9 @@ public class RoleHomeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Refused(new[] { new { type = "charts" } }, null, "Choose a card from the list.");
         var all = new[] { "work-summary", "work-by-site", "urgent-work", "asset-summary", "assets-by-status", "assets-by-category", "assets-by-site",
             "warranty-soon", "recent-assets", "my-work", "unassigned-work", "late-work", "assets-down", "low-stock", "my-approvals", "quick-request",
-            "location-tree", "shortcuts" };
+            "location-tree", "dashboard", "bulletin", "shortcuts" };
         // 21 cards (repeats included) is refused for the count first.
-        await Refused(all.Concat(["my-work", "late-work", "low-stock"]).Select(t => new { type = t }).ToArray(), null, "A home page can have at most 20 cards.");
+        await Refused(all.Concat(["my-work"]).Select(t => new { type = t }).ToArray(), null, "A home page can have at most 20 cards.");
         await Refused(new[] { new { type = "my-work" }, new { type = "my-work" } }, null, "Each card can be on a home page once.");
         await Refused(new object[] { new { type = "my-work", tiles = new[] { Tile() } } }, null, "Only the shortcuts card has tiles.");
         await Refused(new[] { Shortcuts(Enumerable.Range(0, 13).Select(_ => Tile()).ToArray()) }, null, "A shortcuts card can have at most 12 tiles.");
@@ -117,9 +118,10 @@ public class RoleHomeTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await Refused(new[] { Shortcuts(Tile(to: bad)) }, null, "A tile link must be a CMX address starting with /.");
         await Refused(null, new[] { "settings" }, "Choose menu items from the list.");
 
-        // Every card once, and a long but valid link, are fine.
+        // Every card once, and a long but valid link, are fine (the dashboard card names a real dashboard).
+        var board = Id(await Ok(await admin.PostAsJsonAsync("/api/dashboards", new { name = "Plant board", widgets = new[] { new { id = "b", type = "bulletin", width = "full" } }, sharedRoleIds = Array.Empty<Guid>() })));
         await Ok(await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}",
-            Body(tech, all.Select(t => t == "shortcuts" ? Shortcuts(Tile(to: "/" + new string('a', 299))) : new { type = t }).ToArray(), new[] { "people" })));
+            Body(tech, all.Select(t => t == "shortcuts" ? Shortcuts(Tile(to: "/" + new string('a', 299))) : t == "dashboard" ? new { type = t, dashboardId = board } : (object)new { type = t }).ToArray(), new[] { "people" })));
     }
 
     [SkippableFact]
@@ -177,6 +179,89 @@ public class RoleHomeTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Dashboard_card_needs_an_id()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var admin = await OrgAsync(fx);
+        var tech = await RoleAsync(admin, "Technician");
+
+        async Task Refused(object home, string message)
+        {
+            var r = await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}", Body(tech, home, null));
+            var body = await r.Content.ReadAsStringAsync();
+            Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"{(int)r.StatusCode}: {body}");
+            Assert.Contains(message, body);
+        }
+        await Refused(new[] { new { type = "dashboard" } }, "A dashboard card needs a dashboard.");
+        await Refused(new[] { new { type = "my-work", dashboardId = Guid.NewGuid() } }, "Only the dashboard card has a dashboard.");
+        // Only one dashboard card to a layout (it is once per layout, like every card).
+        await Refused(new[] { new { type = "dashboard", dashboardId = Guid.NewGuid() }, new { type = "dashboard", dashboardId = Guid.NewGuid() } }, "Each card can be on a home page once.");
+    }
+
+    [SkippableFact]
+    public async Task Dashboard_card_unknown_id_refused_on_save()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var admin = await OrgAsync(fx);
+        var other = await OrgAsync(fx);
+        var tech = await RoleAsync(admin, "Technician");
+        var foreign = Id(await Ok(await other.PostAsJsonAsync("/api/dashboards", new { name = "Not yours", widgets = new[] { new { id = "b", type = "bulletin", width = "full" } }, sharedRoleIds = Array.Empty<Guid>() })));
+
+        foreach (var missing in new[] { Guid.NewGuid(), foreign })
+        {
+            var r = await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}", Body(tech, new[] { new { type = "dashboard", dashboardId = missing } }, null));
+            var body = await r.Content.ReadAsStringAsync();
+            Assert.True(r.StatusCode == HttpStatusCode.BadRequest, $"{(int)r.StatusCode}: {body}");
+            Assert.Contains("Choose a dashboard from the list.", body);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Merged_home_drops_dashboard_viewer_cannot_see()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var admin = await OrgAsync(fx);
+        var tech = await RoleAsync(admin, "Technician");
+        var viewerRole = await RoleAsync(admin, "Viewer");
+        var other = await UserAsync(fx, admin, "Maintenance Manager");
+        // A private board of the manager's: the technician cannot see it.
+        var board = Id(await Ok(await other.Client.PostAsJsonAsync("/api/dashboards", new { name = "Private", widgets = new[] { new { id = "b", type = "bulletin", width = "full" } }, sharedRoleIds = Array.Empty<Guid>() })));
+        await Ok(await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}", Body(tech, new object[] { new { type = "my-work" }, new { type = "dashboard", dashboardId = board } }, null)));
+
+        var me = await UserAsync(fx, admin, "Technician");
+        var types = (await Ok(await me.Client.GetAsync("/api/auth/me"))).GetProperty("home").GetProperty("cards").EnumerateArray().Select(c => c.GetProperty("type").GetString()).ToArray();
+        Assert.Equal(["my-work"], types);
+
+        // Shared with the technician role, the card is there, with its id.
+        await Ok(await other.Client.PutAsJsonAsync($"/api/dashboards/{board}", new { name = "Private", widgets = new[] { new { id = "b", type = "bulletin", width = "full" } }, sharedRoleIds = new[] { Id(tech) } }));
+        var home = (await Ok(await me.Client.GetAsync("/api/auth/me"))).GetProperty("home").GetProperty("cards").EnumerateArray().ToArray();
+        Assert.Equal(["my-work", "dashboard"], home.Select(c => c.GetProperty("type").GetString()));
+        Assert.Equal(board, home[1].GetProperty("dashboardId").GetGuid());
+        _ = viewerRole;
+    }
+
+    [SkippableFact]
+    public async Task Deleting_a_dashboard_leaves_layouts_and_hides_card()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var admin = await OrgAsync(fx);
+        var tech = await RoleAsync(admin, "Technician");
+        var board = Id(await Ok(await admin.PostAsJsonAsync("/api/dashboards", new { name = "Plant", widgets = new[] { new { id = "b", type = "bulletin", width = "full" } }, sharedRoleIds = new[] { Id(tech) } })));
+        await Ok(await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}", Body(tech, new object[] { new { type = "my-work" }, new { type = "dashboard", dashboardId = board } }, null)));
+        var me = await UserAsync(fx, admin, "Technician");
+        Assert.Equal(2, (await Ok(await me.Client.GetAsync("/api/auth/me"))).GetProperty("home").GetProperty("cards").GetArrayLength());
+
+        await Ok(await admin.DeleteAsync($"/api/dashboards/{board}"));
+
+        // The role's layout still holds the card; the person no longer sees it.
+        tech = await RoleAsync(admin, "Technician");
+        Assert.Equal(2, tech.GetProperty("home").GetArrayLength());
+        Assert.Equal(["my-work"], (await Ok(await me.Client.GetAsync("/api/auth/me"))).GetProperty("home").GetProperty("cards").EnumerateArray().Select(c => c.GetProperty("type").GetString()).ToArray());
+        // And a stale card does not block saving the role again.
+        await Ok(await admin.PutAsJsonAsync($"/api/roles/{Id(tech)}", Body(tech, tech.GetProperty("home"), null)));
+    }
+
+    [SkippableFact]
     public async Task Menu_modules_list_is_served()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -203,6 +288,7 @@ public class RoleHomeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ("purchasing", ["purchasing.view", "purchasing.request", "purchasing.approveRequests"]),
         ("approvals", ["purchasing.approve", "purchasing.approveRequests"]),
         ("reports", ["reports.view"]),
+        ("dashboards", ["dashboard.view"]),
         ("budgets", ["reports.view"]),
         ("people", ["people.view"]),
     ];

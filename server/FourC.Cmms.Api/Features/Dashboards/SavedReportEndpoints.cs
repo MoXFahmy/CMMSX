@@ -22,8 +22,15 @@ public static class SavedReportEndpoints
     private static Guid Me(HttpContext http) => Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     /// <summary>The report is still in the catalogue and the person may see it.</summary>
-    private static ReportDef? DefFor(SavedReport r, IReadOnlySet<string> perms) =>
-        Catalog.FirstOrDefault(d => d.Key == r.ReportKey) is { } def && perms.Contains(def.Permission) ? def : null;
+    private static ReportDef? DefFor(SavedReport r, IReadOnlySet<string> perms) => DefOf(r.ReportKey, perms);
+
+    /// <summary>The report <paramref name="key"/> if it is in the catalogue and the person's permissions let them see it (dashboards ask the same).</summary>
+    internal static ReportDef? DefOf(string? key, IReadOnlySet<string> perms) =>
+        Catalog.FirstOrDefault(d => d.Key == key) is { } def && perms.Contains(def.Permission) ? def : null;
+
+    /// <summary>The saved report if the person may open it: they own it or hold a role it is shared with, and they may see its report (dashboards ask the same).</summary>
+    internal static async Task<SavedReport?> OpenableAsync(CmmsDbContext db, Guid id, Guid me, IReadOnlySet<string> perms, CancellationToken ct) =>
+        await VisibleAsync(db, id, me, track: false, ct) is { } row && DefFor(row, perms) is not null ? row : null;
 
     private static bool CanEdit(SavedReport r, Guid me, IReadOnlySet<string> perms) => r.OwnerUserId == me || perms.Contains(Permissions.SettingsManage);
 

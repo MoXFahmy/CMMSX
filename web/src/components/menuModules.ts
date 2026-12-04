@@ -19,6 +19,7 @@ export const MENU_MODULES: { key: string; anyOf: string[] }[] = [
   { key: 'purchasing', anyOf: [P.purchasingView, P.purchasingRequest, P.purchasingApproveRequests] },
   { key: 'approvals', anyOf: [P.purchasingApprove, P.purchasingApproveRequests] },
   { key: 'reports', anyOf: [P.reportsView] },
+  { key: 'dashboards', anyOf: [P.dashboardView] },
   { key: 'budgets', anyOf: [P.reportsView] },
   { key: 'people', anyOf: [P.peopleView] },
 ];

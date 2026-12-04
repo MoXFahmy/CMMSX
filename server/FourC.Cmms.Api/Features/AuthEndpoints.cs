@@ -359,6 +359,8 @@ public static class AuthEndpoints
             var permissions = await perms.GetAsync(user.Id);
             // The home page and menu of all the person's roles (0.22.0).
             var roles = await db.UserRoles.AsNoTracking().Where(r => r.UserId == user.Id).Select(r => r.Role!).ToListAsync();
+            // 0.36.0: a dashboard card shows only if its dashboard still exists, the person may open it and may see dashboards at all.
+            var visibleDashboards = permissions.Contains(Permissions.DashboardView) ? await Dashboards.DashboardAccess.VisibleAsync(db, user.Id, RoleHomes.DashboardIds(roles), default) : new HashSet<Guid>();
             // 0.30.1: this request's CWorks support visit, for the operator's strip; null for everyone else.
             var visit = SupportVisits.Of(http) is { } request
                 ? await db.SupportVisits.AsNoTracking().Where(v => v.Id == request.VisitId).Select(v => new { visitId = v.Id, clientId = v.TenantId, clientName = tenant.Name, operatorName = v.OperatorName, language = v.Language }).FirstOrDefaultAsync()
@@ -378,7 +380,7 @@ public static class AuthEndpoints
                 subscription = new { state = tenant.State.ToString(), endsOn = tenant.EndsOn, readOnlyUntil = SubscriptionRules.ReadOnlyUntil(tenant.EndsOn), setup = tenant.SetupSince != null },
                 permissions = permissions.Order(),
                 access = await AccessViewAsync(db, http),
-                home = new { cards = RoleHomes.Merge(roles), hiddenModules = RoleHomes.Hidden(roles) },
+                home = new { cards = RoleHomes.Merge(roles, visibleDashboards), hiddenModules = RoleHomes.Hidden(roles) },
                 twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
                 support = visit is null ? null : new { visit.visitId, visit.clientId, visit.clientName, visit.operatorName },
                 supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),

@@ -22,7 +22,7 @@ function useModuleLabel() {
   const labels: Record<string, string> = {
     locations: terms.locations, assets: terms.assets, 'work-requests': t('nav.workRequests'), 'work-orders': t('nav.workOrders'), 'work-groups': t('nav.workGroups'),
     planning: t('nav.planning'), availability: t('nav.availability'), timesheet: t('nav.timesheet'), pm: t('nav.preventive'), contracts: t('nav.contracts'),
-    inventory: t('nav.inventory'), purchasing: t('nav.purchasing'), approvals: t('nav.myApprovals'), reports: t('nav.reports'), budgets: t('nav.budgets'), people: t('nav.people'),
+    inventory: t('nav.inventory'), purchasing: t('nav.purchasing'), approvals: t('nav.myApprovals'), reports: t('nav.reports'), dashboards: t('nav.dashboards'), budgets: t('nav.budgets'), people: t('nav.people'),
   };
   return (key: string) => labels[key] ?? key;
 }

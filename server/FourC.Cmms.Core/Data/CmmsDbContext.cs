@@ -53,6 +53,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<RoleListSetting> RoleListSettings => Set<RoleListSetting>();
     public DbSet<PrintLayout> PrintLayouts => Set<PrintLayout>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
+    public DbSet<Dashboard> Dashboards => Set<Dashboard>();
     public DbSet<UnitMovement> UnitMovements => Set<UnitMovement>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -660,6 +661,14 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Name).HasMaxLength(80); e.Property(x => x.ReportKey).HasMaxLength(60);
             e.Property(x => x.Choices).HasConversion(NullableJsonConverter<ReportChoices>()).Metadata.SetValueComparer(NullableJsonComparer<ReportChoices>());
             e.Property(x => x.Columns).HasConversion(NullableJsonConverter<List<string>>()).Metadata.SetValueComparer(NullableJsonComparer<List<string>>());
+            e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+        });
+        b.Entity<Dashboard>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Widgets).HasConversion(JsonConverter<List<DashboardWidget>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<DashboardWidget>>());
             e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
             e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
         });

@@ -5,6 +5,8 @@ public sealed class HomeCard
 {
     public required string Type { get; set; }
     public List<HomeTile>? Tiles { get; set; }
+    /// <summary>The dashboard a "dashboard" card shows (0.36.0); null on every other card.</summary>
+    public Guid? DashboardId { get; set; }
 }
 
 /// <summary>A coloured tile on the shortcuts card: a label (and its Arabic wording) and a CMX address.</summary>
@@ -20,14 +22,38 @@ public sealed class HomeTile
 public static class HomeCardTypes
 {
     public const string Shortcuts = "shortcuts";
+    public const string Dashboard = "dashboard";
+    public const string Bulletin = "bulletin";
     public const int MaxCards = 20, MaxTiles = 12, MaxLabel = 40, MaxLink = 300;
 
     public static readonly IReadOnlyList<string> All =
     [
         "work-summary", "work-by-site", "urgent-work", "asset-summary", "assets-by-status", "assets-by-category", "assets-by-site",
         "warranty-soon", "recent-assets", "my-work", "unassigned-work", "late-work", "assets-down", "low-stock", "my-approvals",
-        "quick-request", "location-tree", Shortcuts,
+        "quick-request", "location-tree", Dashboard, Bulletin, Shortcuts,
     ];
+
+    /// <summary>
+    /// What a person needs to use a card (0.36.0): every inner list must be met, by any one of its permissions. The web keeps the same table
+    /// (CARD_INFO in pages/home/cards.ts). A dashboard widget of type "card" is checked with it. Bulletin and shortcuts need nothing.
+    /// </summary>
+    public static IReadOnlyList<string[]> NeedsOf(string type)
+    {
+        string[] dash = [Permissions.DashboardView], wo = [Permissions.WorkOrdersView];
+        return type switch
+        {
+            "work-summary" or "work-by-site" or "urgent-work" => [dash, wo],
+            "asset-summary" or "assets-by-status" or "assets-by-category" or "assets-by-site" or "warranty-soon" or "recent-assets" => [dash],
+            "my-work" or "unassigned-work" or "late-work" => [wo],
+            "assets-down" => [[Permissions.AssetsView]],
+            "low-stock" => [[Permissions.InventoryView]],
+            "my-approvals" => [[Permissions.PurchasingApprove, Permissions.PurchasingApproveRequests]],
+            "quick-request" => [[Permissions.RequestsCreate]],
+            "location-tree" => [[Permissions.LocationsView]],
+            Dashboard => [dash],
+            _ => [],
+        };
+    }
 
     public static readonly IReadOnlyList<string> Colors = ["blue", "teal", "green", "orange", "red", "grape", "indigo", "gray"];
 }
@@ -54,6 +80,7 @@ public static class MenuModules
         ("purchasing", [Permissions.PurchasingView, Permissions.PurchasingRequest, Permissions.PurchasingApproveRequests]),
         ("approvals", [Permissions.PurchasingApprove, Permissions.PurchasingApproveRequests]),
         ("reports", [Permissions.ReportsView]),
+        ("dashboards", [Permissions.DashboardView]),
         ("budgets", [Permissions.ReportsView]),
         ("people", [Permissions.PeopleView]),
     ];
