@@ -132,6 +132,10 @@ public static class Permissions
     public const string ReportsView = "reports.view";
     public const string UsersManage = "users.manage";
     public const string SettingsManage = "settings.manage";
+    /// <summary>Build, share and schedule dashboards and saved reports (0.36.0).</summary>
+    public const string DashboardsManage = "dashboards.manage";
+    /// <summary>Post on the bulletin board (0.36.0).</summary>
+    public const string BulletinManage = "bulletin.manage";
 
     public sealed record PermissionInfo(string Code, string Group, string Name);
 
@@ -177,6 +181,8 @@ public static class Permissions
         new(ReportsView, "Reports", "View reports and KPIs"),
         new(UsersManage, "Administration", "Manage users and roles"),
         new(SettingsManage, "Administration", "Manage organization settings, categories and custom fields"),
+        new(DashboardsManage, "Dashboards", "Build, share and schedule dashboards and saved reports"),
+        new(BulletinManage, "Dashboards", "Post on the bulletin board"),
     ];
 }
 

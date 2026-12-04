@@ -1,14 +1,11 @@
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Dashboards;
 using FourC.Cmms.Core.Data;
 using Microsoft.EntityFrameworkCore;
 using static FourC.Cmms.Api.Features.ReportEndpoints;
 
 namespace FourC.Cmms.Api.Features.Dashboards;
-
-/// <summary>A report's choices as asked for (0.36.0). <paramref name="Preset"/>, when given, wins over From/To.</summary>
-public sealed record ReportChoices(string? Preset, DateOnly? From, DateOnly? To, Guid? SiteId, string? GroupBy, int? Days, Guid? AssetId, int? Year, bool? Components,
-    Guid? CostCentreId, Guid? AssetGroupId);
 
 /// <summary>What running a report gave: its result, "no such report (or choice)", or "not allowed to see it".</summary>
 public abstract record ReportOutcome

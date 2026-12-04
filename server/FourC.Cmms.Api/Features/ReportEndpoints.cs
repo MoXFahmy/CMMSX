@@ -3,6 +3,7 @@ using System.Security.Claims;
 using FourC.Cmms.Api.Features.Dashboards;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Contracts;
+using FourC.Cmms.Core.Dashboards;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Inventory;

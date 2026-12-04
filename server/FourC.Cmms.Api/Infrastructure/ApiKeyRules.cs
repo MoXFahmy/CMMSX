@@ -14,10 +14,12 @@ public static class ApiKeyRules
     public const string TooMany = "Too many requests with this key. Try again in {0} seconds.";
 
     /// <summary>Areas no key reaches, whatever its account's roles (0.29.4: nor a full copy of the organization's data).</summary>
-    private static readonly string[] Closed = ["/api/auth", "/api/tech", "/api/api-keys", "/api/service-accounts", "/api/settings/security", "/api/settings/data", "/api/anonymise", "/api/organization-exports"];
+    private static readonly string[] Closed = ["/api/auth", "/api/tech", "/api/api-keys", "/api/service-accounts", "/api/settings/security", "/api/settings/data", "/api/anonymise", "/api/organization-exports",
+        // 0.36.0: a key never creates mail.
+        "/api/report-schedules"];
 
-    /// <summary>Areas a key may read but not change: people and roles.</summary>
-    private static readonly string[] ReadOnlyAreas = ["/api/users", "/api/roles"];
+    /// <summary>Areas a key may read but not change: people and roles, and (0.36.0) saved reports, dashboards and the bulletin board.</summary>
+    private static readonly string[] ReadOnlyAreas = ["/api/users", "/api/roles", "/api/saved-reports", "/api/dashboards", "/api/bulletin"];
 
     public static bool Blocked(string method, PathString path) =>
         Closed.Any(p => path.StartsWithSegments(p))

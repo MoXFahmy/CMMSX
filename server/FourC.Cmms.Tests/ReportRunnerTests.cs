@@ -6,6 +6,7 @@ using FourC.Cmms.Api.Features;
 using FourC.Cmms.Api.Features.Dashboards;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Dashboards;
 using FourC.Cmms.Core.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

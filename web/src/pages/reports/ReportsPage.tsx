@@ -12,10 +12,10 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconBox, IconChartBar, IconCoin, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBox, IconChartBar, IconCoin, IconDeviceFloppy, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
 import type { AssetDetail, ReportColumnType, ReportDef, ReportResult } from '@/api/types';
-import { useAuth } from '@/auth/AuthContext';
+import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
 import { usePlaceFields } from '@/components/place/usePlaceFields';
@@ -29,6 +29,10 @@ import { localToday, PRESETS } from './presets';
 import { fmtDate, fmtDateTime, fmtNumber, fmtPrice } from '@/components/utils';
 import { downloadCsv } from '../inventory/InventoryPage';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
+import { ReportColumnPicker } from './ReportColumnPicker';
+import { SaveReportModal } from './SaveReportModal';
+import { SavedReportsSection } from './SavedReportsSection';
+import { choicesFromView, shownColumns } from './savedReports';
 
 const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart };
 const STATUS_TONE: Record<'red' | 'orange' | 'gray', Tone> = { red: 'stopped', orange: 'warning', gray: 'neutral' };
@@ -47,6 +51,7 @@ export function ReportsPage() {
         actions={<TextInput placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />} />
       {isLoading && <Center h={200}><Loader /></Center>}
       <Stack gap="xl">
+        <SavedReportsSection filter={filter} />
         {groups.map(([cat, reports]) => {
           const Icon = CATEGORY_ICON[cat] ?? IconChartBar;
           return (
@@ -71,7 +76,7 @@ export function ReportsPage() {
 export function ReportViewPage() {
   const { t } = useTranslation();
   const { key = '' } = useParams();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
   const [params, setParams] = useSearchParams();
   const { data: catalog } = useQuery({ queryKey: ['reports'], queryFn: () => get<ReportDef[]>('/reports') });
@@ -97,6 +102,9 @@ export function ReportViewPage() {
     assetId: assetParam ? p('assetId') || undefined : undefined, year: yearParam ? p('year') || String(dayjs().year()) : undefined,
     components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined };
   const needsAsset = !!assetParam && !q.assetId;
+  // 0.36.0: the columns shown (null = all), kept in the address as ?cols=a,b, and "Save as…".
+  const chosenCols = p('cols') ? p('cols').split(',').filter(Boolean) : null;
+  const [saving, setSaving] = useState(false);
   const { data: centres } = useCostCentres();
   const { data: chosenAsset } = useQuery({ queryKey: ['asset', q.assetId], queryFn: () => get<AssetDetail>(`/assets/${q.assetId}`), enabled: !!q.assetId });
   // 0.29.5: site and asset stay linked (picking an asset fills the site); a report shows only the boxes it takes.
@@ -131,8 +139,10 @@ export function ReportViewPage() {
     return list;
   }, [data, sort]);
   const tree = isTree(data?.rows ?? []);
+  const shown = data ? shownColumns(data.columns, chosenCols) : [];
+  const chartHidden = !!data?.chart && !(shown.some((c) => c.key === data.chart!.x) && data.chart.series.every((s) => shown.some((c) => c.key === s)));
   const exportCsv = () => data && downloadCsv(`${data.key}-${dayjs().format('YYYYMMDD')}.csv`,
-    [data.columns.map((c) => c.label), ...data.rows.map((r) => data.columns.map((c) => (c.type === 'plan' ? planText(r[c.key] as PlanCell, t) : r[c.key] as string | number | null)))]);
+    [shown.map((c) => c.label), ...data.rows.map((r) => shown.map((c) => (c.type === 'plan' ? planText(r[c.key] as PlanCell, t) : r[c.key] as string | number | null)))]);
   const narrow = useMediaQuery('(max-width: 48em)');
   const axisW = narrow ? 110 : 240;
   const clip = (v: string) => { const max = narrow ? 14 : 34; return v.length > max ? `${v.slice(0, max - 1)}…` : v; };
@@ -155,8 +165,15 @@ export function ReportViewPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: t('rep.title'), to: '/reports' }, { label: def?.title ?? '…' }]} title={def?.title ?? '…'} subtitle={data?.subtitle ?? def?.description}
-        actions={<><Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()} disabled={!data}>{t('rep.printPdf')}</Button>
+        actions={<>{data && <ReportColumnPicker columns={data.columns} chosen={chosenCols} onChange={(c) => set({ cols: c ? c.join(',') : null })} />}
+          <Button variant="default" leftSection={<IconDeviceFloppy size={16} />} onClick={() => setSaving(true)} disabled={!data || needsAsset}>{t('rep.saved.saveAs')}</Button>
+          <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()} disabled={!data}>{t('rep.printPdf')}</Button>
           <Button variant="default" leftSection={<IconDownload size={16} />} onClick={exportCsv} disabled={!data?.rows.length}>{t('common.export')}</Button></>} />
+      {data && (
+        <SaveReportModal opened={saving} onClose={() => setSaving(false)} reportKey={key} columns={chosenCols ? shownColumns(data.columns, chosenCols).map((c) => c.key) : null} total={data.columns.length} canShare={can(P.dashboardsManage)}
+          choices={choicesFromView({ hasRange: has('range'), preset, from, to, siteId: has('siteId') ? p('siteId') : '', groupBy: q.groupBy, days: q.days, assetId: q.assetId, year: p('year'),
+            components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId })} />
+      )}
       {def && (def.params.length > 0) && (
         <Card p="sm" mb="md" className="no-print">
           <Group gap="xs" wrap="wrap" align="flex-end">
@@ -193,7 +210,7 @@ export function ReportViewPage() {
           <ReportKpis summary={data.summary} fmt={fmt} />
           {/* 0.31.0: the per-bar Flagged column counts the bar's breakdowns; "Flagged, still to check" counts all work finished in the period. */}
           {data.key === 'failure-pareto' && data.columns.some((c) => c.key === 'flagged') && <Text fz="xs" c="dimmed">{t('codeCheck.paretoHelp')}</Text>}
-          {data.chart && chartRows.length > 0 && (
+          {data.chart && !chartHidden && chartRows.length > 0 && (
             <Card>
               {data.chart.type === 'donut'
                 ? <Group justify="center" gap="xl" wrap="wrap">
@@ -213,7 +230,7 @@ export function ReportViewPage() {
             <DataTable<Record<string, unknown>>
               minHeight={rows.length ? undefined : 160} withTableBorder={false} striped highlightOnHover verticalSpacing="xs" records={rows} idAccessor={(r) => JSON.stringify(r)}
               noRecordsText={t('rep.noData')} sortStatus={sort} onSortStatusChange={setSort}
-              columns={data.columns.map((c, i) => ({
+              columns={shown.map((c, i) => ({
                 accessor: c.key, title: c.label, sortable: !tree, textAlign: c.type === 'text' || c.type === 'date' || c.type === 'plan' ? 'left' as const : 'right' as const, noWrap: c.type !== 'text',
                 render: (r: Record<string, unknown>) => {
                   if (c.type === 'plan') return <PlanCellView cell={r[c.key] as PlanCell | null} />;

@@ -1680,5 +1680,13 @@
  "Choose the unit's condition.": "اختر حالة الوحدة.",
  "Receive or send back this store's open shipments first.": "استلم شحنات هذا المخزن المفتوحة أو أعدها أولًا.",
  "Nothing is staged for this job yet.": "لم يُجهَّز أي شيء لهذه المهمة بعد.",
- "That store is at another site. Ship the stock instead.": "هذا المخزن في موقع آخر. اشحن المخزون بدلًا من ذلك."
+ "That store is at another site. Ship the stock instead.": "هذا المخزن في موقع آخر. اشحن المخزون بدلًا من ذلك.",
+ "Give the report a name.": "أعطِ التقرير اسمًا.",
+ "Choose a report from the list.": "اختر تقريرًا من القائمة.",
+ "Choose roles from the list.": "اختر أدوارًا من القائمة.",
+ "You can save up to {0} reports.": "يمكنك حفظ حتى {0} تقرير.",
+ "One of the choices isn't available to you.": "أحد الخيارات غير متاح لك.",
+ "Dashboards": "لوحات المتابعة",
+ "Build, share and schedule dashboards and saved reports": "إنشاء لوحات المتابعة والتقارير المحفوظة ومشاركتها وجدولة إرسالها",
+ "Post on the bulletin board": "النشر على لوحة الإعلانات"
 }
