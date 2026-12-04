@@ -3685,7 +3685,7 @@
     "historyRange": "Enter 0 to 24.",
     "retentionRange": "Keep at least 12 months, at most 120, or leave it empty."
   },
-  "alerts": {
+  "signInAlerts": {
     "title": "Sign-in alerts",
     "intro": "E-mail a person when their account is signed in to from a device they haven't used before, or from a country none of their last 90 days' sign-ins came from. Their first device is never reported.",
     "switch": "E-mail people about new devices and countries",

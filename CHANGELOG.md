@@ -4,6 +4,16 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.34.1] - 2026-12-04
+
+### Fixed
+
+- The header bell shows "Needs attention" and its counts again. Since 0.30.0 it showed "Sign-in alerts" and raw text keys, because the
+  web text files held two blocks named "alerts" and the later one (the Settings page's sign-in alerts words) replaced the bell's. The
+  Settings page now uses its own block and shows the same words as before.
+- A test now catches a key repeated within one object in the web and server text files, so a repeat can no longer drop words silently.
+  One such repeat in the server's Arabic file ("Reason: {0}", same text twice) is removed.
+
 ## [0.34.0] - 2026-12-04
 
 Kits, ABC classes, cycle counts and staging. The store room gets **kits** (a part made of other parts, assembled into stock and broken
