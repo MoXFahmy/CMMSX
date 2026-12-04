@@ -431,6 +431,37 @@ public class DashboardTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Widget_pinned_to_unseen_site_is_unavailable_and_dropped_from_copy()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var siteB = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Other site", isActive = true })));
+        var limited = await UserAsync(fx, org.Admin, "Maintenance Manager", [org.Site]);
+        var viewerRole = await RoleAsync(org.Admin, "Maintenance Manager");
+        var widgets = new object[]
+        {
+            new { id = "k", type = "kpi-trend", width = "half", kpiKeys = new[] { "wo-raised" }, months = 6, siteId = siteB },
+            Report("assets-by-category", "r", choices: new { siteId = siteB }),
+            new { id = "k2", type = "kpi-trend", width = "half", kpiKeys = new[] { "wo-raised" }, months = 6, siteId = org.Site },
+            Link("l"),
+        };
+        var id = await SaveAsync(org.Admin, Body("Both sites", widgets, [viewerRole]));
+
+        var seen = (await GetAsync(limited.Client, id)).GetProperty("widgets").EnumerateArray().Select(w => w.GetProperty("available").GetBoolean()).ToArray();
+        Assert.Equal([false, false, true, true], seen);
+        // The administrator sees both sites, so every widget is available.
+        Assert.All((await GetAsync(org.Admin, id)).GetProperty("widgets").EnumerateArray(), w => Assert.True(w.GetProperty("available").GetBoolean()));
+
+        var copy = await Ok(await limited.Client.PostAsync($"/api/dashboards/{id}/copy", null));
+        Assert.Equal(2, copy.GetProperty("dropped").GetInt32());
+        var copyId = copy.GetProperty("id").GetGuid();
+        var d = await GetAsync(limited.Client, copyId);
+        Assert.Equal(["kpi-trend", "link"], Types(d));
+        // The copy re-saves for the person who made it.
+        await Ok(await limited.Client.PutAsJsonAsync($"/api/dashboards/{copyId}", new { name = "Own copy", widgets = d.GetProperty("widgets"), sharedRoleIds = Array.Empty<Guid>() }));
+    }
+
+    [SkippableFact]
     public async Task Access_helper_says_who_may_open_one()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

@@ -169,7 +169,17 @@ public static partial class DashboardBoardEndpoints
     private static bool CanReport(Viewer me) => me.Perms.Contains(Permissions.ReportsView);
 
     /// <summary>Whether the person may see what the widget shows: the permission of its card, report, KPIs or work orders, or a saved report they can open.</summary>
-    private static async Task<bool> AvailableAsync(CmmsDbContext db, DashboardWidget w, Viewer me, CancellationToken ct) => w.Type switch
+    private static async Task<bool> AvailableAsync(CmmsDbContext db, DashboardWidget w, Viewer me, CancellationToken ct) =>
+        await PinnedSiteSeenAsync(db, w, ct) && await PermittedAsync(db, w, me, ct);
+
+    /// <summary>A widget pinned to a site (a KPI's, or a report's site choice) is only for people who see that site; the lookup carries the person's site limits.</summary>
+    private static async Task<bool> PinnedSiteSeenAsync(CmmsDbContext db, DashboardWidget w, CancellationToken ct)
+    {
+        var site = w.Type == WidgetTypes.KpiTrend ? w.SiteId : w.Type == WidgetTypes.Report ? w.Choices?.SiteId : null;
+        return site is not { } pinned || await db.Sites.AnyAsync(s => s.Id == pinned, ct);
+    }
+
+    private static async Task<bool> PermittedAsync(CmmsDbContext db, DashboardWidget w, Viewer me, CancellationToken ct) => w.Type switch
     {
         WidgetTypes.Card => IsWidgetCard(w.CardType) && CardUsable(w.CardType!, me, showing: true),
         WidgetTypes.Report => CanReport(me) && SavedReportEndpoints.DefOf(w.ReportKey, me.Perms) is not null,
