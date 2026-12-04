@@ -131,10 +131,13 @@ public static class HealthMath
         return Math.Round(Math.Max(0m, years), 1, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>Today plus the years left, to a whole day (in the past when the asset is beyond its life).</summary>
+    /// <summary>
+    /// Today plus the years left, to a whole day (in the past when the asset is beyond its life). Null with no age or no life; a life of 0 or less
+    /// counts as no life (0.38.0, R28), as it does in the "no expected life" data-quality queue.
+    /// </summary>
     public static DateOnly? EndOfLife(decimal? effectiveAge, decimal? expectedLife, DateOnly today)
     {
-        if (effectiveAge is null || expectedLife is null) return null;
+        if (effectiveAge is null || expectedLife is null || expectedLife <= 0) return null;
         var days = (double)(expectedLife.Value - effectiveAge.Value) * 365.25;
         return today.AddDays((int)Math.Round(days, MidpointRounding.AwayFromZero));
     }

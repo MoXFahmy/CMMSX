@@ -151,6 +151,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<PartGroup> PartGroups => Set<PartGroup>();
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<StockLevel> StockLevels => Set<StockLevel>();
+    /// <summary>0.38.0: recommended levels per store level, and proposed changes to levels with their lines.</summary>
+    public DbSet<StockRecommendation> StockRecommendations => Set<StockRecommendation>();
+    public DbSet<StockLevelChange> StockLevelChanges => Set<StockLevelChange>();
+    public DbSet<StockLevelChangeLine> StockLevelChangeLines => Set<StockLevelChangeLine>();
     /// <summary>Stock reserved for open work per part and store (a view; read-only).</summary>
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
@@ -1199,6 +1203,46 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.PartId, x.StoreId }).IsUnique();
             e.HasIndex(x => new { x.StoreId, x.NextCountOn });
         });
+        // Stock-level optimisation (0.38.0). A store level is hard-deleted (store deletion, part edit, part deletion): its
+        // recommendation goes with it, while a change line keeps no foreign key to it and outlives it (approval marks it SkippedGone).
+        b.Entity<StockRecommendation>(e =>
+        {
+            e.ToTable("StockRecommendations");
+            e.Property(x => x.Kind).HasConversion<int>(); e.Property(x => x.Class).HasConversion<int>(); e.Property(x => x.LeadTimeSource).HasConversion<int>();
+            e.Property(x => x.ServiceLevel).HasPrecision(4, 1);
+            e.Property(x => x.DailyUse).HasPrecision(18, 6); e.Property(x => x.DailySpread).HasPrecision(18, 6);
+            e.Property(x => x.LeadTimeDays).HasPrecision(9, 2); e.Property(x => x.LeadTimeSpread).HasPrecision(9, 2);
+            foreach (var p in new System.Linq.Expressions.Expression<Func<StockRecommendation, decimal?>>[] { x => x.MinLevel, x => x.ReorderLevel, x => x.MaxLevel, x => x.ReorderQuantity })
+                e.Property(p).HasPrecision(18, 4);
+            e.Property(x => x.ValueBefore).HasPrecision(18, 2); e.Property(x => x.ValueAfter).HasPrecision(18, 2); e.Property(x => x.ExcessValue).HasPrecision(18, 2);
+            e.Property(x => x.StockoutsBefore).HasPrecision(9, 1); e.Property(x => x.StockoutsAfter).HasPrecision(9, 1);
+            e.Property(x => x.Facts).HasColumnType("nvarchar(max)");
+            e.Property(x => x.AiText).HasMaxLength(2000); e.Property(x => x.AiLanguage).HasMaxLength(10);
+            e.HasOne<StockLevel>().WithMany().HasForeignKey(x => x.StockLevelId).OnDelete(DeleteBehavior.Cascade); // never Restrict: levels are hard-deleted
+            e.HasIndex(x => new { x.TenantId, x.StockLevelId }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.StoreId });
+        });
+        b.Entity<StockLevelChange>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Number).HasMaxLength(20); e.Property(x => x.Status).HasConversion<int>();
+            e.Property(x => x.ProposedByName).HasMaxLength(200); e.Property(x => x.DecidedByName).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(500); e.Property(x => x.RejectReason).HasMaxLength(500);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(x => x.ChangeId).IsRequired().OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.Status });
+        });
+        b.Entity<StockLevelChangeLine>(e =>
+        {
+            foreach (var p in new System.Linq.Expressions.Expression<Func<StockLevelChangeLine, decimal>>[] { x => x.OldMin, x => x.OldReorder, x => x.OldMax, x => x.OldReorderQuantity, x => x.NewMin, x => x.NewReorder, x => x.NewMax, x => x.NewReorderQuantity })
+                e.Property(p).HasPrecision(18, 4);
+            e.Property(x => x.Result).HasConversion<int>();
+            e.Property(x => x.ValueBefore).HasPrecision(18, 2); e.Property(x => x.ValueAfter).HasPrecision(18, 2);
+            e.Property(x => x.StockoutsBefore).HasPrecision(9, 1); e.Property(x => x.StockoutsAfter).HasPrecision(9, 1);
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict); // parts and stores are soft-deleted
+            e.HasOne<Store>().WithMany().HasForeignKey(x => x.StoreId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.StockLevelId });
+        });
         b.Entity<StockTransaction>(e =>
         {
             e.Property(x => x.Quantity).HasPrecision(18, 3); e.Property(x => x.UnitCost).HasPrecision(18, 4);
@@ -1566,6 +1610,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<WorkOrderAssignee>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<WorkOrderAsset>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<StockLevel>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
+        // 0.38.0: a recommendation and a change line follow their store; a change is seen when any of its lines is.
+        b.Entity<StockRecommendation>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
+        b.Entity<StockLevelChangeLine>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
+        b.Entity<StockLevelChange>().HasQueryFilter(SiteFilter, x => StockLevelChangeLines.Any(l => l.ChangeId == x.Id && Stores.Any(s => s.Id == l.StoreId)));
         b.Entity<StockCount>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
         b.Entity<StockCountLine>().HasQueryFilter(SiteFilter, x => StockCounts.Any(c => c.Id == x.StockCountId));
         b.Entity<StockCountItem>().HasQueryFilter(SiteFilter, x => StockCounts.Any(c => c.Id == x.StockCountId));

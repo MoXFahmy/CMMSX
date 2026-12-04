@@ -112,10 +112,49 @@ public sealed class HealthSettings
     public int MrrFlagPercent { get; set; } = 30;
 }
 
+/// <summary>0.38.0: how recommended stock levels are worked out, and whether a change to levels needs approval.</summary>
+public sealed class StockSettings
+{
+    /// <summary>Fewer counted months than this gives no recommendation (NotEnoughHistory). Fixed, so not a saved setting.</summary>
+    public const int MinHistoryMonths = 3;
+    /// <summary>Received orders needed before the measured lead time is used. Fixed, so not a saved setting.</summary>
+    public const int LeadTimeSamplesNeeded = 3;
+
+    /// <summary>The share of order cycles with no stock-out (percent), by the part's class.</summary>
+    public Dictionary<Criticality, decimal> ServiceLevels { get; set; } = new()
+    {
+        [Criticality.Low] = 90m,
+        [Criticality.Medium] = 95m,
+        [Criticality.High] = 97.5m,
+        [Criticality.Critical] = 99m,
+    };
+    /// <summary>Months of use the levels are worked out on.</summary>
+    public int HistoryMonths { get; set; } = 12;
+    /// <summary>The lead time of a part with no measured, catalogue or part lead time.</summary>
+    public int DefaultLeadTimeDays { get; set; } = 30;
+    /// <summary>Days of use one order covers when no ordering cost is set.</summary>
+    public int OrderCoverDays { get; set; } = 90;
+    /// <summary>The cost of placing one order; null leaves the economic order quantity off.</summary>
+    public decimal? OrderingCost { get; set; }
+    /// <summary>The yearly cost of holding stock, as a percent of its value.</summary>
+    public int HoldingRatePercent { get; set; } = 20;
+    /// <summary>Days with no use after which a part is slow-moving, then obsolete.</summary>
+    public int SlowMovingDays { get; set; } = 180;
+    public int ObsoleteDays { get; set; } = 730;
+    /// <summary>The least a covered critical spare is held at.</summary>
+    public int CriticalSpareMinimum { get; set; } = 1;
+    /// <summary>The class of a part that is not critical and is listed on no asset.</summary>
+    public Criticality UnlinkedClass { get; set; } = Criticality.Medium;
+    /// <summary>A proposed change to levels waits for someone with the approval permission; off, it is applied at once.</summary>
+    public bool NeedsApproval { get; set; } = true;
+}
+
 public class TenantSettings
 {
     /// <summary>0.37.0: health weights, the criticality matrix and the replace-or-repair flag.</summary>
     public HealthSettings Health { get; set; } = new();
+    /// <summary>0.38.0: stock-level optimisation (service levels, history, lead time, ordering and approval).</summary>
+    public StockSettings Stock { get; set; } = new();
     /// <summary>0.34.0: cycle counting, ABC classes and unit condition.</summary>
     public InventorySettings Inventory { get; set; } = new();
     /// <summary>0.34.0: the prefix of transfer shipments.</summary>
