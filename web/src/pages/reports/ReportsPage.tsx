@@ -14,7 +14,7 @@ import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
-import type { AssetDetail, ReportColumnType, ReportDef, ReportResult } from '@/api/types';
+import type { AssetDetail, ReportDef, ReportResult } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -25,8 +25,9 @@ import { PrintHeader } from '@/components/PrintHeader';
 import { printFilters } from './printFilters';
 import { isTree, PLAN_PARTS, planText, rowLink, statusColor, treeRows, type PlanCell } from './reportCells';
 import { ReportKpis } from './ReportKpis';
+import { useReportFmt } from './reportFmt';
 import { localToday, PRESETS } from './presets';
-import { fmtDate, fmtDateTime, fmtNumber, fmtPrice } from '@/components/utils';
+import { fmtNumber, fmtPrice } from '@/components/utils';
 import { downloadCsv } from '../inventory/InventoryPage';
 import { groupData, useAssetGroups } from '@/components/ReferencePickers';
 import { ReportColumnPicker } from './ReportColumnPicker';
@@ -119,19 +120,7 @@ export function ReportViewPage() {
   const { data, isFetching, error } = useQuery({ queryKey: ['report', key, q], queryFn: () => get<ReportResult>(`/reports/${key}`, q), enabled: !!def && !needsAsset, placeholderData: (prev) => (prev?.key === key ? prev : undefined) });
   const NONE: DataTableSortStatus<Record<string, unknown>> = { columnAccessor: '__none', direction: 'asc' };
   const [sort, setSort] = useState<DataTableSortStatus<Record<string, unknown>>>(NONE);
-  const fmt = (v: unknown, type: ReportColumnType) => {
-    if (v === null || v === undefined || v === '') return '—';
-    switch (type) {
-      case 'currency': return fmtPrice(Number(v), currency, Math.abs(Number(v)) >= 1000 || Number(v) === 0 ? 0 : 2);
-      case 'percent': return `${fmtNumber(Number(v))}%`;
-      case 'hours': return fmtNumber(Math.round(Number(v) * 10) / 10);
-      case 'number': return fmtNumber(Number(v));
-      case 'date': return fmtDate(String(v));
-      case 'datetime': return fmtDateTime(String(v));
-      case 'plan': return planText(v as PlanCell, t);
-      default: return String(v);
-    }
-  };
+  const fmt = useReportFmt();
   const rows = useMemo(() => {
     const list = [...(data?.rows ?? [])];
     if (sort.columnAccessor !== '__none') list.sort((a, b) => {

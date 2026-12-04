@@ -16,7 +16,7 @@ import { SupportLine } from '@/components/SupportLine';
 import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
-  IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
+  IconLayoutDashboard, IconLayoutGrid, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
   IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -78,6 +78,7 @@ export function AppLayout() {
     ] },
     { title: t('nav.insights'), items: [
       { label: t('nav.reports'), to: '/reports', icon: IconChartBar, ...menuModule('reports') },
+      { label: t('nav.dashboards'), to: '/dashboards', icon: IconLayoutGrid, ...menuModule('dashboards') },
       { label: t('nav.budgets'), to: '/reports/budgets', icon: IconCoin, ...menuModule('budgets') },
     ] },
     { title: t('nav.administration'), items: [

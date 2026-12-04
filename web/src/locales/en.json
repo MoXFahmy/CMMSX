@@ -3439,6 +3439,7 @@
       "my-approvals": "Waiting for my approval",
       "quick-request": "Report a problem",
       "location-tree": "Locations",
+      "dashboard": "Dashboard",
       "bulletin": "Bulletin board",
       "shortcuts": "Shortcut tiles"
     },
@@ -3492,7 +3493,14 @@
       "up": "Move up",
       "down": "Move down",
       "severalRoles": "People with several roles see the cards of all their roles, in role-name order, without repeats.",
-      "fixTiles": "Give every tile a label and a CMX address starting with /."
+      "fixTiles": "Give every tile a label and a CMX address starting with /.",
+      "dashboard": "Dashboard",
+      "dashboardGone": "A dashboard that was deleted or is no longer shared with this role",
+      "dashboardNone": "No dashboard is shared with this role yet.",
+      "dashboardHint": "Only dashboards shared with this role are listed. Share a dashboard with the role on the dashboard's own page.",
+      "dashboardSaveFirst": "Save the role first",
+      "dashboardSaveFirstHint": "Save the role, then share a dashboard with it on the dashboard's own page, and choose it here.",
+      "chooseDashboard": "Choose a dashboard for the dashboard card, or remove the card."
     },
     "tile": {
       "label": "Label",
@@ -3535,6 +3543,7 @@
       "my-approvals": "Purchase requests and orders waiting for the person's approval.",
       "quick-request": "A button to report a problem.",
       "location-tree": "The sites and locations, with buttons to report, create work or add assets there.",
+      "dashboard": "A dashboard shared with this role, shown with its widgets, full width.",
       "bulletin": "A board of short notices for everyone, a site or some roles.",
       "shortcuts": "Coloured tiles that open CMX pages."
     }
@@ -4528,6 +4537,101 @@
       "live": "On the board",
       "coming": "Starts later",
       "ended": "Ended"
+    }
+  },
+  "dashboards": {
+    "title": "Dashboards",
+    "subtitle": "Boards of cards, reports, charts, work queues and links. Keep them for yourself or share them with roles.",
+    "mine": "Mine",
+    "shared": "Shared with me",
+    "noneMine": "You have no dashboards yet.",
+    "noneShared": "Nothing has been shared with you.",
+    "new": "New dashboard",
+    "name": "Name",
+    "widgetsCount_one": "{{count}} widget",
+    "widgetsCount_other": "{{count}} widgets",
+    "deleted": "Dashboard deleted.",
+    "saved": "Dashboard saved.",
+    "copy": "Make a copy",
+    "copied": "Copy made. It is yours and private.",
+    "copiedDropped_one": "Copy made. {{count}} widget you can't use was left out.",
+    "copiedDropped_other": "Copy made. {{count}} widgets you can't use were left out.",
+    "notFound": "This dashboard isn't available to you.",
+    "noWidgets": "This dashboard has no widgets yet.",
+    "shareWith": "Share with roles",
+    "shareHint": "People in these roles see this dashboard, each with their own sites and permissions. Leave empty to keep it to yourself.",
+    "addWidget": "Add a widget",
+    "editWidget": "Widget",
+    "pickType": "What should the widget show?",
+    "widgetCount": "{{n}} of {{max}} widgets",
+    "widgetN": "Widget {{n}}",
+    "full": "Full width",
+    "half": "Half width",
+    "makeFull": "Make full width",
+    "makeHalf": "Make half width",
+    "kpiCount": "{{n}} KPIs, {{months}} months",
+    "notAvailable": "Not available to you",
+    "widgetError": "Couldn't load this widget. Try again later.",
+    "savedGone": "This report isn't available to you.",
+    "openReport": "Open report",
+    "openKpis": "Open trends",
+    "openList": "Open list",
+    "openDashboard": "Open dashboard",
+    "queue": "Work orders",
+    "queueEmpty": "No work orders match.",
+    "showingRows": "Showing {{shown}} of {{total}}",
+    "types": {
+      "card": "Home card",
+      "report": "Report",
+      "saved-report": "Saved report",
+      "kpi-trend": "KPI trends",
+      "queue": "Work queue",
+      "link": "Link",
+      "bulletin": "Bulletin board"
+    },
+    "typeHints": {
+      "card": "Any card of the home page: counts, lists, approvals and more.",
+      "report": "A report with the period and filters you choose, as a chart, a table or its figures.",
+      "saved-report": "One of your saved reports, or one shared with you.",
+      "kpi-trend": "Up to ten KPIs, month by month.",
+      "queue": "The top of a work order list, such as the late work of one site.",
+      "link": "A button that opens an address, such as a BI board, in a new tab.",
+      "bulletin": "The notices on the bulletin board."
+    },
+    "views": {
+      "chart": "Chart",
+      "table": "Table",
+      "summary": "Figures"
+    },
+    "form": {
+      "site": "Site",
+      "card": "Card",
+      "report": "Report",
+      "saved": "Saved report",
+      "noSaved": "No saved reports. Save one from a report first.",
+      "tab": "Status",
+      "view": "Show",
+      "query": "List address",
+      "queryHint": "The filters of the work order list, as in its address. Only the list's own filters are kept.",
+      "title": "Title",
+      "titleHint": "Optional. Leave empty to use the usual name.",
+      "label": "Button text",
+      "url": "Address",
+      "urlHint": "A secure web address starting with https://. It opens in a new tab.",
+      "bulletinHint": "Shows the notices for the person looking, as on the home page."
+    },
+    "err": {
+      "name": "Give the dashboard a name of up to 80 characters.",
+      "tooMany": "A dashboard can have up to 16 widgets.",
+      "blocked": "You can't see this widget, so it can't be saved with it. Remove it first.",
+      "card": "Choose a card.",
+      "report": "Choose a report.",
+      "saved": "Choose a saved report.",
+      "kpis": "Choose one to ten KPIs.",
+      "months": "Choose from 3 to 24 months.",
+      "label": "Give the button a text of up to 60 characters.",
+      "https": "The address must be a secure web address starting with https://.",
+      "title": "Keep the title to 60 characters."
     }
   }
 }

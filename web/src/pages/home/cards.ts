@@ -5,12 +5,13 @@ import type { Can } from '@/components/list/apiQueries';
 export const HOME_CARD_TYPES = [
   'work-summary', 'work-by-site', 'urgent-work', 'asset-summary', 'assets-by-status', 'assets-by-category', 'assets-by-site',
   'warranty-soon', 'recent-assets', 'my-work', 'unassigned-work', 'late-work', 'assets-down', 'low-stock', 'my-approvals',
-  'quick-request', 'location-tree', 'bulletin', 'shortcuts',
+  'quick-request', 'location-tree', 'dashboard', 'bulletin', 'shortcuts',
 ] as const;
 
 export type HomeCardType = (typeof HOME_CARD_TYPES)[number];
 export type HomeTile = { label: string; labelAr?: string | null; color: string; to: string };
-export type HomeCard = { type: HomeCardType; tiles?: HomeTile[] | null };
+/** `dashboardId` is the dashboard a `dashboard` card shows (0.36.0); on every other card it is absent. */
+export type HomeCard = { type: HomeCardType; tiles?: HomeTile[] | null; dashboardId?: string | null };
 export type CardGroup = 'dashboard' | 'work' | 'assets' | 'tools';
 
 /** Tile colours: Mantine palette names, so they follow the light and dark themes. */
@@ -41,6 +42,7 @@ export const CARD_INFO: Record<HomeCardType, { width: 'full' | 'half'; group: Ca
   'my-approvals': { width: 'half', group: 'tools', needs: [[P.purchasingApprove, P.purchasingApproveRequests]] },
   'quick-request': { width: 'half', group: 'tools', needs: [[P.requestsCreate]] },
   'location-tree': { width: 'full', group: 'tools', needs: [[P.locationsView]] },
+  dashboard: { width: 'full', group: 'tools', needs: [dash] },
   bulletin: { width: 'half', group: 'tools', needs: [] },
   shortcuts: { width: 'full', group: 'tools', needs: [] },
 };

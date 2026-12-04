@@ -42,6 +42,8 @@ import { WorkOrderPrintPage } from './pages/work/WorkOrderPrintPage';
 import { ReportsPage, ReportViewPage } from './pages/reports/ReportsPage';
 import { BudgetsPage } from './pages/reports/BudgetsPage';
 import { KpiTrendsPage } from './pages/reports/KpiTrendsPage';
+import { DashboardsPage } from './pages/dashboards/DashboardsPage';
+import { DashboardPage } from './pages/dashboards/DashboardPage';
 import { AccountTwoStepPage } from './pages/account/AccountTwoStepPage';
 
 import { TechApp } from './tech/TechApp';
@@ -142,6 +144,8 @@ export function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="reports/budgets" element={<BudgetsPage />} />
         <Route path="reports/kpis" element={<KpiTrendsPage />} />
+        <Route path="dashboards" element={<DashboardsPage />} />
+        <Route path="dashboards/:id" element={<DashboardPage />} />
         <Route path="reports/:key" element={<ReportViewPage />} />
         <Route path="account/two-step" element={<AccountTwoStepPage />} />
         <Route path="settings/security/access-reviews/:id" element={<AccessReviewPage />} />

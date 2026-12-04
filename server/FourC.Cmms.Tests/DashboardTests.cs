@@ -462,6 +462,32 @@ public class DashboardTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Shared_with_lists_only_what_a_role_holds_and_needs_user_management()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var viewerRole = await RoleAsync(org.Admin, "Viewer");
+        var techRole = await RoleAsync(org.Admin, "Technician");
+        var forViewers = await SaveAsync(org.Admin, Body("For viewers", roles: [viewerRole]));
+        var forBoth = await SaveAsync(org.Admin, Body("For both", roles: [viewerRole, techRole]));
+        await SaveAsync(org.Admin, Body("For technicians", roles: [techRole]));
+        await SaveAsync(org.Admin, Body("Only mine"));
+        var elsewhere = await OrgAsync(fx, emailOn: false);
+        await SaveAsync(elsewhere.Admin, Body("Another organization's", roles: [await RoleAsync(elsewhere.Admin, "Viewer")]));
+
+        var listed = (await Ok(await org.Admin.GetAsync($"/api/dashboards/shared-with/{viewerRole}"))).EnumerateArray().ToList();
+        Assert.Equal(["For both", "For viewers"], listed.Select(d => d.GetProperty("name").GetString()).ToList());
+        Assert.Equal([forBoth, forViewers], listed.Select(Id).ToList());
+        Assert.Empty((await Ok(await org.Admin.GetAsync($"/api/dashboards/shared-with/{Guid.NewGuid()}"))).EnumerateArray());
+
+        // It is for the people who edit roles, as the role home save is, whether or not they could see the dashboards themselves.
+        var manager = await UserAsync(fx, org.Admin, "Maintenance Manager");
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.Client.GetAsync($"/api/dashboards/shared-with/{viewerRole}")).StatusCode);
+        var viewer = await UserAsync(fx, org.Admin, "Viewer");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.Client.GetAsync($"/api/dashboards/shared-with/{viewerRole}")).StatusCode);
+    }
+
+    [SkippableFact]
     public async Task Access_helper_says_who_may_open_one()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

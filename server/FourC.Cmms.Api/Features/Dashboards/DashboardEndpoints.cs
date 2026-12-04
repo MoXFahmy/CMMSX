@@ -48,6 +48,13 @@ public static partial class DashboardBoardEndpoints
     {
         var g = api.MapGroup("/dashboards").WithTags("Dashboards").RequirePermission(Permissions.DashboardView);
 
+        // The dashboards shared with a role, for the role's home page editor. Outside the group above on purpose: it is gated like the role home save
+        // (the roles endpoints, "users.manage"), not by "dashboard.view", since the person editing the role may not see the dashboards themselves.
+        api.MapGet("/dashboards/shared-with/{roleId:guid}", async (Guid roleId, CmmsDbContext db, CancellationToken ct) =>
+            (await db.Dashboards.AsNoTracking().OrderBy(d => d.Name).Select(d => new { d.Id, d.Name, d.SharedRoleIds }).ToListAsync(ct))
+                .Where(d => d.SharedRoleIds.Contains(roleId)).Select(d => new { d.Id, d.Name }).ToList())
+            .WithTags("Dashboards").RequirePermission(Permissions.UsersManage);
+
         // Mine and the ones shared with me, without their widgets.
         g.MapGet("/", async (HttpContext http, CmmsDbContext db, PermissionService permissions, CancellationToken ct) =>
         {

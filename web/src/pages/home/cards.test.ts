@@ -42,6 +42,14 @@ describe('home cards', () => {
     expect(homeChoice([c('bulletin')], only(), {})).toEqual({ kind: 'role', cards: [c('bulletin')] });
   });
 
+  it('the dashboard card needs dashboard.view, is full width, and carries the dashboard it shows', () => {
+    expect(canUseCard({ type: 'dashboard', dashboardId: 'd1' }, only('dashboard.view'), {})).toBe(true);
+    expect(canUseCard({ type: 'dashboard', dashboardId: 'd1' }, only(), {})).toBe(false);
+    expect(CARD_INFO.dashboard.width).toBe('full');
+    expect(HOME_CARD_TYPES.slice(-3)).toEqual(['dashboard', 'bulletin', 'shortcuts']);
+    expect(types(gridRows([c('my-work'), { type: 'dashboard', dashboardId: 'd1' }, c('late-work')]))).toEqual([['my-work'], ['dashboard'], ['late-work']]);
+  });
+
   it("the classic layout is today's dashboard in order", () => {
     expect(CLASSIC_LAYOUT).toEqual(['work-summary', 'work-by-site', 'urgent-work', 'asset-summary', 'assets-by-status', 'assets-by-category',
       'assets-by-site', 'warranty-soon', 'recent-assets']);

@@ -13,7 +13,7 @@ import { MENU_MODULES } from '@/components/menuModules';
 import { confirmDelete } from '@/components/confirm';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import type { HomeCard } from '@/pages/home/cards';
-import { RoleHomeEditor, tilesOk } from './RoleHomeEditor';
+import { dashboardsOk, RoleHomeEditor, tilesOk } from './RoleHomeEditor';
 
 /** Each hideable menu item's label, as the menu shows it. */
 function useModuleLabel() {
@@ -51,6 +51,7 @@ export function RoleSettings() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['roles'] });
   const submit = form.onSubmit(async (v) => {
     if (!tilesOk(home)) { notifyError(new Error(t('roles.home.fixTiles'))); return; }
+    if (!dashboardsOk(home)) { notifyError(new Error(t('roles.home.chooseDashboard'))); return; }
     const body = { ...v, home, hiddenModules: hidden };
     try {
       if (editing) await put(`/roles/${editing.id}`, body); else await post('/roles', body);
@@ -117,7 +118,7 @@ export function RoleSettings() {
               </Table>
             </Tabs.Panel>
             <Tabs.Panel value="home">
-              <RoleHomeEditor cards={home} onChange={setHome} permissions={rolePerms} permissionInfo={perms ?? []} />
+              <RoleHomeEditor cards={home} onChange={setHome} permissions={rolePerms} permissionInfo={perms ?? []} roleId={editing?.id ?? null} />
             </Tabs.Panel>
             <Tabs.Panel value="menu">
               <Stack gap="xs">
