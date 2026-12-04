@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Dashboards;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Contracts;
 using FourC.Cmms.Core.Data;
@@ -34,7 +35,7 @@ public static class ReportEndpoints
     public const string ChooseAsset = "Choose an asset.";
     public const string ChooseYear = "Choose a year from 2000 to 2100.";
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    internal static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
     private static readonly Param Range = new("range", "dateRange");
     private static readonly Param SiteP = new("siteId", "site");
     private static readonly Param YearP = new("year", "year");
@@ -96,60 +97,19 @@ public static class ReportEndpoints
             return Catalog.Where(r => mine.Contains(r.Permission)).Select(Localized);
         }).RequirePermission(Permissions.ReportsView);
 
-        g.MapGet("/{key}", async (string key, HttpContext http, PermissionService perms, CmmsDbContext db, DateOnly? from, DateOnly? to, Guid? siteId, string? groupBy, int? days,
+        // 0.36.0: the checks and the switch over the reports live in ReportRunner (saved reports, dashboards and e-mails run the same code);
+        // this endpoint only maps the query to the choices and the outcome to 200/404/403. A preset, when given, wins over from/to.
+        g.MapGet("/{key}", async (string key, HttpContext http, ReportRunner runner, string? preset, DateOnly? from, DateOnly? to, Guid? siteId, string? groupBy, int? days,
             Guid? assetId, int? year, bool? components, Guid? costCentreId, Guid? assetGroupId, CancellationToken ct) =>
         {
-            var def = Catalog.FirstOrDefault(r => r.Key == key);
-            if (def is null) return Results.NotFound();
-            if (!(await perms.GetAsync(Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!))).Contains(def.Permission)) return Results.Forbid();
-            // The organization's own today (0.29.1), not UTC's: a range left open at the end stops on the organization's date.
-            var orgSettings = (await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == db.CurrentTenantId, ct)).Settings;
-            var t = to ?? Downtime.LocalDay(DateTimeOffset.UtcNow, Downtime.Zone(orgSettings.TimeZone));
-            var f = from ?? t.AddMonths(-12).AddDays(1);
-            if (f > t) throw new FourC.Cmms.Core.Common.DomainException("The start date is after the end date.");
-            if (t.DayNumber - f.DayNumber > 3700) throw new FourC.Cmms.Core.Common.DomainException("Choose a period of ten years or less.");
-            var allowed = def.Params.FirstOrDefault(p => p.Name == "groupBy");
-            var gb = allowed?.Options?.Any(o => o.Value == groupBy) == true ? groupBy : allowed?.Default as string;
-            if (def.Params.Any(p => p.Type == "asset") && assetId is null) throw new FourC.Cmms.Core.Common.DomainException(ChooseAsset);
-            if (assetId is { } chosen && def.Params.Any(p => p.Type == "asset") && !await db.Assets.AnyAsync(x => x.Id == chosen, ct)) return Results.NotFound();
-            // A cost centre the person can't see (another site's) can't be reported on.
-            if (costCentreId is { } centre && def.Params.Any(p => p.Type == "costCentre") && !await db.CostCentres.AnyAsync(x => x.Id == centre, ct)) return Results.NotFound();
-            var byGroup = def.Params.Any(p => p.Type == "assetGroup") ? assetGroupId : null;
-            if (byGroup is { } grp && !await db.AssetGroups.AnyAsync(x => x.Id == grp, ct)) return Results.NotFound();
-            var y = year ?? Today.Year;
-            if (def.Params.Any(p => p.Type == "year") && y is < 2000 or > 2100) throw new FourC.Cmms.Core.Common.DomainException(ChooseYear);
-            // The organization's names for types, priorities, statuses and criticality (0.21.0) label the rows.
-            var a = new ReportArgs(f, t, siteId, gb, Math.Clamp(days ?? 180, 1, 3650), assetId, y, components == true, costCentreId, orgSettings, byGroup);
-            ReportResult r = key switch
+            var userId = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var choices = new ReportChoices(preset, from, to, siteId, groupBy, days, assetId, year, components, costCentreId, assetGroupId);
+            return await runner.RunAsync(userId, key, choices, ct) switch
             {
-                "wo-backlog" => await BacklogAsync(db, a, ct),
-                "wo-throughput" => await ThroughputAsync(db, a, ct),
-                "targets-met" => await TargetsMetAsync(db, a, ct),
-                "pm-compliance" => await PmComplianceAsync(db, a, ct),
-                "pm-annual-plan" => await PmAnnualPlanAsync(db, a, ct),
-                "asset-work-history" => await AssetHistoryAsync(db, a, ct),
-                "labor-hours" => await LaborAsync(db, a, ct),
-                "requester-satisfaction" => await SatisfactionAsync(db, a, ct),
-                "cancelled-work" => await CancelledAsync(db, a, ct),
-                "reliability" => await ReliabilityAsync(db, a, ct),
-                "failure-pareto" => await FailureParetoAsync(db, a, ct),
-                "failure-tree" => await FailureTreeAsync(db, a, ct),
-                "responsiveness" => await ResponsivenessAsync(db, a, ct),
-                "out-of-limits" => await OutOfLimitsAsync(db, a, ct),
-                "downtime" => await DowntimeLogAsync(db, a, ct),
-                "maintenance-costs" => await CostsAsync(db, a, ct),
-                "budget-vs-actual" => await BudgetReport.BuildAsync(db, a, ct),
-                "contracts" => await ContractsAsync(db, a, ct),
-                "assets-by-category" => await AssetsAsync(db, a, ct),
-                "stock-valuation" => await ValuationAsync(db, a, ct),
-                "stock-reorder" => await ReorderAsync(db, a, ct),
-                "parts-consumption" => await ConsumptionAsync(db, a, ct),
-                "dormant-stock" => await DormantAsync(db, a, ct),
-                "spend-by-supplier" => await SpendAsync(db, a, ct),
-                "open-purchase-orders" => await OpenPoAsync(db, a, ct),
-                _ => throw new InvalidOperationException(),
+                ReportOutcome.Ok ok => Results.Ok(ok.Result),
+                ReportOutcome.Forbidden => Results.Forbid(),
+                _ => Results.NotFound(),
             };
-            return Results.Ok(Localized(r));
         }).RequirePermission(Permissions.ReportsView);
     }
 
@@ -174,7 +134,7 @@ public static class ReportEndpoints
     /// A report's texts in the person's language: title, subtitle, column names, summary labels, and the first column's
     /// group names where they are fixed words (statuses, priorities, "No asset"…); names people typed stay as they are.
     /// </summary>
-    private static ReportResult Localized(ReportResult r)
+    internal static ReportResult Localized(ReportResult r)
     {
         if (Translator.CurrentLanguage == "en") return r;
         var first = r.Columns.FirstOrDefault()?.Key;
@@ -205,7 +165,7 @@ public static class ReportEndpoints
     }
 
     // ---------------------------------------------------------------- work
-    private static async Task<ReportResult> BacklogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> BacklogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var open = await Wo(db, a).Where(w => w.Status == WorkOrderStatus.Open || w.Status == WorkOrderStatus.InProgress || w.Status == WorkOrderStatus.OnHold)
             .Select(w => new { w.Priority, w.CreatedAt, w.DueAt, w.Status }).ToListAsync(ct);
@@ -230,7 +190,7 @@ public static class ReportEndpoints
     /// Deadlines falling in the period, met or missed (pending ones aren't counted). Response: requests (decision) and work
     /// orders not raised as a request (first action). Completion: work orders not generated by PM (PM compliance has its own report).
     /// </summary>
-    private static async Task<ReportResult> TargetsMetAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> TargetsMetAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
         var now = DateTimeOffset.UtcNow;
@@ -275,7 +235,7 @@ public static class ReportEndpoints
     private static bool? Outcome(DateTimeOffset deadline, DateTimeOffset? done, bool finished, DateTimeOffset now) =>
         done is { } d ? d <= deadline : finished ? null : deadline < now ? false : null;
 
-    private static async Task<ReportResult> ThroughputAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ThroughputAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
         var created = await Wo(db, a).Where(w => w.CreatedAt >= s && w.CreatedAt < e && w.Status != WorkOrderStatus.Cancelled).Select(w => w.CreatedAt).ToListAsync(ct);
@@ -298,7 +258,7 @@ public static class ReportEndpoints
              new("Avg. days to complete", done.Count == 0 ? null : Math.Round(done.Average(x => (x.CompletedAt!.Value - x.CreatedAt).TotalDays), 1))]);
     }
 
-    private static async Task<ReportResult> PmComplianceAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> PmComplianceAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var ar = Bilingual.Arabic; // names in the reader's language (0.29.2)
         var items = await Wo(db, a).Where(w => w.PmScheduleId != null && (w.PmDueDate ?? w.DueDate) >= a.From && (w.PmDueDate ?? w.DueDate) <= a.To)
@@ -331,7 +291,7 @@ public static class ReportEndpoints
             [new("PM compliance", Pct(T("onTime"), T("onTime") + T("late") + T("missed")), "percent"), new("Due in period", tagged.Count), new("Completed late", T("late")), new("Missed", T("missed"))]);
     }
 
-    private static async Task<ReportResult> LaborAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> LaborAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var q = from l in db.WorkOrderLabor.AsNoTracking()
                 join w in Wo(db, a) on l.WorkOrderId equals w.Id
@@ -383,7 +343,7 @@ public static class ReportEndpoints
         return (tz, FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.From, tz), FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.To.AddDays(1), tz));
     }
 
-    private static async Task<ReportResult> ReliabilityAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ReliabilityAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
         var assets = db.Assets.AsNoTracking();
@@ -418,7 +378,7 @@ public static class ReportEndpoints
              new("Overall MTTR (h)", breakdowns == 0 ? null : Math.Round(down / breakdowns, 1), "hours")]);
     }
 
-    private static async Task<ReportResult> DowntimeLogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> DowntimeLogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
         var q = db.DowntimeEvents.AsNoTracking().Where(d => d.StartedAt < e && (d.EndedAt == null || d.EndedAt > s));
@@ -441,7 +401,7 @@ public static class ReportEndpoints
             [new("Stops", rows.Count), new("Assets stopped", stops.Select(x => x.AssetId).Distinct().Count()), new("Total hours", rows.Sum(r => (decimal)r["hours"]!), "hours")]);
     }
 
-    private static async Task<ReportResult> SatisfactionAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> SatisfactionAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (from, to) = (Start(a.From), End(a.To));
         // Through the requests this person can see (0.9.0 access).
@@ -472,7 +432,7 @@ public static class ReportEndpoints
             [new("Answers", answers.Count), new("Average rating", Avg(answers.Select(x => x.Rating))), new("Accepted", Pct(answers.Count(x => x.Accepted), answers.Count), "percent")]);
     }
 
-    private static async Task<ReportResult> CancelledAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> CancelledAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (from, to) = (Start(a.From), End(a.To));
         // Work that is cancelled now, counted on the day of its (last) cancellation.
@@ -499,7 +459,7 @@ public static class ReportEndpoints
     }
 
     /// <summary>Measurement readings (0.13.0) at an alert or alarm level in the period, newest first, through the readings the person can see.</summary>
-    private static async Task<ReportResult> OutOfLimitsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> OutOfLimitsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (from, to) = (Start(a.From), End(a.To));
         var q = db.MeasurementReadings.AsNoTracking().Where(r => r.Level != FourC.Cmms.Core.Pm.MeasureLevel.Normal && r.ReadAt >= from && r.ReadAt < to);
@@ -527,7 +487,7 @@ public static class ReportEndpoints
             [new("Alarms", alarms), new("Alerts", list.Count - alarms), new("Follow-ups raised", list.Count(x => x.FollowUp is not null))]);
     }
 
-    private static async Task<ReportResult> FailureParetoAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> FailureParetoAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var fs = await FailuresAsync(db, a, ct);
         var total = fs.Count;
@@ -574,7 +534,7 @@ public static class ReportEndpoints
 
     public const string NotRecorded = "Not recorded";
 
-    private static async Task<ReportResult> FailureTreeAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> FailureTreeAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         // Days are the organization's (0.29.1), as the work order list its lines open reads completedFrom and completedTo.
         var tz = Downtime.Zone(a.Settings?.TimeZone);
@@ -625,7 +585,7 @@ public static class ReportEndpoints
              .. a.Settings?.CodeCheckEnabled != false ? await CheckFiguresAsync(db, a, true, ct) : []]);
     }
 
-    private static async Task<ReportResult> ResponsivenessAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ResponsivenessAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
         var now = DateTimeOffset.UtcNow;
@@ -746,7 +706,7 @@ public static class ReportEndpoints
         return labor.Concat(parts).Concat(other).Concat(contractor).ToList();
     }
 
-    private static async Task<ReportResult> CostsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> CostsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var wos = Wo(db, a);
         // A cost centre with its children (0.20.0).
@@ -786,7 +746,7 @@ public static class ReportEndpoints
     /// spend on work orders naming it dated in the period (base currency), the work orders completed in the period and the expected number.
     /// With a site: that site's and organization-wide contracts, counting only that site's work.
     /// </summary>
-    private static async Task<ReportResult> ContractsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ContractsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var today = await ContractEndpoints.TodayAsync(db, ct);
         var q = db.Contracts.AsNoTracking().Where(c => c.StartDate <= a.To && (c.EndDate >= a.From || (c.AutoRenew && c.TerminatedOn == null)));
@@ -837,7 +797,7 @@ public static class ReportEndpoints
     }
 
     // ---------------------------------------------------------------- assets
-    private static async Task<ReportResult> PmAnnualPlanAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> PmAnnualPlanAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (first, last) = (new DateOnly(a.Year, 1, 1), new DateOnly(a.Year, 12, 31));
         var today = Today;
@@ -879,7 +839,7 @@ public static class ReportEndpoints
             [new("PMs", rows.Count), new("Done on time", T("done")), new("Late", T("late")), new("Missed", T("missed")), new("Planned", T("planned"))]);
     }
 
-    private static async Task<ReportResult> AssetHistoryAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> AssetHistoryAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var root = await db.Assets.AsNoTracking().Where(x => x.Id == a.AssetId).Select(x => new { x.Id, x.AssetNumber, Name = (Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name) }).FirstAsync(ct);
         var ids = new HashSet<Guid> { root.Id };
@@ -917,7 +877,7 @@ public static class ReportEndpoints
              new("Downtime (h)", R2(items.Sum(w => Down(w.Id, w.DowntimeEventId, w.DowntimeHours) ?? 0)), "hours")]);
     }
 
-    private static async Task<ReportResult> AssetsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> AssetsAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var q = db.Assets.AsNoTracking();
         if (a.SiteId is { } s) q = q.Where(x => x.SiteId == s);
@@ -946,7 +906,7 @@ public static class ReportEndpoints
     /// <summary>One valued holding of a part: a store's stock, or (0.34.0) what is in transit to a store, which is in no store yet.</summary>
     private sealed record Holding(string Store, string? Group, Guid PartId, decimal QuantityOnHand, decimal Value, bool IsCritical, bool InTransit = false);
 
-    private static async Task<ReportResult> ValuationAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ValuationAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var levels = await Levels(db, a).Where(l => l.QuantityOnHand != 0)
             .Select(l => new { l.StoreId, Store = l.Store!.Code + " · " + l.Store.Name, Group = l.Part!.Group!.Name, l.PartId, l.QuantityOnHand, l.Part.AverageCost, l.Part.IsCritical, l.Part.IsSerialTracked }).ToListAsync(ct);
@@ -977,7 +937,7 @@ public static class ReportEndpoints
             [new("Stock value", R2(total), "currency"), new("Parts in stock", xs.Select(x => x.PartId).Distinct().Count()), new("Negative balances", xs.Count(x => !x.InTransit && x.QuantityOnHand < 0))]);
     }
 
-    private static async Task<ReportResult> ReorderAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ReorderAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var open = new[] { PurchaseOrderStatus.Draft, PurchaseOrderStatus.Submitted, PurchaseOrderStatus.Approved, PurchaseOrderStatus.PartiallyReceived };
         // The parts list's "below re-order level" rule: available stock (on hand less reserved for open work).
@@ -1010,7 +970,7 @@ public static class ReportEndpoints
              new("Est. order value", rows.Sum(r => (decimal)r["value"]!), "currency")]);
     }
 
-    private static async Task<ReportResult> ConsumptionAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> ConsumptionAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var q = db.StockTransactions.AsNoTracking().Where(t => t.Date >= a.From && t.Date <= a.To && (t.Type == StockTransactionType.Issue || t.Type == StockTransactionType.Return));
         if (a.SiteId is { } s) q = q.Where(t => t.Store!.SiteId == s);
@@ -1035,7 +995,7 @@ public static class ReportEndpoints
             [new("Parts cost", R2(xs.Sum(x => x.Cost)), "currency"), new("Distinct parts", xs.Select(x => x.PartId).Distinct().Count()), new("Work orders", xs.Where(x => x.WorkOrderId != null).Select(x => x.WorkOrderId).Distinct().Count())]);
     }
 
-    private static async Task<ReportResult> DormantAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> DormantAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var cutoff = Today.AddDays(-a.Days);
         var lines = await Levels(db, a).Where(l => l.QuantityOnHand > 0).Select(l => new
@@ -1065,7 +1025,7 @@ public static class ReportEndpoints
     }
 
     // ---------------------------------------------------------------- purchasing
-    private static async Task<ReportResult> SpendAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> SpendAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
         var rq = db.StockTransactions.AsNoTracking().Where(t => t.Type == StockTransactionType.Receipt && t.SupplierId != null && t.Date >= a.From && t.Date <= a.To);
@@ -1100,7 +1060,7 @@ public static class ReportEndpoints
              new("On-time delivery", Pct(deliveries.Count(x => x.Last <= x.ExpectedDate), deliveries.Count), "percent")]);
     }
 
-    private static async Task<ReportResult> OpenPoAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<ReportResult> OpenPoAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var q = db.PurchaseOrders.AsNoTracking().Include(o => o.Lines).Where(o => o.Status >= PurchaseOrderStatus.Submitted && o.Status <= PurchaseOrderStatus.PartiallyReceived);
         if (a.SiteId is { } s) q = q.Where(o => o.SiteId == s);

@@ -92,6 +92,7 @@ services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = Ti
 services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 services.AddSingleton<PermissionService>();
+services.AddScoped<FourC.Cmms.Api.Features.Dashboards.ReportRunner>();
 services.AddSingleton<AccessService>();
 services.AddAuthorization(OperatorAuth.AddPolicies);
 
