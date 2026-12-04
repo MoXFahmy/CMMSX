@@ -1688,5 +1688,15 @@
  "One of the choices isn't available to you.": "أحد الخيارات غير متاح لك.",
  "Dashboards": "لوحات المتابعة",
  "Build, share and schedule dashboards and saved reports": "إنشاء لوحات المتابعة والتقارير المحفوظة ومشاركتها وجدولة إرسالها",
- "Post on the bulletin board": "النشر على لوحة الإعلانات"
+ "Post on the bulletin board": "النشر على لوحة الإعلانات",
+ "Work orders raised": "أوامر العمل المنشأة",
+ "Work orders completed": "أوامر العمل المكتملة",
+ "Completed on time": "المكتملة في الموعد",
+ "Open work at month end": "الأعمال المفتوحة في نهاية الشهر",
+ "Mean time to repair": "متوسط وقت الإصلاح",
+ "Downtime": "التوقف",
+ "Maintenance cost": "تكلفة الصيانة",
+ "Choose from 1 to 10 KPIs.": "اختر من مؤشر واحد إلى 10 مؤشرات.",
+ "Choose from 3 to 24 months.": "اختر من 3 إلى 24 شهرًا.",
+ "Choose KPIs from the list.": "اختر المؤشرات من القائمة."
 }

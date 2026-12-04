@@ -12,7 +12,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconBox, IconChartBar, IconCoin, IconDeviceFloppy, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
 import type { AssetDetail, ReportColumnType, ReportDef, ReportResult } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -48,7 +48,10 @@ export function ReportsPage() {
   return (
     <>
       <PageHeader title={t('rep.title')} subtitle={t('rep.subtitle')}
-        actions={<TextInput placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />} />
+        actions={<>
+          <Button component={Link} to="/reports/kpis" variant="default" leftSection={<IconChartLine size={16} />}>{t('rep.kpis.link')}</Button>
+          <TextInput placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />
+        </>} />
       {isLoading && <Center h={200}><Loader /></Center>}
       <Stack gap="xl">
         <SavedReportsSection filter={filter} />

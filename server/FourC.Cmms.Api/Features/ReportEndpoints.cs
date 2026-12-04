@@ -116,8 +116,8 @@ public static class ReportEndpoints
 
     // ---------------------------------------------------------------- helpers
     private static Dictionary<string, object?> Row(params (string Key, object? Value)[] cells) => cells.ToDictionary(c => c.Key, c => c.Value);
-    private static DateTimeOffset Start(DateOnly d) => new(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-    private static DateTimeOffset End(DateOnly d) => Start(d.AddDays(1));
+    internal static DateTimeOffset Start(DateOnly d) => new(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+    internal static DateTimeOffset End(DateOnly d) => Start(d.AddDays(1));
     /// <summary>Month names in the person's language (Arabic months with the digits 0-9), else as before.</summary>
     private static CultureInfo Dates => Translator.CurrentLanguage == "ar" ? CultureInfo.GetCultureInfo("ar-EG") : CultureInfo.InvariantCulture;
     internal static string Period(ReportArgs a) => $"{a.From.ToString("d MMM yyyy", Dates)} – {a.To.ToString("d MMM yyyy", Dates)}";
@@ -148,8 +148,8 @@ public static class ReportEndpoints
                 ? new Dictionary<string, object?>(row) { [first] = Translator.T(s) } : row).ToList(),
         };
     }
-    private static decimal R2(decimal v) => Math.Round(v, 2);
-    private static decimal? Pct(decimal part, decimal whole) => whole == 0 ? null : Math.Round(part / whole * 100, 1);
+    internal static decimal R2(decimal v) => Math.Round(v, 2);
+    internal static decimal? Pct(decimal part, decimal whole) => whole == 0 ? null : Math.Round(part / whole * 100, 1);
     private static IEnumerable<(int Y, int M)> Months(ReportArgs a)
     {
         for (var d = new DateOnly(a.From.Year, a.From.Month, 1); d <= a.To; d = d.AddMonths(1)) yield return (d.Year, d.Month);
@@ -157,7 +157,7 @@ public static class ReportEndpoints
     internal static string MonthLabel(int y, int m) => new DateOnly(y, m, 1).ToString("MMM yyyy", Dates);
     private static bool IsFailure(WorkOrder w) => w.Type == WorkType.Breakdown || w.AssetWasDown;
 
-    private static IQueryable<WorkOrder> Wo(CmmsDbContext db, ReportArgs a)
+    internal static IQueryable<WorkOrder> Wo(CmmsDbContext db, ReportArgs a)
     {
         var q = a.SiteId is { } s ? db.WorkOrders.AsNoTracking().Where(w => w.SiteId == s) : db.WorkOrders.AsNoTracking();
         // An asset group (0.21.0): work on one of its assets, or a round covering one.
@@ -236,6 +236,9 @@ public static class ReportEndpoints
     private static bool? Outcome(DateTimeOffset deadline, DateTimeOffset? done, bool finished, DateTimeOffset now) =>
         done is { } d ? d <= deadline : finished ? null : deadline < now ? false : null;
 
+    /// <summary>Completed on or before the due day, the completion's UTC date deciding (throughput's "On time"; the KPI trend uses the same rule).</summary>
+    internal static bool CompletedOnTime(DateTimeOffset completed, DateOnly due) => DateOnly.FromDateTime(completed.UtcDateTime) <= due;
+
     internal static async Task<ReportResult> ThroughputAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var (s, e) = (Start(a.From), End(a.To));
@@ -246,7 +249,7 @@ public static class ReportEndpoints
             var c = created.Count(x => x.Year == m.Y && x.Month == m.M);
             var d = done.Where(x => x.CompletedAt!.Value.Year == m.Y && x.CompletedAt.Value.Month == m.M).ToList();
             var withDue = d.Where(x => x.DueDate is not null).ToList();
-            var onTime = withDue.Count(x => DateOnly.FromDateTime(x.CompletedAt!.Value.UtcDateTime) <= x.DueDate);
+            var onTime = withDue.Count(x => CompletedOnTime(x.CompletedAt!.Value, x.DueDate!.Value));
             return Row(("month", MonthLabel(m.Y, m.M)), ("created", c), ("completed", d.Count), ("onTimePercent", Pct(onTime, withDue.Count)),
                 ("avgDays", d.Count == 0 ? null : Math.Round((decimal)d.Average(x => (x.CompletedAt!.Value - x.CreatedAt).TotalDays), 1)));
         }).ToList();
@@ -255,9 +258,15 @@ public static class ReportEndpoints
             [new("month", "Month"), new("created", "Raised", "number"), new("completed", "Completed", "number"), new("onTimePercent", "On time", "percent"), new("avgDays", "Avg. days to complete", "number")],
             rows, new Chart("bar", "month", ["created", "completed"]),
             [new("Raised", created.Count), new("Completed", done.Count),
-             new("On time", Pct(allDue.Count(x => DateOnly.FromDateTime(x.CompletedAt!.Value.UtcDateTime) <= x.DueDate), allDue.Count), "percent"),
+             new("On time", Pct(allDue.Count(x => CompletedOnTime(x.CompletedAt!.Value, x.DueDate!.Value)), allDue.Count), "percent"),
              new("Avg. days to complete", done.Count == 0 ? null : Math.Round(done.Average(x => (x.CompletedAt!.Value - x.CreatedAt).TotalDays), 1))]);
     }
+
+    /// <summary>A PM's outcome against its due day: skipped (cancelled), on time or late (by the completion's UTC date), else missed once past <paramref name="today"/>, or pending.</summary>
+    internal static string PmOutcome(DateOnly due, DateTimeOffset? completed, WorkOrderStatus st, DateOnly today) =>
+        st == WorkOrderStatus.Cancelled ? "skipped"
+        : completed is { } c ? (DateOnly.FromDateTime(c.UtcDateTime) <= due ? "onTime" : "late")
+        : due < today ? "missed" : "pending";
 
     internal static async Task<ReportResult> PmComplianceAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
@@ -265,11 +274,7 @@ public static class ReportEndpoints
         var items = await Wo(db, a).Where(w => w.PmScheduleId != null && (w.PmDueDate ?? w.DueDate) >= a.From && (w.PmDueDate ?? w.DueDate) <= a.To)
             .Select(w => new { Due = (w.PmDueDate ?? w.DueDate)!.Value, w.CompletedAt, w.Status, w.PmScheduleId, Schedule = db.PmSchedules.Where(p => p.Id == w.PmScheduleId).Select(p => p.Code + " " + (ar && p.NameAr != null ? p.NameAr : p.Name)).FirstOrDefault(),
                 Trade = w.Trade!.Name, Category = ar && w.Asset!.Category!.NameAr != null ? w.Asset.Category.NameAr : w.Asset!.Category!.Name }).ToListAsync(ct);
-        string Outcome(DateOnly due, DateTimeOffset? completed, WorkOrderStatus st) =>
-            st == WorkOrderStatus.Cancelled ? "skipped"
-            : completed is { } c ? (DateOnly.FromDateTime(c.UtcDateTime) <= due ? "onTime" : "late")
-            : due < Today ? "missed" : "pending";
-        var tagged = items.Select(x => new { x.Due, x.Schedule, x.Trade, x.Category, O = Outcome(x.Due, x.CompletedAt, x.Status) }).ToList();
+        var tagged = items.Select(x => new { x.Due, x.Schedule, x.Trade, x.Category, O = PmOutcome(x.Due, x.CompletedAt, x.Status, Today) }).ToList();
         var groups = a.GroupBy switch
         {
             "schedule" => tagged.GroupBy(x => x.Schedule ?? "—").OrderBy(g => g.Key).Select(g => (g.Key, g.ToList())),
@@ -336,32 +341,51 @@ public static class ReportEndpoints
 
     // Since 0.8.0: breakdowns are stops that began in the period (plus work done the old way, "Asset was down" with hours typed and no stop),
     // and downtime and planned time count only each asset's running days and hours, in the organization's time zone.
-    private sealed record AssetClock(Guid Id, string AssetNumber, string Name, decimal RunsHoursPerDay, List<DayOfWeek> RunsOn, decimal? DowntimeCostPerHour);
+    internal sealed record AssetClock(Guid Id, string AssetNumber, string Name, decimal RunsHoursPerDay, List<DayOfWeek> RunsOn, decimal? DowntimeCostPerHour);
 
-    private static async Task<(TimeZoneInfo Tz, DateTimeOffset Start, DateTimeOffset End)> LocalPeriodAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    internal static async Task<(TimeZoneInfo Tz, DateTimeOffset Start, DateTimeOffset End)> LocalPeriodAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var tz = Downtime.Zone((await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings.TimeZone);
         return (tz, FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.From, tz), FourC.Cmms.Core.Assets.DowntimeMath.Midnight(a.To.AddDays(1), tz));
     }
 
-    internal static async Task<ReportResult> ReliabilityAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    /// <summary>
+    /// The assets with something to measure in [<paramref name="s"/>, <paramref name="e"/>): a stop touching it, or work completed in it with
+    /// "Asset was down" ticked and no stop (on the asset filters of <paramref name="a"/>: its site and asset group).
+    /// </summary>
+    internal static Task<List<AssetClock>> ClocksAsync(CmmsDbContext db, ReportArgs a, DateTimeOffset s, DateTimeOffset e, CancellationToken ct)
     {
-        var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
         var assets = db.Assets.AsNoTracking();
         if (a.SiteId is { } site) assets = assets.Where(x => x.SiteId == site);
         if (a.AssetGroupId is { } g) { var members = AssetGroupEndpoints.Members(db, g); assets = assets.Where(x => members.Contains(x.Id)); }
-        var clocks = await assets
+        return assets
             .Where(x => db.DowntimeEvents.Any(d => d.AssetId == x.Id && d.StartedAt < e && (d.EndedAt == null || d.EndedAt > s))
                      || db.WorkOrders.Any(w => w.AssetId == x.Id && w.AssetWasDown && w.DowntimeEventId == null && w.CompletedAt >= s && w.CompletedAt < e))
             // The asset's cost per hour, else its category's (0.14.0).
             .Select(x => new AssetClock(x.Id, x.AssetNumber, (Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name), x.RunsHoursPerDay, x.RunsOn, x.DowntimeCostPerHour ?? (x.Category == null ? null : x.Category.DowntimeCostPerHour))).ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// One asset over local days [<paramref name="from"/>, <paramref name="to"/>] (instants [<paramref name="s"/>, <paramref name="e"/>)): its planned
+    /// and stopped running hours, and its breakdowns: the stops that began in the period plus every old-way breakdown in <paramref name="h"/>.
+    /// </summary>
+    internal static (decimal Planned, decimal Down, int Breakdowns) MeasureAsset(AssetClock x, Downtime.History h, DateOnly from, DateOnly to, DateTimeOffset s, DateTimeOffset e,
+        TimeZoneInfo tz, DateTimeOffset now)
+    {
+        var m = FourC.Cmms.Core.Assets.DowntimeMath.Measure(h.Stops, h.Typed, from, to, now, x.RunsHoursPerDay, x.RunsOn, tz);
+        return (m.PlannedHours, m.DownHours, h.Stops.Count(st => st.Start >= s && st.Start < e) + h.OldBreakdowns.Count);
+    }
+
+    internal static async Task<ReportResult> ReliabilityAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    {
+        var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
+        var clocks = await ClocksAsync(db, a, s, e, ct);
         var history = await Downtime.LoadAsync(db, clocks.Select(x => x.Id).ToList(), a.From, a.To, tz, ct);
         var now = DateTimeOffset.UtcNow;
         var measured = clocks.Select(x =>
         {
-            var h = history[x.Id];
-            var m = FourC.Cmms.Core.Assets.DowntimeMath.Measure(h.Stops, h.Typed, a.From, a.To, now, x.RunsHoursPerDay, x.RunsOn, tz);
-            return (Asset: x, Planned: m.PlannedHours, Down: m.DownHours, Breakdowns: h.Stops.Count(st => st.Start >= s && st.Start < e) + h.OldBreakdowns.Count);
+            var m = MeasureAsset(x, history[x.Id], a.From, a.To, s, e, tz, now);
+            return (Asset: x, m.Planned, m.Down, m.Breakdowns);
         }).ToList();
         var rows = measured.Select(x => Row(("asset", $"{x.Asset.AssetNumber} · {x.Asset.Name}"), ("assetId", x.Asset.Id), ("failures", x.Breakdowns), ("downtime", x.Down),
                 ("mttr", x.Breakdowns == 0 ? null : (decimal?)Math.Round(x.Down / x.Breakdowns, 1)),
@@ -379,13 +403,23 @@ public static class ReportEndpoints
              new("Overall MTTR (h)", breakdowns == 0 ? null : Math.Round(down / breakdowns, 1), "hours")]);
     }
 
-    internal static async Task<ReportResult> DowntimeLogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    /// <summary>The downtime log lists at most this many stops (the first by start).</summary>
+    internal const int DowntimeLogMost = 5000;
+
+    /// <summary>The stops touching [<paramref name="s"/>, <paramref name="e"/>), on the asset filters of <paramref name="a"/> (its site and asset group).</summary>
+    internal static IQueryable<FourC.Cmms.Core.Assets.DowntimeEvent> StopsIn(CmmsDbContext db, ReportArgs a, DateTimeOffset s, DateTimeOffset e)
     {
-        var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
         var q = db.DowntimeEvents.AsNoTracking().Where(d => d.StartedAt < e && (d.EndedAt == null || d.EndedAt > s));
         if (a.SiteId is { } site) q = q.Where(d => d.Asset!.SiteId == site);
         if (a.AssetGroupId is { } g) { var members = AssetGroupEndpoints.Members(db, g); q = q.Where(d => members.Contains(d.AssetId)); }
-        const int most = 5000;
+        return q;
+    }
+
+    internal static async Task<ReportResult> DowntimeLogAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
+    {
+        var (tz, s, e) = await LocalPeriodAsync(db, a, ct);
+        var q = StopsIn(db, a, s, e);
+        const int most = DowntimeLogMost;
         var stops = await q.OrderBy(d => d.StartedAt).Take(most + 1)
             .Select(d => new { d.AssetId, d.Asset!.AssetNumber, AssetName = (Bilingual.Arabic && d.Asset.NameAr != null ? d.Asset.NameAr : d.Asset.Name), d.Asset.RunsHoursPerDay, d.Asset.RunsOn, d.StartedAt, d.EndedAt, d.Reason, d.SourceNumber })
             .ToListAsync(ct);

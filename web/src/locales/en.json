@@ -1424,7 +1424,25 @@
     "printPdf": "Print or save as PDF",
     "printPeriod": "Period: {{from}} – {{to}}",
     "printSite": "Site",
-    "printed": "Printed {{date}} by {{name}}"
+    "printed": "Printed {{date}} by {{name}}",
+    "kpis": {
+      "title": "KPI trends",
+      "subtitle": "Key figures month by month, each the same as its report shows for that month",
+      "link": "KPI trends",
+      "choose": "KPIs",
+      "choosePlaceholder": "Choose up to 10 KPIs",
+      "period": "Period",
+      "range": {
+        "3": "Last 3 months",
+        "6": "Last 6 months",
+        "12": "Last 12 months",
+        "24": "Last 24 months"
+      },
+      "site": "Site",
+      "hint": "Choose up to {{max}} KPIs. Percentages are read on their own scale, on the second axis.",
+      "pickOne": "Choose at least one KPI to see its trend.",
+      "hoursShort": "h"
+    }
   },
   "alerts": {
     "title": "Needs attention",

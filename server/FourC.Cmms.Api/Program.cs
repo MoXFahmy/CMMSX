@@ -93,6 +93,7 @@ services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddScoped<IAuthorizationHandler, PermissionHandler>();
 services.AddSingleton<PermissionService>();
 services.AddScoped<FourC.Cmms.Api.Features.Dashboards.ReportRunner>();
+services.AddScoped<FourC.Cmms.Api.Features.Dashboards.KpiService>();
 services.AddSingleton<AccessService>();
 services.AddAuthorization(OperatorAuth.AddPolicies);
 
@@ -326,6 +327,7 @@ api.MapApprovalLevelEndpoints();
 api.MapMyApprovalsEndpoints();
 api.MapReportEndpoints();
 FourC.Cmms.Api.Features.Dashboards.SavedReportEndpoints.MapSavedReportEndpoints(api);
+FourC.Cmms.Api.Features.Dashboards.KpiEndpoints.MapKpiEndpoints(api);
 api.MapDashboardEndpoints();
 api.MapAlertEndpoints();
 api.MapEmailEndpoints();
