@@ -31,6 +31,7 @@ import { AssetMeasurements } from './AssetMeasurements';
 import { FittedUnitsCard, MakeUnitModal, UnitCard } from './AssetUnits';
 import { UnitStateBadge } from '@/pages/inventory/PartUnits';
 import { AssetCosts } from './AssetCosts';
+import { AssetHealth } from './AssetHealth';
 import { AssetContracts } from './AssetContracts';
 import { AssetSpecs } from './AssetSpecs';
 import { pick, pickNote } from '@/components/bilingual';
@@ -123,6 +124,7 @@ export function AssetDetailPage() {
           {can(P.pmView) && <Tabs.Tab value="pm">{t('pm.maintenancePlan')}</Tabs.Tab>}
           <Tabs.Tab value="measurements">{t('measurements.tab')}</Tabs.Tab>
           {can(P.woView) && <Tabs.Tab value="costs">{t('costs.tab')}</Tabs.Tab>}
+          <Tabs.Tab value="health">{t('healthTab.tab')}</Tabs.Tab>
           <Tabs.Tab value="files">{t('assets.files')}</Tabs.Tab>
           <Tabs.Tab value="transfers">{t('assets.transfers')}</Tabs.Tab>
           <Tabs.Tab value="history">{t('assets.history')}</Tabs.Tab>
@@ -230,6 +232,7 @@ export function AssetDetailPage() {
         </Tabs.Panel>
         <Tabs.Panel value="measurements"><AssetMeasurements assetId={a.id} /></Tabs.Panel>
         {can(P.woView) && <Tabs.Panel value="costs"><AssetCosts assetId={a.id} hasComponents={!!a.childCount} /></Tabs.Panel>}
+        <Tabs.Panel value="health"><AssetHealth asset={a} /></Tabs.Panel>
         <Tabs.Panel value="pm">
           <Stack>
             <ChecklistsCard assetId={a.id} categoryId={a.categoryId} canEdit={can(P.assetsEdit)} />
