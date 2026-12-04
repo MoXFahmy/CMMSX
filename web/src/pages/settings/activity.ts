@@ -73,6 +73,7 @@ export function recordPath(type: string, id: string): string | null {
     case 'PmSchedule': return `/pm/schedules/${id}`;
     case 'PmTask': return `/pm/templates/${id}`;
     case 'WorkOrderGroup': return `/work-groups/${id}`;
+    case 'StockLevelChange': return `/inventory/stock-changes/${id}`;
     case 'Location': return `/locations?loc=${id}`;
     default: return null;
   }
@@ -84,9 +85,9 @@ export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'Sig
   'OtherSessionsEnded', 'PasswordChanged', 'PasswordRenewed', 'PasswordResetRequested', 'PasswordSet', 'PasswordReset', 'Anonymised',
   'PlanChanged', 'SubscriptionStateChanged', 'MissedOccurrencesSkipped', 'ExportRequested', 'ExportDownloaded', 'ImportedFrom4CSQL', 'WentLive',
   'AccessReviewStarted', 'AccessReviewRowDecided', 'AccessReviewDeactivated', 'AccessReviewSignedOff',
-  'SupportVisitStarted', 'SupportVisitEnded'] as const;
+  'SupportVisitStarted', 'SupportVisitEnded', 'StockLevelChangeApplied'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',
-  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview'] as const;
+  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview', 'StockLevelChange'] as const;
 
 /** The person the page was linked with (`?userId=`, e.g. "See visits" in Settings › Security opens the CWorks support account), or null. */
 export function personFromSearch(search: string): string | null {

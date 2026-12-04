@@ -30,6 +30,20 @@ export type MonthUse = { month: string; use: number };
 export type StockDetail = StockRow & { months: MonthUse[]; leadSamples: number[]; why: WhyLine[] };
 export type StockExplanation = { text: string; cached: boolean };
 
+/** One line of the slow list (§5): `id` is the stored recommendation (what a proposal names); `usedIn` are the other stores where the part had use. */
+export type SlowUsedIn = { storeId: string; storeName: string; siteName: string };
+export type SlowRow = {
+  id: string; stockLevelId: string; partId: string; partNumber: string; partName: string; storeId: string; storeName: string; siteId: string; siteName: string; kind: StockKind;
+  onHand: number; value: number; lastUseOn: string | null; usedIn: SlowUsedIn[];
+};
+
+/** One critical spare on one covered site: `classRule` is "flag" (marked critical) or "asset" (used on a protected asset, named in `protectedAssets`, up to 5 of `protectedAssetCount`). */
+export type CriticalSpareStatus = 'Ok' | 'BelowMinimum' | 'NoneHeld';
+export type CriticalSpare = {
+  partId: string; partNumber: string; partName: string; siteId: string; siteName: string; stores: { storeId: string; storeName: string; onHand: number }[]; onHand: number;
+  requiredMinimum: number; status: CriticalSpareStatus; classRule: string; protectedAssets: string[]; protectedAssetCount: number; leadTimeDays: number; leadTimeSource: LeadTimeSource;
+};
+
 /** What the list is asked for: the server's `StockFilter` fields. */
 export type StockFilter = {
   siteId: string | null; storeId: string | null; class: StockClass | null; kind: StockKind | null; criticalSpare: boolean | null;

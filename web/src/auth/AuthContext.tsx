@@ -66,7 +66,7 @@ export const P = {
   peopleView: 'people.view', peopleManage: 'people.manage', requestsView: 'requests.view', requestsCreate: 'requests.create', requestsManage: 'requests.manage',
   woView: 'workorders.view', woCreate: 'workorders.create', woEdit: 'workorders.edit', woExecute: 'workorders.execute', woClose: 'workorders.close', woDelete: 'workorders.delete', woLogForOthers: 'workorders.logForOthers',
   pmView: 'pm.view', pmManage: 'pm.manage', pmGenerate: 'pm.generate', metersRecord: 'meters.record',
-  inventoryView: 'inventory.view', inventoryManage: 'inventory.manage', inventoryTransact: 'inventory.transact',
+  inventoryView: 'inventory.view', inventoryManage: 'inventory.manage', inventoryTransact: 'inventory.transact', inventoryApproveLevels: 'inventory.approveLevels',
   purchasingView: 'purchasing.view', purchasingCreate: 'purchasing.create', purchasingApprove: 'purchasing.approve', purchasingReceive: 'purchasing.receive',
   purchasingRequest: 'purchasing.request', purchasingApproveRequests: 'purchasing.approveRequests',
   suppliersManage: 'suppliers.manage', reportsView: 'reports.view',

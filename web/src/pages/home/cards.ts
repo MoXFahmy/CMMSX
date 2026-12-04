@@ -39,7 +39,7 @@ export const CARD_INFO: Record<HomeCardType, { width: 'full' | 'half'; group: Ca
   'late-work': { width: 'half', group: 'work', needs: [wo] },
   'assets-down': { width: 'half', group: 'assets', needs: [[P.assetsView]] },
   'low-stock': { width: 'half', group: 'assets', needs: [[P.inventoryView]] },
-  'my-approvals': { width: 'half', group: 'tools', needs: [[P.purchasingApprove, P.purchasingApproveRequests]] },
+  'my-approvals': { width: 'half', group: 'tools', needs: [[P.purchasingApprove, P.purchasingApproveRequests, P.inventoryApproveLevels]] },
   'quick-request': { width: 'half', group: 'tools', needs: [[P.requestsCreate]] },
   'location-tree': { width: 'full', group: 'tools', needs: [[P.locationsView]] },
   dashboard: { width: 'full', group: 'tools', needs: [dash] },

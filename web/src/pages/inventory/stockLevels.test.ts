@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
+import { STOCK_SUBTABS, subtabOf } from './StockLevelsTab';
 import { activeFilters, cardFigures, changeLabel, filterOf, filterQuery, kindLabel, monthBars, whyLines, type StockFour, type StockTotals } from './stockLevels';
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
@@ -93,5 +94,17 @@ describe('the filter', () => {
   });
   it('sends only what is set, with the server names', () => {
     expect(filterQuery(filterOf(new URLSearchParams('class=High')))).toEqual({ class: 'High', sort: 'excess' });
+  });
+});
+
+describe('the Stock levels sub-tabs (0.38.0)', () => {
+  it('lists Recommendations, Slow and obsolete, Critical spares and Changes, in that order', () => {
+    expect(STOCK_SUBTABS).toEqual(['recommendations', 'slow', 'critical-spares', 'changes']);
+  });
+  it('takes the sub-tab named in the address, else the first', () => {
+    expect(subtabOf('changes')).toBe('changes');
+    expect(subtabOf('slow')).toBe('slow');
+    expect(subtabOf('nonsense')).toBe('recommendations');
+    expect(subtabOf(null)).toBe('recommendations');
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
-import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, humanizeField, parseChanges, personFromSearch } from './activity';
+import { ACTIONS, SOURCES, canFilterBySameChange, changeSummary, fileKind, humanizeField, parseChanges, personFromSearch, RECORD_TYPES, recordPath } from './activity';
 import { newest } from './useLastChanged';
 
 const t = ((key: string, o?: Record<string, unknown>) => (key === 'activity.more' ? `+${o?.count} more` : key)) as never;
@@ -130,5 +130,17 @@ describe('CWorks support lines in the activity log (0.30.1)', () => {
     expect(personFromSearch('?userId=11111111-1111-1111-1111-111111111111')).toBe('11111111-1111-1111-1111-111111111111');
     expect(personFromSearch('?userId=nope')).toBeNull();
     expect(personFromSearch('')).toBeNull();
+  });
+});
+
+describe('stock level changes in the activity log (0.38.0)', () => {
+  it('labels the applied event and the record type in both languages, and links the record to its change', () => {
+    expect(ACTIONS).toContain('StockLevelChangeApplied');
+    expect(RECORD_TYPES).toContain('StockLevelChange');
+    for (const tree of [en, ar]) {
+      expect((tree.activity.actions as Record<string, string>).StockLevelChangeApplied).toBeTruthy();
+      expect((tree.activity.types as Record<string, string>).StockLevelChange).toBeTruthy();
+    }
+    expect(recordPath('StockLevelChange', 'c1')).toBe('/inventory/stock-changes/c1');
   });
 });

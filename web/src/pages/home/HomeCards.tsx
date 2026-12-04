@@ -15,6 +15,7 @@ import { useHierarchy } from '@/components/LocationPicker';
 import { PriorityBadge } from '@/components/WorkBadges';
 import { fmtDate } from '@/components/utils';
 import { RequestFormModal } from '@/pages/work/WorkRequestsPage';
+import { approvalItems, type ApprovalsMine } from './approvalItems';
 import { CARD_INFO, gridRows, type HomeCard, type HomeCardType, type HomeTile } from './cards';
 import {
   AssetsByCategory, AssetsBySite, AssetsByStatus, AssetSummary, Panel, RecentAssets, UrgentWork, useDashboard, WarrantySoon, WorkBySite, WorkSummary,
@@ -89,18 +90,11 @@ function ListCard({ type }: { type: ListCardType }) {
   );
 }
 
-type Approvals = {
-  requests: { id: string; number: string; siteName: string; requestedByName?: string | null }[];
-  orders: { id: string; number: string; siteName: string; supplierName: string }[];
-};
-
 function ApprovalsCard() {
   const { t } = useTranslation();
-  const { data, isLoading, isError, error } = useQuery({ queryKey: ['my-approvals'], queryFn: () => get<Approvals>('/approvals/mine') });
-  const items = [
-    ...(data?.requests ?? []).map((r) => ({ id: r.id, to: `/purchasing/requests/${r.id}`, main: r.number, sub: [r.siteName, r.requestedByName].filter(Boolean).join(' · '), kind: t('home.purchaseRequest') })),
-    ...(data?.orders ?? []).map((o) => ({ id: o.id, to: `/purchasing/orders/${o.id}`, main: o.number, sub: `${o.supplierName} · ${o.siteName}`, kind: t('home.purchaseOrder') })),
-  ];
+  const { data, isLoading, isError, error } = useQuery({ queryKey: ['my-approvals'], queryFn: () => get<ApprovalsMine>('/approvals/mine') });
+  const kinds = { request: t('home.purchaseRequest'), order: t('home.purchaseOrder'), stockChange: t('home.stockChange') };
+  const items = data ? approvalItems(data).map((i) => ({ ...i, kind: kinds[i.kind] })) : [];
   const show = cardContent({ isLoading, isError, count: items.length });
   return (
     <Frame title={t('home.cards.my-approvals')} count={data ? items.length : undefined} link="/approvals">

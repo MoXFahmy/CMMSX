@@ -2785,7 +2785,8 @@
       "Report": "Report",
       "Diagnosis": "Diagnosis",
       "Translation": "Arabic drafts",
-      "Nameplate": "Nameplate readings"
+      "Nameplate": "Nameplate readings",
+      "StockLevels": "Stock level explanations"
     },
     "results": {
       "Pending": "Waiting",
@@ -2970,7 +2971,7 @@
   },
   "myApprovals": {
     "title": "My approvals",
-    "subtitle": "Requests and orders waiting for your signature",
+    "subtitle": "Requests, orders and stock level changes waiting for your decision",
     "nothing": "Nothing is waiting for you.",
     "orders": "Purchase orders",
     "requests": "Purchase requests",
@@ -2980,7 +2981,8 @@
     "yourLimit": "Within your limit",
     "order": "Order",
     "request": "Request",
-    "returnTitle": "Return {{number}}"
+    "returnTitle": "Return {{number}}",
+    "stockChanges": "Stock level changes"
   },
   "companies": {
     "all": "All",
@@ -3517,7 +3519,8 @@
       "purchase-orders": "Purchase orders",
       "assets": "Assets"
     },
-    "cardError": "Couldn't load this card. Try again later."
+    "cardError": "Couldn't load this card. Try again later.",
+    "stockChange": "Stock levels"
   },
   "roles": {
     "tabs": {
@@ -3591,7 +3594,7 @@
       "late-work": "Work past its due time.",
       "assets-down": "Assets stopped right now.",
       "low-stock": "Parts at or below their reorder level.",
-      "my-approvals": "Purchase requests and orders waiting for the person's approval.",
+      "my-approvals": "Purchase requests, orders and stock level changes waiting for the person's approval.",
       "quick-request": "A button to report a problem.",
       "location-tree": "The sites and locations, with buttons to report, create work or add assets there.",
       "dashboard": "A dashboard shared with this role, shown with its widgets, full width.",
@@ -4108,7 +4111,8 @@
       "AccessReviewDeactivated": "Deactivated in an access review",
       "AccessReviewSignedOff": "Access review signed off",
       "SupportVisitStarted": "CWorks support visit started",
-      "SupportVisitEnded": "CWorks support visit ended"
+      "SupportVisitEnded": "CWorks support visit ended",
+      "StockLevelChangeApplied": "Stock level change applied"
     },
     "types": {
       "WorkOrder": "Work order",
@@ -4153,7 +4157,8 @@
       "StockCountLine": "Count line",
       "UserRole": "Role",
       "OrganizationExport": "Data export",
-      "AccessReview": "Access review"
+      "AccessReview": "Access review",
+      "StockLevelChange": "Stock level change"
     }
   },
   "storage": {
@@ -4966,7 +4971,10 @@
   },
   "stock": {
     "sub": {
-      "recommendations": "Recommendations"
+      "recommendations": "Recommendations",
+      "slow": "Slow and obsolete",
+      "critical-spares": "Critical spares",
+      "changes": "Changes"
     },
     "hint": "What the levels of each part in each store could be, worked out from its use and delivery times. Nothing changes until you propose the changes and they are approved.",
     "searchPlaceholder": "Search part number or name",
@@ -5079,6 +5087,119 @@
       "cover": "Each order covers {{days}} days of use.",
       "stop": "{{kind}}: stop re-ordering, and use up or move what is on hand.",
       "tooSoon": "Too soon to recommend ({{kind}}): there is not enough use history yet."
+    },
+    "slow": {
+      "hint": "Levels with stock on hand that are slow moving or obsolete, or have not been used for a long time. Propose their recommendations to stop re-ordering, or move or write off the stock.",
+      "total": "{{count}} levels, {{value}} of stock at risk",
+      "onHand": "On hand",
+      "value": "Value at risk",
+      "lastUse": "Last use",
+      "neverUsed": "No use in the history",
+      "usedIn": "Used in",
+      "move": "Move",
+      "writeOff": "Write off",
+      "propose": "Propose their recommendations ({{count}})",
+      "proposeText": "Propose the recommended levels of the {{count}} selected levels. For slow moving and obsolete stock that means stop re-ordering. They change when the change is approved."
+    },
+    "spare": {
+      "hint": "Whether each critical spare is held where it must be: in a store on every site that has an asset it protects. Its stock is insurance, so it is never recommended down to nothing.",
+      "summary": "{{count}} critical spares: {{below}} below the minimum, {{none}} not held.",
+      "site": "Site",
+      "heldIn": "Held in",
+      "required": "Required minimum",
+      "whyCritical": "Why it is critical",
+      "lead": "Delivery time",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "status": {
+        "Ok": "OK",
+        "BelowMinimum": "Below minimum",
+        "NoneHeld": "None held"
+      },
+      "why": {
+        "flag": "Marked as a critical spare",
+        "asset": "Used on a protected asset"
+      }
+    },
+    "changes": {
+      "hint": "Changes to the levels, proposed from the recommendations. Another person with the right to approve them decides each one; the levels change only when it is approved.",
+      "number": "Number",
+      "proposedBy": "Proposed by",
+      "proposedLine": "Proposed by {{name}} on {{date}}",
+      "levels": "Levels",
+      "decided": "Decided",
+      "decidedBy": "Decided by",
+      "rejectReason": "Reason for rejecting",
+      "rejectTitle": "Reject {{number}}",
+      "before": "Levels when proposed",
+      "after": "Recommended levels",
+      "result": "Result",
+      "status": {
+        "Proposed": "Proposed",
+        "Applied": "Applied",
+        "Rejected": "Rejected",
+        "Withdrawn": "Withdrawn"
+      },
+      "result_Pending": "Waiting",
+      "result_Applied": "Applied",
+      "result_SkippedChanged": "Skipped (changed since)",
+      "result_SkippedGone": "Skipped (level removed)",
+      "totals": "{{applied}} applied, {{skipped}} skipped",
+      "hidden_one": "{{count}} more level is at a site you cannot see.",
+      "hidden_other": "{{count}} more levels are at sites you cannot see.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "withdraw": "Withdraw",
+      "done_approve": "The change is approved.",
+      "done_reject": "The change is rejected.",
+      "done_withdraw": "The change is withdrawn."
     }
+  },
+  "stockSettings": {
+    "title": "Stock optimisation",
+    "intro": "How the recommended stock levels are worked out. Saving does not change any level: the next daily calculation, or Recalculate now, uses the new values.",
+    "serviceTitle": "Service level by class",
+    "serviceHint": "How often a part should be in stock when it is needed. A higher level holds more stock.",
+    "serviceFor": "Service level for {{class}}",
+    "ordersTitle": "History and orders",
+    "historyMonths": "Months of history",
+    "historyHint": "How many months of use the levels are worked out from (6 to 36).",
+    "leadTime": "Default delivery time (days)",
+    "leadTimeHint": "Used for a part with no received orders, supplier catalogue or part delivery time (1 to 365).",
+    "cover": "Order cover (days)",
+    "coverHint": "How many days of use one order covers, when there is no cost of placing an order (7 to 365).",
+    "orderingCost": "Cost of placing an order",
+    "orderingCostHint": "Leave blank to size orders by days of cover. With a cost, an order balances it against the cost of holding stock.",
+    "holding": "Holding cost (a year)",
+    "holdingHint": "What it costs a year to hold stock, as a share of its value (1 to 100).",
+    "slowTitle": "Slow-moving stock and critical spares",
+    "slowDays": "Slow-moving after (days)",
+    "slowDaysHint": "Stock on hand with no use for this long is slow moving (30 to 730, at most the months of history times 30).",
+    "obsoleteDays": "Obsolete after (days)",
+    "obsoleteDaysHint": "More than the slow-moving days, up to 1,825.",
+    "minimum": "Critical spare minimum",
+    "minimumHint": "A critical spare is never recommended below this many where it must be held (1 to 100).",
+    "unlinked": "Class of parts not used on an asset",
+    "unlinkedHint": "The class a part takes when no asset lists it.",
+    "needsApproval": "Changes need approval",
+    "needsApprovalHint": "Switch off to apply a proposed change at once, without a second person approving it.",
+    "recalculate": "Recalculate now",
+    "recalculateHint": "Works out the levels again for the whole organization, from the saved settings.",
+    "recalculated": "The recommendations are recalculated.",
+    "runResult": "{{levels}} levels calculated, {{withNumbers}} with recommended numbers.",
+    "saved": "Saved. The next calculation uses these values.",
+    "errServiceLevel": "Choose one of the listed service levels for every class.",
+    "errHistory": "Enter between 6 and 36 months.",
+    "errLeadTime": "Enter between 1 and 365 days.",
+    "errCover": "Enter between 7 and 365 days.",
+    "errCost": "Enter a cost of 0 or more.",
+    "errHolding": "Enter between 1 and 100 per cent.",
+    "errSlow": "Enter between 30 and 730 days.",
+    "errSlowHistory": "Must be at most {{days}} days (the history length).",
+    "errObsolete": "Must be more than the slow-moving days, up to 1,825.",
+    "errMinimum": "Enter between 1 and 100.",
+    "loadFailed": "The settings could not be loaded.",
+    "retry": "Try again",
+    "loading": "Loading the settings"
   }
 }

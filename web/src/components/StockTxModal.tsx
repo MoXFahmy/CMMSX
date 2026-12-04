@@ -19,13 +19,15 @@ import { fmtPrice, fmtQty, handleFormError, notifySuccess, toIsoDate } from './u
 
 export type StockTxKind = 'receive' | 'issue' | 'return' | 'adjust' | 'transfer';
 
-type Defaults = { partId?: string; part?: { id: string; partNumber: string; name: string } | null; storeId?: string | null; quantity?: number;
+export type StockTxDefaults = { partId?: string; part?: { id: string; partNumber: string; name: string } | null; storeId?: string | null;
+  /** A transfer's receiving store (0.38.0: Move on the slow list offers the first store where the part is used). */
+  toStoreId?: string | null; quantity?: number;
   workOrderId?: string; workOrder?: { id: string; number: string; title?: string } | null;
   /** The work order's asset: its spare parts come first in the part picker. */
   assetId?: string | null };
 
 /** One dialog for every stock movement: receipts, issues and returns to work, adjustments and store transfers. */
-export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind: StockTxKind; opened: boolean; onClose: () => void; onDone?: () => void | Promise<void>; defaults?: Defaults }) {
+export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind: StockTxKind; opened: boolean; onClose: () => void; onDone?: () => void | Promise<void>; defaults?: StockTxDefaults }) {
   const { t } = useTranslation();
   const { me } = useAuth();
   const qc = useQueryClient();
@@ -52,7 +54,7 @@ export function StockTxModal({ kind, opened, onClose, onDone, defaults }: { kind
   });
   useEffect(() => {
     if (!opened) return;
-    form.setValues({ partId: defaults?.partId ?? null, storeId: defaults?.storeId ?? (stores?.length === 1 ? stores[0].id : null), toStoreId: null, quantity: defaults?.quantity ?? '', unitCost: '', date: new Date(),
+    form.setValues({ partId: defaults?.partId ?? null, storeId: defaults?.storeId ?? (stores?.length === 1 ? stores[0].id : null), toStoreId: defaults?.toStoreId ?? null, quantity: defaults?.quantity ?? '', unitCost: '', date: new Date(),
       supplierId: null, reference: '', batchNumber: '', expiryDate: null, workOrderId: defaults?.workOrderId ?? null, locationId: null, notes: '', costCentreId: null });
     form.clearErrors(); setPart(null); setTarget('wo'); setDirection('remove'); setConflict(null); setSerials(''); setPickedMode(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps

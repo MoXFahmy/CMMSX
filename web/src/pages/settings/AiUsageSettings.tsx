@@ -14,7 +14,7 @@ import { get } from '@/api/client';
 import type { Paged } from '@/api/types';
 import { exportUrl, type ListColumn } from '@/components/list';
 import { fmtDate, fmtDateTime } from '@/components/utils';
-import { fmtUsd, usageColor, type AiCallRow, type AiUsageSummary } from './aiUsage';
+import { AI_FEATURES, fmtUsd, usageColor, type AiCallRow, type AiUsageSummary } from './aiUsage';
 
 const RESULT_COLOR: Record<AiCallRow['result'], string> = { Pending: 'gray', Answered: 'teal', Refused: 'orange', Failed: 'red', OverLimit: 'grape' };
 
@@ -95,7 +95,7 @@ export function AiUsageSettings() {
         </Group>
         <Group gap="xs" align="flex-end" wrap="wrap">
           <Select w={160} clearable label={t('ai.feature')} value={feature} onChange={(v) => reset(() => setFeature(v))}
-            data={(['Report', 'Diagnosis', 'Translation', 'Nameplate'] as const).map((x) => ({ value: x, label: t(`ai.features.${x}`) }))} />
+            data={AI_FEATURES.map((x) => ({ value: x, label: t(`ai.features.${x}`) }))} />
           <Select w={170} clearable label={t('ai.result')} value={result} onChange={(v) => reset(() => setResult(v))}
             data={(['Answered', 'Refused', 'Failed', 'OverLimit'] as const).map((x) => ({ value: x, label: t(`ai.results.${x}`) }))} />
           <Select w={200} clearable searchable label={t('ai.who')} value={userId} onChange={(v) => reset(() => setUserId(v))}

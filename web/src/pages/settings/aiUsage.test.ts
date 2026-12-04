@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import { fmtUsd, limitError, usageColor } from './aiUsage';
+import { AI_FEATURES, fmtUsd, limitError, usageColor } from './aiUsage';
+import en from '@/locales/en.json';
+import ar from '@/locales/ar.json';
 
 const t = ((k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k)) as unknown as TFunction;
 
@@ -22,5 +24,16 @@ describe('AI usage helpers', () => {
     expect(fmtUsd(0.01234)).toBe('$0.0123');
     expect(fmtUsd(0)).toBe('$0.0000');
     expect(fmtUsd(12.5)).toBe('$12.50');
+  });
+});
+
+describe('AI usage features (0.38.0)', () => {
+  it('lists the stock level explanations, last, with a label in both languages', () => {
+    expect(AI_FEATURES).toEqual(['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels']);
+    for (const f of AI_FEATURES) {
+      expect((en.ai.features as Record<string, string>)[f]).toBeTruthy();
+      expect((ar.ai.features as Record<string, string>)[f]).toBeTruthy();
+    }
+    expect(en.ai.features.StockLevels).toBe('Stock level explanations');
   });
 });

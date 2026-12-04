@@ -1,6 +1,8 @@
 import type { TFunction } from 'i18next';
 
-export type AiFeature = 'Report' | 'Diagnosis' | 'Translation' | 'Nameplate';
+/** The kinds of AI call the log can be filtered by (0.38.0 adds the stock level explanations). */
+export const AI_FEATURES = ['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels'] as const;
+export type AiFeature = (typeof AI_FEATURES)[number];
 export type AiResult = 'Pending' | 'Answered' | 'Refused' | 'Failed' | 'OverLimit';
 
 /** Settings › AI usage (0.15.0). Actions count answered and refused calls; cost sums every call's estimate. */
