@@ -24,6 +24,9 @@ public abstract record ReportOutcome
 /// </summary>
 public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
 {
+    /// <summary>The year a year report is for when none was chosen: the organization's current year (not UTC's, which differs around New Year).</summary>
+    public static int DefaultYear(int? year, DateOnly orgToday) => year ?? orgToday.Year;
+
     /// <summary>Runs report <paramref name="key"/> for <paramref name="userId"/>. Invalid choices throw a <see cref="DomainException"/>. The result is in <c>Translator.CurrentLanguage</c>.</summary>
     public async Task<ReportOutcome> RunAsync(Guid userId, string key, ReportChoices c, CancellationToken ct)
     {
@@ -32,7 +35,8 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
         if (!(await perms.GetAsync(userId)).Contains(def.Permission)) return new ReportOutcome.Forbidden();
         // The organization's own today (0.29.1), not UTC's: a range left open at the end stops on the organization's date.
         var orgSettings = (await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == db.CurrentTenantId, ct)).Settings;
-        var (f, t) = ReportPeriods.Resolve(c.Preset, c.From, c.To, Downtime.LocalDay(DateTimeOffset.UtcNow, Downtime.Zone(orgSettings.TimeZone)));
+        var today = Downtime.LocalDay(DateTimeOffset.UtcNow, Downtime.Zone(orgSettings.TimeZone));
+        var (f, t) = ReportPeriods.Resolve(c.Preset, c.From, c.To, today);
         if (f > t) throw new DomainException("The start date is after the end date.");
         if (t.DayNumber - f.DayNumber > 3700) throw new DomainException("Choose a period of ten years or less.");
         var allowed = def.Params.FirstOrDefault(p => p.Name == "groupBy");
@@ -43,7 +47,7 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
         if (c.CostCentreId is { } centre && def.Params.Any(p => p.Type == "costCentre") && !await db.CostCentres.AnyAsync(x => x.Id == centre, ct)) return new ReportOutcome.NotFound();
         var byGroup = def.Params.Any(p => p.Type == "assetGroup") ? c.AssetGroupId : null;
         if (byGroup is { } grp && !await db.AssetGroups.AnyAsync(x => x.Id == grp, ct)) return new ReportOutcome.NotFound();
-        var y = c.Year ?? Today.Year;
+        var y = DefaultYear(c.Year, today);
         if (def.Params.Any(p => p.Type == "year") && y is < 2000 or > 2100) throw new DomainException(ChooseYear);
         // The organization's names for types, priorities, statuses and criticality (0.21.0) label the rows.
         var a = new ReportArgs(f, t, c.SiteId, gb, Math.Clamp(c.Days ?? 180, 1, 3650), c.AssetId, y, c.Components == true, c.CostCentreId, orgSettings, byGroup);

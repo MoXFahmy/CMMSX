@@ -115,6 +115,17 @@ public class ReportRunnerTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public void A_year_report_defaults_to_the_organizations_year()
+    {
+        // 00:30 on 1 January in Cairo is still 31 December in UTC: the organization's date decides.
+        var utc = new DateTimeOffset(2026, 12, 31, 22, 30, 0, TimeSpan.Zero);
+        var orgToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, TimeZoneInfo.FindSystemTimeZoneById("Africa/Cairo")).DateTime);
+        Assert.Equal(new DateOnly(2027, 1, 1), orgToday);
+        Assert.Equal(2027, ReportRunner.DefaultYear(null, orgToday));
+        Assert.Equal(2025, ReportRunner.DefaultYear(2025, orgToday));
+    }
+
+    [Fact]
     public void Columns_apply_leaves_the_report_alone_without_a_list()
     {
         var r = Sample();
