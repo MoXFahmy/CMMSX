@@ -32,7 +32,9 @@ public static class AssetHealthService
     /// <summary>Tests only: awaited by a whole-organization run right after it takes the lock (to hold a run while a second is tried).</summary>
     internal static Func<Guid, CancellationToken, Task>? HoldForTests;
 
-    private static readonly TimeSpan RefreshWait = TimeSpan.FromSeconds(60);
+    /// <summary>How long a refresh or the daily run waits for the lock; tests lower it.</summary>
+    internal static TimeSpan LockWait = TimeSpan.FromSeconds(60);
+    public const decimal MrrCap = 99999.9m;
     private const int Chunk = 2000;
     private const int BatchSize = 1000;
     private const int KeepDays = 1100;
@@ -52,11 +54,18 @@ public static class AssetHealthService
         finally { gate.Release(); }
     }
 
-    /// <summary>Just these assets (after a change that moves their score). Waits up to 60 seconds for a running calculation.</summary>
-    public static async Task<HealthRunResult> RefreshAsync(IServiceProvider sp, Guid tenantId, IReadOnlyCollection<Guid> assetIds, CancellationToken ct)
+    /// <summary>
+    /// Just these assets (after a change that moves their score). Never fails a save: when the lock is not free within the wait it gives up, logs and
+    /// returns null (the next daily run catches up).
+    /// </summary>
+    public static async Task<HealthRunResult?> RefreshAsync(IServiceProvider sp, Guid tenantId, IReadOnlyCollection<Guid> assetIds, CancellationToken ct)
     {
         var gate = Gate(tenantId);
-        if (!await gate.WaitAsync(RefreshWait, ct)) throw new DomainException(AlreadyRunning, 409);
+        if (!await gate.WaitAsync(LockWait, ct))
+        {
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(AssetHealthService)).LogInformation("Asset health refresh skipped for {TenantId}: a calculation was still running", tenantId);
+            return null;
+        }
         try { return await RunAsync(sp, tenantId, new FixedTenantContext(tenantId, source: "Settings"), assetIds, ct); }
         finally { gate.Release(); }
     }
@@ -98,10 +107,20 @@ public static class AssetHealthService
     {
         var today = OrganizationTime.Today(now, zone);
         await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, source: "Job"));
-        if (await db.AssetHealthDays.AnyAsync(d => d.Day == today, ct)) return false;
         var gate = Gate(tenantId);
-        if (!await gate.WaitAsync(0, ct)) return false;
-        try { await CalculateAsync(db, tenantId, today, null, ct); return true; }
+        if (!await gate.WaitAsync(LockWait, ct))
+        {
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(AssetHealthService)).LogInformation("Daily asset health skipped for {TenantId}: a calculation was still running", tenantId);
+            return false;
+        }
+        try
+        {
+            // Done only when today's snapshot is complete: a day row exists and every scored asset has its current row from today (a single-asset refresh leaves some without).
+            if (await db.AssetHealthDays.AnyAsync(d => d.Day == today, ct)
+                && !await db.Assets.Where(a => a.Status != AssetStatus.Disposed).Where(AssetEndpoints.NotSpareUnit).AnyAsync(a => !db.AssetHealth.Any(h => h.AssetId == a.Id && h.Day == today), ct)) return false;
+            await CalculateAsync(db, tenantId, today, null, ct);
+            return true;
+        }
         finally { gate.Release(); }
     }
 
@@ -256,7 +275,7 @@ public static class AssetHealthService
                 TenantId = tenantId, AssetId = a.Id, Day = today, CalculatedAt = calculatedAt,
                 Health = combined.Health, Likelihood = likelihood, Consequence = consequence, Risk = HealthMath.Risk(consequence, likelihood), Criticality = a.Criticality,
                 AgeScore = scores[0], PmScore = scores[1], BreakdownsScore = scores[2], ReadingsScore = scores[3], BacklogScore = scores[4], DowntimeScore = scores[5], CostScore = scores[6], StepsScore = scores[7],
-                Weights = string.Join(",", weights), Mrr = mrr,
+                Weights = string.Join(",", weights), Mrr = mrr is { } m ? Math.Min(m, MrrCap) : null, // the column holds 9 digits; a tiny price must not roll the run back
                 Facts = JsonSerializer.Serialize(new
                 {
                     age = new { effectiveAge = age, expectedLife = life },

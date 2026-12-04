@@ -284,7 +284,7 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await RecalcAsync(o);
         var old = DaysAgo(3);
         await InDbAsync(db => db.AssetHealth.IgnoreQueryFilters().Where(h => h.AssetId == a || h.AssetId == b).ExecuteUpdateAsync(s => s.SetProperty(h => h.CalculatedAt, old)));
-        // B gets a failure: only A is refreshed, so B's row keeps its old figures; A's is new.
+        // A gets a failure: only A is refreshed, so B's row keeps its old figures; A's is new.
         await InDbAsync(async db =>
         {
             db.DowntimeEvents.Add(new DowntimeEvent { TenantId = o.Tenant, AssetId = a, StartedAt = DaysAgo(5), EndedAt = DaysAgo(5).AddHours(1), Source = DowntimeSource.Manual });
@@ -335,5 +335,84 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
         finally { AssetHealthService.HoldForTests = null; release.TrySetResult(); }
         Assert.Equal(1, (await AssetHealthService.RecalculateOrgAsync(sp, o.Tenant, null, null, default)).Assets); // the lock is free again
+    }
+
+    [SkippableFact]
+    public async Task A_refresh_does_not_stop_the_daily_run_from_scoring_the_rest()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetNowAsync(o, "A");
+        var b = await AssetNowAsync(o, "B");
+        using var scope = fx.Factory!.Services.CreateScope();
+        await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], default);
+        Assert.Null(await RowAsync(b));
+
+        Assert.True(await AssetHealthService.RunDayAsync(scope.ServiceProvider, o.Tenant, "UTC", DateTimeOffset.UtcNow, default));
+
+        Assert.NotNull(await RowAsync(b));
+        Assert.Equal(1, await InDbAsync(db => db.AssetHealthDays.IgnoreQueryFilters().CountAsync(d => d.AssetId == b && d.Day == Local())));
+    }
+
+    [SkippableFact]
+    public async Task The_daily_skip_follows_the_organizations_local_day()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(o.Admin, s => s["timeZone"] = "Africa/Cairo");
+        await AssetNowAsync(o, "Cairo");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var d = Local("Africa/Cairo");
+        // 23:30 UTC the evening before is already local day D (Cairo is two or three hours ahead); 08:00 UTC is D too, on the next UTC date.
+        var evening = new DateTimeOffset(d.AddDays(-1).ToDateTime(new TimeOnly(23, 30)), TimeSpan.Zero);
+        var morning = new DateTimeOffset(d.ToDateTime(new TimeOnly(8, 0)), TimeSpan.Zero);
+
+        Assert.True(await AssetHealthService.RunDayAsync(scope.ServiceProvider, o.Tenant, "Africa/Cairo", evening, default));
+        Assert.False(await AssetHealthService.RunDayAsync(scope.ServiceProvider, o.Tenant, "Africa/Cairo", morning, default));
+    }
+
+    [SkippableFact]
+    public async Task A_refresh_that_cannot_get_the_lock_gives_up_without_failing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetNowAsync(o, "Waits");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        var holding = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var wait = AssetHealthService.LockWait;
+        AssetHealthService.HoldForTests = async (tenant, _) => { if (tenant != o.Tenant) return; holding.TrySetResult(); await release.Task; };
+        try
+        {
+            var first = AssetHealthService.RecalculateOrgAsync(sp, o.Tenant, null, null, default);
+            await holding.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            AssetHealthService.LockWait = TimeSpan.FromMilliseconds(200);
+            Assert.Null(await AssetHealthService.RefreshAsync(sp, o.Tenant, [a], default));
+            Assert.False(await AssetHealthService.RunDayAsync(sp, o.Tenant, "UTC", DateTimeOffset.UtcNow, default));
+            release.SetResult();
+            await first;
+        }
+        finally { AssetHealthService.HoldForTests = null; AssetHealthService.LockWait = wait; release.TrySetResult(); }
+    }
+
+    [SkippableFact]
+    public async Task A_tiny_replacement_cost_caps_the_ratio_instead_of_failing_the_run()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetNowAsync(o, "Cheap");
+        await InDbAsync(db => db.Assets.IgnoreQueryFilters().Where(x => x.Id == a).ExecuteUpdateAsync(s => s.SetProperty(x => x.ReplacementCost, 0.01m)));
+        var w = await WorkAsync(o, a, "H-BIG", WorkType.Corrective, WorkOrderStatus.Completed, DaysAgo(10));
+        await InDbAsync(async db =>
+        {
+            db.WorkOrderCosts.Add(new WorkOrderCost { TenantId = o.Tenant, WorkOrderId = w.Id, Description = "Big", Quantity = 1, UnitCost = 5000, CreatedAt = DaysAgo(10) });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        await RecalcAsync(o);
+
+        Assert.Equal(99999.9m, (await RowAsync(a))!.Mrr);
     }
 }
