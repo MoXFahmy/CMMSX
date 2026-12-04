@@ -116,6 +116,32 @@ public class AssetHealthReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Asset_risk_rows_are_capped_and_the_summary_stays_whole()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SeedAsync();
+        var was = AssetHealthReports.RiskMost;
+        try
+        {
+            AssetHealthReports.RiskMost = 2; // stands in for 5,000 so the test needs no 5,000 assets
+            var report = await ReportAsync(s.Org.Admin, "asset-risk");
+            Same(["B1", "A3"], Column(report, "name")); // the first two by rank, as the list ranks them
+            Assert.Contains("the first 5,000", report.GetProperty("subtitle").GetString());
+            Assert.Equal((4m, 2m, 1m, 45m), (Kpi(report, "Assets scored"), Kpi(report, "Very high"), Kpi(report, "High"), Kpi(report, "Average health")));
+
+            var arabic = await ReportAsync(s.Org.Admin, "asset-risk", language: "ar");
+            Assert.Contains("أول 5,000", arabic.GetProperty("subtitle").GetString());
+            Assert.Empty(ArabicCoverageTests.EnglishLeft(arabic.GetProperty("subtitle").GetString()!));
+
+            AssetHealthReports.RiskMost = 5; // exactly the number of assets: nothing is cut, no notice
+            var whole = await ReportAsync(s.Org.Admin, "asset-risk");
+            Assert.Equal(5, whole.GetProperty("rows").GetArrayLength());
+            Assert.DoesNotContain("the first 5,000", whole.GetProperty("subtitle").GetString());
+        }
+        finally { AssetHealthReports.RiskMost = was; }
+    }
+
+    [SkippableFact]
     public async Task Maintenance_replacement_ratio_and_flag()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

@@ -18,21 +18,29 @@ internal static class AssetHealthReports
 
     private static async Task<DateOnly> AsOfDayAsync(CmmsDbContext db, CancellationToken ct) => await db.AssetHealth.AsNoTracking().MaxAsync(h => (DateOnly?)h.Day, ct) ?? Today;
 
-    /// <summary>Assets ranked as the list ranks them (risk, then health, then number); the summary counts the same rows.</summary>
+    /// <summary>The ranking lists at most this many assets (the first by rank), as the list's Excel file does. Settable for tests only.</summary>
+    internal static int RiskMost = HealthList.MaxExport;
+
+    /// <summary>Assets ranked as the list ranks them (risk, then health, then number), the first <see cref="RiskMost"/>; the summary counts every asset the filter matches.</summary>
     internal static async Task<ReportResult> RiskAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
-        var (_, list) = await HealthList.QueryAsync(db, new HealthListFilter(a.SiteId), 0, int.MaxValue, ct);
+        var filter = new HealthListFilter(a.SiteId);
+        var most = RiskMost;
+        var (total, list) = await HealthList.QueryAsync(db, filter, 0, most, ct);
+        var cut = total > most;
+        // The summary reads only health and risk, over the whole filtered set (not just the rows shown).
+        var sums = await HealthList.Rows(db, filter).Where(h => h.Health != null).GroupBy(h => 1)
+            .Select(g => new { Scored = g.Count(), VeryHigh = g.Count(h => h.Risk >= 15), High = g.Count(h => h.Risk >= 10 && h.Risk <= 14), Average = g.Average(h => (double?)h.Health) }).FirstOrDefaultAsync(ct);
         var rows = list.Select(r => Row(("assetNumber", r.AssetNumber), ("name", r.Name), ("site", r.SiteName), ("category", r.CategoryName), ("criticality", Lists.Name(a.Settings, r.Criticality)),
             ("consequence", r.Consequence), ("health", r.Health), ("band", r.Band is { } hb ? AssetHealthReadEndpoints.HealthBandWord(hb) : null), ("likelihood", r.Likelihood), ("risk", r.Risk),
             ("riskBand", r.RiskBand is { } rb ? AssetHealthReadEndpoints.RiskBandWord(rb) : null), ("topContributor", r.TopContributor is { } c ? AssetHealthReadEndpoints.ContributorWord(c) : null))).ToList();
-        var scored = list.Where(r => r.Health is not null).ToList();
-        return new("asset-risk", "Asset risk ranking", AsOf(await AsOfDayAsync(db, ct)),
+        return new("asset-risk", "Asset risk ranking", AsOf(await AsOfDayAsync(db, ct), cut ? "the first 5,000" : null),
             [new("assetNumber", "Asset number"), new("name", "Name"), new("site", "Site"), new("category", "Category"), new("criticality", "Level"), new("consequence", "Consequence", "number"),
              new("health", "Health", "number"), new("band", "Health band"), new("likelihood", "Likelihood", "number"), new("risk", "Risk", "number"), new("riskBand", "Risk band"),
              new("topContributor", "Biggest contributor")],
             rows, null,
-            [new("Assets scored", scored.Count), new("Very high", scored.Count(r => r.RiskBand == "veryHigh")), new("High", scored.Count(r => r.RiskBand == "high")),
-             new("Average health", scored.Count == 0 ? null : Math.Round(scored.Average(r => (double)r.Health!.Value), 1))]);
+            [new("Assets scored", sums?.Scored ?? 0), new("Very high", sums?.VeryHigh ?? 0), new("High", sums?.High ?? 0),
+             new("Average health", sums?.Average is { } avg ? Math.Round(avg, 1) : null)]);
     }
 
     /// <summary>Assets with a maintenance to replacement ratio, highest first. The figures are the ones the score stored with the row (its facts).</summary>

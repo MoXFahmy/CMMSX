@@ -1324,6 +1324,7 @@
  "Serial numbers were already switched on for this part by someone else.": "قام شخص آخر بتفعيل الأرقام التسلسلية لهذه القطعة قبلك.",
  "Action taken": "الإجراء المتخذ",
  "As of {0}": "كما في {0}",
+ "As of {0} · the first 5,000": "كما في {0} · أول 5,000",
  "As of {0} · at average cost": "كما في {0} · بمتوسط التكلفة",
  "As of {0} · values in base currency": "كما في {0} · القيم بالعملة الأساسية",
  "asset": "أصل",
