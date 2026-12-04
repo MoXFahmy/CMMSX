@@ -4,12 +4,17 @@
 **cycle counting** (a few lines counted every working day), **pick lists** with a **staging bin**, **shipments** between stores (stock
 in transit), **condition** for serial units, and **part requests** from the phone.
 
-This page has four step-by-step guides, then the details:
+This page has four step-by-step guides, then the details.
+
+**Step-by-step guides**
 
 - [Make and assemble a kit](#make-and-assemble-a-kit)
 - [Set up cycle counting](#set-up-cycle-counting)
 - [Pick and stage parts](#pick-and-stage-parts)
 - [Ship stock to another store](#ship-stock-to-another-store)
+
+**The details**
+
 - [Kits](#kits)
 - [ABC classes and cycle counting](#abc-classes-and-cycle-counting)
 - [Pick lists, staging and "parts ready"](#pick-lists-staging-and-parts-ready)
@@ -187,7 +192,7 @@ Both are done by someone who can see the **sending** store, because they post in
 - **Parts allowed below zero.** If a part is set to allow negative stock, assembling a kit from it isn't refused for lack of stock,
   just as issuing that part isn't.
 - **History.** The **Kit** tab lists every assembly and break (date, store, kits, cost of one kit and the reference
-  `KIT-<kit number>-<date>`), and the parts this part goes into ("Goes into these kits"). In the ledger the moves show as **Kit out**
+  `KIT-<kit part number>-<yyyyMMdd>`), and the parts this part goes into ("Goes into these kits"). In the ledger the moves show as **Kit out**
   and **Kit in**.
 - **Reports.** Kits appear in stock valuation at their own average cost. Kit out and kit in are not usage, so they don't count for
   ABC classes. The kit's own issues do.
@@ -212,7 +217,7 @@ Both are done by someone who can see the **sending** store, because they post in
 Classes are calculated:
 
 - at once when cycle counting is switched on;
-- on the 1st of each month, in the organization's time zone;
+- from the 1st of each month, in the organization's time zone (in the nightly job);
 - when someone presses **Recalculate classes** (on the parts list or the Cycle counts page).
 
 Recalculating never touches stock. It writes only classes and count dates.
@@ -288,7 +293,11 @@ many assets). It lists the planned parts in that store still to issue on open jo
 - **Mark ready** sets the job's **Parts ready** mark and sends the push to each assigned technician and team member who has the
   phone app, one message per person, in their language: "Parts for WO-123 are ready at MGM-SP, bin STG". Nobody gets a push for
   their own Mark ready. A job can be marked ready with rows still short. The push then says "Some parts for WO-123 are ready at …"
-  and the short rows stay on the list. The **Parts ready** badge shows on the job, on the web and the phone.
+  and the short rows stay on the list. The **Parts ready** badge shows on the job, on the web and the phone. **Mark ready** needs
+  something staged for the job: with nothing staged it says "Nothing is staged for this job yet." (**Mark all staged jobs ready** only
+  takes jobs that have something staged.)
+- **A request made after Mark ready.** The mark stays on the job, but a request the technician makes afterwards shows as
+  **Requested** on the phone, not **Ready**, until the keeper marks the job ready again (which also sends the push again).
 - **Issuing clears marks.** Issuing to a line, by anyone and from anywhere (the web, the phone, fitting a unit), lowers its staged
   quantity by the same amount. When a line has nothing left to issue, its staged mark clears. When every planned line of the job is
   issued, **Parts ready** clears.
@@ -309,6 +318,11 @@ status is **In transit**, **Partly received**, **Received**, **Sent back** or **
 - **Send back** and **Close short** are described in [Ship stock to another store](#ship-stock-to-another-store).
 - **Default.** The transfer form starts on **Ship (arrives later)** when the two stores are at different sites, and on **Arrives now**
   when they share a site. Until both stores are chosen it stays on **Arrives now**. You can change it.
+- **Arrives now to another site.** A person who can't see the receiving store (it is at another site) can't move stock there at once.
+  CMX says "That store is at another site. Ship the stock instead." Shipping works.
+- **A store with open shipments.** While a shipment from or to a store is in transit or partly received, the store can't be deleted,
+  moved to another site or switched off: "Receive or send back this store's open shipments first." Once the shipments are received,
+  sent back or closed, it can.
 - **Serial parts can't be shipped.** They keep the instant unit transfer, by choosing the units on the part's Units tab.
 - **Several parts** can go on one shipment, from the Transfers page.
 - **Who sees it.** A shipment is visible to anyone who can see either store. A store keeper limited to one site may ship to any store
@@ -355,6 +369,6 @@ second line, which was refused).
 | **Shipment number prefix** | `TR-` |
 
 Other fixed values: a cycle count is named `<store code> cycle <yyyy-MM-dd>`; kit moves carry the reference
-`KIT-<kit number>-<date>`. The settings live in the organization's settings. Anyone who can open Settings sees the page. Only
-*Manage settings* can change it. The page tells you "Fill in every number first." when a number is blank, and the server checks the
+`KIT-<kit part number>-<yyyyMMdd>`. The settings live in the organization's settings. The page (Settings › Inventory) shows to anyone who
+can view inventory or manage settings, and only *Manage settings* can change it. The page tells you "Fill in every number first." when a number is blank, and the server checks the
 shares, intervals, rates and daily lines and says which one is wrong.

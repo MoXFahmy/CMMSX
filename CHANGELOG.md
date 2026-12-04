@@ -29,7 +29,7 @@ and [docs/SERIAL_PARTS.md](docs/SERIAL_PARTS.md#unit-condition-and-value-0340).
   step: if anything fails, nothing is saved.
 - **A staging bin** on each store (Inventory › Stores), shown on the pick list and in the "parts ready" push.
 - **Classes.** Calculated from the value issued over the last 12 months, per store, at once when cycle counting is switched on, on the
-  1st of each month in the organization's time zone, and on **Recalculate classes**. A class can be set by hand and then stays.
+  from the 1st of each month (in the nightly job), in the organization's time zone, and on **Recalculate classes**. A class can be set by hand and then stays.
 
 ### For store keepers and office users
 - **Kits.** A part's **Kit** tab: **Make this a kit** with the parts inside, **Assemble** and **Break apart** in a store. Assembling

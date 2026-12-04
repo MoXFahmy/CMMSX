@@ -218,7 +218,7 @@ A request waits on the phone like any other change and is sent when there is a s
   plan, the request is counted from what was used.
 - **The store keeper sees it** on the pick list for the day it is needed, "asked by" your name, even when the job's planned start is
   later.
-- **The job shows each request** as **Requested**, then **Ready** after the store keeper marks the job ready, then **Used** once the
+- **The job shows each request** as **Requested**, then **Ready** after the store keeper marks the job ready (a request you make after that stays **Requested** until the keeper marks the job ready again), then **Used** once the
   parts are issued. Requests by someone else on the same job show "asked by someone else".
 - **Cancel** your own request with the **Cancel** button on it, until something is issued against it. Cancelling lowers the planned
   quantity by the request's own amount, never below what was issued. Other requests and the planner's own quantity are untouched. A
