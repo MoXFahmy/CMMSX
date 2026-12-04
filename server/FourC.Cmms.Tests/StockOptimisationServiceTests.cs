@@ -102,6 +102,19 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         return (po.Id, po.Lines[0].Id);
     });
 
+    /// <summary>One order of <paramref name="part"/> with <paramref name="count"/> lines (each line is its own lead-time sample).</summary>
+    private Task<(Guid Po, List<Guid> Lines)> OrderLinesAsync(W w, string number, Guid supplier, Guid part, Guid store, Guid site, DateOnly ordered, int count) => InDbAsync(async db =>
+    {
+        var po = new PurchaseOrder
+        {
+            TenantId = w.Tenant, Number = number, SiteId = site, SupplierId = supplier, OrderDate = ordered,
+            Lines = [.. Enumerable.Range(1, count).Select(i => new PurchaseOrderLine { LineNumber = i, PartId = part, Description = "Part", Quantity = 1, UnitPrice = 8m, StoreId = store })],
+        };
+        db.PurchaseOrders.Add(po);
+        await db.SaveChangesAsync();
+        return (po.Id, po.Lines.Select(l => l.Id).ToList());
+    });
+
     /// <summary>An asset on <paramref name="site"/> that lists <paramref name="part"/> in its spare parts.</summary>
     private Task<Guid> AssetAsync(W w, string number, Guid site, Criticality level, Guid part, byte? risk = null) => InDbAsync(async db =>
     {
@@ -206,6 +219,8 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal(StockKind.Regular, row.Kind);
         Assert.Equal(Four(expected), Four(row));
         Assert.Equal((Criticality.High, 97.5m), (row.Class, row.ServiceLevel));
+        Assert.Equal(("asset", "A-HIGH"), (FactsOf(row).ClassRule, FactsOf(row).ClassAsset)); // named though it is not protected
+        Assert.Empty(FactsOf(row).ProtectedAssets);
         Assert.Equal((LeadTimeSource.Actual, 3), (row.LeadTimeSource, row.LeadTimeSamples));
         Assert.Equal((Math.Round(lt.Days, 2), Math.Round(lt.Spread, 2)), (row.LeadTimeDays, row.LeadTimeSpread));
         Assert.Equal((Math.Round(demand.Daily, 6), Math.Round(demand.DailySpread, 6)), (row.DailyUse, row.DailySpread));
@@ -226,6 +241,8 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         var (p, sup) = await SeedTracedAsync(w);
         // Six Critical assets on site A list it: the facts name five, in order, and count six.
         foreach (var n in new[] { "C-6", "C-3", "C-1", "C-5", "C-2", "C-4" }) await AssetAsync(w, n, w.SiteA, Criticality.Critical, p);
+        // A lower-level asset that sorts first does not set the class.
+        await AssetAsync(w, "A-0", w.SiteA, Criticality.High, p);
         // Used on the other site too, and bought from its preferred supplier in boxes of 10, at least 2 boxes.
         await PostAsync(w, Issue(p, w.StoreB, 4, D(2026, 8, 5)));
         await InDbAsync(async db =>
@@ -243,7 +260,7 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal(TracedUse, facts.Months.Select(m => m.Use));
         Assert.Equal(12, facts.MonthsWithUse);
         Assert.Equal([30, 14, 20], facts.LeadSamples); // newest first; the 14 days is the delivery into store B on the other site
-        Assert.Equal("asset", facts.ClassRule);
+        Assert.Equal(("asset", "C-1"), (facts.ClassRule, facts.ClassAsset)); // the highest level; of the six Critical ones, the lowest number
         Assert.Equal(["C-1", "C-2", "C-3", "C-4", "C-5"], facts.ProtectedAssets);
         Assert.Equal(6, facts.ProtectedAssetCount);
         var usedIn = Assert.Single(facts.UsedIn);
@@ -260,6 +277,31 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal((Criticality.Critical, 99m, true, true), (row.Class, row.ServiceLevel, row.IsCriticalSpare, row.IsCovered));
         Assert.Equal(LeadTimeSource.Actual, row.LeadTimeSource);
         Assert.True(row.ReorderQuantity >= 20 && row.ReorderQuantity % 10 == 0, $"Re-order quantity {row.ReorderQuantity} is not whole boxes of 10, at least 2.");
+    }
+
+    [SkippableFact]
+    public async Task Lead_time_uses_every_delivery_and_the_facts_show_the_newest_24()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var w = await SetupAsync();
+        var p = await PartAsync(w, "LT30", [new(w.StoreA)]);
+        var sup = await SupplierAsync(w);
+        // One order on 1 Nov 2025 with 30 lines, each first delivered a week after the one before: 7, 14, ..., 210 days.
+        var ordered = D(2025, 11, 1);
+        var (po, lines) = await OrderLinesAsync(w, "PO-30", sup, p, w.StoreA, w.SiteA, ordered, 30);
+        await PostAsync(w, [.. lines.Select((line, i) => Deliver(p, w.StoreA, 1, ordered.AddDays(7 * (i + 1)), sup, po, line))]);
+
+        await RecalcAsync(w);
+
+        var all = Enumerable.Range(1, 30).Select(k => 7 * k).Reverse().ToList(); // newest first
+        var lt = StockMath.Lead(all, null, null, new StockSettings().DefaultLeadTimeDays);
+        Assert.Equal(108.5m, lt.Days); // the mean of all 30; the newest 24 alone would give 129.5
+        var row = await RowAsync(p, w.StoreA);
+        Assert.Equal((LeadTimeSource.Actual, 30), (row.LeadTimeSource, row.LeadTimeSamples));
+        Assert.Equal((Math.Round(lt.Days, 2), Math.Round(lt.Spread, 2)), (row.LeadTimeDays, row.LeadTimeSpread));
+        var shown = FactsOf(row).LeadSamples;
+        Assert.Equal(24, shown.Count);
+        Assert.Equal(all.Take(24), shown);
     }
 
     [SkippableFact]
@@ -401,7 +443,7 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal(2m, a.MinLevel);
         Assert.Equal((Criticality.Critical, 99m, true, true), (a.Class, a.ServiceLevel, a.IsCriticalSpare, a.IsCovered));
         Assert.Equal((LeadTimeSource.Part, 10m), (a.LeadTimeSource, a.LeadTimeDays));
-        Assert.Equal("flag", FactsOf(a).ClassRule);
+        Assert.Equal(("flag", (string?)null), (FactsOf(a).ClassRule, FactsOf(a).ClassAsset));
         Assert.Empty(FactsOf(a).ProtectedAssets);
         Assert.Equal(c, FactsOf(a).UnitCost); // no average or purchase price yet: the standard price
 
@@ -420,8 +462,8 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         var w = await SetupAsync();
         var p = await PartAsync(w, "BYASSET", [new(w.StoreA, 1, 2, 10, 8), new(w.StoreB)]);
         await AssetAsync(w, "B-CRIT", w.SiteB, Criticality.Critical, p);
-        // Another part is a critical spare by its asset's very high risk alone: its class stays the asset's level (High).
-        var risky = await PartAsync(w, "BYRISK", [new(w.StoreB)]);
+        // Another part is listed only on a High asset whose risk is very high: a critical spare, so its class is Critical on every site.
+        var risky = await PartAsync(w, "BYRISK", [new(w.StoreA), new(w.StoreB)]);
         await AssetAsync(w, "B-RISK", w.SiteB, Criticality.High, risky, risk: 16);
         await PostAsync(w, Open(p, w.StoreA, 10, D(2025, 10, 1)));
 
@@ -434,7 +476,7 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal((Criticality.Critical, 99m, true, false), (a.Class, a.ServiceLevel, a.IsCriticalSpare, a.IsCovered));
         var c = (await PartRowAsync(p)).StandardPrice;
         Assert.Equal(10m * c, a.ExcessValue);
-        Assert.Equal("asset", FactsOf(a).ClassRule);
+        Assert.Equal(("asset", "B-CRIT"), (FactsOf(a).ClassRule, FactsOf(a).ClassAsset));
         Assert.Equal(["B-CRIT"], FactsOf(a).ProtectedAssets);
 
         // Site B, where the Critical asset is, holds the insurance.
@@ -443,10 +485,16 @@ public class StockOptimisationServiceTests(ApiFixture fx) : IClassFixture<ApiFix
         Assert.Equal(Four(StockMath.Insurance(1)), Four(b));
         Assert.True(b.IsCovered);
 
+        // On site B, where the risky asset is, it holds the insurance; on site A it follows the normal rules at the Critical service level.
         var r = await RowAsync(risky, w.StoreB);
         Assert.Equal(StockKind.CriticalInsurance, r.Kind);
-        Assert.Equal((Criticality.High, 97.5m, true, true), (r.Class, r.ServiceLevel, r.IsCriticalSpare, r.IsCovered));
+        Assert.Equal(Four(StockMath.Insurance(1)), Four(r));
+        Assert.Equal((Criticality.Critical, 99m, true, true), (r.Class, r.ServiceLevel, r.IsCriticalSpare, r.IsCovered));
+        Assert.Equal(("asset", "B-RISK"), (FactsOf(r).ClassRule, FactsOf(r).ClassAsset));
         Assert.Equal(["B-RISK"], FactsOf(r).ProtectedAssets);
+        var ra = await RowAsync(risky, w.StoreA);
+        Assert.Equal(StockKind.New, ra.Kind);
+        Assert.Equal((Criticality.Critical, 99m, true, false), (ra.Class, ra.ServiceLevel, ra.IsCriticalSpare, ra.IsCovered));
     }
 
     [SkippableFact]

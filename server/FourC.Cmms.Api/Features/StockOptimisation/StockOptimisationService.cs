@@ -27,13 +27,15 @@ public sealed record UsedInStore(Guid StoreId, string StoreName, string SiteName
 /// organization-wide fact from here and never from the ledger, so a person limited to some sites still sees the whole reason.
 /// </summary>
 /// <param name="Months">The counted months, oldest first.</param>
-/// <param name="LeadSamples">The delivery times the lead time was measured on, in days, newest first (at most 24).</param>
-/// <param name="ClassRule">"flag" (the part is marked critical), "asset" (the highest level of the assets that list it) or "unlinked" (the setting).</param>
+/// <param name="LeadSamples">The newest 24 of the delivery times the lead time was measured on, in days, newest first; the row's LeadTimeSamples counts them all.</param>
+/// <param name="ClassRule">Why the part has its class: "flag" (marked critical), "asset" (by the assets that list it: Critical when one of them is protected,
+/// else their highest level) or "unlinked" (the setting).</param>
+/// <param name="ClassAsset">With "asset": the number of the asset with that highest level (the lowest number on a tie), protected or not; otherwise null.</param>
 /// <param name="ProtectedAssets">Up to 5 asset numbers of the Critical or very-high-risk assets that list the part, in order; <paramref name="ProtectedAssetCount"/> counts them all.</param>
 /// <param name="UnitCost">The cost the money figures use: average cost, else the last purchase price, else the standard price.</param>
 /// <param name="PackSize">The preferred supplier's pack, when its catalogue row exists.</param>
 /// <param name="OrderRule">"eoq" (an ordering cost is set and the part has a cost) or "cover" (the order covers OrderCoverDays of use).</param>
-public sealed record StockFacts(IReadOnlyList<MonthUse> Months, int MonthsWithUse, IReadOnlyList<int> LeadSamples, string ClassRule,
+public sealed record StockFacts(IReadOnlyList<MonthUse> Months, int MonthsWithUse, IReadOnlyList<int> LeadSamples, string ClassRule, string? ClassAsset,
     IReadOnlyList<string> ProtectedAssets, int ProtectedAssetCount, IReadOnlyList<UsedInStore> UsedIn, decimal UnitCost, decimal? PackSize, int? MinPacks, string OrderRule);
 
 /// <summary>A covered site of a critical spare: enough held, less than its minimum, or none.</summary>
@@ -69,8 +71,8 @@ public static class StockOptimisationService
     /// <summary>How long the daily run waits for the lock: 60 s, then that organization is skipped and the next night catches up. Tests lower it.</summary>
     internal static TimeSpan LockWait = TimeSpan.FromSeconds(60);
 
-    /// <summary>Delivery times kept per part, newest first: the samples the lead time is measured on and the facts show.</summary>
-    internal const int MaxLeadSamples = 24;
+    /// <summary>Delivery times the facts show per part, newest first. The lead time is measured on every sample, however many.</summary>
+    internal const int LeadSamplesShown = 24;
     /// <summary>Months back a delivery may be to count as a lead-time sample.</summary>
     private const int LeadSampleMonths = 24;
     /// <summary>Asset numbers the facts name; the rest are counted.</summary>
@@ -183,11 +185,14 @@ public static class StockOptimisationService
     /// <summary>A Critical or very-high-risk asset that lists a part, and its site.</summary>
     internal sealed record CoverAsset(string AssetNumber, Guid SiteId);
 
-    /// <summary>What the assets that list a part say about it: the highest level among them, and the protected ones (sorted by number).</summary>
-    internal sealed record PartCover(Guid PartId, Criticality AssetClass, IReadOnlyList<CoverAsset> Protected);
+    /// <summary>
+    /// What the assets that list a part say about it: the highest level among them, the asset with that level (the lowest number on a tie), and the
+    /// protected ones (sorted by number).
+    /// </summary>
+    internal sealed record PartCover(Guid PartId, Criticality AssetClass, string TopAsset, IReadOnlyList<CoverAsset> Protected);
 
-    /// <summary>A part's class, the rule that set it, whether it is a critical spare and where it must be held.</summary>
-    internal sealed record PartClass(Criticality Class, string ClassRule, bool IsCriticalSpare, IReadOnlySet<Guid> CoveredSites, IReadOnlyList<string> ProtectedAssets, int ProtectedAssetCount);
+    /// <summary>A part's class, the rule that set it (and, by "asset", the asset), whether it is a critical spare and where it must be held.</summary>
+    internal sealed record PartClass(Criticality Class, string ClassRule, string? ClassAsset, bool IsCriticalSpare, IReadOnlySet<Guid> CoveredSites, IReadOnlyList<string> ProtectedAssets, int ProtectedAssetCount);
 
     /// <summary>Monthly use per level between <paramref name="from"/> and <paramref name="to"/> (exclusive), every store.</summary>
     internal static async Task<List<LevelUse>> MonthlyUseAsync(CmmsDbContext db, DateOnly from, DateOnly to, CancellationToken ct) =>
@@ -240,23 +245,27 @@ public static class StockOptimisationService
                            join a in db.Assets.Where(a => a.Status != AssetStatus.Disposed).Where(AssetEndpoints.NotSpareUnit) on ap.AssetId equals a.Id
                            select new { ap.PartId, a.AssetNumber, a.SiteId, a.Criticality, Risk = db.AssetHealth.Where(h => h.AssetId == a.Id).Max(h => h.Risk) })
                           .AsNoTracking().ToListAsync(ct);
-        return links.GroupBy(l => l.PartId).ToDictionary(g => g.Key, g => new PartCover(g.Key, g.Max(l => l.Criticality),
-            g.Where(l => l.Criticality == Criticality.Critical || l.Risk is { } r && HealthMath.RiskBand(r) == "veryHigh")
-                .Select(l => new CoverAsset(l.AssetNumber, l.SiteId)).DistinctBy(x => x.AssetNumber).OrderBy(x => x.AssetNumber, StringComparer.Ordinal).ToList()));
+        return links.GroupBy(l => l.PartId).ToDictionary(g => g.Key, g =>
+        {
+            var top = g.OrderByDescending(l => l.Criticality).ThenBy(l => l.AssetNumber, StringComparer.Ordinal).First();
+            return new PartCover(g.Key, top.Criticality, top.AssetNumber, g.Where(l => l.Criticality == Criticality.Critical || l.Risk is { } r && HealthMath.RiskBand(r) == "veryHigh")
+                .Select(l => new CoverAsset(l.AssetNumber, l.SiteId)).DistinctBy(x => x.AssetNumber).OrderBy(x => x.AssetNumber, StringComparer.Ordinal).ToList());
+        });
     }
 
     /// <summary>
-    /// Design §1. The class: Critical by the flag, else the highest level of the assets that list the part, else the setting. A critical spare is flagged
-    /// or listed on a protected asset. It must be held on the protected assets' sites; flagged with no protected asset, on every site where it has a level
-    /// (<paramref name="levelSites"/>, active stores only).
+    /// Design §1. A critical spare is flagged or listed on a protected asset (level Critical or a very high risk), and its class is Critical on every
+    /// site, so its levels off the covered sites follow the normal rules at the Critical service level. Otherwise the class is the highest level of the
+    /// assets that list the part, else the setting. The rule says why: "flag", "asset" or "unlinked". A critical spare must be held on the protected
+    /// assets' sites; flagged with no protected asset, on every site where it has a level (<paramref name="levelSites"/>, active stores only).
     /// </summary>
     internal static PartClass Classify(bool isCritical, PartCover? cover, Criticality unlinked, IEnumerable<Guid> levelSites)
     {
         var protectedAssets = cover?.Protected ?? [];
-        var (cls, rule) = isCritical ? (Criticality.Critical, "flag") : cover is not null ? (cover.AssetClass, "asset") : (unlinked, "unlinked");
         var spare = isCritical || protectedAssets.Count > 0;
+        var (cls, rule) = isCritical ? (Criticality.Critical, "flag") : cover is not null ? (spare ? Criticality.Critical : cover.AssetClass, "asset") : (unlinked, "unlinked");
         IReadOnlySet<Guid> covered = protectedAssets.Count > 0 ? protectedAssets.Select(a => a.SiteId).ToHashSet() : spare ? levelSites.ToHashSet() : new HashSet<Guid>();
-        return new PartClass(cls, rule, spare, covered, protectedAssets.Take(ProtectedShown).Select(a => a.AssetNumber).ToList(), protectedAssets.Count);
+        return new PartClass(cls, rule, rule == "asset" ? cover!.TopAsset : null, spare, covered, protectedAssets.Take(ProtectedShown).Select(a => a.AssetNumber).ToList(), protectedAssets.Count);
     }
 
     private sealed record CatalogueRow(Guid PartId, int? LeadTimeDays, decimal PackSize, int MinPacks);
@@ -269,10 +278,10 @@ public static class StockOptimisationService
             .ToListAsync(ct))
         .GroupBy(c => c.PartId).ToDictionary(g => g.Key, g => g.First());
 
-    /// <summary>Each part's delivery times, newest first, at most <see cref="MaxLeadSamples"/>.</summary>
+    /// <summary>Each part's delivery times, all of them, newest first.</summary>
     private static async Task<Dictionary<Guid, List<int>>> SamplesByPartAsync(CmmsDbContext db, DateOnly today, CancellationToken ct) =>
         (await LeadSamplesAsync(db, today, ct)).GroupBy(x => x.PartId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.ReceivedOn).Select(x => x.Days).Take(MaxLeadSamples).ToList());
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.ReceivedOn).Select(x => x.Days).ToList());
 
     /// <summary>The unit cost the money figures use: average cost, else the last purchase price, else the standard price.</summary>
     internal static decimal UnitCost(decimal averageCost, decimal? lastPurchasePrice, decimal standardPrice) =>
@@ -374,8 +383,8 @@ public static class StockOptimisationService
 
             var others = usedIn.GetValueOrDefault(l.PartId)?.Where(x => x.Id != l.StoreId).OrderBy(x => x.SiteName, StringComparer.Ordinal).ThenBy(x => x.Name, StringComparer.Ordinal)
                 .Select(x => new UsedInStore(x.Id, x.Name, x.SiteName)).ToList() ?? [];
-            var facts = new StockFacts(counted.Select(m => new MonthUse(m.Start.ToString("yyyy-MM", CultureInfo.InvariantCulture), m.Use)).ToList(), demand.MonthsWithUse, partSamples,
-                cls.ClassRule, cls.ProtectedAssets, cls.ProtectedAssetCount, others, c, pack?.PackSize, pack?.MinPacks, s.OrderingCost is not null && c > 0m ? "eoq" : "cover");
+            var facts = new StockFacts(counted.Select(m => new MonthUse(m.Start.ToString("yyyy-MM", CultureInfo.InvariantCulture), m.Use)).ToList(), demand.MonthsWithUse, [.. partSamples.Take(LeadSamplesShown)],
+                cls.ClassRule, cls.ClassAsset, cls.ProtectedAssets, cls.ProtectedAssetCount, others, c, pack?.PackSize, pack?.MinPacks, s.OrderingCost is not null && c > 0m ? "eoq" : "cover");
 
             // Stored at the columns' scales, rounded as StockMath rounds (Math.Round's default), so a re-read compares equal.
             rows.Add(new StockRecommendation
