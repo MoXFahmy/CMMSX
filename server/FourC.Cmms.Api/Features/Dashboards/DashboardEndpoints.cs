@@ -179,6 +179,13 @@ public static partial class DashboardBoardEndpoints
     private static async Task<bool> AvailableAsync(CmmsDbContext db, DashboardWidget w, Viewer me, CancellationToken ct) =>
         await PinnedSiteSeenAsync(db, w, ct) && await PermittedAsync(db, w, me, ct);
 
+    /// <summary>
+    /// The same check for a person away from a request (0.36.0: a scheduled e-mail leaves out what its recipient may not see). <paramref name="db"/>
+    /// must be the person's own (their sites). Only for the widgets an e-mail carries: whether they are a technician isn't looked up.
+    /// </summary>
+    internal static Task<bool> EmailWidgetAvailableAsync(CmmsDbContext db, DashboardWidget w, Guid userId, IReadOnlySet<string> perms, CancellationToken ct) =>
+        WidgetTypes.Emailable.Contains(w.Type) ? AvailableAsync(db, w, new Viewer(userId, perms, Employee: false), ct) : Task.FromResult(false);
+
     /// <summary>A widget pinned to a site (a KPI's, or a report's site choice) is only for people who see that site; the lookup carries the person's site limits.</summary>
     private static async Task<bool> PinnedSiteSeenAsync(CmmsDbContext db, DashboardWidget w, CancellationToken ct)
     {

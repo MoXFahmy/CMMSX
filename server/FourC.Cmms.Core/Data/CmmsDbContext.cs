@@ -55,6 +55,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<PrintLayout> PrintLayouts => Set<PrintLayout>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
+    public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
     public DbSet<BulletinPost> BulletinPosts => Set<BulletinPost>();
     public DbSet<UnitMovement> UnitMovements => Set<UnitMovement>();
     public DbSet<Role> Roles => Set<Role>();
@@ -682,6 +683,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Widgets).HasConversion(JsonConverter<List<DashboardWidget>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<DashboardWidget>>());
             e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
             e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+        });
+        b.Entity<ReportSchedule>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.RecipientUserIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.Property(x => x.LastResult).HasMaxLength(ReportSchedule.MaxResult);
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+            // The worker's search for due schedules, across organizations.
+            e.HasIndex(x => new { x.Active, x.NextRunAt });
         });
         b.Entity<BulletinPost>(e =>
         {

@@ -6,7 +6,7 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconMailForward, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
 import type { AssetDetail, ReportDef, ReportResult } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -34,6 +34,7 @@ const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliabi
 
 export function ReportsPage() {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const { data, isLoading } = useQuery({ queryKey: ['reports'], queryFn: () => get<ReportDef[]>('/reports') });
   const [filter, setFilter] = useState('');
   const groups = useMemo(() => {
@@ -45,6 +46,9 @@ export function ReportsPage() {
       <PageHeader title={t('rep.title')} subtitle={t('rep.subtitle')}
         actions={<>
           <Button component={Link} to="/reports/kpis" variant="default" leftSection={<IconChartLine size={16} />}>{t('rep.kpis.link')}</Button>
+          {(can(P.dashboardsManage) || can(P.settingsManage)) && (
+            <Button component={Link} to="/reports/schedules" variant="default" leftSection={<IconMailForward size={16} />}>{t('rep.schedule.link')}</Button>
+          )}
           <TextInput placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />
         </>} />
       {isLoading && <Center h={200}><Loader /></Center>}

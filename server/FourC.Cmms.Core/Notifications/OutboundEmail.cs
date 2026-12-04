@@ -33,6 +33,8 @@ public static class EmailEvents
     public const string PoApprovalWaiting = "po.approvalWaiting";
     /// <summary>A contract's notice deadline or end is near (0.17.0).</summary>
     public const string ContractAlert = "contract.alert";
+    /// <summary>A saved report or dashboard sent on its schedule (0.36.0).</summary>
+    public const string ReportScheduled = "report.scheduled";
     /// <summary>"Send me a test e-mail" from Settings; not a notification anyone can switch off.</summary>
     public const string Test = "test";
 
@@ -42,7 +44,7 @@ public static class EmailEvents
         RequestRefused, WorkOrderCancelled, WorkOrderOverdue, PartsReceived,
         PoSubmitted, PoApproved, PoRejected, PoSent,
         PrSubmitted, PrApproved, PrRejected, PrOrdered, PrReceived, PoApprovalWaiting,
-        ContractAlert,
+        ContractAlert, ReportScheduled,
     ];
 
     /// <summary>

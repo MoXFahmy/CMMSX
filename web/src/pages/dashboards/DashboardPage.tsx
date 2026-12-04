@@ -3,12 +3,13 @@ import { Alert, Badge, Button, Center, Loader } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { IconCopy, IconPencil, IconTrash } from '@tabler/icons-react';
+import { IconCopy, IconMailForward, IconPencil, IconTrash } from '@tabler/icons-react';
 import { ApiError } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { PageHeader } from '@/components/PageHeader';
 import { notifySuccess, notifyWarning } from '@/components/utils';
+import { ScheduleDialog } from '../reports/ScheduleDialog';
 import { DashboardBoard } from './DashboardBoard';
 import { DashboardEditor, type Draft } from './DashboardEditor';
 import { copyDashboard, deleteDashboard, getDashboard, toInput, updateDashboard } from './dashboards';
@@ -38,6 +39,7 @@ function DashboardBody() {
   const [params, setParams] = useSearchParams();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [scheduling, setScheduling] = useState(false);
   const { data, isLoading, error } = useQuery({ queryKey: ['dashboard-board', id], queryFn: () => getDashboard(id), retry: false });
   const wantsEdit = params.get('edit') === '1' && !!data?.canEdit && !draft;
   const editing = draft ?? (wantsEdit && data ? { name: data.name, sharedRoleIds: data.sharedRoleIds, widgets: data.widgets } : null);
@@ -74,12 +76,14 @@ function DashboardBody() {
         badge={data.sharedRoleIds.length > 0 ? <Badge variant="light">{t('rep.saved.shared')}</Badge> : undefined}
         actions={live && <>
           {data.canEdit && <Button variant="default" leftSection={<IconPencil size={16} />} onClick={startEdit}>{t('common.edit')}</Button>}
+          {can(P.dashboardsManage) && <Button variant="default" leftSection={<IconMailForward size={16} />} onClick={() => setScheduling(true)}>{t('rep.schedule.sendByEmail')}</Button>}
           {can(P.dashboardsManage) && <Button variant="default" leftSection={<IconCopy size={16} />} loading={copy.isPending} onClick={() => copy.mutate()}>{t('dashboards.copy')}</Button>}
           {data.canDelete && <Button variant="default" color="red" leftSection={<IconTrash size={16} />} onClick={() => confirmDelete(data.name, () => remove.mutateAsync())}>{t('common.delete')}</Button>}
         </>} />
       {editing
         ? <DashboardEditor draft={editing} onChange={setDraft} onSave={() => save.mutate(editing)} onCancel={stopEdit} saving={save.isPending} error={saveError} canShare={can(P.dashboardsManage)} />
         : data.widgets.length === 0 ? <Alert color="gray" variant="light">{t('dashboards.noWidgets')}</Alert> : <DashboardBoard widgets={data.widgets} />}
+      <ScheduleDialog opened={scheduling} onClose={() => setScheduling(false)} target={{ dashboardId: data.id, name: data.name }} />
     </>
   );
 }

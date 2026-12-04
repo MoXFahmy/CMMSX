@@ -39,10 +39,13 @@ export function AppLayout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  // The link in a sign-in alert e-mail (/?devices=1) opens the devices dialog, then leaves the address clean.
+  // The links in e-mails: a sign-in alert's (/?devices=1) opens the devices dialog, a scheduled report's footer (/?emails=1) the person's e-mail
+  // settings; then the address is left clean.
   useEffect(() => {
-    if (new URLSearchParams(search).get('devices') !== '1') return;
-    devices.open();
+    const query = new URLSearchParams(search);
+    if (query.get('devices') === '1') devices.open();
+    else if (query.get('emails') === '1') mailPrefs.open();
+    else return;
     navigate({ pathname, search: '' }, { replace: true });
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();

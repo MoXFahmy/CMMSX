@@ -26,7 +26,10 @@ var services = builder.Services;
 
 services.AddHttpContextAccessor();
 services.AddMemoryCache();
-services.AddScoped<ITenantContext, HttpTenantContext>();
+// The request's tenant context, unless the scope works for one person away from a request (0.36.0: AsPerson, scheduled e-mails).
+services.AddScoped<HttpTenantContext>();
+services.AddScoped<FourC.Cmms.Api.Features.Dashboards.TenantContextOverride>();
+services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Dashboards.TenantContextOverride>().Context ?? sp.GetRequiredService<HttpTenantContext>());
 services.AddDbContext<CmmsDbContext>(o => o.UseSqlServer(DatabaseConnection.Build(builder.Configuration),
     sql => sql.EnableRetryOnFailure(3).UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery)));
 
@@ -162,6 +165,11 @@ services.AddHostedService(sp => sp.GetRequiredService<PushSenderService>());
 services.AddHostedService(sp => sp.GetRequiredService<OverdueNotifier>());
 services.AddSingleton<ContractNotifier>();
 services.AddHostedService(sp => sp.GetRequiredService<ContractNotifier>());
+// Scheduled report e-mails (0.36.0): every 5 minutes, off where e-mail isn't sent automatically (and under tests, which call RunDueAsync);
+// a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Dashboards.AsPerson>();
+services.AddSingleton<FourC.Cmms.Api.Features.Dashboards.ReportScheduleWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Dashboards.ReportScheduleWorker>());
 // The platform's own daily jobs (0.29.0: unconfirmed sign-ups removed after 7 days); a singleton so tests can run them.
 services.AddSingleton<PlatformJobs>();
 services.AddHostedService(sp => sp.GetRequiredService<PlatformJobs>());
@@ -330,6 +338,7 @@ FourC.Cmms.Api.Features.Dashboards.SavedReportEndpoints.MapSavedReportEndpoints(
 FourC.Cmms.Api.Features.Dashboards.BulletinEndpoints.MapBulletinEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.DashboardBoardEndpoints.MapDashboardBoardEndpoints(api);
 FourC.Cmms.Api.Features.Dashboards.KpiEndpoints.MapKpiEndpoints(api);
+FourC.Cmms.Api.Features.Dashboards.ReportScheduleEndpoints.MapReportScheduleEndpoints(api);
 api.MapDashboardEndpoints();
 api.MapAlertEndpoints();
 api.MapEmailEndpoints();
