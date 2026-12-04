@@ -83,6 +83,107 @@ Imports run in the background (see Settings › Import). `POST /api/import/check
 holds the counts and problems, `GET /api/import/jobs/{id}/problems` the problem rows. Up to 20,000 rows in one file,
 25 MB. Their changes show the source **Import**.
 
+## Power BI and other BI tools (0.36.0)
+
+A read-only **feed** gives flat tables as JSON or CSV for Power BI, Excel Power Query and similar tools. It is the same API, read with a key, so
+everything above applies: the key acts as its service account, a key limited to some sites sees only those sites, a read-only key may use it,
+and the 120-requests-a-minute limit counts. A key whose account lacks `reports.view` gets 403. Each dataset also needs its own view permission
+(the *Needs* column); a dataset the account may not read answers 403 and is left out of the list.
+
+`GET /api/feed` lists the datasets the account may read, each with its `key`, its ordered `columns`, whether it takes `modifiedSince`, and its `path`.
+`GET /api/feed/{dataset}` answers the rows.
+
+| Dataset | Needs | `modifiedSince` | One row is |
+| --- | --- | --- | --- |
+| `work-orders` | `workorders.view` | yes | a work order |
+| `work-order-labour` | `workorders.view` | yes | a labour entry on a work order |
+| `work-order-parts` | `workorders.view` | yes | a planned part on a work order |
+| `assets` | `assets.view` | yes | an asset |
+| `pm-schedules` | `pm.view` | yes | a PM schedule |
+| `stock-levels` | `inventory.view` | no | a part in a store |
+| `stock-transactions` | `inventory.view` | yes (when the move was made) | a stock move |
+| `purchase-orders` | `purchasing.view` | yes | a purchase order |
+| `kpis-monthly` | the KPI's own report permission | no | one KPI for one month |
+
+Columns, in order (the names are the same in JSON and CSV):
+
+- `work-orders`: `id, number, title, type, priority, status, siteId, site, locationId, location, assetId, assetNumber, asset, tradeId, trade, teamId, team, pmScheduleId, failureCode, requestedBy, assetWasDown, estimatedHours, downtimeHours, plannedStart, dueAt, startedAt, completedAt, closedAt, createdAt, updatedAt`
+- `work-order-labour`: `id, workOrderId, workOrderNumber, siteId, site, employeeId, employee, workDate, hours, overtimeHours, rate, overtimeRate, notes, createdAt, updatedAt`
+- `work-order-parts`: `id, workOrderId, workOrderNumber, siteId, site, partId, partNumber, part, unit, storeId, store, quantity, stagedQuantity, notes, createdAt, updatedAt`
+- `assets`: `id, assetNumber, name, status, criticality, siteId, site, locationId, location, categoryId, category, parentAssetId, manufacturer, model, serialNumber, commissionedOn, disposedOn, purchasePrice, currentValue, warrantyType, warrantyExpiresOn, costCentreId, createdAt, updatedAt`
+- `pm-schedules`: `id, code, name, active, siteId, site, assetId, assetNumber, asset, tradeId, trade, priority, type, basis, frequency, unit, workPeriodDays, leadDays, startDate, nextDueDate, lastDueDate, lastGeneratedAt, generationCount, createdAt, updatedAt`
+- `stock-levels`: `id, partId, partNumber, part, unit, storeId, store, siteId, site, bin, minLevel, reorderLevel, maxLevel, quantityOnHand, reserved, available, averageCost, value`
+- `stock-transactions`: `id, type, partId, partNumber, part, storeId, store, siteId, site, quantity, unitCost, date, workOrderId, purchaseOrderId, supplierId, costCentreId, reference, batchNumber, expiryDate, createdBy, createdAt`
+- `purchase-orders`: `id, number, status, siteId, site, supplierId, supplier, orderDate, expectedDate, currency, exchangeRate, lineCount, subtotal, tax, shippingCost, total, totalInBase, createdAt, updatedAt`
+- `kpis-monthly`: `month, key, name, unit, value`: the last 24 months, oldest first, for each of the ten KPIs the account may see (the same figures as KPI trends).
+
+**The shape is fixed.** Names are in English and the same for every language. Dates and times are ISO 8601 in UTC with a `Z`
+(`2026-12-04T09:30:15.123Z`, to the millisecond); a date without a time is `2026-12-04`. Ids are GUIDs, money and quantities are plain numbers,
+an empty value is `null` in JSON and an empty cell in CSV. **Columns may be added in a later version but never renamed or removed**, so a
+report built on the feed keeps working: select the columns you use by name, not by position.
+
+### Paging and changes
+
+| Query | Meaning |
+| --- | --- |
+| `format` | `json` (default) or `csv`. |
+| `limit` | Rows per page, 1 to 5000 (5000 when left out). |
+| `after` | The `next` value of the previous page. Leave it out for the first page. |
+| `modifiedSince` | Only rows created or changed at or after this ISO 8601 time: `2026-12-01`, `2026-12-01T00:00`, `2026-12-01T00:00:00Z` or with an offset such as `+02:00` (a time with no offset is UTC); other date shapes such as `01/12/2026` answer 400. Only the datasets marked *yes* above take it; for the others it answers 400 "This dataset has no change time.". |
+
+JSON answers `{ "rows": [ … ], "next": "…" }`; `next` is `null` on the last page. CSV answers a header line, then one line per row
+(RFC 4180, UTF-8, quotes doubled), and puts the cursor in the `X-Next-Cursor` response header; the header is missing on the last page. A page
+is read in a steady order, so walking `next` until it is empty reads each row once in that order. A row written while you walk can commit after
+the walk has passed its place, so the walk may miss it: **pick late writes up with `modifiedSince`**. For a refresh that reads only what is new,
+keep a watermark, the newest of `updatedAt` and `createdAt` you have read (a table where no row was ever edited has no `updatedAt` at all), and
+read again from that watermark minus an overlap, for example 10 minutes. De-duplicate by `id`, since the overlap returns some rows twice.
+For `stock-transactions` the time is the time the move was made; `stock-levels` has no change time, so read it whole each time. A row that is
+deleted does not appear in the feed; reload a table from the start now and then if you need to drop deleted rows.
+
+The CSV holds the data as stored. Open it through Power Query (or the Data tab, *From Text/CSV*), not by double-clicking it in Excel: Excel treats
+a cell that starts with `=`, `+`, `-` or `@` as a formula.
+
+A bad `format`, `limit`, `after` or `modifiedSince` answers 400 with a message in the caller's language; an unknown dataset answers 404.
+
+### Power BI: the Web connector
+
+In Power BI Desktop choose *Get data › Web › Advanced*. Put the URL in the first box, and add the header **Authorization** with the value
+`Bearer <your key>` (the key is shown once when it is made; use a key from a service account with the roles you want the report to see, and
+tick *Read only*). Do not put a key in a URL or share a report file with a key saved in it.
+
+To read every page, make a blank query in *Advanced Editor* and use this (replace the address and the key; keep the key in a parameter, not in the
+text of a shared file):
+
+```
+let
+    Base = "https://cmx.example.com/api/feed/work-orders",
+    Key = "<your key>",
+    Page = (after as nullable text) =>
+        let
+            Query = [limit = "5000"] & (if after = null then [] else [after = after]),
+            Source = Json.Document(Web.Contents(Base, [
+                Headers = [Authorization = "Bearer " & Key],
+                Query = Query
+            ]))
+        in
+            Source,
+    Pages = List.Generate(
+        () => Page(null),
+        each _ <> null,
+        each if [next] = null then null else Page([next]),
+        each [rows]
+    ),
+    Rows = List.Combine(Pages),
+    Table = Table.FromRecords(Rows)
+in
+    Table
+```
+
+For a refresh that reads only what changed, add `modifiedSince` to `Query` (for the datasets that take it), set it to the newest of `updatedAt` and `createdAt` you
+have read minus 10 minutes, and de-duplicate by `id`. CSV works the same way with `Csv.Document(Web.Contents(…, [Query = [format = "csv"]]))`, but JSON is easier to page, because the
+cursor is in the body. In the Power BI service, set the data source credentials to *Anonymous* (the key travels in the header you gave) and keep the
+refresh to a few times a day: each page counts toward the key's 120 requests a minute, and an answer of 429 means wait the `Retry-After` seconds.
+
 ## Examples
 
 Open work orders:

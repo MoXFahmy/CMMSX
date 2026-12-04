@@ -17,6 +17,7 @@ const LIST: [string, string[]][] = [
   ['purchasing', ['purchasing.view', 'purchasing.request', 'purchasing.approveRequests']],
   ['approvals', ['purchasing.approve', 'purchasing.approveRequests']],
   ['reports', ['reports.view']],
+  ['dashboards', ['dashboard.view']],
   ['budgets', ['reports.view']],
   ['people', ['people.view']],
 ];

@@ -7,6 +7,9 @@ export function localToday(zone?: string, now: Date = new Date()): string {
 }
 
 export const PRESETS: { key: string; range: (todayText: string) => [string, string] }[] = [
+  // 0.36.0: last 7 and last 30 days, as the server's ReportPeriods has them (so a saved report means the same on both sides).
+  { key: 'last7', range: (d) => [dayjs(d).subtract(6, 'day').format('YYYY-MM-DD'), d] },
+  { key: 'last30', range: (d) => [dayjs(d).subtract(29, 'day').format('YYYY-MM-DD'), d] },
   { key: 'thisMonth', range: (d) => [dayjs(d).startOf('month').format('YYYY-MM-DD'), d] },
   { key: 'lastMonth', range: (d) => [dayjs(d).subtract(1, 'month').startOf('month').format('YYYY-MM-DD'), dayjs(d).subtract(1, 'month').endOf('month').format('YYYY-MM-DD')] },
   { key: 'last90', range: (d) => [dayjs(d).subtract(89, 'day').format('YYYY-MM-DD'), d] },

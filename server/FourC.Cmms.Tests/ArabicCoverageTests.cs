@@ -371,12 +371,12 @@ public class ArabicCoverageTests(Xunit.Abstractions.ITestOutputHelper output)
     internal static string Sample(string text) => Regex.Replace(text, @"\{\d+\}", "X");
 
     /// <summary>
-    /// Latin words the Arabic catalogue keeps on purpose: the product's name, report abbreviations, file types, a date format, a content type
+    /// Latin words the Arabic catalogue keeps on purpose: the product's name, report abbreviations, file types, the BI feed's format and query names, a date format, a content type
     /// and an example time zone. Taken from the ar.json values as they are (<see cref="Kept_latin_words_come_from_the_catalogue"/> checks
     /// each one is still used there); anything else in Latin letters in an Arabic result is English left over.
     /// </summary>
     internal static readonly string[] KeptLatin =
-        ["multipart/form-data", "yyyy-mm-dd", "Africa/Cairo", "4CSQL", "CMX", "CWorks", "MTBF", "MTTR", "JPEG", "PNG", "WebP", "WebM", "MOV", "PDF", "Excel", "Word", "xlsx", "csv"];
+        ["multipart/form-data", "yyyy-mm-dd", "Africa/Cairo", "4CSQL", "CMX", "CWorks", "MTBF", "MTTR", "JPEG", "PNG", "WebP", "WebM", "MOV", "PDF", "Excel", "Word", "xlsx", "csv", "json", "modifiedSince", "ISO"];
 
     /// <summary>The runs of three or more Latin letters left in an Arabic result, apart from <see cref="KeptLatin"/>.</summary>
     internal static List<string> EnglishLeft(string arabic)

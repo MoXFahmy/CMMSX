@@ -1,8 +1,10 @@
 import { ActionIcon, Alert, Button, Card, ColorSwatch, Group, Select, SimpleGrid, Stack, Text, TextInput, Tooltip } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { IconArrowDown, IconArrowUp, IconInfoCircle, IconLayoutDashboard, IconPlus, IconTrash } from '@tabler/icons-react';
 import type { PermissionInfo } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
+import { sharedWith } from '@/pages/dashboards/dashboards';
 import { CARD_INFO, TILE_COLORS, type CardGroup, type HomeCard, type HomeCardType, type HomeTile } from '@/pages/home/cards';
 import { addableCards, classicCards, isSafeLink, linkChoices, missingFor, moveCard } from './roleHome';
 
@@ -12,6 +14,25 @@ const GROUPS: CardGroup[] = ['dashboard', 'work', 'assets', 'tools'];
 /** Whether the tiles can be saved: a label each (40 characters at most) and a CMX address. */
 export const tilesOk = (cards: HomeCard[]) => cards.every((c) => c.type !== 'shortcuts'
   || (c.tiles ?? []).every((t) => t.label.trim() && t.label.trim().length <= 40 && (t.labelAr?.trim().length ?? 0) <= 40 && isSafeLink(t.to)));
+
+/** Whether every dashboard card names its dashboard (the server needs one). */
+export const dashboardsOk = (cards: HomeCard[]) => cards.every((c) => c.type !== 'dashboard' || !!c.dashboardId);
+
+/** The dashboard card's choice: a dashboard shared with this role (a dashboard is shared with roles on its own page). */
+function DashboardChoice({ card, roleId, onChange }: { card: HomeCard; roleId: string | null; onChange: (id: string | null) => void }) {
+  const { t } = useTranslation();
+  const { data } = useQuery({ queryKey: ['dashboards-shared-with', roleId], queryFn: () => sharedWith(roleId!), enabled: !!roleId });
+  const options = (data ?? []).map((d) => ({ value: d.id, label: d.name }));
+  // A dashboard that was deleted, or unshared since, stays named on the card (it is simply not shown); say so instead of an empty box.
+  if (card.dashboardId && data && !options.some((o) => o.value === card.dashboardId)) options.push({ value: card.dashboardId, label: t('roles.home.dashboardGone') });
+  return (
+    <Stack gap={4} mt="sm">
+      <Select size="xs" label={t('roles.home.dashboard')} required searchable data={options} value={card.dashboardId ?? null} onChange={onChange}
+        placeholder={roleId ? undefined : t('roles.home.dashboardSaveFirst')} disabled={!roleId} nothingFoundMessage={t('roles.home.dashboardNone')} />
+      <Text fz="xs" c="dimmed">{roleId ? t('roles.home.dashboardHint') : t('roles.home.dashboardSaveFirstHint')}</Text>
+    </Stack>
+  );
+}
 
 function TileEditor({ tile, onChange, onRemove }: { tile: HomeTile; onChange: (t: HomeTile) => void; onRemove: () => void }) {
   const { t } = useTranslation();
@@ -44,15 +65,15 @@ function TileEditor({ tile, onChange, onRemove }: { tile: HomeTile; onChange: (t
 }
 
 /** The Home page tab of the role window (0.22.0): the role's cards in order, with the tiles of the shortcuts card. */
-export function RoleHomeEditor({ cards, onChange, permissions, permissionInfo }: {
-  cards: HomeCard[]; onChange: (cards: HomeCard[]) => void; permissions: string[]; permissionInfo: PermissionInfo[];
+export function RoleHomeEditor({ cards, onChange, permissions, permissionInfo, roleId }: {
+  cards: HomeCard[]; onChange: (cards: HomeCard[]) => void; permissions: string[]; permissionInfo: PermissionInfo[]; roleId: string | null;
 }) {
   const { t } = useTranslation();
   const name = (code: string) => permissionInfo.find((p) => p.code === code)?.name ?? code;
   const left = addableCards(cards);
   const addData = GROUPS.map((g) => ({ group: t(`roles.groups.${g}`), items: left.filter((x) => CARD_INFO[x].group === g).map((x) => ({ value: x, label: t(`home.cards.${x}`) })) }))
     .filter((g) => g.items.length > 0);
-  const add = (type: HomeCardType) => onChange([...cards, type === 'shortcuts' ? { type, tiles: [] } : { type }]);
+  const add = (type: HomeCardType) => onChange([...cards, type === 'shortcuts' ? { type, tiles: [] } : type === 'dashboard' ? { type, dashboardId: null } : { type }]);
   const startClassic = () => onChange([...cards, ...classicCards().filter((c) => !cards.some((x) => x.type === c.type))]);
   const setTiles = (i: number, tiles: HomeTile[]) => onChange(cards.map((c, j) => (j === i ? { ...c, tiles } : c)));
 
@@ -81,6 +102,7 @@ export function RoleHomeEditor({ cards, onChange, permissions, permissionInfo }:
                     <ActionIcon variant="subtle" color="red" onClick={() => onChange(cards.filter((_, j) => j !== i))} aria-label={t('common.delete')}><IconTrash size={16} /></ActionIcon>
                   </Group>
                 </Group>
+                {card.type === 'dashboard' && <DashboardChoice card={card} roleId={roleId} onChange={(id) => onChange(cards.map((c, j) => (j === i ? { ...c, dashboardId: id } : c)))} />}
                 {card.type === 'shortcuts' && (
                   <Stack gap="xs" mt="sm">
                     {(card.tiles ?? []).map((tile, k) => (

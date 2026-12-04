@@ -466,20 +466,19 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
 
     // ---------------- Core ----------------
 
-    /// <summary>Adds one row per remaining recipient to <paramref name="db"/> (the caller saves). <paramref name="ignoreToggles"/>
-    /// is for e-mails a user asks for explicitly (send a PO, a test): they skip the event switch and opt-outs.</summary>
-    /// <param name="siteId">The record's site: people who can't see it (or its location, <paramref name="locationId"/>) are left out, and
-    /// the site's sender name is used.</param>
-    internal async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, string eventKey, IEnumerable<EmailRecipient> to, Func<string, EmailContent> build,
-        string? entityType, Guid? entityId, CancellationToken ct, bool ignoreToggles = false, bool ignoreEnabled = false, bool keepActor = false,
-        Guid? siteId = null, Guid? locationId = null, bool siteLevel = false, bool system = false, string? linkToken = null)
+    /// <summary>
+    /// The gates every e-mail passes: e-mail set up and allowed for the organization, its switch and the event's, addresses that can be sent to,
+    /// the actor (left out unless <paramref name="keepActor"/>) and each person's opt-outs. Null when nothing is left to send.
+    /// </summary>
+    private async Task<(FourC.Cmms.Core.Tenancy.Tenant Tenant, string? ActorEmail, List<EmailRecipient> Recipients)?> GateAsync(CmmsDbContext db, ITenantContext ctx,
+        string eventKey, IEnumerable<EmailRecipient> to, bool ignoreToggles, bool ignoreEnabled, bool keepActor, bool system, CancellationToken ct)
     {
-        if (!Available) return;
+        if (!Available) return null;
         var tenantId = db.CurrentTenantId ?? ctx.TenantId;
         var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
         // A system e-mail (0.29.0: the sign-up link) is the platform's own: neither the operator's allow-list nor the organization's switch applies.
-        if (tenant is null || (!system && (!AllowedFor(tenant) || (!tenant.Settings.EmailEnabled && !ignoreEnabled)))) return;
-        if (!ignoreToggles && (tenant.Settings.DisabledEmails ?? []).Contains(eventKey)) return;
+        if (tenant is null || (!system && (!AllowedFor(tenant) || (!tenant.Settings.EmailEnabled && !ignoreEnabled)))) return null;
+        if (!ignoreToggles && (tenant.Settings.DisabledEmails ?? []).Contains(eventKey)) return null;
 
         var actorEmail = ctx.UserId is { } uid ? await db.Users.Where(u => u.Id == uid).Select(u => u.Email).FirstOrDefaultAsync(ct) : null;
         // Only addresses that can be sent to: a broken one would fail at the mail service on every retry.
@@ -494,6 +493,19 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
                 .Where(u => u.EmailOptOuts.Contains(eventKey)).Select(u => u.Id).ToHashSet();
             list = list.Where(r => r.UserId is null || !optedOut.Contains(r.UserId.Value)).ToList();
         }
+        return list.Count == 0 ? null : (tenant, actorEmail, list);
+    }
+
+    /// <summary>Adds one row per remaining recipient to <paramref name="db"/> (the caller saves). <paramref name="ignoreToggles"/>
+    /// is for e-mails a user asks for explicitly (send a PO, a test): they skip the event switch and opt-outs.</summary>
+    /// <param name="siteId">The record's site: people who can't see it (or its location, <paramref name="locationId"/>) are left out, and
+    /// the site's sender name is used.</param>
+    internal async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, string eventKey, IEnumerable<EmailRecipient> to, Func<string, EmailContent> build,
+        string? entityType, Guid? entityId, CancellationToken ct, bool ignoreToggles = false, bool ignoreEnabled = false, bool keepActor = false,
+        Guid? siteId = null, Guid? locationId = null, bool siteLevel = false, bool system = false, string? linkToken = null)
+    {
+        if (await GateAsync(db, ctx, eventKey, to, ignoreToggles, ignoreEnabled, keepActor, system, ct) is not { } gated) return;
+        var (tenant, actorEmail, list) = gated;
         string? fromName = null;
         if (siteId is { } site)
         {
@@ -529,6 +541,46 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
                     ProtectedToken = linkToken is null ? null : LinkMail.Protect(protection, linkToken),
                 });
         }
+    }
+
+    /// <summary>The most one e-mail may carry (spec C12): the sum of its files' sizes.</summary>
+    public const int MaxAttachmentBytes = 5 * 1024 * 1024;
+
+    /// <summary>
+    /// One e-mail for one recipient whose content and files are built for them (0.36.0: a scheduled report's summary and Excel file, worked out for
+    /// the recipient's sites and language). Every gate of <see cref="QueueAsync"/> applies except the site cover (what the recipient may see is the
+    /// builder's business), and the actor is kept: the owner of a schedule can be its recipient. The e-mail and its files are added to
+    /// <paramref name="db"/> together (the caller saves), so a saved e-mail never lacks its files.
+    /// Returns false, queuing nothing, when a gate drops the recipient or the files of the e-mail total more than <see cref="MaxAttachmentBytes"/>
+    /// (the caller sends the summary with a "too large to attach" note instead). <paramref name="build"/> gets the organization's name and is
+    /// called in the recipient's language, and only after the gates, so nothing is built for someone who won't get it.
+    /// </summary>
+    internal async Task<bool> QueuePerRecipientAsync(CmmsDbContext db, ITenantContext ctx, string eventKey, EmailRecipient to,
+        Func<string, (EmailContent Content, IReadOnlyList<EmailAttachment> Files)> build, string? entityType, Guid? entityId, CancellationToken ct)
+    {
+        if (await GateAsync(db, ctx, eventKey, [to], ignoreToggles: false, ignoreEnabled: false, keepActor: true, system: false, ct) is not { } gated) return false;
+        var (tenant, actorEmail, list) = gated;
+        var r = list[0];
+        if (Undeliverable(r.Email)) return false;
+
+        string? chosen = r.UserId is { } uid
+            ? await db.Users.IgnoreQueryFilters().Where(u => u.Id == uid && u.TenantId == tenant.Id).Select(u => u.Language).FirstOrDefaultAsync(ct)
+            : null;
+        (EmailContent Content, IReadOnlyList<EmailAttachment> Files) built;
+        using (Translator.Use(Languages.Effective(chosen, tenant.Settings.DefaultLanguage))) built = build(tenant.Name);
+        if (built.Files.Sum(f => (long)f.Content.Length) > MaxAttachmentBytes) return false;
+
+        var email = new OutboundEmail
+        {
+            TenantId = tenant.Id, EventKey = eventKey, ToAddress = r.Email!,
+            ToName = r.Name is null ? null : EmailText.OneLine(r.Name), ReplyTo = EmailText.IsAddress(actorEmail) ? actorEmail : null,
+            Subject = EmailText.OneLine(built.Content.Subject),
+            HtmlBody = built.Content.Html, TextBody = built.Content.Text, EntityType = entityType, EntityId = entityId,
+        };
+        db.OutboundEmails.Add(email);
+        foreach (var f in built.Files)
+            db.OutboundEmailAttachments.Add(new OutboundEmailAttachment { OutboundEmailId = email.Id, FileName = f.FileName, ContentType = f.ContentType, Content = f.Content, Size = f.Content.Length });
+        return true;
     }
 
     /// <summary>

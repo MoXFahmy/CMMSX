@@ -10,6 +10,7 @@ import type { AssetListItem, Dashboard, Paged, PartListItem, WorkOrderListItem }
 import { P, useAuth } from '@/auth/AuthContext';
 import { StatusBadge } from '@/components/Badges';
 import { buildTree, LocationTree, type TreeNode } from '@/components/LocationTree';
+import { BulletinList } from '@/components/BulletinList';
 import { useHierarchy } from '@/components/LocationPicker';
 import { PriorityBadge } from '@/components/WorkBadges';
 import { fmtDate } from '@/components/utils';
@@ -19,6 +20,7 @@ import {
   AssetsByCategory, AssetsBySite, AssetsByStatus, AssetSummary, Panel, RecentAssets, UrgentWork, useDashboard, WarrantySoon, WorkBySite, WorkSummary,
 } from './DashboardSections';
 import { cardContent, listCardRequest, type ListCardType } from './listCards';
+import { HomeDashboard } from '@/pages/dashboards/HomeDashboard';
 
 const DASHBOARD_PIECES: Partial<Record<HomeCardType, (p: { data: Dashboard }) => ReactNode>> = {
   'work-summary': WorkSummary, 'work-by-site': WorkBySite, 'urgent-work': UrgentWork, 'asset-summary': AssetSummary,
@@ -158,6 +160,11 @@ function LocationTreeCard() {
   );
 }
 
+function BulletinCard() {
+  const { t } = useTranslation();
+  return <Frame title={t('home.cards.bulletin')}><BulletinList /></Frame>;
+}
+
 /** A tile's label in the reader's language: the Arabic wording when there is one. */
 export function tileLabel(tile: HomeTile, language: string) {
   return language === 'ar' && tile.labelAr ? tile.labelAr : tile.label;
@@ -177,7 +184,7 @@ function ShortcutsCard({ tiles }: { tiles: HomeTile[] }) {
   );
 }
 
-function CardView({ card, dashboard }: { card: HomeCard; dashboard?: Dashboard }) {
+export function CardView({ card, dashboard }: { card: HomeCard; dashboard?: Dashboard }) {
   const Piece = DASHBOARD_PIECES[card.type];
   if (Piece) return dashboard ? <Piece data={dashboard} /> : <Card><Loading /></Card>;
   switch (card.type) {
@@ -185,6 +192,8 @@ function CardView({ card, dashboard }: { card: HomeCard; dashboard?: Dashboard }
     case 'my-approvals': return <ApprovalsCard />;
     case 'quick-request': return <QuickRequestCard />;
     case 'location-tree': return <LocationTreeCard />;
+    case 'dashboard': return card.dashboardId ? <HomeDashboard id={card.dashboardId} /> : null;
+    case 'bulletin': return <BulletinCard />;
     case 'shortcuts': return <ShortcutsCard tiles={card.tiles ?? []} />;
     default: return null;
   }

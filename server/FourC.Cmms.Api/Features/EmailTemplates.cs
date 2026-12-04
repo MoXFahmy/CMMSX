@@ -292,6 +292,14 @@ public static class EmailTemplates
          ("Last day to stop the renewal", c.AutoRenew ? Translator.Date(c.Deadline) : null)],
         null, link, "Open the contract");
 
+    /// <summary>
+    /// A saved report or dashboard sent on its schedule (0.36.0): the name people gave it heads the e-mail, the parts come worked out for the
+    /// recipient (<see cref="Dashboards.ScheduleRender"/>), and the footer says who scheduled it, with the way to stop it.
+    /// </summary>
+    public static EmailContent ScheduledReport(string org, string name, IEnumerable<(string Label, string? Value)> facts, string bodyHtml, string bodyText,
+        string? link, string why, string? settingsLink) =>
+        Layout(org, name, name, facts, null, link, "Open in CMX", bodyHtml, bodyText, why: why, settingsLink: settingsLink);
+
     public static EmailContent PrSubmitted(string org, PrFacts r, string? link) => Layout(org,
         $"Approve purchase request {r.Number}", "A purchase request is waiting for approval", PrLines(r), null, link, "Review the request");
 
@@ -406,7 +414,8 @@ public static class EmailTemplates
     /// client's system e-mails); no settings line. <paramref name="paragraphTranslated"/>: the caller already translated the paragraph, line by line.
     /// </summary>
     public static EmailContent Layout(string org, string subject, string heading, IEnumerable<(string Label, string? Value)> facts, string? paragraph,
-        string? link, string linkText, string? extraHtml = null, string? extraText = null, bool system = false, bool paragraphTranslated = false)
+        string? link, string linkText, string? extraHtml = null, string? extraText = null, bool system = false, bool paragraphTranslated = false,
+        string? why = null, string? settingsLink = null)
     {
         // In the language set for this recipient (EmailOutbox): fixed words translated, people's own text left as typed.
         subject = Translator.T(subject); heading = Translator.T(heading); linkText = Translator.T(linkText);
@@ -414,7 +423,16 @@ public static class EmailTemplates
         var rtl = Translator.CurrentLanguage == "ar";
         var rows = facts.Where(f => !string.IsNullOrWhiteSpace(f.Value)).Select(f => (Label: Translator.T(f.Label), Value: TranslateFixed(f.Label, f.Value))).ToList();
         // A system e-mail is one nobody can turn off (CWorks' own platform e-mails, the client's sign-up, sign-in and security notices): no settings line.
-        var footer = system ? org : $"{org} · {Translator.T("Change your e-mail settings in CMX.")}";
+        var settings = Translator.T("Change your e-mail settings in CMX.");
+        var footer = system ? org : $"{org} · {settings}";
+        // 0.36.0: why the person gets it (already in their language), and a link to the settings where they can stop it.
+        var footerHtml = EmailText.Html(footer);
+        if (why is not null)
+        {
+            footerHtml = $"{EmailText.Html(org)} · {EmailText.Html(why)} "
+                + (settingsLink is null ? EmailText.Html(settings) : $"<a href=\"{EmailText.Html(settingsLink)}\" style=\"color:#0b6b88\">{EmailText.Html(settings)}</a>");
+            footer = $"{org} · {why}\n{settings}" + (settingsLink is null ? "" : $" {settingsLink}");
+        }
         var h = new StringBuilder();
         h.Append(rtl
             ? "<!doctype html><html dir=\"rtl\" lang=\"ar\"><body dir=\"rtl\" style=\"margin:0;padding:24px;background:#f4f6f8;font-family:Segoe UI,Tahoma,Arial,sans-serif;color:#17212b;text-align:right\">"
@@ -432,7 +450,7 @@ public static class EmailTemplates
         if (extraHtml is not null) h.Append(extraHtml);
         if (link is not null)
             h.Append($"<p style=\"margin:8px 0 0\"><a href=\"{EmailText.Html(link)}\" style=\"display:inline-block;background:#0b6b88;color:#fff;text-decoration:none;padding:10px 16px;border-radius:6px\">{EmailText.Html(linkText)}</a></p>");
-        h.Append($"</td></tr></table><p style=\"max-width:600px;margin:12px auto 0;font-size:12px;color:#56636f\">{EmailText.Html(footer)}</p></body></html>");
+        h.Append($"</td></tr></table><p style=\"max-width:600px;margin:12px auto 0;font-size:12px;color:#56636f\">{footerHtml}</p></body></html>");
 
         var t = new StringBuilder();
         t.AppendLine(heading).AppendLine();

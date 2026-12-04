@@ -71,6 +71,8 @@ public class ApiKeyRuleTests(ApiFixture fx) : IClassFixture<ApiFixture>
     [InlineData("GET", "/api/settings", false)]
     [InlineData("GET", "/api/assets", false)]
     [InlineData("POST", "/api/work-requests", false)]
+    [InlineData("GET", "/api/feed", false)]
+    [InlineData("GET", "/api/feed/work-orders", false)]
     public void Blocked_paths(string method, string path, bool blocked) => Assert.Equal(blocked, ApiKeyRules.Blocked(method, new PathString(path)));
 
     [SkippableFact]

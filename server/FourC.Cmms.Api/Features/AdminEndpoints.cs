@@ -571,6 +571,15 @@ public static class AdminEndpoints
         var v = new Validator().Required("name", i.Name, "Name", 100).MaxLength("description", i.Description, "Description", 500);
         RoleHomes.ValidateHome(v, i.Home);
         RoleHomes.ValidateModules(v, i.HiddenModules);
+        // A dashboard card names a dashboard of this organization (0.36.0). One already on the role's home stays, even if the dashboard has since
+        // been deleted, so a stale card never stops an administrator saving the role; the card is simply not shown.
+        if (v.IsValid && i.Home is not null)
+        {
+            var named = i.Home.Where(c => c.Type == HomeCardTypes.Dashboard && c.DashboardId is not null).Select(c => c.DashboardId!.Value).Distinct().ToList();
+            if (named.Count > 0 && id is { } roleId)
+                named = named.Except(RoleHomes.DashboardIds(await db.Roles.AsNoTracking().Where(r => r.Id == roleId).ToListAsync(ct))).ToList();
+            if (named.Count > 0 && await db.Dashboards.CountAsync(d => named.Contains(d.Id), ct) != named.Count) v.Add("home", "Choose a dashboard from the list.");
+        }
         if (!string.IsNullOrWhiteSpace(i.Name) && await db.Roles.AnyAsync(r => r.Name == i.Name.Trim() && r.Id != id, ct)) v.Add("name", "A role with this name exists.");
         return v;
     }

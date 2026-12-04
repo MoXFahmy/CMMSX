@@ -16,7 +16,7 @@ import { SupportLine } from '@/components/SupportLine';
 import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
-  IconLayoutDashboard, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
+  IconLayoutDashboard, IconLayoutGrid, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
   IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -39,10 +39,13 @@ export function AppLayout() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  // The link in a sign-in alert e-mail (/?devices=1) opens the devices dialog, then leaves the address clean.
+  // The links in e-mails: a sign-in alert's (/?devices=1) opens the devices dialog, a scheduled report's footer (/?emails=1) the person's e-mail
+  // settings; then the address is left clean.
   useEffect(() => {
-    if (new URLSearchParams(search).get('devices') !== '1') return;
-    devices.open();
+    const query = new URLSearchParams(search);
+    if (query.get('devices') === '1') devices.open();
+    else if (query.get('emails') === '1') mailPrefs.open();
+    else return;
     navigate({ pathname, search: '' }, { replace: true });
   }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
@@ -78,6 +81,7 @@ export function AppLayout() {
     ] },
     { title: t('nav.insights'), items: [
       { label: t('nav.reports'), to: '/reports', icon: IconChartBar, ...menuModule('reports') },
+      { label: t('nav.dashboards'), to: '/dashboards', icon: IconLayoutGrid, ...menuModule('dashboards') },
       { label: t('nav.budgets'), to: '/reports/budgets', icon: IconCoin, ...menuModule('budgets') },
     ] },
     { title: t('nav.administration'), items: [

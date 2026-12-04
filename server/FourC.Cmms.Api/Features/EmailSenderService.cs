@@ -63,6 +63,10 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
             var budget = System.Diagnostics.Stopwatch.StartNew();
             var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
             var orgNames = await db.Tenants.Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+            // The files of the claimed e-mails, loaded once (a plain e-mail has none).
+            var rowIds = rows.Select(r => r.Id).ToList();
+            var files = (await db.OutboundEmailAttachments.AsNoTracking().Where(a => rowIds.Contains(a.OutboundEmailId)).OrderBy(a => a.Id).ToListAsync(ct))
+                .ToLookup(a => a.OutboundEmailId, a => new EmailAttachment(a.FileName, a.ContentType, a.Content));
             var o = options.Value;
             var protection = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
             foreach (var row in rows)
@@ -92,7 +96,8 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
                     }
                     else if (html.Contains(LinkMail.TokenSlot) || text.Contains(LinkMail.TokenSlot))
                         throw new InvalidOperationException("The link's token is gone, so the e-mail can't be sent.");
-                    await sender.SendAsync(new EmailMessage(row.ToAddress, row.ToName, o.From!, fromName, row.ReplyTo, row.Subject, html, text), timeout.Token);
+                    await sender.SendAsync(new EmailMessage(row.ToAddress, row.ToName, o.From!, fromName, row.ReplyTo, row.Subject, html, text,
+                        files[row.Id].ToList() is { Count: > 0 } mine ? mine : null), timeout.Token);
                     row.Status = EmailStatus.Sent;
                     row.SentAt = DateTimeOffset.UtcNow;
                     row.LastError = null;

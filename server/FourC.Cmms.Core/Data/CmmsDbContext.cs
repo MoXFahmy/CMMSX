@@ -4,6 +4,7 @@ using System.Text.Json;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Dashboards;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Locations;
@@ -47,10 +48,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
+    public DbSet<OutboundEmailAttachment> OutboundEmailAttachments => Set<OutboundEmailAttachment>();
     public DbSet<SavedView> SavedViews => Set<SavedView>();
     public DbSet<UserListSetting> UserListSettings => Set<UserListSetting>();
     public DbSet<RoleListSetting> RoleListSettings => Set<RoleListSetting>();
     public DbSet<PrintLayout> PrintLayouts => Set<PrintLayout>();
+    public DbSet<SavedReport> SavedReports => Set<SavedReport>();
+    public DbSet<Dashboard> Dashboards => Set<Dashboard>();
+    public DbSet<ReportSchedule> ReportSchedules => Set<ReportSchedule>();
+    public DbSet<BulletinPost> BulletinPosts => Set<BulletinPost>();
     public DbSet<UnitMovement> UnitMovements => Set<UnitMovement>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -274,6 +280,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.LastError).HasMaxLength(1000);
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+        });
+        // 0.36.0: files sent with an e-mail. Tenant-owned through the e-mail (no TenantId of its own), no site.
+        b.Entity<OutboundEmailAttachment>(e =>
+        {
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ContentType).HasMaxLength(100);
+            e.Property(x => x.Content).HasColumnType("varbinary(max)");
+            e.HasIndex(x => x.OutboundEmailId);
+            e.HasOne<OutboundEmail>().WithMany().HasForeignKey(x => x.OutboundEmailId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<Role>(e =>
@@ -651,6 +666,40 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.UnitId, x.At });
             e.HasIndex(x => x.TenantId);
             e.HasOne<Asset>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<SavedReport>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Name).HasMaxLength(80); e.Property(x => x.ReportKey).HasMaxLength(60);
+            e.Property(x => x.Choices).HasConversion(NullableJsonConverter<ReportChoices>()).Metadata.SetValueComparer(NullableJsonComparer<ReportChoices>());
+            e.Property(x => x.Columns).HasConversion(NullableJsonConverter<List<string>>()).Metadata.SetValueComparer(NullableJsonComparer<List<string>>());
+            e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+        });
+        b.Entity<Dashboard>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Widgets).HasConversion(JsonConverter<List<DashboardWidget>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<DashboardWidget>>());
+            e.Property(x => x.SharedRoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+        });
+        b.Entity<ReportSchedule>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.RecipientUserIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.Property(x => x.LastResult).HasMaxLength(ReportSchedule.MaxResult);
+            e.HasIndex(x => new { x.TenantId, x.OwnerUserId });
+            // The worker's search for due schedules, across organizations.
+            e.HasIndex(x => new { x.Active, x.NextRunAt });
+        });
+        b.Entity<BulletinPost>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Title).HasMaxLength(BulletinPost.MaxTitle); e.Property(x => x.Body).HasMaxLength(BulletinPost.MaxBody);
+            e.Property(x => x.RoleIds).HasConversion(JsonConverter<List<Guid>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<Guid>>());
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.StartsAt });
         });
         b.Entity<PrintLayout>(e =>
         {
@@ -1465,6 +1514,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<PurchaseOrder>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
         b.Entity<Team>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<PrintLayout>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
+        b.Entity<BulletinPost>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<Costs.CostCentre>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
         b.Entity<AssetGroup>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
 
