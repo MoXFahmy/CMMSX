@@ -237,4 +237,59 @@ public class AssetLinkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Forbidden, (await LinkAsync(viewer.Client, b, a, "Feeds")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.Client.DeleteAsync($"/api/asset-links/{link}")).StatusCode);
     }
+
+    [SkippableFact]
+    public async Task A_deleted_backup_no_longer_backs_up()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetAsync(o.Admin, o.Site, "A");
+        var b = await AssetAsync(o.Admin, o.Site, "B");
+        var c = await AssetAsync(o.Admin, o.Site, "C");
+        var d = await AssetAsync(o.Admin, o.Site, "D");
+        await LinkOkAsync(o.Admin, a, b, "Feeds");
+        await LinkOkAsync(o.Admin, b, c, "Drives");
+        await LinkOkAsync(o.Admin, d, a, "BacksUp");
+        Assert.Empty(Stops(await LinksAsync(o.Admin, a)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/assets/{d}")).StatusCode);
+        var after = await LinksAsync(o.Admin, a);
+        Assert.Equal([("B", 1), ("C", 2)], Stops(after));
+        Assert.Empty(Names(after, "backedUpBy"));
+    }
+
+    [SkippableFact]
+    public async Task A_deleted_asset_is_not_in_what_stops()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetAsync(o.Admin, o.Site, "A");
+        var x = await AssetAsync(o.Admin, o.Site, "X");
+        var b = await AssetAsync(o.Admin, o.Site, "B");
+        var c = await AssetAsync(o.Admin, o.Site, "C");
+        await LinkOkAsync(o.Admin, a, x, "Feeds");
+        await LinkOkAsync(o.Admin, a, b, "Feeds");
+        await LinkOkAsync(o.Admin, x, c, "Drives");
+        Assert.Equal([("B", 1), ("X", 1), ("C", 2)], Stops(await LinksAsync(o.Admin, a)));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/assets/{x}")).StatusCode);
+        var after = await LinksAsync(o.Admin, a);
+        Assert.Equal([("B", 1)], Stops(after));
+        Assert.Equal(new[] { "B" }, Names(after, "feeds"));
+    }
+
+    [SkippableFact]
+    public async Task Links_to_deleted_assets_do_not_count_toward_the_50()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetAsync(o.Admin, o.Site, "A");
+        var others = new List<Guid>();
+        for (var i = 0; i < 50; i++) { var x = await AssetAsync(o.Admin, o.Site, $"X{i}"); others.Add(x); await LinkOkAsync(o.Admin, a, x, "Feeds"); }
+        var extra = await AssetAsync(o.Admin, o.Site, "Extra");
+        Assert.Contains(LimitMessage, await Bad(await LinkAsync(o.Admin, a, extra, "Feeds")));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/assets/{others[0]}")).StatusCode);
+        await LinkOkAsync(o.Admin, a, extra, "Feeds");
+    }
 }

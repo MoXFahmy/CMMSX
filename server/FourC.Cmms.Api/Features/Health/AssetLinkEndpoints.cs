@@ -64,7 +64,7 @@ public static class AssetLinkEndpoints
             var kind = input.Kind!.Value;
             if (to == id) { v.Add("toAssetId", SelfMessage); return v.Problem(); }
             if (await db.AssetLinks.AnyAsync(l => l.FromAssetId == id && l.ToAssetId == to && l.Kind == kind, ct)) { v.Add("toAssetId", DuplicateMessage); return v.Problem(); }
-            // The cap counts every link of the asset, including those to sites the person cannot see.
+            // The cap counts the asset's links to live assets, including those on sites the person cannot see.
             if (await CountAsync(db, id, ct) >= MaxLinks || await CountAsync(db, to, ct) >= MaxLinks) { v.Add("toAssetId", LimitMessage); return v.Problem(); }
 
             var link = new AssetLink { FromAssetId = id, ToAssetId = to, Kind = kind, Note = input.Note.Clean() };
@@ -83,8 +83,10 @@ public static class AssetLinkEndpoints
         }).WithTags("Asset links").RequirePermission(Permissions.AssetsEdit);
     }
 
+    /// <summary>The links of an asset whose other end is a live (not deleted) asset, on any site: the ones the page can show, however far off.</summary>
     private static Task<int> CountAsync(CmmsDbContext db, Guid asset, CancellationToken ct) =>
-        db.AssetLinks.AllSites().CountAsync(l => l.FromAssetId == asset || l.ToAssetId == asset, ct);
+        db.AssetLinks.AllSites().CountAsync(l => (l.FromAssetId == asset && db.Assets.AllSites().Any(a => a.Id == l.ToAssetId))
+                                                 || (l.ToAssetId == asset && db.Assets.AllSites().Any(a => a.Id == l.FromAssetId)), ct);
 }
 
 /// <summary>One asset that stops when another fails: how far along the feeds and drives links it sits (1 = directly fed or driven).</summary>
@@ -156,6 +158,8 @@ internal static class AssetLinks
     internal static async Task<LinkGraph> LoadGraphAsync(CmmsDbContext db, CancellationToken ct)
     {
         var rows = await db.AssetLinks.AsNoTracking()
+            // Both ends must be live assets the person can see (db.Assets drops deleted ones: a delete leaves its links behind); a backup must not be Disposed.
+            .Where(l => db.Assets.Any(a => a.Id == l.FromAssetId) && db.Assets.Any(a => a.Id == l.ToAssetId))
             .Where(l => l.Kind != AssetLinkKind.BacksUp || !db.Assets.Any(a => a.Id == l.FromAssetId && a.Status == AssetStatus.Disposed))
             .Select(l => new { l.FromAssetId, l.ToAssetId, l.Kind })
             .ToListAsync(ct);
