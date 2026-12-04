@@ -277,9 +277,9 @@ public static class StockOptimisationReadEndpoints
     // ---------------- The critical-spares check ----------------
 
     /// <summary>The service's rows for the reader's sites, with the part, store and site names the reader sees.</summary>
-    internal static async Task<List<CriticalSpareView>> CriticalSparesAsync(CmmsDbContext db, ITenantContext ctx, IServiceProvider sp, Guid? siteId, CancellationToken ct)
+    internal static async Task<List<CriticalSpareView>> CriticalSparesAsync(CmmsDbContext db, IReadOnlyList<Guid>? siteIds, IServiceProvider sp, Guid? siteId, CancellationToken ct)
     {
-        var rows = await StockOptimisationService.CriticalSparesAsync(sp, db.CurrentTenantId!.Value, ctx.SiteIds, siteId, ct);
+        var rows = await StockOptimisationService.CriticalSparesAsync(sp, db.CurrentTenantId!.Value, siteIds, siteId, ct);
         if (rows.Count == 0) return [];
         var parts = new Dictionary<Guid, (string Number, string Name)>();
         foreach (var chunk in rows.Select(r => r.PartId).Distinct().Chunk(Chunk))
@@ -320,7 +320,7 @@ public static class StockOptimisationReadEndpoints
         g.MapGet("/slow", async (CmmsDbContext db, CancellationToken ct) => Results.Ok(await SlowAsync(db, ct))).RequirePermission(Permissions.InventoryView);
 
         g.MapGet("/critical-spares", async (Guid? siteId, CmmsDbContext db, ITenantContext ctx, IServiceProvider sp, CancellationToken ct) =>
-            Results.Ok(await CriticalSparesAsync(db, ctx, sp, siteId, ct))).RequirePermission(Permissions.InventoryView);
+            Results.Ok(await CriticalSparesAsync(db, ctx.SiteIds, sp, siteId, ct))).RequirePermission(Permissions.InventoryView);
 
         g.MapGet("/{stockLevelId:guid}", async (Guid stockLevelId, CmmsDbContext db, CancellationToken ct) =>
         {

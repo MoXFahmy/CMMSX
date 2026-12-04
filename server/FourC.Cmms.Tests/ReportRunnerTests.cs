@@ -26,7 +26,7 @@ public class ReportRunnerTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         using var scope = fx.Factory!.Services.CreateScope();
         await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenant, userId));
-        return await new ReportRunner(db, fx.Factory.Services.GetRequiredService<PermissionService>()).RunAsync(userId, key, c, CancellationToken.None);
+        return await new ReportRunner(db, fx.Factory.Services.GetRequiredService<PermissionService>(), scope.ServiceProvider).RunAsync(userId, key, c, CancellationToken.None);
     }
 
     private static JsonNode? Json(ReportResult r) => JsonSerializer.SerializeToNode(r, Web);
