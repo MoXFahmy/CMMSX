@@ -1769,5 +1769,6 @@
  "Share the dashboard with their role first: {0}": "شارك لوحة المتابعة مع دورهم أولًا: {0}",
  "Share the report with their role first: {0}": "شارك التقرير مع دورهم أولًا: {0}",
  "Their role doesn't let them see this report: {0}": "دورهم لا يسمح لهم برؤية هذا التقرير: {0}",
- "Their role doesn't let them see this dashboard: {0}": "دورهم لا يسمح لهم برؤية لوحة المتابعة هذه: {0}"
+ "Their role doesn't let them see this dashboard: {0}": "دورهم لا يسمح لهم برؤية لوحة المتابعة هذه: {0}",
+ "A recalculation is already running.": "هناك عملية إعادة حساب قيد التشغيل بالفعل."
 }

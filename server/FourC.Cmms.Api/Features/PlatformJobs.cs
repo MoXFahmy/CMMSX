@@ -77,6 +77,7 @@ public sealed class PlatformJobs(IServiceScopeFactory scopes, IConfiguration con
         await RunServiceJobAsync("Expiring organization exports", sp => OrganizationExports.ExpireAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Reminding about access reviews", sp => AccessReviews.RemindAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Recalculating ABC classes", sp => AbcService.RunMonthlyAsync(sp, now, ct), ct);
+        await RunServiceJobAsync("Calculating asset health", sp => AssetHealthService.RunDailyAsync(sp, now, ct), ct);
         await RunServiceJobAsync("Discarding old nameplate readings", async sp =>
         {
             await using var db = new CmmsDbContext(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(null));
