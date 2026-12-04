@@ -69,6 +69,8 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms)
             "budget-vs-actual" => await BudgetReport.BuildAsync(db, a, ct),
             "contracts" => await ContractsAsync(db, a, ct),
             "assets-by-category" => await AssetsAsync(db, a, ct),
+            "asset-risk" => await AssetHealthReports.RiskAsync(db, a, ct),
+            "maintenance-replacement" => await AssetHealthReports.ReplacementAsync(db, a, ct),
             "stock-valuation" => await ValuationAsync(db, a, ct),
             "stock-reorder" => await ReorderAsync(db, a, ct),
             "parts-consumption" => await ConsumptionAsync(db, a, ct),

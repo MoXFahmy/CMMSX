@@ -301,17 +301,17 @@ public static class AssetHealthReadEndpoints
 
     // ---------------- Words for the Excel file ----------------
 
-    private static string HealthBandWord(string band) => band switch
+    internal static string HealthBandWord(string band) => band switch
     {
         "good" => Translator.T("Good"), "fair" => Translator.T("Fair"), "poor" => Translator.T("Poor"), "veryPoor" => Translator.T("Very poor"), _ => Translator.T("Failing"),
     };
 
-    private static string RiskBandWord(string band) => band switch
+    internal static string RiskBandWord(string band) => band switch
     {
         "low" => Translator.T("Low"), "medium" => Translator.T("Medium"), "high" => Translator.T("High"), _ => Translator.T("Very high"),
     };
 
-    private static string ContributorWord(string key) => key switch
+    internal static string ContributorWord(string key) => key switch
     {
         "age" => Translator.T("Age"), "pm" => Translator.T("PM"), "breakdowns" => Translator.T("Breakdowns"), "readings" => Translator.T("Readings"),
         "backlog" => Translator.T("Backlog"), "downtime" => Translator.T("Downtime"), "cost" => Translator.T("Cost"), _ => Translator.T("Checklist steps"),

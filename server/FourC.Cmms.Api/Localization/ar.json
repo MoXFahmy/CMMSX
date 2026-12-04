@@ -1805,5 +1805,16 @@
  "Age": "العمر",
  "Readings": "القراءات",
  "Backlog": "الأعمال المتراكمة",
- "Checklist steps": "خطوات قائمة الفحص"
+ "Checklist steps": "خطوات قائمة الفحص",
+ "Asset risk ranking": "ترتيب الأصول حسب المخاطرة",
+ "Assets ranked by risk, with their health, consequence and the contributor that took off the most points.": "الأصول مرتبة حسب المخاطرة، مع صحتها وأثر العطل والعامل الذي خصم أكبر عدد من النقاط.",
+ "Maintenance to replacement ratio": "نسبة الصيانة إلى الاستبدال",
+ "Each asset's maintenance cost in the last 12 months against its replacement cost.": "تكلفة صيانة كل أصل في آخر 12 شهرًا مقارنةً بتكلفة استبداله.",
+ "Assets scored": "الأصول المقيّمة",
+ "Average health": "متوسط الصحة",
+ "Replacement cost": "تكلفة الاستبدال",
+ "Purchase price": "سعر الشراء",
+ "Cost in 12 months": "التكلفة في 12 شهرًا",
+ "Ratio": "النسبة",
+ "Assets with a ratio": "أصول لها نسبة"
 }

@@ -78,6 +78,8 @@ public static class ReportEndpoints
         new("asset-work-history", "Assets", "Asset work history", "Every work order on one asset in the period, with its codes, hours, cost and downtime.", Permissions.WorkOrdersView,
             [AssetP, Range, ComponentsP]),
         new("assets-by-category", "Assets", "Asset register summary", "Assets by category and status with purchase and current value.", Permissions.AssetsView, [SiteP, AssetGroupP]),
+        new("asset-risk", "Assets", "Asset risk ranking", "Assets ranked by risk, with their health, consequence and the contributor that took off the most points.", Permissions.AssetsView, [SiteP]),
+        new("maintenance-replacement", "Assets", "Maintenance to replacement ratio", "Each asset's maintenance cost in the last 12 months against its replacement cost.", Permissions.WorkOrdersView, [SiteP]),
         new("stock-valuation", "Inventory", "Stock valuation", "Value of stock on hand at average cost.", Permissions.InventoryView,
             [SiteP, GroupBy("store", ("store", "Store"), ("group", "Part group"))]),
         new("stock-reorder", "Inventory", "Stock below re-order level", "Store levels at or below their re-order point, with quantity on order.", Permissions.InventoryView, [SiteP]),
