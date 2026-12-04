@@ -14,7 +14,7 @@ const detail = (over: Partial<AssetHealthDetail> = {}): AssetHealthDetail => ({
     row('breakdowns', 30, 3, 6.5, { n: 4, last: 3, prev: 1 }), row('downtime', 100, 2, 0, { planned: 100, down: 0 }),
   ],
   assessment: { safety: 3, production: 4, cost: null, environment: null, likelihood: 2, assessed: true, criticality: 'High' },
-  effectiveAge: 6.4, expectedLife: 10, endOfLife: '2030-06-01', mrr: 12.5, mrrSource: 'replacementCost', mrrFlag: false,
+  effectiveAge: 6.4, expectedLife: 10, endOfLife: '2030-06-01', mrr: 12.5, mrrSource: 'replacement', mrrFlag: false,
   // One point is no line: the chart itself is left to the build check (it warns about a Mantine prop when rendered without a DOM).
   trend: [{ day: '2026-12-03', health: 62, risk: 8 }], ...over,
 });
@@ -59,6 +59,12 @@ describe('asset health tab', () => {
     expect(view(detail(), true)).toContain('Save assessment');
     expect(view(detail(), false)).not.toContain('Save assessment');
     expect(view(detail(), false)).not.toContain('Add link');
+  });
+  it('says the purchase price was used only when the ratio fell back to it', () => {
+    expect(view(detail())).toContain('Maintenance cost is 12.5% of the replacement cost');
+    expect(view(detail())).not.toContain('Purchase price used');
+    expect(view(detail({ mrrSource: 'purchase' }))).toContain('Purchase price used: the asset has no replacement cost');
+    expect(view(detail({ mrr: null, mrrSource: null }))).not.toContain('Purchase price used');
   });
   it('copes with no money facts, and shows them when the server sends them', () => {
     expect(view(detail())).not.toContain('Maintenance cost:');

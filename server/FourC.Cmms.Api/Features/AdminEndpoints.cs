@@ -457,7 +457,7 @@ public static class AdminEndpoints
             return Results.Stream(stream, s.LogoContentType ?? "image/png");
         }).RequireAuthorization();
 
-        settings.MapPost("/sample-data", async (CmmsDbContext db) =>
+        settings.MapPost("/sample-data", async (CmmsDbContext db, ITenantContext ctx, IServiceProvider sp) =>
         {
             // Not tied to the request: if a proxy gives up waiting on a slow database, loading still completes
             // instead of rolling back, and the data is there on the next refresh.
@@ -465,6 +465,9 @@ public static class AdminEndpoints
             var created = await SampleData.SeedAsync(db, ct: ct);
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
             await DueBackfill.RunAsync(db, ct);
+            // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
+            // is logged and the nightly run catches up.
+            await AssetHealthService.TryRecalculateOrgAsync(sp, db.CurrentTenantId!.Value, ctx.UserId, ctx.UserName, ct);
             return Results.Ok(new { created, history });
         }).RequirePermission(Permissions.SettingsManage);
     }

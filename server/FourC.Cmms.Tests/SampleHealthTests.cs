@@ -12,8 +12,7 @@ public class SampleHealthTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var o = await OrgAsync(fx, emailOn: false);
-        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
-        await Ok(await o.Admin.PostAsync("/api/asset-health/recalculate", null));
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null)); // loading runs one calculation itself: no Recalculate now here
 
         await DbAsync(fx, async db =>
         {
@@ -33,6 +32,7 @@ public class SampleHealthTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var scoredAssets = assets.Count(a => a.Status != AssetStatus.Disposed && (a.PartId == null || a.ParentAssetId != null));
             var scored = await db.AssetHealth.IgnoreQueryFilters().CountAsync(h => h.TenantId == o.Tenant && h.Health != null);
             Assert.True(scored >= scoredAssets * 0.8, $"{scored} of {scoredAssets} assets scored");
+            Assert.True(await db.AssetHealthDays.IgnoreQueryFilters().AnyAsync(d => d.TenantId == o.Tenant), "no stored day for the trend");
             return 0;
         });
     }

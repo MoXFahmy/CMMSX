@@ -195,14 +195,15 @@ limited to some sites sees only those sites. Money (`c1`, `c0`, replacement cost
 | `GET /api/assets/{id}/health` | One asset's trace: health and band, likelihood, consequence, risk, the eight contributors (facts, score, weight, points lost), the assessment, effective age, expected life, end of life, MRR, `asOf` and the 365-day `trend`. |
 | `PUT /api/assets/{id}/criticality` | `{ safety, production, cost, environment, likelihood }`, each empty or 1 to 5 ("Choose a rating from 1 to 5."). Sets the derived level; all empty clears the assessment. |
 | `POST /api/assets/criticality/bulk` | The same ratings for `ids` (1 to 500); answers `{ updated }`. |
-| `PUT /api/assets/{id}/health-inputs` | `{ replacementCost, ageAdjustYears }` (cost 0 or more, years -50 to 50). |
-| `POST /api/assets/{id}/health/refresh` | Calculates just this asset. 409 "A recalculation is already running." when busy. |
+| `POST /api/assets/bulk` | The Assets list's bulk change (`ids` up to 500, with `status`, `criticality` or `categoryId`). A `criticality` sent here leaves assessed assets at their derived level; answers `{ updated, keptAssessed }`, `keptAssessed` being how many kept it. |
+| `PUT /api/assets/{id}/health-inputs` | `{ replacementCost, ageAdjustYears }` (cost 0 or more, years -50 to 50). These saves, the ratings and the bulk changes refresh their assets' scores, waiting up to 15 seconds for a running calculation; then the save answers and the next run catches up. |
+| `POST /api/assets/{id}/health/refresh` | Calculates just this asset. 409 "A recalculation is already running." when another calculation is still going after 30 seconds. |
 | `GET /api/assets/{id}/links`, `POST /api/assets/{id}/links`, `DELETE /api/asset-links/{id}` | Links (`kind`: `Feeds`, `Drives`, `BacksUp`; `toAssetId`; `note` up to 200). The GET also gives `stops`. At most 50 links per asset. |
 | `GET /api/asset-health/map` | The 25 consequence and likelihood cells with counts, the count per risk band and `notScored` (`siteId`, `categoryId`). |
-| `GET /api/asset-health/list`, `GET /api/asset-health/list.xlsx` | The ranked list (`siteId`, `categoryId`, `criticality`, `band` = `low`, `medium`, `high` or `veryHigh`, `consequence`, `likelihood`, `search`, `page`, `pageSize` up to 100) and its Excel file (up to 5,000 rows). |
+| `GET /api/asset-health/list`, `GET /api/asset-health/list.xlsx` | The ranked list (`siteId`, `categoryId`, `criticality`, `band` = `low`, `medium`, `high` or `veryHigh`, `consequence`, `likelihood`, `search`, `page`, `pageSize` up to 100) and its Excel file (up to 5,000 rows; `X-Export-Truncated: true` when cut). |
 | `GET /api/asset-health/trend` | Per day, assets per risk band and the average health (`days` 7 to 365, `siteId`). |
 | `GET /api/asset-health/quality` | The five queue counts and, with `queue` = `no-install-date`, `no-expected-life`, `not-assessed`, `missing-specifications` or `below-what-stops`, its assets (`page`). |
-| `GET /api/settings/health`, `PUT /api/settings/health` | `{ weights (8, 0 to 10), matrix (25 levels), mrrFlagPercent (1 to 500) }`. The PUT re-levels assessed assets and recalculates; it answers `{ relevelled, recalculated }`, with `recalculated` empty when a run was already going (the save stands). |
+| `GET /api/settings/health`, `PUT /api/settings/health` | `{ weights (8, 0 to 10), matrix (25 levels), mrrFlagPercent (1 to 500) }`. The PUT re-levels assessed assets and recalculates; it answers `{ relevelled, recalculated }`, with `recalculated` empty when a run was already going or the recalculation failed (the save stands). |
 | `POST /api/asset-health/recalculate` | Recalculates the whole organization; answers `{ assets, scored, seconds }`, or 409 while another run is going. |
 
 The reports `asset-risk` and `maintenance-replacement` run through the usual reports endpoints.

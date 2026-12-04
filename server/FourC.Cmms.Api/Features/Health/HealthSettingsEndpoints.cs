@@ -33,7 +33,7 @@ public static class HealthSettingsEndpoints
         }).RequirePermission(Permissions.SettingsManage);
 
         // Saves, then re-levels the assessed assets and recalculates the whole organization in the same request. When another recalculation holds the
-        // lock the save still stands and `recalculated` is null (Recalculate now, or the next daily run, catches up).
+        // lock, or the recalculation fails, the save still stands and `recalculated` is null (Recalculate now, or the next daily run, catches up).
         g.MapPut("/", async (HealthSettingsInput input, CmmsDbContext db, ITenantContext ctx, IServiceProvider sp, CancellationToken ct) =>
         {
             var v = new Validator()
@@ -52,11 +52,11 @@ public static class HealthSettingsEndpoints
             await db.SaveChangesAsync(ct);
 
             var tenantId = t.Id;
-            // Every save re-levels (only assets whose level differs are written), so a save that stopped half way is finished by the next one.
-            var relevelled = await RelevelAsync(sp, tenantId, ctx.UserId, ctx.UserName, copy.Health.Matrix, ct);
-            HealthRunResult? recalculated;
-            try { recalculated = await AssetHealthService.RecalculateOrgAsync(sp, tenantId, ctx.UserId, ctx.UserName, ct); }
-            catch (DomainException e) when (e.Status == 409) { recalculated = null; }
+            // The save has committed: the work after it is not tied to the request, so a proxy that gives up waiting never leaves levels half
+            // re-levelled. Every save re-levels (only assets whose level differs are written), so one stopped half way by a crash is finished by the next.
+            var after = CancellationToken.None;
+            var relevelled = await RelevelAsync(sp, tenantId, ctx.UserId, ctx.UserName, copy.Health.Matrix, after);
+            var recalculated = await AssetHealthService.TryRecalculateOrgAsync(sp, tenantId, ctx.UserId, ctx.UserName, after);
             return Results.Ok(new { relevelled, recalculated });
         }).RequirePermission(Permissions.SettingsManage);
     }

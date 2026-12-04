@@ -125,6 +125,8 @@ function ScoreCard({ d }: { d: AssetHealthDetail }) {
         <Stack gap={4}>
           {d.endOfLife && <Text fz="sm">{t('healthTab.endOfLife', { date: fmtDate(d.endOfLife) })}</Text>}
           {d.mrr != null && <Text fz="sm">{t('healthTab.mrr', { percent: fmtNumber(d.mrr) })}</Text>}
+          {/* The ratio fell back to the purchase price (spec: the page says "purchase price used"). */}
+          {d.mrr != null && d.mrrSource === 'purchase' && <Text fz="xs" c="dimmed">{t('healthTab.mrrPurchase')}</Text>}
           {d.mrrFlag && <Badge color="orange" variant="light">{t('healthTab.mrrFlag')}</Badge>}
         </Stack>
       </Group>

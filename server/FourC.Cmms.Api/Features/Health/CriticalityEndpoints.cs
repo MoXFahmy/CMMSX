@@ -71,11 +71,12 @@ public static class CriticalityEndpoints
         }).RequirePermission(Permissions.AssetsEdit);
 
         // "Calculate now" for one asset (for example one added since the last run). Unlike a save, this call is the work itself: when a run holds
-        // the lock past the wait it says so.
+        // the lock past its 30 s wait it says so.
         g.MapPost("/{id:guid}/health/refresh", async (Guid id, CmmsDbContext db, IServiceProvider sp, CancellationToken ct) =>
         {
             if (!await db.Assets.AnyAsync(a => a.Id == id, ct)) return Results.NotFound();
-            var result = await AssetHealthService.RefreshAsync(sp, db.CurrentTenantId!.Value, [id], ct) ?? throw new DomainException(AssetHealthService.AlreadyRunning, 409);
+            var result = await AssetHealthService.RefreshAsync(sp, db.CurrentTenantId!.Value, [id], AssetHealthService.RefreshWait, ct)
+                ?? throw new DomainException(AssetHealthService.AlreadyRunning, 409);
             return Results.Ok(result);
         }).RequirePermission(Permissions.AssetsEdit);
     }
@@ -103,13 +104,13 @@ public static class CriticalityEndpoints
     }
 
     /// <summary>
-    /// Scores the changed assets right after their save commits. Never fails the request: a busy lock gives a null result, and any other failure is
-    /// logged (type only); the saved change stands and the next run scores it.
+    /// Scores the changed assets right after their save commits. Never fails the request: a lock still busy after 15 s gives a null result, and any
+    /// other failure is logged (type only); the saved change stands and the next run scores it.
     /// </summary>
     internal static async Task TryRefreshAsync(IServiceProvider sp, CmmsDbContext db, IReadOnlyCollection<Guid> assetIds, CancellationToken ct)
     {
         if (assetIds.Count == 0) return;
-        try { await AssetHealthService.RefreshAsync(sp, db.CurrentTenantId!.Value, assetIds, ct); }
+        try { await AssetHealthService.RefreshAsync(sp, db.CurrentTenantId!.Value, assetIds, AssetHealthService.SaveWait, ct); }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(CriticalityEndpoints)).LogWarning("Asset health refresh failed after a save ({ExceptionType})", e.GetType().Name);

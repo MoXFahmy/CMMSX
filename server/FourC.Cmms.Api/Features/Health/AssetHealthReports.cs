@@ -43,14 +43,24 @@ internal static class AssetHealthReports
              new("Average health", sums?.Average is { } avg ? Math.Round(avg, 1) : null)]);
     }
 
-    /// <summary>Assets with a maintenance to replacement ratio, highest first. The figures are the ones the score stored with the row (its facts).</summary>
+    /// <summary>The ratio list shows at most this many assets (the highest ratios), as the ranking does. Settable for tests only.</summary>
+    internal static int ReplacementMost = HealthList.MaxExport;
+
+    /// <summary>
+    /// Assets with a maintenance to replacement ratio, highest first, the first <see cref="ReplacementMost"/>; the summary counts every asset with a ratio.
+    /// The figures are the ones the score stored with the row (its facts).
+    /// </summary>
     internal static async Task<ReportResult> ReplacementAsync(CmmsDbContext db, ReportArgs a, CancellationToken ct)
     {
         var flag = a.Settings?.Health?.MrrFlagPercent ?? new HealthSettings().MrrFlagPercent;
-        var found = await (from h in HealthList.Rows(db, new HealthListFilter(a.SiteId)).Where(h => h.Mrr != null)
+        var most = ReplacementMost;
+        var withRatio = HealthList.Rows(db, new HealthListFilter(a.SiteId)).Where(h => h.Mrr != null);
+        var total = await withRatio.CountAsync(ct);
+        var flagged = await withRatio.CountAsync(h => h.Mrr >= flag, ct);
+        var found = await (from h in withRatio
                            join x in db.Assets on h.AssetId equals x.Id
                            orderby h.Mrr descending, x.AssetNumber, h.AssetId
-                           select new { x.AssetNumber, x.Name, x.NameAr, Mrr = h.Mrr!.Value, h.Facts }).ToListAsync(ct);
+                           select new { x.AssetNumber, x.Name, x.NameAr, Mrr = h.Mrr!.Value, h.Facts }).Take(most).ToListAsync(ct);
         var rows = found.Select(r =>
         {
             var facts = FactsOf(r.Facts);
@@ -58,11 +68,11 @@ internal static class AssetHealthReports
             return Row(("assetNumber", r.AssetNumber), ("name", Bilingual.Pick(r.Name, r.NameAr)), ("replacementCost", Money(facts?["replacementCost"])), ("source", source),
                 ("cost12", Money(facts?["c1"])), ("ratio", r.Mrr), ("flagged", r.Mrr >= flag ? Translator.T("Yes") : null));
         }).ToList();
-        return new("maintenance-replacement", "Maintenance to replacement ratio", AsOf(await AsOfDayAsync(db, ct)),
+        return new("maintenance-replacement", "Maintenance to replacement ratio", AsOf(await AsOfDayAsync(db, ct), total > found.Count ? "the first 5,000" : null),
             [new("assetNumber", "Asset number"), new("name", "Name"), new("replacementCost", "Replacement cost", "currency"), new("source", "Source"),
              new("cost12", "Cost in 12 months", "currency"), new("ratio", "Ratio", "percent"), new("flagged", "Flagged")],
             rows, null,
-            [new("Assets with a ratio", found.Count), new("Flagged", found.Count(r => r.Mrr >= flag))]);
+            [new("Assets with a ratio", total), new("Flagged", flagged)]);
     }
 
     private static JsonNode? FactsOf(string facts)

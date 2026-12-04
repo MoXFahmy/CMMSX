@@ -4716,6 +4716,7 @@
     "consequenceFromLevel": "Consequence from the criticality level",
     "endOfLife": "End of life: {{date}}",
     "mrr": "Maintenance cost is {{percent}}% of the replacement cost",
+    "mrrPurchase": "Purchase price used: the asset has no replacement cost",
     "mrrFlag": "Consider replacing it rather than repairing it",
     "contributors": "What makes up the score",
     "contributorName": {

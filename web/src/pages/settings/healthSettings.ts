@@ -1,4 +1,4 @@
-import type { Criticality } from '@/api/types';
+import type { Criticality, HealthSettingsDoc } from '@/api/types';
 
 /** The four levels a matrix cell can take, lowest first. */
 export const MATRIX_LEVELS: Criticality[] = ['Low', 'Medium', 'High', 'Critical'];
@@ -30,3 +30,10 @@ export function validateWeights(weights: readonly (number | string | null | unde
 
 /** Saving is only allowed once the form shows what the server holds (never the defaults it started with), and not while a save or a recalculation runs. */
 export const canSave = (seeded: boolean, busy: 'save' | 'run' | null) => seeded && busy === null;
+
+/**
+ * The form's first values: the server's settings, taken once (copies, so editing never changes the cached ones). After that, null: a refetch
+ * (window focus, after a save) never replaces what the person is editing.
+ */
+export const seedDraft = (seeded: boolean, doc: HealthSettingsDoc | undefined) =>
+  seeded || !doc ? null : { weights: [...doc.weights], matrix: [...doc.matrix], mrrFlagPercent: doc.mrrFlagPercent };

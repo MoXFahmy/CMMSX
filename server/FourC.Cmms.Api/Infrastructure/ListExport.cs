@@ -14,6 +14,8 @@ public static class ListExport
     public const int MaxRows = 10_000;
     private const int MaxColumns = 100;
     public const string XlsxType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    /// <summary>Set to "true" on an export that was cut at its row limit.</summary>
+    public const string TruncatedHeader = "X-Export-Truncated";
 
     public sealed record ExportFile(byte[] Bytes, string ContentType, string FileName, bool Truncated);
 
@@ -26,7 +28,7 @@ public static class ListExport
         ExportFile file;
         try { file = Build(http.Request.Query, list, await page(1, MaxRows), tz, settings); }
         catch (ArgumentException ex) { throw new DomainException(ex.Message); }
-        if (file.Truncated) http.Response.Headers["X-Export-Truncated"] = "true";
+        if (file.Truncated) http.Response.Headers[TruncatedHeader] = "true";
         return Results.File(file.Bytes, file.ContentType, file.FileName);
     }
 

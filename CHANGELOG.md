@@ -20,19 +20,19 @@ starts. There are no new permissions, no new stack parameters and no new secrets
 
 ### For administrators
 - **The nightly calculation** ("Calculating asset health", with the other daily jobs) scores every active organization and keeps 1,100 days
-  of history. A refresh after a save never fails the save: if a full recalculation is still busy after a minute, the next run
-  catches up.
+  of history. A refresh after a save never fails the save: if a full recalculation is still busy after 15 seconds, the next run
+  catches up. *Calculate now* waits up to 30 seconds, then says a recalculation is already running.
 - **Settings › Asset health** (*settings.manage*): the eight **weights** (0 to 10; a weight of 0 turns a contributor off), the **criticality
   matrix** (25 cells, with *Reset to default*), the **maintenance to replacement flag** (default 30%, range 1 to 500) and **Recalculate now**.
   Saving **re-levels every assessed asset** from the matrix (each change in the history log, in the name of the person who saved) and then
-  recalculates the organization. If a recalculation is already running, the save stands and the recalculation is left to that run;
-  *Recalculate now* answers "A recalculation is already running."
+  recalculates the organization. If a recalculation is already running, or it fails, the save stands and the recalculation is left to
+  that run or the nightly one; *Recalculate now* answers "A recalculation is already running."
 - **Expected life** is a new field on the **asset category** (0.5 to 100 years). An asset's own expected life still wins.
 - **No new permissions.** Seeing health needs *assets.view*; assessing, health inputs, links and *Calculate now* need *assets.edit*; money
   (maintenance and replacement cost) is shown only to people with *workorders.view*. Everything follows a person's sites, and API keys follow
   the asset endpoints' rules.
 - **Sample data** now gives a new sample organization an expected life on every category, ratings on about a quarter of its assets, and feeds,
-  drives and backup links.
+  drives and backup links, and calculates health once, so a new demo shows scores at once.
 
 ### For everyone who looks after assets
 - **Health tab** on the asset page: the score and band, the day it was calculated, the risk cell, the contributors with their facts, score,
@@ -52,7 +52,7 @@ starts. There are no new permissions, no new stack parameters and no new secrets
   are ignored. A person limited to some sites sees a link only when both assets are on their sites, so a backup on another site is invisible
   to them.
 - **Two new reports**: **Asset risk ranking** (the first 5,000 rows, with a summary of every scored asset) and **Maintenance to replacement
-  ratio** (the ratio is capped at 99,999.9). Both work as dashboard widgets, saved reports and scheduled e-mails.
+  ratio** (the first 5,000 rows; the ratio is capped at 99,999.9). Both work as dashboard widgets, saved reports and scheduled e-mails.
 
 ## [0.36.0] - 2026-12-04
 

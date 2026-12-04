@@ -38,6 +38,10 @@ public class HealthMathTests
     public void Pm_has_no_data_when_nothing_counted_and_nothing_overdue() =>
         Assert.Null(HealthMath.PmScore(0, 0, 0));
 
+    [Fact]
+    public void Pm_score_rounds_a_half_away_from_zero() =>
+        Assert.Equal((byte)13, HealthMath.PmScore(8, 1, 0)); // 100 x 1 / 8 = 12.5: 13, not the 12 that rounding to even would give
+
     [Theory]
     [InlineData(4, 3, 1, 30)]
     [InlineData(0, 0, 0, 100)]

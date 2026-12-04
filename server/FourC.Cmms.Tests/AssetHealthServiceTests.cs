@@ -293,7 +293,7 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         });
         using var scope = fx.Factory!.Services.CreateScope();
 
-        var run = await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], default);
+        var run = await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], AssetHealthService.RefreshWait, default);
 
         Assert.Equal(1, run.Assets);
         var (ra, rb) = ((await RowAsync(a))!, (await RowAsync(b))!);
@@ -302,7 +302,7 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((byte)75, ra.BreakdownsScore); // one failure: 100 - 15, and 10 off because the last half is worse than the one before
         Assert.Equal((1, 1), await InDbAsync(async db => (await db.AssetHealthDays.IgnoreQueryFilters().CountAsync(d => d.AssetId == a && d.Day == Local()), await db.AssetHealthDays.IgnoreQueryFilters().CountAsync(d => d.AssetId == b && d.Day == Local()))));
         // Refreshing again upserts the day row rather than adding one.
-        await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], default);
+        await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], AssetHealthService.RefreshWait, default);
         Assert.Equal(1, await InDbAsync(db => db.AssetHealthDays.IgnoreQueryFilters().CountAsync(d => d.AssetId == a && d.Day == Local())));
     }
 
@@ -345,7 +345,7 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var a = await AssetNowAsync(o, "A");
         var b = await AssetNowAsync(o, "B");
         using var scope = fx.Factory!.Services.CreateScope();
-        await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], default);
+        await AssetHealthService.RefreshAsync(scope.ServiceProvider, o.Tenant, [a], AssetHealthService.RefreshWait, default);
         Assert.Null(await RowAsync(b));
 
         Assert.True(await AssetHealthService.RunDayAsync(scope.ServiceProvider, o.Tenant, "UTC", DateTimeOffset.UtcNow, default));
@@ -388,12 +388,123 @@ public class AssetHealthServiceTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var first = AssetHealthService.RecalculateOrgAsync(sp, o.Tenant, null, null, default);
             await holding.Task.WaitAsync(TimeSpan.FromSeconds(30));
             AssetHealthService.LockWait = TimeSpan.FromMilliseconds(200);
-            Assert.Null(await AssetHealthService.RefreshAsync(sp, o.Tenant, [a], default));
+            Assert.Null(await AssetHealthService.RefreshAsync(sp, o.Tenant, [a], TimeSpan.FromMilliseconds(200), default));
             Assert.False(await AssetHealthService.RunDayAsync(sp, o.Tenant, "UTC", DateTimeOffset.UtcNow, default));
             release.SetResult();
             await first;
         }
         finally { AssetHealthService.HoldForTests = null; AssetHealthService.LockWait = wait; release.TrySetResult(); }
+    }
+
+    [Fact]
+    public void Requests_wait_well_inside_the_60_second_proxy_timeout()
+    {
+        // R23: a save's refresh waits 15 s then answers, Calculate now 30 s then 409; only the nightly run waits 60 s.
+        Assert.Equal((15, 30, 60), (AssetHealthService.SaveWait.TotalSeconds, AssetHealthService.RefreshWait.TotalSeconds, AssetHealthService.LockWait.TotalSeconds));
+    }
+
+    [SkippableFact]
+    public async Task While_a_run_holds_the_lock_saves_answer_after_their_wait_and_calculate_now_says_so()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var (a, b) = (await AssetNowAsync(o, "Rated"), await AssetNowAsync(o, "Hand-set"));
+        using var scope = fx.Factory!.Services.CreateScope();
+        var holding = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var (save, refresh) = (AssetHealthService.SaveWait, AssetHealthService.RefreshWait);
+        AssetHealthService.HoldForTests = async (tenant, _) => { if (tenant != o.Tenant) return; holding.TrySetResult(); await release.Task; };
+        try
+        {
+            var first = AssetHealthService.RecalculateOrgAsync(scope.ServiceProvider, o.Tenant, null, null, default);
+            await holding.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            // Lowered stand-ins for 15 s and 30 s. The nightly 60 s is left as it is, so a request that waited on it would take a minute.
+            (AssetHealthService.SaveWait, AssetHealthService.RefreshWait) = (TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(300));
+            async Task<HttpResponseMessage> Quick(Task<HttpResponseMessage> request)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var response = await request;
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}: the request waited on the nightly 60 s");
+                return response;
+            }
+
+            var rated = await Ok(await Quick(o.Admin.PutAsJsonAsync($"/api/assets/{a}/criticality", new { production = 4, likelihood = 3 })));
+            Assert.Equal("High", rated.GetProperty("criticality").GetString()); // the save stands; its score waits for the next run
+            await Ok(await Quick(o.Admin.PutAsJsonAsync($"/api/assets/{a}/health-inputs", new { replacementCost = 1000, ageAdjustYears = 1 })));
+            await Ok(await Quick(o.Admin.PostAsJsonAsync("/api/assets/criticality/bulk", new { ids = new[] { a }, safety = 5, likelihood = 1 })));
+            Assert.Equal(1, (await Ok(await Quick(o.Admin.PostAsJsonAsync("/api/assets/bulk", new { ids = new[] { b }, criticality = "Low" })))).GetProperty("updated").GetInt32());
+            Assert.Null(await RowAsync(a));
+
+            var busy = await Quick(o.Admin.PostAsync($"/api/assets/{a}/health/refresh", null));
+            Assert.Equal(HttpStatusCode.Conflict, busy.StatusCode);
+            Assert.Contains("A recalculation is already running.", await busy.Content.ReadAsStringAsync());
+
+            release.SetResult();
+            await first;
+        }
+        finally
+        {
+            (AssetHealthService.SaveWait, AssetHealthService.RefreshWait) = (save, refresh);
+            AssetHealthService.HoldForTests = null; release.TrySetResult();
+        }
+        Assert.Equal(1, (await Ok(await o.Admin.PostAsync($"/api/assets/{a}/health/refresh", null))).GetProperty("assets").GetInt32()); // free again
+    }
+
+    /// <summary>Saves the health settings with one matrix cell changed (the cell of consequence 4, likelihood 3).</summary>
+    private static async Task<HttpResponseMessage> SaveCellAsync(HttpClient c, string level)
+    {
+        var current = await Ok(await c.GetAsync("/api/settings/health"));
+        var matrix = current.GetProperty("matrix").EnumerateArray().Select(m => m.GetString()).ToArray();
+        matrix[(3 - 1) * 5 + (4 - 1)] = level;
+        return await c.PutAsJsonAsync("/api/settings/health", new
+        {
+            weights = current.GetProperty("weights").EnumerateArray().Select(w => w.GetInt32()).ToArray(), matrix, mrrFlagPercent = current.GetProperty("mrrFlagPercent").GetInt32(),
+        });
+    }
+
+    [SkippableFact]
+    public async Task A_settings_save_stands_when_its_recalculation_cannot_run()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var a = await AssetNowAsync(o, "Rated");
+        await Ok(await o.Admin.PutAsJsonAsync($"/api/assets/{a}/criticality", new { production = 4, likelihood = 3 })); // High in the default matrix
+        using var scope = fx.Factory!.Services.CreateScope();
+        var holding = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        try
+        {
+            // A recalculation already going: the save and the re-level stand, `recalculated` is empty.
+            AssetHealthService.HoldForTests = async (tenant, _) => { if (tenant != o.Tenant) return; holding.TrySetResult(); await release.Task; };
+            var first = AssetHealthService.RecalculateOrgAsync(scope.ServiceProvider, o.Tenant, null, null, default);
+            await holding.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var busy = await Ok(await SaveCellAsync(o.Admin, "Critical"));
+            Assert.Equal((1, JsonValueKind.Null), (busy.GetProperty("relevelled").GetInt32(), busy.GetProperty("recalculated").ValueKind));
+            release.SetResult();
+            await first;
+
+            // A recalculation that fails for another reason: still 200, the save and the re-level stand, `recalculated` is empty.
+            AssetHealthService.HoldForTests = (tenant, _) => tenant == o.Tenant ? throw new InvalidOperationException("The test breaks this run.") : Task.CompletedTask;
+            var failed = await SaveCellAsync(o.Admin, "Medium");
+            Assert.Equal(HttpStatusCode.OK, failed.StatusCode);
+            var body = JsonDocument.Parse(await failed.Content.ReadAsStringAsync()).RootElement;
+            Assert.Equal((1, JsonValueKind.Null), (body.GetProperty("relevelled").GetInt32(), body.GetProperty("recalculated").ValueKind));
+        }
+        finally { AssetHealthService.HoldForTests = null; release.TrySetResult(); }
+        Assert.Equal("Medium", (await Ok(await o.Admin.GetAsync("/api/settings/health"))).GetProperty("matrix")[(3 - 1) * 5 + (4 - 1)].GetString());
+        Assert.Equal(Criticality.Medium, await InDbAsync(db => db.Assets.IgnoreQueryFilters().Where(x => x.Id == a).Select(x => x.Criticality).SingleAsync()));
+    }
+
+    [SkippableFact]
+    public async Task Loading_sample_data_never_fails_because_of_health()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        AssetHealthService.HoldForTests = (tenant, _) => tenant == o.Tenant ? throw new InvalidOperationException("The test breaks this run.") : Task.CompletedTask;
+        try { await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null)); }
+        finally { AssetHealthService.HoldForTests = null; }
+        Assert.True(await InDbAsync(db => db.Assets.IgnoreQueryFilters().CountAsync(x => x.TenantId == o.Tenant)) > 10);
+        Assert.Equal(0, await InDbAsync(db => db.AssetHealth.IgnoreQueryFilters().CountAsync(h => h.TenantId == o.Tenant))); // the failed run wrote nothing; the nightly run catches up
     }
 
     [SkippableFact]

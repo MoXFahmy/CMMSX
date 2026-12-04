@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMatrix, matrixIndex, validateWeights, canSave, DEFAULT_WEIGHTS, MATRIX_LEVELS } from './healthSettings';
+import { defaultMatrix, matrixIndex, validateWeights, canSave, seedDraft, DEFAULT_WEIGHTS, MATRIX_LEVELS } from './healthSettings';
+import type { HealthSettingsDoc } from '@/api/types';
 
 describe('weights', () => {
   it('accepts the defaults', () => {
@@ -63,5 +64,23 @@ describe('saving needs the server settings first', () => {
     expect(canSave(true, 'save')).toBe(false);
     expect(canSave(true, 'run')).toBe(false);
     expect(canSave(true, null)).toBe(true);
+  });
+});
+
+describe('the form takes the server settings once', () => {
+  const doc: HealthSettingsDoc = { weights: [5, 2, 3, 2, 1, 2, 1, 1], matrix: defaultMatrix(), mrrFlagPercent: 45 };
+  it('fills an unseeded form from the server, with copies it can edit', () => {
+    const draft = seedDraft(false, doc);
+    expect(draft).toEqual({ weights: [5, 2, 3, 2, 1, 2, 1, 1], matrix: defaultMatrix(), mrrFlagPercent: 45 });
+    draft!.weights[0] = 9; draft!.matrix[0] = 'Critical';
+    expect(doc.weights[0]).toBe(5);
+    expect(doc.matrix[0]).toBe('Low');
+  });
+  it('waits for the settings to load', () => {
+    expect(seedDraft(false, undefined)).toBeNull();
+  });
+  it('never refills a seeded form, so a refetch (window focus, after a save) keeps unsaved edits', () => {
+    expect(seedDraft(true, doc)).toBeNull();
+    expect(seedDraft(true, { ...doc, mrrFlagPercent: 99 })).toBeNull();
   });
 });

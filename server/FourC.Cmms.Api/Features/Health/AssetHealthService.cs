@@ -32,8 +32,13 @@ public static class AssetHealthService
     /// <summary>Tests only: awaited by a whole-organization run right after it takes the lock (to hold a run while a second is tried).</summary>
     internal static Func<Guid, CancellationToken, Task>? HoldForTests;
 
-    /// <summary>How long a refresh or the daily run waits for the lock; tests lower it.</summary>
+    // How long each caller waits for the lock. Requests stay well inside CloudFront's 60 s origin timeout. Tests lower them.
+    /// <summary>The daily run: 60 s, then that organization is skipped and the next night catches up.</summary>
     internal static TimeSpan LockWait = TimeSpan.FromSeconds(60);
+    /// <summary>The refresh after a save (an assessment, a bulk assessment, health inputs, the Assets-list bulk change): 15 s, then the save answers and the next run catches up.</summary>
+    internal static TimeSpan SaveWait = TimeSpan.FromSeconds(15);
+    /// <summary>Calculate now for one asset: 30 s, then 409 "A recalculation is already running.".</summary>
+    internal static TimeSpan RefreshWait = TimeSpan.FromSeconds(30);
     public const decimal MrrCap = 99999.9m;
     private const int Chunk = 2000;
     private const int BatchSize = 1000;
@@ -55,13 +60,34 @@ public static class AssetHealthService
     }
 
     /// <summary>
-    /// Just these assets (after a change that moves their score). Never fails a save: when the lock is not free within the wait it gives up, logs and
-    /// returns null (the next daily run catches up).
+    /// A whole-organization run after a change that is already saved (a settings save, loading sample data). Never fails the caller: a run already
+    /// going gives null (the next run catches up), and any other failure is logged by type and gives null. Callers pass CancellationToken.None, so
+    /// the work after a committed save always finishes.
     /// </summary>
-    public static async Task<HealthRunResult?> RefreshAsync(IServiceProvider sp, Guid tenantId, IReadOnlyCollection<Guid> assetIds, CancellationToken ct)
+    internal static async Task<HealthRunResult?> TryRecalculateOrgAsync(IServiceProvider sp, Guid tenantId, Guid? userId, string? userName, CancellationToken ct)
+    {
+        var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(AssetHealthService));
+        try { return await RecalculateOrgAsync(sp, tenantId, userId, userName, ct); }
+        catch (DomainException e) when (e.Status == 409)
+        {
+            log.LogInformation("Asset health recalculation after a save left to the run already going for {TenantId}", tenantId);
+            return null;
+        }
+        catch (Exception e) when (!(e is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            log.LogWarning("Asset health recalculation after a save failed for {TenantId} ({ExceptionType})", tenantId, e.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Just these assets (after a change that moves their score). When the lock is not free within <paramref name="wait"/> it gives up, logs and
+    /// returns null (the next daily run catches up): a save passes <see cref="SaveWait"/>, Calculate now <see cref="RefreshWait"/>.
+    /// </summary>
+    public static async Task<HealthRunResult?> RefreshAsync(IServiceProvider sp, Guid tenantId, IReadOnlyCollection<Guid> assetIds, TimeSpan wait, CancellationToken ct)
     {
         var gate = Gate(tenantId);
-        if (!await gate.WaitAsync(LockWait, ct))
+        if (!await gate.WaitAsync(wait, ct))
         {
             sp.GetRequiredService<ILoggerFactory>().CreateLogger(nameof(AssetHealthService)).LogInformation("Asset health refresh skipped for {TenantId}: a calculation was still running", tenantId);
             return null;

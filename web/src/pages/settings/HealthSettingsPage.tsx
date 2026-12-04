@@ -7,7 +7,7 @@ import type { Criticality, HealthRunResult, HealthSaveResult, HealthSettingsDoc 
 import { criticalityTone, toneMantine } from '@/components/tones';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { CONTRIBUTOR_KEYS } from '@/pages/assets/health';
-import { DEFAULT_MRR_PERCENT, DEFAULT_WEIGHTS, MATRIX_LEVELS, canSave, defaultMatrix, matrixIndex, validateWeights } from './healthSettings';
+import { DEFAULT_MRR_PERCENT, DEFAULT_WEIGHTS, MATRIX_LEVELS, canSave, defaultMatrix, matrixIndex, seedDraft, validateWeights } from './healthSettings';
 
 export type HealthDraft = { weights: (number | '')[]; matrix: Criticality[]; mrrFlagPercent: number | '' };
 const BLANK: HealthDraft = { weights: [...DEFAULT_WEIGHTS], matrix: defaultMatrix(), mrrFlagPercent: DEFAULT_MRR_PERCENT };
@@ -26,7 +26,8 @@ export function HealthSettings() {
   const [busy, setBusy] = useState<'save' | 'run' | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [seeded, setSeeded] = useState(false);
-  useEffect(() => { if (doc) { setSeeded(true); setDraft({ weights: [...doc.weights], matrix: [...doc.matrix], mrrFlagPercent: doc.mrrFlagPercent }); } }, [doc]);
+  // Seeded once from the server; a later refetch (window focus, after a save) leaves unsaved edits alone.
+  useEffect(() => { const first = seedDraft(seeded, doc); if (first) { setSeeded(true); setDraft(first); } }, [doc, seeded]);
 
   const refreshReaders = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['health-settings'] }), qc.invalidateQueries({ queryKey: ['asset-health'] }), qc.invalidateQueries({ queryKey: ['asset'] }), qc.invalidateQueries({ queryKey: ['assets'] }),

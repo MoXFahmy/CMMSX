@@ -177,7 +177,7 @@ export type AssetHealthDetail = {
   asOf: string; health: number | null; band: HealthBand | null; likelihood: number | null; consequence: number; consequenceSource: 'assessment' | 'level';
   risk: number | null; riskBand: RiskBand | null; contributors: HealthContributor[];
   assessment: HealthRatings & { assessed: boolean; criticality: Criticality };
-  effectiveAge?: number | null; expectedLife?: number | null; endOfLife?: string | null; mrr?: number | null; mrrSource?: string | null; mrrFlag?: boolean;
+  effectiveAge?: number | null; expectedLife?: number | null; endOfLife?: string | null; mrr?: number | null; mrrSource?: 'replacement' | 'purchase' | null; mrrFlag?: boolean;
   /** Only for people who may see work-order costs. */
   money?: { c1: number; c0: number; replacementCost: number | null };
   trend: { day: string; health: number | null; risk: number | null }[];

@@ -126,6 +126,23 @@ public class AssetHealthReadTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Org_wide_trend_leaves_out_a_deleted_assets_days()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SeedAsync();
+        Assert.Equal(HttpStatusCode.NoContent, (await s.Org.Admin.DeleteAsync($"/api/assets/{s.A5}")).StatusCode);
+
+        // With no site chosen: A5 (health 10, risk 25) is gone, so A4 and B1 are left very high and the average is (90 + 70 + 50 + 30 + 30) / 5.
+        var day = Assert.Single((await Ok(await s.Org.Admin.GetAsync("/api/asset-health/trend?days=7"))).EnumerateArray());
+        Assert.Equal((1, 1, 1, 2), (day.GetProperty("low").GetInt32(), day.GetProperty("medium").GetInt32(), day.GetProperty("high").GetInt32(), day.GetProperty("veryHigh").GetInt32()));
+        Assert.Equal(54, day.GetProperty("averageHealth").GetDouble());
+        // Its stored days are kept (hidden while it is deleted), so the trend leaves them out by reading through the assets.
+        Assert.True(await InDbAsync(db => db.AssetHealthDays.IgnoreQueryFilters().AnyAsync(d => d.AssetId == s.A5)));
+        var mine = Assert.Single((await Ok(await s.Org.Admin.GetAsync($"/api/asset-health/trend?days=7&siteId={s.Org.Site}"))).EnumerateArray());
+        Assert.Equal(1, mine.GetProperty("veryHigh").GetInt32());
+    }
+
+    [SkippableFact]
     public async Task List_is_ranked_by_risk_then_health_then_number()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -158,7 +175,7 @@ public class AssetHealthReadTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains("Choose a band from the list.", await bad.Content.ReadAsStringAsync());
         var arabic = new HttpRequestMessage(HttpMethod.Get, "/api/asset-health/list?band=poor");
         arabic.Headers.Add("Accept-Language", "ar");
-        Assert.Contains("اختر مستوى من القائمة.", await (await o.Admin.SendAsync(arabic)).Content.ReadAsStringAsync());
+        Assert.Contains("اختر فئة من القائمة.", await (await o.Admin.SendAsync(arabic)).Content.ReadAsStringAsync()); // فئة: a band; مستوى is the criticality level
     }
 
     [SkippableFact]
@@ -220,6 +237,9 @@ public class AssetHealthReadTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // Calculated on its own, it has a trace.
         await Ok(await o.Admin.PostAsync($"/api/assets/{fresh}/health/refresh", null));
         Assert.Equal(JsonValueKind.String, (await Ok(await o.Admin.GetAsync($"/api/assets/{fresh}/health"))).GetProperty("asOf").ValueKind);
+        // Disposed since, it is no longer scored: its old row is not shown.
+        await InDbAsync(db => db.Assets.IgnoreQueryFilters().Where(a => a.Id == fresh).ExecuteUpdateAsync(x => x.SetProperty(a => a.Status, AssetStatus.Disposed)));
+        Assert.Equal(JsonValueKind.Null, (await Ok(await o.Admin.GetAsync($"/api/assets/{fresh}/health"))).GetProperty("asOf").ValueKind);
     }
 
     [SkippableFact]
@@ -369,6 +389,26 @@ public class AssetHealthReadTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var heading = SpreadsheetReader.Read(new MemoryStream(await (await s.Org.Admin.SendAsync(arabic)).Content.ReadAsByteArrayAsync()), "x.xlsx").Sheets[0].Rows[0];
         Assert.Equal("رقم الأصل", heading[0]);
         Assert.Equal("الصحة", heading[6]);
+    }
+
+    [SkippableFact]
+    public async Task Xlsx_says_when_it_is_cut()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SeedAsync();
+        var was = HealthList.ExportMost;
+        try
+        {
+            HealthList.ExportMost = 2; // stands in for 5,000 so the test needs no 5,000 assets
+            var cut = await s.Org.Admin.GetAsync("/api/asset-health/list.xlsx");
+            Assert.Equal("true", Assert.Single(cut.Headers.GetValues("X-Export-Truncated")));
+            var rows = SpreadsheetReader.Read(new MemoryStream(await cut.Content.ReadAsByteArrayAsync()), "x.xlsx").Sheets[0].Rows;
+            Assert.Equal(["A5", "A4"], rows.Skip(1).Select(r => (string)r[1]!).ToArray()); // the first two by rank
+
+            HealthList.ExportMost = 7; // exactly the seven rows: nothing is cut, no header
+            Assert.False((await s.Org.Admin.GetAsync("/api/asset-health/list.xlsx")).Headers.Contains("X-Export-Truncated"));
+        }
+        finally { HealthList.ExportMost = was; }
     }
 
     [SkippableFact]

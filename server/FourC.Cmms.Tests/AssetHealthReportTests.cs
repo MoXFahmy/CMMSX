@@ -173,6 +173,36 @@ public class AssetHealthReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Maintenance_replacement_rows_are_capped_and_the_summary_stays_whole()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SeedAsync();
+        await SetMrrAsync(s.A1, 33.3m, 50000m, 150000m, "replacement");
+        await SetMrrAsync(s.A2, 20m, 2000m, 10000m, "purchase");
+        await SetMrrAsync(s.A3, 30m, 3000m, 10000m, "replacement");
+        await SetMrrAsync(s.B1, 99999.9m, 9999m, 0.01m, "purchase");
+        var was = AssetHealthReports.ReplacementMost;
+        try
+        {
+            AssetHealthReports.ReplacementMost = 2; // stands in for 5,000 so the test needs no 5,000 assets
+            var report = await ReportAsync(s.Org.Admin, "maintenance-replacement");
+            Same(["B1", "A1"], Column(report, "name")); // the two highest ratios
+            Assert.Contains("the first 5,000", report.GetProperty("subtitle").GetString());
+            Assert.Equal((4m, 3m), (Kpi(report, "Assets with a ratio"), Kpi(report, "Flagged"))); // all four, three at or over 30
+
+            var arabic = await ReportAsync(s.Org.Admin, "maintenance-replacement", language: "ar");
+            Assert.Contains("أول 5,000", arabic.GetProperty("subtitle").GetString());
+            Assert.Empty(ArabicCoverageTests.EnglishLeft(arabic.GetProperty("subtitle").GetString()!));
+
+            AssetHealthReports.ReplacementMost = 4; // exactly the assets with a ratio: nothing is cut, no notice
+            var whole = await ReportAsync(s.Org.Admin, "maintenance-replacement");
+            Assert.Equal(4, whole.GetProperty("rows").GetArrayLength());
+            Assert.DoesNotContain("the first 5,000", whole.GetProperty("subtitle").GetString());
+        }
+        finally { AssetHealthReports.ReplacementMost = was; }
+    }
+
+    [SkippableFact]
     public async Task Both_reports_in_Arabic()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

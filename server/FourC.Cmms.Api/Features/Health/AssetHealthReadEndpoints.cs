@@ -30,6 +30,9 @@ internal static class HealthList
     internal const int MaxPageSize = 100;
     internal const int MaxExport = 5000;
 
+    /// <summary>The Excel file holds at most this many rows (<see cref="MaxExport"/>). Settable for tests only.</summary>
+    internal static int ExportMost = MaxExport;
+
     /// <summary>Assets that carry a health score: not Disposed, not spare units. (Deleted ones are already out of every query.)</summary>
     internal static IQueryable<Asset> Scored(CmmsDbContext db) => db.Assets.Where(a => a.Status != AssetStatus.Disposed).Where(AssetEndpoints.NotSpareUnit);
 
@@ -133,8 +136,9 @@ public static class AssetHealthReadEndpoints
         {
             var asset = await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
             if (asset is null) return Results.NotFound();
-            var row = asset.Status == AssetStatus.Disposed || (asset.PartId != null && asset.ParentAssetId == null)
-                ? null : await db.AssetHealth.AsNoTracking().FirstOrDefaultAsync(h => h.AssetId == id, ct);
+            // Only a scored asset shows a row: one disposed or made a spare unit since the last run has none.
+            var scored = HealthList.Scored(db);
+            var row = await db.AssetHealth.AsNoTracking().Where(h => h.AssetId == id && scored.Any(a => a.Id == h.AssetId)).FirstOrDefaultAsync(ct);
             if (row is null) return Results.Ok(new { asOf = (DateOnly?)null });
 
             var money = Guid.TryParse(http.User.FindFirstValue(ClaimTypes.NameIdentifier), out var me) && (await permissions.GetAsync(me)).Contains(Permissions.WorkOrdersView);
@@ -176,11 +180,13 @@ public static class AssetHealthReadEndpoints
             return Results.Ok(new { total, rows });
         }).RequirePermission(Permissions.AssetsView);
 
-        g.MapGet("/list.xlsx", async (Guid? siteId, Guid? categoryId, string? criticality, string? band, int? consequence, int? likelihood, string? search, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/list.xlsx", async (Guid? siteId, Guid? categoryId, string? criticality, string? band, int? consequence, int? likelihood, string? search, HttpContext http, CmmsDbContext db,
+            CancellationToken ct) =>
         {
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var tz = TimeZoneInfo.TryFindSystemTimeZoneById(settings.TimeZone ?? "UTC", out var found) ? found : TimeZoneInfo.Utc;
-            var (_, rows) = await HealthList.QueryAsync(db, new HealthListFilter(siteId, categoryId, criticality, band, consequence, likelihood, search), 0, HealthList.MaxExport, ct);
+            var (total, rows) = await HealthList.QueryAsync(db, new HealthListFilter(siteId, categoryId, criticality, band, consequence, likelihood, search), 0, HealthList.ExportMost, ct);
+            if (total > rows.Count) http.Response.Headers[ListExport.TruncatedHeader] = "true"; // as every list's export says it was cut
             var export = rows.Select(r => (object)new ExportRow(r.AssetNumber, r.Name, r.SiteName, r.CategoryName, r.Criticality, r.Consequence, r.Health, r.Band is { } hb ? HealthBandWord(hb) : null,
                 r.Likelihood, r.Risk, r.RiskBand is { } rb ? RiskBandWord(rb) : null, r.TopContributor is { } c ? ContributorWord(c) : null, r.EndOfLife, r.Mrr, r.MrrFlag)).ToList();
             IReadOnlyList<ExportColumn> columns =
@@ -200,8 +206,9 @@ public static class AssetHealthReadEndpoints
             var span = Math.Clamp(days ?? 90, 7, 365);
             var today = OrganizationTime.Today(DateTimeOffset.UtcNow, await OrganizationTime.ZoneOfAsync(db, ct));
             var from = today.AddDays(-(span - 1));
-            var q = db.AssetHealthDays.AsNoTracking().Where(d => d.Day >= from && d.Day <= today);
-            if (siteId is { } site) q = q.Where(d => db.Assets.Any(a => a.Id == d.AssetId && a.SiteId == site));
+            // Always through the assets, which carry the deleted and site filters: a deleted asset's stored days stay, but out of the trend.
+            var q = db.AssetHealthDays.AsNoTracking().Where(d => d.Day >= from && d.Day <= today)
+                .Where(d => db.Assets.Any(a => a.Id == d.AssetId && (siteId == null || a.SiteId == siteId)));
             var rows = await q.GroupBy(d => d.Day).Select(x => new
             {
                 Day = x.Key, Low = x.Count(d => d.Risk != null && d.Risk <= 4), Medium = x.Count(d => d.Risk >= 5 && d.Risk <= 9), High = x.Count(d => d.Risk >= 10 && d.Risk <= 14),

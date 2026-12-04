@@ -86,7 +86,8 @@ to the matching [data-quality queue](#data-quality-queues). An asset added since
 - **Heat map**: a 5 × 5 grid, consequence across and likelihood up, coloured by risk band, with the number of assets in each cell and in each
   band. Click a cell to open the ranked list for it. Assets with no health score are counted separately as **not scored**; they are not on the map.
 - **Ranked list**: filters (site, category, level, risk band, consequence, likelihood, search), 25 per page (up to 100), **Excel** (up to 5,000
-  rows). The order is risk, highest first; then health, lowest first; then asset number. Assets with no score come last. The **band** filter
+  rows; a cut file is marked as every list's export is). The order is risk, highest first; then health, lowest first; then asset number.
+  Assets with no score come last. The **band** filter
   is the **risk** band (Low, Medium, High, Very high), the one the heat map counts.
 - **Trend**: the number of assets in each risk band over 7 to 365 days (90 by default), with the average health.
 - **Data quality**: five queues of assets whose records leave health weak (see [below](#data-quality-queues)).
@@ -129,7 +130,8 @@ Links do not change any score or level. CMX shows and suggests; it never raises 
 
 **Saving** re-levels every assessed asset from the matrix (each change is in the history log, in the name of the person who saved) and then
 recalculates the whole organization. If a recalculation is already running, the save stands and the recalculation is left to that run
-(the response has `recalculated` empty); **Recalculate now** answers "A recalculation is already running." in the same case.
+(the response has `recalculated` empty); **Recalculate now** answers "A recalculation is already running." in the same case. If the
+recalculation fails, the save and the new levels stand too, `recalculated` is empty and the failure is logged; the nightly run catches up.
 
 Also set **Expected life (years)** on each asset category, on the category form: 0.5 to 100. An asset's own expected life, when it has
 one, wins over its category's.
@@ -228,7 +230,8 @@ So a failing asset (likelihood 5) with a consequence of 2 is already High risk, 
 
 **MRR** = the maintenance cost of the last 365 days ÷ the replacement cost × 100.
 
-- The replacement cost is the asset's **replacement cost**; if there is none, its **purchase price** (the **Maintenance to replacement ratio** report shows which one was used, in its **Source** column; the Health tab shows only the percentage).
+- The replacement cost is the asset's **replacement cost**; if there is none, its **purchase price**. Both show which one was used: the Health tab
+  says "Purchase price used" under the percentage, and the **Maintenance to replacement ratio** report has a **Source** column.
   A replacement cost of **0** means no ratio: it does not fall back to the purchase price. Clear the field to use the purchase price.
 - The stored ratio is capped at 99,999.9 so one wrong price cannot upset a calculation.
 - An asset is **flagged** when its MRR reaches the organization's threshold (30 by default): the cost of keeping it going is getting close to the
@@ -241,14 +244,15 @@ local day. For each active organization it calculates every scored asset, unless
 refresh never cancels the day's full run. If another calculation of the organization is going, the nightly run waits up to 60 seconds for it; if it
 is still busy, that organization is skipped and the next night catches up. A failure in one organization is logged and the others go on.
 
-It replaces each asset's **current** row and adds one **stored day** per asset, which is its history, which the trend and the 12-month line read. History
-is kept **1,100 days**. Calculating twice on one day gives the same rows. Disposed, deleted and spare-unit assets leave the current rows on the next
+It replaces each asset's **current** row and adds one **stored day** per asset. The stored days are the asset's history: the trend and the
+12-month line read them. History is kept **1,100 days**. Calculating twice on one day gives the same rows. Disposed, deleted and spare-unit assets leave the current rows on the next
 full calculation; their stored days stay (and stay hidden while the asset is deleted).
 
 Between runs, these refresh the assets they touch **at once**: saving an assessment, a bulk assessment from the Assets list, saving health inputs,
 **Calculate now**, and a bulk edit on the Assets list that changes the level of assets that are not assessed. Saving the health settings recalculates
-the whole organization. A refresh after a save never fails the save: if a full recalculation is still busy after a minute, the saved change
-stands and the next run catches up. A changed expected life on a category, edits in the asset form and imports wait for the nightly run.
+the whole organization. A refresh after a save never fails the save: if a full recalculation is still busy after 15 seconds, the saved change
+stands and the next run catches up. **Calculate now** waits up to 30 seconds, then says a recalculation is already running. A changed
+expected life on a category, edits in the asset form and imports wait for the nightly run.
 
 ## Data-quality queues
 
@@ -273,7 +277,8 @@ Two reports in the **Assets** group, both usable as dashboard widgets, saved rep
   points. The table shows at most 5,000 rows, says "the first 5,000" when it cut, and its summary (assets scored, Very high, High, average health)
   counts every scored asset.
 - **Maintenance to replacement ratio** (*workorders.view*): each asset's maintenance cost in the last 12 months against its replacement cost, the
-  highest ratio first, with the cost's source and the flag.
+  highest ratio first, with the cost's source and the flag. The table shows at most 5,000 rows, says "the first 5,000" when it cut, and its
+  summary (assets with a ratio, flagged) counts every asset with a ratio.
 
 ## Who sees what
 
