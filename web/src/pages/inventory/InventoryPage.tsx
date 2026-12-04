@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ShortagesTab, StockCountsTab } from './CountsAndShortages';
 import { CycleCountsTab } from './CycleCountsTab';
 import { PickListsTab } from './PickListsTab';
+import { StockLevelsTab } from './StockLevelsTab';
 import { TransfersTab } from './TransfersTab';
 import { entered } from './stockTake';
 import { useRecalculateClasses } from './useRecalculateClasses';
@@ -38,7 +39,7 @@ import { StatusChip } from '@/components/StatusChip';
 const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
 export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
 
-const TABS = ['parts', 'stores', 'transactions', 'transfers', 'shortages', 'pick-lists', 'counts', 'cycle-counts', 'stock-take', 'groups'] as const;
+const TABS = ['parts', 'stores', 'transactions', 'transfers', 'shortages', 'pick-lists', 'counts', 'cycle-counts', 'stock-take', 'stock-levels', 'groups'] as const;
 
 export function InventoryPage() {
   const { t } = useTranslation();
@@ -68,7 +69,7 @@ export function InventoryPage() {
         </>} />
       <Tabs value={tab} onChange={(v) => navigate(v === 'parts' ? '/inventory' : `/inventory/${v}`)} mb="md" keepMounted={false}>
         <Tabs.List className="no-print">
-          {TABS.filter((x) => ((x !== 'stock-take' && x !== 'pick-lists') || can(P.inventoryTransact)) && (x !== 'cycle-counts' || cycleCounting)).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
+          {TABS.filter((x) => ((x !== 'stock-take' && x !== 'pick-lists') || can(P.inventoryTransact)) && (x !== 'cycle-counts' || cycleCounting) && (x !== 'stock-levels' || can(P.inventoryView))).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
         </Tabs.List>
       </Tabs>
       {tab === 'parts' && <PartsTab />}
@@ -80,6 +81,7 @@ export function InventoryPage() {
       {tab === 'counts' && <StockCountsTab />}
       {tab === 'cycle-counts' && cycleCounting && <CycleCountsTab />}
       {tab === 'stock-take' && <StockTakeTab />}
+      {tab === 'stock-levels' && can(P.inventoryView) && <StockLevelsTab />}
       {tab === 'groups' && <LookupTable path="/part-groups" title={t('inv.tabs.groups')} newLabel={t('inv.newGroup')} editable={can(P.inventoryManage)} />}
       {txKind && <StockTxModal kind={txKind} opened onClose={() => setTxKind(null)} />}
     </>
