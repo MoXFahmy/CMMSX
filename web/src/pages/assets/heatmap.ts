@@ -31,3 +31,10 @@ export function gridOf(map: { cells: readonly HealthMapCell[] }): number[][] {
   }
   return grid;
 }
+
+/** The trend chart's value axes. The count axis is the chart's left one and the average-health axis (0 to 100) its right one; right to left the chart's own axes swap sides (chartDirection), so the right one moves to the left, as the KPI chart does. */
+export function trendRightAxis(dir: 'ltr' | 'rtl') {
+  return dir === 'rtl'
+    ? { domain: [0, 100] as [number, number], orientation: 'left' as const, tick: { transform: 'translate(-10, 0)', fontSize: 12, fill: 'currentColor' } }
+    : { domain: [0, 100] as [number, number] };
+}

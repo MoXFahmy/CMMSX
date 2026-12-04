@@ -63,8 +63,8 @@ export function AppLayout() {
     { title: t('nav.operations'), items: [
       { label: terms.locations, to: '/locations', icon: IconMapPin, ...menuModule('locations') },
       { label: terms.assets, to: '/assets', icon: IconBox, ...menuModule('assets') },
-      // 0.37.0: not a hideable module (the server pins that list); it follows Assets' permission.
-      { label: t('nav.assetHealth'), to: '/assets/health', icon: IconHeartbeat, perm: P.assetsView },
+      // 0.37.0: part of the Assets module, so a role that hides Assets hides this too.
+      { label: t('nav.assetHealth'), to: '/assets/health', icon: IconHeartbeat, ...menuModule('assets') },
     ] },
     { title: t('nav.maintenance'), items: [
       { label: t('nav.workRequests'), to: '/work-requests', icon: IconClipboardText, ...menuModule('work-requests') },

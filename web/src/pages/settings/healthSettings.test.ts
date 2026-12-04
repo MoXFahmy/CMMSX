@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultMatrix, matrixIndex, validateWeights, DEFAULT_WEIGHTS, MATRIX_LEVELS } from './healthSettings';
+import { defaultMatrix, matrixIndex, validateWeights, canSave, DEFAULT_WEIGHTS, MATRIX_LEVELS } from './healthSettings';
 
 describe('weights', () => {
   it('accepts the defaults', () => {
@@ -54,5 +54,14 @@ describe('default matrix (the server default, cell by cell)', () => {
   });
   it('lists the four levels', () => {
     expect(MATRIX_LEVELS).toEqual(['Low', 'Medium', 'High', 'Critical']);
+  });
+});
+
+describe('saving needs the server settings first', () => {
+  it('is off until the form was filled from the server, and while a save or run is going', () => {
+    expect(canSave(false, null)).toBe(false);
+    expect(canSave(true, 'save')).toBe(false);
+    expect(canSave(true, 'run')).toBe(false);
+    expect(canSave(true, null)).toBe(true);
   });
 });

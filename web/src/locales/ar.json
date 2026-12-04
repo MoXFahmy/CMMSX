@@ -5204,7 +5204,10 @@
     "runResult": "تم الحساب: {{scored}} من {{assets}} أصل لها درجة.",
     "recalculate": "احسب الآن",
     "recalculateHint": "يعيد حساب صحة ومخاطرة كل أصل فورًا. ويجري هذا أيضًا كل ليلة.",
-    "recalculated": "تم الحساب."
+    "recalculated": "تم الحساب.",
+    "loadFailed": "تعذّر تحميل الإعدادات.",
+    "retry": "حاول مرة أخرى",
+    "loading": "جارٍ التحميل"
   },
   "assessBulk": {
     "action": "تقييم الأهمية",

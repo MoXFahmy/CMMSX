@@ -27,3 +27,6 @@ export function validateWeights(weights: readonly (number | string | null | unde
   if (numbers.some((w) => w === null || !Number.isInteger(w) || w < 0 || w > 10)) return 'healthSettings.errWeightRange';
   return numbers.every((w) => w === 0) ? 'healthSettings.errNoWeight' : null;
 }
+
+/** Saving is only allowed once the form shows what the server holds (never the defaults it started with), and not while a save or a recalculation runs. */
+export const canSave = (seeded: boolean, busy: 'save' | 'run' | null) => seeded && busy === null;

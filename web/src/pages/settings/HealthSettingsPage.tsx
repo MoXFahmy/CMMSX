@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Group, NumberInput, ScrollArea, Select, SimpleGrid, Stack, Text, Title } from '@mantine/core';
+import { Alert, Button, Card, Group, NumberInput, Loader, ScrollArea, Select, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, get, post, put } from '@/api/client';
@@ -7,7 +7,7 @@ import type { Criticality, HealthRunResult, HealthSaveResult, HealthSettingsDoc 
 import { criticalityTone, toneMantine } from '@/components/tones';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { CONTRIBUTOR_KEYS } from '@/pages/assets/health';
-import { DEFAULT_MRR_PERCENT, DEFAULT_WEIGHTS, MATRIX_LEVELS, defaultMatrix, matrixIndex, validateWeights } from './healthSettings';
+import { DEFAULT_MRR_PERCENT, DEFAULT_WEIGHTS, MATRIX_LEVELS, canSave, defaultMatrix, matrixIndex, validateWeights } from './healthSettings';
 
 export type HealthDraft = { weights: (number | '')[]; matrix: Criticality[]; mrrFlagPercent: number | '' };
 const BLANK: HealthDraft = { weights: [...DEFAULT_WEIGHTS], matrix: defaultMatrix(), mrrFlagPercent: DEFAULT_MRR_PERCENT };
@@ -20,17 +20,19 @@ type Outcome = { kind: 'saved'; result: HealthSaveResult } | { kind: 'recalculat
 export function HealthSettings() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const { data: doc } = useQuery({ queryKey: ['health-settings'], queryFn: () => get<HealthSettingsDoc>('/settings/health') });
+  const { data: doc, isError, error, refetch } = useQuery({ queryKey: ['health-settings'], queryFn: () => get<HealthSettingsDoc>('/settings/health') });
   const [draft, setDraft] = useState<HealthDraft>(BLANK);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<'save' | 'run' | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  useEffect(() => { if (doc) setDraft({ weights: [...doc.weights], matrix: [...doc.matrix], mrrFlagPercent: doc.mrrFlagPercent }); }, [doc]);
+  const [seeded, setSeeded] = useState(false);
+  useEffect(() => { if (doc) { setSeeded(true); setDraft({ weights: [...doc.weights], matrix: [...doc.matrix], mrrFlagPercent: doc.mrrFlagPercent }); } }, [doc]);
 
   const refreshReaders = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['health-settings'] }), qc.invalidateQueries({ queryKey: ['asset-health'] }), qc.invalidateQueries({ queryKey: ['asset'] }), qc.invalidateQueries({ queryKey: ['assets'] }),
   ]);
   const save = async () => {
+    if (!canSave(seeded, busy)) return;
     const weightError = validateWeights(draft.weights);
     const mrr = draft.mrrFlagPercent;
     const mrrError = typeof mrr !== 'number' || !Number.isInteger(mrr) || mrr < 1 || mrr > 500 ? t('healthSettings.errMrr') : null;
@@ -55,6 +57,8 @@ export function HealthSettings() {
     } catch (e) { notifyError(e); } // a run already going answers 409 with its own message
     finally { setBusy(null); }
   };
+  if (isError && !seeded) return <Alert color="red" variant="light" role="alert"><Group justify="space-between"><Text fz="sm">{error instanceof Error ? error.message : t('healthSettings.loadFailed')}</Text><Button size="xs" variant="default" onClick={() => void refetch()}>{t('healthSettings.retry')}</Button></Group></Alert>;
+  if (!seeded) return <Group justify="center" p="xl"><Loader size="sm" aria-label={t('healthSettings.loading')} /></Group>;
   return <HealthSettingsView draft={draft} errors={errors} busy={busy} outcome={outcome} onChange={(patch) => { setDraft((d) => ({ ...d, ...patch })); setErrors({}); }} onSave={save} onRecalculate={recalculate} />;
 }
 

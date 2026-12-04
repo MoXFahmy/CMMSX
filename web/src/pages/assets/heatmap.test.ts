@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUEUES, cellRiskBand, gridOf, listLink, queueLink, queueOf, tabOf } from './heatmap';
+import { QUEUES, cellRiskBand, gridOf, listLink, queueLink, queueOf, tabOf, trendRightAxis } from './heatmap';
 import { missingQueues } from './health';
 
 const cell = (consequence: number, likelihood: number, count: number) => ({ consequence, likelihood, count });
@@ -66,5 +66,16 @@ describe('what a missing contributor links to', () => {
   });
   it('has no queue for inputs that are records of work', () => {
     for (const key of ['pm', 'breakdowns', 'readings', 'backlog', 'downtime', 'cost', 'steps']) expect(missingQueues(key, {})).toEqual([]);
+  });
+});
+
+describe('trend axes', () => {
+  it('keeps the 0 to 100 axis on the right left to right', () => {
+    expect(trendRightAxis('ltr')).toEqual({ domain: [0, 100] });
+  });
+  it('moves the 0 to 100 axis to the left right to left, so it does not sit on the count axis', () => {
+    const a = trendRightAxis('rtl');
+    expect(a.domain).toEqual([0, 100]);
+    expect('orientation' in a && a.orientation).toBe('left');
   });
 });

@@ -4946,7 +4946,10 @@
     "runResult": "Recalculated: {{scored}} of {{assets}} assets have a score.",
     "recalculate": "Recalculate now",
     "recalculateHint": "Recalculates every asset's health and risk straight away. This also runs every night.",
-    "recalculated": "Recalculated."
+    "recalculated": "Recalculated.",
+    "loadFailed": "The settings could not be loaded.",
+    "retry": "Try again",
+    "loading": "Loading"
   },
   "assessBulk": {
     "action": "Assess criticality",

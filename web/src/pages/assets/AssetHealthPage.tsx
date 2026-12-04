@@ -1,7 +1,8 @@
-import { Anchor, Badge, Button, Card, Group, MultiSelect, Pagination, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
+import { Anchor, Badge, Button, Card, Group, MultiSelect, Pagination, ScrollArea, Select, SimpleGrid, Stack, Table, Tabs, Text, TextInput, Title, UnstyledButton } from '@mantine/core';
 import { CompositeChart } from '@mantine/charts';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { useDirection } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
 import dayjs from 'dayjs';
@@ -20,7 +21,7 @@ import { getSite } from '@/components/siteSwitch';
 import { fmtDate, fmtNumber } from '@/components/utils';
 import i18n from '@/i18n';
 import { bandTone, riskTone } from './health';
-import { QUEUES, cellRiskBand, gridOf, queueOf, tabOf, type HealthTab } from './heatmap';
+import { QUEUES, cellRiskBand, gridOf, queueOf, tabOf, trendRightAxis, type HealthTab } from './heatmap';
 
 const RISK_BANDS: RiskBand[] = ['low', 'medium', 'high', 'veryHigh'];
 const PAGE_SIZES = [25, 50, 100];
@@ -101,8 +102,9 @@ export function HeatMapView({ map, onCell }: { map: HealthMap; onCell: (conseque
     <Stack gap="md">
       {map.asOf === null && scored === 0 && <Card><Text fz="sm" fw={500}>{t('assetHealth.notCalculated')}</Text><Text fz="sm" c="dimmed">{t('assetHealth.notCalculatedHint')}</Text></Card>}
       <Group align="flex-start" gap="xl" wrap="wrap">
-        <Card>
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto repeat(5, minmax(56px, 88px))', gap: 4, alignItems: 'stretch' }}>
+        <Card maw="100%">
+          <ScrollArea type="auto">
+          <div style={{ display: 'grid', minWidth: 460, gridTemplateColumns: 'auto repeat(5, minmax(56px, 88px))', gap: 4, alignItems: 'stretch' }}>
             {grid.map((row, r) => {
               const likelihood = 5 - r;
               return [
@@ -132,6 +134,7 @@ export function HeatMapView({ map, onCell }: { map: HealthMap; onCell: (conseque
               </Stack>
             ))}
           </div>
+          </ScrollArea>
           <Group justify="space-between" mt="sm" wrap="nowrap">
             <Text fz="xs" c="dimmed">{t('assetHealth.axisLikelihood')}</Text>
             <Text fz="xs" c="dimmed">{t('assetHealth.axisConsequence')}</Text>
@@ -259,11 +262,12 @@ function TrendTab({ params, change }: TabProps) {
 export function TrendChart({ days }: { days: HealthTrendDay[] }) {
   const { t } = useTranslation();
   const axes = useChartAxes();
+  const { dir } = useDirection();
   if (days.length < 2) return <Text fz="sm" c="dimmed">{t('assetHealth.noTrend')}</Text>;
   const data = days.map((d) => ({ day: dayjs(d.day).format('DD MMM'), low: d.low, medium: d.medium, high: d.high, veryHigh: d.veryHigh, averageHealth: d.averageHealth }));
   return (
     <CompositeChart h={320} data={data} dataKey="day" {...axes} {...chartTheme} withLegend withDots={false} connectNulls={false} curveType="linear" withRightYAxis tickLine="x"
-      rightYAxisProps={{ domain: [0, 100] }}
+      rightYAxisProps={trendRightAxis(dir)}
       series={[
         ...RISK_BANDS.map((b) => ({ name: b, label: t(`healthTab.riskBand.${b}`), color: `${riskTone(b)}.5`, type: 'area' as const })),
         { name: 'averageHealth', label: t('assetHealth.averageHealth'), color: 'var(--cmx-ink-2)', type: 'line' as const, yAxisId: 'right', strokeDasharray: '4 3' },
