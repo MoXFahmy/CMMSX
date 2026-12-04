@@ -1341,6 +1341,7 @@
  "Prevention": "الوقاية",
  "purchase order": "أمر شراء",
  "purchase request": "طلب شراء",
+ "shipment": "شحنة",
  "Save the file as .xlsx (Excel workbook) or .csv first.": "احفظ الملف بصيغة .xlsx (مصنف Excel) أو .csv أولًا.",
  "Select between 1 and {0} {1}.": "اختر من 1 إلى {0} من {1}.",
  "Supplier's part number": "رقم القطعة لدى المورد",

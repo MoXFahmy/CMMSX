@@ -351,6 +351,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                 column: "KitPartId",
                 filter: "[KitPartId] IS NOT NULL");
 
+            // StockTransactions is one of CmmsDbContext.CompressedTables: every index on it stays PAGE-compressed (rule from 0.29.7).
+            if (migrationBuilder.ActiveProvider == "Microsoft.EntityFrameworkCore.SqlServer")
+                migrationBuilder.Sql("ALTER INDEX [IX_StockTransactions_KitPartId] ON [StockTransactions] REBUILD WITH (DATA_COMPRESSION = PAGE);");
+
             migrationBuilder.CreateIndex(
                 name: "IX_StockLevels_StoreId_NextCountOn",
                 table: "StockLevels",
