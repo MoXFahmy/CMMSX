@@ -54,6 +54,11 @@ starts. There are no new permissions, no new stack parameters and no new secrets
 - **Two new reports**: **Asset risk ranking** (the first 5,000 rows, with a summary of every scored asset) and **Maintenance to replacement
   ratio** (the first 5,000 rows; the ratio is capped at 99,999.9). Both work as dashboard widgets, saved reports and scheduled e-mails.
 
+### Fixed
+- **An old-system (4CSQL) import no longer fails part way** when the server's hourly due-time pass, or another server starting, runs during
+  it. The pass now leaves an organization that is being set up alone, and the import gives its own due dates their due time when it ends
+  (since 0.29.7).
+
 ## [0.36.0] - 2026-12-04
 
 Dashboards, saved reports and scheduled report e-mails. A maintenance manager can now **build a dashboard** from the cards, reports,
