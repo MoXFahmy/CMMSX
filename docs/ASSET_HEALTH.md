@@ -75,8 +75,10 @@ The **Health** tab shows, from the top:
 The points lost by the contributors add up to 100 minus the health, within half a point (rounding). That is the test of a trustworthy score:
 add them up.
 
-An asset with **no data in any contributor** shows "Not enough data" and says which inputs are missing (no commissioning (install) date, no expected life), with a link
-to the matching [data-quality queue](#data-quality-queues). An asset added since the last calculation shows "Not calculated yet" with
+Breakdowns and open work always have a score (no breakdowns and no open work count as 100), so **an asset with no records at all scores
+100 (Good)** until its commissioning (install) date, expected life, PM, readings, downtime, cost or checklist answers give it more to go on.
+The Health tab says which inputs are missing (no commissioning date, no expected life), with a link to the matching
+[data-quality queue](#data-quality-queues). "Not enough data" appears only when every contributor with data is weighted 0. An asset added since the last calculation shows "Not calculated yet" with
 **Calculate now**, which scores just that asset.
 
 ## Find the assets that need attention
