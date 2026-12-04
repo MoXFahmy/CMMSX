@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using FourC.Cmms.Api.Features;
 using FourC.Cmms.Api.Features.Specifications;
+using FourC.Cmms.Api.Features.StockOptimisation;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -326,6 +327,8 @@ api.MapMeasurementPointEndpoints();
 api.MapWorkGroupEndpoints();
 api.MapAssetChecklistEndpoints();
 api.MapInventoryEndpoints();
+api.MapStockOptimisationReadEndpoints();
+api.MapStockSettingsEndpoints();
 api.MapKitEndpoints();
 api.MapCycleCountEndpoints();
 api.MapPickListEndpoints();

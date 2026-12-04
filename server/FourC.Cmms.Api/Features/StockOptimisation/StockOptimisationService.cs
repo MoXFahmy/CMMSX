@@ -35,8 +35,12 @@ public sealed record UsedInStore(Guid StoreId, string StoreName, string SiteName
 /// <param name="UnitCost">The cost the money figures use: average cost, else the last purchase price, else the standard price.</param>
 /// <param name="PackSize">The preferred supplier's pack, when its catalogue row exists.</param>
 /// <param name="OrderRule">"eoq" (an ordering cost is set and the part has a cost) or "cover" (the order covers OrderCoverDays of use).</param>
+/// <param name="OrderingCost">The settings the calculation used for the order (the "why" lines show them as they were, not as they are now):
+/// the ordering cost, the holding rate (percent a year) and the days one order covers.</param>
+/// <param name="CriticalSpareMinimum">The critical-spare minimum n the calculation used (the insurance levels and the floor of a covered level).</param>
 public sealed record StockFacts(IReadOnlyList<MonthUse> Months, int MonthsWithUse, IReadOnlyList<int> LeadSamples, string ClassRule, string? ClassAsset,
-    IReadOnlyList<string> ProtectedAssets, int ProtectedAssetCount, IReadOnlyList<UsedInStore> UsedIn, decimal UnitCost, decimal? PackSize, int? MinPacks, string OrderRule);
+    IReadOnlyList<string> ProtectedAssets, int ProtectedAssetCount, IReadOnlyList<UsedInStore> UsedIn, decimal UnitCost, decimal? PackSize, int? MinPacks, string OrderRule,
+    decimal? OrderingCost = null, int HoldingRatePercent = 0, int OrderCoverDays = 0, int CriticalSpareMinimum = 0);
 
 /// <summary>A covered site of a critical spare: enough held, less than its minimum, or none.</summary>
 public enum CriticalSpareStatus { Ok = 1, BelowMinimum = 2, NoneHeld = 3 }
@@ -384,7 +388,8 @@ public static class StockOptimisationService
             var others = usedIn.GetValueOrDefault(l.PartId)?.Where(x => x.Id != l.StoreId).OrderBy(x => x.SiteName, StringComparer.Ordinal).ThenBy(x => x.Name, StringComparer.Ordinal)
                 .Select(x => new UsedInStore(x.Id, x.Name, x.SiteName)).ToList() ?? [];
             var facts = new StockFacts(counted.Select(m => new MonthUse(m.Start.ToString("yyyy-MM", CultureInfo.InvariantCulture), m.Use)).ToList(), demand.MonthsWithUse, [.. partSamples.Take(LeadSamplesShown)],
-                cls.ClassRule, cls.ClassAsset, cls.ProtectedAssets, cls.ProtectedAssetCount, others, c, pack?.PackSize, pack?.MinPacks, s.OrderingCost is not null && c > 0m ? "eoq" : "cover");
+                cls.ClassRule, cls.ClassAsset, cls.ProtectedAssets, cls.ProtectedAssetCount, others, c, pack?.PackSize, pack?.MinPacks, s.OrderingCost is not null && c > 0m ? "eoq" : "cover",
+                s.OrderingCost, s.HoldingRatePercent, s.OrderCoverDays, n);
 
             // Stored at the columns' scales, rounded as StockMath rounds (Math.Round's default), so a re-read compares equal.
             rows.Add(new StockRecommendation

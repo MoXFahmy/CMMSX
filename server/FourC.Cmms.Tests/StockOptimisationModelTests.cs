@@ -62,15 +62,10 @@ public class StockOptimisationModelTests(ApiFixture fx) : IClassFixture<ApiFixtu
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var o = await OrgAsync(fx, emailOn: false);
-        // Task 4 sets this through PUT /api/settings/stock; until then, straight in the database.
-        await DbAsync(fx, async db =>
-        {
-            var t = await db.Tenants.SingleAsync(x => x.Id == o.Tenant);
-            var copy = JsonSerializer.Deserialize<TenantSettings>(JsonSerializer.Serialize(t.Settings, Json), Json)!;
-            copy.Stock.HistoryMonths = 18;
-            t.Settings = copy;
-            return await db.SaveChangesAsync();
-        });
+        // Set through the stock settings' own endpoint.
+        var stock = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>((await Ok(await o.Admin.GetAsync("/api/settings/stock"))).GetRawText())!;
+        stock["historyMonths"] = JsonSerializer.SerializeToElement(18);
+        await Ok(await o.Admin.PutAsJsonAsync("/api/settings/stock", stock));
         Assert.Equal(18, (await StoredStockAsync(o.Tenant)).HistoryMonths);
 
         var stored = (await Ok(await o.Admin.GetAsync("/api/settings"))).GetProperty("settings");
