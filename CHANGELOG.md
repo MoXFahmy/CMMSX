@@ -4,6 +4,61 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.40.0] - 2026-12-06
+
+Permits to work, lock-out and hazards. CMX now keeps the safety paperwork of a job beside the job: **hazards and their precautions**, **isolation
+points** (the breaker, the valve, the lock it takes and how to prove it is safe), **permits to work** (hot work, confined space, electrical work, work
+at height, excavation) with gas tests and signatures, and **locks that are applied, checked, removed and signed off** on the web or offline on the
+phone. **Work that needs a permit can't start until the permit is issued, and work with locks can't start until the locks are on and checked.** A
+permit board shows the live permits by area and warns when two of them rely on the same isolation point. **Nothing changes for an organization until it
+sets this up**: the update adds no permit types, hazards or plans to existing organizations, and existing work orders have no permit or lock
+requirements, so none of them is held up. The change adds the tables for all of this, one column on the checklist steps, and three new permissions, in
+the migration `Permits0400`, applied when the new version starts. There are no new stack parameters and no new secrets. Guide:
+[docs/PERMITS_AND_LOCKOUT.md](docs/PERMITS_AND_LOCKOUT.md); endpoints: [docs/API.md](docs/API.md#permits-and-safety-0400).
+
+### For administrators
+- **Three new permissions**, in the group **Permits and safety**: *Set up permit types, hazards, isolation points and safety plans*
+  (`permits.manage`), *Approve permits* (`permits.approve`) and *Issue, suspend, close and re-issue permits* (`permits.issue`). The Administrator role
+  has them. In existing organizations the update gives them to the roles named **Administrator** or **Maintenance Manager**; **a renamed or custom role
+  does not get them until you add them by hand** in Settings > Roles. Technician roles and seat counts are unchanged.
+- **Settings > Permits and safety** has three tabs: **Permit types**, **Hazards** and **Isolation points**. New organizations get the standard lists
+  (five permit types and the common hazards, in English and Arabic) at sign-up; an existing organization presses **Add the standard list**, which only
+  adds what is missing.
+- A permit type sets its gas test and readings with limits, its longest validity (1 to 168 hours), whether it needs approval, its questions and its
+  extra signatures. Permit numbers are **PTW-00001** and follow the numbering settings.
+
+### For planners and supervisors
+- **Safety plans** on work templates (hazards, permit types) and on assets (hazards, isolation points, permit types). A new work order gets its own copy;
+  changing a plan later leaves existing work alone, and **Add from the plan** on the work order's **Safety** tab adds what is missing. Points on
+  another site than the work order are left out and you are told how many.
+- **Permits**: request, approve, issue (questions, gas test, valid until, signatures), suspend, re-issue, close and cancel, with the four-eyes rules
+  (the approver is not the requester; the issuer is not the holder). The holder can be an employee or a contractor. A permit prints on A4.
+- **The start check.** Start, resume and reopen are refused, with every reason listed, until each required permit is issued and valid at the time of
+  the start and each lock is on and checked. It holds on the web, the phone, bulk and group changes and the automatic start. **Completing** needs
+  every lock to be applied, checked, removed and signed off.
+- **On hold, "Waiting for a permit"**: a new hold reason. Running work goes on hold when its permit is suspended, runs out or fails a gas test, and
+  when a permit type or lock is added to it. Finished work reopened without its permit lands on hold instead of being refused.
+- **Cancel and delete are guarded**: no cancelling with a lock on or a permit issued or suspended; no deleting work that ever had a lock applied or a
+  permit issued; no changing the site of work that has locks or a live permit.
+- **Permits** in the menu (list, **Board** and each permit), and **Permits waiting for me** in the alert bell.
+- **Two new reports**, **Permit register** and **Lock-out log**, in the new **Safety** group; both can go on a dashboard.
+- **Two e-mails**, **Permit suspended** and **Permit ends in 30 minutes**, in the reader's language and never to the person who acted.
+- **Suggest with AI** proposes hazards, permit types and isolation points for an asset, a template or a work order. Every row is unticked and a
+  person adds the ones they accept. It counts against the shared monthly limit.
+
+### For technicians
+- On the phone, a job with locks shows its permits and its locks. **Apply** (with the lock number), **Check**, **Remove** and **Sign off** work offline
+  and keep the time they really happened. **Start** says what is missing; **Complete** needs the full lock cycle.
+- Hazards are safety steps, answered like the others.
+
+### Behaviour worth knowing
+- A permit is never trusted to a timer: an expired permit is refused at the start the moment its time passes, and a check every minute then
+  suspends it.
+- Recording a physical fact is never refused: a lock removal and its sign-off are accepted whatever the work order's status.
+- A permit and its locks follow their work order's site and branch limits; the checks that block a start always see all of them.
+- **Sample data.** Loading the Demo Suit sample data now also makes the standard lists, two isolation points on the sample pump with a plan, and three
+  permits (one requested, one issued with its locks on, one closed). Organizations that already loaded it are unchanged.
+
 ## [0.39.0] - 2026-12-05
 
 Failure modes and maintenance strategies. Every **asset category now has an FMEA**: a list of the ways its assets fail, each rated for severity,

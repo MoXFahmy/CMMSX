@@ -107,3 +107,14 @@ box, every e-mail goes where it went before 0.10.0. The new ones go to:
   Work that was already more than two days late when e-mail was switched on is not e-mailed.
 
 People only get e-mails about records they can see (0.9.0 access).
+
+## Permit e-mails and the bell (0.40.0)
+
+Two e-mails (with a push on the phone), in the reader's language and never to the person who acted. They are not part of the grid above.
+
+- **Permit suspended** (also when a permit runs out or a gas test fails): the work order's assignees, the holder's user and the issuer. The work goes
+  On hold, "Waiting for a permit".
+- **Permit ends in 30 minutes**: the holder's user and the issuer, once.
+
+Permit requests and approvals show only in the bell, as **Permits waiting for me**: requested permits for people who may approve, approved ones for
+people who may issue, on their sites. The count links to the permit list, filtered the same way. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).

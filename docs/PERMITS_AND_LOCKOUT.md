@@ -1,0 +1,181 @@
+# Permits to work, lock-out and hazards (0.40.0)
+
+CMX now keeps the safety paperwork of a job beside the job. It records which energy has to be locked off, which lock went on where and when, and
+that a supervisor issued a permit (hot work, confined space and so on) before anyone started. **Work that needs a permit can't start until the
+permit is issued, and work with locks can't start until the locks are on and checked.**
+
+**Nothing changes for you until you set it up.** The update adds no permit types, hazards or plans to an existing organization. A work order only
+looks at its own permit requirements and lock rows, and an existing work order has none. New organizations get the standard lists when they sign up;
+an existing one presses **Add the standard list** (below).
+
+## Who can do what
+
+Three new permissions, in the group **Permits and safety** (Settings › Roles). The Administrator role has all three. In existing organizations the
+update gives them to the roles named **Administrator** or **Maintenance Manager**; **a renamed or custom role does not get them until you add them by
+hand.**
+
+| Permission | Lets a person |
+|---|---|
+| **Set up permit types, hazards, isolation points and safety plans** (`permits.manage`) | Edit the library and the plans on templates and assets; remove a permit requirement or a lock row from a work order. |
+| **Approve permits** (`permits.approve`) | Approve a requested permit; cancel one before it is issued. |
+| **Issue, suspend, close and re-issue permits** (`permits.issue`) | Issue and re-issue, suspend, close, record gas tests. |
+
+The rest uses permissions that already exist: asking for a permit, applying and checking locks and signing off use *Execute work orders*; seeing
+permits, the board and the reports uses *View work orders*; adding hazards, permit types or points to one work order uses *Edit work orders*.
+Technician roles are unchanged, and so are seat counts.
+
+Four-eyes rules: the approver is never the person who requested the permit, and the issuer is never the holder. The same person may request and
+issue, or approve and issue. **A permit is signed by a person**: a service account (API key) can read permits, but never approves, issues, suspends,
+closes or signs.
+
+## Setting up (Settings › Permits and safety)
+
+Three tabs. On the first two, **Add the standard list** adds what is missing and never changes what you have.
+
+- **Permit types.** The standard list has five: **Hot work**, **Confined space entry**, **Electrical work**, **Work at height** and **Excavation**,
+  in English and Arabic. Each type sets:
+  - whether a **gas test** is needed, and its **readings** with their limits (up to 6; for example oxygen 19.5 to 23.5 %vol, flammable gas at most
+    10 %LEL);
+  - the **longest validity** in hours (1 to 168);
+  - whether it **needs approval** before it is issued;
+  - up to 20 **questions** answered at every issue (for example "Fire extinguisher at the work?");
+  - up to 5 **extra signatures** (for example the fire watch).
+  You can have up to 30 types.
+- **Hazards.** A hazard has a code, a name and its precautions (one per line, up to 800 characters per language), in English and Arabic: up to 200.
+  The standard list has the common ones: electricity, moving parts, stored pressure, hot surfaces, fire and flammable materials, toxic or
+  oxygen-poor air, work at height and others. The translate button fills in Arabic.
+- **Isolation points.** A point belongs to a **site**, and may sit at an asset or a location of that site. It has a code (unique on the site),
+  *where it is*, its **energy type** (electrical, mechanical, hydraulic, pneumatic, chemical, thermal, gravity, process, radiation, other), the **lock
+  type** (padlock, breaker lock, valve lock, plug lock, blind flange, other) and **how isolation is checked** (try to start, voltage test, pressure
+  gauge, bleed point, visual, other) with notes. A point can't be deleted while its lock is on.
+
+## Safety plans
+
+A **plan** is a list of hazards, isolation points and permit types. The plan of a work template holds hazards and permit types. The plan of an asset
+(**Asset › Safety**) holds hazards, isolation points and permit types; a point can only be added if it is on the asset's site. Up to 30 hazards, 30
+points and 5 permit types per plan.
+
+**A work order gets its own copy of the plans** (the template's and its asset's) when it is made, whether by hand, by a PM, from a request or a
+group. Changing a plan later changes nothing on work already made: the work order's **Safety** tab says "The template's or asset's plan has items
+this work order doesn't" and **Add from the plan** adds the missing items only.
+
+- A **hazard** becomes a safety step ("Before starting") on the work order, so it is answered like any other safety step (see
+  [SMART_CHECKLISTS.md](SMART_CHECKLISTS.md)), on the phone too.
+- A **permit type** becomes a *required permit* of the work order.
+- An **isolation point** becomes a lock row of the work order, with its own copy of the point's details.
+- Points that are **not on the work order's site** are left out of the copy, and you are told how many. On a work order made in the background
+  (PM, group, request) the sentence goes into its creation comment. After an asset moves to another site its plan stays as it was; points on the old
+  site are marked **On another site**.
+
+## The work order's Safety tab
+
+It shows the hazards, the required permits with their permits and a **Request permit** button, and the locks with **Apply**, **Check**, **Remove**
+and **Sign off**. A person with *Edit work orders* can add a hazard, permit type or point; removing a requirement or a lock row needs *Set up permit
+types...*. **Start** and **Complete** are disabled with the reasons. A person who may only view sees all of it read-only.
+
+Adding a permit type or lock point to work that is **already running** puts it **On hold, "Waiting for a permit"** until the permit and locks are in
+place (the screen warns you first). Adding a hazard never holds the work.
+
+## Permits
+
+A permit belongs to one work order. A work order can have one live permit of each type. Its number is **PTW-00001** (the sequence is shared by the
+whole organization and follows the numbering settings).
+
+**The life of a permit:** Requested, Approved, Issued, Suspended, Closed or Cancelled.
+
+1. **Request** (anyone who may execute the work order). Asking for a type the work order didn't require adds the requirement, so the request always
+   gates the work. Name the **holder**: an employee, or a contractor company (the first contractor of the work order is suggested).
+2. **Approve** (*Approve permits*), when the type needs approval. Not by the requester.
+3. **Issue** (*Issue, suspend, close and re-issue permits*). Not by the holder. The issuer:
+   - answers every **question** Yes or Not applicable (a No refuses the issue);
+   - records a **gas test** taken no more than 60 minutes before, with every reading inside its limits, when the type asks for one;
+   - sets **valid until** (never in the past, never longer than the type's longest validity);
+   - signs, and so do the receiver (the holder) and each extra role. Signatures are drawn with a finger or a mouse.
+4. **Suspend** (the issuer side, or the holder's own user), with a reason. **Re-issue** repeats the questions, gas test and signatures as a new round.
+5. **Close**: the holder's hand-back signature and the issuer's. **Cancel**: before it is issued, with a reason, by the requester or an approver.
+
+A later **gas test outside its limits** on an Issued permit suspends it at once ("Gas test out of limits: ..."). A permit **past its valid-until time
+is Suspended** by a check that runs every minute ("Validity ended"); the start check does not wait for it, so an expired permit is refused at once. **30
+minutes before the end**, the holder and the issuer are told.
+
+When a permit leaves Issued while its work is running (suspended, expired, a failed gas test, closed) and no other Issued permit of the type covers
+it, the work goes **On hold, "Waiting for a permit"**, with a note.
+
+Everything on a permit is in the activity log. Two people changing a permit at once: the second is told "This permit was changed by someone else.
+Reload to see the change."
+
+**Print.** A permit prints from its page (A4 portrait, in the reader's language and direction): the number, type, work order, site, area, asset and
+holder; validity in the organization's time zone; hazards and precautions; locks with their numbers; questions and answers; gas tests; signature
+pictures with names and times; the suspension and close history.
+
+## The start check and the completion check
+
+**A move into In progress** (Start, resume from hold, reopen) is refused, with every reason listed, unless:
+1. the safety steps are answered (as before 0.40.0);
+2. each required permit type has a permit that is **Issued and valid at the time of the start**: the start's own time, so an offline start the
+   phone queued at 08:55 is not covered by a permit issued at 09:00;
+3. each lock row has been **applied and checked, and not removed**, by the time of the start.
+
+The same check runs on the web, the phone, bulk status changes, group status changes and the automatic start that follows a ticked step or logged
+hours (which silently waits). Messages look like "This work can't start until its permit is issued: Hot work: PTW-00012 is approved, not issued." and
+"This work can't start until its locks are on and checked: MCC-2 breaker 14: not checked."
+
+**A reopen** of completed or closed work follows the safety-steps rule as before. If only the permit and lock part fails, the work is **not refused**:
+it goes **On hold, "Waiting for a permit"** with a note listing the reasons. A requester's refusal of finished work does the same.
+
+**A move into Completed** needs each required permit type to have been issued at some time, and **every lock row to have had a full cycle**: applied,
+checked, removed and the removal signed off ("Every lock must go on, be checked, come off and be signed off before the work is completed: ..."). A point
+that turned out not to be needed must be removed from the work order first.
+
+**Cancel and delete.** A work order can't be cancelled while a lock is on or a permit is Issued or Suspended ("Remove the locks and close the permit
+first."). Cancelling work cancels its Requested and Approved permits ("Work order cancelled"). A work order that ever had a lock applied or a permit
+issued can't be deleted ("This work order has safety records. Cancel it instead."). **Changing its site** is refused while it has lock rows or a
+permit that isn't closed or cancelled.
+
+## Lock-out
+
+On the work order (web) or on the phone, each lock row goes through:
+
+1. **Apply**: type the **lock number**; the time and the person are recorded. A lock already on says who put it on, with which lock and when.
+2. **Check**: someone records that isolation was proved by the point's method. Not before the lock went on.
+3. **Remove**: when the work is done. Always recorded, whatever the work order's status: a physical fact is never refused.
+4. **Sign off**: after the last lock is off, a drawn signature says "Locks removed; the equipment can go back to service" and stamps every removed
+   row. Applying a removed lock again starts a new cycle on the same row.
+
+When another live permit relies on the same point, the answer says so ("PTW-00015 also relies on this point"). On the phone, apply, check, remove and
+sign-off work **offline** and are stored with the time they really happened (see [TECHNICIAN_APP.md](TECHNICIAN_APP.md)).
+
+## The permit board
+
+**Permits › Board** shows the live permits by site and area (the top-level location of the work order's place, or "No area"), with status, work,
+holder, time left, how many of the work order's locks are on, and **conflicts**: two live permits on different work orders whose locks sit on the
+same point. A conflict is a warning, never a block. The board refreshes every minute. **Permits** in the menu lists all permits with filters; the
+bell shows **Permits waiting for me** (requested ones for approvers, approved ones for issuers, on their sites).
+
+## AI suggestions
+
+**Suggest with AI** on an asset's Safety tab, a template's Safety section and a work order proposes hazards, permit types and isolation points. It
+only proposes: every row is unticked, and **Add ticked** saves through the normal plan. See [AI_ASSISTANT.md](AI_ASSISTANT.md#safety-plan-suggestions-0400).
+
+## Reports and e-mail
+
+Two reports in the new **Safety** group (*View work orders*), usable on dashboards like any report:
+- **Permit register**: each permit with its type, status, work order, place, holder, requested, approved, issued, valid until, times suspended,
+  closed, and hours issued; summary: issued, suspended at least once, expired, live now.
+- **Lock-out log**: each lock with its point, energy, lock number, applied, checked, removed and signed off (who and when) and hours locked.
+
+Two e-mails (and a push on the phone), in the reader's language and never to the person who acted: **Permit suspended** (including expiry and a failed
+gas test) to the work order's assignees, the holder's user and the issuer; **Permit ends in 30 minutes** to the holder's user and the issuer. Requests
+and approvals show only in the bell.
+
+## Access
+
+A permit follows its work order: whoever can't see the work order (a site or branch limit) can't see its permits, locks or conflicts. Hazards and
+permit types are shared by every site; isolation points belong to a site.
+
+## Demo Suit sample data
+
+Loading the sample data now also makes the standard lists, two points on the sample pump (**MCC-2 breaker 14** and **Suction valve**), a plan on the
+pump, and three permits: one **Requested** on an open work order, one **Issued** (valid for 8 hours from loading) on running work with both locks on
+and checked, and one **Closed** with its whole history. The signatures carry names but no pictures. The sample's history has no work in progress,
+so the next open work order is started to carry the Issued permit. Organizations that already loaded the sample are unchanged.

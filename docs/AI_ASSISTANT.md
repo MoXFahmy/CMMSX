@@ -149,6 +149,23 @@ person ticks the row and presses *Add ticked* (the AI never changes anything by 
 - **Retry and queue.** Drafts and readings run on separate lanes, one proposal each at a time per server. After "AI off", "used up" or "not set up",
   start a new draft or reading once AI is back.
 
+## Safety plan suggestions (0.40.0)
+
+**Suggest with AI** appears on an asset's **Safety** tab, a work template's **Safety** section and a work order's **Safety** tab (the guide is
+[PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md)). It proposes up to 10 hazards, 10 isolation points and 3 permit types, each with a short reason.
+
+- **AI only proposes.** Every row comes **unticked** and nothing is stored. A person ticks the rows and presses **Add ticked**, which saves
+  them through the normal plan (a new isolation point becomes a point marked "AI suggested"). A competent person has to approve every row.
+- Hazards and permit types are chosen only from your own lists (by code), so unknown ones are dropped. Points are either chosen from the site's
+  existing points or described as new ones (where, energy, lock, how to check). Run **Add the standard list** first so there is something to
+  choose from.
+- **Who:** the permission of the plan it is for: *Set up permit types, hazards, isolation points and safety plans* for an asset or template,
+  *Edit work orders* for a work order. It counts as one AI action against the shared monthly limit, with the usual messages when AI is off or used up.
+  The answers are in English; the translate button fills Arabic.
+- **What is sent:** the asset's name, category, make, model, location path and specification values; the template's or work order's title, description
+  and steps; your hazard and permit type lists (codes and English names); and up to 50 isolation points near the asset. Never people's names, e-mail
+  addresses or phone numbers, and no photos or files. The call is logged under the feature **Safety plan**.
+
 ## AI diagnosis
 
 **Diagnose** shows on a work order (needs *Execute work orders*) and in a request's panel (needs *Manage requests*) when the

@@ -72,6 +72,13 @@ organization's default.
 Answers from the phone raise their follow-ups when the phone's changes reach the office. An answer the server refuses (outside the
 possible values, or changed by someone else in the meantime) raises nothing.
 
+## Hazards become safety steps (0.40.0)
+
+A hazard on a work template's or asset's safety plan (see [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md)) becomes one **Check** step with
+"Before starting" on each new work order, its text being the hazard's name and its precautions ("Moving parts: guard in place; stop and lock before
+reaching in"). It is answered like any safety step, on the web and on the phone, and holds up the start in the same way. Permits and locks are
+checked beside these steps, not instead of them.
+
 ## On the work order
 
 The *Tasks* tab:
