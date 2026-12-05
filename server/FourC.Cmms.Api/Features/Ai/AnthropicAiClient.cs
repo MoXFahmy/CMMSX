@@ -19,7 +19,7 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
 {
     private readonly Lazy<AnthropicClient> _client = new(() => NewClient(options.Value, NormalLimits(options.Value)));
 
-    /// <summary>One SDK client per long-ask limit (there are two: 180 s and 600 s), so long asks don't each open their own connections.</summary>
+    /// <summary>One SDK client per long-ask limit (today one: 600 s, for drafts and manual readings), so long asks don't each open their own connections.</summary>
     private readonly ConcurrentDictionary<TimeSpan, AnthropicClient> _longClients = new();
 
     private static AnthropicClient NewClient(AiOptions o, (int MaxRetries, TimeSpan Timeout) limits) => new()

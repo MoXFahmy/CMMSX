@@ -59,6 +59,11 @@ describe('PM review helpers', () => {
   it('asks with both intervals', () => {
     expect(applyAsk(row(), tEn)).toBe('Change PM-0007: every month → every 15 days?');
   });
+  it('writes the interval change with the arrow of each language, as the apply question does', () => {
+    expect(tEn('pmReview.change', { from: 'every month', to: 'every 15 days' })).toBe('every month → every 15 days');
+    expect(tAr('pmReview.change', { from: 'a', to: 'b' })).toBe('a ← b');
+    expect(applyAsk(row(), tAr)).toContain('←');
+  });
   it('asks the server for the chosen suggestion: none chosen sends no filter', () => {
     expect(reviewParams({ siteId: null, suggestion: 'default', page: 1 })).toEqual({ siteId: undefined, suggestion: undefined, page: 1, pageSize: 100 });
     expect(reviewParams({ siteId: 's', suggestion: 'getDone', page: 2 })).toEqual({ siteId: 's', suggestion: 'getDone', page: 2, pageSize: 100 });

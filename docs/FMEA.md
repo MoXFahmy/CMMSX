@@ -98,7 +98,8 @@ How the number is worked out:
 - **Counted assets** are the category's assets that are not disposed and are not spare units, as they are now.
 - **Failures per asset per year** = breakdowns ÷ counted assets. For example 9 breakdowns on 8 assets is 1.125, so occurrence 7; 1 on 30 is 0.033, so 3;
   0 on 5 is 2; 24 on 2 is 12, so 10.
-- With no cause code linked, or no counted asset, there is no suggestion: *"Link failure codes to see history"*.
+- With no cause code linked there is no suggestion: *"Link cause codes to see history"*. With cause codes linked but no counted asset in the category:
+  *"No counted assets in this category yet."*
 
 These history numbers cover the **whole organization**, because a failure mode belongs to the whole organization. A person limited to some sites sees the
 totals, never another site's assets or work orders.
@@ -194,15 +195,19 @@ manual can be waiting at a time. A manual can be at most 600 pages (the AI's own
 
 A failed proposal says why, in plain words, and keeps nothing:
 
-- **"The AI answer was cut off. Try again, or use a shorter part of the manual."** The answer ran out of room. This is a failure for every AI feature, and it
-  is **not counted** against the allowance.
+- **"The AI answer was cut off. Try again, or use a shorter part of the manual."** (a manual reading) or **"The AI answer was too long and was cut off."**
+  (a draft): the answer ran out of room. This is a failure for every AI feature, and it is **not counted** against the allowance.
 - **"The manual is too long to read in one go. Upload the maintenance chapter on its own."**
 - **"The AI assistant couldn't help with this manual."** / **"The AI assistant couldn't draft failure modes for this category."** The AI refused, its
   answer had nothing usable, or the category was deleted meanwhile.
 - **"The AI assistant couldn't read this manual."** The AI service itself rejected the PDF.
 - **"The manual was deleted."** The PDF was removed before the reading ran.
 - **"The AI assistant didn't answer. Try again."** after the waits below. Only this one offers **Try again**.
-- *AI off, not set up, or the allowance used up*: start a new draft or reading once AI is back.
+- *AI off, not set up, or the allowance used up*: start a new draft or reading once AI is back. A reading whose organization turned manual readings off
+  (the limit set to 0) after it was asked says "Manual readings are off for this organization."
+
+Adding or dismissing rows of a proposal someone else has just handled answers "This proposal was already handled. Reload." (or "This proposal was changed
+by someone else. Reload." when both pressed at the same moment); reload and carry on.
 
 CMX tries a call that gets no answer again after 30 seconds, 2 minutes and 8 minutes before it fails. A reading that is still marked "working" after 15
 minutes (the server restarted) goes back into the queue; that interrupted try counts. Draft and manual readings run on separate lanes, so a draft never

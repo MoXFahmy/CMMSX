@@ -125,13 +125,14 @@ person ticks the row and presses *Add ticked* (the AI never changes anything by 
   and 0 turns readings off ("Manual readings are off for this organization."). Readings never use the shared allowance and drafts never use the readings
   allowance. Both need **Use the AI assistant** switched on. A reading that is queued but not yet answered counts for 15 minutes.
 - **Long asks.** Both are too long for the normal 45 seconds, so they run in the background: the answer is **streamed** (up to 32,000 tokens), the whole
-  call may take up to **180 seconds for a draft and 600 seconds for a manual reading**, and the AI library's own retry is **off**. CMX tries again itself
+  call may take up to **600 seconds, for a draft as for a manual reading**, and the AI library's own retry is **off**. CMX tries again itself
   after 30 seconds, 2 minutes and 8 minutes, then fails the proposal with "The AI assistant didn't answer. Try again." and a **Try again** button (offered
   only for this failure). A reading that is still "working" after 15 minutes (the server restarted) goes back in the queue; the interrupted try counts.
   Every other AI feature keeps its 45 seconds, one retry and the usual call.
 - **Cut-off answers.** When the AI stops because its answer ran out of room, CMX treats it as a **failure, for every AI feature**: the call is logged as
-  failed with its tokens, **does not count** against the allowance, and the message is "The AI answer was cut off. Try again, or use a shorter part of
-  the manual." A cut-off nameplate reading fails at once as unreadable, with no retries.
+  failed with its tokens, **does not count** against the allowance, and the message is "The AI answer was too long and was cut off." (a manual
+  reading says "The AI answer was cut off. Try again, or use a shorter part of the manual."). A cut-off nameplate reading fails at once as unreadable,
+  with no retries.
 - **Nothing usable.** An answer with nothing usable fails with "The AI assistant couldn't draft failure modes for this category." or "The AI assistant
   couldn't help with this manual."; one badly typed field in an otherwise good answer drops only that field. A category deleted before its draft or
   reading runs fails the same way, without retries.
@@ -201,7 +202,7 @@ are deleted within 30 days, except when flagged for a usage-policy breach or req
 | `Ai__ManualCeiling` | 20 | The most manual readings a month any organization may use (0.39.0). A pool of its own. There is no stack parameter for it: the default stands unless the server's settings say otherwise. |
 | `Ai__Model` | `claude-opus-5-5` | The Claude model for all the features. |
 | `Ai__InputPrice`, `Ai__OutputPrice`, `Ai__CacheReadPrice`, `Ai__CacheWritePrice` | 4, 20, 0.2, 5 | US dollars per million tokens, for the usage estimate. |
-| `Ai__TimeoutSeconds` | 45 | How long one call may take. Keep it under CloudFront's 60-second origin limit. Not used by the two long asks of 0.39.0 (180 and 600 seconds), which run in the background. |
+| `Ai__TimeoutSeconds` | 45 | How long one call may take. Keep it under CloudFront's 60-second origin limit. Not used by the two long asks of 0.39.0 (600 seconds each), which run in the background. |
 
 Calls retry once at most on a network or server error (the two long asks of 0.39.0 are not retried by the library: CMX retries them itself); a refusal is re-served by Anthropic's default fallback model on
 the same call.

@@ -135,12 +135,12 @@ public sealed class FmeaProposalWorker(IServiceScopeFactory scopes, IConfigurati
             var ctx = new FixedTenantContext(proposal.TenantId, proposal.RequestedById, proposal.RequestedByName, "Fmea", limits.SiteIds,
                 limits.Branches?.Select(b => b.Path).ToList());
             var apply = await DoAsync(services, options, ctx, proposal, ct);
-            await FinishAsync(options, open, proposal.Id, apply);
+            await FinishAsync(options, open, proposal, apply);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             log.LogWarning("FMEA proposal {ProposalId} stopped with the server", proposal.Id);
-            await FinishAsync(options, open, proposal.Id, (_, p) =>
+            await FinishAsync(options, open, proposal, (_, p) =>
             {
                 p.Status = FmeaProposalStatus.Queued;
                 p.StartedAt = null;
@@ -152,7 +152,7 @@ public sealed class FmeaProposalWorker(IServiceScopeFactory scopes, IConfigurati
         {
             // Nothing above should throw; if something does, the proposal must not stay Reading until the sweep: it is tried again like "no answer".
             log.LogError("FMEA proposal {ProposalId} failed ({Error})", proposal.Id, e.GetType().Name);
-            await FinishAsync(options, open, proposal.Id, Failure(new FmeaFailure(FmeaFailures.NoAnswer, true), null));
+            await FinishAsync(options, open, proposal, Failure(new FmeaFailure(FmeaFailures.NoAnswer, true), null));
         }
     }
 
@@ -207,16 +207,19 @@ public sealed class FmeaProposalWorker(IServiceScopeFactory scopes, IConfigurati
     };
 
     /// <summary>
-    /// Writes the result on the proposal if it is still Reading and unchanged since it was claimed (one deleted meanwhile stays so). Saved like any change,
-    /// as the person who pressed, so the activity log shows it. Never throws: a failure to record is logged, and the sweep frees the proposal after 15 minutes.
+    /// Writes the result on the proposal if it is still in the claim this run made: Reading, with the <c>StartedAt</c> and <c>Attempts</c> the claim
+    /// stamped (one deleted meanwhile stays so). A proposal the sweep freed and another server claimed again has a new <c>StartedAt</c>, so this run's
+    /// result is dropped and the other server's stands. Saved like any change, as the person who pressed, so the activity log shows it. Never throws: a
+    /// failure to record is logged, and the sweep frees the proposal after 15 minutes.
     /// </summary>
-    private async Task FinishAsync(DbContextOptions<CmmsDbContext> options, ITenantContext ctx, Guid id, Action<CmmsDbContext, FmeaProposal> apply)
+    private async Task FinishAsync(DbContextOptions<CmmsDbContext> options, ITenantContext ctx, FmeaProposal claimed, Action<CmmsDbContext, FmeaProposal> apply)
     {
+        var id = claimed.Id;
         try
         {
             await using var db = new CmmsDbContext(options, ctx);
             var proposal = await db.FmeaProposals.FirstOrDefaultAsync(p => p.Id == id, CancellationToken.None);
-            if (proposal is null || proposal.Status != FmeaProposalStatus.Reading)
+            if (proposal is null || proposal.Status != FmeaProposalStatus.Reading || proposal.StartedAt != claimed.StartedAt || proposal.Attempts != claimed.Attempts)
             {
                 log.LogInformation("FMEA proposal {ProposalId} was no longer being read; its result was dropped", id);
                 return;

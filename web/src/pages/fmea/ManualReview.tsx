@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '@/api/client';
 import type { FmeaItemView, FmeaListResponse, FmeaProposalDetail, ManualAddRow, ManualTemplateDraft, PmTaskListItem } from '@/api/types';
+import { pick } from '@/components/bilingual';
 import { notifySuccess } from '@/components/utils';
 import { nextManualCodes, pageLabel, pageLink, usablePage } from './fmea';
 
@@ -109,7 +110,7 @@ export function ManualReview({ detail, canAdd, canDismiss, act, onClose }: {
                   <TextInput label={t('common.code')} maxLength={50} value={codeOf(i.id)} onChange={(e) => edit(i.id, { code: e.currentTarget.value })} />
                   <TextInput label={t('fmea.adopt.templateName')} maxLength={300} value={r.name} onChange={(e) => edit(i.id, { name: e.currentTarget.value })} />
                   <Select label={t('fmea.manualReview.linkMode')} placeholder={t('fmea.manualReview.noMode')} clearable searchable value={r.failureModeId} onChange={(v) => edit(i.id, { failureModeId: v })}
-                    data={(modes?.rows ?? []).map((m) => ({ value: m.id, label: m.name }))} nothingFoundMessage={t('common.noRecords')} />
+                    data={(modes?.rows ?? []).map((m) => ({ value: m.id, label: pick(m.name, m.nameAr) }))} nothingFoundMessage={t('common.noRecords')} />
                   <Checkbox mt={{ base: 0, sm: 28 }} label={t('fmea.manualReview.pageNumbers')} checked={r.pageNumbers} onChange={(e) => edit(i.id, { pageNumbers: e.currentTarget.checked })} />
                 </SimpleGrid>
               )}

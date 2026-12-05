@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import i18n from '@/i18n';
+import { ApiError } from '@/api/client';
 import type { AdoptStyleName, FailureModeDetail, FailureModeInput, FmeaHistoryView, FmeaProposalRow, RpnBandName } from '@/api/types';
 
 /** The RPN bands (0.39.0): high from 200, medium 100 to 199, low below 100. */
@@ -37,11 +38,11 @@ export const ratingLabel = (hints: string[], n: number, t: TFunction) => `${n} â
 const round1 = (v: number) => String(Math.round(v * 10) / 10);
 
 /**
- * The line under Occurrence: "9 breakdowns on 8 assets in 12 months (1.1 per asset a year). History suggests 7", or "Link failure codes to see history"
- * when the history has nothing to suggest.
+ * The line under Occurrence: "9 breakdowns on 8 assets in 12 months (1.1 per asset a year). History suggests 7". When the history has nothing to suggest:
+ * "Link cause codes to see history" while the mode links none (`linkedCodes`), else "No counted assets in this category yet."
  */
-export function historyLine(h: FmeaHistoryView, t: TFunction): string {
-  if (h.suggestedOccurrence === null || h.suggestedOccurrence === undefined) return t('fmea.history.none');
+export function historyLine(h: FmeaHistoryView, t: TFunction, linkedCodes: number): string {
+  if (h.suggestedOccurrence === null || h.suggestedOccurrence === undefined) return t(linkedCodes > 0 ? 'fmea.history.noAssets' : 'fmea.history.none');
   return t('fmea.history.line', {
     breakdowns: t('fmea.history.breakdowns', { count: h.breakdowns }),
     assets: t('fmea.history.assets', { count: h.countedAssets }),
@@ -113,12 +114,42 @@ export function adoptPmCount(style: AdoptStyle, ticksPerSite: number[]): number 
   return style === 'perAsset' ? counts.reduce((a, n) => a + n, 0) : counts.reduce((a, n) => a + Math.ceil(n / ROUND_SIZE), 0);
 }
 
-/** The line under the adopt dialog's choices: "Creates 1 template and 12 PMs", "Creates 12 PMs", "Creates 1 template" ("1 PM" in the singular). */
+/**
+ * The line under the adopt dialog's choices: "Creates 1 template and 12 PMs", "Creates 12 PMs", "Creates 1 template" ("1 PM" in the singular), or "Links
+ * the task to the template." for an existing template with no PMs (the press links the task to it).
+ */
 export function adoptSummary(newTemplate: boolean, pms: number, t: TFunction = i18n.t.bind(i18n) as TFunction): string {
   const count = t('fmea.adopt.pms', { count: pms });
   if (newTemplate && pms > 0) return t('fmea.adopt.summaryBoth', { pms: count });
   if (pms > 0) return t('fmea.adopt.summaryPms', { pms: count });
-  return newTemplate ? t('fmea.adopt.summaryTemplate') : t('fmea.adopt.summaryNone');
+  return newTemplate ? t('fmea.adopt.summaryTemplate') : t('fmea.adopt.summaryLink');
+}
+
+/** The adopt dialog's lead days, as the server allows them (0 to 90, as the PM form). */
+export const ADOPT_MAX_LEAD_DAYS = 90;
+
+/** The earliest start date the server takes for a new PM: 366 days before today (a start more than a year back is refused). */
+export function earliestStart(today: Date = new Date()): Date {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  d.setDate(d.getDate() - 366);
+  return d;
+}
+
+/** The adopt dialog's fields that show their own error; any other field error the server sends is listed under the choices. */
+const ADOPT_FIELDS = new Set(['code', 'name', 'existingTemplateId', 'assetIds', 'frequency', 'unit', 'startDate', 'leadDays']);
+export const adoptOtherErrors = (errors: Record<string, string>): string[] =>
+  Object.entries(errors).filter(([k, m]) => !ADOPT_FIELDS.has(k) && !!m).map(([, m]) => m);
+
+/**
+ * A refusal as the planner should read it: a validation answer's own messages (which row or limit), joined, instead of its generic title ("One or more
+ * validation errors occurred."); anything else as it is.
+ */
+export function refusalError(err: unknown): unknown {
+  if (err instanceof ApiError) {
+    const messages = Object.values(err.fieldErrors).filter((m) => !!m && m.trim() !== '');
+    if (messages.length > 0) return new Error(messages.join(' '));
+  }
+  return err;
 }
 
 /** The template's name from the task's text, clipped to the work template name limit (300). */

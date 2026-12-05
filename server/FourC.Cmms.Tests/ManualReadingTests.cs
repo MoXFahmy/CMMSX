@@ -548,7 +548,8 @@ public class ManualReadingTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(400, (await AddAsync(o.Tenant, proposal, new ManualAddRow(items[0], "PUMP-M03", "Again", null))).Status);
         Assert.Equal(200, (await AddAsync(o.Tenant, proposal, new ManualAddRow(items[2], "PUMP-M03", "Left alone now", null))).Status);
         Assert.Equal(FmeaProposalStatus.Closed, (await LoadAsync(o.Tenant, proposal)).Status);
-        Assert.Equal(409, (await AddAsync(o.Tenant, proposal, new ManualAddRow(items[2], "PUMP-M04", "Too late", null))).Status);
+        var late = await AddAsync(o.Tenant, proposal, new ManualAddRow(items[2], "PUMP-M04", "Too late", null));
+        Assert.Equal((409, FmeaProposalEndpoints.AlreadyHandled), (late.Status, late.Body.GetProperty("title").GetString()));
     }
 
     [SkippableFact]

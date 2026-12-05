@@ -848,6 +848,7 @@
     "none": "لا توجد خطط للمراجعة.",
     "applied": "أصبح للخطة {{code}} الفاصل المقترح.",
     "applyAsk": "تغيير {{code}}: {{from}} ← {{to}}؟",
+    "change": "{{from}} ← {{to}}",
     "every": {
       "Day_one": "كل يوم",
       "Day_two": "كل يومين",
@@ -5626,7 +5627,8 @@
       "summaryBoth": "ينشئ قالبًا واحدًا و{{pms}}",
       "summaryPms": "ينشئ {{pms}}",
       "summaryTemplate": "ينشئ قالبًا واحدًا",
-      "summaryNone": "لن يُنشأ شيء",
+      "summaryLink": "يربط المهمة بالقالب.",
+      "intervalNeeded": "اختر فترة لجداول الصيانة الوقائية.",
       "savedHint": "يستخدم المهمة كما حُفظت آخر مرة."
     },
     "manuals": {
@@ -5665,7 +5667,7 @@
       "already": "موجود بالفعل في تحليل أنماط الفشل",
       "stateAdded": "مضاف",
       "stateDismissed": "مستبعد",
-      "ratings": "الخطورة {{s}}، التكرار {{o}}، الاكتشاف {{d}}",
+      "ratings": "الشدة {{s}}، الحدوث {{o}}، الاكتشاف {{d}}",
       "reason": "سبب هذه التقييمات",
       "every": "كل {{n}} {{unit}}",
       "steps_zero": "لا خطوات",
@@ -5719,7 +5721,7 @@
       "dismissed_other": "تم استبعاد {{count}} صف"
     },
     "band": {
-      "label": "الفئة",
+      "label": "مستوى RPN",
       "high": "مرتفعة",
       "medium": "متوسطة",
       "low": "منخفضة"
@@ -5737,6 +5739,7 @@
     "history": {
       "line": "{{breakdowns}} على {{assets}} خلال 12 شهرًا ({{rate}} لكل أصل سنويًا). يقترح السجل {{suggested}}",
       "none": "اربط رموز الأسباب لرؤية السجل",
+      "noAssets": "لا توجد أصول محتسبة في هذه الفئة بعد.",
       "breakdowns_zero": "لا أعطال",
       "breakdowns_one": "عطل واحد",
       "breakdowns_two": "عطلان",

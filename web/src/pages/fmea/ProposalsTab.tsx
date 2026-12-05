@@ -8,7 +8,7 @@ import type { FmeaProposalDetail, FmeaProposalRow, FmeaProposalStatus } from '@/
 import { fmtDateTime, notifyError } from '@/components/utils';
 import { DraftReview } from './DraftReview';
 import { ManualReview } from './ManualReview';
-import { pollEvery, showRetry } from './fmea';
+import { pollEvery, refusalError, showRetry } from './fmea';
 
 const STATUS_COLOR: Record<FmeaProposalStatus, string> = { Queued: 'gray', Reading: 'blue', Ready: 'green', Failed: 'red', Closed: 'gray' };
 
@@ -79,7 +79,8 @@ export function ProposalsTab({ categoryId }: { categoryId: string }) {
 
 /**
  * A proposal's review in a window: the draft's modes or the manual's templates, chosen by its kind. Each add or dismiss reloads it; a 409 (it was
- * already handled) shows the server's message and reloads the proposal.
+ * already handled) shows the server's message and reloads the proposal. A refused batch shows the server's own reasons (a clashing code, a removed
+ * cause code, a limit), not the generic "validation errors" title.
  */
 export function ProposalReview({ id, onClose }: { id: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -88,7 +89,7 @@ export function ProposalReview({ id, onClose }: { id: string; onClose: () => voi
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['fmea-proposal', id], queryFn: () => get<FmeaProposalDetail>(`/failure-modes/proposals/${id}`), gcTime: 0 });
   const act = async (run: () => Promise<unknown>) => {
     try { await run(); return true; } catch (err) {
-      notifyError(err);
+      notifyError(refusalError(err));
       if (err instanceof ApiError && err.status === 409) void refetch();
       return false;
     } finally { await refresh(); }

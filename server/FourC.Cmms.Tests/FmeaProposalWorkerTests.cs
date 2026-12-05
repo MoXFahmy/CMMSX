@@ -134,6 +134,17 @@ public class FmeaProposalWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         return m;
     }
 
+    /// <summary>Runs a route's result the way the server would and answers the HTTP status and the problem's title.</summary>
+    private static async Task<(int Status, string? Title)> ExecuteAsync(IResult result, IServiceProvider services)
+    {
+        var http = new DefaultHttpContext { RequestServices = services };
+        http.Response.Body = new MemoryStream();
+        await result.ExecuteAsync(http);
+        http.Response.Body.Position = 0;
+        var body = JsonDocument.Parse(await new StreamReader(http.Response.Body).ReadToEndAsync()).RootElement;
+        return (http.Response.StatusCode, body.TryGetProperty("title", out var title) ? title.GetString() : null);
+    }
+
     private Task<FmeaProposal> RowAsync(Guid id) =>
         DbAsync(fx, db => db.FmeaProposals.IgnoreQueryFilters().AsNoTracking().Include(p => p.Items).SingleAsync(p => p.Id == id));
 
@@ -449,6 +460,67 @@ public class FmeaProposalWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((FmeaProposalStatus.Ready, 1), ((await RunAsync(FmeaProposalKind.Draft, id)).Status, (await RowAsync(id)).Attempts));
     }
 
+    /// <summary>
+    /// Final review M5: a run whose proposal was freed by the sweep and claimed again by another server (a new start, one more try) drops its result;
+    /// the other server's claim stands.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_result_is_dropped_when_another_server_claimed_the_proposal_again()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var id = await QueuedAsync(await DraftAsync(o.Admin, await CategoryAsync(o.Admin)));
+        var reclaimed = DateTimeOffset.UtcNow.AddMinutes(1);
+        // While Claude is thinking, the proposal is swept and claimed again elsewhere.
+        fx.Ai.Responder = async _ =>
+        {
+            await SetAsync(id, p => (p.StartedAt, p.Attempts) = (reclaimed, p.Attempts + 1));
+            return FakeAiClient.Answer(DraftJson);
+        };
+
+        Assert.True(await Worker.RunNextAsync(FmeaProposalKind.Draft, None));
+        var row = await RowAsync(id);
+        Assert.Equal((FmeaProposalStatus.Reading, 2, 0), (row.Status, row.Attempts, row.Items.Count));
+        Assert.Equal(reclaimed, row.StartedAt);
+        Assert.Null(row.Error);
+        Assert.Null(row.AiCallId);
+
+        // The same when only the try count moved on (the sweep freed it and it was claimed again within the same instant).
+        await SetAsync(id, p => (p.Status, p.StartedAt, p.Attempts) = (FmeaProposalStatus.Queued, null, 0));
+        fx.Ai.Responder = async _ =>
+        {
+            await SetAsync(id, p => p.Attempts += 1);
+            return FakeAiClient.Answer(DraftJson);
+        };
+        Assert.True(await Worker.RunNextAsync(FmeaProposalKind.Draft, None));
+        Assert.Equal((FmeaProposalStatus.Reading, 2, 0), ((await RowAsync(id)).Status, (await RowAsync(id)).Attempts, (await RowAsync(id)).Items.Count));
+    }
+
+    /// <summary>Final review M4: manual readings switched off while one waits fail with "manual readings are off", not "the AI is off"; a draft keeps its own text.</summary>
+    [SkippableFact]
+    public async Task Readings_switched_off_at_run_time_fail_with_their_own_message()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var category = await CategoryAsync(o.Admin, "PMP", "Pumps");
+        var manual = await QueuedAsync(await ReadManualAsync(o.Admin, await ManualAsync(o.Admin, category)));
+        var draft = await QueuedAsync(await DraftAsync(o.Admin, category));
+
+        // The owner sets the manual limit to 0 while the reading waits.
+        await Ok(await AiSettingsTests.PutSettingsAsync(o.Admin, s => s["aiManualLimit"] = 0));
+        Assert.Equal((FmeaProposalStatus.Failed, FmeaFailures.Off), ((await RunAsync(FmeaProposalKind.Manual, manual)).Status, (await RowAsync(manual)).Error));
+        // Then switches the AI off while the draft waits.
+        await Ok(await AiSettingsTests.PutSettingsAsync(o.Admin, s => s["aiEnabled"] = false));
+        Assert.Equal((FmeaProposalStatus.Failed, FmeaFailures.Off), ((await RunAsync(FmeaProposalKind.Draft, draft)).Status, (await RowAsync(draft)).Error));
+        Assert.Empty(fx.Ai.Asks);
+
+        var rows = (await ListAsync(o.Admin, $"categoryId={category}")).ToDictionary(r => Id(r));
+        Assert.Equal((AiService.ManualsOff, false), (rows[manual].GetProperty("error").GetString(), rows[manual].GetProperty("canRetry").GetBoolean()));
+        Assert.Equal(AiService.SwitchedOff, rows[draft].GetProperty("error").GetString());
+        Assert.Equal(Translator.T(AiService.ManualsOff, "ar"),
+            (await Ok(await o.Admin.SendAsync(Arabic(HttpMethod.Get, $"/api/failure-modes/proposals/{manual}")))).GetProperty("error").GetString());
+    }
+
     /// <summary>Ruling 2: a category deleted while its draft or reading waited fails the proposal cleanly at once, without asking Claude.</summary>
     [SkippableFact]
     public async Task A_proposal_of_a_deleted_category_fails_as_refused()
@@ -537,13 +609,34 @@ public class FmeaProposalWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await DismissAsync(o.Admin, id, items[1]));
 
         var result = await FmeaDraft.AddAsync(stale, [items[0]], db, None);
-        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
-        http.Response.Body = new MemoryStream();
-        await result.ExecuteAsync(http);
-        http.Response.Body.Position = 0;
-        var body = JsonDocument.Parse(await new StreamReader(http.Response.Body).ReadToEndAsync()).RootElement;
-        Assert.Equal((409, FmeaDraft.Stale), (http.Response.StatusCode, body.GetProperty("title").GetString()));
+        Assert.Equal((409, FmeaDraft.Stale), await ExecuteAsync(result, scope.ServiceProvider));
         Assert.Equal(0, await DbAsync(fx, d => d.FailureModes.IgnoreQueryFilters().CountAsync(m => m.AssetCategoryId == category)));
+    }
+
+    /// <summary>Final review M3: a manual reading's 409s speak of the proposal, not of a draft.</summary>
+    [SkippableFact]
+    public async Task A_manual_add_that_crosses_a_dismiss_answers_409_in_proposal_words()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var (_, _, id, items) = await ReadyManualAsync(o);
+
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(o.Tenant));
+        var stale = await db.FmeaProposals.SingleAsync(p => p.Id == id); // loaded before the dismiss
+        await Ok(await DismissAsync(o.Admin, id, items[1]));
+
+        var result = await ManualReading.AddAsync(stale, [new ManualAddRow(items[0], "MAN-1", "Monthly inspection", null)], db, None);
+        Assert.Equal((409, FmeaProposalEndpoints.Changed), await ExecuteAsync(result, scope.ServiceProvider));
+        Assert.Equal("This proposal was changed by someone else. Reload.", FmeaProposalEndpoints.Changed);
+        Assert.NotEqual(FmeaProposalEndpoints.Changed, Translator.T(FmeaProposalEndpoints.Changed, "ar"));
+        Assert.Equal(0, await DbAsync(fx, d => d.PmTasks.IgnoreQueryFilters().CountAsync(t => t.TenantId == o.Tenant && t.Code == "MAN-1")));
+
+        // Once it is closed, adding answers that it was already handled (not "this draft is no longer open").
+        await Ok(await DismissAsync(o.Admin, id, items[0]));
+        await using var after = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(o.Tenant));
+        var closed = await after.FmeaProposals.SingleAsync(p => p.Id == id);
+        Assert.Equal((409, AlreadyHandled), await ExecuteAsync(await ManualReading.AddAsync(closed, [new ManualAddRow(items[0], "MAN-1", "Monthly inspection", null)], after, None), scope.ServiceProvider));
     }
 
     [SkippableFact]
@@ -647,6 +740,11 @@ public class FmeaProposalWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.NotEqual(FmeaProposalEndpoints.Message(FmeaFailures.UsedUp, FmeaProposalKind.Draft), FmeaProposalEndpoints.Message(FmeaFailures.UsedUp, FmeaProposalKind.Manual));
         Assert.Equal((FmeaDraft.Refused, ManualReading.Refused),
             (FmeaProposalEndpoints.Message(FmeaFailures.Refused, FmeaProposalKind.Draft), FmeaProposalEndpoints.Message(FmeaFailures.Refused, FmeaProposalKind.Manual)));
+        // Final review I1 and M4: only a manual's cut-off speaks of the manual; a manual's "off" is the manual readings' own text.
+        Assert.Equal((AiService.CutOffText, AiService.ManualCutOffText),
+            (FmeaProposalEndpoints.Message(FmeaFailures.CutOff, FmeaProposalKind.Draft), FmeaProposalEndpoints.Message(FmeaFailures.CutOff, FmeaProposalKind.Manual)));
+        Assert.Equal((AiService.SwitchedOff, AiService.ManualsOff),
+            (FmeaProposalEndpoints.Message(FmeaFailures.Off, FmeaProposalKind.Draft), FmeaProposalEndpoints.Message(FmeaFailures.Off, FmeaProposalKind.Manual)));
     }
 
     [SkippableFact]

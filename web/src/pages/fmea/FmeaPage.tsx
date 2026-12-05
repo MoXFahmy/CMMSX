@@ -42,7 +42,8 @@ export function FmeaPage() {
   const { data: proposals } = useProposals({ categoryId }, canManage && aiOn(ai));
   const refreshProposals = useRefreshProposals();
   const [drafting, setDrafting] = useState(false);
-  const usedUp = !!ai && ai.limit > 0 && ai.used >= ai.limit;
+  // As the server's Used >= Limit: a limit of 0 (AI drafts given no allowance) refuses too.
+  const usedUp = !!ai && ai.used >= ai.limit;
   const usedUpText = usedUp && ai ? t('fmea.aiDraftUsedUp', { limit: ai.limit, date: fmtDate(ai.renewsOn) }) : null;
   const draftOpen = !!proposals?.some((p) => p.kind === 'Draft' && (p.status === 'Queued' || p.status === 'Reading'));
   const setTab = (v: string | null) => v && setParams((prev) => { const next = new URLSearchParams(prev); if (v === 'modes') next.delete('tab'); else next.set('tab', v); return next; }, { replace: true });

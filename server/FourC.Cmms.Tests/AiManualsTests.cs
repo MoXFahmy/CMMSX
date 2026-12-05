@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using FourC.Cmms.Api.Features.Ai;
+using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Ai;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -62,7 +63,12 @@ public class AiManualsTests(ApiFixture fx) : IClassFixture<ApiFixture>
         fx.Ai.Responder = _ => Task.FromResult(reply);
         var problem = await Assert.ThrowsAsync<AiProblem>(() => RunAsync(org, AiFeature.FmeaDraft));
         Assert.Equal((502, AiService.CutOffText, true), (problem.Status, problem.Message, problem.CutOff));
-        Assert.Equal("The AI answer was cut off. Try again, or use a shorter part of the manual.", AiService.CutOffText);
+        // Final review I1: the service's text is neutral (any feature; no "try again", as a cut-off isn't counted); only a manual reading's proposal
+        // speaks of the manual. Both have Arabic.
+        Assert.Equal("The AI answer was too long and was cut off.", AiService.CutOffText);
+        Assert.Equal("The AI answer was cut off. Try again, or use a shorter part of the manual.", AiService.ManualCutOffText);
+        Assert.NotEqual(AiService.CutOffText, Translator.T(AiService.CutOffText, "ar"));
+        Assert.NotEqual(AiService.ManualCutOffText, Translator.T(AiService.ManualCutOffText, "ar"));
         var call = Assert.Single(await CallsAsync(org));
         Assert.Equal(call.Id, problem.CallId);
         Assert.Equal(AiResult.Failed, call.Result);

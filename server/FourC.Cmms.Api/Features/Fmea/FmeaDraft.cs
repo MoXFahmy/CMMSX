@@ -21,7 +21,8 @@ namespace FourC.Cmms.Api.Features.Fmea;
 internal static class FmeaDraft
 {
     public const int MaxModes = 12, MaxTasks = 3, MaxSteps = 10, MaxText = 300, MaxTokens = 32000;
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(180);
+    /// <summary>The whole call's cap: 600 s, as a manual reading's (a full draft can take minutes to write; it runs in the background, below the 15-minute stuck sweep).</summary>
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(600);
     public const string Refused = "The AI assistant couldn't draft failure modes for this category.";
     public const string NothingTicked = "Tick at least one failure mode to add.";
     public const string NotOpen = "This draft is no longer open.";

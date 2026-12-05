@@ -1,4 +1,5 @@
 ﻿using System;
+using FourC.Cmms.Core.Services;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -239,12 +240,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                 table: "FmeaProposals",
                 columns: new[] { "TenantId", "Status", "Kind", "NextTryAt" });
 
-            // The built-in roles that manage maintenance get the new permission, as new organizations do.
-            migrationBuilder.Sql("""
-                UPDATE Roles SET Permissions = JSON_MODIFY(Permissions, 'append $', 'fmea.manage')
-                WHERE Name IN (N'Administrator', N'Maintenance Manager')
-                  AND NOT EXISTS (SELECT 1 FROM OPENJSON(Permissions) WHERE [value] = 'fmea.manage');
-                """);
+            // The built-in roles that manage maintenance get the new permission, as new organizations do (the statement the test runs).
+            migrationBuilder.Sql(FmeaPermission.AppendSql);
         }
 
         /// <inheritdoc />

@@ -4,17 +4,17 @@ import { DateInput } from '@mantine/dates';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { get, post } from '@/api/client';
+import { ApiError, get, post } from '@/api/client';
 import { FREQ_UNITS, type AdoptAsset, type AdoptInput, type AdoptResult, type AdoptSite, type FailureModeTaskView, type FrequencyUnit, type PmTaskListItem } from '@/api/types';
 import { notifyError, toIsoDate } from '@/components/utils';
-import { ADOPT_STYLE_NAME, adoptCode, adoptPmCount, adoptSummary, clipName, type AdoptStyle } from './fmea';
+import { ADOPT_MAX_LEAD_DAYS, ADOPT_STYLE_NAME, adoptCode, adoptOtherErrors, adoptPmCount, adoptSummary, clipName, earliestStart, type AdoptStyle } from './fmea';
 
 const NO_INTERVAL = new Set(['RunToFailure', 'Redesign']);
 
 /**
  * "Make template and PMs" (0.39.0) on a saved task: a work template (new, from the task, or an existing one) and, for a task with an interval, PMs on the
  * category's assets: one per asset, or one round per site. Run to failure and redesign make a template only. Everything is made at once or not at all;
- * the answer lists the template and the PMs with links.
+ * the answer lists the template and the PMs with links. A refusal marks the fields it names; any other reason the server gives is listed above the summary.
  */
 export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose, onDone }: {
   modeId: string; categoryCode: string; modeSequence: number; task: FailureModeTaskView; onClose: () => void; onDone: () => void;
@@ -66,9 +66,9 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
       await Promise.all(['fmea-mode', 'fmea-modes', 'fmea-categories', 'pm-tasks', 'pm-schedules'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
       onDone();
     } catch (err) {
-      notifyError(err);
-      const fe = (err as { fieldErrors?: Record<string, string> }).fieldErrors;
-      if (fe && Object.keys(fe).length > 0) setErrors(fe);
+      // A validation answer shows on its fields (and the list of other reasons), not as the generic "validation errors" toast.
+      if (err instanceof ApiError && Object.keys(err.fieldErrors).length > 0) setErrors(err.fieldErrors);
+      else notifyError(err);
     } finally { setBusy(false); }
   };
 
@@ -91,6 +91,7 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
     );
   }
 
+  const otherErrors = adoptOtherErrors(errors);
   const options = (templates.data ?? []).filter((x) => x.isActive || x.id === task.template?.id).map((x) => ({ value: x.id, label: `${x.code} · ${x.name}` }));
   return (
     <Modal opened onClose={onClose} title={t('fmea.adopt.title')} size="lg" closeOnClickOutside={false}>
@@ -138,16 +139,20 @@ export function AdoptDialog({ modeId, categoryCode, modeSequence, task, onClose,
                 data={[{ value: 'perAsset', label: t('fmea.adopt.perAsset') }, { value: 'roundPerSite', label: t('fmea.adopt.roundPerSite') }]} />
               <Text fz="xs" c="dimmed">{t(style === 'perAsset' ? 'fmea.adopt.perAssetHint' : 'fmea.adopt.roundPerSiteHint')}</Text>
               <Group gap="sm" align="flex-end" wrap="wrap">
-                <NumberInput w={110} label={t('fmea.every')} min={1} max={1000} allowDecimal={false} allowNegative={false} value={frequency} error={errors.frequency}
+                <NumberInput w={110} label={t('fmea.every')} min={1} max={1000} allowDecimal={false} allowNegative={false} value={frequency}
+                  error={pms > 0 && !intervalOk ? t('fmea.adopt.intervalNeeded') : errors.frequency}
                   onChange={(v) => setFrequency(typeof v === 'number' ? v : '')} />
-                <Select w={130} label={t('pm.unit')} allowDeselect={false} value={unit} data={FREQ_UNITS.map((u) => ({ value: u, label: t(`pm.units.${u}`) }))} onChange={(v) => v && setUnit(v as FrequencyUnit)} />
-                <DateInput w={170} label={t('pm.startDate')} valueFormat="DD MMM YYYY" value={startDate} onChange={(d) => { setStartDate(d as Date | null); setStartEdited(true); }} />
-                <NumberInput w={130} label={t('pm.leadDays')} min={0} max={365} allowDecimal={false} allowNegative={false} value={leadDays} onChange={(v) => setLeadDays(typeof v === 'number' ? v : '')} />
+                <Select w={130} label={t('pm.unit')} allowDeselect={false} value={unit} error={errors.unit} data={FREQ_UNITS.map((u) => ({ value: u, label: t(`pm.units.${u}`) }))} onChange={(v) => v && setUnit(v as FrequencyUnit)} />
+                <DateInput w={170} label={t('pm.startDate')} valueFormat="DD MMM YYYY" minDate={earliestStart()} value={startDate} error={errors.startDate}
+                  onChange={(d) => { setStartDate(d as Date | null); setStartEdited(true); }} />
+                <NumberInput w={130} label={t('pm.leadDays')} min={0} max={ADOPT_MAX_LEAD_DAYS} allowDecimal={false} allowNegative={false} value={leadDays} error={errors.leadDays}
+                  onChange={(v) => setLeadDays(typeof v === 'number' ? v : '')} />
               </Group>
             </Stack>
           </>
         ) : <Alert color="gray" variant="light">{t('fmea.adopt.templateOnly')}</Alert>}
 
+        {otherErrors.length > 0 && <Alert color="red" variant="light">{otherErrors.map((m) => <Text key={m} fz="sm">{m}</Text>)}</Alert>}
         <Text fw={600} role="status">{adoptSummary(newTemplate, pms, t)}</Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>

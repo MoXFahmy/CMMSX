@@ -181,6 +181,31 @@ public class FmeaModelTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
     }
 
+    /// <summary>Final review M6: the statement the migration runs on existing organizations adds the permission once to the two built-in roles, and to no other.</summary>
+    [SkippableFact]
+    public async Task Grant_sql_adds_fmea_manage_once_to_existing_roles()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var tenant = org.Tenant;
+        await DbAsync(fx, async db =>
+        {
+            foreach (var r in await db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == tenant && (r.Name == "Administrator" || r.Name == "Maintenance Manager")).ToListAsync())
+                r.Permissions = [.. r.Permissions.Where(p => p != Permissions.FmeaManage)];
+            db.Roles.Add(new Role { TenantId = tenant, Name = "Planner", Permissions = [Permissions.AssetsView] });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        for (var i = 0; i < 2; i++) await DbAsync(fx, db => db.Database.ExecuteSqlRawAsync(FmeaPermission.AppendSql));
+
+        var roles = await DbAsync(fx, db => db.Roles.IgnoreQueryFilters().AsNoTracking().Where(r => r.TenantId == tenant).ToListAsync());
+        foreach (var name in new[] { "Administrator", "Maintenance Manager" })
+            Assert.Equal(1, roles.First(r => r.Name == name).Permissions.Count(p => p == Permissions.FmeaManage));
+        Assert.Equal([Permissions.AssetsView], roles.First(r => r.Name == "Planner").Permissions);
+        Assert.All(roles.Where(r => r.Name is not ("Administrator" or "Maintenance Manager")), r => Assert.DoesNotContain(Permissions.FmeaManage, r.Permissions));
+    }
+
     [Fact]
     public void New_ai_features_are_appended()
     {

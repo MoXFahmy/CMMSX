@@ -7,8 +7,9 @@ import { renderHtml } from '@/test/render';
 import type { AiStatus } from '@/components/aiStatus';
 import { manualsState } from '@/components/aiStatus';
 import type { FailureModeDetail, FailureModeRow, FmeaHistoryView, FmeaItemView, FmeaProposalDetail, FmeaProposalRow, ManualTemplateDraft } from '@/api/types';
+import { ApiError } from '@/api/client';
 import {
-  DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptPmCount, adoptSummary, nextManualCodes, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
+  ADOPT_MAX_LEAD_DAYS, DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptOtherErrors, adoptPmCount, adoptSummary, earliestStart, nextManualCodes, refusalError, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
   linkedModesLine, pollEvery, readyToFill, showRetry, toInput, usablePage,
 } from './fmea';
 import { DraftReview, startTicked } from './DraftReview';
@@ -43,16 +44,21 @@ describe('RPN bands (0.39.0)', () => {
 describe('the history line under Occurrence (0.39.0)', () => {
   const h = (over: Partial<FmeaHistoryView> = {}): FmeaHistoryView => ({ breakdowns: 9, countedAssets: 8, perAssetYear: 1.125, suggestedOccurrence: 7, ...over });
   it('says the breakdowns, the assets, the rate and what history suggests', () => {
-    expect(historyLine(h(), tEn)).toBe('9 breakdowns on 8 assets in 12 months (1.1 per asset a year). History suggests 7');
-    expect(historyLine(h(), tAr)).toBe('9 أعطال على 8 أصول خلال 12 شهرًا (1.1 لكل أصل سنويًا). يقترح السجل 7');
+    expect(historyLine(h(), tEn, 2)).toBe('9 breakdowns on 8 assets in 12 months (1.1 per asset a year). History suggests 7');
+    expect(historyLine(h(), tAr, 2)).toBe('9 أعطال على 8 أصول خلال 12 شهرًا (1.1 لكل أصل سنويًا). يقترح السجل 7');
   });
   it('uses the singular for one breakdown on one asset', () => {
-    expect(historyLine(h({ breakdowns: 1, countedAssets: 1, perAssetYear: 1, suggestedOccurrence: 7 }), tEn)).toBe('1 breakdown on 1 asset in 12 months (1 per asset a year). History suggests 7');
+    expect(historyLine(h({ breakdowns: 1, countedAssets: 1, perAssetYear: 1, suggestedOccurrence: 7 }), tEn, 1)).toBe('1 breakdown on 1 asset in 12 months (1 per asset a year). History suggests 7');
   });
-  it('asks to link cause codes when there is no suggestion', () => {
+  it('asks to link cause codes when there is no suggestion and the mode links none', () => {
     const none = h({ breakdowns: 0, countedAssets: 0, perAssetYear: null, suggestedOccurrence: null });
-    expect(historyLine(none, tEn)).toBe('Link failure codes to see history');
-    expect(historyLine(none, tAr)).toBe('اربط رموز الأسباب لرؤية السجل');
+    expect(historyLine(none, tEn, 0)).toBe('Link cause codes to see history');
+    expect(historyLine(none, tAr, 0)).toBe('اربط رموز الأسباب لرؤية السجل');
+  });
+  it('says the category has no counted assets when cause codes are linked but there is still no suggestion', () => {
+    const none = h({ breakdowns: 0, countedAssets: 0, perAssetYear: null, suggestedOccurrence: null });
+    expect(historyLine(none, tEn, 3)).toBe('No counted assets in this category yet.');
+    expect(historyLine(none, tAr, 3)).toBe('لا توجد أصول محتسبة في هذه الفئة بعد.');
   });
 });
 
@@ -182,15 +188,53 @@ describe('the adopt summary line (0.39.0)', () => {
     expect(adoptSummary(false, 12, tEn)).toBe('Creates 12 PMs');
     expect(adoptSummary(true, 0, tEn)).toBe('Creates 1 template');
     expect(adoptSummary(true, 1, tEn)).toBe('Creates 1 template and 1 PM');
-    expect(adoptSummary(false, 0, tEn)).toBe('Creates nothing');
+    expect(adoptSummary(false, 0, tEn)).toBe('Links the task to the template.');
   });
   it('has the Arabic of each', () => {
-    for (const [tpl, n] of [[true, 12], [false, 12], [true, 0], [true, 1]] as const) {
+    for (const [tpl, n] of [[true, 12], [false, 12], [true, 0], [true, 1], [false, 0]] as const) {
       const ar = adoptSummary(tpl, n, tAr);
       expect(ar, `${tpl} ${n}`).not.toContain('fmea.adopt');
       expect(ar).not.toBe(adoptSummary(tpl, n, tEn));
     }
     expect(adoptSummary(true, 0, tAr)).toBe('ينشئ قالبًا واحدًا');
+    expect(adoptSummary(false, 0, tAr)).toBe('يربط المهمة بالقالب.');
+  });
+});
+
+describe('the adopt dialog against the server rules (0.39.0)', () => {
+  it('allows lead days up to 90, as the server', () => {
+    expect(ADOPT_MAX_LEAD_DAYS).toBe(90);
+  });
+  it('starts the date picker 366 days before today, the earliest start the server takes', () => {
+    const d = earliestStart(new Date(2026, 11, 5, 15, 30));
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2025, 11, 4, 0, 0]);
+    const leap = earliestStart(new Date(2028, 2, 1));
+    expect([leap.getFullYear(), leap.getMonth(), leap.getDate()]).toEqual([2027, 2, 1]);
+  });
+  it('lists the field errors the dialog has no input for, and only those', () => {
+    expect(adoptOtherErrors({ code: 'Code taken.', frequency: 'Too often.', pmTaskId: 'This task changed. Reload.', '': 'Too many PMs.' }))
+      .toEqual(['This task changed. Reload.', 'Too many PMs.']);
+    expect(adoptOtherErrors({ startDate: 'Too far back.', leadDays: 'Up to 90.', unit: 'Choose a unit.', assetIds: 'Pick one.', name: 'x', existingTemplateId: 'y' })).toEqual([]);
+  });
+  it('names the Every error in both languages', () => {
+    expect(tEn('fmea.adopt.intervalNeeded')).toBe('Choose an interval for the PMs.');
+    expect(tAr('fmea.adopt.intervalNeeded')).not.toBe('Choose an interval for the PMs.');
+  });
+});
+
+describe('a refused add or dismiss (0.39.0)', () => {
+  it('shows the server\'s own reasons, joined, instead of the generic validation title', () => {
+    const err = refusalError(new ApiError(400, 'One or more validation errors occurred.', { 'items[0].code': 'Code PM-7 is already used.', 'items[2].failureCodeIds': 'A cause code was removed.' }));
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toBe('Code PM-7 is already used. A cause code was removed.');
+  });
+  it('leaves a refusal without field errors (a 409) as it is', () => {
+    const conflict = new ApiError(409, 'This proposal was already handled. Reload.');
+    expect(refusalError(conflict)).toBe(conflict);
+    const blank = new ApiError(400, 'Bad request', { x: '  ' });
+    expect(refusalError(blank)).toBe(blank);
+    const other = new Error('offline');
+    expect(refusalError(other)).toBe(other);
   });
 });
 

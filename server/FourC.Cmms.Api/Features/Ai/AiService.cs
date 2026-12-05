@@ -56,8 +56,13 @@ public sealed class AiService(CmmsDbContext db, ITenantContext ctx, IAiClient cl
     public const string NoAnswer = "The AI assistant didn't answer. Try again in a moment.";
     public const string ManualsOff = "Manual readings are off for this organization.";
     public const string ManualsUsedUp = "This month's manual readings ({0}) are used up. They renew on {1}.";
-    /// <summary>A cut-off answer (0.39.0, stop reason <c>max_tokens</c>, any feature) is a failure, not an answer.</summary>
-    public const string CutOffText = "The AI answer was cut off. Try again, or use a shorter part of the manual.";
+    /// <summary>
+    /// A cut-off answer (0.39.0, stop reason <c>max_tokens</c>, any feature) is a failure, not an answer. Neutral: a cut-off isn't counted (ruling F21) and
+    /// the same prompt tends to be cut off again, so the text doesn't ask for another try.
+    /// </summary>
+    public const string CutOffText = "The AI answer was too long and was cut off.";
+    /// <summary>A manual reading's cut-off (0.39.0), shown on the proposal: a shorter part of the manual may fit.</summary>
+    public const string ManualCutOffText = "The AI answer was cut off. Try again, or use a shorter part of the manual.";
 
     /// <summary>A place held for a call longer than this is treated as abandoned and stops counting.</summary>
     public static readonly TimeSpan PendingCounts = TimeSpan.FromMinutes(5);

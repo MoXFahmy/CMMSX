@@ -256,7 +256,7 @@ internal static class ManualReading
     /// </summary>
     internal static async Task<IResult> AddAsync(FmeaProposal p, IReadOnlyList<ManualAddRow> rows, CmmsDbContext db, CancellationToken ct)
     {
-        if (p.Status != FmeaProposalStatus.Ready) return Results.Problem(title: Translator.T(FmeaDraft.NotOpen), statusCode: 409);
+        if (p.Status != FmeaProposalStatus.Ready) return Results.Problem(title: Translator.T(FmeaProposalEndpoints.AlreadyHandled), statusCode: 409);
         var all = await db.FmeaProposalItems.Where(i => i.FmeaProposalId == p.Id).OrderBy(i => i.Sequence).ToListAsync(ct);
         var open = all.Where(i => i.Kind == FmeaItemKind.Template && i.State == FmeaItemState.Open).ToDictionary(i => i.Id);
         var picked = new List<(FmeaProposalItem Item, ManualAddRow Row, ManualTemplateDraft Draft)>();
@@ -315,7 +315,7 @@ internal static class ManualReading
         // Its version is checked on this save, so two people adding the same reading at once can't both succeed.
         p.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Results.Problem(title: Translator.T(FmeaDraft.Stale), statusCode: 409); }
+        catch (DbUpdateConcurrencyException) { return Results.Problem(title: Translator.T(FmeaProposalEndpoints.Changed), statusCode: 409); }
         return Results.Ok(new { created });
     }
 

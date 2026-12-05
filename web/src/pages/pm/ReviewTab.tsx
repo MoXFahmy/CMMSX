@@ -47,7 +47,7 @@ export function ReviewTable({ rows, canApply: mayApply, onApply }: { rows: PmRev
                 <Table.Td ta="end">{fmtNumber(r.assetsCovered)}</Table.Td>
                 <Table.Td>
                   <Stack gap={4}>
-                    <Text fz="sm">{suggested ? `${intervalLabel(r.frequency, r.unit, t)} → ${intervalLabel(r.suggestedFrequency!, r.suggestedUnit!, t)}` : intervalLabel(r.frequency, r.unit, t)}</Text>
+                    <Text fz="sm">{suggested ? t('pmReview.change', { from: intervalLabel(r.frequency, r.unit, t), to: intervalLabel(r.suggestedFrequency!, r.suggestedUnit!, t) }) : intervalLabel(r.frequency, r.unit, t)}</Text>
                     <Badge variant="light" size="sm" color={suggestionColor(r.suggestion)} w="fit-content">{t(`pmReview.suggestion.${r.suggestion}`)}</Badge>
                   </Stack>
                 </Table.Td>

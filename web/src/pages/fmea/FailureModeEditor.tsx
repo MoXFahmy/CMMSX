@@ -137,7 +137,7 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
                   <RatingSelect label={t('fmea.occurrenceLabel')} hints={OCCURRENCE_HINTS} value={form.occurrence} disabled={!editable} onChange={(v) => setField('occurrence', v)} />
                   {history && (
                     <Group gap={6} wrap="wrap">
-                      <Text fz="xs" c="dimmed" style={{ flex: '1 1 160px' }}>{historyLine(history, t)}</Text>
+                      <Text fz="xs" c="dimmed" style={{ flex: '1 1 160px' }}>{historyLine(history, t, (form.failureCodeIds ?? []).length)}</Text>
                       {editable && history.suggestedOccurrence !== null && history.suggestedOccurrence !== form.occurrence && (
                         <Button size="compact-xs" variant="light" onClick={() => setField('occurrence', history.suggestedOccurrence!)}>{t('fmea.use', { n: history.suggestedOccurrence })}</Button>
                       )}

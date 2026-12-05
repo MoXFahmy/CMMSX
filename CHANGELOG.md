@@ -29,10 +29,10 @@ stack parameters and no new secrets.** Guide: [docs/FMEA.md](docs/FMEA.md); endp
   (20 a month by default), a number sets your own limit (never above the ceiling), and 0 turns manual readings off. An AI draft of failure modes counts as
   one ordinary AI action. Settings › AI usage shows the manual readings and their cost, and the call log shows both new features
   (**FMEA draft** and **Manual reading**); each call keeps its category, though the page does not show it.
-- **Longer AI calls.** A draft may take up to 3 minutes and a manual reading up to 10, so both run in the background and are tried again after 30
+- **Longer AI calls.** A draft and a manual reading may each take up to 10 minutes, so both run in the background and are tried again after 30
   seconds, 2 minutes and 8 minutes if the AI doesn't answer. Other AI features keep their 45 seconds and one retry. **An answer that is cut off is now a
-  failure for every AI feature** ("The AI answer was cut off. Try again, or use a shorter part of the manual."): it is logged as failed and does not use up
-  the allowance.
+  failure for every AI feature** ("The AI answer was too long and was cut off."; a manual reading says "The AI answer was cut off. Try again, or use a
+  shorter part of the manual."): it is logged as failed and does not use up the allowance.
 - **Category manuals are PDFs.** A category's attachments accept PDF files only, up to 20 MB. A category's files need *Manage failure modes and
   strategies* to add or remove.
 
@@ -41,7 +41,8 @@ stack parameters and no new secrets.** Guide: [docs/FMEA.md](docs/FMEA.md); endp
   category's page has the **Failure modes** table (highest RPN first, bands High 200 and over, Medium 100 to 199, Low under 100), **Manuals** and
   **Proposals**.
 - **Ratings and history.** Each mode has severity, occurrence and detection, with the scales shown as hints. Link cause codes to a mode and the editor
-  shows its **breakdowns in the last 12 months** and the occurrence they suggest (*Use 7*). The counts are organization-wide numbers; a person on some
+  shows its **breakdowns in the last 12 months** and the occurrence they suggest (*Use 7*), or "No counted assets in this category yet." when there are
+  none to count. The counts are organization-wide numbers; a person on some
   sites never sees another site's records.
 - **Tasks and strategies.** Up to 5 tasks per mode (inspect, check condition, service, replace, test, run to failure, redesign) with an interval, trade,
   hours and steps. **Make template and PMs** makes the work template (new or an existing one) and one PM per asset or one round per site (a site over 100

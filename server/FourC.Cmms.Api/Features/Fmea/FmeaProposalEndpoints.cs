@@ -43,6 +43,8 @@ public static class FmeaProposalEndpoints
     public const string ManualOpen = "This manual is already being read.";
     public const string OnlyFailed = "Only a failed proposal can be tried again.";
     public const string AlreadyHandled = "This proposal was already handled. Reload.";
+    /// <summary>A draft's or a manual reading's save that crossed another person's (its version checked).</summary>
+    public const string Changed = "This proposal was changed by someone else. Reload.";
     public const string NothingToDismiss = "Tick at least one row to dismiss.";
 
     private const string NoAnswerText = "The AI assistant didn't answer. Try again.";
@@ -178,12 +180,13 @@ public static class FmeaProposalEndpoints
     internal static string Message(string key, FmeaProposalKind kind) => key switch
     {
         FmeaFailures.NoAnswer => NoAnswerText,
-        FmeaFailures.CutOff => AiService.CutOffText,
+        FmeaFailures.CutOff => kind == FmeaProposalKind.Manual ? AiService.ManualCutOffText : AiService.CutOffText,
         FmeaFailures.TooLong => TooLongText,
         FmeaFailures.Unreadable => UnreadableText,
         FmeaFailures.Refused => kind == FmeaProposalKind.Manual ? ManualReading.Refused : FmeaDraft.Refused,
         FmeaFailures.UsedUp => kind == FmeaProposalKind.Manual ? ManualUsedUpText : DraftUsedUpText,
-        FmeaFailures.Off => AiService.SwitchedOff,
+        // A manual reading is refused as "manual readings are off" when the AI or their limit is off, at the press and at run time alike.
+        FmeaFailures.Off => kind == FmeaProposalKind.Manual ? AiService.ManualsOff : AiService.SwitchedOff,
         FmeaFailures.NotSetUp => AiService.NotSetUp,
         FmeaFailures.FileMissing => FileMissingText,
         _ => key,
@@ -227,7 +230,7 @@ public static class FmeaProposalEndpoints
         if (all.All(i => i.State != FmeaItemState.Open)) p.Status = FmeaProposalStatus.Closed;
         p.UpdatedAt = DateTimeOffset.UtcNow;
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Refuse(StatusCodes.Status409Conflict, Translator.T(FmeaDraft.Stale)); }
+        catch (DbUpdateConcurrencyException) { return Refuse(StatusCodes.Status409Conflict, Translator.T(Changed)); }
         return Results.Ok(new { dismissed = ticked.Select(i => i.Id).ToList(), status = p.Status });
     }
 
@@ -252,7 +255,7 @@ public static class FmeaProposalEndpoints
         p.RequestedById = ctx.UserId;
         p.RequestedByName = Clip(ctx.UserName, 200);
         try { await db.SaveChangesAsync(ct); }
-        catch (DbUpdateConcurrencyException) { return Refuse(StatusCodes.Status409Conflict, Translator.T(FmeaDraft.Stale)); }
+        catch (DbUpdateConcurrencyException) { return Refuse(StatusCodes.Status409Conflict, Translator.T(Changed)); }
         return Results.Ok(new { id = p.Id });
     }
 

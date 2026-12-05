@@ -203,9 +203,9 @@ public class FmeaDraftTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(AiFeature.FmeaDraft, ask.Feature);
         Assert.Equal(AiEffort.Medium, ask.Effort);
         Assert.Equal(32000, ask.MaxTokens);
-        Assert.Equal(TimeSpan.FromSeconds(180), ask.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(600), ask.Timeout);
         Assert.Equal(32000, FmeaDraft.MaxTokens);
-        Assert.Equal(TimeSpan.FromSeconds(180), FmeaDraft.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(600), FmeaDraft.Timeout);
         var schema = ask.Schema.ToJsonString();
         Assert.DoesNotContain("maxItems", schema);
         Assert.DoesNotContain("minimum", schema);
@@ -326,7 +326,7 @@ public class FmeaDraftTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((AiFeature.FmeaDraft, category, AiResult.Answered), (call.Feature, call.AssetCategoryId, call.Result));
         var ask = Assert.Single(fx.Ai.Asks);
         Assert.Contains("c1 ", ask.Prompt);
-        Assert.Equal(TimeSpan.FromSeconds(180), ask.Timeout);
+        Assert.Equal(TimeSpan.FromSeconds(600), ask.Timeout);
     }
 
     [SkippableFact]

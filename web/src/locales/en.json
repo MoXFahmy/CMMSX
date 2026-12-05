@@ -848,6 +848,7 @@
     "none": "No PMs to review.",
     "applied": "{{code}} now has the suggested interval.",
     "applyAsk": "Change {{code}}: {{from}} → {{to}}?",
+    "change": "{{from}} → {{to}}",
     "every": {
       "Day_one": "every day",
       "Day_other": "every {{count}} days",
@@ -5324,7 +5325,8 @@
       "summaryBoth": "Creates 1 template and {{pms}}",
       "summaryPms": "Creates {{pms}}",
       "summaryTemplate": "Creates 1 template",
-      "summaryNone": "Creates nothing",
+      "summaryLink": "Links the task to the template.",
+      "intervalNeeded": "Choose an interval for the PMs.",
       "savedHint": "Uses the task as last saved."
     },
     "manuals": {
@@ -5410,7 +5412,8 @@
     "use": "Use {{n}}",
     "history": {
       "line": "{{breakdowns}} on {{assets}} in 12 months ({{rate}} per asset a year). History suggests {{suggested}}",
-      "none": "Link failure codes to see history",
+      "none": "Link cause codes to see history",
+      "noAssets": "No counted assets in this category yet.",
       "breakdowns_one": "{{count}} breakdown",
       "breakdowns_other": "{{count}} breakdowns",
       "assets_one": "{{count}} asset",
