@@ -33,7 +33,8 @@ describe('place screens', () => {
   it('no screen picks a place without the shared rules', () => {
     const importRe = /import\s*(type\s*)?\{[^}]*\b(AssetPicker|LocationPicker)\b[^}]*\}/g;
     // AssetHealth.tsx (0.37.0): the Health tab's add-link picker chooses another asset to link to, not the record's own place, as in AssetParts and AssetListEditor.
-    const assetAllowed = ['AssetParts.tsx', 'PmPage.tsx', 'PartUnits.tsx', 'AssetListEditor.tsx', 'AssetHealth.tsx'];
+    // IsolationPointsTab.tsx (0.40.0): the isolation point's own asset is the record's field, not a place on a work screen.
+    const assetAllowed = ['AssetParts.tsx', 'PmPage.tsx', 'PartUnits.tsx', 'AssetListEditor.tsx', 'AssetHealth.tsx', 'IsolationPointsTab.tsx'];
     expect(all.length).toBeGreaterThan(100); // the glob found the sources, so the scan below is not vacuous
     const bad: string[] = [];
     for (const [path, text] of all) {

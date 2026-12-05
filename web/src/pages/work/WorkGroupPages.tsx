@@ -15,6 +15,7 @@ import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
 import { CodeSelect } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
+import { heldReason } from '@/components/heldReason';
 import { CodeText } from '@/components/CodeText';
 
 const asStatus = (s: string) => s as WorkOrderStatus;
@@ -76,12 +77,13 @@ export function WorkGroupDetailPage() {
     notifySuccess(t('groups.reported', { count: r.updated }));
   });
   const changeStatus = () => run(async () => {
-    const r = await post<{ changed: number; refused: { number: string; reason: string }[] }>(`/work-groups/${id}/status`, {
+    const r = await post<{ changed: number; refused: { number: string; reason: string }[]; held?: { number: string; reason: string }[] }>(`/work-groups/${id}/status`, {
       status: status.status, holdReason: status.status === 'OnHold' ? status.holdReason : null, cancelReasonId: status.status === 'Cancelled' ? status.cancelReasonId : null,
       note: status.note || null, completionNotes: status.status === 'Completed' ? status.completionNotes || null : null, childIds,
     });
     notifySuccess(t('groups.changed', { count: r.changed }));
     for (const x of r.refused) notifyWarning(`${x.number}: ${x.reason}`);
+    for (const x of r.held ?? []) notifyWarning(`${x.number}: ${t('safety.gate.putOnHold')} · ${heldReason(t, x.reason)}`);
   });
   const saveDue = () => run(async () => { await put(`/work-groups/${id}/due`, { dueDate: due ?? null }); notifySuccess(t('common.saved')); setDue(undefined); });
   const addComment = () => run(async () => { await post(`/work-groups/${id}/comments`, { body: comment }); setComment(''); });

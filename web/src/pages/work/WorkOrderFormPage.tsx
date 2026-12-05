@@ -19,7 +19,9 @@ import { CodeSelect } from '@/components/CodeSelect';
 import { EmployeePicker } from '@/components/EmployeePicker';
 import { AssetCheck } from '@/components/AssetCheck';
 import { teamOptions, useTeams } from '@/components/teams';
-import { dateTimeFormat, handleFormError, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
+import { dateTimeFormat, handleFormError, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
+import { useAuth } from '@/auth/AuthContext';
+import { duplicateSteps } from './safetyTab';
 import { listDefault, listItems } from '@/components/listLabels';
 import { formKey } from '@/components/formInit';
 
@@ -58,9 +60,12 @@ export function WorkOrderFormPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const editing = !!id;
+  const { terms } = useAuth();
   const { data: wo, isLoading } = useQuery({ queryKey: ['work-order', id], queryFn: () => get<WorkOrderDetail>(`/work-orders/${id}`), enabled: editing });
   const copyFrom = params.get('copyFrom');
   const { data: source } = useQuery({ queryKey: ['work-order', copyFrom], queryFn: () => get<WorkOrderDetail>(`/work-orders/${copyFrom}`), enabled: !!copyFrom && !editing });
+  // With isolation rows or permits still live the site can't change (0.40.0); an asset change within the site is free.
+  const siteLocked = editing && !!wo?.safety?.siteLocked;
   const assetParam = params.get('assetId');
   const { data: asset } = useQuery({ queryKey: ['asset', assetParam], queryFn: () => get<AssetDetail>(`/assets/${assetParam}`), enabled: !!assetParam && !editing });
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
@@ -105,7 +110,8 @@ export function WorkOrderFormPage() {
         ...empty, title: source.title, description: source.description ?? '', type: source.type, priority: source.priority, siteId: source.siteId,
         locationId: source.locationId ?? null, assetId: source.assetId ?? null, tradeId: source.tradeId ?? null, teamId: source.teamId ?? null,
         assigneeIds: source.assignees.map((a) => a.employeeId), estimatedHours: source.estimatedHours ?? '',
-        tasks: [...source.tasks].sort((a, b) => a.sequence - b.sequence).map((x) => x.description),
+        // The hazard steps stay behind: the copied safety plan adds each hazard once (0.40.0).
+        tasks: duplicateSteps(source.tasks),
         accessWindows: source.accessWindows ?? [], onlyWhenStopped: source.onlyWhenStopped ?? null, symptomId: source.symptomId ?? null, contractId: source.contractId ?? null,
         // 0.28.0: the Arabic title and the safety notes come along (the steps' Arabic texts are matched on the server).
         titleAr: source.titleAr ?? '', safetyNotes: source.safetyNotes ?? '', safetyNotesAr: source.safetyNotesAr ?? '',
@@ -132,8 +138,11 @@ export function WorkOrderFormPage() {
       managesCostCentre: true, // and the cost centre (0.20.0); empty on a new one takes the asset's or location's
     };
     try {
-      const r = editing ? await put<{ id: string }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string }>('/work-orders', body);
+      const r = editing ? await put<{ id: string }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string; skippedIsolationPoints?: number }>('/work-orders', body);
       notifySuccess(editing ? t('common.saved') : `${t('common.created')}: ${(r as { number?: string }).number ?? ''}`);
+      // Isolation points of the plans on another site were left out (0.40.0).
+      const skipped = (r as { skippedIsolationPoints?: number }).skippedIsolationPoints ?? 0;
+      if (skipped > 0) notifyWarning(t('safety.gate.skipped', { count: skipped }));
       await qc.invalidateQueries({ queryKey: ['work-orders'] });
       await qc.invalidateQueries({ queryKey: ['work-order'] });
       await qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -170,7 +179,8 @@ export function WorkOrderFormPage() {
             </Stack></Card>
             <Card><Stack gap="sm">
               <Title order={5}>{t('assets.placement')}</Title>
-              <PlacePicker mode="form" value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
+              {siteLocked && <TextInput label={terms.site} value={wo?.site.name ?? ''} disabled description={t('safety.gate.siteLocked')} />}
+              <PlacePicker mode="form" fixedSiteId={siteLocked ? wo?.siteId : undefined} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
                 onChange={(pv) => form.setValues(pv)} errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('assetId') }}
                 assetLabel={t('wo.asset')} initialAsset={wo?.asset ?? source?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
               <AssetCheck assetId={form.values.assetId} excludeWorkOrderId={id} />

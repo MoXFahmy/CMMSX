@@ -30,7 +30,7 @@ import { AccessWindowsList, StoppedBadge } from '@/components/AccessWindowsEdito
 import { FeedbackLine, RequestComments } from './RequestLoop';
 import { noteRequired } from './statusRules';
 import { TxTypeBadge } from '@/components/InventoryBadges';
-import { fmtDate, fmtDateTime, fmtMoney, fmtPrice, fmtQty, handleFormError, hoursText, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
+import { fmtDate, fmtDateTime, fmtMoney, fmtPrice, fmtQty, handleFormError, hoursText, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
 import { PlannedHoursCard, PlannedPartsCard, PlanVsActualCard } from './WorkOrderPlanning';
 import { GroupCard, TemplateCard } from './WorkOrderGroupBits';
 import { ChecklistPanel } from './ChecklistPanel';
@@ -46,6 +46,8 @@ import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
 import { CodeCheckPanel } from './CodeCheckPanel';
 import { CorrectCodesModal } from './CorrectCodesModal';
+import { GatedButton, SafetyTab } from './SafetyPanel';
+import { blockLines, movedOnHold } from './safetyTab';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={2}><Text className="cmx-label">{label}</Text><Text fz="sm" fw={500} style={{ whiteSpace: 'pre-wrap' }}>{children === undefined || children === null || children === '' ? '—' : children}</Text></Stack>;
@@ -73,6 +75,7 @@ export function WorkOrderDetailPage() {
   const refresh = async () => {
     await qc.invalidateQueries({ queryKey: ['work-order', id] });
     await qc.invalidateQueries({ queryKey: ['work-order-activity', id] });
+    await qc.invalidateQueries({ queryKey: ['work-order-safety', id] });
     await qc.invalidateQueries({ queryKey: ['work-orders'] });
     await qc.invalidateQueries({ queryKey: ['dashboard'] });
   };
@@ -90,7 +93,12 @@ export function WorkOrderDetailPage() {
     if (to === 'OnHold') return hold.open();
     // Cancelling asks for a reason; the organization may want a comment to reopen (0.10.0).
     if (to === 'Cancelled' || noteRequired(me?.tenant.settings.commentRequiredFor, w.status, to)) return setNoteFor(to);
-    try { await post(`/work-orders/${w.id}/status`, { status: to }); notifySuccess(t(`woStatus.${to}`)); await refresh(); } catch (e) { notifyError(e); }
+    try {
+      const r = await post<{ status?: string }>(`/work-orders/${w.id}/status`, { status: to });
+      // B1: a reopen whose permits or locks aren't ready is put on hold, not refused.
+      if (movedOnHold(to, r)) notifyWarning(t('safety.gate.reopenedHeld')); else notifySuccess(t(`woStatus.${to}`));
+      await refresh();
+    } catch (e) { notifyError(e); }
   };
   const label = (to: WorkOrderStatus) =>
     to === 'InProgress' && (w.status === 'OnHold' || w.status === 'Open') ? (w.status === 'OnHold' ? t('transition.resume') : t('transition.InProgress'))
@@ -112,8 +120,8 @@ export function WorkOrderDetailPage() {
           <Tooltip label={t('wo.printJobCard')}><ActionIcon variant="default" size="lg" component={Link} to={`/work-orders/${w.id}/print`} target="_blank" aria-label={t('wo.printJobCard')}>
             <IconPrinter size={16} /></ActionIcon></Tooltip>
           {primary.map((s) => { const Icon = transitionIcon[s] ?? IconCheck; return (
-            <Button key={s} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
-              onClick={() => move(s)}>{label(s)}</Button>); })}
+            <GatedButton key={s} lines={blockLines(w, s, t)} leftSection={<Icon size={16} />} variant={s === 'Completed' || (s === 'InProgress' && w.status !== 'Completed') ? 'filled' : 'default'}
+              onClick={() => void move(s)}>{label(s)}</GatedButton>); })}
           {(can(P.woEdit) || can(P.woDelete) || can(P.woCreate) || canCorrect || secondary.length > 0) && (
             <Menu position="bottom-end">
               <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
@@ -144,6 +152,7 @@ export function WorkOrderDetailPage() {
           <Tabs.Tab value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
           {can(P.inventoryView) && <Tabs.Tab value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
           <Tabs.Tab value="costs">{t('wo.costs')}</Tabs.Tab>
+          <Tabs.Tab value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
           <Tabs.Tab value="activity">{t('wo.activity')}</Tabs.Tab>
           <Tabs.Tab value="files">{t('wo.files')}</Tabs.Tab>
         </Tabs.List>
@@ -280,6 +289,7 @@ export function WorkOrderDetailPage() {
           <WorkOrderUnits w={w} canAct={can(P.woExecute) && can(P.inventoryTransact) && !locked} />
         </Stack></Tabs.Panel>
         <Tabs.Panel value="costs"><Stack><PlanVsActualCard w={w} currency={currency} /><CostsPanel w={w} canExec={canExec} onChange={refresh} currency={currency} /></Stack></Tabs.Panel>
+        <Tabs.Panel value="safety"><SafetyTab w={w} canExec={canExec} canEdit={can(P.woEdit) && isOpen} canManage={can(P.permitsManage)} onChange={refresh} onShowSteps={() => setTab('tasks')} /></Tabs.Panel>
         <Tabs.Panel value="activity"><ActivityPanel id={w.id} /></Tabs.Panel>
         <Tabs.Panel value="files"><Card><Attachments entityType="WorkOrder" entityId={w.id} canEdit={canExec} /></Card></Tabs.Panel>
       </Tabs>
@@ -554,7 +564,11 @@ function StatusNoteModal({ to, onClose, w, onDone }: { to: WorkOrderStatus; onCl
   const active = (reasons ?? []).filter((x) => x.isActive).map((x) => ({ ...x, name: pick(x.name, x.nameAr) }));
   const form = useForm({ initialValues: { cancelReasonId: null as string | null, note: '' } });
   const submit = form.onSubmit(async (v) => {
-    try { await post(`/work-orders/${w.id}/status`, { status: to, note: v.note, cancelReasonId: to === 'Cancelled' ? v.cancelReasonId : null }); notifySuccess(t(`woStatus.${to}`)); onClose(); await onDone(); }
+    try {
+      const r = await post<{ status?: string }>(`/work-orders/${w.id}/status`, { status: to, note: v.note, cancelReasonId: to === 'Cancelled' ? v.cancelReasonId : null });
+      if (movedOnHold(to, r)) notifyWarning(t('safety.gate.reopenedHeld')); else notifySuccess(t(`woStatus.${to}`));
+      onClose(); await onDone();
+    }
     catch (e) { handleFormError(form, e); }
   });
   return (

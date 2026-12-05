@@ -412,7 +412,7 @@ export type WorkOrderListItem = {
 /** A work order's checklist step (0.13.0 adds its type, answer, photos and follow-up). */
 export type WorkOrderStep = { id: string; sequence: number; description: string; /** 0.28.0 */ descriptionAr?: string | null; isDone: boolean; doneAt?: string; doneBy?: string; assetId?: string; reading?: string;
   remarks?: string; updatedAt?: string; updatedByName?: string; type: import('@/components/measure').StepType; unit?: string | null; decimals?: number | null;
-  measurementPointId?: string | null; meterId?: string | null; meterName?: string | null; photoRequired: boolean; beforeStart: boolean; followUpKind: FollowUpKind;
+  measurementPointId?: string | null; meterId?: string | null; meterName?: string | null; photoRequired: boolean; beforeStart: boolean; followUpKind: FollowUpKind; /** 0.40.0: the hazard this safety step came from. */ hazardId?: string | null;
   answer?: import('@/components/measure').StepAnswer | null; value?: number | null; textValue?: string | null; level?: import('@/components/measure').MeasureLevel | null;
   photos: { id: string; fileName: string; contentType: string }[]; followUp?: FollowUpLink | null };
 export type WorkOrderDetail = {
@@ -461,6 +461,8 @@ export type WorkOrderDetail = {
   group?: { id: string; number: string; title: string; comments: { id: string; body: string; userName?: string; createdAt: string }[] } | null;
   /** 0.31.0: its code check (null when it has none, or the check is off). */
   codeCheck?: CodeCheck | null;
+  /** 0.40.0: the permit and lock gate as it stands now, and what is still open on its safety plan. */
+  safety?: WorkOrderSafetySummary;
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
@@ -955,3 +957,18 @@ export type SafetySuggestion = {
   points: { id: string; code: string; where: string; reason: string }[];
   newPoints: { where: string; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod; reason: string }[];
 };
+
+/** A work order's permit and lock gate (0.40.0): the reasons are already worded for the reader. */
+export type WorkOrderSafetySummary = { gate: { reasons: string[]; completeReasons: string[] }; openItems: number; siteLocked: boolean };
+/** A permit as the work order's Safety tab lists it under its permit type. */
+export type SafetyPermit = { id: string; permitTypeId: string; number: string; status: PermitStatus; issuedAt: string | null; validTo: string | null; holderName: string };
+export type SafetyRequirement = { id: string; permitTypeId: string; code: string | null; name: string | null; source: string; permits: SafetyPermit[] };
+/** An isolation row of a work order and its lock's current cycle. */
+export type SafetyIsolation = {
+  id: string; isolationPointId: string; sequence: number; source: string; code: string; where: string; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod;
+  lockNumber: string | null; appliedAt: string | null; appliedByName: string | null; verifiedAt: string | null; verifiedByName: string | null;
+  removedAt: string | null; removedByName: string | null; signedOffAt: string | null; signedOffByName: string | null; sharedWith: string[]; rowVersion: string;
+};
+export type SafetyHazard = { stepId: string; hazardId: string; sequence: number; code: string | null; name: string | null; description: string; answered: boolean };
+/** GET /work-orders/{id}/safety: the Safety tab. */
+export type WorkOrderSafety = { hazards: SafetyHazard[]; requirements: SafetyRequirement[]; isolations: SafetyIsolation[]; planHasMore: boolean; gate: WorkOrderSafetySummary['gate'] };

@@ -107,7 +107,10 @@ function Adder({ label, options, onPick, extra }: { label: string; options: { va
   );
 }
 
-function HazardAdder({ held, onAdd }: { held: PlanItem[]; onAdd: (i: PlanItemInput) => void }) {
+/** What a plan already holds, by the id of each item: a work order's own plan is read the same way. */
+export type Held = Pick<PlanItem, 'hazardId' | 'permitTypeId' | 'isolationPointId'>;
+
+export function HazardAdder({ held, onAdd }: { held: Held[]; onAdd: (i: PlanItemInput) => void }) {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['hazards', 'active'], queryFn: () => get<Hazard[]>('/hazards', { active: true }) });
   const have = new Set(held.map((i) => i.hazardId));
@@ -115,7 +118,7 @@ function HazardAdder({ held, onAdd }: { held: PlanItem[]; onAdd: (i: PlanItemInp
     onPick={(id) => onAdd({ hazardId: id, fromAi: false })} />;
 }
 
-function TypeAdder({ held, onAdd }: { held: PlanItem[]; onAdd: (i: PlanItemInput) => void }) {
+export function TypeAdder({ held, onAdd }: { held: Held[]; onAdd: (i: PlanItemInput) => void }) {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['permit-types', 'active'], queryFn: () => get<PermitTypeRow[]>('/permit-types', { active: true }) });
   const have = new Set(held.map((i) => i.permitTypeId));
@@ -123,14 +126,14 @@ function TypeAdder({ held, onAdd }: { held: PlanItem[]; onAdd: (i: PlanItemInput
     onPick={(id) => onAdd({ permitTypeId: id, fromAi: false })} />;
 }
 
-/** Points of the asset's own site that are active and not in the plan; "New isolation point" makes one for this asset. */
-function PointAdder({ held, siteId, assetId, onAdd, onNew }: { held: PlanItem[]; siteId: string; assetId: string; onAdd: (i: PlanItemInput) => void; onNew: () => void }) {
+/** Points of the asset's own site that are active and not in the plan; "New isolation point" (where the plan can make one) makes one for this asset. */
+export function PointAdder({ held, siteId, assetId, onAdd, onNew }: { held: Held[]; siteId: string; assetId?: string | null; onAdd: (i: PlanItemInput) => void; onNew?: () => void }) {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['isolation-points', 'active', siteId], queryFn: () => get<IsolationPointRow[]>('/isolation-points', { siteId, active: true }) });
   const have = new Set(held.map((i) => i.isolationPointId));
   // The asset's own points first.
-  const points = (data ?? []).filter((p) => !have.has(p.id)).sort((a, b) => Number(b.assetId === assetId) - Number(a.assetId === assetId));
+  const points = (data ?? []).filter((p) => !have.has(p.id)).sort((a, b) => Number(!!assetId && b.assetId === assetId) - Number(!!assetId && a.assetId === assetId));
   return <Adder label={t('safety.plan.addPoint')} options={points.map((p) => ({ value: p.id, label: `${p.code} · ${pick(p.where, p.whereAr)}` }))}
     onPick={(id) => onAdd({ isolationPointId: id, fromAi: false })}
-    extra={<Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={onNew}>{t('safety.plan.newPoint')}</Button>} />;
+    extra={onNew && <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={onNew}>{t('safety.plan.newPoint')}</Button>} />;
 }
