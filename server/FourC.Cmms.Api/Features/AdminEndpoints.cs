@@ -345,6 +345,10 @@ public static class AdminEndpoints
             v.When(input.Settings.AiNameplateLimit < 0, "settings.aiNameplateLimit", "The limit can't be below 0.")
              .When(input.Settings.AiNameplateLimit > readingsCeiling, "settings.aiNameplateLimit", string.Format("The limit can be at most {0} a month.", readingsCeiling))
              .When(input.Settings.MainsFrequency is not (50 or 60), "settings.mainsFrequency", "The mains frequency is 50 or 60 Hz.");
+            // Manual readings (0.39.0) have their own ceiling too.
+            var manualCeiling = Math.Max(0, aiOptions.Value.ManualCeiling);
+            v.When(input.Settings.AiManualLimit < 0, "settings.aiManualLimit", "The limit can't be below 0.")
+             .When(input.Settings.AiManualLimit > manualCeiling, "settings.aiManualLimit", string.Format("The limit can be at most {0} a month.", manualCeiling));
             var t = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
             if (input.Settings.AiEnabled && !t.Settings.AiEnabled && !ai.Configured) v.Add("settings.aiEnabled", "AI isn't set up on this server.");
             // Inventory (0.34.0): shares, intervals, daily lines, condition rates and the shipment prefix.
@@ -467,6 +471,8 @@ public static class AdminEndpoints
             var ct = CancellationToken.None;
             var created = await SampleData.SeedAsync(db, ct: ct);
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
+            // 0.39.0: five failure modes with their tasks, so the FMEA has something to show. Nothing is made when the category already has some.
+            await db.InTransactionAsync(tk => SampleFmea.SeedAsync(db, tk), ct);
             await DueBackfill.RunAsync(db, ct);
             // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
             // is logged and the nightly run catches up.

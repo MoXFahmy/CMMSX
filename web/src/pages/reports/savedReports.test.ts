@@ -88,10 +88,10 @@ describe('period presets', () => {
 });
 
 describe('choices of the report view', () => {
-  const view = { hasRange: true, preset: 'last90', from: '2026-09-06', to: '2026-12-04', siteId: 's1', groupBy: 'month', days: '180', assetId: '', year: '', components: '', costCentreId: '', assetGroupId: '' };
+  const view = { hasRange: true, preset: 'last90', from: '2026-09-06', to: '2026-12-04', siteId: 's1', groupBy: 'month', days: '180', assetId: '', year: '', components: '', costCentreId: '', assetGroupId: '', categoryId: '' };
 
   it('save a preset instead of its dates', () => {
-    expect(choicesFromView(view)).toEqual<ReportChoices>({ preset: 'last90', from: null, to: null, siteId: 's1', groupBy: 'month', days: 180, assetId: null, year: null, components: null, costCentreId: null, assetGroupId: null });
+    expect(choicesFromView(view)).toEqual<ReportChoices>({ preset: 'last90', from: null, to: null, siteId: 's1', groupBy: 'month', days: 180, assetId: null, year: null, components: null, costCentreId: null, assetGroupId: null, categoryId: null });
   });
 
   it('save the dates when the period is custom, and no period for a report without one', () => {
@@ -101,6 +101,13 @@ describe('choices of the report view', () => {
 
   it('keep a chosen year, asset and components switch', () => {
     expect(choicesFromView({ ...view, year: '2025', assetId: 'a1', components: 'true' })).toMatchObject({ year: 2025, assetId: 'a1', components: true });
+  });
+
+  it('keep a chosen category and put it back in the address (0.39.0)', () => {
+    const choices = choicesFromView({ ...view, categoryId: 'c1' });
+    expect(choices.categoryId).toBe('c1');
+    expect(paramsFromChoices(choices).categoryId).toBe('c1');
+    expect(paramsFromChoices(choicesFromView(view)).categoryId).toBeUndefined();
   });
 
   it('fill the view again through its address', () => {
@@ -126,6 +133,11 @@ describe('opening a saved report', () => {
     expect(q.get('preset')).toBe('ytd');
     expect(q.get('siteId')).toBe('s1');
     expect(q.get('cols')).toBe('asset,cost');
+  });
+
+  it('keeps the category in the link (0.39.0)', () => {
+    const q = new URLSearchParams(savedLink({ ...saved, reportKey: 'fmea', choices: { preset: 'ytd', categoryId: 'c1' } }).split('?')[1]);
+    expect(q.get('categoryId')).toBe('c1');
   });
 
   it('has no columns in the link when it shows them all', () => {

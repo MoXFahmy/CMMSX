@@ -190,6 +190,8 @@ public static class PmEndpoints
                 || await db.MeasurementPoints.AnyAsync(p => p.AlarmLowTemplateId == id || p.AlertLowTemplateId == id || p.AlertHighTemplateId == id || p.AlarmHighTemplateId == id, ct)
                 || await db.PmTasks.AnyAsync(o => o.Id != id && o.Steps.Any(st => st.FollowUpTemplateId == id), ct))
                 throw new DomainException(UsedForFollowUps);
+            // Failure mode tasks made into or linked to this template lose the link in the same save, so the field audit records it (0.39.0).
+            foreach (var linked in await db.FailureModeTasks.Where(f => f.PmTaskId == id).ToListAsync(ct)) linked.PmTaskId = null;
             db.PmTasks.Remove(x);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -589,7 +591,7 @@ public static class PmEndpoints
         if (i.Parts is not null) UpdateParts(db, x, i.Parts);
     }
 
-    private static async Task<Validator> ValidateTaskAsync(TaskInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
+    internal static async Task<Validator> ValidateTaskAsync(TaskInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
     {
         var v = PmTaskRules(i);
         if (!string.IsNullOrWhiteSpace(i.Code) && await db.PmTasks.AnyAsync(x => x.Code == i.Code.Trim() && x.Id != id, ct)) v.Add("code", "Another task uses this number.");
@@ -796,7 +798,7 @@ public static class PmEndpoints
 
     /// <param name="keptHidden">Assets already on the round that the editor can't see (another branch): checked past the site limits.
     /// Every other asset must be one the editor sees.</param>
-    private static async Task<Validator> ValidateScheduleAsync(ScheduleInput i, Guid? id, CmmsDbContext db, AccessService access, CancellationToken ct, IReadOnlyCollection<Guid>? keptHidden = null)
+    internal static async Task<Validator> ValidateScheduleAsync(ScheduleInput i, Guid? id, CmmsDbContext db, AccessService access, CancellationToken ct, IReadOnlyCollection<Guid>? keptHidden = null)
     {
         var v = PmScheduleRules(i, id);
         if (!string.IsNullOrWhiteSpace(i.Code) && await Unique.ClashAsync(db.PmSchedules, x => x.Code == i.Code.Trim() && x.Id != id,

@@ -188,7 +188,7 @@ public static class ScheduleRender
         else { q.Add(("from", c.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))); q.Add(("to", c.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))); }
         q.AddRange([("siteId", c.SiteId?.ToString()), ("groupBy", c.GroupBy), ("days", c.Days?.ToString(CultureInfo.InvariantCulture)), ("assetId", c.AssetId?.ToString()),
             ("year", c.Year?.ToString(CultureInfo.InvariantCulture)), ("components", c.Components == true ? "true" : null), ("costCentreId", c.CostCentreId?.ToString()),
-            ("assetGroupId", c.AssetGroupId?.ToString())]);
+            ("assetGroupId", c.AssetGroupId?.ToString()), ("categoryId", c.CategoryId?.ToString())]);
         if (s.Columns is { Count: > 0 } cols) q.Add(("cols", string.Join(",", cols)));
         var query = string.Join("&", q.Where(p => !string.IsNullOrEmpty(p.Item2)).Select(p => $"{p.Item1}={Uri.EscapeDataString(p.Item2!)}"));
         return $"/reports/{Uri.EscapeDataString(s.ReportKey)}{(query.Length > 0 ? "?" + query : "")}";

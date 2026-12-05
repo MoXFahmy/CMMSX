@@ -18,6 +18,17 @@ import { AI_FEATURES, fmtUsd, usageColor, type AiCallRow, type AiUsageSummary } 
 
 const RESULT_COLOR: Record<AiCallRow['result'], string> = { Pending: 'gray', Answered: 'teal', Refused: 'orange', Failed: 'red', OverLimit: 'grape' };
 
+/** The month's nameplate readings and manual readings (0.39.0), each against its own limit, with their cost. */
+export function MonthLines({ u }: { u: Pick<AiUsageSummary, 'readings' | 'manuals'> }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Text fz="sm" data-testid="ai-readings-line">{t('ai.readingsOf', { used: u.readings.used, limit: u.readings.limit })} · {fmtUsd(u.readings.cost)}</Text>
+      <Text fz="sm" data-testid="ai-manuals-line">{t('ai.manualsOf', { used: u.manuals.used, limit: u.manuals.limit })} · {fmtUsd(u.manuals.cost)}</Text>
+    </>
+  );
+}
+
 /** Settings › AI usage (0.15.0): this month against the limit, the last twelve months, by feature and person, and every call. */
 export function AiUsageSettings() {
   const { t } = useTranslation();
@@ -58,7 +69,7 @@ export function AiUsageSettings() {
           <Title order={5}>{t('ai.thisMonth')}</Title>
           <Text fz="xl" fw={700}>{t('ai.usedOf', { used: u.used, limit: u.limit })}</Text>
           <Progress value={pct} color={usageColor(u.used, u.limit)} />
-          <Text fz="sm" data-testid="ai-readings-line">{t('ai.readingsOf', { used: u.readings.used, limit: u.readings.limit })} · {fmtUsd(u.readings.cost)}</Text>
+          <MonthLines u={u} />
           <Text c="dimmed" fz="sm">{t('ai.renewsOn', { date: fmtDate(u.renewsOn) })} · {t('ai.ceilingNote', { max: u.ceiling })}</Text>
         </Stack></Card>
         <Card><Stack gap="xs">

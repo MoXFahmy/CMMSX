@@ -38,6 +38,8 @@ public static class NameColumns
         (typeof(PurchaseOrderSignature), nameof(PurchaseOrderSignature.UserName), nameof(PurchaseOrderSignature.UserId)),
         (typeof(PurchaseRequest), nameof(PurchaseRequest.RequestedByName), nameof(PurchaseRequest.RequestedById)),
         (typeof(NameplateReading), nameof(NameplateReading.RequestedByName), nameof(NameplateReading.RequestedById)),
+        // 0.39.0: who asked for an FMEA draft or a manual reading.
+        (typeof(FmeaProposal), nameof(FmeaProposal.RequestedByName), nameof(FmeaProposal.RequestedById)),
         (typeof(PurchaseRequest), nameof(PurchaseRequest.DecidedByName), nameof(PurchaseRequest.DecidedById)),
         (typeof(PurchaseRequestComment), nameof(PurchaseRequestComment.UserName), nameof(PurchaseRequestComment.UserId)),
         (typeof(ContractAmendment), nameof(ContractAmendment.CreatedByName), null),

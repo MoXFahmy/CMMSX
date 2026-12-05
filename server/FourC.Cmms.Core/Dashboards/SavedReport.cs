@@ -4,7 +4,7 @@ namespace FourC.Cmms.Core.Dashboards;
 
 /// <summary>A report's choices as asked for (0.36.0). <paramref name="Preset"/>, when given, wins over From/To.</summary>
 public sealed record ReportChoices(string? Preset, DateOnly? From, DateOnly? To, Guid? SiteId, string? GroupBy, int? Days, Guid? AssetId, int? Year, bool? Components,
-    Guid? CostCentreId, Guid? AssetGroupId);
+    Guid? CostCentreId, Guid? AssetGroupId, Guid? CategoryId = null);
 
 /// <summary>
 /// A report saved under a name (0.36.0): the report, its choices (a period preset rather than dates, so it means the same next week), the

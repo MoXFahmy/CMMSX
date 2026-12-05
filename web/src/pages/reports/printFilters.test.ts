@@ -31,4 +31,9 @@ describe('printed report filters (0.14.0)', () => {
     expect(printFilters(g, { assetGroupId: 'g1' }, { assetGroup: 'Kitchen' }, t)).toEqual(['assetGroups.one: Kitchen']);
     expect(printFilters(g, {}, {}, t)).toEqual([]);
   });
+  it('names the category (0.39.0)', () => {
+    const c: ReportDef = { ...def, params: [{ name: 'categoryId', type: 'category' }] };
+    expect(printFilters(c, { categoryId: 'c1' }, { category: 'Pumps' }, t)).toEqual(['assets.category: Pumps']);
+    expect(printFilters(c, {}, {}, t)).toEqual([]);
+  });
 });

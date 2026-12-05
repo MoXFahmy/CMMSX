@@ -107,4 +107,77 @@ public class AnthropicAiClientTests
         Assert.False(AnthropicAiClient.IsRefusedRequest(new TimeoutException()));
         Assert.False(AnthropicAiClient.IsRefusedRequest(new AiUnavailableException("no answer")));
     }
+
+    /// <summary>0.39.0: a manual goes to Claude as a base64 PDF document block, before any photos and before the prompt text.</summary>
+    [Fact]
+    public void BuildRequest_puts_documents_first_then_images_then_text()
+    {
+        byte[] pdf = [0x25, 0x50, 0x44, 0x46, 0x2D, 1, 2, 3], jpeg = [1, 2, 3, 4];
+        var ask = Ask() with { Documents = [new AiDocument(pdf, "application/pdf")], Images = [new AiImage(jpeg, "image/jpeg")] };
+        var wire = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask, new AiOptions { Model = "claude-opus-5-5" }).RawBodyData))!.AsObject();
+        var content = Assert.Single(wire["messages"]!.AsArray())!["content"]!.AsArray();
+        Assert.Equal(3, content.Count);
+        Assert.Equal("document", content[0]!["type"]!.GetValue<string>());
+        Assert.Equal("base64", content[0]!["source"]!["type"]!.GetValue<string>());
+        Assert.Equal("application/pdf", content[0]!["source"]!["media_type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(pdf), content[0]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("image", content[1]!["type"]!.GetValue<string>());
+        Assert.Equal(Convert.ToBase64String(jpeg), content[1]!["source"]!["data"]!.GetValue<string>());
+        Assert.Equal("text", content[^1]!["type"]!.GetValue<string>());
+        Assert.Equal(ask.Prompt, content[^1]!["text"]!.GetValue<string>());
+
+        // A document alone: the document, then the text.
+        var only = JsonNode.Parse(JsonSerializer.Serialize(AnthropicAiClient.BuildRequest(ask with { Images = null }, new AiOptions()).RawBodyData))!.AsObject();
+        var blocks = Assert.Single(only["messages"]!.AsArray())!["content"]!.AsArray();
+        Assert.Equal(["document", "text"], blocks.Select(b => b!["type"]!.GetValue<string>()));
+    }
+
+    /// <summary>0.39.0: a PDF's bytes never reach a log line through ToString, of the document or of the question that carries it.</summary>
+    [Fact]
+    public void A_document_never_prints_its_bytes()
+    {
+        var bytes = Enumerable.Range(0, 300).Select(i => (byte)i).ToArray();
+        var document = new AiDocument(bytes, "application/pdf");
+        var text = document.ToString();
+        Assert.Contains("application/pdf", text);
+        Assert.Contains("300", text);
+        Assert.DoesNotContain(Convert.ToBase64String(bytes), text);
+        var ask = (Ask() with { Documents = [document] }).ToString();
+        Assert.DoesNotContain(Convert.ToBase64String(bytes), ask);
+        Assert.DoesNotContain(string.Join(", ", bytes.Skip(1).Take(20)), ask);
+    }
+
+    /// <summary>0.39.0: every feature keeps 45 s and one SDK retry; a long ask (a draft or a manual reading) has no SDK retry and its own whole-call limit.</summary>
+    [Fact]
+    public void Long_asks_have_no_retry_and_their_own_time_limit()
+    {
+        var o = new AiOptions();
+        Assert.Equal((1, TimeSpan.FromSeconds(45)), AnthropicAiClient.RequestLimits(Ask(), o));
+        Assert.Equal((0, TimeSpan.FromSeconds(600)), AnthropicAiClient.RequestLimits(Ask() with { Timeout = TimeSpan.FromSeconds(600) }, o));
+        Assert.Equal((0, TimeSpan.FromSeconds(180)), AnthropicAiClient.RequestLimits(Ask() with { Timeout = TimeSpan.FromSeconds(180) }, o));
+    }
+
+    /// <summary>
+    /// 0.39.0: a refused request carries the API's status and message (a manual reading tells "too long" from "unreadable" by them). The SDK's own
+    /// message may not hold the body's text, so the message comes from the body's <c>error.message</c> when there is one.
+    /// </summary>
+    [Fact]
+    public void Api_error_carries_status_and_message()
+    {
+        const string body = "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 250000 tokens > 200000 maximum\"}}";
+        var api = AnthropicExceptionFactory.CreateApiException(HttpStatusCode.BadRequest, body);
+        foreach (var e in new Exception[] { api, new InvalidOperationException("wrapped", api) })
+        {
+            var (status, message) = Assert.NotNull(AnthropicAiClient.ApiError(e));
+            Assert.Equal(400, status);
+            Assert.Contains("prompt is too long", message);
+        }
+        Assert.Equal(413, AnthropicAiClient.ApiError(AnthropicExceptionFactory.CreateApiException(HttpStatusCode.RequestEntityTooLarge, "{}"))!.Value.Status);
+        Assert.Null(AnthropicAiClient.ApiError(new HttpRequestException("network")));
+
+        // The exception's own message only "Bad Request": the text is the body's error.message; without one, the message as it is.
+        Assert.Equal("prompt is too long: 250000 tokens > 200000 maximum", AnthropicAiClient.ApiMessage("Bad Request", body));
+        Assert.Equal("Bad Request", AnthropicAiClient.ApiMessage("Bad Request", "<html>bad gateway</html>"));
+        Assert.Equal("Bad Request", AnthropicAiClient.ApiMessage("Bad Request", null));
+    }
 }

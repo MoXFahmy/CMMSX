@@ -87,7 +87,8 @@ describe('rangeText', () => {
 describe('readButton', () => {
   const status = (over: Partial<AiStatus> = {}, readings: Partial<AiStatus['readings']> = {}): AiStatus => ({
     configured: true, enabled: true, ceiling: 300, limit: 300, used: 0, renewsOn: '2027-01-01',
-    readings: { available: true, ceiling: 2000, limit: 2000, used: 5, renewsOn: '2027-01-01', ...readings }, ...over,
+    readings: { available: true, ceiling: 2000, limit: 2000, used: 5, renewsOn: '2027-01-01', ...readings },
+    manuals: { available: true, ceiling: 20, limit: 20, used: 0, renewsOn: '2027-01-01' }, ...over,
   });
 
   it('shows the button to people who may record, while readings are on', () => {

@@ -11,6 +11,8 @@ import { AssetsPage } from './pages/assets/AssetsPage';
 import { AssetDetailPage } from './pages/assets/AssetDetailPage';
 import { ComparePage } from './pages/assets/ComparePage';
 import { AssetHealthPage } from './pages/assets/AssetHealthPage';
+import { FmeaListPage } from './pages/fmea/FmeaListPage';
+import { FmeaPage } from './pages/fmea/FmeaPage';
 import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { AccessReviewPage } from './pages/settings/AccessReviewPage';
@@ -108,6 +110,8 @@ export function App() {
         <Route path="assets/new" element={<AssetFormPage />} />
         <Route path="assets/compare" element={<ComparePage />} />
         <Route path="assets/health" element={<AssetHealthPage />} />
+        <Route path="failure-modes" element={<FmeaListPage />} />
+        <Route path="failure-modes/:categoryId" element={<FmeaPage />} />
         <Route path="assets/:id" element={<AssetDetailPage />} />
         <Route path="assets/:id/edit" element={<AssetFormPage />} />
         <Route path="work-orders" element={<WorkOrdersPage />} />

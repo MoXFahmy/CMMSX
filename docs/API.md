@@ -246,6 +246,55 @@ edited after the proposal, so it was left alone) or `SkippedGone` (the level was
 
 The reports `stock-recommendations` (filter: `siteId`) and `critical-spares` (filter: `siteId`) run through the usual reports endpoints, and need `inventory.view`.
 
+## Failure modes and maintenance strategies (0.39.0)
+
+Reads need `assets.view`. Saving, deleting, asking for an AI draft or a manual reading, dismissing and trying again need `fmea.manage`. Making a template
+and PMs from a task, and adding the templates of a manual reading, need `fmea.manage` **and** `pm.manage`. The PM review needs `pm.view`, and Apply
+`pm.manage`. Keys follow the asset endpoints' rules. Failure modes are organization-wide (no site filter): their history numbers (`breakdowns`,
+`history`, the report) count every site, as numbers only. Adopting and the PM review follow the account's site filter. The guide is [FMEA.md](FMEA.md).
+
+Enum values travel as text. **`band`** is `Low`, `Medium` or `High` (RPN under 100, 100 to 199, 200 and over). **`strategy`** is `Inspect`, `ConditionCheck`,
+`Service`, `Replace`, `Test`, `RunToFailure` or `Redesign` (the last two have no interval). **`unit`** is `Day`, `Week`, `Month` or `Year`. **`source`** of a
+mode is `Manual` or `AiDraft`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /api/failure-modes/categories` | The active categories as `FmeaCategoryRow`: `id`, `code`, `name`, `modes`, `highestRpn`, `highestBand`, `high` (modes at 200 or more), `severe` (Severity 9 or more), `tasksAdopted`, `tasks`. `search`; `sort` = `name` (default: highest RPN first). |
+| `GET /api/failure-modes` | A category's modes, highest RPN first (`categoryId` required; `band` = `high`, `medium` or `low`; `inactive=true` includes inactive modes). Answers `{ categoryId, categoryCode, categoryName, rows }`; a row is `FailureModeRow`: `id`, `sequence`, `name`, `nameAr`, `severity`, `occurrence`, `detection`, `rpn`, `band`, `severe`, `codes` (how many cause codes are linked), `breakdowns` (last 12 months), `tasksAdopted`, `tasks`, `isActive`. |
+| `GET /api/failure-modes/history` | The history line for cause codes being picked: `categoryId`, `codeIds` (comma-separated). Answers `{ breakdowns, countedAssets, perAssetYear, suggestedOccurrence }`; the last two are empty with no code or no counted asset. |
+| `GET /api/failure-modes/{id}` | One mode (`FailureModeDetail`): the ratings, `rpn`, `band`, `severe`, `source`, `codes` (`id`, `code`, `name`, `isActive`; an inactive or deleted one stays listed), `tasks` (`id`, `sequence`, `description`, `descriptionAr`, `strategy`, `frequency`, `unit`, `tradeId`, `estimatedHours`, `steps` of `{ description, descriptionAr, type, unit }`, `template` = `{ id, code, name }` or empty), `history` and `rowVersion`. |
+| `POST /api/failure-modes` | Makes a mode: `{ assetCategoryId, name, nameAr, effect, causes, controls, severity, occurrence, detection (1 to 10), isActive, failureCodeIds, tasks }`. Answers 201 `{ id }`. Limits: 50 modes per category, 20 cause codes, 5 tasks, 30 steps a task, name 200, effect, causes and controls 1,000, task description 500; a catch-all or inactive cause code can't be linked; a run-to-failure or redesign task has no interval. |
+| `PUT /api/failure-modes/{id}` | Saves a mode. The cause codes and tasks sent **replace** what the mode had; a task sent with its `id` keeps its row and its template, a task not sent back is removed. The category does not change. `rowVersion` from the read: an old one answers 409 "This failure mode was changed by someone else. Reload it." and changes nothing. Answers `{ id }`. |
+| `DELETE /api/failure-modes/{id}` | Deletes a mode (soft). The work templates and PMs made from its tasks stay. 204. |
+| `GET /api/failure-modes/{id}/tasks/{taskId}/adopt-assets` | The assets the adopt dialog offers: the category's counted assets (not disposed, not spare units) on the account's sites, grouped as `[{ siteId, siteName, assets: [{ id, assetNumber, name }] }]`. Needs `fmea.manage`. |
+| `POST /api/failure-modes/{id}/tasks/{taskId}/adopt` | "Make template and PMs", in one transaction: `{ existingTemplateId` **or** `code` and `name` for a new template, `assetIds`, `style` (`PerAsset` (default) or `RoundPerSite`), `frequency`, `unit`, `startDate`, `leadDays }`. The interval defaults to the task's, the start date to the organization's today, the lead time to 7 days. PMs are fixed-interval, Scheduled basis, priority Medium. No `assetIds` makes the template only. Answers `{ template: { id, code }, schedules: [{ id, code }] }`. Refused with nothing made: a deleted template, a task with no interval (when assets are ticked), a run-to-failure or redesign task with assets, an asset that is not a counted asset of the category or not on the account's sites, more than 500 PMs, any template or PM the usual rules refuse. A round holds up to 100 assets. Needs `fmea.manage` and `pm.manage`. |
+| `GET /api/failure-codes/linked-modes` | For the Causes list: `[{ failureCodeId, modes: ["Pumps: Bearing seizure", …] }]`, active modes only. Needs `workorders.view`. |
+| `POST /api/failure-modes/draft` | Asks for an AI draft of a category's modes: `{ categoryId }`. 202 `{ id }` (the proposal). 404 for an unknown category; 409 "An AI draft for this category is already being made." while one is open; 409 when the AI is off or not set up; 429 when this month's AI allowance is used up. |
+| `POST /api/failure-modes/manuals/{attachmentId}/read` | Asks for an AI reading of a category's PDF manual (an attachment of the category). 202 `{ id }`. 404 when it is not a PDF of a category; 409 "This manual is already being read."; 409 "AI isn't set up on this server." when it has no key, 409 "Manual readings are off for this organization." (AI off or the limit 0); 429 when this month's manual readings are used up. |
+| `GET /api/failure-modes/proposals` | The proposals, newest first: `categoryId` and/or `attachmentId` (one of them is required). Each is `{ id, kind, status, attachmentId, fileName, requestedByName, createdAt, error, canRetry, open, added, dismissed }`. |
+| `GET /api/failure-modes/proposals/{id}` | One proposal with its items: `{ id, kind, status, assetCategoryId, categoryCode, attachmentId, fileName, pageCount, error, items }`; an item is `{ id, sequence, kind, state, payload, createdId }`. `payload` is the checked mode with its tasks, or the template with its steps and pages (a page outside the file is left empty and shown as "page ?"). |
+| `POST /api/failure-modes/proposals/{id}/add-modes` | "Add ticked" of a draft: `{ itemIds }`. Makes the ticked open items failure modes (source `AiDraft`) with their links and tasks, through the same rules as a save. 200 `{ created }`. 409 when the proposal is not Ready (already handled). |
+| `POST /api/failure-modes/proposals/{id}/add-templates` | "Add ticked" of a manual reading: `{ rows: [{ itemId, code, name, failureModeId, pageNumbers }] }`. Makes the ticked open items work templates (with " (p. N)" on steps whose page is known when `pageNumbers` is true) and, with a `failureModeId`, a *Service* task on that mode linked to the template. 200 `{ created }`. 409 "This proposal was already handled. Reload." when it is not Ready; 409 "This proposal was changed by someone else. Reload." when a dismiss crossed it. Needs `fmea.manage` and `pm.manage`. |
+| `POST /api/failure-modes/proposals/{id}/dismiss` | `{ itemIds }`. Dismisses the ticked open items; the proposal is `Closed` when none is open. Answers `{ dismissed, status }`. 400 "Tick at least one row to dismiss."; 409 "This proposal was changed by someone else. Reload." when another add or dismiss crossed it. |
+| `POST /api/failure-modes/proposals/{id}/retry` | Puts a **Failed** proposal back in the queue. 409 "Only a failed proposal can be tried again." for one still queued, working or ready, and 409 "This proposal was already handled. Reload." for a closed one; 409 when an equal one is open or the AI can't take it now (as asking). Answers `{ id }`. |
+| `GET /api/pm-review` | The PM review: `siteId`, `suggestion` = `getDone`, `shorten`, `lengthen` or `all` (default: the three that ask for action; anything else answers 400 "Choose a suggestion from the list."), `page`, `pageSize` (up to 100). Answers `{ counts, total, rows }`; `counts` is `{ getDone, shorten, lengthen, none, tooNew }` over all the PMs the account sees, `total` counts the rows the filter keeps. A row has `scheduleId`, `code`, `name`, `siteName`, `templateName`, `assetsCovered`, `frequency`, `unit`, `suggestedFrequency`, `suggestedUnit` (for Shorten and Lengthen only), `suggestion` (`None`, `GetDone`, `Shorten`, `Lengthen` or `TooNew`), `compliance` (0 to 1, empty when no PM fell due), `completedVisits`, `findings`, `linkedBreakdowns`, `reasons` (sentences in the account's language) and `rowVersion`. |
+| `POST /api/pm-review/{scheduleId}/apply` | Changes the PM's interval only: `{ frequency (1 to 1000), unit, rowVersion }`. The next due date stays. 400 for a PM that is not fixed-interval, or an interval its even spread can't fit; 409 "This PM was changed since the review was worked out. Reload." when `rowVersion` is old. Answers `{ id }`. Needs `pm.manage`. |
+
+**`status` of a proposal** is `Queued` (waiting for the worker), `Reading` (with the AI), `Ready` (has rows to check), `Failed` (see `error`) or `Closed`
+(every row added or dismissed). **`kind`** is `Draft` or `Manual`. **`state` of an item** is `Open`, `Added` or `Dismissed`, and the item's **`kind`**
+is `Mode` or `Template`. **`error`** is a sentence in the account's language, such as "The AI answer was cut off. Try again, or use a shorter part of the
+manual." (a draft's cut-off says "The AI answer was too long and was cut off."), "Manual readings are off for this organization.", "The manual is too long to read in one go. Upload the maintenance chapter on its own.", "The AI assistant couldn't help with this manual." or
+"The AI assistant didn't answer. Try again."; **`canRetry`** is true only for the last one.
+
+**Manuals.** A category's manuals are its attachments (`entityType` = `AssetCategory`, through the usual attachments endpoints): viewing needs
+`assets.view`, adding and removing `fmea.manage`. Only PDFs are accepted: a larger file than 20 MB answers "This manual is larger than 20 MB. Upload the
+maintenance chapter on its own.", and a file that is not a PDF (by its type and its first bytes) "Only PDF manuals can be added to a category."
+
+**Report.** `fmea` (Reliability; filter: `categoryId`) runs through the usual reports endpoints and needs `assets.view`.
+
+**AI usage.** `GET /api/ai/usage` and the AI settings also answer the manual readings pool (`manuals`: `limit`, `ceiling`, `used`, `cost`). The setting is
+`aiManualLimit` (empty = the server's ceiling, 0 = off). See [AI_ASSISTANT.md](AI_ASSISTANT.md#failure-mode-drafts-and-manual-readings-0390).
+
 ## Examples
 
 Open work orders:

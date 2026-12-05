@@ -44,10 +44,13 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, ISer
         if (c.CostCentreId is { } centre && def.Params.Any(p => p.Type == "costCentre") && !await db.CostCentres.AnyAsync(x => x.Id == centre, ct)) return new ReportOutcome.NotFound();
         var byGroup = def.Params.Any(p => p.Type == "assetGroup") ? c.AssetGroupId : null;
         if (byGroup is { } grp && !await db.AssetGroups.AnyAsync(x => x.Id == grp, ct)) return new ReportOutcome.NotFound();
+        // 0.39.0: an asset category, for the FMEA report; one that doesn't exist is refused like an unknown asset group.
+        var byCategory = def.Params.Any(p => p.Type == "category") ? c.CategoryId : null;
+        if (byCategory is { } cat && !await db.AssetCategories.AnyAsync(x => x.Id == cat, ct)) return new ReportOutcome.NotFound();
         var y = DefaultYear(c.Year, today);
         if (def.Params.Any(p => p.Type == "year") && y is < 2000 or > 2100) throw new DomainException(ChooseYear);
         // The organization's names for types, priorities, statuses and criticality (0.21.0) label the rows.
-        var a = new ReportArgs(f, t, c.SiteId, gb, Math.Clamp(c.Days ?? 180, 1, 3650), c.AssetId, y, c.Components == true, c.CostCentreId, orgSettings, byGroup);
+        var a = new ReportArgs(f, t, c.SiteId, gb, Math.Clamp(c.Days ?? 180, 1, 3650), c.AssetId, y, c.Components == true, c.CostCentreId, orgSettings, byGroup, byCategory);
         ReportResult r = key switch
         {
             "wo-backlog" => await BacklogAsync(db, a, ct),
@@ -71,6 +74,7 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, ISer
             "assets-by-category" => await AssetsAsync(db, a, ct),
             "asset-risk" => await AssetHealthReports.RiskAsync(db, a, ct),
             "maintenance-replacement" => await AssetHealthReports.ReplacementAsync(db, a, ct),
+            "fmea" => await Fmea.FmeaReport.RunAsync(db, a, ct),
             "stock-valuation" => await ValuationAsync(db, a, ct),
             "stock-reorder" => await ReorderAsync(db, a, ct),
             "parts-consumption" => await ConsumptionAsync(db, a, ct),

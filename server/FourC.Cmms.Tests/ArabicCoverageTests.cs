@@ -376,7 +376,7 @@ public class ArabicCoverageTests(Xunit.Abstractions.ITestOutputHelper output)
     /// each one is still used there); anything else in Latin letters in an Arabic result is English left over.
     /// </summary>
     internal static readonly string[] KeptLatin =
-        ["multipart/form-data", "yyyy-mm-dd", "Africa/Cairo", "4CSQL", "CMX", "CWorks", "MTBF", "MTTR", "JPEG", "PNG", "WebP", "WebM", "MOV", "PDF", "Excel", "Word", "xlsx", "csv", "json", "modifiedSince", "ISO"];
+        ["multipart/form-data", "yyyy-mm-dd", "Africa/Cairo", "4CSQL", "CMX", "CWorks", "MTBF", "MTTR", "JPEG", "PNG", "WebP", "WebM", "MOV", "PDF", "Excel", "Word", "xlsx", "csv", "json", "modifiedSince", "ISO", "RPN", "FMEA"];
 
     /// <summary>The runs of three or more Latin letters left in an Arabic result, apart from <see cref="KeptLatin"/>.</summary>
     internal static List<string> EnglishLeft(string arabic)

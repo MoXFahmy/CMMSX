@@ -96,6 +96,8 @@ public static class Permissions
     public const string AssetsTransfer = "assets.transfer";
     /// <summary>Read nameplates and save the proposed values (0.32.0).</summary>
     public const string AssetsNameplate = "assets.nameplate";
+    /// <summary>Edit failure modes, ask for AI drafts and manual readings, and add or dismiss what they propose (0.39.0).</summary>
+    public const string FmeaManage = "fmea.manage";
     public const string PeopleView = "people.view";
     public const string PeopleManage = "people.manage";
     public const string RequestsView = "requests.view";
@@ -152,6 +154,7 @@ public static class Permissions
         new(AssetsDelete, "Assets", "Delete assets"),
         new(AssetsTransfer, "Assets", "Transfer assets between locations"),
         new(AssetsNameplate, "Assets", "Record nameplates"),
+        new(FmeaManage, "Assets", "Manage failure modes and strategies"),
         new(PeopleView, "People", "View employees and trades"),
         new(PeopleManage, "People", "Manage employees, trades and rates"),
         new(RequestsView, "Work requests", "View all work requests (everyone sees their own)"),

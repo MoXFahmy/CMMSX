@@ -3,7 +3,7 @@ import { del, get, post, put } from '@/api/client';
 /** A report's choices as the server keeps them (0.36.0). A preset, when there is one, stands in for the dates. */
 export type ReportChoices = {
   preset?: string | null; from?: string | null; to?: string | null; siteId?: string | null; groupBy?: string | null; days?: number | null; assetId?: string | null;
-  year?: number | null; components?: boolean | null; costCentreId?: string | null; assetGroupId?: string | null;
+  year?: number | null; components?: boolean | null; costCentreId?: string | null; assetGroupId?: string | null; categoryId?: string | null;
 };
 
 export type SavedReport = {
@@ -66,7 +66,7 @@ export function shownColumns<T extends { key: string }>(columns: T[], chosen: st
 /** What the report view has chosen, as it holds it: text boxes, the empty string for "not chosen". */
 export type ViewChoices = {
   hasRange: boolean; preset: string; from: string; to: string; siteId?: string; groupBy?: string; days?: string | number; assetId?: string; year?: string;
-  components?: string; costCentreId?: string; assetGroupId?: string;
+  components?: string; costCentreId?: string; assetGroupId?: string; categoryId?: string;
 };
 
 /** The choices to save from the view: a preset instead of its dates; anything not chosen is left out. */
@@ -78,7 +78,7 @@ export function choicesFromView(v: ViewChoices): ReportChoices {
     from: v.hasRange && !v.preset ? text(v.from) : null,
     to: v.hasRange && !v.preset ? text(v.to) : null,
     siteId: text(v.siteId), groupBy: text(v.groupBy), days: num(v.days), assetId: text(v.assetId), year: num(v.year),
-    components: v.components === 'true' ? true : null, costCentreId: text(v.costCentreId), assetGroupId: text(v.assetGroupId),
+    components: v.components === 'true' ? true : null, costCentreId: text(v.costCentreId), assetGroupId: text(v.assetGroupId), categoryId: text(v.categoryId),
   };
 }
 
@@ -88,7 +88,7 @@ export function paramsFromChoices(c: ReportChoices): Record<string, string> {
   const add = (k: string, v: string | number | boolean | null | undefined) => { if (v !== null && v !== undefined && v !== '' && v !== false) out[k] = String(v); };
   if (c.preset) add('preset', c.preset); else { add('from', c.from); add('to', c.to); }
   add('siteId', c.siteId); add('groupBy', c.groupBy); add('days', c.days); add('assetId', c.assetId); add('year', c.year);
-  add('components', c.components); add('costCentreId', c.costCentreId); add('assetGroupId', c.assetGroupId);
+  add('components', c.components); add('costCentreId', c.costCentreId); add('assetGroupId', c.assetGroupId); add('categoryId', c.categoryId);
   return out;
 }
 

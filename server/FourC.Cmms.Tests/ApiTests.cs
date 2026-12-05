@@ -48,6 +48,7 @@ public class ApiFixture : IAsyncLifetime
             b.UseSetting("Import:SchedulerAutoRun", "false"); // 4CSQL checks and imports (0.29.7) start when a test runs LegacyImportScheduler.RunOnceAsync
             b.UseSetting("CodeCheck:AutoRun", "false"); // past code check runs (0.31.0) are done when a test runs CodeCheckRunWorker.RunNextAsync
             b.UseSetting("Nameplate:AutoRun", "false"); // nameplate readings (0.32.0) are read when a test runs NameplateReadingWorker.RunNextAsync
+            b.UseSetting("Fmea:AutoRun", "false"); // FMEA proposals (0.39.0) are made when a test runs FmeaProposalWorker.RunNextAsync
             // Public sign-up has been closed by default since 0.29.4 (CWorks creates every organization); the tests create theirs through it,
             // so it is open here (set before Configure, so a fixture can close it again).
             if (OpenSignUp) b.UseSetting("Auth:AllowRegistration", "true");

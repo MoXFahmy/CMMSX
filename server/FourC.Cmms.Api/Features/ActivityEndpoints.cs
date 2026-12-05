@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -203,6 +204,21 @@ public static class ActivityLabels
             foreach (var x in await db.Users.IgnoreQueryFilters().Where(x => x.TenantId == tenant && u.Contains(x.Id)).Select(x => new { x.Id, x.FullName }).ToListAsync(ct)) labels[("AppUser", x.Id)] = x.FullName;
         if (byType.TryGetValue("Role", out var ro))
             foreach (var x in await db.Roles.IgnoreQueryFilters().Where(x => x.TenantId == tenant && ro.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync(ct)) labels[("Role", x.Id)] = x.Name;
+        // 0.39.0: a failure mode and an FMEA proposal are named by their category's code (both lifted, the organization matched on both).
+        if (byType.TryGetValue("FailureMode", out var fm))
+            foreach (var x in await (from m in db.FailureModes.IgnoreQueryFilters()
+                                     join k in db.AssetCategories.IgnoreQueryFilters() on m.AssetCategoryId equals k.Id
+                                     where m.TenantId == tenant && k.TenantId == tenant && fm.Contains(m.Id)
+                                     select new { m.Id, k.Code, Name = Bilingual.Arabic && m.NameAr != null ? m.NameAr : m.Name }).ToListAsync(ct))
+                labels[("FailureMode", x.Id)] = $"{x.Code} · {x.Name}";
+        if (byType.TryGetValue("FmeaProposal", out var fp))
+            foreach (var x in await (from f in db.FmeaProposals.IgnoreQueryFilters()
+                                     join k in db.AssetCategories.IgnoreQueryFilters() on f.AssetCategoryId equals k.Id
+                                     where f.TenantId == tenant && k.TenantId == tenant && fp.Contains(f.Id)
+                                     select new { f.Id, k.Code, f.Kind }).ToListAsync(ct))
+                labels[("FmeaProposal", x.Id)] = x.Code + " · " + Translator.T(x.Kind == FmeaProposalKind.Draft ? "AI draft" : "Manual reading");
+        // 0.39.0: a category's entries (its attachments, such as manuals) show the type's name, not the raw type.
+        if (byType.TryGetValue("AssetCategory", out var ac)) foreach (var id in ac) labels[("AssetCategory", id)] = Translator.T("Category");
         if (byType.ContainsKey("Tenant")) foreach (var id in byType["Tenant"]) labels[("Tenant", id)] = Translator.T("Organization settings");
         return labels;
     }

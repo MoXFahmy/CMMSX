@@ -56,7 +56,10 @@ public static class AiUsage
         // Nameplate readings (0.32.0) have a line of their own: their limit, this month's count and their cost.
         var readings = new { limit = status.Readings.Limit, ceiling = status.Readings.Ceiling, used = status.Readings.Used,
             cost = thisMonth.Where(r => r.Feature == AiFeature.Nameplate).Sum(r => r.EstimatedCost) };
-        return Results.Ok(new { status.Ceiling, status.Limit, status.Used, status.RenewsOn, readings, months, byFeature, byPerson });
+        // Manual readings (0.39.0) have a line of their own too, shaped like the readings' (a cut-off reading's cost is in it: the API billed it).
+        var manuals = new { limit = status.Manuals.Limit, ceiling = status.Manuals.Ceiling, used = status.Manuals.Used,
+            cost = thisMonth.Where(r => r.Feature == AiFeature.ManualReading).Sum(r => r.EstimatedCost) };
+        return Results.Ok(new { status.Ceiling, status.Limit, status.Used, status.RenewsOn, readings, manuals, months, byFeature, byPerson });
     }
 
     public static async Task<PagedResult<AiCallRow>> ListAsync(CmmsDbContext db, AiCallFilter f, int page, int size, CancellationToken ct, int maxPageSize = 500)

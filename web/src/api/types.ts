@@ -37,6 +37,8 @@ export type TenantSettings = {
   aiEnabled?: boolean; aiMonthlyLimit?: number | null;
   /** Nameplate readings a month (0.32.0): empty = the server's readings ceiling, 0 = off. And the mains frequency, 50 or 60 Hz. */
   aiNameplateLimit?: number | null; mainsFrequency?: 50 | 60;
+  /** Manual readings a month (0.39.0): empty = the server's manual ceiling, 0 = off. */
+  aiManualLimit?: number | null;
   emailEnabled: boolean; disabledEmails: string[];
   /** Who gets each work and request e-mail (0.10.0): event key → recipient kinds; an event not listed uses its defaults. */
   emailRecipients?: Record<string, string[]>;
@@ -187,6 +189,78 @@ export type AssetHealthResponse = AssetHealthDetail | { asOf: null };
 /** 0.37.0: the Asset health page. The map has 25 cells (consequence 1 to 5 across, likelihood 1 to 5 up), counts per risk band and the assets not scored. */
 export type HealthMapCell = { consequence: number; likelihood: number; count: number };
 export type HealthMap = { asOf: string | null; cells: HealthMapCell[]; bands: Record<RiskBand, number>; notScored: number };
+/** 0.39.0: failure modes (FMEA). The server writes the enums by name. */
+export type RpnBandName = 'High' | 'Medium' | 'Low';
+export const FMEA_STRATEGIES = ['Inspect', 'ConditionCheck', 'Service', 'Replace', 'Test', 'RunToFailure', 'Redesign'] as const;
+export type FmeaStrategy = (typeof FMEA_STRATEGIES)[number];
+export type FailureModeSource = 'Manual' | 'AiDraft';
+/** One category on the failure modes page: the worst RPN (with its band), how many modes are High or Severity 9+, and how many tasks became templates. */
+export type FmeaCategoryRow = { id: string; code: string; name: string; modes: number; highestRpn: number | null; highestBand: RpnBandName | null; high: number; severe: number; tasksAdopted: number; tasks: number };
+export type FailureModeRow = {
+  id: string; sequence: number; name: string; nameAr: string | null; severity: number; occurrence: number; detection: number; rpn: number; band: RpnBandName; severe: boolean;
+  codes: number; breakdowns: number; tasksAdopted: number; tasks: number; isActive: boolean;
+};
+export type FmeaListResponse = { categoryId: string; categoryCode: string; categoryName: string; rows: FailureModeRow[] };
+export type FailureModeCodeView = { id: string; code: string; name: string; isActive: boolean };
+export type FmeaTemplateLink = { id: string; code: string; name: string };
+/** A step of a recommended task: text, what it asks for (check, number or text here), and a unit for a number. */
+export type FmeaStep = { description: string; descriptionAr?: string | null; type: 'Check' | 'Number' | 'Meter' | 'Text'; unit?: string | null };
+export type FailureModeTaskView = {
+  id: string; sequence: number; description: string; descriptionAr: string | null; strategy: FmeaStrategy; frequency: number | null; unit: FrequencyUnit | null; tradeId: string | null;
+  estimatedHours: number | null; steps: FmeaStep[]; template: FmeaTemplateLink | null;
+};
+/** The 12-month breakdowns on a category's counted assets that have one of the linked cause codes (organization-wide), and the occurrence they suggest (null: nothing to go on). */
+export type FmeaHistoryView = { breakdowns: number; countedAssets: number; perAssetYear: number | null; suggestedOccurrence: number | null };
+export type FailureModeDetail = {
+  id: string; assetCategoryId: string; sequence: number; name: string; nameAr: string | null; effect: string | null; causes: string | null; controls: string | null;
+  severity: number; occurrence: number; detection: number; rpn: number; band: RpnBandName; severe: boolean; isActive: boolean; source: FailureModeSource;
+  codes: FailureModeCodeView[]; tasks: FailureModeTaskView[]; history: FmeaHistoryView; rowVersion: string;
+};
+export type FailureModeTaskInput = {
+  id?: string | null; description: string; descriptionAr?: string | null; strategy: FmeaStrategy; frequency?: number | null; unit?: FrequencyUnit | null; tradeId?: string | null;
+  estimatedHours?: number | null; steps?: FmeaStep[] | null;
+};
+export type FailureModeInput = {
+  assetCategoryId: string; name: string; nameAr?: string | null; effect?: string | null; causes?: string | null; controls?: string | null; severity: number; occurrence: number; detection: number;
+  isActive?: boolean; failureCodeIds?: string[] | null; tasks?: FailureModeTaskInput[] | null; rowVersion?: string | null;
+};
+// ---------------- Make template and PMs, manuals and the AI's proposals (0.39.0) ----------------
+export type AdoptAsset = { id: string; assetNumber: string; name: string };
+export type AdoptSite = { siteId: string; siteName: string; assets: AdoptAsset[] };
+/** The PM style by the name the server reads (the screen keeps 'perAsset' / 'roundPerSite' to itself). */
+export type AdoptStyleName = 'PerAsset' | 'RoundPerSite';
+export type AdoptInput = {
+  existingTemplateId: string | null; code: string | null; name: string | null; assetIds: string[] | null; style: AdoptStyleName; frequency: number | null; unit: FrequencyUnit | null;
+  startDate: string | null; leadDays: number | null;
+};
+export type AdoptRef = { id: string; code: string };
+export type AdoptResult = { template: AdoptRef; schedules: AdoptRef[] };
+export type FmeaProposalKind = 'Draft' | 'Manual';
+export type FmeaProposalStatus = 'Queued' | 'Reading' | 'Ready' | 'Failed' | 'Closed';
+export type FmeaItemKind = 'Mode' | 'Template';
+export type FmeaItemState = 'Open' | 'Added' | 'Dismissed';
+export type FmeaProposalRow = {
+  id: string; kind: FmeaProposalKind; status: FmeaProposalStatus; attachmentId: string | null; fileName: string | null; requestedByName: string; createdAt: string;
+  error: string | null; canRetry: boolean; open: number; added: number; dismissed: number;
+};
+/** One proposed row; its `payload` is the checked draft as stored (a {@link FmeaModeDraft} for a Mode, a {@link ManualTemplateDraft} for a Template). */
+export type FmeaItemView = { id: string; sequence: number; kind: FmeaItemKind; state: FmeaItemState; payload: unknown; createdId: string | null };
+export type FmeaProposalDetail = {
+  id: string; kind: FmeaProposalKind; status: FmeaProposalStatus; assetCategoryId: string; categoryCode: string; attachmentId: string | null; fileName: string | null;
+  pageCount: number | null; error: string | null; items: FmeaItemView[];
+};
+export type FmeaTaskDraft = { description: string; strategy: FmeaStrategy; frequency: number | null; unit: FrequencyUnit | null; estimatedHours: number | null; steps: FmeaStep[] };
+export type FmeaModeDraft = {
+  name: string; effect: string | null; causes: string | null; controls: string | null; severity: number; occurrence: number; detection: number; ratingReason: string | null;
+  failureCodeIds: string[]; tasks: FmeaTaskDraft[]; alreadyInFmea: boolean;
+};
+export type ManualStepDraft = { text: string; type: FmeaStep['type']; unit: string | null; page: number | null };
+export type ManualTemplateDraft = {
+  name: string; frequency: number | null; unit: FrequencyUnit | null; trade: string | null; estimatedHours: number | null; page: number | null; quote: string | null; steps: ManualStepDraft[];
+};
+/** A ticked template row of "Add ticked" on a manual reading, as the server reads it. */
+export type ManualAddRow = { itemId: string; code: string; name: string; failureModeId: string | null; pageNumbers: boolean };
+export type LinkedModesRow = { failureCodeId: string; modes: string[] };
 /** One line of the ranked list; `band` is the health band, `riskBand` the risk band. */
 export type HealthListRow = {
   assetId: string; assetNumber: string; name: string; siteName: string; categoryName: string | null; criticality: Criticality; consequence: number;
@@ -660,7 +734,7 @@ export type PoDetail = {
 };
 
 // ---------------- Reports ----------------
-export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup'; options?: { value: string; label: string }[]; default?: string | number };
+export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category'; options?: { value: string; label: string }[]; default?: string | number };
 export type ReportDef = { key: string; category: string; title: string; description: string; permission: string; params: ReportParam[] };
 export type ReportColumnType = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'hours' | 'plan';
 export type ReportResult = {
@@ -817,3 +891,17 @@ export type ApiKeyRow = {
   id: string; name: string; serviceAccountId: string; serviceAccountName?: string | null; prefix: string; readOnly: boolean; createdAt: string;
   createdByName?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; status: ApiKeyStatus;
 };
+
+/** The PM review (0.39.0): what the list suggests for a PM; the server writes these names. */
+export type ReviewSuggestionName = 'None' | 'GetDone' | 'Shorten' | 'Lengthen' | 'TooNew';
+export type PmReviewCounts = { getDone: number; shorten: number; lengthen: number; none: number; tooNew: number };
+export type PmReviewRow = {
+  scheduleId: string; code: string; name: string; siteName: string; templateName: string | null; assetsCovered: number; frequency: number; unit: FrequencyUnit;
+  suggestedFrequency: number | null; suggestedUnit: FrequencyUnit | null; suggestion: ReviewSuggestionName;
+  /** On-time visits out of every visit that fell due, 0 to 1; null when none did. */
+  compliance: number | null; completedVisits: number; findings: number; linkedBreakdowns: number;
+  /** Already worded for the reader, in the person's language. */
+  reasons: string[]; rowVersion: string;
+};
+export type PmReviewResponse = { counts: PmReviewCounts; total: number; rows: PmReviewRow[] };
+export type PmReviewApplyInput = { frequency: number; unit: FrequencyUnit; rowVersion: string };

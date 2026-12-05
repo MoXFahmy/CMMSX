@@ -135,6 +135,10 @@ services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Co
 // Nameplate readings (0.32.0): queued readings are read with Claude in the background, one at a time on each server; a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.Specifications.NameplateReadingWorker>();
 services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Specifications.NameplateReadingWorker>());
+// FMEA proposals (0.39.0): AI drafts and manual readings are made in the background, in two lanes, one proposal each at a time on each server;
+// a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Fmea.FmeaProposalWorker>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Fmea.FmeaProposalWorker>());
 // Client deletions (0.29.7): the console starts one, this worker removes the rows in small batches and resumes after a restart; a
 // singleton so the console can wake it and tests can run it.
 services.AddSingleton<ClientDeletionWorker>();
@@ -297,6 +301,8 @@ api.MapWorkOrderEndpoints();
 api.MapCodeEndpoints();
 FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
 FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
+FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
+FourC.Cmms.Api.Features.Fmea.PmReview.Map(api);
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();

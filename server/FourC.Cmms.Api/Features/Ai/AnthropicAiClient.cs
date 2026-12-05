@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Anthropic;
 using Anthropic.Exceptions;
@@ -11,15 +12,30 @@ namespace FourC.Cmms.Api.Features.Ai;
 /// Claude through the official Anthropic SDK (0.15.0). The fixed instructions and the organization's lists are cached; the answer
 /// follows a JSON schema; a policy decline is re-served server-side by Anthropic's default fallback; one retry at most and a time
 /// limit per call. Opus 5.5 always thinks, so no thinking setting is sent; effort sets how deep.
+/// 0.39.0: a long ask (<see cref="AiAsk.Timeout"/> set: an FMEA draft, a manual reading) is streamed and gathered into the final message, with no
+/// SDK retry (the worker's own waits retry) and its own time limit; every other ask keeps the non-streamed call, 45 s and one retry.
 /// </summary>
 public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
 {
-    private readonly Lazy<AnthropicClient> _client = new(() => new AnthropicClient
+    private readonly Lazy<AnthropicClient> _client = new(() => NewClient(options.Value, NormalLimits(options.Value)));
+
+    /// <summary>One SDK client per long-ask limit (today one: 600 s, for drafts and manual readings), so long asks don't each open their own connections.</summary>
+    private readonly ConcurrentDictionary<TimeSpan, AnthropicClient> _longClients = new();
+
+    private static AnthropicClient NewClient(AiOptions o, (int MaxRetries, TimeSpan Timeout) limits) => new()
     {
-        ApiKey = options.Value.ApiKey ?? "",
-        MaxRetries = 1,
-        Timeout = TimeSpan.FromSeconds(Math.Max(1, options.Value.TimeoutSeconds)),
-    });
+        ApiKey = o.ApiKey ?? "",
+        MaxRetries = limits.MaxRetries,
+        Timeout = limits.Timeout,
+    };
+
+    /// <summary>
+    /// The SDK's retries and time limit for <paramref name="ask"/> (0.39.0): one retry within the server's <see cref="AiOptions.TimeoutSeconds"/>
+    /// normally; none, within the ask's own <see cref="AiAsk.Timeout"/>, for a long ask.
+    /// </summary>
+    public static (int MaxRetries, TimeSpan Timeout) RequestLimits(AiAsk ask, AiOptions o) => ask.Timeout is { } t ? (0, t) : NormalLimits(o);
+
+    private static (int MaxRetries, TimeSpan Timeout) NormalLimits(AiOptions o) => (1, TimeSpan.FromSeconds(Math.Max(1, o.TimeoutSeconds)));
 
     public bool Configured => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
 
@@ -43,11 +59,22 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
         Betas = [AnthropicBeta.ServerSideFallback2026_07_01],
     };
 
-    /// <summary>The user message: the prompt string, or (with photos) the images in list order followed by one text block.</summary>
+    /// <summary>
+    /// The user message: the prompt string, or (with documents or photos) the documents (0.39.0: base64 PDFs), then the images, each in list order,
+    /// followed by one text block.
+    /// </summary>
     private static BetaUserMessageParam UserMessage(AiAsk ask)
     {
-        if (ask.Images is not { Count: > 0 } images) return new BetaUserMessageParam { Content = ask.Prompt };
+        var documents = ask.Documents ?? [];
+        var images = ask.Images ?? [];
+        if (documents.Count == 0 && images.Count == 0) return new BetaUserMessageParam { Content = ask.Prompt };
         var blocks = new List<BetaContentBlockParam>();
+        foreach (var document in documents)
+        {
+            if (!string.Equals(document.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Unsupported document type for Claude: " + document.MediaType, nameof(ask));
+            blocks.Add(new BetaRequestDocumentBlock { Source = new BetaBase64PdfSource { Data = Convert.ToBase64String(document.Data) } });
+        }
         foreach (var image in images)
             blocks.Add(new BetaImageBlockParam
             {
@@ -76,18 +103,67 @@ public sealed class AnthropicAiClient(IOptions<AiOptions> options) : IAiClient
         return false;
     }
 
+    /// <summary>
+    /// The API's HTTP status and error message behind <paramref name="e"/> (0.39.0), from the first <see cref="AnthropicApiException"/> among it and its
+    /// inner exceptions; null when there is none (network, time-out).
+    /// </summary>
+    public static (int Status, string Message)? ApiError(Exception e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+            if (x is AnthropicApiException api) return ((int)api.StatusCode, ApiMessage(api.Message, api.ResponseBody));
+        return null;
+    }
+
+    /// <summary>
+    /// The API's error text (0.39.0): the response body's <c>error.message</c> when it has one (the SDK's own message may be only "Bad Request"),
+    /// otherwise the exception's message; at most 1,000 characters.
+    /// </summary>
+    public static string ApiMessage(string? exceptionMessage, string? body)
+    {
+        string? text = null;
+        if (!string.IsNullOrWhiteSpace(body))
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("error", out var error)
+                    && error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String)
+                    text = message.GetString();
+            }
+            catch (JsonException) { }
+        text = string.IsNullOrWhiteSpace(text) ? exceptionMessage ?? "" : text;
+        return text.Length > 1000 ? text[..1000] : text;
+    }
+
     public async Task<AiReply> AskAsync(AiAsk ask, CancellationToken ct)
     {
         if (!Configured) throw new AiUnavailableException("AI isn't set up on this server.");
         BetaMessage m;
-        try { m = await _client.Value.Beta.Messages.Create(BuildRequest(ask, options.Value), ct); }
+        try
+        {
+            var request = BuildRequest(ask, options.Value);
+            m = ask.Timeout is { } limit
+                ? await _longClients.GetOrAdd(limit, _ => NewClient(options.Value, RequestLimits(ask, options.Value))).Beta.Messages.CreateStreaming(request, ct).Aggregate()
+                : await _client.Value.Beta.Messages.Create(request, ct);
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception e) when (IsRefusedRequest(e)) { throw new AiRequestRefusedException("Claude's API refused the request.", e); }
+        catch (Exception e) when (IsRefusedRequest(e))
+        {
+            var api = ApiError(e);
+            throw new AiRequestRefusedException("Claude's API refused the request.", e, api?.Status, api?.Message);
+        }
         catch (Exception e) when (e is not AiUnavailableException) { throw new AiUnavailableException("Claude didn't answer.", e); }
+        return ReplyOf(m);
+    }
 
-        var refused = m.StopReason is { } sr && sr.Raw() == "refusal";
-        var json = refused ? null : m.Content.Select(b => b.TryPickText(out var t) ? t.Text : null).FirstOrDefault(t => t is not null);
+    /// <summary>The reply for Claude's final message: refused (stop reason <c>refusal</c>) and cut off (0.39.0, <c>max_tokens</c>) carry no JSON.</summary>
+    private static AiReply ReplyOf(BetaMessage m)
+    {
+        var stop = m.StopReason is { } sr ? sr.Raw() : null;
+        var refused = stop == "refusal";
+        var cutOff = stop == "max_tokens";
+        var json = refused || cutOff ? null : m.Content.Select(b => b.TryPickText(out var t) ? t.Text : null).FirstOrDefault(t => t is not null);
         var u = m.Usage;
-        return new AiReply(refused, json, m.Model.Raw(), (int)u.InputTokens, (int)u.OutputTokens, (int)(u.CacheReadInputTokens ?? 0), (int)(u.CacheCreationInputTokens ?? 0));
+        return new AiReply(refused, json, m.Model.Raw(), (int)u.InputTokens, (int)u.OutputTokens, (int)(u.CacheReadInputTokens ?? 0), (int)(u.CacheCreationInputTokens ?? 0),
+            cutOff);
     }
 }

@@ -62,7 +62,7 @@ export function useAuth() {
 export const P = {
   dashboardView: 'dashboard.view', locationsView: 'locations.view', locationsManage: 'locations.manage',
   assetsView: 'assets.view', assetsCreate: 'assets.create', assetsEdit: 'assets.edit', assetsDelete: 'assets.delete',
-  assetsTransfer: 'assets.transfer', assetsNameplate: 'assets.nameplate', usersManage: 'users.manage', settingsManage: 'settings.manage',
+  assetsTransfer: 'assets.transfer', assetsNameplate: 'assets.nameplate', fmeaManage: 'fmea.manage', usersManage: 'users.manage', settingsManage: 'settings.manage',
   peopleView: 'people.view', peopleManage: 'people.manage', requestsView: 'requests.view', requestsCreate: 'requests.create', requestsManage: 'requests.manage',
   woView: 'workorders.view', woCreate: 'workorders.create', woEdit: 'workorders.edit', woExecute: 'workorders.execute', woClose: 'workorders.close', woDelete: 'workorders.delete', woLogForOthers: 'workorders.logForOthers',
   pmView: 'pm.view', pmManage: 'pm.manage', pmGenerate: 'pm.generate', metersRecord: 'meters.record',

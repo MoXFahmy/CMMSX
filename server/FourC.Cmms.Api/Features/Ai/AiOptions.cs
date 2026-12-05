@@ -11,6 +11,11 @@ public sealed class AiOptions
     public int MonthlyCeiling { get; set; } = 300;
     /// <summary>Nameplate readings (0.32.0) a month that any organization may use at most: a pool of its own, apart from <see cref="MonthlyCeiling"/>.</summary>
     public int NameplateCeiling { get; set; } = 2000;
+    /// <summary>
+    /// Manual readings (0.39.0) a month that any organization may use at most: a pool of its own, apart from <see cref="MonthlyCeiling"/>, so a few
+    /// big PDFs don't eat the shared allowance.
+    /// </summary>
+    public int ManualCeiling { get; set; } = 20;
     public decimal InputPrice { get; set; } = 4m;
     public decimal OutputPrice { get; set; } = 20m;
     public decimal CacheReadPrice { get; set; } = 0.2m;

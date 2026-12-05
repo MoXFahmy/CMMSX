@@ -35,6 +35,7 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ["open-purchase-orders"] = ["number", "supplier"],
         ["asset-risk"] = ["name", "site", "category"], // names people typed; the level, bands and contributor are CMX's words
         ["maintenance-replacement"] = ["name"],
+        ["fmea"] = ["category", "mode", "codes"], // the category's and the failure mode's names, and the cause codes; the band is a CMX word
     };
 
     /// <summary>Fixed words CMX writes into a report's data columns (a missing trade, a stop entered by hand…): never left in English for an Arabic reader.</summary>
@@ -82,6 +83,12 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var w = new Core.Work.WorkOrder { TenantId = o.Tenant, Number = "T-CANCELLED", Title = "Not needed", SiteId = a.SiteId, AssetId = asset, Type = Core.Work.WorkType.Corrective,
                 Status = Core.Work.WorkOrderStatus.Cancelled };
             db.WorkOrders.Add(w);
+            // The FMEA report has no rows until the sample data makes an FMEA (0.39.0 Task 14): one failure mode, with a cause code.
+            var category = await db.AssetCategories.IgnoreQueryFilters().Where(c => c.TenantId == o.Tenant).OrderBy(c => c.Name).FirstAsync();
+            var mode = new Core.Assets.FailureMode { TenantId = o.Tenant, AssetCategoryId = category.Id, Name = "Bearing seizure", Severity = 8, Occurrence = 5, Detection = 5, Source = Core.Assets.FailureModeSource.Manual };
+            var code = await db.FailureCodes.IgnoreQueryFilters().Where(c => c.TenantId == o.Tenant).OrderBy(c => c.Code).FirstAsync();
+            mode.Codes.Add(new Core.Assets.FailureModeCode { TenantId = o.Tenant, FailureCodeId = code.Id });
+            db.FailureModes.Add(mode);
             db.WorkOrderStatusChanges.Add(new Core.Work.WorkOrderStatusChange { TenantId = o.Tenant, WorkOrderId = w.Id, ToStatus = Core.Work.WorkOrderStatus.Cancelled, ChangedAt = now.AddDays(-5) });
             await db.SaveChangesAsync();
             return 0;
