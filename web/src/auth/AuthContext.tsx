@@ -72,4 +72,5 @@ export const P = {
   suppliersManage: 'suppliers.manage', reportsView: 'reports.view',
   contractsView: 'contracts.view', contractsManage: 'contracts.manage',
   dashboardsManage: 'dashboards.manage', bulletinManage: 'bulletin.manage',
+  permitsManage: 'permits.manage', permitsApprove: 'permits.approve', permitsIssue: 'permits.issue',
 } as const;

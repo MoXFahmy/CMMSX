@@ -14,6 +14,7 @@ const EDIT: Record<TranslationList, string> = {
   assets: P.assetsEdit, locations: P.locationsManage, parts: P.inventoryManage, categories: P.settingsManage, symptoms: P.settingsManage,
   causes: P.settingsManage, remedies: P.settingsManage, 'cancel-reasons': P.settingsManage, 'request-types': P.settingsManage,
   templates: P.pmManage, 'pm-schedules': P.pmManage, 'failure-modes': P.fmeaManage,
+  hazards: P.permitsManage, 'permit-types': P.permitsManage, 'isolation-points': P.permitsManage,
 };
 
 /** The review's main button text for each action. */

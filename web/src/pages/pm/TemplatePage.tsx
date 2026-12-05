@@ -8,6 +8,7 @@ import { IconTrash } from '@tabler/icons-react';
 import { del, get, post, put } from '@/api/client';
 import { type Lookup, type PmTaskDetail, type StepDetail } from '@/api/types';
 import { TemplateSteps } from './TemplateSteps';
+import { PlanPanel } from '@/pages/safety/PlanPanel';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { PartPicker } from '@/components/PartPicker';
@@ -135,6 +136,8 @@ export function TemplatePage() {
           <Stack gap="lg">
             {editing && <Card><Title order={5} mb="xs">{t('pm12.documents')}</Title><Text fz="xs" c="dimmed" mb="xs">{t('pm12.documentsHint')}</Text>
               <Attachments entityType="PmTask" entityId={id!} canEdit={editable} /></Card>}
+            {/* The plan sits inside the template's form: Enter in one of its pickers must not save the template. */}
+            {editing && <div onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') e.preventDefault(); }}><PlanPanel owner="template" id={id!} canEdit={can(P.permitsManage)} /></div>}
             {editing && x && (
               <Card p={0}>
                 <Title order={5} p="md" pb="xs">{t('pm12.usedBy')}</Title>

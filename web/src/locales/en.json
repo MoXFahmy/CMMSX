@@ -421,6 +421,7 @@
     "title": "Settings",
     "organization": "Organization",
     "categories": "Asset categories",
+    "safety": "Permits and safety",
     "customFields": "Custom fields",
     "users": "Users",
     "roles": "Roles & permissions",
@@ -625,11 +626,176 @@
     "Closed": "Closed",
     "Cancelled": "Cancelled"
   },
+  "safety": {
+    "tabs": {
+      "types": "Permit types",
+      "hazards": "Hazards",
+      "points": "Isolation points"
+    },
+    "standardList": "Add the standard list",
+    "standardNone": "Nothing to add: this organization already has the standard list.",
+    "standardAdded": "Added {{hazards}} hazards and {{types}} permit types.",
+    "inactiveHint": "Switch off to stop offering it on new plans. Plans and work orders that already have it keep it.",
+    "aiSuggested": "AI suggested",
+    "aiAddedBy": "AI suggested · added by {{name}}",
+    "addedBy": "Added by {{name}}",
+    "energy": {
+      "Electrical": "Electrical",
+      "Mechanical": "Mechanical",
+      "Hydraulic": "Hydraulic",
+      "Pneumatic": "Pneumatic",
+      "Chemical": "Chemical",
+      "Thermal": "Thermal",
+      "Gravity": "Gravity",
+      "Process": "Process",
+      "Radiation": "Radiation",
+      "Other": "Other"
+    },
+    "lock": {
+      "Padlock": "Padlock",
+      "BreakerLock": "Breaker lock",
+      "ValveLock": "Valve lock",
+      "PlugLock": "Plug lock",
+      "BlindFlange": "Blind flange",
+      "Other": "Other"
+    },
+    "verify": {
+      "TryStart": "Try to start",
+      "VoltageTest": "Voltage test",
+      "PressureGauge": "Pressure gauge",
+      "BleedPoint": "Bleed point",
+      "Visual": "Look at it",
+      "Other": "Other"
+    },
+    "hazards": {
+      "title": "Hazards",
+      "hint": "What can hurt people at work, and the precautions against it. {{count}} of {{max}}.",
+      "new": "New hazard",
+      "edit": "Edit hazard",
+      "none": "No hazards yet. Add the standard list to start.",
+      "precautions": "Precautions",
+      "precautionsHint": "One precaution per line.",
+      "precautionsAr": "Precautions (Arabic)",
+      "precautionCount_one": "{{count}} precaution",
+      "precautionCount_other": "{{count}} precautions",
+      "deleteBody": "Plans and work orders that already have it keep it."
+    },
+    "types": {
+      "title": "Permit types",
+      "hint": "Kinds of permit to work, and what each one asks for. {{count}} of {{max}}.",
+      "new": "New permit type",
+      "edit": "Edit permit type",
+      "none": "No permit types yet. Add the standard list to start.",
+      "maxValidity": "Longest validity (hours)",
+      "maxValidityHint": "A permit can last this long at most, from when it is issued (1 to 168).",
+      "maxValidityShort": "Longest validity",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "needsApproval": "Needs approval",
+      "needsApprovalHint": "Off: the permit can be issued as soon as it is requested.",
+      "noApproval": "No approval",
+      "approval": "Approval",
+      "gasTest": "Gas test",
+      "gasTestRequired": "A gas test is needed before the permit is issued",
+      "gasTestHint": "The latest test must be taken within the hour before the permit is issued, with every reading inside its limits.",
+      "noGasTest": "None",
+      "readingName": "Reading",
+      "unit": "Unit",
+      "min": "Lowest",
+      "max": "Highest",
+      "limitsHint": "A limit left empty is not checked. A reading equal to a limit passes.",
+      "addReading": "Add a gas reading",
+      "questions": "Questions",
+      "questionsHint": "Asked each time the permit is issued. Each must be answered Yes or Not applicable.",
+      "question": "Question",
+      "questionAr": "Question (Arabic)",
+      "addQuestion": "Add a question",
+      "extraSignatures": "Extra signatures",
+      "extraSignaturesHint": "People besides the issuer and the receiver who sign when the permit is issued, such as a fire watch.",
+      "role": "Role",
+      "roleAr": "Role (Arabic)",
+      "addRole": "Add a signature",
+      "deleteBody": "Work orders and plans that already have it keep it."
+    },
+    "points": {
+      "title": "Isolation points",
+      "hint": "Where energy is shut off and locked before work starts. Each point belongs to one site.",
+      "new": "New isolation point",
+      "edit": "Edit isolation point",
+      "none": "No isolation points found.",
+      "site": "Site",
+      "asset": "Asset",
+      "location": "Place",
+      "where": "Where",
+      "whereHint": "A short place, such as \"Main breaker of the pump panel\".",
+      "whereAr": "Where (Arabic)",
+      "energy": "Energy",
+      "lock": "Lock",
+      "verify": "How to check it is off",
+      "verifyNotes": "Check notes",
+      "verifyNotesAr": "Check notes (Arabic)",
+      "deleteBody": "A point with a lock on it can't be deleted."
+    },
+    "plan": {
+      "tab": "Safety",
+      "title": "Safety plan",
+      "assetHint": "Copied onto each new work order for this asset: its hazards, permit types and isolation points.",
+      "templateHint": "Copied onto each new work order made from this template: its hazards and permit types.",
+      "hazards": "Hazards",
+      "permitTypes": "Permit types",
+      "points": "Isolation points",
+      "noHazards": "No hazards.",
+      "noPermitTypes": "No permit types.",
+      "noPoints": "No isolation points.",
+      "addHazard": "Add a hazard",
+      "addPermitType": "Add a permit type",
+      "addPoint": "Add an isolation point",
+      "newPoint": "New isolation point",
+      "anotherSite": "On another site",
+      "usedBy": "Used by live permits: {{numbers}}"
+    },
+    "suggest": {
+      "button": "Suggest with AI",
+      "title": "Suggested safety plan",
+      "hint": "The assistant only suggests. Tick what you want and press Add ticked; nothing is added before that.",
+      "working": "The assistant is working…",
+      "failed": "The assistant couldn't suggest a plan",
+      "tryAgain": "Try again",
+      "nothing": "The assistant has nothing to suggest for this.",
+      "newPoints": "New isolation points",
+      "new": "New",
+      "needsSite": "Choose a site before adding new isolation points.",
+      "added_one": "{{count}} item added to the plan.",
+      "added_other": "{{count}} items added to the plan.",
+      "addTicked": "Add ticked"
+    }
+  },
+  "permitStatus": {
+    "Requested": "Requested",
+    "Approved": "Approved",
+    "Issued": "Issued",
+    "Suspended": "Suspended",
+    "Closed": "Closed",
+    "Cancelled": "Cancelled"
+  },
+  "permitAnswer": {
+    "Yes": "Yes",
+    "No": "No",
+    "NotApplicable": "Not applicable"
+  },
+  "permitSignatureRole": {
+    "Issuer": "Issuer",
+    "Receiver": "Receiver",
+    "Extra": "Extra signature",
+    "HandBack": "Hand-back",
+    "CloseIssuer": "Issuer at close"
+  },
   "holdReason": {
     "WaitingForParts": "Waiting for parts",
     "WaitingForApproval": "Waiting for approval",
     "WaitingForAccess": "Waiting for access",
     "WaitingForContractor": "Waiting for contractor",
+    "WaitingForPermit": "Waiting for a permit",
     "Other": "Other"
   },
   "wrStatus": {
@@ -1685,6 +1851,14 @@
       "contract_alert": {
         "label": "Contract needs attention",
         "description": "A contract's last day to stop its renewal, or its end, is near."
+      },
+      "permit_suspended": {
+        "label": "Permit suspended",
+        "description": "When a permit you hold, issued or work on is suspended."
+      },
+      "permit_ending": {
+        "label": "Permit ending soon",
+        "description": "30 minutes before a permit you hold or issued ends."
       },
       "report_scheduled": {
         "label": "Scheduled reports",
@@ -4212,6 +4386,10 @@
       "StockLevelChange": "Stock level change",
       "FailureMode": "Failure mode",
       "FmeaProposal": "FMEA proposal",
+      "Hazard": "Hazard",
+      "PermitType": "Permit type",
+      "IsolationPoint": "Isolation point",
+      "Permit": "Permit",
       "AssetCategory": "Category"
     }
   },

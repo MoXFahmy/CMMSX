@@ -905,3 +905,53 @@ export type PmReviewRow = {
 };
 export type PmReviewResponse = { counts: PmReviewCounts; total: number; rows: PmReviewRow[] };
 export type PmReviewApplyInput = { frequency: number; unit: FrequencyUnit; rowVersion: string };
+
+/** Permits to work, lock-out and hazards (0.40.0): the server writes these names. */
+export const ENERGY_TYPES = ['Electrical', 'Mechanical', 'Hydraulic', 'Pneumatic', 'Chemical', 'Thermal', 'Gravity', 'Process', 'Radiation', 'Other'] as const;
+export const LOCK_TYPES = ['Padlock', 'BreakerLock', 'ValveLock', 'PlugLock', 'BlindFlange', 'Other'] as const;
+export const VERIFY_METHODS = ['TryStart', 'VoltageTest', 'PressureGauge', 'BleedPoint', 'Visual', 'Other'] as const;
+export const PERMIT_STATUSES = ['Requested', 'Approved', 'Issued', 'Suspended', 'Closed', 'Cancelled'] as const;
+export const PERMIT_ANSWERS = ['Yes', 'No', 'NotApplicable'] as const;
+export const PERMIT_SIGNATURE_ROLES = ['Issuer', 'Receiver', 'Extra', 'HandBack', 'CloseIssuer'] as const;
+export type EnergyType = (typeof ENERGY_TYPES)[number];
+export type LockType = (typeof LOCK_TYPES)[number];
+export type VerifyMethod = (typeof VERIFY_METHODS)[number];
+export type PermitStatus = (typeof PERMIT_STATUSES)[number];
+export type PermitAnswer = (typeof PERMIT_ANSWERS)[number];
+export type PermitSignatureRole = (typeof PERMIT_SIGNATURE_ROLES)[number];
+
+/** A gas reading a permit type asks for; a limit left out is not checked. */
+export type GasReading = { name: string; nameAr: string | null; unit: string; min: number | null; max: number | null };
+export type PermitQuestion = { text: string; textAr: string | null };
+export type PermitRole = { name: string; nameAr: string | null };
+
+export type Hazard = {
+  id: string; code: string; name: string; nameAr: string | null; precautions: string | null; precautionsAr: string | null; isActive: boolean; rowVersion: string;
+};
+export type PermitTypeRow = {
+  id: string; code: string; name: string; nameAr: string | null; gasTestRequired: boolean; gasReadings: GasReading[]; maxValidityHours: number; needsApproval: boolean;
+  questions: PermitQuestion[]; extraSignatures: PermitRole[]; isActive: boolean; sequence: number; rowVersion: string;
+};
+export type IsolationPointRow = {
+  id: string; siteId: string; siteName: string | null; assetId: string | null; assetName: string | null; locationId: string | null; locationName: string | null; code: string;
+  where: string; whereAr: string | null; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod; verifyNotes: string | null; verifyNotesAr: string | null;
+  fromAi: boolean; isActive: boolean; rowVersion: string;
+};
+/** What "Add the standard list" added. */
+export type StandardListResult = { hazardsAdded: number; permitTypesAdded: number };
+
+/** An item of a template's, an asset's or a work order's safety plan, named in the reader's language. */
+export type PlanItem = {
+  id: string; sequence: number; kind: 'hazard' | 'permitType' | 'isolationPoint'; hazardId: string | null; permitTypeId: string | null; isolationPointId: string | null;
+  code: string; name: string; isActive: boolean; fromAi: boolean; addedByName: string | null; onAnotherSite: boolean; usedBy: string[];
+};
+/** An item to put on a plan: exactly one id. */
+export type PlanItemInput = { hazardId?: string | null; permitTypeId?: string | null; isolationPointId?: string | null; fromAi: boolean };
+
+/** What the AI suggests for a plan: nothing is saved until a person ticks rows. */
+export type SafetySuggestion = {
+  hazards: { id: string; code: string; name: string; reason: string }[];
+  permitTypes: { id: string; code: string; name: string; reason: string }[];
+  points: { id: string; code: string; where: string; reason: string }[];
+  newPoints: { where: string; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod; reason: string }[];
+};
