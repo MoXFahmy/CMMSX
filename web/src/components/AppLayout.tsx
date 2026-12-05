@@ -17,7 +17,7 @@ import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconLayoutGrid, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconHeartbeat, IconAlertTriangle } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconHeartbeat, IconAlertTriangle, IconShieldLock } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
@@ -72,6 +72,7 @@ export function AppLayout() {
       { label: t('nav.workRequests'), to: '/work-requests', icon: IconClipboardText, ...menuModule('work-requests') },
       { label: t('nav.workOrders'), to: '/work-orders', icon: IconTool, ...menuModule('work-orders') },
       { label: t('nav.workGroups'), to: '/work-groups', icon: IconStack2, ...menuModule('work-groups') },
+      { label: t('nav.permits'), to: '/permits', icon: IconShieldLock, ...menuModule('work-orders') },
       { label: t('nav.planning'), to: '/planning', icon: IconCalendarWeek, ...menuModule('planning') },
       { label: t('nav.availability'), to: '/planning/availability', icon: IconBeach, ...menuModule('availability') },
       { label: t('nav.timesheet'), to: '/planning/timesheet', icon: IconClockHour4, ...menuModule('timesheet') },

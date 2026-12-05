@@ -972,3 +972,37 @@ export type SafetyIsolation = {
 export type SafetyHazard = { stepId: string; hazardId: string; sequence: number; code: string | null; name: string | null; description: string; answered: boolean };
 /** GET /work-orders/{id}/safety: the Safety tab. */
 export type WorkOrderSafety = { hazards: SafetyHazard[]; requirements: SafetyRequirement[]; isolations: SafetyIsolation[]; planHasMore: boolean; gate: WorkOrderSafetySummary['gate'] };
+
+/** A row of the permit list (GET /permits). */
+export type PermitRow = {
+  id: string; number: string; status: PermitStatus; permitTypeId: string; typeCode: string; typeName: string; workOrderId: string; workOrderNumber: string; workOrderTitle: string;
+  siteId: string; siteName: string; holderName: string; requestedAt: string; issuedAt: string | null; validTo: string | null; timesSuspended: number;
+};
+/** A reading of a gas test with the limits it was held to. */
+export type GasValue = { name: string; unit: string; min: number | null; max: number | null; value: number };
+export type PermitAnswerItem = { text: string; textAr: string | null; answer: PermitAnswer };
+export type PermitGasTest = { id: string; takenAt: string; takenByName: string; instrument: string | null; readings: GasValue[]; passed: boolean };
+export type PermitSignature = { id: string; round: number; role: PermitSignatureRole; roleName: string | null; signedByName: string; signedAt: string; attachmentId: string | null };
+export type PermitHistory = {
+  requestedAt: string; requestedByName: string; approvedAt: string | null; approvedByName: string | null; issuedAt: string | null; issuedByName: string | null; firstIssuedAt: string | null;
+  validTo: string | null; suspendedAt: string | null; suspendedByName: string | null; suspendReason: string | null; closedAt: string | null; closedByName: string | null; closeNote: string | null;
+  cancelledAt: string | null; cancelledByName: string | null; cancelReason: string | null; timesSuspended: number; timesExpired: number;
+};
+/** GET /permits/{id}: the permit, its type, history, gas tests and signatures, and the moves the reader may make. */
+export type PermitDetail = {
+  id: string; number: string; status: PermitStatus; description: string | null; round: number; rowVersion: string; type: PermitTypeRow;
+  workOrder: { id: string; number: string; title: string; status: WorkOrderStatus }; site: { id: string; name: string }; area: { id: string; name: string } | null; asset: { id: string; name: string } | null;
+  holder: { employeeId: string | null; companyId: string | null; companyName: string | null; name: string; phone: string | null }; history: PermitHistory;
+  gasTests: PermitGasTest[]; signatures: PermitSignature[]; answers: PermitAnswerItem[];
+  canApprove: boolean; canIssue: boolean; canSuspend: boolean; canClose: boolean; canCancel: boolean;
+};
+
+/** GET /permits/board: the live permits by site and area. `endsInMinutes` is negative once an Issued permit is past its end: read `expired` first. */
+export type BoardConflict = { permitId: string; number: string; pointCode: string };
+export type BoardPermit = {
+  id: string; number: string; typeName: string; status: PermitStatus; expired: boolean; workOrderId: string; workOrderNumber: string; assetName: string | null; holderName: string;
+  holderCompany: string | null; validTo: string | null; endsInMinutes: number | null; locksOn: number; locksTotal: number; conflicts: BoardConflict[];
+};
+export type BoardArea = { locationId: string | null; name: string; permits: BoardPermit[] };
+export type BoardSite = { siteId: string; siteName: string; areas: BoardArea[] };
+export type PermitBoardView = { sites: BoardSite[] };
