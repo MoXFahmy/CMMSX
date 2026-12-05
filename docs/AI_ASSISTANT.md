@@ -144,7 +144,7 @@ person ticks the row and presses *Add ticked* (the AI never changes anything by 
   existing templates. Never people's names, e-mail addresses or phone numbers, and no photos. A manual is sent only when a person presses **Read with
   AI**. The trust page says so.
 - **Usage.** Settings › AI usage shows a line "Manual readings: 3 of 20 this month" with its cost; the usage chart and the call log show every call under
-  **FMEA draft** and **Manual reading**, with the category. The call log's category column is a plain id: deleting a category never touches the log.
+  **FMEA draft** and **Manual reading**. Each call also records its category as a plain id (not shown on the page): deleting a category never touches the log.
 - **Retry and queue.** Drafts and readings run on separate lanes, one proposal each at a time per server. After "AI off", "used up" or "not set up",
   start a new draft or reading once AI is back.
 

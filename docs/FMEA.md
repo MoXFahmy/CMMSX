@@ -20,7 +20,7 @@ For the endpoints see [API.md](API.md#failure-modes-and-maintenance-strategies-0
 | *Manage PMs* (`pm.manage`) | Needed besides `fmea.manage` to make templates and PMs from a task and to add the templates of a manual reading. Also lets a person **Apply** a PM review suggestion. |
 | *View PMs* (`pm.view`) | Open the **Review** tab on the PM page. |
 
-`fmea.manage` is new. The upgrade gives it to the roles named exactly **Administrator** and **Maintenance Manager**. **A renamed or custom role does not get
+`fmea.manage` is new. The upgrade gives it to the roles named **Administrator** or **Maintenance Manager**. **A renamed or custom role does not get
 it until you add it by hand** in Settings › Roles. People without it can read every failure mode but not change anything.
 
 ## The failure modes screen
@@ -197,8 +197,10 @@ A failed proposal says why, in plain words, and keeps nothing:
 - **"The AI answer was cut off. Try again, or use a shorter part of the manual."** The answer ran out of room. This is a failure for every AI feature, and it
   is **not counted** against the allowance.
 - **"The manual is too long to read in one go. Upload the maintenance chapter on its own."**
-- **"The AI assistant couldn't read this manual."** / **"The AI assistant couldn't draft failure modes for this category."** (nothing usable in the
-  answer, or the category or manual was deleted meanwhile).
+- **"The AI assistant couldn't help with this manual."** / **"The AI assistant couldn't draft failure modes for this category."** The AI refused, its
+  answer had nothing usable, or the category was deleted meanwhile.
+- **"The AI assistant couldn't read this manual."** The AI service itself rejected the PDF.
+- **"The manual was deleted."** The PDF was removed before the reading ran.
 - **"The AI assistant didn't answer. Try again."** after the waits below. Only this one offers **Try again**.
 - *AI off, not set up, or the allowance used up*: start a new draft or reading once AI is back.
 
@@ -241,7 +243,7 @@ rest.
 ### The arithmetic
 
 The interval is turned into days (day 1, week 7, month 30, year 365), multiplied by 0.5 or 1.5 and rounded, then written in the largest unit that divides it
-exactly (year 365, month 30, week 7, else days). At least 1 day and at most 5 years. Worked examples:
+exactly (year 365, month 30, week 7, else days; over 1,000 days with no exact unit, rounded to months). At least 1 day and at most 5 years. Worked examples:
 
 | Now | Shorten | Lengthen |
 | --- | --- | --- |
@@ -283,9 +285,9 @@ scheduled e-mail like any report. Its breakdown and PM counts are organization-w
 ## Upgrading
 
 Nothing changes for an organization until someone opens the new screens. The upgrade adds the tables for failure modes, their cause-code links, their
-tasks and the AI proposals, a new column on the AI call log, the manual-readings limit and the new permission, in the migrations `Fmea0390` and
-`FmeaProposalPoll0390`. No existing screen, report or import changes its meaning. A PM is never created or changed except by a person pressing **Make
+tasks and the AI proposals, a new column on the AI call log and the new permission, in the migrations `Fmea0390` and
+`FmeaProposalPoll0390` (which only adds an index). The manual-readings limit is an organization setting, so no migration adds it. No existing screen, report or import changes its meaning. A PM is never created or changed except by a person pressing **Make
 template and PMs** or **Apply**.
 
-Demo Suit's sample data includes an FMEA for the pump category (five failure modes, with ratings, links and tasks, one task already linked to a template, no
+When sample data is loaded, it includes an FMEA for the pump category (the category of the pump PM template's assets, else MECH, else the category with the most assets named like a pump, else the first active category) (five failure modes, with ratings, links and tasks, one task already linked to a template, no
 PMs), so the screens have something to show.

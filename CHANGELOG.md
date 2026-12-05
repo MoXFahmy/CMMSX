@@ -21,14 +21,14 @@ stack parameters and no new secrets.** Guide: [docs/FMEA.md](docs/FMEA.md); endp
 
 ### For administrators
 - **A new permission**, **Manage failure modes and strategies** (`fmea.manage`). The Administrator role has it. In existing organizations the
-  migration gives it to the roles named exactly **Administrator** and **Maintenance Manager**; **a renamed or custom role does not get it until you add
+  migration gives it to the roles named **Administrator** or **Maintenance Manager**; **a renamed or custom role does not get it until you add
   it by hand** in Settings › Roles. Everyone with *View assets* can read the failure modes, proposals and the report. Making templates and PMs from a task,
   and adding the templates of a manual reading, need *Manage PMs* as well. The PM review needs *View PMs*; applying a suggestion needs *Manage PMs*.
 - **The Manuals pool.** Reading a manual is the heaviest AI action, so it has its **own monthly allowance**, apart from the shared AI actions and the
   nameplate readings. Settings › Organization › AI assistant has a new **Manual readings a month**: empty uses the server's ceiling `Ai__ManualCeiling`
   (20 a month by default), a number sets your own limit (never above the ceiling), and 0 turns manual readings off. An AI draft of failure modes counts as
   one ordinary AI action. Settings › AI usage shows the manual readings and their cost, and the call log shows both new features
-  (**FMEA draft** and **Manual reading**) with the category.
+  (**FMEA draft** and **Manual reading**); each call keeps its category, though the page does not show it.
 - **Longer AI calls.** A draft may take up to 3 minutes and a manual reading up to 10, so both run in the background and are tried again after 30
   seconds, 2 minutes and 8 minutes if the AI doesn't answer. Other AI features keep their 45 seconds and one retry. **An answer that is cut off is now a
   failure for every AI feature** ("The AI answer was cut off. Try again, or use a shorter part of the manual."): it is logged as failed and does not use up
@@ -50,7 +50,7 @@ stack parameters and no new secrets.** Guide: [docs/FMEA.md](docs/FMEA.md); endp
 - **The PM review** is a new tab on the PM page: for each active fixed-interval PM, *Get the PMs done first*, *Shorten* (half), *Lengthen* (one and a
   half times) or no change, with the PM's own numbers as the reasons. **Apply** changes only the interval and keeps the next due date.
 - **A new report**, **Failure modes (FMEA)**, in the Reliability group.
-- **Sample data.** Demo Suit gets an FMEA for its pump category.
+- **Sample data.** Loading the sample data now also makes an FMEA for its pump category (or MECH, or the first active category). Organizations that already loaded it are unchanged.
 
 ## [0.38.0] - 2026-12-05
 
@@ -65,7 +65,7 @@ parameters and no new secrets. Guide: [docs/STOCK_OPTIMISATION.md](docs/STOCK_OP
 
 ### For administrators
 - **A new permission**, **Approve stock level changes** (`inventory.approveLevels`). The Administrator role has it. In existing organizations the migration
-  gives it to the roles named exactly **Administrator** and **Maintenance Manager**; **a renamed or custom role does not get it until you add it by hand** in
+  gives it to the roles named **Administrator** or **Maintenance Manager**; **a renamed or custom role does not get it until you add it by hand** in
   Settings › Roles. A storekeeper with *Manage inventory* proposes and a manager approves.
 - **Settings › Stock optimisation** (*settings.manage*): the **service level for each class** (Low 90, Medium 95, High 97.5, Critical 99 by default; each
   one of 90, 95, 97.5, 98, 99, 99.5), months of history (12), default lead time (30 days), order cover (90 days), the optional **cost of placing an order**
