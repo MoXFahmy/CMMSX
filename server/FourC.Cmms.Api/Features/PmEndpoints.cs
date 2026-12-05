@@ -591,7 +591,7 @@ public static class PmEndpoints
         if (i.Parts is not null) UpdateParts(db, x, i.Parts);
     }
 
-    private static async Task<Validator> ValidateTaskAsync(TaskInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
+    internal static async Task<Validator> ValidateTaskAsync(TaskInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
     {
         var v = PmTaskRules(i);
         if (!string.IsNullOrWhiteSpace(i.Code) && await db.PmTasks.AnyAsync(x => x.Code == i.Code.Trim() && x.Id != id, ct)) v.Add("code", "Another task uses this number.");
@@ -798,7 +798,7 @@ public static class PmEndpoints
 
     /// <param name="keptHidden">Assets already on the round that the editor can't see (another branch): checked past the site limits.
     /// Every other asset must be one the editor sees.</param>
-    private static async Task<Validator> ValidateScheduleAsync(ScheduleInput i, Guid? id, CmmsDbContext db, AccessService access, CancellationToken ct, IReadOnlyCollection<Guid>? keptHidden = null)
+    internal static async Task<Validator> ValidateScheduleAsync(ScheduleInput i, Guid? id, CmmsDbContext db, AccessService access, CancellationToken ct, IReadOnlyCollection<Guid>? keptHidden = null)
     {
         var v = PmScheduleRules(i, id);
         if (!string.IsNullOrWhiteSpace(i.Code) && await Unique.ClashAsync(db.PmSchedules, x => x.Code == i.Code.Trim() && x.Id != id,

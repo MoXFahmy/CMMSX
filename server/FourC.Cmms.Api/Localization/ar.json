@@ -1909,5 +1909,10 @@
  "This cause code was removed.": "تم حذف رمز السبب هذا.",
  "Choose what the task does.": "اختر ما تفعله المهمة.",
  "The estimate is too large.": "التقدير كبير جدًا.",
- "A step unit can be at most 20 characters.": "يمكن أن تتكون وحدة الخطوة من 20 حرفًا على الأكثر."
+ "A step unit can be at most 20 characters.": "يمكن أن تتكون وحدة الخطوة من 20 حرفًا على الأكثر.",
+ "This work template was deleted.": "تم حذف قالب العمل هذا.",
+ "There is no PM for run to failure or redesign; make the template only.": "لا توجد صيانة وقائية لمهام التشغيل حتى العطل أو إعادة التصميم؛ أنشئ القالب فقط.",
+ "Choose an interval for the PMs.": "اختر فترة للصيانات الوقائية.",
+ "Some ticked assets can't be used: they are not in this category or not on your sites.": "لا يمكن استخدام بعض الأصول المحددة: فهي ليست من هذه الفئة أو ليست في مواقعك.",
+ "One step can make at most 500 PMs.": "يمكن إنشاء 500 صيانة وقائية على الأكثر في خطوة واحدة."
 }

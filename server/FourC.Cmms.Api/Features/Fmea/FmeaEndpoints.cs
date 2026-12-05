@@ -129,6 +129,9 @@ public static class FmeaEndpoints
             return Results.NoContent();
         }).RequirePermission(Permissions.FmeaManage);
 
+        // "Make template and PMs" from a task, and the assets its dialog offers.
+        FmeaAdopt.Map(g);
+
         // The cause-code settings tab shows which modes each cause code is linked to. Work-order viewers see cause codes, so they see these names too.
         api.MapGroup("/failure-codes").WithTags("Failure modes").MapGet("/linked-modes", (CmmsDbContext db, CancellationToken ct) => LinkedModesAsync(db, ct))
             .RequirePermission(Permissions.WorkOrdersView);
