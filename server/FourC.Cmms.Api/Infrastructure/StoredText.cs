@@ -52,6 +52,8 @@ public static partial class StoredText
         "Shipment {0} to {1}", "Shipment {0} from {1}", "Shipment {0} sent back", "Shipment {0} closed short", "Lost in transit, shipment {0}: {1}",
         // A reopen of finished work held for its permits and locks (0.40.0, B1), alone or after the note the reopen came with.
         PermitGate.ReopenHeld, PermitGate.ReopenHeldAfterNote,
+        // Running work put on hold by SafetyHold (0.40.0): a permit or lock added, a permit suspended or closed.
+        PermitGate.AddedHeld, PermitGate.SuspendedHeld, PermitGate.ClosedHeld,
     ];
 
     /// <summary>PM generation results and their reasons (<c>PmGenerator</c>): never stored, so never matched against a note column.</summary>

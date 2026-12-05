@@ -224,6 +224,20 @@ public static class WorkOrderEndpoints
             // Its group (0.12.0): the group's comments are shown here, not copied.
             var group = w.GroupId is { } gid ? await db.WorkOrderGroups.AsNoTracking().Where(g => g.Id == gid).Select(g => new { g.Id, g.Number, g.Title }).FirstOrDefaultAsync(ct) : null;
             var groupComments = group is null ? [] : await WorkGroups.CommentsAsync(db, group.Id, ct);
+            // The permit and lock gate as it stands now (0.40.0): why the work can't start or be completed, and what is still open on its safety plan.
+            var safetyRows = await SafetyRows.LoadAsync(db, w, ct);
+            var startBlock = PermitGate.StartBlock(safetyRows.Requirements, safetyRows.Permits, safetyRows.Isolations, now);
+            var completeBlock = PermitGate.CompleteBlock(safetyRows.Requirements, safetyRows.Permits, safetyRows.Isolations);
+            var safety = new
+            {
+                Gate = new
+                {
+                    Reasons = (startBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
+                    CompleteReasons = (completeBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
+                },
+                OpenItems = (startBlock?.PermitItems.Count ?? 0) + (completeBlock?.LockItems.Count ?? 0) + safetyRows.Steps.Count(t => t.HazardId is not null && !StepRules.Answered(t)),
+                SiteLocked = PermitGate.SiteLocks(safetyRows.Permits, safetyRows.Isolations),
+            };
             var recipients = w.RecipientIds.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => w.RecipientIds.Contains(u.Id) && u.TenantId == db.CurrentTenantId)
                 .OrderBy(u => u.FullName).Select(u => new { u.Id, u.FullName }).ToListAsync(ct);
             return Results.Ok(new
@@ -251,7 +265,7 @@ public static class WorkOrderEndpoints
                 },
                 Pm = pm, w.PmDueDate, w.AccessWindows, w.OnlyWhenStopped,
                 Template = template is null ? null : new { template.Id, template.Code, template.Name, template.ExpectedStopHours, Documents = templateDocuments },
-                Recipients = recipients,
+                Recipients = recipients, Safety = safety,
                 Group = group is null ? null : new { group.Id, group.Number, group.Title, Comments = groupComments },
                 Assets = roundAssets,
                 Tasks = tasks.Select(t => new
@@ -332,6 +346,9 @@ public static class WorkOrderEndpoints
             // The contract (0.17.0): a newly named one must be usable here; one already named stays even after it ends.
             if (input.ManagesContract == true && input.ContractId is { } contract && contract != w.ContractId
                 && await ContractEndpoints.ChoiceProblemAsync(db, contract, input.SiteId, ct) is { } problem) v.Add("contractId", problem);
+            // The site can't change under isolation rows or permits that are still live (0.40.0, B6); an asset change within the site touches no safety row.
+            if (input.SiteId != w.SiteId && await SafetyRows.LoadAsync(db, w, ct) is var safety && PermitGate.SiteLocks(safety.Permits, safety.Isolations))
+                v.Add("siteId", PermitGate.SiteLocked);
             if (!v.IsValid) return v.Problem();
             var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
@@ -370,6 +387,11 @@ public static class WorkOrderEndpoints
             if (w is null) return Results.NotFound();
             if (await db.WorkOrderLabor.AnyAsync(l => l.WorkOrderId == id, ct)) throw new DomainException("Work with logged labour cannot be deleted. Cancel it instead.");
             if (await db.WorkOrderParts.AnyAsync(l => l.WorkOrderId == id && l.StagedQuantity > 0, ct)) throw new DomainException("Put the staged parts back first.");
+            // A lock that was ever applied or a permit that was ever issued stays on the record (0.40.0, B3); the rest goes or follows the work order.
+            var safety = await SafetyRows.LoadAsync(db, w, ct);
+            if (PermitGate.DeleteBlocks(safety.Permits, safety.Isolations)) throw new DomainException(PermitGate.DeleteBlocked);
+            // Its permits (none was ever issued) go with it: a site-limited reader's filter would hide them, an unlimited one's would not.
+            db.Permits.RemoveRange(await db.Permits.Where(p => p.WorkOrderId == id).ToListAsync(ct));
             db.WorkOrders.Remove(w);
             // Its request waits again for a decision (an accepted one stays closed); nothing waits for the requester any more, and their link stops working.
             var unlinked = await db.WorkRequests.Where(r => r.WorkOrderId == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.WorkOrderId, (Guid?)null)
@@ -705,6 +727,12 @@ public static class WorkOrderEndpoints
                 }
             }
         }
+        // Cancelling (0.40.0, B3): refused while a lock is on or a permit is Issued or Suspended; its Requested and Approved permits are cancelled below.
+        if (input.Status == WorkOrderStatus.Cancelled && w.Status != WorkOrderStatus.Cancelled)
+        {
+            var rows = await SafetyRows.LoadAsync(db, w, ct);
+            if (PermitGate.CancelBlocks(rows.Permits, rows.Isolations)) v.Add("safety", PermitGate.CancelBlocked);
+        }
         if (input.Status == WorkOrderStatus.Completed)
         {
             var notes = input.CompletionNotes.Clean() ?? w.CompletionNotes;
@@ -773,7 +801,19 @@ public static class WorkOrderEndpoints
         }
         if (input.Status == WorkOrderStatus.Completed)
             await mail.WorkOrderCompletedAsync(db, ctx, w, ct, await RequestFeedbackService.AskAsync(db, w, now, ct));
-        if (input.Status == WorkOrderStatus.Cancelled) await mail.WorkOrderCancelledAsync(db, ctx, w, cancelReason, note, ct);
+        if (input.Status == WorkOrderStatus.Cancelled)
+        {
+            // Its permits that nobody has issued go with it, with the person who cancelled the work (0.40.0, B3); its requirements stay.
+            foreach (var permit in await db.Permits.Where(p => p.WorkOrderId == w.Id && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved)).ToListAsync(ct))
+            {
+                permit.Status = PermitStatus.Cancelled;
+                permit.CancelledAt = now;
+                permit.CancelledById = ctx.UserId;
+                permit.CancelledByName = ctx.UserName;
+                permit.CancelReason = PermitGate.AutoCancelReason;
+            }
+            await mail.WorkOrderCancelledAsync(db, ctx, w, cancelReason, note, ct);
+        }
         if (w.PmScheduleId is not null && input.Status is WorkOrderStatus.Completed or WorkOrderStatus.Cancelled)
             await PmGenerator.OnWorkOrderFinishedAsync(db, w, ct);
         return v;
