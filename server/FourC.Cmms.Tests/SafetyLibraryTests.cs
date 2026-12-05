@@ -228,6 +228,84 @@ public class SafetyLibraryTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains("Where must be at most 300 characters.", await Bad(await other.Admin.PostAsJsonAsync("/api/isolation-points", PointBody(other.Site, "LONGWHERE", new string('w', 301)))));
     }
 
+    // ---------------- Ruling round ----------------
+
+    private static object Reading(string name, decimal? min = null, decimal? max = null) => new { name, unit = "%", min, max };
+
+    [SkippableFact]
+    public async Task Gas_tests_need_readings_with_their_own_names()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgWithoutListsAsync();
+        // Required but no readings.
+        var none = new { code = "NOREAD", name = "No readings", nameAr = (string?)null, gasTestRequired = true, gasReadings = Array.Empty<object>(), maxValidityHours = 8, needsApproval = true,
+            questions = Array.Empty<object>(), extraSignatures = Array.Empty<object>(), isActive = true, sequence = 0, rowVersion = (string?)null };
+        Assert.Contains("A gas test needs at least one reading.", await Bad(await o.Admin.PostAsJsonAsync("/api/permit-types", none)));
+        // Names repeat once trimmed, whatever the case.
+        Assert.Contains("Each gas reading needs its own name.", await Bad(await o.Admin.PostAsJsonAsync("/api/permit-types", TypeBody("DUP", readings: [Reading("Oxygen"), Reading(" oxygen ")]))));
+        // A reading with no limits is allowed, and so is a type that does not ask for a gas test and lists none.
+        await Ok(await o.Admin.PostAsJsonAsync("/api/permit-types", TypeBody("NOLIM", readings: [Reading("Oxygen"), Reading("LEL")])));
+        await Ok(await o.Admin.PostAsJsonAsync("/api/permit-types", TypeBody("PLAIN")));
+    }
+
+    [SkippableFact]
+    public async Task A_null_entry_in_a_list_answers_400()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgWithoutListsAsync();
+        const string empty = "A list can't contain an empty entry.";
+        foreach (var field in new[] { "gasReadings", "questions", "extraSignatures" })
+        {
+            var json = $$"""{"code":"NULL-{{field}}","name":"Null","gasTestRequired":false,"gasReadings":{{(field == "gasReadings" ? "[null]" : "[]")}},"maxValidityHours":8,"needsApproval":true,"questions":{{(field == "questions" ? "[null]" : "[]")}},"extraSignatures":{{(field == "extraSignatures" ? "[null]" : "[]")}},"isActive":true,"sequence":0}""";
+            var r = await o.Admin.PostAsync("/api/permit-types", new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+            Assert.Contains(empty, await TextAsync(r, HttpStatusCode.BadRequest));
+        }
+    }
+
+    [SkippableFact]
+    public async Task A_point_with_a_lock_on_it_cannot_move_stop_or_go()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var siteB = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Second", isActive = true })));
+        var planned = await Ok(await o.Admin.PostAsJsonAsync("/api/isolation-points", PointBody(o.Site, "PLAN-1")));
+        var locked = await Ok(await o.Admin.PostAsJsonAsync("/api/isolation-points", PointBody(o.Site, "LOCK-1")));
+        var wo = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Replace seal", siteId = o.Site, type = "Corrective", priority = "Low" })));
+        await AddInTenantAsync(o.Tenant, db =>
+        {
+            foreach (var (point, applied) in new[] { (Id(planned), false), (Id(locked), true) })
+                db.WorkOrderIsolations.Add(new WorkOrderIsolation
+                {
+                    TenantId = o.Tenant, WorkOrderId = wo, IsolationPointId = point, Source = SafetySource.Added, Sequence = 1, Code = "X", Where = "Somewhere",
+                    EnergyType = EnergyType.Electrical, LockType = LockType.BreakerLock, VerifyMethod = VerifyMethod.TryStart, AppliedAt = applied ? DateTimeOffset.UtcNow : null,
+                });
+        });
+        const string text = "This isolation point has a lock on it. Remove the lock first.";
+        var lockedId = Id(locked);
+        var rv = locked.GetProperty("rowVersion").GetString();
+        Assert.Contains(text, await TextAsync(await o.Admin.PutAsJsonAsync($"/api/isolation-points/{lockedId}", PointBody(siteB, "LOCK-1", rowVersion: rv)), HttpStatusCode.Conflict));
+        Assert.Contains(text, await TextAsync(await o.Admin.PutAsJsonAsync($"/api/isolation-points/{lockedId}", PointBody(o.Site, "LOCK-1", isActive: false, rowVersion: rv)), HttpStatusCode.Conflict));
+        Assert.Contains(text, await TextAsync(await o.Admin.DeleteAsync($"/api/isolation-points/{lockedId}"), HttpStatusCode.Conflict));
+        // Renaming it is fine; it stays on its site and active.
+        await Ok(await o.Admin.PutAsJsonAsync($"/api/isolation-points/{lockedId}", PointBody(o.Site, "LOCK-1", "Renamed place", rowVersion: rv)));
+
+        // A point only planned on work orders can move, stop and be deleted (a soft delete).
+        var plannedId = Id(planned);
+        var moved = await Ok(await o.Admin.PutAsJsonAsync($"/api/isolation-points/{plannedId}", PointBody(siteB, "PLAN-1", rowVersion: planned.GetProperty("rowVersion").GetString())));
+        await Ok(await o.Admin.PutAsJsonAsync($"/api/isolation-points/{plannedId}", PointBody(siteB, "PLAN-1", isActive: false, rowVersion: moved.GetProperty("rowVersion").GetString())));
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/isolation-points/{plannedId}")).StatusCode);
+        Assert.True(await DbAsync(fx, db => db.IsolationPoints.IgnoreQueryFilters().AnyAsync(p => p.Id == plannedId && p.IsDeleted)));
+
+        // Once the lock is signed off as removed, the point is free again.
+        await AddInTenantAsync(o.Tenant, db =>
+        {
+            var row = db.WorkOrderIsolations.IgnoreQueryFilters().Single(r => r.IsolationPointId == lockedId);
+            row.RemovedAt = DateTimeOffset.UtcNow;
+            row.SignedOffAt = DateTimeOffset.UtcNow;
+        });
+        Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/isolation-points/{lockedId}")).StatusCode);
+    }
+
     // ---------------- Concurrency ----------------
 
     [SkippableFact]

@@ -2010,5 +2010,9 @@
  "Choose an energy type.": "اختر نوع الطاقة.",
  "Choose a lock type.": "اختر نوع القفل.",
  "Choose a check method.": "اختر طريقة الفحص.",
- "{0} is already used.": "{0} مستخدم بالفعل."
+ "{0} is already used.": "{0} مستخدم بالفعل.",
+ "A gas test needs at least one reading.": "يحتاج فحص الغاز إلى قراءة واحدة على الأقل.",
+ "Each gas reading needs its own name.": "يجب أن يكون لكل قراءة غاز اسمها الخاص.",
+ "A list can't contain an empty entry.": "لا يمكن أن تحتوي القائمة على عنصر فارغ.",
+ "This isolation point has a lock on it. Remove the lock first.": "على نقطة العزل هذه قفل. أزل القفل أولًا."
 }

@@ -48,6 +48,10 @@ public static class SafetyLibraryEndpoints
     internal const string ValidityRange = "The longest validity must be between 1 and 168 hours.";
     internal const string GasMinAboveMax = "A gas reading's minimum can't be above its maximum.";
     internal const string GasLimitTooLarge = "A gas reading's limit is too large.";
+    internal const string GasTestNeedsReading = "A gas test needs at least one reading.";
+    internal const string GasReadingNeedsOwnName = "Each gas reading needs its own name.";
+    internal const string EmptyEntry = "A list can't contain an empty entry.";
+    internal const string PointLocked = "This isolation point has a lock on it. Remove the lock first.";
     internal const string PointOffSite = "The asset and location must be on the isolation point's site.";
     internal const string HazardChanged = "This hazard was changed by someone else. Reload to see the change.";
     internal const string PermitTypeChanged = "This permit type was changed by someone else. Reload to see the change.";
@@ -200,6 +204,14 @@ public static class SafetyLibraryEndpoints
             v.Add("code", $"{code} is already used.");
 
         var readings = i.GasReadings ?? [];
+        var questions = i.Questions ?? [];
+        var roles = i.ExtraSignatures ?? [];
+        // A null entry can't be read; the sentence stands in for the per-entry checks below.
+        if (readings.Contains(null!)) { v.Add("gasReadings", EmptyEntry); readings = []; }
+        if (questions.Contains(null!)) { v.Add("questions", EmptyEntry); questions = []; }
+        if (roles.Contains(null!)) { v.Add("extraSignatures", EmptyEntry); roles = []; }
+        if (i.GasTestRequired && readings.Count == 0 && i.GasReadings?.Contains(null!) != true) v.Add("gasReadings", GasTestNeedsReading);
+        if (readings.Select(r => (r.Name ?? "").Trim()).Where(n => n.Length > 0).GroupBy(n => n, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) v.Add("gasReadings", GasReadingNeedsOwnName);
         if (readings.Count > MaxGasReadings) v.Add("gasReadings", TooManyGasReadings);
         for (var n = 0; n < readings.Count; n++)
         {
@@ -211,12 +223,10 @@ public static class SafetyLibraryEndpoints
             if (r.Max is { } hi && Math.Abs(hi) >= GasLimitBound) v.Add($"{at}.max", GasLimitTooLarge);
         }
 
-        var questions = i.Questions ?? [];
         if (questions.Count > MaxQuestions) v.Add("questions", TooManyQuestions);
         for (var n = 0; n < questions.Count; n++)
             v.Required($"questions[{n}].text", questions[n].Text, "Question", MaxQuestion).MaxLength($"questions[{n}].textAr", questions[n].TextAr.Clean(), "Arabic question", MaxQuestion);
 
-        var roles = i.ExtraSignatures ?? [];
         if (roles.Count > MaxExtraSignatures) v.Add("extraSignatures", TooManyExtraSignatures);
         for (var n = 0; n < roles.Count; n++)
             v.Required($"extraSignatures[{n}].name", roles[n].Name, "Extra signature", MaxRole).MaxLength($"extraSignatures[{n}].nameAr", roles[n].NameAr.Clean(), "Arabic extra signature", MaxRole);
@@ -270,6 +280,7 @@ public static class SafetyLibraryEndpoints
             var p = await db.IsolationPoints.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (p is null) return Results.NotFound();
             if (Stale(p.RowVersion, i.RowVersion)) return Results.Problem(title: Translator.T(PointChanged), statusCode: 409);
+            if ((i.SiteId != p.SiteId || (p.IsActive && !i.IsActive)) && await LockedAsync(db, p, ct)) return Results.Problem(title: Translator.T(PointLocked), statusCode: 409);
             var v = await ValidateAsync(db, i, id, ct);
             if (!v.IsValid) return v.Problem();
             Apply(p, i);
@@ -282,11 +293,16 @@ public static class SafetyLibraryEndpoints
         {
             var p = await db.IsolationPoints.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (p is null) return Results.NotFound();
+            if (await LockedAsync(db, p, ct)) return Results.Problem(title: Translator.T(PointLocked), statusCode: 409);
             db.IsolationPoints.Remove(p);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.PermitsManage);
     }
+
+    /// <summary>A lock is on the point somewhere: a work order's row for it was applied and not yet signed off as removed (read across sites: the point's use is not the reader's to hide).</summary>
+    private static Task<bool> LockedAsync(CmmsDbContext db, IsolationPoint p, CancellationToken ct) =>
+        db.WorkOrderIsolations.IgnoreQueryFilters().AnyAsync(r => r.TenantId == p.TenantId && r.IsolationPointId == p.Id && r.AppliedAt != null && r.SignedOffAt == null, ct);
 
     private static async Task<Validator> ValidateAsync(CmmsDbContext db, IsolationPointInput i, Guid? id, CancellationToken ct)
     {
