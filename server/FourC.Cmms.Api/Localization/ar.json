@@ -1957,5 +1957,20 @@
  "Too new to review: 1 PM due since it started.": "أحدث من أن تُراجع: استحقت صيانة وقائية واحدة منذ بدايتها.",
  "Too new to review: {0} PMs due since it started.": "أحدث من أن تُراجع: استحقت {0} صيانة وقائية منذ بدايتها.",
  "{0} and {1} more": "{0} و{1} أخرى",
- "Its work is spread over {0} parts, so the interval can't be made shorter.": "عمل خطة الصيانة هذه موزع على {0} أجزاء، لذا لا يمكن تقصير الفترة."
+ "Its work is spread over {0} parts, so the interval can't be made shorter.": "عمل خطة الصيانة هذه موزع على {0} أجزاء، لذا لا يمكن تقصير الفترة.",
+ "Failure modes (FMEA)": "أنماط الفشل (FMEA)",
+ "Failure modes by risk priority number, with their cause codes, breakdowns, tasks and the PMs made from them.": "أنماط الفشل مرتبة برقم أولوية المخاطر (RPN)، مع رموز أسبابها وأعطالها ومهامها وخطط الصيانة الوقائية المنشأة منها.",
+ "Failure mode": "نمط الفشل",
+ "Severity": "الخطورة",
+ "Occurrence": "التكرار",
+ "Detection": "الاكتشاف",
+ "RPN": "مؤشر RPN",
+ "RPN band": "فئة RPN",
+ "Cause codes": "رموز الأسباب",
+ "Breakdowns (12 months)": "الأعطال (12 شهرًا)",
+ "Tasks": "المهام",
+ "Work templates": "قوالب العمل",
+ "Failure modes": "أنماط الفشل",
+ "High risk": "خطورة عالية",
+ "Severity 9 or more": "الخطورة 9 أو أكثر"
 }

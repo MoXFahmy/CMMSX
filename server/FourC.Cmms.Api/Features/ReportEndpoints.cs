@@ -30,7 +30,7 @@ public static class ReportEndpoints
     public sealed record ReportDef(string Key, string Category, string Title, string Description, string Permission, List<Param> Params);
     /// <summary>A report's choices. 0.14.0: one asset (with its components), and a year.</summary>
     public sealed record ReportArgs(DateOnly From, DateOnly To, Guid? SiteId, string? GroupBy, int Days, Guid? AssetId = null, int Year = 0, bool Components = false,
-        Guid? CostCentreId = null, FourC.Cmms.Core.Tenancy.TenantSettings? Settings = null, Guid? AssetGroupId = null);
+        Guid? CostCentreId = null, FourC.Cmms.Core.Tenancy.TenantSettings? Settings = null, Guid? AssetGroupId = null, Guid? CategoryId = null);
     /// <summary>A month of the PM annual plan (0.14.0): column type "plan".</summary>
     public sealed record PlanCell(int Done, int Late, int Missed, int Cancelled, int Planned);
     public const string ChooseAsset = "Choose an asset.";
@@ -46,6 +46,8 @@ public static class ReportEndpoints
     private static readonly Param CostCentreP = new("costCentreId", "costCentre");
     // 0.21.0: an asset group, by each row's own asset.
     private static readonly Param AssetGroupP = new("assetGroupId", "assetGroup");
+    // 0.39.0: an asset category (the FMEA report's).
+    private static readonly Param CategoryP = new("categoryId", "category");
     private static Param GroupBy(object def, params (string, string)[] o) => new("groupBy", "select", o.Select(x => new Option(x.Item1, x.Item2)).ToList(), def);
 
     public static readonly List<ReportDef> Catalog =
@@ -70,6 +72,7 @@ public static class ReportEndpoints
         new("out-of-limits", "Reliability", "Out of limits", "Readings at an alert or alarm level, with the work they raised.", Permissions.WorkOrdersView, [Range, SiteP]),
         new("failure-tree", "Reliability", "Failure tree", "Completed work by symptom, cause and remedy, with hours, downtime and cost.", Permissions.WorkOrdersView, [Range, SiteP, AssetGroupP]),
         new("failure-pareto", "Reliability", "Failure analysis", "Breakdowns by failure code — the few causes behind most of the downtime.", Permissions.WorkOrdersView, [Range, SiteP, AssetGroupP]),
+        new("fmea", "Reliability", "Failure modes (FMEA)", "Failure modes by risk priority number, with their cause codes, breakdowns, tasks and the PMs made from them.", Permissions.AssetsView, [CategoryP]),
         new("maintenance-costs", "Costs", "Maintenance costs", "Labour, parts and other costs booked in the period.", Permissions.WorkOrdersView,
             [Range, SiteP, CostCentreP, AssetGroupP, GroupBy("asset", ("asset", "Asset"), ("site", "Site"), ("category", "Asset category"), ("type", "Work type"), ("trade", "Trade"), ("team", "Team"), ("technician", "Technician"), ("month", "Month"), ("costCentre", "Cost centre"))]),
         new("budget-vs-actual", "Costs", "Budget against actual", "Budget, committed spend and actual cost by cost centre or month, with the variance.", Permissions.ReportsView,
@@ -105,10 +108,10 @@ public static class ReportEndpoints
         // 0.36.0: the checks and the switch over the reports live in ReportRunner (saved reports, dashboards and e-mails run the same code);
         // this endpoint only maps the query to the choices and the outcome to 200/404/403. A preset, when given, wins over from/to.
         g.MapGet("/{key}", async (string key, HttpContext http, ReportRunner runner, string? preset, DateOnly? from, DateOnly? to, Guid? siteId, string? groupBy, int? days,
-            Guid? assetId, int? year, bool? components, Guid? costCentreId, Guid? assetGroupId, CancellationToken ct) =>
+            Guid? assetId, int? year, bool? components, Guid? costCentreId, Guid? assetGroupId, Guid? categoryId, CancellationToken ct) =>
         {
             var userId = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var choices = new ReportChoices(preset, from, to, siteId, groupBy, days, assetId, year, components, costCentreId, assetGroupId);
+            var choices = new ReportChoices(preset, from, to, siteId, groupBy, days, assetId, year, components, costCentreId, assetGroupId, categoryId);
             return await runner.RunAsync(userId, key, choices, ct) switch
             {
                 ReportOutcome.Ok ok => Results.Ok(ok.Result),

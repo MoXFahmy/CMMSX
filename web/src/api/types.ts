@@ -660,7 +660,7 @@ export type PoDetail = {
 };
 
 // ---------------- Reports ----------------
-export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup'; options?: { value: string; label: string }[]; default?: string | number };
+export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category'; options?: { value: string; label: string }[]; default?: string | number };
 export type ReportDef = { key: string; category: string; title: string; description: string; permission: string; params: ReportParam[] };
 export type ReportColumnType = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'hours' | 'plan';
 export type ReportResult = {

@@ -8,7 +8,7 @@ import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
 import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconMailForward, IconPackage, IconPrinter, IconSearch, IconShoppingCart, IconTool } from '@tabler/icons-react';
 import { get } from '@/api/client';
-import type { AssetDetail, ReportDef, ReportResult } from '@/api/types';
+import type { AssetDetail, Category, ReportDef, ReportResult } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -99,9 +99,13 @@ export function ReportViewPage() {
   const costCentreParam = def?.params.find((x) => x.type === 'costCentre');
   const groupParam2 = def?.params.find((x) => x.type === 'assetGroup');
   const { data: assetGroups } = useAssetGroups(!!groupParam2);
+  // 0.39.0: an asset category (the failure modes report).
+  const categoryParam = def?.params.find((x) => x.type === 'category');
+  const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories'), enabled: !!categoryParam });
   const q = { from: has('range') ? from : undefined, to: has('range') ? to : undefined, siteId: has('siteId') ? p('siteId') || undefined : undefined, groupBy: p('groupBy') || (groupParam?.default as string | undefined), days: p('days') || (daysParam?.default as number | undefined),
     assetId: assetParam ? p('assetId') || undefined : undefined, year: yearParam ? p('year') || String(dayjs().year()) : undefined,
-    components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined };
+    components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined,
+    categoryId: categoryParam ? p('categoryId') || undefined : undefined };
   const needsAsset = !!assetParam && !q.assetId;
   // 0.36.0: the columns shown (null = all), kept in the address as ?cols=a,b, and "Save as…".
   const chosenCols = p('cols') ? p('cols').split(',').filter(Boolean) : null;
@@ -144,7 +148,7 @@ export function ReportViewPage() {
       {data && (
         <SaveReportModal opened={saving} onClose={() => setSaving(false)} reportKey={key} columns={chosenCols ? shownColumns(data.columns, chosenCols).map((c) => c.key) : null} total={data.columns.length} canShare={can(P.dashboardsManage)}
           choices={choicesFromView({ hasRange: has('range'), preset, from, to, siteId: has('siteId') ? p('siteId') : '', groupBy: q.groupBy, days: q.days, assetId: q.assetId, year: p('year'),
-            components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId })} />
+            components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId, categoryId: q.categoryId })} />
       )}
       {def && (def.params.length > 0) && (
         <Card p="sm" mb="md" className="no-print">
@@ -158,6 +162,8 @@ export function ReportViewPage() {
             {has('siteId') && <Box w={200}>{place.site}</Box>}
             {groupParam2 && <Select label={t('assetGroups.one')} placeholder={t('common.all')} w={220} clearable searchable
               data={groupData(assetGroups, null, q.assetGroupId ?? null)} value={q.assetGroupId ?? null} onChange={(v) => set({ assetGroupId: v })} />}
+            {categoryParam && <Select label={t('assets.category')} placeholder={t('common.all')} w={220} clearable searchable
+              data={(categories ?? []).filter((c) => c.isActive || c.id === q.categoryId).map((c) => ({ value: c.id, label: c.name }))} value={q.categoryId ?? null} onChange={(v) => set({ categoryId: v })} />}
             {costCentreParam && <CostCentrePicker w={240} placeholder={t('common.all')} value={q.costCentreId ?? null} onChange={(v) => set({ costCentreId: v })}
               title={t('costCentres.withChildren')} />}
             {groupParam && <Select label={t('rep.groupBy')} w={180} allowDeselect={false} data={groupParam.options ?? []} value={q.groupBy ?? null} onChange={(v) => { setSort(NONE); set({ groupBy: v }); }} />}
@@ -178,7 +184,7 @@ export function ReportViewPage() {
           <div className="print-only"><PrintHeader title={data.title}
             lines={[...(data.subtitle ? [data.subtitle] : []), ...printFilters(def!, q, { site: h?.sites.find((s) => s.id === q.siteId)?.name,
               asset: chosenAsset ? `${chosenAsset.assetNumber} · ${chosenAsset.name}` : undefined,
-              costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name }, t)]} /></div>
+              costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name, category: categories?.find((c) => c.id === q.categoryId)?.name }, t)]} /></div>
           <ReportKpis summary={data.summary} fmt={fmt} />
           {/* 0.31.0: the per-bar Flagged column counts the bar's breakdowns; "Flagged, still to check" counts all work finished in the period. */}
           {data.key === 'failure-pareto' && data.columns.some((c) => c.key === 'flagged') && <Text fz="xs" c="dimmed">{t('codeCheck.paretoHelp')}</Text>}
