@@ -63,17 +63,31 @@ public static partial class Translator
         {
             if (exact.TryGetValue(text, out var hit)) return hit;
             if (depth > 2) return text;
+            // A value that is a list of known items joined with "; " (0.40.0: "Hot work: no permit requested; MCC-2: not checked"): each item on its
+            // own, before the templates, or "{0}: {1} is suspended" would take the whole list as one item. A text whose parts aren't all known
+            // ("Only 3 in the store; the rest is…") goes on to the templates whole.
+            if (depth > 0 && text.Contains(ListSeparator, StringComparison.Ordinal) && text.Split(ListSeparator) is var items && items.All(Known))
+                return string.Join(ListSeparator, items.Select(item => Translate(item, depth)));
             foreach (var (pattern, arabic) in patterns)
             {
-                Match m;
-                try { m = pattern.Match(text); }
-                catch (RegexMatchTimeoutException) { continue; } // a very long value: try the next template rather than wait
-                if (!m.Success) continue;
+                if (Fit(pattern, text) is not { } m) continue;
                 return Placeholder().Replace(arabic, p => m.Groups["p" + p.Groups[1].Value] is { Success: true } g ? Translate(g.Value, depth + 1) : p.Value);
             }
             // Several messages joined into one ("Choose a site. Enter the hours worked."): each sentence on its own.
             var sentences = Sentence().Split(text);
             return sentences.Length > 1 && depth == 0 ? string.Join(" ", sentences.Select(s => Translate(s, depth + 1))) : text;
+        }
+
+        private const string ListSeparator = "; ";
+
+        /// <summary>The catalog has the text itself or a template it fits.</summary>
+        private bool Known(string text) => exact.ContainsKey(text) || patterns.Any(p => Fit(p.Pattern, text) is not null);
+
+        /// <summary>The template's match, or null when it doesn't fit or takes too long (a very long value: the next template is tried rather than waited for).</summary>
+        private static Match? Fit(Regex pattern, string text)
+        {
+            try { return pattern.Match(text) is { Success: true } m ? m : null; }
+            catch (RegexMatchTimeoutException) { return null; }
         }
 
         /// <summary>Templates hold one to three wildcards; on a long typed-in value one could take a while to rule out.</summary>

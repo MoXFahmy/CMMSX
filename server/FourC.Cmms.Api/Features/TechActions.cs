@@ -163,16 +163,19 @@ public static partial class TechEndpoints
     }
 
     /// <summary>
-    /// Applies a change once per (user, client id): a repeat gets the stored answer. The change and its record commit together;
-    /// a rejection rolls the change back and is recorded on its own, so a retry gets the same answer.
+    /// Runs a change once (see <see cref="RunOnceAsync"/>); the answer is said in the phone's language. Most answers are kept in English; a rejection
+    /// from the checks (<see cref="Ensure"/>) is kept already translated, in the language of the request that made it.
     /// </summary>
-    /// <summary>Runs a change once (see <see cref="RunOnceAsync"/>); the answer is kept in English and said in the phone's language.</summary>
     private static async Task<Answer> RunAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {
         var answer = await RunOnceAsync(db, ctx, clientId, type, at, apply, ct);
         return answer.Message is null ? answer : answer with { Message = Translator.T(answer.Message) };
     }
 
+    /// <summary>
+    /// Applies a change once per (user, client id): a repeat gets the stored answer. The change and its record commit together;
+    /// a rejection rolls the change back and is recorded on its own, so a retry gets the same answer.
+    /// </summary>
     private static async Task<Answer> RunOnceAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {
         var userId = ctx.UserId!.Value;
@@ -250,9 +253,10 @@ public static partial class TechEndpoints
         catch (JsonException) { throw new Rejected("This change couldn't be read."); }
     }
 
+    /// <summary>A refused check rejects the change with every message, each translated on its own (a permit and a lock sentence both show, 0.40.0).</summary>
     private static void Ensure(Validator v)
     {
-        if (!v.IsValid) throw new Rejected(string.Join(" ", v.Messages));
+        if (!v.IsValid) throw new Rejected(string.Join(" ", v.Messages.Select(m => Translator.T(m))));
     }
 
     private static async Task<Answer> ApplyAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, AccessService access, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs,

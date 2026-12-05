@@ -59,9 +59,12 @@ public static class PermitGate
     /// <summary>Requested, Approved, Issued or Suspended.</summary>
     public static bool IsLive(PermitStatus s) => s is PermitStatus.Requested or PermitStatus.Approved or PermitStatus.Issued or PermitStatus.Suspended;
 
-    /// <summary>"Issued" at time t: <c>Issued</c> and <c>IssuedAt ≤ t &lt; ValidTo</c>. A permit issued at 09:00 does not cover a start queued at 08:55.</summary>
+    /// <summary>
+    /// "Issued" at time t: <c>Issued</c> and <c>IssuedAt ≤ t &lt; ValidTo</c>. A permit issued at 09:00 does not cover a start queued at 08:55. Without a
+    /// <c>ValidTo</c> (or an <c>IssuedAt</c>) it covers nothing: the gate fails closed.
+    /// </summary>
     public static bool IssuedAt(GatePermit p, DateTimeOffset t) =>
-        p.Status == PermitStatus.Issued && p.IssuedAt is { } from && from <= t && (p.ValidTo is not { } to || t < to);
+        p.Status == PermitStatus.Issued && p.IssuedAt is { } from && from <= t && p.ValidTo is { } to && t < to;
 
     /// <summary>A lock is on when it was applied and not removed.</summary>
     public static bool LockOn(GateIsolation i) => i.AppliedAt is not null && i.RemovedAt is null;
@@ -80,9 +83,9 @@ public static class PermitGate
                 PermitStatus.Requested => string.Format(PermitRequested, r.TypeName, live.Number),
                 PermitStatus.Approved => string.Format(PermitApproved, r.TypeName, live.Number),
                 PermitStatus.Suspended => string.Format(PermitSuspended, r.TypeName, live.Number),
+                _ when IssuedAt(live, t) => null,
                 _ when live.IssuedAt is { } from && t < from => string.Format(PermitLate, r.TypeName, live.Number),
-                _ when live.ValidTo is { } to && t >= to => string.Format(PermitExpired, r.TypeName, live.Number),
-                _ => null,
+                _ => string.Format(PermitExpired, r.TypeName, live.Number), // past ValidTo, or no ValidTo or IssuedAt at all (fail closed)
             };
             if (item is not null) permitItems.Add(item);
         }

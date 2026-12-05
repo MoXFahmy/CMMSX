@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
@@ -438,16 +440,19 @@ public static class WorkOrderEndpoints
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var canClose = mine.Contains(Permissions.WorkOrdersClose);
             var skipped = new List<BulkSkip>();
+            var held = new List<BulkSkip>();
             var updated = 0;
             foreach (var w in rows)
             {
                 string? reason = null;
+                string? heldNote = null;
                 if (input.Status is { } st)
                 {
                     if (!WorkOrderWorkflow.CanTransition(w.Status, st.Status))
                         reason = $"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(st.Status.ToString()).ToLowerInvariant()}.";
                     else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, st.Status) && !canClose) reason = "You can't close, cancel or reopen closed work orders.";
-                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = v.Messages.First();
+                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = string.Join(" ", v.Messages);
+                    else heldNote = HeldNote(db, w, st.Status);
                 }
                 else if (w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) reason = "Reopen it first.";
                 else if (input.Priority is { } priority)
@@ -463,11 +468,13 @@ public static class WorkOrderEndpoints
                     SyncAssignees(w, [.. before, .. add]);
                     await mail.AssigneesAddedAsync(db, ctx, w, add.Where(e => !before.Contains(e)).ToList(), ct);
                 }
-                if (reason is null) updated++; else skipped.Add(new BulkSkip(w.Id, w.Number, reason));
+                if (reason is not null) skipped.Add(new BulkSkip(w.Id, w.Number, reason));
+                else if (heldNote is not null) held.Add(new BulkSkip(w.Id, w.Number, heldNote));
+                else updated++;
             }
             skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", "Not found.")));
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new BulkResult(updated, skipped));
+            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held));
         }).RequirePermission(Permissions.WorkOrdersView);
 
         // "Check Warranty/WO" (4CSQL): warranty status plus open requests and work on an asset, to avoid duplicate jobs.
@@ -643,6 +650,7 @@ public static class WorkOrderEndpoints
     internal static async Task<Validator> ChangeStatusAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, TenantSettings settings, WorkOrder w,
         StatusInput input, CancellationToken ct, bool fromPhone = false)
     {
+        var now = DateTimeOffset.UtcNow;
         // Comments the organization requires (0.10.0); completing has its own completion-notes rule below.
         var rules = settings.CommentRequiredFor ?? [];
         var note = input.Note.Clean();
@@ -663,13 +671,31 @@ public static class WorkOrderEndpoints
             }
             else if (await db.CancelReasons.AnyAsync(x => x.IsActive, ct)) v.Add("cancelReasonId", "Choose why it is cancelled.");
         }
-        // Safety steps before starting (0.13.0): starting needs them answered (on a round, the round-wide ones); completing needs every one,
-        // each asset's too (a tracking query keeps answers made in this request).
+        // The start and completion gates. Safety steps first (0.13.0): starting needs them answered (on a round, the round-wide ones); completing
+        // needs every one, each asset's too (the steps are tracked, so answers made in this request count). Then permits and locks (0.40.0): a start
+        // needs each required permit issued and each lock on and checked at the start's own time; completing needs each permit issued once and
+        // each lock's full cycle. The rows are read whatever the caller's scope (B5).
+        string? heldNote = null;
         if (input.Status is WorkOrderStatus.InProgress or WorkOrderStatus.Completed && input.Status != w.Status)
         {
-            var all = await db.WorkOrderTasks.Where(t => t.WorkOrderId == w.Id).ToListAsync(ct);
-            if ((input.Status == WorkOrderStatus.Completed ? StepRules.CompleteSafetyBlock(all) : StepRules.SafetyBlock(all, null, forStart: true)) is { } safety)
-                v.Add("tasks", safety);
+            var rows = await SafetyRows.LoadAsync(db, w, ct);
+            if (input.Status == WorkOrderStatus.Completed)
+            {
+                if (StepRules.CompleteSafetyBlock(rows.Steps) is { } steps) v.Add("tasks", steps);
+                if (PermitGate.CompleteBlock(rows.Requirements, rows.Permits, rows.Isolations) is { } done)
+                    foreach (var message in done.Messages) v.Add("safety", message);
+            }
+            else
+            {
+                if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is { } steps) v.Add("tasks", steps);
+                if (PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, input.ActualStart ?? input.At ?? now) is { } start)
+                {
+                    // A reopen of finished work that fails only on permits and locks goes On hold instead (B1); any other problem refuses it as before.
+                    if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && v.IsValid)
+                        heldNote = Cut((note is null ? "" : note + " ") + string.Format(PermitGate.ReopenHeld, string.Join("; ", start.PermitItems.Concat(start.LockItems))), 2000);
+                    else foreach (var message in start.Messages) v.Add("safety", message);
+                }
+            }
         }
         if (input.Status == WorkOrderStatus.Completed)
         {
@@ -698,8 +724,8 @@ public static class WorkOrderEndpoints
             if (input.ActualEnd > DateTimeOffset.UtcNow.AddHours(1)) v.Add("actualEnd", "Actual end cannot be in the future.");
         }
         if (!v.IsValid) return v;
+        if (heldNote is not null) input = input with { Status = WorkOrderStatus.OnHold, HoldReason = HoldReason.WaitingForPermit, Note = heldNote };
 
-            var now = DateTimeOffset.UtcNow;
         // Reopened or cancelled by maintenance: the requester is no longer asked to answer (their link stops working).
         if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && input.Status is not WorkOrderStatus.Closed)
             await RequestFeedbackService.EndWaitAsync(db, w, ct);
@@ -735,6 +761,7 @@ public static class WorkOrderEndpoints
                 break;
             case WorkOrderStatus.Closed: w.ClosedAt = now; w.CompletedAt ??= now; break;
             case WorkOrderStatus.Open: w.CompletedAt = null; w.ClosedAt = null; break;
+            case WorkOrderStatus.OnHold: w.CompletedAt = null; w.ClosedAt = null; break; // a reopen that went On hold (B1); otherwise already empty
         }
         if (input.Status == WorkOrderStatus.Completed)
             await mail.WorkOrderCompletedAsync(db, ctx, w, ct, await RequestFeedbackService.AskAsync(db, w, now, ct));
@@ -743,6 +770,16 @@ public static class WorkOrderEndpoints
             await PmGenerator.OnWorkOrderFinishedAsync(db, w, ct);
         return v;
     }
+
+    /// <summary>
+    /// The hold note when a move asked for In progress went On hold instead (B1, in <see cref="ChangeStatusAsync"/>): the note of the status change
+    /// it just added; null when the move did what was asked.
+    /// </summary>
+    internal static string? HeldNote(CmmsDbContext db, WorkOrder w, WorkOrderStatus asked) =>
+        asked == WorkOrderStatus.InProgress && w.Status == WorkOrderStatus.OnHold
+            ? db.ChangeTracker.Entries<WorkOrderStatusChange>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id && e.Entity.ToStatus == WorkOrderStatus.OnHold)
+                .Select(e => e.Entity.Note).LastOrDefault() ?? ""
+            : null;
 
     private static Guid UserId(HttpContext http) => Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -873,10 +910,12 @@ public static class WorkOrderEndpoints
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         if (!settings.AutoStartWork) return;
-        // Not before the safety steps are answered (0.13.0); the work just stays open.
-        if (StepRules.SafetyBlock(await db.WorkOrderTasks.Where(t => t.WorkOrderId == workOrderId).ToListAsync(ct), null, forStart: true) is not null) return;
         var now = DateTimeOffset.UtcNow;
         var started = at ?? now; // work recorded offline started when it was done
+        // Not before the safety steps are answered (0.13.0), nor before the permits are issued and the locks on and checked at that time (0.40.0);
+        // the work just stays open. The rows are read whatever the caller's scope (B5); the steps are tracked, so the one just answered counts.
+        var rows = await SafetyRows.LoadAsync(db, db.CurrentTenantId!.Value, workOrderId, ct);
+        if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is not null || PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, started) is not null) return;
         // One guarded update, so two steps ticked at the same moment start the work once instead of clashing on the row version.
         var moved = await db.WorkOrders.Where(x => x.Id == workOrderId && x.Status == WorkOrderStatus.Open).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, WorkOrderStatus.InProgress)

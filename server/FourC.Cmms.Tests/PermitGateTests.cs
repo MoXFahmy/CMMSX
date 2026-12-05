@@ -187,4 +187,16 @@ public class PermitGateTests
         Assert.False(PermitGate.IssuedAt(p, At(17)));
         Assert.False(PermitGate.IssuedAt(Permit(PermitStatus.Suspended, issued: At(9), to: At(17)), At(12)));
     }
+
+    [Fact]
+    public void An_issued_permit_without_valid_to_does_not_cover_a_start()
+    {
+        // Fail closed (Task 4 ruling): no end of validity is read as already ended, and so is a missing issue time.
+        var open = Permit(PermitStatus.Issued, issued: At(9), first: At(9));
+        Assert.False(PermitGate.IssuedAt(open, At(12)));
+        Assert.Equal(["Hot work: PTW-00012 has expired"], PermitGate.StartBlock(ReqHot, [open], [], At(12))!.PermitItems);
+        var noTime = Permit(PermitStatus.Issued, to: At(17));
+        Assert.False(PermitGate.IssuedAt(noTime, At(12)));
+        Assert.Equal(["Hot work: PTW-00012 has expired"], PermitGate.StartBlock(ReqHot, [noTime], [], At(12))!.PermitItems);
+    }
 }

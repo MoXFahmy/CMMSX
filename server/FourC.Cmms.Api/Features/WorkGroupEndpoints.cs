@@ -144,7 +144,8 @@ public static partial class WorkGroups
             return Results.Ok(new { Updated = updated });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
-        // Every work order's normal status change, with its rules; those that refuse say why.
+        // Every work order's normal status change, with its rules; those that refuse say why, every reason of each. A reopen of finished work whose
+        // permits or locks aren't ready goes On hold instead (0.40.0 B1): listed as held, with its hold note.
         g.MapPost("/{id:guid}/status", async (Guid id, GroupStatusInput input, CmmsDbContext db, ITenantContext ctx, HttpContext http, PermissionService perms, EmailOutbox mail,
             CancellationToken ct) =>
         {
@@ -154,6 +155,7 @@ public static partial class WorkGroups
             var change = new WorkOrderEndpoints.StatusInput(input.Status, input.HoldReason, input.Note, input.CompletionNotes, input.CauseNotes, input.FailureCodeId, null, null,
                 input.PreventionNotes, CancelReasonId: input.CancelReasonId, RemedyId: input.RemedyId);
             var refused = new List<object>();
+            var held = new List<object>();
             var changed = 0;
             foreach (var w in await ChildrenAsync(db, id, input.ChildIds, ct))
             {
@@ -163,11 +165,14 @@ public static partial class WorkGroups
                     reason = $"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(input.Status.ToString()).ToLowerInvariant()}.";
                 else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, input.Status) && !canClose) reason = "You can't close, cancel or reopen closed work orders.";
                 else if (input.Status == WorkOrderStatus.OnHold && input.HoldReason is null) reason = "Choose why the work is on hold.";
-                else if (await WorkOrderEndpoints.ChangeStatusAsync(db, ctx, mail, settings, w, change, ct) is { IsValid: false } v) reason = v.Messages.First();
-                if (reason is null) changed++; else refused.Add(new { w.Id, w.Number, Reason = Translator.T(reason) });
+                else if (await WorkOrderEndpoints.ChangeStatusAsync(db, ctx, mail, settings, w, change, ct) is { IsValid: false } v)
+                    reason = string.Join(" ", v.Messages.Select(m => Translator.T(m))); // each message translated on its own, then joined
+                if (reason is not null) refused.Add(new { w.Id, w.Number, Reason = Translator.T(reason) });
+                else if (WorkOrderEndpoints.HeldNote(db, w, input.Status) is { } note) held.Add(new { w.Id, w.Number, Reason = Translator.T(note) });
+                else changed++;
             }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { Changed = changed, Refused = refused });
+            return Results.Ok(new { Changed = changed, Refused = refused, Held = held });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
         // The group's due date, passed to every unfinished work order.

@@ -6,6 +6,12 @@ public sealed record BulkSkip(Guid Id, string Number, string Reason);
 /// <summary>The answer of every bulk action: how many rows changed and which were skipped.</summary>
 public sealed record BulkResult(int Updated, List<BulkSkip> Skipped);
 
+/// <summary>
+/// The work-order bulk answer (0.40.0): as <see cref="BulkResult"/>, plus the rows asked to start that went On hold instead, each with its hold note as
+/// the reason (a reopen of finished work whose permits or locks aren't ready). Held rows are not counted in <c>Updated</c>.
+/// </summary>
+public sealed record WorkOrderBulkResult(int Updated, List<BulkSkip> Skipped, List<BulkSkip> Held);
+
 /// <summary>{ ids, active } — switch many records on or off.</summary>
 public sealed record BulkActiveInput(Guid[]? Ids, bool Active);
 
