@@ -129,6 +129,17 @@ public static partial class TechEndpoints
                 .Concat(teamIds.Where(x => x.Id == id).SelectMany(x => teamMembers.GetValueOrDefault(x.TeamId) ?? [])).Distinct().Where(crewNames.ContainsKey)
                 .Select(e => new { EmployeeId = e, Name = crewNames[e] }).OrderBy(x => x.Name).ToList());
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
+            // Permits and locks (0.40.0): each job's permits, the permit types it requires (named even when since deleted), and its isolation rows with the
+            // other live permits relying on the same points, all as the person sees them.
+            var jobPermits = (await db.Permits.AsNoTracking().Where(p => ids.Contains(p.WorkOrderId)).OrderBy(p => p.Number)
+                .Select(p => new { p.WorkOrderId, p.Id, p.Number, p.PermitTypeId, p.Status, p.IssuedAt, p.ValidTo, p.HolderName }).ToListAsync(ct)).ToLookup(p => p.WorkOrderId);
+            var requiredTypes = (await db.WorkOrderPermitRequirements.AsNoTracking().Where(r => ids.Contains(r.WorkOrderId)).Select(r => new { r.WorkOrderId, r.PermitTypeId })
+                .ToListAsync(ct)).ToLookup(r => r.WorkOrderId, r => r.PermitTypeId);
+            var permitTypeIds = jobPermits.SelectMany(g => g).Select(p => p.PermitTypeId).Concat(requiredTypes.SelectMany(g => g)).Distinct().ToList();
+            var permitTypes = permitTypeIds.Count == 0 ? [] : await db.PermitTypes.IgnoreQueryFilters().AsNoTracking().Where(t => t.TenantId == db.CurrentTenantId && permitTypeIds.Contains(t.Id))
+                .Select(t => new { t.Id, t.Sequence, Name = ar && t.NameAr != null ? t.NameAr : t.Name }).ToDictionaryAsync(t => t.Id, ct);
+            var jobLocks = (await db.WorkOrderIsolations.AsNoTracking().Where(i => ids.Contains(i.WorkOrderId)).OrderBy(i => i.Sequence).ToListAsync(ct)).ToLookup(i => i.WorkOrderId);
+            var relying = await Safety.SafetyPlanEndpoints.RelyingAsync(db, jobLocks.SelectMany(g => g).Select(i => i.IsolationPointId).Distinct().ToList(), ct);
             // The work templates' documents (0.12.0), read online from the job: only for people who may open them.
             var templateIds = allowed.Contains(Permissions.PmView) ? jobs.Where(j => j.PmTaskId != null).Select(j => j.PmTaskId!.Value).Distinct().ToList() : [];
             var templateDocs = (templateIds.Count == 0 ? [] : await db.Attachments.AsNoTracking().Where(a => a.EntityType == "PmTask" && templateIds.Contains(a.EntityId))
@@ -190,12 +201,26 @@ public static partial class TechEndpoints
                     Crew = crew[j.Id],
                     // Its group (0.12.0): the number and the group's comments.
                     Group = j.GroupId is { } gid && groups.TryGetValue(gid, out var grp) ? new { grp.Number, Comments = groupComments[gid] } : null,
+                    // Permits (read-only on the phone) and locks (0.40.0).
+                    Permits = jobPermits[j.Id].Select(p => new
+                    {
+                        p.Id, p.Number, TypeName = permitTypes.GetValueOrDefault(p.PermitTypeId)?.Name, p.Status, p.IssuedAt, p.ValidTo, p.HolderName,
+                    }),
+                    RequiredPermitTypes = requiredTypes[j.Id].Where(permitTypes.ContainsKey).Select(t => permitTypes[t])
+                        .OrderBy(t => t.Sequence).ThenBy(t => t.Name, StringComparer.CurrentCulture).Select(t => new { t.Id, t.Name }),
+                    Isolations = jobLocks[j.Id].Select(i => new
+                    {
+                        i.Id, i.Code, Where = ar && i.WhereAr != null ? i.WhereAr : i.Where, i.EnergyType, i.LockType, i.VerifyMethod, i.LockNumber,
+                        i.AppliedAt, i.AppliedByName, i.VerifiedAt, i.RemovedAt, i.SignedOffAt,
+                        SharedWith = relying.Where(r => r.PointId == i.IsolationPointId && r.WorkOrderId != j.Id).Select(r => r.Number).Distinct().Order(StringComparer.Ordinal).ToList(),
+                    }),
                 }),
                 // What this person may do on the phone (0.11.0).
                 Can = new
                 {
                     LogForOthers = allowed.Contains(Permissions.WorkOrdersLogForOthers), Cancel = allowed.Contains(Permissions.WorkOrdersClose),
                     CreateWorkOrders = allowed.Contains(Permissions.WorkOrdersCreate), IssueStock = allowed.Contains(Permissions.InventoryTransact),
+                    Lockout = allowed.Contains(Permissions.WorkOrdersExecute), // apply, check, remove and sign off locks (0.40.0)
                 },
                 // The AI assistant (0.15.0): "Fill with AI" shows when the server has a key, the organization switched it on and the person may report work.
                 Ai = new { Enabled = ai.Configured && settings.AiEnabled && allowed.Contains(Permissions.WorkOrdersExecute) },

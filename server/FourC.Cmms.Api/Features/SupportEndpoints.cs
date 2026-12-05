@@ -209,6 +209,7 @@ public static partial class CustomFieldEndpoints
 public static class AttachmentEndpoints
 {
     private const long MaxSize = 25 * 1024 * 1024;
+    internal const string SignatureKept = "This signature is part of a safety record and can't be deleted.";
     private static readonly Dictionary<string, (string View, string Edit)> EntityPermissions = new()
     {
         ["Asset"] = (Permissions.AssetsView, Permissions.AssetsEdit),
@@ -374,6 +375,10 @@ public static class AttachmentEndpoints
             var a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (a is null || !await SiteAccess.VisibleAsync(db, a.EntityType, a.EntityId, ct)) return Results.NotFound();
             if (!await AllowedAsync(http, perms, a.EntityType, edit: true, db, a.EntityId)) return Results.Forbid();
+            // A permit's or a lock sign-off's signature stays with its safety record (0.40.0, F27), whatever the caller's scope.
+            if (await db.PermitSignatures.IgnoreQueryFilters().AnyAsync(s => s.TenantId == a.TenantId && s.AttachmentId == a.Id, ct)
+                || await db.WorkOrderIsolations.IgnoreQueryFilters().AnyAsync(i => i.TenantId == a.TenantId && i.SignOffAttachmentId == a.Id, ct))
+                throw new DomainException(SignatureKept, 409);
             db.Attachments.Remove(a);
             await db.SaveChangesAsync(ct);
             await storage.DeleteAsync(a.StorageKey, ct);

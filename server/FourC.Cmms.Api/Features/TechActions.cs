@@ -54,14 +54,16 @@ public static partial class TechEndpoints
     private sealed record StopPayload(Guid? AssetId, DateTimeOffset? At, string? Reason);
     /// <summary>A PM task's steps added to a job's checklist (0.11.0).</summary>
     private sealed record PmTasksPayload(Guid PmTaskId);
+    /// <summary>A lock going on, being checked or coming off an isolation row of the job (0.40.0); the lock number only when it goes on.</summary>
+    private sealed record LockPayload(Guid IsolationId, string? LockNumber = null);
     /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false.</summary>
     private sealed record WorkOrderPayload(string? Title, string? Description, WorkPriority? Priority, WorkType? Type, Guid? SiteId, Guid? LocationId, Guid? AssetId,
         bool? AssignToMe = null, Guid? SymptomId = null);
     /// <summary>A change that can't be applied; rolls back anything it did and is answered "rejected".</summary>
     private sealed class Rejected(string message, string? code = null) : Exception(message) { public string? Code { get; } = code; }
 
-    private static readonly HashSet<string> ImageTypes = ["image/jpeg", "image/png", "image/webp"];
-    private const long MaxImageBytes = 10 * 1024 * 1024;
+    internal static readonly HashSet<string> ImageTypes = ["image/jpeg", "image/png", "image/webp"];
+    internal const long MaxImageBytes = 10 * 1024 * 1024;
     /// <summary>Videos and documents a technician can attach from the phone (0.11.0), by the type their file name gives.</summary>
     private static readonly HashSet<string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -113,9 +115,11 @@ public static partial class TechEndpoints
                 return Results.Ok(await RunAsync(db, ctx, clientId, "nameplate.photo", at, () => NameplatePhotoAsync(db, ctx, storage, canRecord, form, ct), ct));
             }
             var signature = kind == "signature";
+            // The sign-off of the job's removed locks (0.40.0): the drawn signature stamps every removed, unsigned lock with the queued time, on any status (C18).
+            var signOff = signature && form["purpose"] == "isolations-removed";
             var document = kind == "file"; // a video or document (0.11.0)
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
-            return Results.Ok(await RunAsync(db, ctx, clientId, signature ? "signature.add" : document ? "file.add" : "photo.add", at, async () =>
+            return Results.Ok(await RunAsync(db, ctx, clientId, signOff ? "lockout.signoff" : signature ? "signature.add" : document ? "file.add" : "photo.add", at, async () =>
             {
                 Require(allowed, Permissions.WorkOrdersExecute);
                 var w = await WorkOrderAsync(db, Guid.TryParse(form["workOrderId"], out var wid) ? wid : null, ct);
@@ -156,7 +160,9 @@ public static partial class TechEndpoints
                     att.SignedBy = by is { Length: > 200 } ? by[..200] : by;
                     att.Description = $"Signature — {att.SignedBy}";
                 }
-                await Housekeeping.SaveOrRemoveFileAsync(storage, att.StorageKey, () => db.SaveChangesAsync(ct), ct);
+                // A refused sign-off keeps no picture.
+                await Housekeeping.SaveOrRemoveFileAsync(storage, att.StorageKey,
+                    signOff ? () => Safety.Lockout.SignOffAsync(db, ctx, w.Id, att.Id, at, ct) : () => db.SaveChangesAsync(ct), ct);
                 return new Answer("done");
             }, ct));
         }).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes + 2 * 1024 * 1024));
@@ -506,6 +512,25 @@ public static partial class TechEndpoints
                 return await NameplateRetryAsync(db, ctx, ai, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
             case "nameplate.discard":
                 return await NameplateDiscardAsync(db, storage, ctx, ai, logs, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
+            // Lock-out (0.40.0) at the time it really happened: a lock goes on open work only; its check and removal are recorded on any status (C18).
+            case "lockout.apply":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var w = await WorkOrderAsync(db, input.WorkOrderId, ct);
+                RequireNotClosed(w);
+                var p = Read<LockPayload>(input.Payload, options);
+                return new Answer("done", await Safety.Lockout.ApplyAsync(db, ctx, w.Id, p.IsolationId, p.LockNumber, at, ct));
+            }
+            case "lockout.verify":
+            case "lockout.remove":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var w = await WorkOrderAsync(db, input.WorkOrderId, ct);
+                var p = Read<LockPayload>(input.Payload, options);
+                if (input.Type == "lockout.verify") await Safety.Lockout.VerifyAsync(db, ctx, w.Id, p.IsolationId, at, ct);
+                else await Safety.Lockout.RemoveAsync(db, ctx, w.Id, p.IsolationId, at, ct);
+                return new Answer("done");
+            }
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");
         }
@@ -569,7 +594,7 @@ public static partial class TechEndpoints
         WorkOrderStatus.InProgress => "in progress", WorkOrderStatus.OnHold => "on hold", _ => s.ToString().ToLowerInvariant(),
     };
 
-    private static async Task<string> LocalTimeAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct)
+    internal static async Task<string> LocalTimeAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct)
     {
         var zone = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings.TimeZone;
         try { return TimeZoneInfo.ConvertTime(at, TimeZoneInfo.FindSystemTimeZoneById(zone)).ToString("d MMM HH:mm"); }

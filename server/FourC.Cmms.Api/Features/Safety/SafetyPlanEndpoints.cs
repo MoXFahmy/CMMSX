@@ -1,6 +1,7 @@
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
@@ -12,6 +13,9 @@ namespace FourC.Cmms.Api.Features.Safety;
 public sealed record SafetyItemInput(Guid? HazardId, Guid? PermitTypeId, Guid? IsolationPointId, bool FromAi);
 
 public sealed record SafetyItemsInput(List<SafetyItemInput> Items);
+
+/// <summary>A lock going on an isolation row of a work order (web).</summary>
+public sealed record LockApplyInput(string? LockNumber);
 
 /// <summary>
 /// An item of a template's or an asset's safety plan, named in the reader's language (a point by where it is). <c>Kind</c> is "hazard",
@@ -275,6 +279,49 @@ public static class SafetyPlanEndpoints
             catch (DbUpdateConcurrencyException) { throw new DomainException(LockUsed); } // a phone put the lock on meanwhile
             return Results.NoContent();
         }).RequirePermission(Permissions.PermitsManage);
+
+        // Lock-out on the web (spec §4): the phone's moves through the same service, at the time of the click. Each answers { message }: the other
+        // live permits relying on the point after a lock goes on, else null. The sign-off takes the drawn signature as a picture of the work order.
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/apply", async (Guid id, Guid rowId, LockApplyInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
+            var message = await Lockout.ApplyAsync(db, ctx, id, rowId, input.LockNumber, DateTimeOffset.UtcNow, ct);
+            return Results.Ok(new { Message = message is null ? null : Translator.T(message) });
+        }).RequirePermission(Permissions.WorkOrdersExecute);
+
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/verify", async (Guid id, Guid rowId, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
+            await Lockout.VerifyAsync(db, ctx, id, rowId, DateTimeOffset.UtcNow, ct);
+            return Results.Ok(new { Message = (string?)null });
+        }).RequirePermission(Permissions.WorkOrdersExecute);
+
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/remove", async (Guid id, Guid rowId, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
+            await Lockout.RemoveAsync(db, ctx, id, rowId, DateTimeOffset.UtcNow, ct);
+            return Results.Ok(new { Message = (string?)null });
+        }).RequirePermission(Permissions.WorkOrdersExecute);
+
+        g.MapPost("/{id:guid}/isolations/sign-off", async (Guid id, HttpRequest req, CmmsDbContext db, ITenantContext ctx, IFileStorage storage, CancellationToken ct) =>
+        {
+            if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
+            if (!req.HasFormContentType) throw new DomainException("Upload must be multipart/form-data.");
+            var file = (await req.ReadFormAsync(ct)).Files.GetFile("file") ?? throw new DomainException("The file is missing.");
+            if (file.Length == 0) throw new DomainException($"{file.FileName} is empty.");
+            if (!TechEndpoints.ImageTypes.Contains(AttachmentEndpoints.ContentTypeOf(file.FileName, file.ContentType)))
+                throw new DomainException($"{file.FileName} isn't a photo (JPEG, PNG or WebP).");
+            if (file.Length > TechEndpoints.MaxImageBytes) throw new DomainException($"{file.FileName} is larger than 10 MB.");
+            var signature = await AttachmentEndpoints.SaveAttachmentAsync(db, storage, "WorkOrder", id, file, ct);
+            signature.IsSignature = true;
+            signature.SignedBy = Person(ctx);
+            signature.Description = $"Signature — {signature.SignedBy}";
+            var signedOff = 0;
+            // A refused sign-off keeps no picture.
+            await Housekeeping.SaveOrRemoveFileAsync(storage, signature.StorageKey,
+                async () => signedOff = await Lockout.SignOffAsync(db, ctx, id, signature.Id, DateTimeOffset.UtcNow, ct), ct);
+            return Results.Ok(new { Message = (string?)null, SignedOff = signedOff });
+        }).RequirePermission(Permissions.WorkOrdersExecute).DisableAntiforgery();
     }
 
     // ---------------- Shared ----------------
@@ -380,14 +427,22 @@ public static class SafetyPlanEndpoints
     /// For each point, the numbers of live permits on work orders that have the point and haven't taken it off (leaving out
     /// <paramref name="except"/>), as the person sees them.
     /// </summary>
-    private static async Task<ILookup<Guid, string>> UsedByAsync(CmmsDbContext db, List<Guid> pointIds, Guid? except, CancellationToken ct)
+    internal static async Task<ILookup<Guid, string>> UsedByAsync(CmmsDbContext db, List<Guid> pointIds, Guid? except, CancellationToken ct) =>
+        (await RelyingAsync(db, pointIds, ct)).Where(r => r.WorkOrderId != except).Select(r => (r.PointId, r.Number)).Distinct()
+            .OrderBy(r => r.Number, StringComparer.Ordinal).ToLookup(r => r.PointId, r => r.Number);
+
+    /// <summary>A live permit relying on a point: its work order has the point and hasn't taken it off.</summary>
+    internal sealed record Reliance(Guid PointId, Guid WorkOrderId, string Number);
+
+    /// <summary>The live permits relying on each of the points, with their work orders, as the person sees them (each work order leaves out its own: the phone's bundle).</summary>
+    internal static async Task<List<Reliance>> RelyingAsync(CmmsDbContext db, List<Guid> pointIds, CancellationToken ct)
     {
-        if (pointIds.Count == 0) return Array.Empty<(Guid Point, string Number)>().ToLookup(x => x.Point, x => x.Number);
+        if (pointIds.Count == 0) return [];
         var rows = await (from i in db.WorkOrderIsolations
                           join p in db.Permits on i.WorkOrderId equals p.WorkOrderId
-                          where pointIds.Contains(i.IsolationPointId) && i.RemovedAt == null && (except == null || i.WorkOrderId != except.Value)
+                          where pointIds.Contains(i.IsolationPointId) && i.RemovedAt == null
                                 && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended)
-                          select new { i.IsolationPointId, p.Number }).Distinct().ToListAsync(ct);
-        return rows.OrderBy(r => r.Number, StringComparer.Ordinal).ToLookup(r => r.IsolationPointId, r => r.Number);
+                          select new { i.IsolationPointId, i.WorkOrderId, p.Number }).Distinct().ToListAsync(ct);
+        return rows.Select(r => new Reliance(r.IsolationPointId, r.WorkOrderId, r.Number)).ToList();
     }
 }

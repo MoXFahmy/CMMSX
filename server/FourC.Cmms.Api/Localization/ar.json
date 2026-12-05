@@ -2090,5 +2090,16 @@
  "Issuer": "المُصدِر",
  "Receiver": "المستلم",
  "Hand-back": "إعادة التسليم",
- "Holder": "حامل التصريح"
+ "Holder": "حامل التصريح",
+ "This isolation point is no longer on the work order.": "لم تعد نقطة العزل هذه على أمر العمل.",
+ "Already locked by {0} with lock {1} at {2}.": "مقفلة بالفعل من قِبل {0} بالقفل {1} في {2}.",
+ "{0} also relies on this point.": "{0} يعتمد أيضًا على هذه النقطة.",
+ "This work order is {0}, so no lock can go on it.": "أمر العمل هذا {0}، لذا لا يمكن تركيب قفل عليه.",
+ "Enter the lock number.": "أدخل رقم القفل.",
+ "The lock number can be at most 30 characters.": "يمكن أن يكون رقم القفل 30 حرفًا على الأكثر.",
+ "The check can't be before the lock went on.": "لا يمكن أن يكون التحقق قبل تركيب القفل.",
+ "The removal can't be before the lock went on.": "لا يمكن أن تكون الإزالة قبل تركيب القفل.",
+ "There are no removed locks to sign off.": "لا توجد أقفال مُزالة لاعتماد إزالتها.",
+ "The sign-off can't be before the lock came off.": "لا يمكن أن يكون الاعتماد قبل إزالة القفل.",
+ "This signature is part of a safety record and can't be deleted.": "هذا التوقيع جزء من سجل سلامة ولا يمكن حذفه."
 }
