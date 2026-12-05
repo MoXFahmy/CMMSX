@@ -1546,6 +1546,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("TenantId", "LegacyRef")
                         .HasFilter("[LegacyRef] IS NOT NULL");
 
+                    b.HasIndex("Status", "Kind", "NextTryAt");
+
                     b.HasIndex("TenantId", "Status", "Kind", "NextTryAt");
 
                     b.ToTable("FmeaProposals");

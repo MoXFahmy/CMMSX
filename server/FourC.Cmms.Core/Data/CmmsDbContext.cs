@@ -914,6 +914,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasOne<AssetCategory>().WithMany().HasForeignKey(x => x.AssetCategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.FmeaProposalId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.TenantId, x.Status, x.Kind, x.NextTryAt });
+            // The worker's claim and stuck sweep look across organizations (no tenant in the filter): its own index (0.39.0 Task 8).
+            e.HasIndex(x => new { x.Status, x.Kind, x.NextTryAt });
         });
         b.Entity<FmeaProposalItem>(e => e.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)"));
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
