@@ -310,6 +310,7 @@ FourC.Cmms.Api.Features.Safety.SafetyLibraryEndpoints.Map(api); // hazards, perm
 FourC.Cmms.Api.Features.Safety.SafetyPlanEndpoints.Map(api); // safety plans of templates and assets, and a work order's own (0.40.0)
 FourC.Cmms.Api.Features.Safety.PermitEndpoints.Map(api); // permits to work: request, approve, issue, suspend, close, cancel and gas tests (0.40.0)
 FourC.Cmms.Api.Features.Safety.PermitBoard.Map(api); // the permit board: live permits by site and area, with conflicts (0.40.0)
+FourC.Cmms.Api.Features.Safety.SafetySuggest.Map(api); // AI suggestions of hazards, permit types and isolation points; a person ticks them (0.40.0)
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();

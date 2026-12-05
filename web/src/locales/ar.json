@@ -2942,7 +2942,8 @@
       "Nameplate": "قراءات اللوحات التعريفية",
       "StockLevels": "شرح مستويات المخزون",
       "FmeaDraft": "مسودة أنماط الفشل",
-      "ManualReading": "قراءة دليل"
+      "ManualReading": "قراءة دليل",
+      "SafetyPlan": "خطة السلامة"
     },
     "results": {
       "Pending": "قيد الانتظار",

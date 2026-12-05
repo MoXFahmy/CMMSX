@@ -2836,7 +2836,8 @@
       "Nameplate": "Nameplate readings",
       "StockLevels": "Stock level explanations",
       "FmeaDraft": "FMEA draft",
-      "ManualReading": "Manual reading"
+      "ManualReading": "Manual reading",
+      "SafetyPlan": "Safety plan"
     },
     "results": {
       "Pending": "Waiting",
