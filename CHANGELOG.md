@@ -13,7 +13,8 @@ phone. **Work that needs a permit can't start until the permit is issued, and wo
 permit board shows the live permits by area and warns when two of them rely on the same isolation point. **Nothing changes for an organization until it
 sets this up**: the update adds no permit types, hazards or plans to existing organizations, and existing work orders have no permit or lock
 requirements, so none of them is held up. The change adds the tables for all of this, one column on the checklist steps, and three new permissions, in
-the migration `Permits0400`, applied when the new version starts. There are no new stack parameters and no new secrets. Guide:
+the migration `Permits0400`, and one column on the attachments (which pictures are safety records), in the migration `SafetyRecord0400`; both are applied
+when the new version starts. There are no new stack parameters and no new secrets. Guide:
 [docs/PERMITS_AND_LOCKOUT.md](docs/PERMITS_AND_LOCKOUT.md); endpoints: [docs/API.md](docs/API.md#permits-and-safety-0400).
 
 ### For administrators
@@ -22,8 +23,8 @@ the migration `Permits0400`, applied when the new version starts. There are no n
   has them. In existing organizations the update gives them to the roles named **Administrator** or **Maintenance Manager**; **a renamed or custom role
   does not get them until you add them by hand** in Settings > Roles. Technician roles and seat counts are unchanged.
 - **Settings > Permits and safety** has three tabs: **Permit types**, **Hazards** and **Isolation points**. New organizations get the standard lists
-  (five permit types and the common hazards, in English and Arabic) at sign-up; an existing organization presses **Add the standard list**, which only
-  adds what is missing.
+  (five permit types and the common hazards, in English and Arabic) at sign-up; an existing organization, or one made by a data import, presses **Add
+  the standard list**, which only adds what is missing.
 - A permit type sets its gas test and readings with limits, its longest validity (1 to 168 hours), whether it needs approval, its questions and its
   extra signatures. Permit numbers are **PTW-00001** and follow the numbering settings.
 
@@ -32,14 +33,14 @@ the migration `Permits0400`, applied when the new version starts. There are no n
   changing a plan later leaves existing work alone, and **Add from the plan** on the work order's **Safety** tab adds what is missing. Points on
   another site than the work order are left out and you are told how many.
 - **Permits**: request, approve, issue (questions, gas test, valid until, signatures), suspend, re-issue, close and cancel, with the four-eyes rules
-  (the approver is not the requester; the issuer is not the holder). The holder can be an employee or a contractor. A permit prints on A4.
-- **The start check.** Start, resume and reopen are refused, with every reason listed, until each required permit is issued and valid at the time of
-  the start and each lock is on and checked. It holds on the web, the phone, bulk and group changes and the automatic start. **Completing** needs
-  every lock to be applied, checked, removed and signed off.
+  (the approver is not the requester; the holder neither issues nor closes). The holder can be an employee or a contractor. A permit prints on A4.
+- **The start check.** Start and resume are refused, with every reason listed, until each required permit is issued and valid at the time of the
+  start and each lock is on and checked. It holds on the web, the phone, bulk and group changes and the automatic start. **Completing** needs each
+  required permit to have been issued and every lock to be applied, checked, removed and signed off.
 - **On hold, "Waiting for a permit"**: a new hold reason. Running work goes on hold when its permit is suspended, runs out or fails a gas test, and
-  when a permit type or lock is added to it. Finished work reopened without its permit lands on hold instead of being refused.
+  when a permit type or lock is added to it or a permit is requested for it (the screen warns first). Finished work reopened without its permit lands on hold instead of being refused.
 - **Cancel and delete are guarded**: no cancelling with a lock on or a permit issued or suspended; no deleting work that ever had a lock applied or a
-  permit issued; no changing the site of work that has locks or a live permit.
+  permit issued; no changing the site of work that has isolation points or a live permit.
 - **Permits** in the menu (list, **Board** and each permit), and **Permits waiting for me** in the alert bell.
 - **Two new reports**, **Permit register** and **Lock-out log**, in the new **Safety** group; both can go on a dashboard.
 - **Two e-mails**, **Permit suspended** and **Permit ends in 30 minutes**, in the reader's language and never to the person who acted.
@@ -47,7 +48,7 @@ the migration `Permits0400`, applied when the new version starts. There are no n
   person adds the ones they accept. It counts against the shared monthly limit.
 
 ### For technicians
-- On the phone, a job with locks shows its permits and its locks. **Apply** (with the lock number), **Check**, **Remove** and **Sign off** work offline
+- On the phone, a job with permits or locks shows its permits and its locks. **Apply** (with the lock number), **Check**, **Remove** and **Sign off** work offline
   and keep the time they really happened. **Start** says what is missing; **Complete** needs the full lock cycle.
 - Hazards are safety steps, answered like the others.
 
@@ -56,6 +57,15 @@ the migration `Permits0400`, applied when the new version starts. There are no n
   suspends it.
 - Recording a physical fact is never refused: a lock removal and its sign-off are accepted whatever the work order's status.
 - A permit and its locks follow their work order's site and branch limits; the checks that block a start always see all of them.
+- **A permit is signed by a person.** An API key can read permits, request them and cancel one before it is issued, but never approves, issues,
+  suspends or closes a permit, records a gas test, or puts on, checks, takes off or signs off a lock.
+- **Refusals in bulk, group and phone changes list every reason, in the reader's language**, one message after another.
+- **A permit type open work still needs can't be deleted** (a work order not yet completed, closed or cancelled requires it, or a permit of the type
+  is live): make it inactive instead.
+- **Gas test times are checked**: a test can't be dated before its permit was requested or more than 2 minutes ahead, a test sent with an issue must
+  pass, a failing test on an issued permit suspends it whenever it was taken, and a test has at most 6 readings besides the type's own.
+- **Lock sign-off pictures stay.** A lock's sign-off drawing is kept as "Locks removed — signed by ..." and, like a permit's signatures, can't be
+  deleted, also after the lock is put on again for a new cycle.
 - **Sample data.** Loading the Demo Suit sample data now also makes the standard lists, two isolation points on the sample pump with a plan, and three
   permits (one requested, one issued with its locks on, one closed). Organizations that already loaded it are unchanged.
 

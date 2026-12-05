@@ -299,8 +299,9 @@ maintenance chapter on its own.", and a file that is not a PDF (by its type and 
 
 Guide: [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md). The new permissions are `permits.manage` (set up types, hazards, points and plans),
 `permits.approve` and `permits.issue`. Requesting a permit, lock-out and sign-off use `workorders.execute`; reading permits, the board and the
-reports uses `workorders.view`; adding plan items to a work order uses `workorders.edit`. **An API key can read permits but never approves, issues,
-suspends, closes or signs one** ("A permit is signed by a person."). A permit, a hazard, a permit type or an isolation point changed by someone else
+reports uses `workorders.view`; adding plan items to a work order uses `workorders.edit`. **An API key can read permits, request them and cancel one
+before it is issued, but never approves, issues, suspends or closes a permit, records a gas test, or puts on, checks, takes off or signs off a lock**
+("A permit is signed by a person." / "A lock is put on by a person."). A permit, a hazard, a permit type or an isolation point changed by someone else
 answers 409 "... was changed by someone else. Reload to see the change." when the sent `rowVersion` is stale.
 
 **Library** (organization-wide hazards and permit types; isolation points belong to a site)
@@ -311,9 +312,9 @@ answers 409 "... was changed by someone else. Reload to see the change." when th
 | `GET /api/hazards?active=` | The hazard library. `workorders.view`. |
 | `POST /api/hazards`, `PUT /api/hazards/{id}`, `DELETE /api/hazards/{id}` | Add, change or delete a hazard: `{ code, name, nameAr, precautions, precautionsAr, isActive, rowVersion }`, one precaution per line. `permits.manage`. |
 | `GET /api/permit-types?active=` | The permit types with their gas readings, questions and extra signatures. `workorders.view`. |
-| `POST /api/permit-types`, `PUT /api/permit-types/{id}`, `DELETE /api/permit-types/{id}` | `{ code, name, nameAr, gasTestRequired, gasReadings[], maxValidityHours (1 to 168), needsApproval, questions[], extraSignatures[], isActive, rowVersion }`. `permits.manage`. |
+| `POST /api/permit-types`, `PUT /api/permit-types/{id}`, `DELETE /api/permit-types/{id}` | `{ code, name, nameAr, gasTestRequired, gasReadings[], maxValidityHours (1 to 168), needsApproval, questions[], extraSignatures[], isActive, rowVersion }`. Deleting a type that a work order not yet completed, closed or cancelled requires, or that has a live permit, answers 409 "This permit type is used by open work. Make it inactive instead.". `permits.manage`. |
 | `GET /api/isolation-points?siteId=&assetId=&active=` | The isolation points. `workorders.view`. |
-| `POST /api/isolation-points`, `PUT /api/isolation-points/{id}`, `DELETE /api/isolation-points/{id}` | `{ siteId, assetId, locationId, code, where, whereAr, energyType, lockType, verifyMethod, verifyNotes, verifyNotesAr, isActive, rowVersion }`. The code is unique on the site. A point whose lock is on can't be deleted (409). `permits.manage`. |
+| `POST /api/isolation-points`, `PUT /api/isolation-points/{id}`, `DELETE /api/isolation-points/{id}` | `{ siteId, assetId, locationId, code, where, whereAr, energyType, lockType, verifyMethod, verifyNotes, verifyNotesAr, isActive, rowVersion }`. The code is unique on the site. A point with a lock applied and not yet signed off can't be deleted, made inactive or moved to another site (409 "This isolation point has a lock on it. Remove the lock first."). `permits.manage`. |
 
 **Safety plans** (a plan is a list of hazards, isolation points and permit types; a work order holds its own copy)
 
@@ -323,10 +324,10 @@ answers 409 "... was changed by someone else. Reload to see the change." when th
 | `POST /api/pm-tasks/{id}/safety-items`, `DELETE /api/pm-tasks/{id}/safety-items/{itemId}` | Add (`{ items: [{ hazardId or permitTypeId, fromAi }] }`) or remove plan rows. `permits.manage`. |
 | `GET /api/assets/{id}/safety` | An asset's plan; a point on another site than the asset is marked. `assets.view`. |
 | `POST /api/assets/{id}/safety-items`, `DELETE /api/assets/{id}/safety-items/{itemId}` | As for a template, with `isolationPointId` too. `permits.manage`. |
-| `GET /api/work-orders/{id}/safety` | The work order's hazards, required permits with their permits, isolations with lock states, and the **gate**: `gate.reasons` lists why it can't start or complete yet (empty when it can). `workorders.view`. |
-| `POST /api/work-orders/{id}/safety-items` | Add hazards, permit types or isolation points to the work order. On running work, a permit type or point puts it on hold until they are in place. `workorders.edit`. |
-| `POST /api/work-orders/{id}/safety/from-plan` | Adds what the template's and the asset's plans have and the work order doesn't. Answers how many points were left out because they are on another site. `workorders.edit`. |
-| `DELETE /api/work-orders/{id}/permit-requirements/{reqId}` | Removes a required permit type. `permits.manage`. |
+| `GET /api/work-orders/{id}/safety` | The work order's hazards, required permits with their permits, isolations with lock states, and the **gate**: `gate.reasons` lists why it can't start yet and `gate.completeReasons` why it can't be completed yet (each empty when it can). `workorders.view`. |
+| `POST /api/work-orders/{id}/safety-items` | Add hazards, permit types or isolation points to the work order. On running work, a permit type or point puts it on hold until they are in place (`held: true`). Refused on closed or cancelled work. `workorders.edit`. |
+| `POST /api/work-orders/{id}/safety/from-plan` | Adds what the template's and the asset's plans have and the work order doesn't. Answers how many points were left out because they are on another site, and `held: true` when it put running work on hold. Refused on closed or cancelled work. `workorders.edit`. |
+| `DELETE /api/work-orders/{id}/permit-requirements/{reqId}` | Removes a required permit type. Refused with 409 "This permit type has a live permit on this work order. Close or cancel the permit first." while a requested, approved, issued or suspended permit of the type is on it. `permits.manage`. |
 | `DELETE /api/work-orders/{id}/isolations/{rowId}` | Removes an isolation row (refused once its lock has ever been applied: "This lock was used on this work order, so it stays on its record."). `permits.manage`. |
 
 **Permits** (all under `/api`)
@@ -335,28 +336,44 @@ answers 409 "... was changed by someone else. Reload to see the change." when th
 |---|---|
 | `GET /api/permits?status=&typeId=&siteId=&from=&to=&waiting=&page=` | The permits. `status` is a status name or `live`; `waiting=me` lists the ones the bell counts for you. `workorders.view`. |
 | `GET /api/permits/{id}` | One permit: type, work order, place, holder, history, gas tests, signatures (without the pictures), `rowVersion`, and which moves you may make. `workorders.view`. |
-| `POST /api/work-orders/{id}/permits` | Requests a permit: `{ permitTypeId, description, holderEmployeeId, holderCompanyId, holderName, holderPhone }`. If the work order didn't require the type, it does from now on. One live permit per type per work order. `workorders.execute`. |
-| `POST /api/permits/{id}/approve` | `{ rowVersion }`. Not the person who requested it. `permits.approve`. |
-| `POST /api/permits/{id}/issue` | Issues or re-issues (multipart: answers, valid until, signatures). Not the holder. Needs every answer Yes or Not applicable, a recent passing gas test when the type asks, and the signatures. `permits.issue`. |
+| `POST /api/work-orders/{id}/permits` | Requests a permit: `{ permitTypeId, description, holderEmployeeId, holderCompanyId, holderName, holderPhone }`. If the work order didn't require the type, it does from now on. On running work, the request puts it on hold until the permit is issued (`held: true`). One live permit per type per work order. Not on closed or cancelled work. A blank `holderPhone` takes the employee's phone. `workorders.execute`. |
+| `POST /api/permits/{id}/approve` | `{ rowVersion }`. Not the person who requested it. Not on closed or cancelled work. `permits.approve`. |
+| `POST /api/permits/{id}/issue` | Issues or re-issues (multipart: answers, valid until, signatures, and optionally a gas test). Not the holder. Needs every answer Yes or Not applicable, a recent passing gas test when the type asks, and the signatures; **any gas test sent must pass**, and its `takenAt` follows the bounds of `gas-tests` (a test with no readings is ignored). Not on closed or cancelled work. `permits.issue`. |
 | `POST /api/permits/{id}/suspend` | `{ reason, rowVersion }`. The issuer side, or the holder's own user. Running work goes on hold, "Waiting for a permit". |
-| `POST /api/permits/{id}/close` | Multipart: the holder's hand-back and the issuer's signature, a note. `permits.issue`. |
+| `POST /api/permits/{id}/close` | Multipart: the holder's hand-back (the name defaults to the holder) and the issuer's signature, a note. Not the holder's own user ("You can't close a permit you hold."). `permits.issue`. |
 | `POST /api/permits/{id}/cancel` | `{ reason, rowVersion }`, while Requested or Approved. The requester, `permits.approve` or `permits.issue`. |
-| `POST /api/permits/{id}/gas-tests` | `{ instrument, takenAt, readings: [{ name, value }] }`. A reading outside its limits on an Issued permit suspends it at once. `permits.issue`. |
-| `GET /api/permits/board` | The live permits by site and area, with time left, lock counts and conflicts (two live permits relying on one isolation point). `workorders.view`. |
+| `POST /api/permits/{id}/gas-tests` | `{ instrument, takenAt, readings: [{ name, value }] }`. `takenAt` (default now) can't be before the permit was requested or more than 2 minutes ahead (400 "The test can't be before the permit was requested." / "The test can't be in the future."); at most 6 readings besides the type's own. A reading outside its limits on an Issued permit suspends it at once, whatever its `takenAt`. Not on closed or cancelled work. Not with an API key. `permits.issue`. |
+| `GET /api/permits/board?siteId=` | The live permits by site and area, with time left, lock counts and conflicts (two live permits relying on one isolation point). `workorders.view`. |
 
-**Lock-out** (the same actions the phone queues; `workorders.execute`)
+**Lock-out** (the same actions the phone queues; `workorders.execute`; not with an API key: "A lock is put on by a person.")
 
 | Call | What it does |
 |---|---|
-| `POST /api/work-orders/{id}/isolations/{rowId}/apply` | `{ lockNumber }`. A lock already on answers "Already locked by {name} with lock {n} at {time}." |
-| `POST /api/work-orders/{id}/isolations/{rowId}/verify` | Records that the isolation was checked. Not before the lock went on. |
-| `POST /api/work-orders/{id}/isolations/{rowId}/remove` | Records that the lock came off. Recorded whatever the work order's status. |
-| `POST /api/work-orders/{id}/isolations/sign-off` | Multipart with a drawn signature: stamps every removed, unsigned row of the work order. |
+| `POST /api/work-orders/{id}/isolations/{rowId}/apply` | `{ lockNumber }`. Only while the work order is Open, In progress or On hold. A lock already on (also one put on at the same moment by someone else) answers "Already locked by {name} with lock {n} at {time}." |
+| `POST /api/work-orders/{id}/isolations/{rowId}/verify` | Records that the isolation was checked. Not before the lock went on, and not after it came off ("This lock is already off."). |
+| `POST /api/work-orders/{id}/isolations/{rowId}/remove` | Records that the lock came off, checked or not. Recorded whatever the work order's status. |
+| `POST /api/work-orders/{id}/isolations/sign-off` | Multipart with a drawn signature: stamps every removed, unsigned row of the work order. The picture is kept on the work order as "Locks removed — signed by {name}" with `safetyRecord: "lock-sign-off"`. |
 
-**AI and reports.** `POST /api/safety/suggest { assetId, pmTaskId, workOrderId }` proposes hazards, permit types and isolation points for a person to
-tick (it changes nothing; any signed-in person with the permission of the plan it is for). The **Permit register** and **Lock-out log** are in
+**AI and reports.** `POST /api/safety/suggest { assetId, pmTaskId, workOrderId }` (exactly one id) proposes hazards, permit types and isolation points
+for a person to tick (it changes nothing; any signed-in person with the permission of the plan it is for). A template gets hazards and permit types only;
+`newPoints` (points the library doesn't have yet, once each) is empty for a person without `permits.manage`, who couldn't add them. The **Permit register** and **Lock-out log** are in
 `/api/reports` under *Safety*, with the usual `from`, `to` and `siteId`. The alert bell answer has a new field, `permitsWaitingForMe` (null without
 `permits.approve` or `permits.issue`).
+
+**Changes to existing work-order calls (0.40.0).** An organization with no permit types, plans or lock rows sees none of these.
+- `GET /api/work-orders/{id}` has `safety { gate { reasons, completeReasons }, openItems, siteLocked }`.
+- `POST /api/work-orders` answers `skippedIsolationPoints`: the plan's points left out because they are on another site.
+- A status change into In progress is refused with the start sentences ("This work can't start until its permit is issued: ..." and "... until its
+  locks are on and checked: ..."), and into Completed with the completion sentences. A reopen of completed or closed work that fails only on permits
+  or locks is not refused: it answers On hold, "Waiting for a permit".
+- Bulk status changes answer `{ updated, skipped, held }` and group status changes `{ changed, refused, held }`; every refusal reason is in the
+  reader's language.
+- Changing the site is refused while the work order has lock rows or a live permit ("Remove its isolation points and close or cancel its permits
+  before moving this work order to another site."); cancel is refused while a lock is on or a permit is issued or suspended ("Remove the locks and close
+  the permit first."), and delete once a lock was ever applied or a permit issued ("This work order has safety records. Cancel it instead.").
+- `safety-items`, `safety/from-plan` and `POST .../permits` answer `held: true` when they put running work on hold.
+- Attachments and the phone bundle's `files` carry `safetyRecord` (`"lock-sign-off"`, `"permit-signature"` or null); a file with one can't be
+  deleted ("This signature is part of a safety record and can't be deleted.").
 
 ## Examples
 

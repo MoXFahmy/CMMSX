@@ -116,5 +116,6 @@ Two e-mails (with a push on the phone), in the reader's language and never to th
   On hold, "Waiting for a permit".
 - **Permit ends in 30 minutes**: the holder's user and the issuer, once.
 
-Permit requests and approvals show only in the bell, as **Permits waiting for me**: requested permits for people who may approve, approved ones for
-people who may issue, on their sites. The count links to the permit list, filtered the same way. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
+Permit requests and approvals show only in the bell, as **Permits waiting for me**: requested permits for people who may approve (not their own
+requests); approved ones, and requested ones whose type needs no approval, for people who may issue (not the permits they hold themselves); on their
+sites. The count links to the permit list, filtered the same way. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
