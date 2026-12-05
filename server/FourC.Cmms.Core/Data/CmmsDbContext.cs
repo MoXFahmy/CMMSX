@@ -611,6 +611,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.ContentType).HasMaxLength(200);
             e.Property(x => x.SignedBy).HasMaxLength(200);
             e.Property(x => x.StorageKey).HasMaxLength(400);
+            e.Property(x => x.SafetyRecord).HasMaxLength(30); // nullable, no default: adding it is a metadata-only change on large tables
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
             e.HasIndex(x => x.WorkOrderTaskId).HasFilter("[WorkOrderTaskId] IS NOT NULL");
             e.HasIndex(x => x.NameplateReadingId).HasFilter("[NameplateReadingId] IS NOT NULL");

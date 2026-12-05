@@ -23,6 +23,15 @@ public class Attachment : Entity, ITenantOwned, IAuditable
     public bool IsNameplate { get; set; }
     /// <summary>0.32.0: the nameplate reading this photo belongs to (set once readings exist).</summary>
     public Guid? NameplateReadingId { get; set; }
+    /// <summary>
+    /// 0.40.0: the safety record this picture is part of (<see cref="LockSignOff"/> or <see cref="PermitSignature"/>), null for every other file. Such a
+    /// picture can't be deleted (F27), also after the lock it signed off was put on again and no row points to it any more.
+    /// </summary>
+    public string? SafetyRecord { get; set; }
+    /// <summary>The <see cref="SafetyRecord"/> of a lock sign-off's drawn signature.</summary>
+    public const string LockSignOff = "lock-sign-off";
+    /// <summary>The <see cref="SafetyRecord"/> of a permit's signature (issue, receive, extra, hand-back, close).</summary>
+    public const string PermitSignature = "permit-signature";
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedById { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

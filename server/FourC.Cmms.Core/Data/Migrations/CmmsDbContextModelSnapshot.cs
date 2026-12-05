@@ -2544,6 +2544,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("NameplateReadingId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SafetyRecord")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("SignedBy")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
