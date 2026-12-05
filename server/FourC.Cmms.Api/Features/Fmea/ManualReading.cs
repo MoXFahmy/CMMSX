@@ -207,7 +207,9 @@ internal static class ManualReading
         if (attachment.Size > MaxSize) throw new FmeaFailedException(FmeaFailures.TooLong);
         var pdf = await ReadFileAsync(c, attachment.StorageKey, ct);
 
-        var category = await c.Db.AssetCategories.AsNoTracking().Where(k => k.Id == p.AssetCategoryId).Select(k => k.Name).FirstAsync(ct);
+        // A category deleted while its reading waited (soft deletes included, by the filter) is a clean failure, not an error.
+        var category = await c.Db.AssetCategories.AsNoTracking().Where(k => k.Id == p.AssetCategoryId).Select(k => k.Name).FirstOrDefaultAsync(ct)
+            ?? throw new FmeaFailedException(FmeaFailures.Refused);
         var run = await c.Ai.RunAsync(AiFeature.ManualReading, null, null, null, BuildAsk(category, await ExistingTemplatesAsync(c.Db, p.AssetCategoryId, ct), pdf), ct, assetCategoryId: p.AssetCategoryId);
         if (run.Reply.Refused || run.Reply.Json is not { } json) throw new FmeaFailedException(FmeaFailures.Refused);
         // No JSON, no "templates", or nothing usable in it: a clean failure, not an empty review.

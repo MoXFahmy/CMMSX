@@ -1927,5 +1927,16 @@
  "Only PDF manuals can be added to a category.": "يمكن إضافة أدلة بصيغة PDF فقط إلى الفئة.",
  "Tick at least one template to add.": "حدّد قالبًا واحدًا على الأقل لإضافته.",
  "Choose a failure mode of this category.": "اختر نمط فشل من هذه الفئة.",
- "Two templates have the code {0}.": "يوجد قالبان بالرمز {0}."
+ "Two templates have the code {0}.": "يوجد قالبان بالرمز {0}.",
+ "An AI draft for this category is already being made.": "يجري إعداد مسودة بالمساعد الذكي لهذه الفئة بالفعل.",
+ "This manual is already being read.": "تجري قراءة هذا الدليل بالفعل.",
+ "Only a failed proposal can be tried again.": "لا يمكن إعادة المحاولة إلا لمقترح فشل.",
+ "This proposal was already handled. Reload.": "تمت معالجة هذا المقترح بالفعل. أعد التحميل.",
+ "Tick at least one row to dismiss.": "حدّد صفًا واحدًا على الأقل لاستبعاده.",
+ "The AI assistant didn't answer. Try again.": "لم يُجب المساعد الذكي. حاول مرة أخرى.",
+ "The manual is too long to read in one go. Upload the maintenance chapter on its own.": "الدليل أطول من أن يُقرأ دفعة واحدة. ارفع فصل الصيانة وحده.",
+ "The AI assistant couldn't read this manual.": "تعذّر على المساعد الذكي قراءة هذا الدليل.",
+ "This month's AI allowance is used up.": "نفد رصيد المساعد الذكي لهذا الشهر.",
+ "This month's manual readings are used up.": "نفد رصيد قراءات الأدلة لهذا الشهر.",
+ "The manual was deleted.": "حُذف الدليل."
 }

@@ -132,6 +132,9 @@ public static class FmeaEndpoints
         // "Make template and PMs" from a task, and the assets its dialog offers.
         FmeaAdopt.Map(g);
 
+        // The AI's proposals (0.39.0): ask for a draft or a manual reading, then review what the worker made of it.
+        FmeaProposalEndpoints.Map(g);
+
         // The cause-code settings tab shows which modes each cause code is linked to. Work-order viewers see cause codes, so they see these names too.
         api.MapGroup("/failure-codes").WithTags("Failure modes").MapGet("/linked-modes", (CmmsDbContext db, CancellationToken ct) => LinkedModesAsync(db, ct))
             .RequirePermission(Permissions.WorkOrdersView);

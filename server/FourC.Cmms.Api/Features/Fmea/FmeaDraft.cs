@@ -44,7 +44,9 @@ internal static class FmeaDraft
     /// </summary>
     internal static async Task<DraftFacts> FactsAsync(CmmsDbContext db, Guid categoryId, DateOnly today, TimeZoneInfo tz, CancellationToken ct)
     {
-        var category = await db.AssetCategories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => new { c.Name, c.Description }).FirstAsync(ct);
+        // A category deleted while its draft waited (soft deletes included, by the filter) is a clean failure, not an error.
+        var category = await db.AssetCategories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => new { c.Name, c.Description }).FirstOrDefaultAsync(ct)
+            ?? throw new FmeaFailedException(FmeaFailures.Refused);
         // As the nameplate reading does: a specification of every category (no categories listed) counts too.
         var specs = (await db.CustomFields.AsNoTracking().Where(c => c.EntityType == "Asset" && c.IsSpecification).OrderBy(c => c.SortOrder).ThenBy(c => c.Label).ToListAsync(ct))
             .Where(c => c.CategoryIds.Count == 0 || c.CategoryIds.Contains(categoryId)).Select(c => (c.Label, c.Unit)).ToList();
