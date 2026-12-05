@@ -149,6 +149,9 @@ public sealed class NameplateReadingWorker(IServiceScopeFactory scopes, IConfigu
         catch (AiProblem p) when (p.Status is StatusCodes.Status429TooManyRequests) { return Fail(NameplateFailures.UsedUp, p.CallId); }
         // Claude's API refused the request itself (a photo over its size limit, say): the same photos would be refused again, so no retries.
         catch (AiProblem p) when (p.RequestRefused) { return Fail(NameplateFailures.Refused, p.CallId); }
+        // 0.39.0: the answer stopped at the token limit. The same photos and limit would be cut off again, so no retries: it fails as unreadable,
+        // as a truncated answer did before (the call is on record as Failed with its billed tokens, not counted against the allowance).
+        catch (AiProblem p) when (p.CutOff) { return Fail(NameplateFailures.Unreadable, p.CallId); }
         catch (AiProblem p) { return NoAnswer(p.CallId); }
         catch (AiUnavailableException) { return NoAnswer(null); }
         catch (Exception e) when (e is not OperationCanceledException)

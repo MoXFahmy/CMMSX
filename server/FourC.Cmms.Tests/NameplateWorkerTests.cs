@@ -242,6 +242,29 @@ public class NameplateWorkerTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.StartsWith("تعذّر إرسال هذه الصور", (await Ok(await s.Org.Admin.SendAsync(arabic))).GetProperty("failure").GetString());
     }
 
+    /// <summary>
+    /// 0.39.0: an answer cut off at the token limit would be cut off again with the same photos, so the reading fails at once as unreadable (as a
+    /// truncated answer did before 0.39.0), with no retry; the call is on record as Failed with its billed tokens.
+    /// </summary>
+    [SkippableFact]
+    public async Task Cut_off_answer_fails_at_once_as_unreadable()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        fx.Ai.Responder = _ => Task.FromResult(new AiReply(false, null, "claude-opus-5-5", 2000, 1500, 0, 0, CutOff: true));
+        var id = await QueueAsync(s.Org.Admin, s.Asset);
+
+        var row = await RunOneAsync(id);
+        Assert.Equal((NameplateStatus.Failed, NameplateFailures.Unreadable, 0), (row.Status, row.Failure, row.Tries));
+        Assert.Null(row.NextTryAt);
+        Assert.Null(row.ProposalJson);
+        var call = Assert.Single(await CallsAsync(s.Org.Tenant));
+        Assert.Equal((call.Id, AiResult.Failed, 1500), (row.AiCallId!.Value, call.Result, call.OutputTokens));
+        Assert.Single(fx.Ai.Asks);
+        Assert.False(await Worker.RunNextAsync(CancellationToken.None)); // nothing waits for another try
+        Assert.Equal(0, (await AiSettingsTests.StatusAsync(s.Org.Admin)).GetProperty("readings").GetProperty("used").GetInt32());
+    }
+
     [SkippableFact]
     public async Task Used_up_fails_at_once()
     {
