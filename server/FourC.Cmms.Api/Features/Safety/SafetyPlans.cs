@@ -44,7 +44,7 @@ public static class SafetyPlans
         public bool Any => Hazards.Count + Types.Count + Points.Count > 0;
     }
 
-    private sealed record Source(Guid? HazardId, Guid? PermitTypeId, Guid? IsolationPointId, SafetySource From);
+    internal sealed record Source(Guid? HazardId, Guid? PermitTypeId, Guid? IsolationPointId, SafetySource From);
 
     /// <summary>
     /// Adds the plans' items to <paramref name="w"/> (not saved). <paramref name="onlyMissing"/> is "Add from the plan": what the work order already
@@ -52,8 +52,12 @@ public static class SafetyPlans
     /// </summary>
     public static async Task<SafetyCopyResult> CopyAsync(CmmsDbContext db, WorkOrder w, bool onlyMissing, CancellationToken ct)
     {
+        // The plans first (at most two small reads): with none, as in an organization that has set up nothing, there is nothing to copy and
+        // nothing else is read. Every creation comes here, the PM generator's too, whose one context tracks everything its run has made.
+        var sources = await SourcesAsync(db, w, ct);
+        if (sources.Count == 0) return new SafetyCopyResult(0, 0, 0, 0);
         var present = await PresentAsync(db, w, saved: onlyMissing, ct);
-        var missing = await MissingAsync(db, w, present, ct);
+        var missing = await MissingAsync(db, w, sources, present, ct);
         var (step, row) = (present.NextStep, present.NextRow);
         foreach (var h in missing.Hazards) db.WorkOrderTasks.Add(HazardStep(h, w.Id, step++));
         foreach (var (typeId, source) in missing.Types) db.WorkOrderPermitRequirements.Add(new WorkOrderPermitRequirement { WorkOrderId = w.Id, PermitTypeId = typeId, Source = source });
@@ -62,8 +66,27 @@ public static class SafetyPlans
     }
 
     /// <summary>"The template's or asset's plan has items this work order doesn't": "Add from the plan" would add something.</summary>
-    public static async Task<bool> HasMoreAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct) =>
-        (await MissingAsync(db, w, await PresentAsync(db, w, saved: true, ct), ct)).Any;
+    public static async Task<bool> HasMoreAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct)
+    {
+        var sources = await SourcesAsync(db, w, ct);
+        return sources.Count > 0 && (await MissingAsync(db, w, sources, await PresentAsync(db, w, saved: true, ct), ct)).Any;
+    }
+
+    /// <summary>
+    /// The plans' items in copy order: the template plan of <c>w.PmTaskId</c>, then, when the work order lists no round assets, the asset plan of
+    /// <c>w.AssetId</c>. One read for each it has, none for a work order with neither.
+    /// </summary>
+    internal static async Task<List<Source>> SourcesAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct)
+    {
+        var sources = new List<Source>();
+        if (w.PmTaskId is { } templateId)
+            sources.AddRange(await db.PmTaskSafetyItems.AsNoTracking().Where(x => x.PmTaskId == templateId && db.PmTasks.Any(t => t.Id == templateId)).OrderBy(x => x.Sequence)
+                .Select(x => new Source(x.HazardId, x.PermitTypeId, null, SafetySource.Template)).ToListAsync(ct));
+        if (w.Assets.Count == 0 && w.AssetId is { } assetId)
+            sources.AddRange(await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => x.AssetId == assetId).OrderBy(x => x.Sequence)
+                .Select(x => new Source(x.HazardId, x.PermitTypeId, x.IsolationPointId, SafetySource.Asset)).ToListAsync(ct));
+        return sources;
+    }
 
     /// <summary>
     /// What the work order holds: the rows this request added and, with <paramref name="saved"/>, the saved ones (read as the person sees the work
@@ -71,11 +94,27 @@ public static class SafetyPlans
     /// </summary>
     internal static async Task<Present> PresentAsync(CmmsDbContext db, WorkOrder w, bool saved, CancellationToken ct)
     {
-        var steps = db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity).ToList();
-        var rows = db.ChangeTracker.Entries<WorkOrderIsolation>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity).ToList();
+        // This request's rows, read from the change tracker without a DetectChanges pass: each Entries call would otherwise run one over everything
+        // the context tracks, which in the PM generator's run grows with every work order made. Rows of these three types become tracked only
+        // through an explicit Add (no navigation leads to them), so the Added ones are known without detection.
+        var tracker = db.ChangeTracker;
+        var detect = tracker.AutoDetectChangesEnabled;
+        List<WorkOrderTask> steps;
+        List<WorkOrderIsolation> rows;
+        HashSet<Guid> types;
+        tracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            steps = tracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity).ToList();
+            rows = tracker.Entries<WorkOrderIsolation>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity).ToList();
+            types = tracker.Entries<WorkOrderPermitRequirement>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id)
+                .Select(e => e.Entity.PermitTypeId).ToHashSet();
+        }
+        finally
+        {
+            tracker.AutoDetectChangesEnabled = detect;
+        }
         var hazards = steps.Select(t => t.HazardId).OfType<Guid>().ToHashSet();
-        var types = db.ChangeTracker.Entries<WorkOrderPermitRequirement>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id)
-            .Select(e => e.Entity.PermitTypeId).ToHashSet();
         var points = rows.Select(r => r.IsolationPointId).ToHashSet();
         var lastStep = steps.Select(t => t.Sequence).DefaultIfEmpty(0).Max();
         var lastRow = rows.Select(r => r.Sequence).DefaultIfEmpty(0).Max();
@@ -92,15 +131,9 @@ public static class SafetyPlans
         return new Present(hazards, types, points, lastStep + 1, lastRow + 1);
     }
 
-    internal static async Task<Missing> MissingAsync(CmmsDbContext db, WorkOrder w, Present present, CancellationToken ct)
+    /// <summary>What of <paramref name="sources"/> (from <see cref="SourcesAsync"/>) the work order doesn't hold yet, within the limits.</summary>
+    internal static async Task<Missing> MissingAsync(CmmsDbContext db, WorkOrder w, IReadOnlyList<Source> sources, Present present, CancellationToken ct)
     {
-        var sources = new List<Source>();
-        if (w.PmTaskId is { } templateId)
-            sources.AddRange(await db.PmTaskSafetyItems.AsNoTracking().Where(x => x.PmTaskId == templateId && db.PmTasks.Any(t => t.Id == templateId)).OrderBy(x => x.Sequence)
-                .Select(x => new Source(x.HazardId, x.PermitTypeId, null, SafetySource.Template)).ToListAsync(ct));
-        if (w.Assets.Count == 0 && w.AssetId is { } assetId)
-            sources.AddRange(await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => x.AssetId == assetId).OrderBy(x => x.Sequence)
-                .Select(x => new Source(x.HazardId, x.PermitTypeId, x.IsolationPointId, SafetySource.Asset)).ToListAsync(ct));
         if (sources.Count == 0) return new Missing([], [], [], 0);
 
         var hazardIds = sources.Select(s => s.HazardId).OfType<Guid>().Distinct().ToList();

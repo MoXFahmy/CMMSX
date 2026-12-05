@@ -1,10 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Safety;
+using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.Pm12;
 using static FourC.Cmms.Tests.SafetyRig;
@@ -447,5 +452,86 @@ public class SafetyPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("A work template's safety plan holds hazards and permit types only.",
             await RefusalAsync(await AddAsync(org.Admin, TemplatePlan(template), Point(await PointAsync(fx, org.Site, "NEAR-1")))));
         Assert.Empty((await CopyAsync(wo)).Rows);
+    }
+
+    /// <summary>
+    /// A context of the organization as the PM generator holds one (no person, every site): one context for the whole run, tracking every work
+    /// order and step it has made so far.
+    /// </summary>
+    private static CmmsDbContext RunContext(IServiceScope scope, Guid tenant) =>
+        new(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenant, null, "PM scheduler"));
+
+    /// <summary>A new work order in <paramref name="db"/> (not saved) with its typed steps numbered from 1, as <c>CreateAsync</c> has it before the copy.</summary>
+    private static WorkOrder Made(CmmsDbContext db, Loop.Org org, Guid? asset, Guid? template, params string[] steps)
+    {
+        var w = new WorkOrder { Number = $"RUN-{Guid.NewGuid():N}"[..16], Title = "Made in a run", SiteId = org.Site, AssetId = asset, PmTaskId = template };
+        db.WorkOrders.Add(w);
+        var sequence = 0;
+        foreach (var step in steps) db.WorkOrderTasks.Add(new WorkOrderTask { WorkOrderId = w.Id, Sequence = ++sequence, Description = step });
+        return w;
+    }
+
+    [SkippableFact]
+    public async Task A_copy_with_no_plan_leaves_the_change_tracker_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var template = await TemplateAsync(org.Admin, "BARE1", ["Look"]);
+        var asset = await AssetAsync(org.Admin, org.Site, "Bare pump");
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = RunContext(scope, org.Tenant);
+        for (var i = 0; i < 50; i++) Made(db, org, asset, template, "Look", "Grease", "Check the belt"); // the run's earlier work
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+
+        // With a template and an asset that have no plan, and with neither: nothing to copy, and the tracker (which grows with the run) isn't scanned.
+        foreach (var (onAsset, fromTemplate) in new (Guid?, Guid?)[] { (asset, template), (null, null) })
+        {
+            var w = Made(db, org, onAsset, fromTemplate, "Look");
+            var copy = await SafetyPlans.CopyAsync(db, w, onlyMissing: false, CancellationToken.None);
+            Assert.Equal((0, 0), (copy.Added, copy.SkippedOffSite));
+            Assert.False(await SafetyPlans.HasMoreAsync(db, w, CancellationToken.None));
+        }
+        Assert.Equal(0, detections);
+        Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+    }
+
+    [SkippableFact]
+    public async Task A_copy_with_a_plan_numbers_after_the_steps_and_counts_the_rows_just_added()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (elecHazard, hotHazard) = (await HazardAsync(org, "ELEC"), await HazardAsync(org, "HOT"));
+        var (elecType, hotType) = (await TypeAsync(org, "ELEC"), await TypeAsync(org, "HOT"));
+        var template = await TemplateAsync(org.Admin, "PLAN1", ["Open the panel"]);
+        await Ok(await AddAsync(org.Admin, TemplatePlan(template), Type(elecType), Hazard(hotHazard)));
+        var asset = await AssetAsync(org.Admin, org.Site, "Press 2");
+        var (p1, p2) = (await PointAsync(fx, org.Site, "MCC-1"), await PointAsync(fx, org.Site, "MCC-2"));
+        await Ok(await AddAsync(org.Admin, AssetPlan(asset), Hazard(elecHazard), Point(p1), Point(p2), Type(hotType)));
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = RunContext(scope, org.Tenant);
+        // The run's earlier work, each with its own copy: its rows are another work order's and don't number this one's.
+        for (var i = 0; i < 20; i++) await SafetyPlans.CopyAsync(db, Made(db, org, asset, template, "Look", "Grease", "Check the belt"), onlyMissing: false, CancellationToken.None);
+        var detections = 0;
+        db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
+
+        var w = Made(db, org, asset, template, "Open the panel", "Close the panel");
+        var copy = await SafetyPlans.CopyAsync(db, w, onlyMissing: false, CancellationToken.None);
+        Assert.Equal((2, 2, 2, 0), (copy.Hazards, copy.Requirements, copy.Isolations, copy.SkippedOffSite));
+        // Copied again in the same context: the rows just added count as there (read without a scan), so nothing more is added.
+        Assert.Equal(0, (await SafetyPlans.CopyAsync(db, w, onlyMissing: false, CancellationToken.None)).Added);
+        Assert.Equal(0, detections);
+        Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+
+        // Numbered as before: the hazard steps after the typed ones, the template's items first; the rows from 1.
+        Assert.Equal([(1, Guid.Empty), (2, Guid.Empty), (3, hotHazard), (4, elecHazard)],
+            db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.Entity.WorkOrderId == w.Id).Select(e => (e.Entity.Sequence, HazardId: e.Entity.HazardId ?? Guid.Empty))
+                .OrderBy(x => x.Sequence).ToArray());
+        Assert.Equal([(elecType, SafetySource.Template), (hotType, SafetySource.Asset)],
+            db.ChangeTracker.Entries<WorkOrderPermitRequirement>().Where(e => e.Entity.WorkOrderId == w.Id).Select(e => (e.Entity.PermitTypeId, e.Entity.Source))
+                .OrderBy(x => x.Source).ToArray());
+        Assert.Equal([(1, "MCC-1", SafetySource.Asset), (2, "MCC-2", SafetySource.Asset)],
+            db.ChangeTracker.Entries<WorkOrderIsolation>().Where(e => e.Entity.WorkOrderId == w.Id).Select(e => (e.Entity.Sequence, e.Entity.Code, e.Entity.Source))
+                .OrderBy(x => x.Sequence).ToArray());
     }
 }
