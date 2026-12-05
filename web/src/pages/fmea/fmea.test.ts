@@ -5,7 +5,7 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { renderHtml } from '@/test/render';
 import type { FailureModeDetail, FailureModeRow, FmeaHistoryView } from '@/api/types';
-import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandColor, bandNameOf, bandOf, bandOfName, historyLine, toInput } from './fmea';
+import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandColor, bandNameOf, bandOf, bandOfName, historyLine, readyToFill, toInput } from './fmea';
 import { ModesTable } from './ModesTable';
 
 const tEn = i18n.getFixedT('en');
@@ -131,5 +131,14 @@ describe('the modes table (0.39.0)', () => {
   });
   it('says so when there are no failure modes', () => {
     expect(show([])).toContain('No failure modes yet');
+  });
+});
+
+describe('when the editor fills its form (0.39.0)', () => {
+  it('waits for fresh data, and fills only once', () => {
+    expect(readyToFill(false, true, false)).toBe(false);
+    expect(readyToFill(true, true, false)).toBe(false); // a cached copy while the server is asked again
+    expect(readyToFill(true, false, false)).toBe(true);
+    expect(readyToFill(true, false, true)).toBe(false);
   });
 });

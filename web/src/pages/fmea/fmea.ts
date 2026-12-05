@@ -63,6 +63,9 @@ export function toInput(d: FailureModeDetail): FailureModeInput {
   };
 }
 
+/** The editor fills its form only from data the server has just sent: never from a cached copy a refetch is still replacing (its rowVersion may be stale), and only once. */
+export const readyToFill = (hasData: boolean, isFetching: boolean, alreadyFilled: boolean) => hasData && !isFetching && !alreadyFilled;
+
 /** A new mode's starting values: middle ratings, active, nothing linked. */
 export const blankInput = (categoryId: string): FailureModeInput => ({
   assetCategoryId: categoryId, name: '', nameAr: '', effect: '', causes: '', controls: '', severity: 5, occurrence: 5, detection: 5, isActive: true, failureCodeIds: [], tasks: [], rowVersion: null,

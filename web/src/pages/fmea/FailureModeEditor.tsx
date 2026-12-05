@@ -13,7 +13,7 @@ import { useCodeList } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
 import { confirmDelete } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
-import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandNameOf, blankInput, historyLine, ratingLabel, toInput } from './fmea';
+import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandNameOf, blankInput, historyLine, ratingLabel, readyToFill, toInput } from './fmea';
 import { RpnChip } from './ModesTable';
 import { TaskSteps } from './TaskSteps';
 
@@ -49,15 +49,15 @@ export function FailureModeEditor({ categoryId, modeId, readOnly, onClose }: { c
   const { can } = useAuth();
   const qc = useQueryClient();
   const editable = !readOnly && can(P.fmeaManage);
-  const detail = useQuery({ queryKey: ['fmea-mode', modeId], queryFn: () => get<FailureModeDetail>(`/failure-modes/${modeId}`), enabled: !!modeId });
+  const detail = useQuery({ queryKey: ['fmea-mode', modeId], queryFn: () => get<FailureModeDetail>(`/failure-modes/${modeId}`), enabled: !!modeId, gcTime: 0 });
   const [form, setForm] = useState<FailureModeInput>(blankInput(categoryId));
   const [loaded, setLoaded] = useState(modeId === null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // A saved mode fills the form once, when it first arrives (a reload after a 409 sets it again by hand).
   useEffect(() => {
-    if (detail.data && !loaded) { setForm(toInput(detail.data)); setLoaded(true); }
-  }, [detail.data, loaded]);
+    if (readyToFill(!!detail.data, detail.isFetching, loaded) && detail.data) { setForm(toInput(detail.data)); setLoaded(true); }
+  }, [detail.data, detail.isFetching, loaded]);
 
   const setField = <K extends keyof FailureModeInput>(k: K, v: FailureModeInput[K]) => setForm((f) => ({ ...f, [k]: v }));
   const tasks = form.tasks ?? [];

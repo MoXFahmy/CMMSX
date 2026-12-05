@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Badge, Group, Loader, Select, Stack, Table, Text, TextInput } from '@mantine/core';
+import { Anchor, Badge, Group, Loader, Select, Stack, Table, Text, TextInput, Tooltip } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -28,7 +28,8 @@ export function FmeaListPage() {
         <Group gap="sm" wrap="wrap">
           <TextInput placeholder={t('fmea.search')} aria-label={t('fmea.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)}
             w={{ base: '100%', xs: 280 }} />
-          <Select aria-label={t('fmea.sort')} allowDeselect={false} w={{ base: '100%', xs: 220 }} value={sort} onChange={(v) => setSort(v === 'name' ? 'name' : 'rpn')}
+          <Select aria-label={t('fmea.sort')} allowDeselect={false}
+            renderOption={({ option }) => (option.value === 'rpn' ? <Tooltip label={t('fmea.rpnTip')} multiline w={260} withArrow><span>{option.label}</span></Tooltip> : <span>{option.label}</span>)} w={{ base: '100%', xs: 220 }} value={sort} onChange={(v) => setSort(v === 'name' ? 'name' : 'rpn')}
             data={[{ value: 'rpn', label: `${t('fmea.sort')}: ${t('fmea.sortRpn')}` }, { value: 'name', label: `${t('fmea.sort')}: ${t('fmea.sortName')}` }]} />
         </Group>
         {isLoading && <Loader size="sm" />}
@@ -50,7 +51,7 @@ export function CategoriesTable({ rows }: { rows: FmeaCategoryRow[] }) {
           <Table.Tr>
             <Table.Th>{t('fmea.category')}</Table.Th>
             <Table.Th ta="end">{t('fmea.modes')}</Table.Th>
-            <Table.Th ta="center">{t('fmea.highest')}</Table.Th>
+            <Table.Th ta="center"><Tooltip label={t('fmea.rpnTip')} multiline w={260} withArrow><span>{t('fmea.highest')}</span></Tooltip></Table.Th>
             <Table.Th ta="end">{t('fmea.highCount')}</Table.Th>
             <Table.Th ta="end">{t('fmea.severe')}</Table.Th>
             <Table.Th ta="end">{t('fmea.tasksAdopted')}</Table.Th>
