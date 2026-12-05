@@ -307,9 +307,10 @@ public static class WorkOrderEndpoints
                 v.Add("contractId", problem);
             if (!v.IsValid) return v.Problem();
             // The work order, its stop and its copied plan are saved together, or none (0.29.1).
+            var skipped = 0; // isolation points of the safety plans left out for being on another site (0.40.0, B6)
             var w = await Atomic.RunAsync(db, async tk =>
             {
-                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail);
+                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite);
                 if (input.AssetIsDown == true && made.AssetId is { } downAsset)
                 {
                     // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
@@ -324,7 +325,7 @@ public static class WorkOrderEndpoints
                 }
                 return made;
             }, ct);
-            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number });
+            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number, SkippedIsolationPoints = skipped });
         }).RequirePermission(Permissions.WorkOrdersCreate);
 
         g.MapPut("/{id:guid}", async (Guid id, WorkOrderInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -1013,7 +1014,7 @@ public static class WorkOrderEndpoints
 
     public static async Task<WorkOrder> CreateAsync(CmmsDbContext db, ITenantContext ctx, WorkOrderInput input, Guid? requestId, CancellationToken ct,
         Action<WorkOrder>? configure = null, string? note = null, EmailOutbox? mail = null, bool applyTargets = true, DateTimeOffset? raisedAt = null,
-        IReadOnlyList<PmTaskStep>? typedSteps = null)
+        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null)
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var (sequence, prefix) = Numbering.For(settings, await db.Sites.AllSites().AsNoTracking().FirstOrDefaultAsync(s => s.Id == input.SiteId, ct), NumberKind.WorkOrder);
@@ -1058,11 +1059,19 @@ public static class WorkOrderEndpoints
         var seq = db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity.Sequence).DefaultIfEmpty(0).Max();
         foreach (var st in typedSteps ?? (input.Tasks ?? []).Select(x => x.Clean()).OfType<string>().Select(x => new PmTaskStep { Description = x }).ToList())
             db.WorkOrderTasks.Add(StepCopy.ToWorkOrder(st, w.Id, ++seq, null));
+        // The template's and the asset's safety plans (0.40.0): hazards as safety steps, permit types, isolation points. Read after configure, which
+        // sets a PM work order's template. A caller that answers someone (the form, the phone) is told how many points were left out (B6); a work
+        // order made in the background says so in its creation note.
+        var safety = await SafetyPlans.CopyAsync(db, w, onlyMissing: false, ct);
+        onSafetyCopy?.Invoke(safety);
+        var created = note ?? (requestId is null ? null : "Created from work request");
+        if (onSafetyCopy is null && safety.SkippedOffSite > 0)
+            created = created is null ? string.Format(PermitGate.Skipped, safety.SkippedOffSite) : string.Format(PermitGate.SkippedAfterNote, created, safety.SkippedOffSite);
         // Checklists on the asset or its category (0.12.0), after the work order's own steps.
         await AssetChecklists.AppendAsync(db, w, w.Assets.Count > 0 ? w.Assets.OrderBy(a => a.Sequence).Select(a => a.AssetId).ToList() : w.AssetId is { } onAsset ? [onAsset] : [], ct);
         await Checklists.ResolveMetersAsync(db, w, ct);
         db.WorkOrderStatusChanges.Add(new WorkOrderStatusChange { WorkOrderId = w.Id, ToStatus = WorkOrderStatus.Open, ChangedAt = DateTimeOffset.UtcNow,
-            ChangedById = ctx.UserId, ChangedByName = ctx.UserName, Note = note ?? (requestId is null ? null : "Created from work request") });
+            ChangedById = ctx.UserId, ChangedByName = ctx.UserName, Note = created });
         await db.SaveChangesAsync(ct);
         return w;
     }

@@ -2040,5 +2040,17 @@
  "{0}: removed": "{0}: أُزيل القفل",
  "{0}: never applied": "{0}: لم يُركّب القفل قط",
  "{0}: still on": "{0}: ما زال القفل مركّبًا",
- "{0}: removal not signed off": "{0}: لم تُعتمد إزالة القفل"
+ "{0}: removal not signed off": "{0}: لم تُعتمد إزالة القفل",
+ "{0} {1} isolation points of the plan are on another site and were left out.": "{0} {1} من نقاط العزل في الخطة في موقع آخر ولم تُضَف.",
+ "A plan can have at most 30 hazards.": "يمكن أن تضم الخطة 30 خطرًا على الأكثر.",
+ "A plan can have at most 30 isolation points.": "يمكن أن تضم الخطة 30 نقطة عزل على الأكثر.",
+ "A plan can have at most 5 permit types.": "يمكن أن تضم الخطة 5 أنواع تصاريح على الأكثر.",
+ "Unknown hazard.": "خطر غير معروف.",
+ "Unknown permit type.": "نوع تصريح غير معروف.",
+ "Unknown isolation point.": "نقطة عزل غير معروفة.",
+ "Each item names exactly one hazard, permit type or isolation point.": "يحدد كل بند خطرًا واحدًا أو نوع تصريح واحدًا أو نقطة عزل واحدة فقط.",
+ "A work template's safety plan holds hazards and permit types only.": "تضم خطة السلامة لقالب العمل المخاطر وأنواع التصاريح فقط.",
+ "The isolation point must be on the asset's site.": "يجب أن تكون نقطة العزل في موقع الأصل.",
+ "The isolation point must be on the work order's site.": "يجب أن تكون نقطة العزل في موقع أمر العمل.",
+ "This lock was used on this work order, so it stays on its record.": "استُخدم هذا القفل في أمر العمل هذا، لذا يبقى في سجله."
 }

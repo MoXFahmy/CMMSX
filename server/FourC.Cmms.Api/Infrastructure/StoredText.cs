@@ -54,6 +54,9 @@ public static partial class StoredText
         PermitGate.ReopenHeld, PermitGate.ReopenHeldAfterNote,
         // Running work put on hold by SafetyHold (0.40.0): a permit or lock added, a permit suspended or closed.
         PermitGate.AddedHeld, PermitGate.SuspendedHeld, PermitGate.ClosedHeld,
+        // A plan copied onto a work order made in the background with isolation points left out for being on another site (0.40.0, B6): the
+        // sentence alone, or after the note the work order was made with.
+        PermitGate.Skipped, PermitGate.SkippedAfterNote,
     ];
 
     /// <summary>PM generation results and their reasons (<c>PmGenerator</c>): never stored, so never matched against a note column.</summary>
@@ -76,6 +79,8 @@ public static partial class StoredText
         Note,
         /// <summary>The gate's items ("Hot work: PTW-00001 is requested, not issued; MCC-2: not applied"), each translated; the names and numbers in them as written.</summary>
         Items,
+        /// <summary>A count, as written. It is matched as one word, so the note in front of it keeps all of its words ("Generated from PM PM-0004 2 …").</summary>
+        Count,
     }
 
     /// <summary>The forms with values that aren't simply written, by hole ({0} first).</summary>
@@ -83,6 +88,7 @@ public static partial class StoredText
     {
         ["Skipped: {0}"] = [Value.Translated], ["Waiting: {0}"] = [Value.Translated], ["the asset is {0}"] = [Value.Translated],
         [PermitGate.ReopenHeld] = [Value.Items], [PermitGate.ReopenHeldAfterNote] = [Value.Note, Value.Items],
+        [PermitGate.SkippedAfterNote] = [Value.Note, Value.Count],
     };
 
     private sealed record Form(Regex Pattern, string Arabic, Value[] Values);
@@ -90,11 +96,16 @@ public static partial class StoredText
     /// <summary>The forms with the most fixed text first, so "Refused by {0}" doesn't take "Refused by {0}: {1}"'s lines.</summary>
     private static Form[] Compile(IEnumerable<string> forms) => forms
         .OrderByDescending(f => Hole().Replace(f, "").Length)
-        .Select(f => new Form(
-            new Regex("^" + Hole().Replace(Regex.Escape(f).Replace(@"\{", "{"), h => $"(?<p{h.Groups[1].Value}>.+?)") + "$",
-                RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
-            Translator.T(f, "ar"), // the form is its own key: this is its Arabic, {0}… kept
-            Values.GetValueOrDefault(f) ?? []))
+        .Select(f =>
+        {
+            var values = Values.GetValueOrDefault(f) ?? [];
+            string Pattern(Match h) => values.ElementAtOrDefault(int.Parse(h.Groups[1].Value)) == Value.Count ? @"\S+" : ".+?";
+            return new Form(
+                new Regex("^" + Hole().Replace(Regex.Escape(f).Replace(@"\{", "{"), h => $"(?<p{h.Groups[1].Value}>{Pattern(h)})") + "$",
+                    RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
+                Translator.T(f, "ar"), // the form is its own key: this is its Arabic, {0}… kept
+                values);
+        })
         .ToArray();
 
     private static readonly Form[] Stored = Compile(Forms);

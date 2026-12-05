@@ -479,8 +479,11 @@ public static partial class TechEndpoints
                 var woInput = new WorkOrderEndpoints.WorkOrderInput(p.Title ?? "", p.Description, p.Type ?? WorkType.Corrective, p.Priority ?? WorkPriority.Medium, site, p.LocationId,
                     p.AssetId, null, p.AssignToMe != false && me is not null ? [me.EmployeeId] : null, null, null, null, null, SymptomId: p.SymptomId);
                 Ensure(await WorkOrderEndpoints.ValidateAsync(woInput, db, ct));
-                await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone");
-                return new Answer("done");
+                // Isolation points of the asset's safety plan left out for being on another site are said in the answer (0.40.0, B6).
+                var skipped = 0;
+                await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone",
+                    onSafetyCopy: r => skipped = r.SkippedOffSite);
+                return new Answer("done", skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null);
             }
             case "request.create":
             {

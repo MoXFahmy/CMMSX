@@ -41,6 +41,8 @@ public static class PermitGate
     public const string DeleteBlocked = "This work order has safety records. Cancel it instead.";
     public const string SiteLocked = "Remove its isolation points and close or cancel its permits before moving this work order to another site.";
     public const string Skipped = "{0} isolation points of the plan are on another site and were left out.";
+    /// <summary>The same after the note a work order was made with ("Generated from PM PM-0004"): {0} is that note, {1} the count.</summary>
+    public const string SkippedAfterNote = "{0} {1} isolation points of the plan are on another site and were left out.";
 
     // Permit items: {0} is the type's name, {1} the permit's number.
     public const string PermitNone = "{0}: no permit requested";
