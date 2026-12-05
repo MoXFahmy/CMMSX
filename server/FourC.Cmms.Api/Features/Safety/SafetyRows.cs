@@ -8,9 +8,12 @@ namespace FourC.Cmms.Api.Features.Safety;
 
 /// <summary>
 /// 0.40.0: what the start and completion gates read for one work order: its 0.13.0 safety steps (tracked, so answers made in this request count),
-/// the permit types it requires, its permits and its isolation rows.
+/// the permit types it requires (named in the reader's language), its permits and its isolation rows. <see cref="EnglishRequirements"/> are the same
+/// requirements in the same order with the types' English names, for lines CMX stores (the reopen hold note, B1): those stay English whatever the
+/// request's language and are shown in the reader's (<c>StoredText</c>).
 /// </summary>
-public sealed record SafetyRowSet(IReadOnlyList<WorkOrderTask> Steps, IReadOnlyList<GateRequirement> Requirements, IReadOnlyList<GatePermit> Permits, IReadOnlyList<GateIsolation> Isolations);
+public sealed record SafetyRowSet(IReadOnlyList<WorkOrderTask> Steps, IReadOnlyList<GateRequirement> Requirements, IReadOnlyList<GatePermit> Permits,
+    IReadOnlyList<GateIsolation> Isolations, IReadOnlyList<GateRequirement> EnglishRequirements);
 
 /// <summary>
 /// 0.40.0: loads a work order's safety rows for the gate whatever the caller's scope (B5). A requester limited to a branch, or a refusal that
@@ -32,17 +35,19 @@ public static class SafetyRows
             .Select(r => r.PermitTypeId)
             .ToListAsync(ct);
         var requirements = new List<GateRequirement>();
+        var english = new List<GateRequirement>();
         if (typeIds.Count > 0)
         {
             var types = await db.PermitTypes.IgnoreQueryFilters().AsNoTracking()
                 .Where(t => t.TenantId == tenantId && typeIds.Contains(t.Id))
                 .Select(t => new { t.Id, t.Name, t.NameAr, t.Sequence })
                 .ToListAsync(ct);
-            requirements = types
-                .Select(t => new { t.Sequence, Requirement = new GateRequirement(t.Id, Bilingual.Pick(t.Name, t.NameAr)) })
-                .OrderBy(x => x.Sequence).ThenBy(x => x.Requirement.TypeName, StringComparer.CurrentCulture)
-                .Select(x => x.Requirement)
+            var ordered = types
+                .Select(t => new { t.Id, t.Name, t.Sequence, Picked = Bilingual.Pick(t.Name, t.NameAr) })
+                .OrderBy(x => x.Sequence).ThenBy(x => x.Picked, StringComparer.CurrentCulture)
                 .ToList();
+            requirements = ordered.Select(x => new GateRequirement(x.Id, x.Picked)).ToList();
+            english = ordered.Select(x => new GateRequirement(x.Id, x.Name)).ToList();
         }
         var permits = await db.Permits.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.TenantId == tenantId && p.WorkOrderId == workOrderId && !p.IsDeleted)
@@ -53,6 +58,6 @@ public static class SafetyRows
             .OrderBy(i => i.Sequence)
             .Select(i => new GateIsolation(i.Id, i.Code, i.AppliedAt, i.VerifiedAt, i.RemovedAt, i.SignedOffAt))
             .ToListAsync(ct);
-        return new SafetyRowSet(steps, requirements, permits, isolations);
+        return new SafetyRowSet(steps, requirements, permits, isolations, english);
     }
 }

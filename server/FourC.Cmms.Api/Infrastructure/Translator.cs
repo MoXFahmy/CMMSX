@@ -43,6 +43,17 @@ public static partial class Translator
         return (language ?? CurrentLanguage) == "ar" ? Arabic.Translate(english, 0) : english;
     }
 
+    /// <summary>
+    /// A value CMX put inside one of its sentences, translated as that sentence's own translation translates it: a known phrase or template, or a
+    /// list of known items joined with "; " each on its own (0.40.0); anything else as it is. For a stored line's values that CMX wrote (the gate
+    /// items of a reopen hold note, <see cref="StoredText"/>).
+    /// </summary>
+    public static string Inner(string? english, string? language = null)
+    {
+        if (string.IsNullOrEmpty(english)) return english ?? "";
+        return (language ?? CurrentLanguage) == "ar" ? Arabic.Translate(english, 1) : english;
+    }
+
     private sealed partial class Catalog(Dictionary<string, string> exact, List<(Regex Pattern, string Arabic)> patterns)
     {
         public static Catalog Load(string language)

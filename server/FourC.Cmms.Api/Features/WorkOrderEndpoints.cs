@@ -688,11 +688,19 @@ public static class WorkOrderEndpoints
             else
             {
                 if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is { } steps) v.Add("tasks", steps);
-                if (PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, input.ActualStart ?? input.At ?? now) is { } start)
+                var at = input.ActualStart ?? input.At ?? now;
+                if (PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, at) is { } start)
                 {
                     // A reopen of finished work that fails only on permits and locks goes On hold instead (B1); any other problem refuses it as before.
+                    // The hold note is a stored line: English whatever the request's language (the types' English names), shown in the reader's
+                    // language by StoredText, the note the reopen came with in front of it.
                     if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && v.IsValid)
-                        heldNote = Cut((note is null ? "" : note + " ") + string.Format(PermitGate.ReopenHeld, string.Join("; ", start.PermitItems.Concat(start.LockItems))), 2000);
+                    {
+                        var held = PermitGate.StartBlock(rows.EnglishRequirements, rows.Permits, rows.Isolations, at)
+                            ?? throw new InvalidOperationException("The start gate refused in one language and not in English.");
+                        var items = string.Join("; ", held.PermitItems.Concat(held.LockItems));
+                        heldNote = Cut(note is null ? string.Format(PermitGate.ReopenHeld, items) : string.Format(PermitGate.ReopenHeldAfterNote, note, items), 2000);
+                    }
                     else foreach (var message in start.Messages) v.Add("safety", message);
                 }
             }
@@ -761,7 +769,7 @@ public static class WorkOrderEndpoints
                 break;
             case WorkOrderStatus.Closed: w.ClosedAt = now; w.CompletedAt ??= now; break;
             case WorkOrderStatus.Open: w.CompletedAt = null; w.ClosedAt = null; break;
-            case WorkOrderStatus.OnHold: w.CompletedAt = null; w.ClosedAt = null; break; // a reopen that went On hold (B1); otherwise already empty
+            case WorkOrderStatus.OnHold when heldNote is not null: w.CompletedAt = null; w.ClosedAt = null; break; // a reopen that went On hold (B1)
         }
         if (input.Status == WorkOrderStatus.Completed)
             await mail.WorkOrderCompletedAsync(db, ctx, w, ct, await RequestFeedbackService.AskAsync(db, w, now, ct));

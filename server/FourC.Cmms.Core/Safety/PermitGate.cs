@@ -29,6 +29,8 @@ public static class PermitGate
 
     // Hold notes.
     public const string ReopenHeld = "Reopened and put on hold: {0}.";
+    /// <summary>The same after the note the reopen came with ("Refused by Rana: Still flickers"): {0} is that note, {1} the items.</summary>
+    public const string ReopenHeldAfterNote = "{0} Reopened and put on hold: {1}.";
     public const string AddedHeld = "Put on hold: a permit or lock was added while the work was in progress.";
     public const string SuspendedHeld = "Permit {0} suspended: {1}";
     public const string ClosedHeld = "Permit {0} closed";

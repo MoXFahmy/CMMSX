@@ -2020,6 +2020,7 @@
  "This work needs its permit before it can be completed: {0}.": "يحتاج هذا العمل إلى تصريحه قبل إكماله: {0}.",
  "Every lock must go on, be checked, come off and be signed off before the work is completed: {0}.": "يجب تركيب كل قفل والتحقق منه ثم إزالته واعتماد إزالته قبل إكمال العمل: {0}.",
  "Reopened and put on hold: {0}.": "أُعيد فتحه وعُلّق: {0}.",
+ "{0} Reopened and put on hold: {1}.": "{0} أُعيد فتحه وعُلّق: {1}.",
  "Put on hold: a permit or lock was added while the work was in progress.": "عُلّق العمل: أُضيف تصريح أو قفل أثناء تنفيذه.",
  "Permit {0} suspended: {1}": "أُوقف التصريح {0}: {1}",
  "Permit {0} closed": "أُغلق التصريح {0}",

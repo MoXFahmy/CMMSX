@@ -168,7 +168,7 @@ public static partial class WorkGroups
                 else if (await WorkOrderEndpoints.ChangeStatusAsync(db, ctx, mail, settings, w, change, ct) is { IsValid: false } v)
                     reason = string.Join(" ", v.Messages.Select(m => Translator.T(m))); // each message translated on its own, then joined
                 if (reason is not null) refused.Add(new { w.Id, w.Number, Reason = Translator.T(reason) });
-                else if (WorkOrderEndpoints.HeldNote(db, w, input.Status) is { } note) held.Add(new { w.Id, w.Number, Reason = Translator.T(note) });
+                else if (WorkOrderEndpoints.HeldNote(db, w, input.Status) is { } note) held.Add(new { w.Id, w.Number, Reason = StoredText.Show(note) }); // a stored line, the group's note in front
                 else changed++;
             }
             await db.SaveChangesAsync(ct);

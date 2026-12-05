@@ -360,10 +360,93 @@ public class SafetyGateFlowTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var answer = await ActAsync(org.Admin, "status.change", new { status = "InProgress" }, wo);
             Assert.Equal("rejected", Status(answer));
             Assert.Empty(ArabicCoverageTests.EnglishLeft(Bare(Message(answer))));
+            Assert.Contains(number, Message(answer));
             Assert.Contains(Breaker, Message(answer));
         }
         finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
         Assert.Equal("Open", await StatusAsync(org.Admin, wo));
+    }
+
+    /// <summary>The note of the work order's one move to On hold, as stored.</summary>
+    private Task<string?> StoredHoldNoteAsync(Guid wo) =>
+        DbAsync(fx, db => db.WorkOrderStatusChanges.IgnoreQueryFilters().Where(c => c.WorkOrderId == wo && c.ToStatus == WorkOrderStatus.OnHold).Select(c => c.Note).SingleAsync());
+
+    /// <summary>The same note in the work order's history, as the client's reader gets it.</summary>
+    private static async Task<string?> HoldBodyAsync(HttpClient c, Guid wo) =>
+        (await Ok(await c.GetAsync($"/api/work-orders/{wo}/activity"))).EnumerateArray()
+            .Single(a => a.GetProperty("kind").GetString() == "status" && a.GetProperty("to").GetString() == "OnHold").GetProperty("body").GetString();
+
+    /// <summary>
+    /// Review fix (Task 4, Important 1): the reopen hold note is stored in English whatever the language of the reopen (the types' English names), and
+    /// an Arabic reader gets the whole line in Arabic in the history and the group's held list, with and without the note the reopen came with in front.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_reopen_hold_is_stored_in_english_and_shown_in_the_readers_language()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var plain = await WorkAsync(org);
+        await CompleteAsync(org.Admin, plain);
+        await RequireAsync(fx, plain, "HOT");
+        var permit = await PermitAsync(fx, plain, "HOT", PermitStatus.Requested);
+        var number = await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).Select(p => p.Number).SingleAsync());
+        await IsolationAsync(fx, plain, Breaker);
+        var noted = await WorkAsync(org);
+        await CompleteAsync(org.Admin, noted);
+        await RequireAsync(fx, noted, "HOT");
+        var (group, children) = await HotGroupAsync(org, require: false);
+        foreach (var child in children)
+        {
+            await CompleteAsync(org.Admin, child);
+            await RequireAsync(fx, child, "HOT");
+        }
+        const string Heading = "أُعيد فتحه وعُلّق: ";
+        const string NoPermitAr = "Hot work: لم يُطلب تصريح.";
+
+        org.Admin.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+        try
+        {
+            Assert.Equal("OnHold", (await Ok(await MoveAsync(org.Admin, plain, new { status = "InProgress" }))).GetProperty("status").GetString());
+            Assert.Equal("OnHold", (await Ok(await MoveAsync(org.Admin, noted, new { status = "InProgress", note = "Still flickers" }))).GetProperty("status").GetString());
+            var grouped = await Ok(await org.Admin.PostAsJsonAsync($"/api/work-groups/{group}/status", new { status = "InProgress", note = "Rail cracked" }));
+
+            // Stored in English, the type by its English name, though the reopen was made in Arabic.
+            Assert.Equal($"Reopened and put on hold: Hot work: {number} is requested, not issued; {Breaker}: not applied.", await StoredHoldNoteAsync(plain));
+            Assert.Equal("Still flickers " + ReopenNote, await StoredHoldNoteAsync(noted));
+            foreach (var child in children) Assert.Equal("Rail cracked " + ReopenNote, await StoredHoldNoteAsync(child));
+
+            // Shown in Arabic: names, numbers, codes and typed words as written, nothing else in English.
+            var shown = await HoldBodyAsync(org.Admin, plain);
+            Assert.StartsWith(Heading, shown);
+            Assert.Contains(number, shown);
+            Assert.Contains(Breaker, shown);
+            Assert.Empty(ArabicCoverageTests.EnglishLeft(shown!.Replace("Hot work", " ").Replace(number, " ").Replace(Breaker, " ")));
+            Assert.Equal("Still flickers " + Heading + NoPermitAr, await HoldBodyAsync(org.Admin, noted));
+            Assert.Equal(children.Order(), grouped.GetProperty("held").EnumerateArray().Select(h => h.GetProperty("id").GetGuid()).Order());
+            Assert.All(grouped.GetProperty("held").EnumerateArray(), h => Assert.Equal("Rail cracked " + Heading + NoPermitAr, h.GetProperty("reason").GetString()));
+        }
+        finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
+
+        // An English reader gets the line as stored.
+        Assert.Equal("Still flickers " + ReopenNote, await HoldBodyAsync(org.Admin, noted));
+    }
+
+    /// <summary>Review ruling (Task 4, Minor 1): only a reopen that went On hold clears the finish dates; an ordinary hold keeps what a row has (an imported one included).</summary>
+    [SkippableFact]
+    public async Task An_ordinary_hold_keeps_the_dates_a_row_has()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org);
+        await Ok(await MoveAsync(org.Admin, wo, new { status = "InProgress" }));
+        var (completedAt, closedAt) = (Ago(90), Ago(30));
+        await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wo)
+            .ExecuteUpdateAsync(s => s.SetProperty(w => w.CompletedAt, completedAt).SetProperty(w => w.ClosedAt, closedAt)));
+
+        await Ok(await MoveAsync(org.Admin, wo, new { status = "OnHold", holdReason = "WaitingForParts" }));
+        var detail = await DetailAsync(org.Admin, wo);
+        Assert.Equal(("OnHold", completedAt, closedAt),
+            (detail.GetProperty("status").GetString(), detail.GetProperty("completedAt").GetDateTimeOffset(), detail.GetProperty("closedAt").GetDateTimeOffset()));
     }
 
     [Fact]
