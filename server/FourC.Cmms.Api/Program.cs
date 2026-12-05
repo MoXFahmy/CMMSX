@@ -170,6 +170,9 @@ services.AddHostedService(sp => sp.GetRequiredService<PushSenderService>());
 services.AddHostedService(sp => sp.GetRequiredService<OverdueNotifier>());
 services.AddSingleton<ContractNotifier>();
 services.AddHostedService(sp => sp.GetRequiredService<ContractNotifier>());
+// Permits to work (0.40.0): every 60 s an Issued permit past its end is suspended and its running work held; a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Safety.PermitSweep>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Safety.PermitSweep>());
 // Scheduled report e-mails (0.36.0): every 5 minutes, off where e-mail isn't sent automatically (and under tests, which call RunDueAsync);
 // a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.Dashboards.AsPerson>();

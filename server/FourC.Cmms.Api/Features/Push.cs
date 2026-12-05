@@ -167,6 +167,25 @@ public sealed class PushOutbox(IConfiguration config, AccessService access)
             $"/work-requests?open={r.Id}", "WorkRequest", r.Id, ct);
     }
 
+    /// <summary>A permit was suspended (0.40.0): these people's phones hear (never the person who acted), in their language, with the reason.</summary>
+    internal async Task PermitSuspendedAsync(CmmsDbContext db, ITenantContext ctx, PermitFacts p, Guid permitId, WorkOrder w, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        if (!Configured || userIds.Count == 0) return;
+        var path = w.LocationId is { } lid ? await db.Locations.AllSites().Where(l => l.Id == lid).Select(l => l.Path).FirstOrDefaultAsync(ct) : null;
+        await QueueAsync(db, ctx, userIds, w.SiteId, path, () => (Translator.T($"Permit {p.Number} suspended"),
+            string.IsNullOrEmpty(p.Reason) ? $"{Translator.T("Work order")} {w.Number}" : $"{Translator.T("Work order")} {w.Number}: {Translator.T(p.Reason)}"), $"/tech/jobs/{w.Id}", "Permit", permitId, ct);
+    }
+
+    /// <summary>A permit ends in 30 minutes (0.40.0): its holder's phone and the issuer's hear, in their language.</summary>
+    internal async Task PermitEndingAsync(CmmsDbContext db, ITenantContext ctx, PermitFacts p, Guid permitId, WorkOrder w, IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    {
+        if (!Configured || userIds.Count == 0) return;
+        var path = w.LocationId is { } lid ? await db.Locations.AllSites().Where(l => l.Id == lid).Select(l => l.Path).FirstOrDefaultAsync(ct) : null;
+        await QueueAsync(db, ctx, userIds, w.SiteId, path, () => (Translator.T($"Permit {p.Number} ends in 30 minutes"),
+            p.ValidTo is { } v ? $"{Translator.T("Valid until")} {EmailTemplates.When(v, p.TimeZone)} · {Translator.T("Work order")} {w.Number}" : $"{Translator.T("Work order")} {w.Number}"),
+            $"/tech/jobs/{w.Id}", "Permit", permitId, ct);
+    }
+
     private async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, IReadOnlyCollection<Guid> userIds, Guid siteId, string? locationPath,
         Func<(string Title, string Body)> text, string link, string entityType, Guid entityId, CancellationToken ct)
     {

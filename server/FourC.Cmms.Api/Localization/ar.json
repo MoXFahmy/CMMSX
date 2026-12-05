@@ -2053,5 +2053,13 @@
  "The isolation point must be on the asset's site.": "يجب أن تكون نقطة العزل في موقع الأصل.",
  "The isolation point must be on the work order's site.": "يجب أن تكون نقطة العزل في موقع أمر العمل.",
  "This lock was used on this work order, so it stays on its record.": "استُخدم هذا القفل في أمر العمل هذا، لذا يبقى في سجله.",
- "This permit type has a live permit on this work order. Close or cancel the permit first.": "لنوع التصريح هذا تصريح قائم في أمر العمل هذا. أغلق التصريح أو ألغِه أولًا."
+ "This permit type has a live permit on this work order. Close or cancel the permit first.": "لنوع التصريح هذا تصريح قائم في أمر العمل هذا. أغلق التصريح أو ألغِه أولًا.",
+ "Permit": "التصريح",
+ "Valid until": "صالح حتى",
+ "Validity ended": "انتهت مدة الصلاحية",
+ "Permit {0} suspended": "أُوقف التصريح {0}",
+ "Permit {0} ends in 30 minutes": "ينتهي التصريح {0} بعد 30 دقيقة",
+ "A permit was suspended": "أُوقف تصريح",
+ "A permit ends in 30 minutes": "ينتهي تصريح بعد 30 دقيقة",
+ "Issue the permit again before it ends, or finish the work.": "أصدر التصريح من جديد قبل انتهائه أو أنهِ العمل."
 }
