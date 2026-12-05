@@ -120,7 +120,7 @@ public class PermitSweepTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var org = await OrgAsync(fx);
         var (stuck, first) = await RunningAsync(org);
         var (held, second) = await RunningAsync(org);
-        await ChangeAsync(first, p => { p.Number = "PTW-BOOM"; p.ValidTo = Ago(30); });
+        await ChangeAsync(first, p => { p.Number = "PTW-BOOM"; p.ValidTo = Ago(30); p.IssuedById = org.AdminId; p.IssuedByName = "Admin"; });
         await ChangeAsync(second, p => p.ValidTo = Ago(5));
 
         // The database refuses the hold of the first permit's work (its note names PTW-BOOM), as a save failing for any reason would.
@@ -131,7 +131,17 @@ public class PermitSweepTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal([PermitStatus.Suspended, PermitStatus.Suspended], [(await ReadAsync(first)).Status, (await ReadAsync(second)).Status]);
         Assert.Equal(("InProgress", (string?)null), await StateAsync(org.Admin, stuck));
         Assert.Equal(("OnHold", "WaitingForPermit"), await StateAsync(org.Admin, held));
+        var rows = (await MailsAsync(org.Tenant, EmailEvents.PermitSuspended)).Count;
+        Assert.Equal(1, rows); // the failed hold still sent its notice, once
+        // The next run, without the failure, holds the work that was left running; nothing else changes.
         Assert.Equal((0, 0), await Sweep.RunOnceAsync(DateTimeOffset.UtcNow, CancellationToken.None, org.Tenant));
+        Assert.Equal(("OnHold", "WaitingForPermit"), await StateAsync(org.Admin, stuck));
+        Assert.True(await NotedAsync(org.Admin, stuck, "Permit PTW-BOOM suspended: Validity ended"));
+        var notes = (await Ok(await org.Admin.GetAsync($"/api/work-orders/{stuck}/activity"))).EnumerateArray()
+            .Count(a => a.TryGetProperty("body", out var b) && b.GetString() == "Permit PTW-BOOM suspended: Validity ended");
+        Assert.Equal(1, notes);
+        Assert.Equal((0, 0), await Sweep.RunOnceAsync(DateTimeOffset.UtcNow, CancellationToken.None, org.Tenant));
+        Assert.Equal(rows, (await MailsAsync(org.Tenant, EmailEvents.PermitSuspended)).Count); // no second notice for the retried hold
     }
 
     [SkippableFact]

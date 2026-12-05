@@ -56,6 +56,11 @@ public sealed class PermitSweep(IServiceScopeFactory scopes, IConfiguration conf
                     if (await SuspendAsync(options, ctx, mail, push, id, now, ct)) suspended++;
                 foreach (var id in ending)
                     if (await AnnounceAsync(options, ctx, mail, push, id, now, ct)) notified++;
+                // A hold that failed on an earlier run (the permit already left Issued, so the lists above never see it again): tried again, no second notice.
+                var retried = 0;
+                foreach (var id in await UnheldAsync(options, ctx, now, ct))
+                    if (await HoldAsync(options, ctx, mail, id, ct)) retried++;
+                if (retried > 0) log.LogInformation("Permit sweep held the work of {Count} permits suspended earlier, for tenant {Tenant}", retried, tenantId);
             }
             // One organization's trouble doesn't stop the others; the next run tries again.
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "Permit sweep failed for tenant {Tenant}", tenantId); }
@@ -86,16 +91,7 @@ public sealed class PermitSweep(IServiceScopeFactory scopes, IConfiguration conf
             catch (DbUpdateConcurrencyException) { return false; }
             permit = p;
         }
-        try
-        {
-            await using var db = new CmmsDbContext(options, ctx);
-            var w = await db.WorkOrders.FirstOrDefaultAsync(x => x.Id == permit.WorkOrderId, ct);
-            if (w is not null) await SafetyHold.ApplyAsync(db, ctx, mail, w, string.Format(PermitGate.SuspendedHeld, permit.Number, PermitNotices.ValidityEnded), ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            log.LogWarning(ex, "The work on suspended permit {Permit} could not be held", permit.Number);
-        }
+        await HoldAsync(options, ctx, mail, permit.Id, ct);
         try
         {
             await using var db = new CmmsDbContext(options, ctx);
@@ -107,6 +103,32 @@ public sealed class PermitSweep(IServiceScopeFactory scopes, IConfiguration conf
             log.LogWarning(ex, "The notice for suspended permit {Permit} failed", permit.Number);
         }
         return true;
+    }
+
+    /// <summary>Permits this sweep suspended in the last 7 days whose work order is still In progress (the hold failed or never happened).</summary>
+    private static async Task<List<Guid>> UnheldAsync(DbContextOptions<CmmsDbContext> options, ITenantContext ctx, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddDays(-7);
+        await using var db = new CmmsDbContext(options, ctx);
+        return await db.Permits.AsNoTracking().Where(p => p.Status == PermitStatus.Suspended && p.SuspendedByName == "CMX" && p.SuspendReason == PermitNotices.ValidityEnded
+            && p.SuspendedAt >= since && db.WorkOrders.Any(w => w.Id == p.WorkOrderId && w.Status == WorkOrderStatus.InProgress)).Select(p => p.Id).ToListAsync(ct);
+    }
+
+    /// <summary>Holds the running work of a suspended permit (nothing when the work already passes its gate); true when it was held. Never throws.</summary>
+    private async Task<bool> HoldAsync(DbContextOptions<CmmsDbContext> options, ITenantContext ctx, EmailOutbox mail, Guid permitId, CancellationToken ct)
+    {
+        try
+        {
+            await using var db = new CmmsDbContext(options, ctx);
+            var p = await db.Permits.AsNoTracking().FirstOrDefaultAsync(x => x.Id == permitId, ct);
+            var w = p is null ? null : await db.WorkOrders.FirstOrDefaultAsync(x => x.Id == p.WorkOrderId, ct);
+            return p is not null && w is not null && await SafetyHold.ApplyAsync(db, ctx, mail, w, string.Format(PermitGate.SuspendedHeld, p.Number, PermitNotices.ValidityEnded), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "The work on suspended permit {PermitId} could not be held", permitId);
+            return false;
+        }
     }
 
     private async Task<bool> AnnounceAsync(DbContextOptions<CmmsDbContext> options, ITenantContext ctx, EmailOutbox mail, PushOutbox push, Guid permitId, DateTimeOffset now, CancellationToken ct)
