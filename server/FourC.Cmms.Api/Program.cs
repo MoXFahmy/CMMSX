@@ -303,6 +303,7 @@ FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
 FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.PmReview.Map(api);
+FourC.Cmms.Api.Features.Safety.SafetyLibraryEndpoints.Map(api); // hazards, permit types and isolation points (0.40.0)
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();

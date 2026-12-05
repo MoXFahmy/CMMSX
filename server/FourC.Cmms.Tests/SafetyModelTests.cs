@@ -134,7 +134,7 @@ public class SafetyModelTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var type = await PermitTypeAsync(o.Tenant);
         var hazard = await InTenantAsync(o.Tenant, async db =>
         {
-            var h = new Hazard { TenantId = o.Tenant, Code = "ELEC", Name = "Electric shock", Precautions = "Isolate and test dead" };
+            var h = new Hazard { TenantId = o.Tenant, Code = "SHOCK", Name = "Electric shock", Precautions = "Isolate and test dead" };
             db.Hazards.Add(h);
             await db.SaveChangesAsync();
             return h.Id;

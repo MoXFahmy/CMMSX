@@ -110,6 +110,8 @@ public static partial class TenantProvisioning
             db.Trades.AddRange(DefaultTrades.Select(t => new FourC.Cmms.Core.People.Trade { TenantId = tenantId, Code = t.Code, Name = t.Name, Color = t.Color }));
             db.FailureCodes.AddRange(DefaultFailureCodes.Select(f => new FourC.Cmms.Core.Work.FailureCode { TenantId = tenantId, Code = f.Code, Name = f.Name }));
             db.PartGroups.AddRange(DefaultPartGroups.Select(g => new FourC.Cmms.Core.Inventory.PartGroup { TenantId = tenantId, Code = g.Code, Name = g.Name }));
+            // The standard hazards and permit types (0.40.0), saved with everything else below.
+            await FourC.Cmms.Core.Safety.StandardSafetyLists.AddAsync(db, tenantId, token);
         }
         // Cancel reasons are part of how work is cancelled, so every organization gets them (not only those seeding sample lists).
         db.CancelReasons.AddRange(DefaultCancelReasons.Select(r => new FourC.Cmms.Core.Work.CancelReason { TenantId = tenantId, Code = r.Code, Name = r.Name }));

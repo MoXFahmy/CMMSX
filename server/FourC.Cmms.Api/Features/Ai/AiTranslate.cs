@@ -195,6 +195,12 @@ public static class AiTranslate
         ["failure-modes"] = (Permissions.FmeaManage, [
             Name(db => db.FailureModes, x => x.Name, x => x.NameAr, x => x.Name, x => x.NameAr, (x, v) => x.NameAr = v, 200),
             new ModeTasks()]),
+        // 0.40.0: the safety libraries (hazard precautions are one line each, in both languages).
+        ["hazards"] = (Permissions.PermitsManage, [
+            Name(db => db.Hazards, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 100),
+            Name(db => db.Hazards, x => x.Precautions, x => x.PrecautionsAr, x => x.Code, x => x.PrecautionsAr, (x, v) => x.PrecautionsAr = v, 800, "precautions", 20)]),
+        ["permit-types"] = (Permissions.PermitsManage, [Name(db => db.PermitTypes, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 100)]),
+        ["isolation-points"] = (Permissions.PermitsManage, [Name(db => db.IsolationPoints, x => x.Where, x => x.WhereAr, x => x.Code, x => x.WhereAr, (x, v) => x.WhereAr = v, 300)]),
         ["pm-schedules"] = (Permissions.PmManage, [Name(db => db.PmSchedules, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 300)]),
     };
 
