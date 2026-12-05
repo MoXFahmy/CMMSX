@@ -7,7 +7,7 @@ import { fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { lockTone, permitShown, permitTone } from '@/pages/work/safetyTab';
 import { SIGN_OFF_FILE } from './outbox';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
-import { canApply, lockStateOf, nextActionOf, signOffChange, signOffDue } from './safety';
+import { canApply, canRemoveOf, lockStateOf, nextActionOf, signOffChange, signOffDue } from './safety';
 import { useTech } from './useTech';
 import type { TechIsolation, TechJob } from './types';
 
@@ -87,7 +87,7 @@ export function SafetySection({ job }: { job: TechJob }) {
                 <Group gap={6} mt={4}>
                   {next === 'apply' && canApply(job, i) && <Button size="xs" variant="light" onClick={() => { setNumber(''); setPutting(i); }}>{t('tech.safety.apply')}</Button>}
                   {next === 'verify' && <Button size="xs" variant="light" onClick={() => void send('lockout.verify', { isolationId: i.id })}>{t('tech.safety.verify')}</Button>}
-                  {next === 'remove' && <Button size="xs" variant="light" color="orange" onClick={() => setRemoving(i)}>{t('tech.safety.remove')}</Button>}
+                  {canRemoveOf(i) && <Button size="xs" variant={next === 'remove' ? 'light' : 'subtle'} color="orange" onClick={() => setRemoving(i)}>{t('tech.safety.remove')}</Button>}
                   {next === null && canApply(job, i) && <Button size="xs" variant="subtle" onClick={() => { setNumber(''); setPutting(i); }}>{t('tech.safety.lockAgain')}</Button>}
                 </Group>
               )}

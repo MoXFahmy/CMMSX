@@ -24,6 +24,13 @@ export function BulkBar({ count, onClear, children }: { count: number; onClear: 
   );
 }
 
+/** The answer's title: how many changed, with how many were skipped, or else how many were put on hold. */
+export function bulkTitle(t: TFunction, r: BulkResult): string {
+  const held = r.held ?? [];
+  if (r.skipped.length > 0) return t('list.bulkPartly', { updated: r.updated, skipped: r.skipped.length });
+  return held.length > 0 ? t('list.bulkHeld', { updated: r.updated, held: held.length }) : t('list.bulkUpdated', { count: r.updated });
+}
+
 /** Says how many rows changed and, when some were skipped or put on hold, which and why (the first ten of each). */
 export function showBulkResult(t: TFunction, r: BulkResult) {
   const held = r.held ?? [];
@@ -33,7 +40,7 @@ export function showBulkResult(t: TFunction, r: BulkResult) {
   }
   notifications.show({
     color: r.updated > 0 || held.length > 0 ? 'yellow' : 'red', autoClose: 12000,
-    title: r.skipped.length > 0 ? t('list.bulkPartly', { updated: r.updated, skipped: r.skipped.length }) : t('list.bulkUpdated', { count: r.updated }),
+    title: bulkTitle(t, r),
     message: (
       <List size="xs" spacing={2}>
         {r.skipped.slice(0, 10).map((s) => <List.Item key={s.id}>{s.number ? `${s.number}: ` : ''}{s.reason}</List.Item>)}

@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Checkbox, Group, Loader, Modal, Stack, Text } from '@mantine/core';
 import { IconSparkles } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '@/api/client';
-import type { IsolationPointRow, PlanItemInput, SafetySuggestion } from '@/api/types';
-import { notifyError, notifySuccess } from '@/components/utils';
-import { enumLabel, nextPointCodes, startUnticked } from './safety';
+import type { SafetySuggestion } from '@/api/types';
+import { confirmAction } from '@/components/confirm';
+import { notifyError, notifySuccess, notifyWarning } from '@/components/utils';
+import { addSuggested, enumLabel, startUnticked } from './safety';
 
 /** What the AI is asked about: exactly one of an asset, a work template or a work order. */
 export type SuggestSubject = { assetId?: string; pmTaskId?: string; workOrderId?: string };
@@ -23,6 +24,9 @@ export function suggestionRows(s: SafetySuggestion): { id: string; kind: 'hazard
     ...s.newPoints.map((p, i) => ({ id: rowId('new', i), kind: 'new' as const, label: p.where, reason: p.reason })),
   ];
 }
+
+/** The answer as a person sees it: new isolation points only for someone who may make them (permits.manage); anyone else would be refused. */
+export const visibleSuggestion = (s: SafetySuggestion, canMakePoints: boolean): SafetySuggestion => (canMakePoints ? s : { ...s, newPoints: [] });
 
 /** The rows of an answer with a box each, all unticked: the AI only suggests, a person ticks. */
 export function SuggestChoices({ suggestion, ticked, onToggle }: { suggestion: SafetySuggestion; ticked: ReadonlySet<string>; onToggle: (id: string, on: boolean) => void }) {
@@ -58,20 +62,24 @@ export function SuggestChoices({ suggestion, ticked, onToggle }: { suggestion: S
 
 /**
  * "Suggest with AI" (0.40.0): asks the assistant for hazards, permit types and isolation points for an asset, a work template or a work order, and shows
- * them unticked with the reason for each. Nothing is saved until "Add ticked": new points are made first (marked as AI suggested), then every ticked row goes
- * onto the plan through <c>itemsPath</c> (the plan's own add route) marked as AI suggested. A refused add shows the server's sentence and reloads the plan.
+ * them unticked with the reason for each. Nothing is saved until "Add ticked" (see <c>addSuggested</c>). A refused add shows the server's sentence and
+ * reloads the plan; pressing it again makes no point twice. New points are shown only when <c>canMakePoints</c> (permits.manage). On running work
+ * (<c>confirmHold</c>) a ticked permit type or point puts the work on hold (B2): the person is warned first and told after.
  */
-export function SuggestDialog({ subject, itemsPath, siteId, assetId, onClose, onAdded }: {
-  subject: SuggestSubject; itemsPath: string; siteId?: string | null; assetId?: string | null; onClose: () => void; onAdded: () => unknown;
+export function SuggestDialog({ subject, itemsPath, siteId, assetId, canMakePoints = true, confirmHold = false, onClose, onAdded }: {
+  subject: SuggestSubject; itemsPath: string; siteId?: string | null; assetId?: string | null; canMakePoints?: boolean; confirmHold?: boolean; onClose: () => void; onAdded: () => unknown;
 }) {
   const { t } = useTranslation();
   // One paid answer per opening: no refetch on focus or remount.
-  const { data, error, isFetching, refetch } = useQuery({
+  const { data: answer, error, isFetching, refetch } = useQuery({
     queryKey: ['safety-suggest', subject], queryFn: () => post<SafetySuggestion>('/safety/suggest', subject),
     staleTime: Infinity, gcTime: 0, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
+  const data = useMemo(() => (answer ? visibleSuggestion(answer, canMakePoints) : undefined), [answer, canMakePoints]);
   const [ticked, setTicked] = useState<Set<string>>(() => startUnticked([]));
   const [busy, setBusy] = useState(false);
+  // The points this opening already made, by their row in the answer: pressing "Add ticked" again uses them instead of making them twice.
+  const made = useRef(new Map<number, string>());
   const rows = useMemo(() => (data ? suggestionRows(data) : []), [data]);
   const chosen = rows.filter((r) => ticked.has(r.id));
   const toggle = (id: string, on: boolean) => setTicked((cur) => { const next = new Set(cur); if (on) next.add(id); else next.delete(id); return next; });
@@ -80,31 +88,16 @@ export function SuggestDialog({ subject, itemsPath, siteId, assetId, onClose, on
     if (!data) return;
     setBusy(true);
     try {
-      const items: PlanItemInput[] = [];
-      for (const r of chosen) {
-        const [kind, key] = r.id.split(':');
-        if (kind === 'hazard') items.push({ hazardId: key, fromAi: true });
-        else if (kind === 'type') items.push({ permitTypeId: key, fromAi: true });
-        else if (kind === 'point') items.push({ isolationPointId: key, fromAi: true });
-      }
-      const fresh = chosen.filter((r) => r.id.startsWith('new:')).map((r) => data.newPoints[Number(r.id.split(':')[1])]);
-      if (fresh.length > 0) {
-        if (!siteId) throw new Error(t('safety.suggest.needsSite'));
-        const existing = await get<IsolationPointRow[]>('/isolation-points', { siteId });
-        const codes = nextPointCodes(existing.map((p) => p.code), fresh.length);
-        for (const [i, p] of fresh.entries()) {
-          const made = await post<IsolationPointRow>('/isolation-points', {
-            siteId, assetId: assetId ?? null, locationId: null, code: codes[i], where: p.where, energyType: p.energyType, lockType: p.lockType, verifyMethod: p.verifyMethod, fromAi: true,
-          });
-          items.push({ isolationPointId: made.id, fromAi: true });
-        }
-      }
-      await post(itemsPath, { items });
-      notifySuccess(t('safety.suggest.added', { count: items.length }));
+      const r = await addSuggested({ get, post }, data, chosen.map((c) => c.id), { itemsPath, siteId, assetId }, made.current, t('safety.suggest.needsSite'));
+      notifySuccess(t('safety.suggest.added', { count: r.added }));
+      if (r.held) notifyWarning(t('safety.gate.addedHeld'));
       await onAdded();
       onClose();
     } catch (e) { notifyError(e); await onAdded(); } finally { setBusy(false); }
   };
+  // B2: a permit type or an isolation point added to running work holds it; say so before it happens (hazards never hold).
+  const holds = confirmHold && chosen.some((c) => c.kind !== 'hazard');
+  const addClick = () => (holds ? confirmAction(t('safety.gate.addWarn'), add) : void add());
 
   return (
     <Modal opened onClose={onClose} title={<Group gap={6}><IconSparkles size={18} />{t('safety.suggest.title')}</Group>} size="lg">
@@ -117,9 +110,10 @@ export function SuggestDialog({ subject, itemsPath, siteId, assetId, onClose, on
           </Alert>
         )}
         {data && <SuggestChoices suggestion={data} ticked={ticked} onToggle={toggle} />}
+        {data && !canMakePoints && <Text fz="xs" c="dimmed">{t('safety.suggest.newPointsManagers')}</Text>}
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button loading={busy} disabled={chosen.length === 0} onClick={() => void add()}>{t('safety.suggest.addTicked')}</Button>
+          <Button loading={busy} disabled={chosen.length === 0} onClick={addClick}>{t('safety.suggest.addTicked')}</Button>
         </Group>
       </Stack>
     </Modal>

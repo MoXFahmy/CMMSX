@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Button, Card, Group, Stack, Table, Text, Title, Tooltip, VisuallyHidden, type ButtonProps } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Badge, Button, Card, Center, Group, Loader, Stack, Table, Text, Title, Tooltip, VisuallyHidden, type ButtonProps } from '@mantine/core';
 import { IconLock, IconPlus, IconShieldCheck, IconSparkles, IconTrash } from '@tabler/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -16,7 +16,7 @@ import { HazardAdder, PointAdder, TypeAdder } from '@/pages/safety/PlanPanel';
 import { SuggestDialog } from '@/pages/safety/SuggestDialog';
 import { LockDialog, SignOffDialog, type LockMove } from './LockDialogs';
 import { RequestPermitDialog } from './RequestPermitDialog';
-import { addWarns, canLockAgain, isLivePermit, lockState, lockTone, needsSignOff, nextLockAction, permitShown, permitTone } from './safetyTab';
+import { addWarns, canLockAgain, canRemove, isLivePermit, lockState, lockTone, needsSignOff, nextLockAction, permitShown, permitTone, whyBlocked } from './safetyTab';
 
 let describedBy = 0;
 
@@ -37,6 +37,16 @@ export function GatedButton({ lines, children, onClick, ...rest }: ButtonProps &
   );
 }
 
+/** The Safety tab when its answer could not be read: the reason and a way to ask again (never a blank tab). */
+export function SafetyTabFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Alert color="red" variant="light" title={t('safety.wo.loadFailed')} maw={1000}>
+      <Stack gap="xs"><Text fz="sm">{message}</Text><div><Button size="xs" variant="default" onClick={onRetry}>{t('safety.wo.tryAgain')}</Button></div></Stack>
+    </Alert>
+  );
+}
+
 /**
  * The work order's Safety tab (0.40.0; this file is not named SafetyTab because a case-insensitive disk would read that as safetyTab.ts): the permits it requires with their permits and "Request permit"; its isolation points with the state of each
  * lock and the moves (put on, check, take off, sign off); its hazards with the checklist step each one became; "Add from the plan" and the pickers to
@@ -50,8 +60,8 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
   const { at: fmtDateTime } = useOrgTime();
   const { data: ai } = useAiStatus();
   const key = ['work-order-safety', w.id];
-  const { data } = useQuery({ queryKey: key, queryFn: () => get<WorkOrderSafety>(`/work-orders/${w.id}/safety`) });
-  const [request, setRequest] = useState<{ typeId?: string } | null>(null);
+  const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => get<WorkOrderSafety>(`/work-orders/${w.id}/safety`) });
+  const [request, setRequest] = useState<{ typeId?: string; label?: string } | null>(null);
   const [lock, setLock] = useState<{ id: string; move: LockMove } | null>(null);
   const [signing, setSigning] = useState(false);
   const [suggest, setSuggest] = useState(false);
@@ -60,7 +70,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
   // Everything on this screen and the work order itself (a hold, a gate) change together.
   const reload = async () => { await onChange(); };
 
-  if (!data) return null;
+  if (!data) return error ? <SafetyTabFailed message={error.message} onRetry={() => void refetch()} /> : <Center h={120}><Loader size="sm" /></Center>;
   const now = new Date();
   const held = [...data.hazards.map((h) => ({ hazardId: h.hazardId, permitTypeId: null, isolationPointId: null })),
     ...data.requirements.map((r) => ({ hazardId: null, permitTypeId: r.permitTypeId, isolationPointId: null })),
@@ -90,12 +100,13 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
   const fromPlanClick = () => (addWarns(w, 'permitType') ? confirmAction(t('safety.gate.addWarn'), fromPlan) : void fromPlan());
   const remove = (path: string, name: string) => confirmDelete(name, async () => { try { await del(path); } catch (e) { notifyError(e); } await reload(); });
 
-  const reasons = [...data.gate.reasons, ...data.gate.completeReasons];
+  // Start reasons while the work can start, completion reasons while it runs; nothing on finished work.
+  const blocked = whyBlocked(w.status, data.gate);
   return (
     <Stack gap="md" maw={1000}>
-      {reasons.length > 0 && (
-        <Alert color="orange" icon={<IconLock size={16} />} title={t('safety.wo.whyBlocked')}>
-          <Stack gap={4}>{reasons.map((r) => <Text key={r} fz="sm">{r}</Text>)}</Stack>
+      {blocked && (
+        <Alert color="orange" icon={<IconLock size={16} />} title={t(blocked.title)}>
+          <Stack gap={4}>{blocked.lines.map((r) => <Text key={r} fz="sm">{r}</Text>)}</Stack>
         </Alert>
       )}
 
@@ -110,7 +121,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
                 <Group justify="space-between" wrap="nowrap">
                   <Group gap="xs"><Text fw={600} fz="sm">{r.code} · {r.name}</Text>{r.source === 'Request' && <Badge size="xs" variant="light" color="gray">{t('safety.wo.byRequest')}</Badge>}</Group>
                   <Group gap={6} wrap="nowrap">
-                    {canExec && open && !live && <Button size="compact-xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setRequest({ typeId: r.permitTypeId })}>{t('safety.wo.requestPermit')}</Button>}
+                    {canExec && open && !live && <Button size="compact-xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setRequest({ typeId: r.permitTypeId, label: `${r.code} · ${r.name}` })}>{t('safety.wo.requestPermit')}</Button>}
                     {canManage && open && !live && <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => remove(`/work-orders/${w.id}/permit-requirements/${r.id}`, r.name ?? '')}><IconTrash size={16} /></ActionIcon>}
                   </Group>
                 </Group>
@@ -164,6 +175,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
                       <Table.Td ta="end">
                         <Group gap={6} justify="flex-end" wrap="nowrap">
                           {canExec && next && (next === 'apply' ? lockable : true) && <Button size="compact-xs" onClick={() => setLock({ id: i.id, move: next })}>{t(`safety.wo.move.${next}`)}</Button>}
+                          {canExec && next === 'verify' && canRemove(i) && <Button size="compact-xs" variant="default" color="orange" onClick={() => setLock({ id: i.id, move: 'remove' })}>{t('safety.wo.move.remove')}</Button>}
                           {canExec && again && lockable && <Button size="compact-xs" variant="default" onClick={() => setLock({ id: i.id, move: 'apply' })}>{t('safety.wo.lockAgain')}</Button>}
                           {canManage && open && !i.appliedAt && <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => remove(`/work-orders/${w.id}/isolations/${i.id}`, i.code)}><IconTrash size={16} /></ActionIcon>}
                         </Group>
@@ -213,11 +225,11 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
         </Card>
       )}
 
-      {request && <RequestPermitDialog w={w} permitTypeId={request.typeId} onClose={() => setRequest(null)} onDone={reload} />}
+      {request && <RequestPermitDialog w={w} permitTypeId={request.typeId} permitTypeLabel={request.label} onClose={() => setRequest(null)} onDone={reload} />}
       {lock && lockRow && <LockDialog workOrderId={w.id} row={lockRow} move={lock.move} onClose={() => setLock(null)} onDone={reload} />}
       {signing && <SignOffDialog workOrderId={w.id} rows={data.isolations} onClose={() => setSigning(false)} onDone={reload} />}
       {suggest && <SuggestDialog subject={{ workOrderId: w.id }} itemsPath={`/work-orders/${w.id}/safety-items`} siteId={w.siteId} assetId={w.assetId ?? null}
-        onClose={() => setSuggest(false)} onAdded={reload} />}
+        canMakePoints={canManage} confirmHold={w.status === 'InProgress'} onClose={() => setSuggest(false)} onAdded={reload} />}
     </Stack>
   );
 }

@@ -6,8 +6,8 @@ import ar from '@/locales/ar.json';
 import { renderHtml } from '@/test/render';
 import type { BoardArea, PermitDetail, PermitTypeRow, WorkOrderSafety } from '@/api/types';
 import { PermitPrintBody } from '@/print/PermitPrintPage';
-import { answerBlocked, closeMissing, endsIn, issueMissing, shownStatus, statusColor, type IssueForm } from './permits';
-import { IssueBody } from './PermitDialogs';
+import { answerBlocked, closeMissing, endsIn, gasTestBody, issueMissing, shownStatus, statusColor, type IssueForm } from './permits';
+import { IssueBody, ReasonDialogBody } from './PermitDialogs';
 import { AreaBlock } from './PermitBoardPage';
 
 const tEn = i18n.getFixedT('en');
@@ -99,6 +99,28 @@ describe('what an Issue still needs', () => {
   });
 });
 
+describe('a gas test as it is sent', () => {
+  const readings = [{ name: 'O₂', nameAr: null, unit: '%vol', min: 19.5, max: 23.5 }, { name: 'LEL', nameAr: null, unit: '%LEL', min: null, max: 10 }];
+  it('carries the time the readings were taken, read on the organization\'s clock', () => {
+    expect(gasTestBody(readings, { 'O₂': '20.9', LEL: '3' }, ' Altair ', '2026-12-05 11:40:00', 'Africa/Cairo')).toEqual({
+      instrument: 'Altair', readings: [{ name: 'O₂', value: 20.9 }, { name: 'LEL', value: 3 }], takenAt: '2026-12-05T09:40:00.000Z',
+    });
+  });
+  it('sends no time when none is chosen (the server takes now), and only the readings typed', () => {
+    expect(gasTestBody(readings, { LEL: '3' }, '', null, 'Africa/Cairo')).toEqual({ instrument: null, readings: [{ name: 'LEL', value: 3 }], takenAt: null });
+  });
+});
+
+describe('the cancel dialog', () => {
+  it('names its dismiss button "Keep permit", so it is never read as a second cancel', () => {
+    const permit = { id: 'p1', number: 'PTW-00012', rowVersion: 'AA' } as unknown as PermitDetail;
+    const html = renderHtml(createElement(ReasonDialogBody, { permit, move: 'cancel', onClose: () => {}, onDone: async () => {} }));
+    expect(html).toContain('Keep permit');
+    const suspend = renderHtml(createElement(ReasonDialogBody, { permit, move: 'suspend', onClose: () => {}, onDone: async () => {} }));
+    expect(suspend).not.toContain('Keep permit');
+  });
+});
+
 describe('Issue dialog body', () => {
   const permit = { id: 'p1', holder: { name: 'Ali' }, gasTests: [], history: { firstIssuedAt: null } } as unknown as PermitDetail;
   it('keeps Issue off and lists what is missing', () => {
@@ -106,6 +128,11 @@ describe('Issue dialog body', () => {
     expect(html).toContain('Fire extinguisher at the work?');
     expect(html).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Issue/);
     expect(html).toContain('Receiver');
+  });
+  it('asks when the gas readings were taken', () => {
+    const gas = type({ gasReadings: [{ name: 'LEL', nameAr: null, unit: '%LEL', min: null, max: 10 }] });
+    const html = renderHtml(createElement(IssueBody, { permit, type: gas, onClose: () => {}, onDone: async () => {} }));
+    expect(html).toContain('Readings taken at');
   });
 });
 

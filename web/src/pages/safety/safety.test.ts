@@ -5,9 +5,9 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { renderSeeded } from '@/test/render';
 import { ENERGY_TYPES, LOCK_TYPES, PERMIT_ANSWERS, PERMIT_SIGNATURE_ROLES, PERMIT_STATUSES, VERIFY_METHODS, type PlanItem, type SafetySuggestion } from '@/api/types';
-import { addedByLine, enumLabel, gasLimitLabel, nextPointCodes, planOf, precautionLines, startUnticked } from './safety';
+import { addedByLine, addSuggested, enumLabel, gasLimitLabel, nextPointCodes, planOf, precautionLines, startUnticked, type SuggestClient } from './safety';
 import { PlanPanel } from './PlanPanel';
-import { SuggestChoices, suggestionRows } from './SuggestDialog';
+import { SuggestChoices, suggestionRows, visibleSuggestion } from './SuggestDialog';
 
 const tEn = i18n.getFixedT('en');
 const tAr = i18n.getFixedT('ar');
@@ -141,5 +141,80 @@ describe('the AI suggestion (0.40.0)', () => {
   it('says so when there is nothing to suggest', () => {
     expect(renderSeeded(createElement(SuggestChoices, { suggestion: { hazards: [], permitTypes: [], points: [], newPoints: [] }, ticked: new Set<string>(), onToggle: () => undefined }), []))
       .toContain('The assistant has nothing to suggest for this.');
+  });
+});
+
+describe('"Add ticked" (0.40.0)', () => {
+  const suggestion: SafetySuggestion = {
+    hazards: [{ id: 'h1', code: 'ELEC', name: 'Electricity', reason: 'r' }],
+    permitTypes: [{ id: 't1', code: 'ELEC', name: 'Electrical work', reason: 'r' }],
+    points: [{ id: 'p1', code: 'IP-001', where: 'Main breaker', reason: 'r' }],
+    newPoints: [
+      { where: 'Suction valve', energyType: 'Process', lockType: 'ValveLock', verifyMethod: 'BleedPoint', reason: 'r' },
+      { where: 'Discharge valve', energyType: 'Process', lockType: 'ValveLock', verifyMethod: 'BleedPoint', reason: 'r' },
+    ],
+  };
+  /** A fake server: the site's points, what was posted, and an items post that fails the first `failItems` times. */
+  const fake = (points: { id: string; code: string; where: string; isActive?: boolean }[], failItems = 0) => {
+    const posts: { path: string; body: unknown }[] = [];
+    let failures = failItems;
+    const client: SuggestClient = {
+      get: async <T,>() => points.map((p) => ({ isActive: true, ...p })) as T,
+      post: async <T,>(path: string, body?: unknown) => {
+        posts.push({ path, body });
+        if (path === '/isolation-points') {
+          const b = body as { code: string; where: string };
+          const made = { id: `new-${b.code}`, code: b.code, where: b.where, isActive: true };
+          points.push(made);
+          return made as T;
+        }
+        if (failures-- > 0) throw new Error('Refused');
+        return { held: true } as T;
+      },
+    };
+    return { client, posts };
+  };
+  const target = { itemsPath: '/work-orders/w1/safety-items', siteId: 's1', assetId: 'a1' };
+
+  it('makes the ticked new points first, with the next free codes on the site, then adds every ticked row as AI suggested', async () => {
+    const { client, posts } = fake([{ id: 'p1', code: 'IP-001', where: 'Main breaker' }, { id: 'p7', code: 'IP-007', where: 'Old valve', isActive: false }]);
+    const r = await addSuggested(client, suggestion, ['hazard:h1', 'type:t1', 'point:p1', 'new:0', 'new:1'], target, new Map(), 'no site');
+    expect(posts.map((p) => p.path)).toEqual(['/isolation-points', '/isolation-points', '/work-orders/w1/safety-items']);
+    expect(posts.slice(0, 2).map((p) => (p.body as { code: string; fromAi: boolean; siteId: string; assetId: string }))).toEqual([
+      expect.objectContaining({ code: 'IP-008', where: 'Suction valve', fromAi: true, siteId: 's1', assetId: 'a1' }),
+      expect.objectContaining({ code: 'IP-009', where: 'Discharge valve', fromAi: true }),
+    ]);
+    expect(posts[2].body).toEqual({ items: [
+      { hazardId: 'h1', fromAi: true }, { permitTypeId: 't1', fromAi: true }, { isolationPointId: 'p1', fromAi: true },
+      { isolationPointId: 'new-IP-008', fromAi: true }, { isolationPointId: 'new-IP-009', fromAi: true },
+    ] });
+    expect(r).toEqual({ added: 5, held: true });
+  });
+
+  it('reuses the points an earlier attempt made when it is pressed again, so no point is made twice', async () => {
+    const { client, posts } = fake([], 1);
+    const made = new Map<number, string>();
+    await expect(addSuggested(client, suggestion, ['new:0', 'new:1'], target, made, 'no site')).rejects.toThrow('Refused');
+    await addSuggested(client, suggestion, ['new:0', 'new:1'], target, made, 'no site');
+    expect(posts.filter((p) => p.path === '/isolation-points')).toHaveLength(2);
+    expect(posts.at(-1)!.body).toEqual({ items: [{ isolationPointId: 'new-IP-001', fromAi: true }, { isolationPointId: 'new-IP-002', fromAi: true }] });
+  });
+
+  it('takes an active point already at the same place on the site instead of making a second one', async () => {
+    const { client, posts } = fake([{ id: 'p5', code: 'IP-005', where: '  suction VALVE ' }]);
+    await addSuggested(client, suggestion, ['new:0'], target, new Map(), 'no site');
+    expect(posts.map((p) => p.path)).toEqual(['/work-orders/w1/safety-items']);
+    expect(posts[0].body).toEqual({ items: [{ isolationPointId: 'p5', fromAi: true }] });
+  });
+
+  it('needs a site for a new point', async () => {
+    const { client } = fake([]);
+    await expect(addSuggested(client, suggestion, ['new:0'], { ...target, siteId: null }, new Map(), 'Choose a site')).rejects.toThrow('Choose a site');
+  });
+
+  it('shows new points only to people who may make them', () => {
+    expect(visibleSuggestion(suggestion, true).newPoints).toHaveLength(2);
+    expect(visibleSuggestion(suggestion, false).newPoints).toHaveLength(0);
+    expect(visibleSuggestion(suggestion, false).points).toHaveLength(1);
   });
 });

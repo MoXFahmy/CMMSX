@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { SafetyIsolation, SafetyPermit, WorkOrderDetail, WorkOrderStatus, WorkOrderStep } from '@/api/types';
+import type { PermitTypeRow, SafetyIsolation, SafetyPermit, WorkOrderDetail, WorkOrderSafety, WorkOrderStatus, WorkOrderStep } from '@/api/types';
 import { pick } from '@/components/bilingual';
 import { answered, failed } from '@/components/measure';
 import type { Tone } from '@/components/tones';
@@ -29,8 +29,31 @@ export function nextLockAction(r: LockTimes): 'apply' | 'verify' | 'remove' | nu
 /** A lock that came off can go on again: the server starts a new cycle on the same row. */
 export const canLockAgain = (r: LockTimes): boolean => lockState(r) === 'removed' || lockState(r) === 'signedOff';
 
-/** True while a lock is off and its removal is not signed off. */
-export const needsSignOff = (rows: LockTimes[]): boolean => rows.some((r) => r.removedAt && !r.signedOffAt);
+/** A lock can come off while it is on, checked or not: a try-out that failed or abandoned work must not need a check that never happened. */
+export const canRemove = (r: LockTimes): boolean => lockState(r) === 'on' || lockState(r) === 'checked';
+
+const lockOn = (r: LockTimes) => !!r.appliedAt && !r.removedAt;
+
+/** The sign-off is due after the last removal: some removed lock is not signed off, and no lock is still on (the phone's rule). */
+export const needsSignOff = (rows: LockTimes[]): boolean => !rows.some(lockOn) && rows.some((r) => r.removedAt && !r.signedOffAt);
+
+/** What a permit request form holds. */
+export type PermitRequestValues = {
+  permitTypeId: string | null; description: string; holderEmployeeId: string | null; holderCompanyId: string | null; holderName: string; holderPhone: string;
+};
+
+/** The request's body: the holder employee (so the holder's rights and notices work), the company and the words, blanks sent as nothing. */
+export const permitRequestBody = (v: PermitRequestValues) => ({
+  permitTypeId: v.permitTypeId, description: v.description.trim() || null, holderEmployeeId: v.holderEmployeeId, holderCompanyId: v.holderCompanyId,
+  holderName: v.holderName.trim() || null, holderPhone: v.holderPhone.trim() || null,
+});
+
+/** The type choices of a request: the active types, plus the requirement's own type when it has since been made inactive (it can still be asked for). */
+export function permitTypeOptions(types: Pick<PermitTypeRow, 'id' | 'code' | 'name' | 'nameAr'>[], requiredId: string | undefined, requiredLabel: string | undefined): { value: string; label: string }[] {
+  const options = types.map((p) => ({ value: p.id, label: `${p.code} · ${pick(p.name, p.nameAr)}` }));
+  if (requiredId && !options.some((o) => o.value === requiredId)) options.push({ value: requiredId, label: requiredLabel ?? requiredId });
+  return options;
+}
 
 /** The first contractor company of the work order: who a permit request names as holder until someone changes it. */
 export function firstContractor(wo: Pick<WorkOrderDetail, 'contractors'>): { companyId: string; name: string } | null {
@@ -59,6 +82,16 @@ export function blockLines(w: Pick<WorkOrderDetail, 'status' | 'tasks' | 'safety
   if (to === 'Completed') return w.safety?.gate.completeReasons ?? [];
   if (to !== 'InProgress' || (w.status !== 'Open' && w.status !== 'OnHold')) return [];
   return [...(w.safety?.gate.reasons ?? []), ...openSteps(w.tasks ?? []).map((s) => t('safety.gate.openStep', { step: pick(s.description, s.descriptionAr) }))];
+}
+
+/**
+ * The Safety tab's "why blocked" box: the start reasons while the work can start (Open, On hold), the completion reasons under their own title while it
+ * runs; nothing on finished work, or when nothing blocks.
+ */
+export function whyBlocked(status: WorkOrderStatus, gate: WorkOrderSafety['gate']): { title: string; lines: string[] } | null {
+  const shown = status === 'Open' || status === 'OnHold' ? { title: 'safety.wo.whyBlocked', lines: gate.reasons }
+    : status === 'InProgress' ? { title: 'safety.wo.beforeCompleting', lines: gate.completeReasons } : null;
+  return shown && shown.lines.length > 0 ? shown : null;
 }
 
 /** A move asked InProgress that the server answered OnHold: permits or locks were not ready for a reopen (B1). */

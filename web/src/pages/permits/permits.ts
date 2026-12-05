@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
-import type { PermitAnswer, PermitStatus, PermitTypeRow } from '@/api/types';
+import type { GasReading, PermitAnswer, PermitStatus, PermitTypeRow } from '@/api/types';
 import { pick } from '@/components/bilingual';
+import { zonedPickerToIso } from '@/components/zoned';
 import { toneMantine } from '@/components/tones';
 import { permitShown, permitTone } from '@/pages/work/safetyTab';
 
@@ -72,3 +73,13 @@ export function closeMissing(form: { handBackSigned: boolean; issuerSigned: bool
 /** A passed gas test taken in the last 60 minutes (and not in the future): the server's rule for an issue. */
 export const recentPassedTest = (tests: { takenAt: string; passed: boolean }[], now: Date): boolean =>
   tests.some((g) => g.passed && now.getTime() - new Date(g.takenAt).getTime() <= 60 * 60_000 && new Date(g.takenAt) <= now);
+
+/**
+ * A gas test as it is sent: the instrument, the readings typed (in the type's order) and when they were really taken, read from the picker on the
+ * organization's clock (null when none is chosen: the server takes now). The server refuses a time before the request or in the future.
+ */
+export const gasTestBody = (readings: GasReading[], typed: Record<string, string>, instrument: string, takenAt: string | null, zone: string | undefined) => ({
+  instrument: instrument.trim() || null,
+  readings: readings.filter((r) => isReading(typed[r.name])).map((r) => ({ name: r.name, value: Number(typed[r.name]) })),
+  takenAt: zonedPickerToIso(takenAt, zone),
+});

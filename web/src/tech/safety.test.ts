@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
-import { cancelBlocked, lockGate, lockStartBlock, permitGate, signOffChange, signOffDue } from './safety';
+import { canRemoveOf, cancelBlocked, lockGate, lockStartBlock, permitGate, signOffChange, signOffDue } from './safety';
 import type { TechIsolation, TechJob, TechPermit } from './types';
 
 const job = (extra: Partial<TechJob> = {}): TechJob => ({
@@ -62,7 +62,7 @@ describe('permitGate (start)', () => {
   it('speaks Arabic in an Arabic phone', async () => {
     await i18n.changeLanguage('ar');
     const r = permitGate(job({ requiredPermitTypes: [hot], permits: [permit({ status: 'Approved' })] }), now);
-    expect(r).toEqual(['Hot work: PTW-00012 معتمد ولم يصدر']);
+    expect(r).toEqual(['Hot work: التصريح PTW-00012 معتمد ولم يُصدر']);
   });
 });
 
@@ -112,6 +112,15 @@ describe('cancelBlocked', () => {
     expect(cancelBlocked(job())).toBe(false);
     expect(cancelBlocked(job({ permits: [permit({ status: 'Requested' }), permit({ id: 'p2', status: 'Closed' })],
       isolations: [lock(), lock({ id: 'i2', appliedAt: '2026-11-20T08:00:00Z', removedAt: '2026-11-20T08:30:00Z' })] }))).toBe(false);
+  });
+});
+
+describe('taking a lock off', () => {
+  it('is offered while the lock is on, checked or not, and never before it is on or after it came off', () => {
+    expect(canRemoveOf(lock())).toBe(false);
+    expect(canRemoveOf(lock({ appliedAt: '2026-11-20T08:00:00Z' }))).toBe(true);
+    expect(canRemoveOf(lock({ appliedAt: '2026-11-20T08:00:00Z', verifiedAt: '2026-11-20T08:05:00Z' }))).toBe(true);
+    expect(canRemoveOf(lock({ appliedAt: '2026-11-20T08:00:00Z', removedAt: '2026-11-20T08:50:00Z' }))).toBe(false);
   });
 });
 

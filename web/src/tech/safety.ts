@@ -1,5 +1,5 @@
 import i18n from '@/i18n';
-import { lockState, nextLockAction, type LockState } from '@/pages/work/safetyTab';
+import { canRemove, lockState, nextLockAction, type LockState } from '@/pages/work/safetyTab';
 import { SIGN_OFF_PURPOSE } from './outbox';
 import type { TechIsolation, TechJob } from './types';
 
@@ -81,6 +81,8 @@ const times = (i: TechIsolation) => ({ appliedAt: i.appliedAt ?? null, verifiedA
 /** Where a lock is in its cycle, as the card names it, and the move it waits for (the web's rules, for a lock as the bundle sends it). */
 export const lockStateOf = (i: TechIsolation): LockState => lockState(times(i));
 export const nextActionOf = (i: TechIsolation) => nextLockAction(times(i));
+/** A lock can come off while it is on, checked or not (a removal without a check stays allowed). */
+export const canRemoveOf = (i: TechIsolation) => canRemove(times(i));
 
 /** A lock goes on (again) when it was never applied or has been taken off; applying needs work that is Open, In progress or On hold. */
 export const canApply = (job: Pick<TechJob, 'status'>, i: TechIsolation) =>

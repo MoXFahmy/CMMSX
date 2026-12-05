@@ -151,7 +151,7 @@ export function PermitPage() {
       {move === 'suspend' && <ReasonDialog permit={p} move="suspend" onClose={close} onDone={reload} />}
       {move === 'cancel' && <ReasonDialog permit={p} move="cancel" onClose={close} onDone={reload} />}
       {move === 'close' && <CloseDialog permit={p} onClose={close} onDone={reload} />}
-      {move === 'gas' && <GasTestDialog permit={p} onClose={close} onDone={reload} />}
+      {move === 'gas' && <GasTestDialog permit={p} zone={zone} onClose={close} onDone={reload} />}
     </>
   );
 }

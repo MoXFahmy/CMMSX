@@ -5,8 +5,8 @@ import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { renderSeeded } from '@/test/render';
 import type { SafetyIsolation, WorkOrderDetail, WorkOrderSafety, WorkOrderStep } from '@/api/types';
-import { addWarns, blockLines, duplicateSteps, firstContractor, heldReason, lockState, movedOnHold, needsSignOff, nextLockAction } from './safetyTab';
-import { GatedButton, SafetyTab } from './SafetyPanel';
+import { addWarns, blockLines, canRemove, duplicateSteps, firstContractor, heldReason, lockState, movedOnHold, needsSignOff, nextLockAction, permitRequestBody, permitTypeOptions, whyBlocked } from './safetyTab';
+import { GatedButton, SafetyTab, SafetyTabFailed } from './SafetyPanel';
 
 const tEn = i18n.getFixedT('en');
 const tAr = i18n.getFixedT('ar');
@@ -34,6 +34,19 @@ describe('a lock\'s state and its next move (0.40.0)', () => {
     expect(nextLockAction(row({ appliedAt: T, verifiedAt: T, removedAt: T }))).toBeNull();
     expect(nextLockAction(row({ appliedAt: T, verifiedAt: T, removedAt: T, signedOffAt: T }))).toBeNull();
   });
+  it('offers removal while a lock is on, checked or not (a removal without a check stays allowed), never before it is on or after it came off', () => {
+    expect(canRemove(row())).toBe(false);
+    expect(canRemove(row({ appliedAt: T }))).toBe(true);
+    expect(canRemove(row({ appliedAt: T, verifiedAt: T }))).toBe(true);
+    expect(canRemove(row({ appliedAt: T, verifiedAt: T, removedAt: T }))).toBe(false);
+    expect(canRemove(row({ appliedAt: T, verifiedAt: T, removedAt: T, signedOffAt: T }))).toBe(false);
+  });
+  it('waits for the sign-off until no lock is still on, as the phone does', () => {
+    const off = row({ appliedAt: T, verifiedAt: T, removedAt: T });
+    expect(needsSignOff([off, row({ id: 'r2', appliedAt: T })])).toBe(false);
+    expect(needsSignOff([off, row({ id: 'r2', appliedAt: T, verifiedAt: T })])).toBe(false);
+    expect(needsSignOff([off, row({ id: 'r2' })])).toBe(true);
+  });
   it('wants a sign-off while any removed lock is unsigned', () => {
     expect(needsSignOff([])).toBe(false);
     expect(needsSignOff([row({ appliedAt: T, verifiedAt: T })])).toBe(false);
@@ -53,6 +66,20 @@ describe('adding to running work (B2)', () => {
 });
 
 describe('the permit request\'s holder', () => {
+  it('sends the holder employee with the request, and blanks as nothing', () => {
+    expect(permitRequestBody({ permitTypeId: 't1', description: ' Weld the rail ', holderEmployeeId: 'e1', holderCompanyId: null, holderName: ' Ahmed Welder ', holderPhone: ' ' })).toEqual({
+      permitTypeId: 't1', description: 'Weld the rail', holderEmployeeId: 'e1', holderCompanyId: null, holderName: 'Ahmed Welder', holderPhone: null,
+    });
+    expect(permitRequestBody({ permitTypeId: 't1', description: '', holderEmployeeId: null, holderCompanyId: 'c1', holderName: 'Delta Electric', holderPhone: '0100' })).toEqual({
+      permitTypeId: 't1', description: null, holderEmployeeId: null, holderCompanyId: 'c1', holderName: 'Delta Electric', holderPhone: '0100',
+    });
+  });
+  it('keeps the required type in the list when it has since been made inactive', () => {
+    const active = [{ id: 't1', code: 'HOT', name: 'Hot work', nameAr: null }];
+    expect(permitTypeOptions(active, 't1', 'HOT · Hot work')).toEqual([{ value: 't1', label: 'HOT · Hot work' }]);
+    expect(permitTypeOptions(active, 't9', 'CSE · Confined space entry')).toEqual([{ value: 't1', label: 'HOT · Hot work' }, { value: 't9', label: 'CSE · Confined space entry' }]);
+    expect(permitTypeOptions(active, undefined, undefined)).toEqual([{ value: 't1', label: 'HOT · Hot work' }]);
+  });
   it('is the first contractor company of the work order', () => {
     expect(firstContractor({ contractors: [] })).toBeNull();
     expect(firstContractor({ contractors: [{ supplierId: 'c1', companyName: 'Delta Electric' }, { supplierId: 'c2', companyName: 'Other' }] } as WorkOrderDetail)).toEqual({ companyId: 'c1', name: 'Delta Electric' });
@@ -79,6 +106,20 @@ describe('why a move is blocked', () => {
   it('blocks nothing else: a reopen goes through (it may land On hold) and other moves are free', () => {
     expect(blockLines(detail({ status: 'Completed' }), 'InProgress', tEn)).toEqual([]);
     expect(blockLines(detail(), 'OnHold', tEn)).toEqual([]);
+  });
+});
+
+describe('the Safety tab\'s "why blocked"', () => {
+  const gate = { reasons: ['Start reason.'], completeReasons: ['Completion reason.'] };
+  it('gives the start reasons on work that can start, and the completion reasons under their own title on running work', () => {
+    expect(whyBlocked('Open', gate)).toEqual({ title: 'safety.wo.whyBlocked', lines: ['Start reason.'] });
+    expect(whyBlocked('OnHold', gate)).toEqual({ title: 'safety.wo.whyBlocked', lines: ['Start reason.'] });
+    expect(whyBlocked('InProgress', gate)).toEqual({ title: 'safety.wo.beforeCompleting', lines: ['Completion reason.'] });
+  });
+  it('is hidden on finished work and when nothing blocks', () => {
+    for (const s of ['Completed', 'Closed', 'Cancelled'] as const) expect(whyBlocked(s, gate)).toBeNull();
+    expect(whyBlocked('Open', { reasons: [], completeReasons: ['Completion reason.'] })).toBeNull();
+    expect(whyBlocked('InProgress', { reasons: ['Start reason.'], completeReasons: [] })).toBeNull();
   });
 });
 
@@ -118,7 +159,8 @@ describe('the Safety tab', () => {
 
   it('shows a reader the permits, locks, hazards and the reasons, with no action', () => {
     const html = show({ canExec: false, canEdit: false, canManage: false });
-    for (const text of ['Hot work', 'PTW-00012', 'Requested', 'IP-001', 'Main breaker', 'Suction valve', 'Electricity', 'is requested, not issued', 'PTW-00015 also relies on this point']) expect(html, text).toContain(text);
+    // (The work is in progress, so the start reasons are not shown: see "why blocked" below.)
+    for (const text of ['Hot work', 'PTW-00012', 'Requested', 'IP-001', 'Main breaker', 'Suction valve', 'Electricity', 'PTW-00015 also relies on this point']) expect(html, text).toContain(text);
     for (const text of ['Request permit', 'Add from the plan', 'Put lock on', 'Sign off', 'Take lock off', 'Add a hazard', 'Suggest with AI']) expect(html, text).not.toContain(text);
     expect(html).not.toContain('aria-label="Delete"');
   });
@@ -128,6 +170,31 @@ describe('the Safety tab', () => {
     expect(html).toContain('Put lock on');
     expect(html).toContain('Sign off');
     expect(html).not.toContain('Add from the plan');
+  });
+  it('offers "Take lock off" beside "Check" while a lock is on and unchecked', () => {
+    const on = { ...data, isolations: [row({ appliedAt: T })] };
+    const html = renderSeeded(createElement(SafetyTab, { w: detail({ status: 'InProgress' }), canExec: true, canEdit: false, canManage: false, onChange: async () => undefined, onShowSteps: () => undefined }),
+      [[['work-order-safety', 'w1'], on]]);
+    expect(html).toMatch(/>Check</);
+    expect(html).toContain('Take lock off');
+  });
+  it('shows no "why blocked" on finished work, and the completion reasons alone on running work', () => {
+    const both = { ...data, gate: { reasons: ['Start reason.'], completeReasons: ['Completion reason.'] } };
+    const at = (status: WorkOrderDetail['status']) => renderSeeded(createElement(SafetyTab, { w: detail({ status }), canExec: false, canEdit: false, canManage: false,
+      onChange: async () => undefined, onShowSteps: () => undefined }), [[['work-order-safety', 'w1'], both]]);
+    expect(at('Completed')).not.toContain('Start reason.');
+    expect(at('Completed')).not.toContain('Completion reason.');
+    expect(at('InProgress')).toContain('Before completing');
+    expect(at('InProgress')).not.toContain('Start reason.');
+    expect(at('Open')).toContain('Start reason.');
+    expect(at('Open')).not.toContain('Completion reason.');
+  });
+  it('shows a loader while the safety is read, and the failure with a retry when it can\'t be read', () => {
+    const loading = renderSeeded(createElement(SafetyTab, { w: detail(), canExec: false, canEdit: false, canManage: false, onChange: async () => undefined, onShowSteps: () => undefined }), []);
+    expect(loading).toContain('mantine-Loader-root');
+    const failed = renderSeeded(createElement(SafetyTabFailed, { message: 'Network down', onRetry: () => undefined }), []);
+    expect(failed).toContain('Network down');
+    expect(failed).toContain('Try again');
   });
   it('gives an editor "Add from the plan" and the pickers, and a manager the remove buttons', () => {
     const editor = show({ canExec: false, canEdit: true, canManage: false });
@@ -148,6 +215,31 @@ describe('words of this screen (0.40.0)', () => {
     expect(tEn('safety.gate.putOnHold')).toBe('Put on hold');
     expect(tEn('safety.gate.skipped', { count: 2 })).toBe('2 isolation points of the plan are on another site and were left out.');
     expect(tAr('safety.gate.addWarn')).not.toBe(tEn('safety.gate.addWarn'));
+  });
+  it('says in Arabic what the server says: On hold is "معلّق", a suspended permit "موقوف", an approved one "معتمد"', () => {
+    expect(tAr('woStatus.OnHold')).toBe('معلّق');
+    expect(tAr('permitStatus.Suspended')).toBe('موقوف');
+    expect(tAr('permitStatus.Approved')).toBe('معتمد');
+    expect(tAr('safety.gate.putOnHold')).toBe('عُلّق');
+    expect(tAr('safety.gate.addedHeld')).toBe('عُلّق العمل: أُضيف تصريح أو قفل أثناء تنفيذه.');
+    expect(tAr('safety.gate.reopenedHeldWith', { items: 'X' })).toBe('أُعيد فتحه وعُلّق: X.');
+    const v = { type: 'Hot work', number: 'PTW-00012', code: 'IP-001' };
+    const server: [string, string][] = [
+      ['permitNone', 'Hot work: لم يُطلب تصريح'], ['permitRequested', 'Hot work: التصريح PTW-00012 مطلوب ولم يُصدر'],
+      ['permitApproved', 'Hot work: التصريح PTW-00012 معتمد ولم يُصدر'], ['permitSuspended', 'Hot work: التصريح PTW-00012 موقوف'],
+      ['permitExpired', 'Hot work: انتهت صلاحية التصريح PTW-00012'], ['permitLate', 'Hot work: صدر التصريح PTW-00012 بعد وقت هذا البدء'],
+      ['lockNotApplied', 'IP-001: لم يُركّب القفل'], ['lockNotChecked', 'IP-001: لم يُتحقق من القفل'], ['lockRemoved', 'IP-001: أُزيل القفل'],
+    ];
+    for (const [key, text] of server) {
+      expect(tAr(`safety.gate.item.${key}`, v), key).toBe(text);
+      expect(tAr(`tech.safety.gate.item.${key}`, v), `tech ${key}`).toBe(text);
+    }
+    for (const [key, text] of [['lockNeverApplied', 'IP-001: لم يُركّب القفل قط'], ['lockStillOn', 'IP-001: ما زال القفل مركّبًا'], ['lockNotSignedOff', 'IP-001: لم تُعتمد إزالة القفل']])
+      expect(tAr(`tech.safety.gate.item.${key}`, v), key).toBe(text);
+    expect(tAr('tech.safety.gate.startLocks', { items: 'X' })).toBe('لا يمكن بدء هذا العمل قبل تركيب أقفاله والتحقق منها: X.');
+    expect(tAr('tech.safety.gate.completeLocks', { items: 'X' })).toBe('يجب تركيب كل قفل والتحقق منه ثم إزالته واعتماد إزالته قبل إكمال العمل: X.');
+    expect(tEn('safety.wo.beforeCompleting')).toBe('Before completing');
+    expect(tAr('safety.wo.beforeCompleting')).not.toBe('Before completing');
   });
 });
 

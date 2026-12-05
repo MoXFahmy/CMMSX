@@ -36,7 +36,8 @@ export type TechJob = {
   roundAssets: { id: string; assetNumber: string; name: string }[];
   tasks: TechStep[];
   plannedParts: { partNumber: string; partName: string; unitOfMeasure: string; quantity: number; storeCode?: string | null }[];
-  files: { id: string; fileName: string; contentType: string; isSignature: boolean; signedBy?: string | null; workOrderTaskId?: string | null }[];
+  /** `safetyRecord`: "lock-sign-off" or "permit-signature" for a picture that is part of a safety record (0.40.0), else null. */
+  files: { id: string; fileName: string; contentType: string; isSignature: boolean; signedBy?: string | null; workOrderTaskId?: string | null; safetyRecord?: string | null }[];
   /** 0.12.0: the work template's documents, opened online (not kept on the phone). */
   templateDocuments?: { id: string; fileName: string; contentType: string }[];
   comments: { body: string; userName?: string | null; createdAt: string }[];

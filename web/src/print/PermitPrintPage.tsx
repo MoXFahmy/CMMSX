@@ -13,6 +13,7 @@ import { directionOf, pickLanguage } from '@/language';
 import { enumLabel } from '@/pages/safety/safety';
 import { shownStatus } from '@/pages/permits/permits';
 import { lockState } from '@/pages/work/safetyTab';
+import { imagesSettled } from '@/pages/work/printWait';
 
 const BORDER = '1px solid #999';
 
@@ -152,7 +153,8 @@ export function PermitPrintPage() {
     if (!p || !safety || printed.current) return;
     printed.current = true;
     document.title = `${t('permits.printTitle')} ${p.number}`;
-    const timer = setTimeout(() => window.print(), 400);
+    // The signatures and the logo load after the data: wait for them (5 s at most), as the job card does, so the paper never shows empty boxes.
+    const timer = setTimeout(() => void imagesSettled(Array.from(document.images), 5000).then(() => window.print()), 400);
     return () => clearTimeout(timer);
   }, [p, safety, t]);
   if (error) return <Center h={300}><Text c="dimmed">{error.message}</Text></Center>;

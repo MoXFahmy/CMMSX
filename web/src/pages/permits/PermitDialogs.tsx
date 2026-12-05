@@ -6,11 +6,11 @@ import { api, post } from '@/api/client';
 import type { PermitAnswer, PermitDetail, PermitTypeRow } from '@/api/types';
 import { PERMIT_ANSWERS } from '@/api/types';
 import { pick } from '@/components/bilingual';
-import { wallClockDate, zonedPickerToIso } from '@/components/zoned';
+import { toZonedPicker, wallClockDate, zonedPickerToIso } from '@/components/zoned';
 import { dateTimeFormat, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { gasLimitLabel } from '@/pages/safety/safety';
 import { SignaturePad, type SignatureHandle } from '@/tech/SignaturePad';
-import { answerBlocked, closeMissing, isReading, issueMissing, recentPassedTest, type IssueForm } from './permits';
+import { answerBlocked, closeMissing, gasTestBody, isReading, issueMissing, recentPassedTest, type IssueForm } from './permits';
 
 type Done = { onClose: () => void; onDone: () => Promise<void> };
 type Props = Done & { permit: PermitDetail };
@@ -73,11 +73,19 @@ function GasFields({ type, values, onChange }: { type: PermitTypeRow; values: Re
   );
 }
 
-const Footer = ({ onClose, busy, disabled, label, color, onGo }: { onClose: () => void; busy: boolean; disabled?: boolean; label: string; color?: string; onGo: () => void }) => {
+/** When a gas test's readings were really taken: now by default, never later than now, on the organization's clock. */
+function TakenAt({ value, onChange, now, zone }: { value: string | null; onChange: (v: string | null) => void; now: Date; zone?: string }) {
+  const { t } = useTranslation();
+  return (
+    <DateTimePicker label={t('permits.takenAtPick')} description={t('permits.takenAtHint')} valueFormat={dateTimeFormat()} maxDate={wallClockDate(now, zone)} value={value} onChange={onChange} />
+  );
+}
+
+const Footer = ({ onClose, busy, disabled, label, color, onGo, dismiss }: { onClose: () => void; busy: boolean; disabled?: boolean; label: string; color?: string; onGo: () => void; dismiss?: string }) => {
   const { t } = useTranslation();
   return (
     <Group justify="flex-end">
-      <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
+      <Button variant="default" onClick={onClose}>{dismiss ?? t('common.cancel')}</Button>
       <Button color={color} loading={busy} disabled={disabled} onClick={onGo}>{label}</Button>
     </Group>
   );
@@ -97,35 +105,44 @@ export function ApproveDialog({ permit, onClose, onDone }: Props) {
   );
 }
 
-/** Suspend an issued permit, or cancel one not yet issued: both give a reason. */
-export function ReasonDialog({ permit, move, onClose, onDone }: Props & { move: 'suspend' | 'cancel' }) {
+/** The body of the Suspend or Cancel dialog: the reason, and the move. Cancel's dismiss button reads "Keep permit", never a second "Cancel". */
+export function ReasonDialogBody({ permit, move, onClose, onDone }: Props & { move: 'suspend' | 'cancel' }) {
   const { t } = useTranslation();
   const { busy, run } = useMove({ onClose, onDone });
   const [reason, setReason] = useState('');
   return (
+    <Stack gap="sm">
+      <Text fz="sm">{t(`permits.${move}Text`, { number: permit.number })}</Text>
+      <Textarea label={t('permits.reason')} required autosize minRows={2} maxLength={500} data-autofocus value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
+      <Footer onClose={onClose} busy={busy} disabled={!reason.trim()} color={move === 'cancel' ? 'red' : undefined} label={t(`permits.${move}`)}
+        dismiss={move === 'cancel' ? t('permits.keepPermit') : undefined}
+        onGo={() => void run(() => post(`/permits/${permit.id}/${move}`, { reason: reason.trim(), rowVersion: permit.rowVersion }), t(`permits.${move}Done`, { number: permit.number }))} />
+    </Stack>
+  );
+}
+
+/** Suspend an issued permit, or cancel one not yet issued: both give a reason. */
+export function ReasonDialog({ permit, move, onClose, onDone }: Props & { move: 'suspend' | 'cancel' }) {
+  const { t } = useTranslation();
+  return (
     <Modal opened onClose={onClose} title={t(`permits.${move}`)} size="md">
-      <Stack gap="sm">
-        <Text fz="sm">{t(`permits.${move}Text`, { number: permit.number })}</Text>
-        <Textarea label={t('permits.reason')} required autosize minRows={2} maxLength={500} data-autofocus value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
-        <Footer onClose={onClose} busy={busy} disabled={!reason.trim()} color={move === 'cancel' ? 'red' : undefined} label={t(`permits.${move}`)}
-          onGo={() => void run(() => post(`/permits/${permit.id}/${move}`, { reason: reason.trim(), rowVersion: permit.rowVersion }), t(`permits.${move}Done`, { number: permit.number }))} />
-      </Stack>
+      <ReasonDialogBody permit={permit} move={move} onClose={onClose} onDone={onDone} />
     </Modal>
   );
 }
 
-/** Record a gas test on a live permit. A reading out of limits on an issued permit suspends it. */
-export function GasTestDialog({ permit, onClose, onDone }: Props) {
+/** Record a gas test on a live permit, with the time its readings were really taken. A reading out of limits on an issued permit suspends it. */
+export function GasTestDialog({ permit, zone, onClose, onDone }: Props & { zone?: string }) {
   const { t } = useTranslation();
   const { busy, run } = useMove({ onClose, onDone });
   const type = permit.type;
+  const now = useMemo(() => new Date(), []);
   const [readings, setReadings] = useState<Record<string, string>>({});
   const [instrument, setInstrument] = useState('');
+  const [takenAt, setTakenAt] = useState<string | null>(() => toZonedPicker(now.toISOString(), zone));
   const complete = type.gasReadings.length > 0 && type.gasReadings.every((r) => isReading(readings[r.name]));
   const go = () => run(async () => {
-    const r = await post<{ passed: boolean; suspended: boolean }>(`/permits/${permit.id}/gas-tests`, {
-      instrument: instrument.trim() || null, readings: type.gasReadings.map((x) => ({ name: x.name, value: Number(readings[x.name]) })),
-    });
+    const r = await post<{ passed: boolean; suspended: boolean }>(`/permits/${permit.id}/gas-tests`, gasTestBody(type.gasReadings, readings, instrument, takenAt, zone));
     if (r.suspended) notifyWarning(t('permits.gasSuspended'));
   }, t('permits.gasRecorded'));
   return (
@@ -133,6 +150,7 @@ export function GasTestDialog({ permit, onClose, onDone }: Props) {
       <Stack gap="sm">
         {type.gasReadings.length === 0 && <Text fz="sm" c="dimmed">{t('permits.noGasReadings')}</Text>}
         <TextInput label={t('permits.instrument')} maxLength={100} value={instrument} onChange={(e) => setInstrument(e.currentTarget.value)} />
+        <TakenAt value={takenAt} onChange={setTakenAt} now={now} zone={zone} />
         <GasFields type={type} values={readings} onChange={(n, v) => setReadings((r) => ({ ...r, [n]: v }))} />
         <Footer onClose={onClose} busy={busy} disabled={!complete} label={t('permits.recordGas')} onGo={() => void go()} />
       </Stack>
@@ -196,6 +214,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
   const [answers, setAnswers] = useState<(PermitAnswer | null)[]>(() => type.questions.map(() => null));
   const [readings, setReadings] = useState<Record<string, string>>({});
   const [instrument, setInstrument] = useState('');
+  const [takenAt, setTakenAt] = useState<string | null>(() => toZonedPicker(now.toISOString(), zone));
   const [validTo, setValidTo] = useState<string | null>(null);
   const [receiverName, setReceiverName] = useState(permit.holder.name);
   const [extraNames, setExtraNames] = useState<string[]>(() => type.extraSignatures.map(() => ''));
@@ -210,8 +229,8 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
     const fd = new FormData();
     fd.set('rowVersion', permit.rowVersion);
     fd.set('answers', JSON.stringify(answers));
-    const entered = type.gasReadings.filter((r) => isReading(readings[r.name]));
-    if (entered.length > 0) fd.set('gasTest', JSON.stringify({ instrument: instrument.trim() || null, readings: entered.map((r) => ({ name: r.name, value: Number(readings[r.name]) })) }));
+    const test = gasTestBody(type.gasReadings, readings, instrument, takenAt, zone);
+    if (test.readings.length > 0) fd.set('gasTest', JSON.stringify(test));
     const until = zonedPickerToIso(validTo, zone);
     if (until) fd.set('validTo', until);
     fd.set('receiverName', receiverName.trim());
@@ -242,6 +261,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
           <Text fw={600}>{t('permits.gasTest')}</Text>
           <Text fz="sm" c={recent ? 'teal' : 'dimmed'}>{recent ? t('permits.gasOnFile') : type.gasTestRequired ? t('permits.gasNeeded') : t('permits.gasOptional')}</Text>
           <TextInput label={t('permits.instrument')} maxLength={100} value={instrument} onChange={(e) => setInstrument(e.currentTarget.value)} />
+          <TakenAt value={takenAt} onChange={setTakenAt} now={now} zone={zone} />
           <GasFields type={type} values={readings} onChange={(n, v) => setReadings((r) => ({ ...r, [n]: v }))} />
         </Stack>
       )}
