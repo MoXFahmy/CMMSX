@@ -1917,5 +1917,9 @@
  "There is no PM for run to failure or redesign; make the template only.": "لا توجد صيانة وقائية لمهام التشغيل حتى العطل أو إعادة التصميم؛ أنشئ القالب فقط.",
  "Choose an interval for the PMs.": "اختر فترة للصيانات الوقائية.",
  "Some ticked assets can't be used: they are not in this category or not on your sites.": "لا يمكن استخدام بعض الأصول المحددة: فهي ليست من هذه الفئة أو ليست في مواقعك.",
- "One step can make at most 500 PMs.": "يمكن إنشاء 500 صيانة وقائية على الأكثر في خطوة واحدة."
+ "One step can make at most 500 PMs.": "يمكن إنشاء 500 صيانة وقائية على الأكثر في خطوة واحدة.",
+ "The AI assistant couldn't draft failure modes for this category.": "تعذّر على المساعد الذكي صياغة أنماط الفشل لهذه الفئة.",
+ "Tick at least one failure mode to add.": "حدّد نمط فشل واحدًا على الأقل لإضافته.",
+ "This draft is no longer open.": "لم تعد هذه المسودة مفتوحة.",
+ "This draft was changed by someone else. Reload it.": "تم تعديل هذه المسودة بواسطة شخص آخر. أعد تحميلها."
 }

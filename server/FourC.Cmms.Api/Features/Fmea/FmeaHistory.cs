@@ -32,7 +32,7 @@ internal static class FmeaHistory
     }
 
     /// <summary>The category's counted assets (not disposed, not spare units) at every site.</summary>
-    private static IQueryable<Asset> Counted(CmmsDbContext db, Guid categoryId) =>
+    internal static IQueryable<Asset> Counted(CmmsDbContext db, Guid categoryId) =>
         db.Assets.AllSites().Where(a => a.CategoryId == categoryId && a.Status != AssetStatus.Disposed).Where(AssetEndpoints.NotSpareUnit);
 
     /// <summary>How many assets the category has now that count (at every site).</summary>

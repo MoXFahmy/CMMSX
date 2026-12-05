@@ -212,14 +212,15 @@ public static class FmeaEndpoints
     /// <summary>
     /// The save rules (also used for modes added from an AI draft). A saved mode (<paramref name="id"/>) keeps its category. A cause code already linked
     /// stays when sent back, even if it is inactive or deleted now; a new link must be an active, non-catch-all code of the organization.
+    /// <paramref name="pendingModes"/>: modes of the same category already made in the same unsaved batch (AI draft), counted against the limit of 50.
     /// </summary>
-    internal static async Task<Validator> ValidateAsync(FailureModeInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
+    internal static async Task<Validator> ValidateAsync(FailureModeInput i, Guid? id, CmmsDbContext db, CancellationToken ct, int pendingModes = 0)
     {
         var v = new Validator();
         var self = id ?? Guid.Empty;
         Guid? category = id is null ? i.AssetCategoryId : await db.FailureModes.Where(m => m.Id == self).Select(m => (Guid?)m.AssetCategoryId).FirstOrDefaultAsync(ct);
         if (category is not { } c || c == Guid.Empty || !await db.AssetCategories.AnyAsync(x => x.Id == c, ct)) v.Add("assetCategoryId", "Choose a category.");
-        else if (await db.FailureModes.CountAsync(m => m.AssetCategoryId == c && m.Id != self, ct) >= MaxModes) v.Add("assetCategoryId", "A category can have at most 50 failure modes.");
+        else if (await db.FailureModes.CountAsync(m => m.AssetCategoryId == c && m.Id != self, ct) + pendingModes >= MaxModes) v.Add("assetCategoryId", "A category can have at most 50 failure modes.");
 
         if (string.IsNullOrWhiteSpace(i.Name)) v.Add("name", "Give the failure mode a name.");
         else if (i.Name.Trim().Length > MaxName) v.Add("name", "The name can be at most 200 characters.");
