@@ -81,6 +81,17 @@ describe('api', () => {
     expect(String(form?.get('stepText')).length).toBe(500);
   });
 
+  it('a lock sign-off is a signature that names its purpose (0.40.0)', async () => {
+    let form: FormData | undefined;
+    let url = '';
+    vi.stubGlobal('fetch', async (u: string, init: RequestInit) => { url = u; form = init.body as FormData; return new Response(JSON.stringify({ status: 'done' }), { status: 200 }); });
+    await sendChange(change({ fileKey: 'c1', payload: { kind: 'signature', purpose: 'isolations-removed', fileName: 'locks.png' } }), new Blob(['x'], { type: 'image/png' }));
+    expect(url).toBe('/api/tech/files');
+    expect([form?.get('kind'), form?.get('purpose'), form?.get('workOrderId')]).toEqual(['signature', 'isolations-removed', 'w1']);
+    await sendChange(change({ fileKey: 'c1', payload: { kind: 'signature', fileName: 's.png' } }), new Blob(['x'], { type: 'image/png' }));
+    expect(form?.has('purpose')).toBe(false);
+  });
+
   it('a nameplate photo carries its asset and its press (0.32.0)', async () => {
     let form: FormData | undefined;
     let url = '';

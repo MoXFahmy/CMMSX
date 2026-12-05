@@ -7,6 +7,12 @@ export type TechStep = { id: string; sequence: number; description: string; isDo
   updatedAt?: string | null; updatedByName?: string | null; type?: import('@/components/measure').StepType; unit?: string | null; decimals?: number | null;
   measurementPointId?: string | null; meterId?: string | null; photoRequired?: boolean; beforeStart?: boolean; answer?: import('@/components/measure').StepAnswer | null;
   value?: number | null; textValue?: string | null; level?: import('@/components/measure').MeasureLevel | null; followUpNumber?: string | null };
+/** A permit of a job as the phone shows it, read-only (0.40.0); `typeName` is in the phone's language. */
+export type TechPermit = { id: string; number: string; typeName?: string | null; status: 'Requested' | 'Approved' | 'Issued' | 'Suspended' | 'Closed' | 'Cancelled';
+  issuedAt?: string | null; validTo?: string | null; holderName?: string | null };
+/** A lock of a job (0.40.0): an isolation point and the cycle of its lock; `sharedWith` names the other live permits relying on the same point. */
+export type TechIsolation = { id: string; code: string; where: string; energyType?: string | null; lockType?: string | null; verifyMethod?: string | null; lockNumber?: string | null;
+  appliedAt?: string | null; appliedByName?: string | null; verifiedAt?: string | null; removedAt?: string | null; signedOffAt?: string | null; sharedWith?: string[] };
 export type TechPoint = import('@/components/measure').PointLimits & { id: string; code?: string; name?: string };
 
 export type TechJob = {
@@ -49,6 +55,8 @@ export type TechJob = {
   units?: TechUnit[];
   /** 0.34.0: when the store keeper marked the job's parts ready (Mark ready); empty before that. */
   partsReady?: string | null;
+  /** 0.40.0: the job's permits, the permit types it requires and its locks; missing from older servers. */
+  permits?: TechPermit[]; requiredPermitTypes?: { id: string; name: string }[]; isolations?: TechIsolation[];
 };
 
 /** A serial unit fitted to one of a job's assets (0.24.0). */
@@ -109,7 +117,8 @@ export type TechBundle = {
   /** The measurement points the jobs' steps use (0.13.0): the phone judges a reading as it is typed. */
   points?: TechPoint[];
   /** What this person may do on the phone (0.11.0). */
-  can?: { logForOthers: boolean; cancel: boolean; createWorkOrders: boolean; issueStock?: boolean };
+  can?: { logForOthers: boolean; cancel: boolean; createWorkOrders: boolean; issueStock?: boolean;
+    /** 0.40.0: put locks on, check, take them off and sign off. */ lockout?: boolean };
   /** The AI assistant (0.15.0): "Fill with AI" on the completion sheet; missing from 0.14 servers. */
   ai?: { enabled: boolean };
   /** "Read nameplate" (0.32.0): readings are available and the person may record nameplates; missing from older servers. */

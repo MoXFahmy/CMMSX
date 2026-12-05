@@ -22,7 +22,7 @@ const has = (tree: any, key: string) => typeof find(tree, key) === 'string' || t
 
 describe('phone labels', () => {
   it('names every change the phone sends on the Sync page, in English and Arabic', () => {
-    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate'];
+    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate', 'lockout'];
     const sent = [...new Set([...code.matchAll(new RegExp(`(?<!\\bt\\()'((?:${families.join('|')})\\.[a-zA-Z]+)'`, 'g'))].map((m) => m[1]))];
     expect(sent.length).toBeGreaterThan(12);
     const missing = languages.flatMap(([lang, tree]) => [...sent, 'file'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
@@ -40,6 +40,15 @@ describe('phone labels', () => {
     expect(changeLabelKey({ type: 'part.request', payload: { partId: 'p1', quantity: 2 } })).toBe('tech.change.part.request');
     expect(changeLabelKey({ type: 'part.request.cancel', payload: { requestId: 'r1' } })).toBe('tech.change.part.request.cancel');
     const missing = languages.flatMap(([lang, tree]) => ['part.request', 'part.request.cancel'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('labels the lock events and their sign-off on the Sync page, in English and Arabic (0.40.0)', () => {
+    const types = ['lockout.apply', 'lockout.verify', 'lockout.remove'];
+    types.forEach((type) => expect(changeLabelKey({ type, payload: { isolationId: 'i1' } })).toBe(`tech.change.${type}`));
+    expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'signature', purpose: 'isolations-removed' } })).toBe('tech.change.lockout.signoff');
+    expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'signature' } })).toBe('tech.change.photo.add');
+    const missing = languages.flatMap(([lang, tree]) => [...types, 'lockout.signoff'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
     expect(missing).toEqual([]);
   });
 

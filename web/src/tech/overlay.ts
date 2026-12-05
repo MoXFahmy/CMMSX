@@ -1,4 +1,4 @@
-import type { QueuedChange } from './outbox';
+import { SIGN_OFF_PURPOSE, type QueuedChange } from './outbox';
 import type { PartRequestMark, StockUnit, TechJob, TechPoint } from './types';
 import { answered, levelOf } from '@/components/measure';
 
@@ -10,7 +10,7 @@ export function withQueued(job: TechJob, queue: QueuedChange[], opts: { canIssue
   const canIssue = opts.canIssue ?? true;
   const mine = queue.filter((c) => c.workOrderId === job.id && c.state !== 'failed').sort((a, b) => a.seq - b.seq);
   let j: TechJob = { ...job, tasks: job.tasks.map((t) => ({ ...t })), myLabor: [...job.myLabor], comments: [...job.comments],
-    plannedLines: job.plannedLines?.map((l) => ({ ...l })), usedParts: job.usedParts?.map((u) => ({ ...u })), units: job.units?.map((u) => ({ ...u })) };
+    plannedLines: job.plannedLines?.map((l) => ({ ...l })), usedParts: job.usedParts?.map((u) => ({ ...u })), units: job.units?.map((u) => ({ ...u })), isolations: job.isolations?.map((i) => ({ ...i })) };
   const lineFor = (p: Record<string, unknown>) =>
     j.plannedLines?.find((l) => l.id === p.lineId) ?? j.plannedLines?.find((l) => l.partId === p.partId && (l.storeId ?? null) === (p.storeId ?? null));
   let pendingPhotos = 0;
@@ -53,6 +53,9 @@ export function withQueued(job: TechJob, queue: QueuedChange[], opts: { canIssue
         if (typeof p.remedyId === 'string') j = { ...j, remedyId: p.remedyId };
         break;
       case 'photo.add':
+        // The sign-off of the removed locks (0.40.0) stamps every removed, unsigned lock; once sent it is no longer "waiting".
+        if (p.purpose === SIGN_OFF_PURPOSE) for (const i of j.isolations ?? []) if (i.removedAt && !i.signedOffAt) i.signedOffAt = c.at;
+        if ('sentAt' in c) break;
         if ((p as { kind?: string }).kind === 'signature') pendingSignatures++; else pendingPhotos++;
         if (typeof p.taskId === 'string') stepPhotos[p.taskId] = (stepPhotos[p.taskId] ?? 0) + 1;
         break;
@@ -105,6 +108,23 @@ export function withQueued(job: TechJob, queue: QueuedChange[], opts: { canIssue
       case 'unit.remove':
         j.units = (j.units ?? []).filter((u) => u.id !== p.unitId);
         break;
+      // Locks (0.40.0), at the time they were pressed; a change the server will refuse (out of order, already on) shows nothing, as it will do nothing.
+      case 'lockout.apply': {
+        const i = j.isolations?.find((x) => x.id === p.isolationId);
+        if (!i || (i.appliedAt && !i.removedAt)) break;
+        Object.assign(i, { lockNumber: String(p.lockNumber ?? ''), appliedAt: c.at, verifiedAt: null, removedAt: null, signedOffAt: null });
+        break;
+      }
+      case 'lockout.verify': {
+        const i = j.isolations?.find((x) => x.id === p.isolationId);
+        if (i?.appliedAt && !i.removedAt && !i.verifiedAt && Date.parse(c.at) >= Date.parse(i.appliedAt)) i.verifiedAt = c.at;
+        break;
+      }
+      case 'lockout.remove': {
+        const i = j.isolations?.find((x) => x.id === p.isolationId);
+        if (i?.appliedAt && !i.removedAt && Date.parse(c.at) >= Date.parse(i.appliedAt)) i.removedAt = c.at;
+        break;
+      }
     }
   }
   return { ...j, pendingPhotos, pendingSignatures, stepPhotos };
@@ -115,10 +135,11 @@ export type SentChange = QueuedChange & { sentAt: number };
 
 /**
  * The sent changes still to show on top of the phone's copy: those sent after the copy was fetched (`fetchedAt`, the
- * time the fetch started). A sent photo isn't shown as waiting; it appears with the job's files on the next copy.
+ * time the fetch started). A sent photo isn't shown as waiting; it appears with the job's files on the next copy. A sent lock sign-off stays, so the
+ * stamped locks don't show as unsigned until the next copy.
  */
 export function stillShown(sent: SentChange[], fetchedAt: number | undefined): SentChange[] {
-  return sent.filter((c) => c.type !== 'photo.add' && (fetchedAt === undefined || c.sentAt > fetchedAt));
+  return sent.filter((c) => (c.type !== 'photo.add' || (c.payload as { purpose?: string } | null)?.purpose === SIGN_OFF_PURPOSE) && (fetchedAt === undefined || c.sentAt > fetchedAt));
 }
 
 /**

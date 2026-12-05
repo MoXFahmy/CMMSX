@@ -33,6 +33,11 @@ export type QueuedChange = {
   nextTryAt?: number;
 };
 
+/** The lock changes (0.40.0): put a lock on, check it, take it off. Each carries `{ isolationId }`, the first also `{ lockNumber }`. */
+export type LockoutType = 'lockout.apply' | 'lockout.verify' | 'lockout.remove';
+/** The purpose a signature file carries when it signs off the job's removed locks (0.40.0). */
+export const SIGN_OFF_PURPOSE = 'isolations-removed';
+
 export interface OutboxStore {
   list(userId: string): Promise<QueuedChange[]>;
   put(c: QueuedChange): Promise<void>;

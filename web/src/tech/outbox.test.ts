@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { signOffChange } from './safety';
 import { backoffMs, drain, FILE_TRIES, retryNow, waitsForPhotos, type OutboxStore, type QueuedChange, type SendResult } from './outbox';
 
 /** An in-memory queue, as IndexedDB would keep it. */
@@ -278,5 +279,26 @@ describe('part requests (0.34.0)', () => {
     expect(seen.map((c) => [c.clientId, c.type])).toEqual([['r1', 'part.request'], ['r2', 'part.request.cancel']]);
     expect(seen[0].payload).toEqual(asked.payload);
     expect(store.items.size).toBe(0);
+  });
+});
+
+describe('lock sign-off (0.40.0)', () => {
+  it('is queued as a signature file with the purpose, and sent with its picture', async () => {
+    const c = change('s1', 1, 'u1', { type: 'photo.add', payload: signOffChange('w1').payload, fileKey: 'f1' });
+    const store = memoryStore([c], { f1: new Blob(['x']) });
+    const seen: { payload: unknown; file?: Blob }[] = [];
+    await drain(store, 'u1', async (x, file) => { seen.push({ payload: x.payload, file }); return { kind: 'done' }; }, () => 0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].payload).toEqual({ kind: 'signature', purpose: 'isolations-removed' });
+    expect(seen[0].file).toBeInstanceOf(Blob);
+  });
+
+  it('keeps a lock change refused by the server as failed, with its reason, and goes on', async () => {
+    const store = memoryStore([change('a', 1, 'u1', { type: 'lockout.apply', payload: { isolationId: 'i1', lockNumber: 'L-1' } }), change('b', 2, 'u1', { type: 'lockout.verify', payload: { isolationId: 'i2' } })]);
+    const { sent, send } = answers({ a: { kind: 'rejected', message: 'Already locked by Sam with lock L-9 at 20 Nov 2026, 07:00.' } });
+    const r = await drain(store, 'u1', send, () => 0);
+    expect(sent).toEqual(['a', 'b']);
+    expect(r).toEqual({ sent: 1, failed: 1 });
+    expect(store.items.get('a')).toMatchObject({ state: 'failed', message: expect.stringContaining('Already locked') });
   });
 });
