@@ -36,12 +36,15 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
         ["asset-risk"] = ["name", "site", "category"], // names people typed; the level, bands and contributor are CMX's words
         ["maintenance-replacement"] = ["name"],
         ["fmea"] = ["category", "mode", "codes"], // the category's and the failure mode's names, and the cause codes; the band is a CMX word
+        // 0.40.0: names, numbers and the people who signed; the status, the energy and the times' words are CMX's.
+        ["permit-register"] = ["type", "workOrder", "site", "area", "asset", "holder", "company", "issuedBy", "closedBy"],
+        ["lockout-log"] = ["point", "lockNumber", "appliedBy", "checkedBy", "removedBy", "signedOffBy"],
     };
 
     /// <summary>Fixed words CMX writes into a report's data columns (a missing trade, a stop entered by hand…): never left in English for an Arabic reader.</summary>
     public static readonly string[] FixedWords =
         ["No trade", "No team", "No type", "No reason", "Uncategorised", "Ungrouped", "No asset", "No asset (location work)", "Issued to a location", "No cost centre",
-         "Not coded", "Not recorded", "By hand"];
+         "Not coded", "Not recorded", "By hand", "No area"];
 
     /// <summary>Every report, with each of its groupings.</summary>
     private static IEnumerable<string> Urls(Guid asset) =>
@@ -92,6 +95,19 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
             db.WorkOrderStatusChanges.Add(new Core.Work.WorkOrderStatusChange { TenantId = o.Tenant, WorkOrderId = w.Id, ToStatus = Core.Work.WorkOrderStatus.Cancelled, ChangedAt = now.AddDays(-5) });
             await db.SaveChangesAsync();
             return 0;
+        });
+        // 0.40.0: a permit with a gas test, and a lock that went on, so the two safety reports have rows.
+        var work = await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == o.Tenant && w.AssetId == asset).OrderBy(w => w.Number).Select(w => w.Id).FirstAsync());
+        var permit = await SafetyRig.PermitAsync(fx, work, "HOT", Core.Safety.PermitStatus.Issued, DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddHours(4));
+        await SafetyRig.IsolationAsync(fx, work, "ARB-1", DateTimeOffset.UtcNow.AddHours(-3), DateTimeOffset.UtcNow.AddMinutes(-170));
+        await DbAsync(fx, async db =>
+        {
+            db.PermitGasTests.Add(new Core.Safety.PermitGasTest
+            {
+                TenantId = o.Tenant, PermitId = permit, TakenAt = DateTimeOffset.UtcNow.AddHours(-2), TakenByName = "Gas tester", Passed = true,
+                Readings = [new Core.Safety.GasValue("O₂", "%vol", 19.5m, 23.5m, 20.9m)],
+            });
+            return await db.SaveChangesAsync();
         });
         var problems = new List<string>();
         var cells = 0;

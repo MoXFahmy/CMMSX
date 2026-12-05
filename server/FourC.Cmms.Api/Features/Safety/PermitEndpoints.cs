@@ -192,15 +192,8 @@ public static class PermitEndpoints
     }
 
     /// <summary>The area of a work order's location: its top-level location on the site (C20).</summary>
-    private static async Task<PermitPlace?> AreaAsync(CmmsDbContext db, Guid locationId, CancellationToken ct)
-    {
-        // Read past branch limits: the reader sees the work order, and the area only names the top of its location's tree.
-        var l = await db.Locations.AllSites().AsNoTracking().Where(x => x.Id == locationId).Select(x => new { x.Id, x.ParentId, x.Path }).FirstOrDefaultAsync(ct);
-        if (l is null) return null;
-        var top = l.ParentId is null ? l.Id : Guid.TryParseExact(l.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), "N", out var root) ? root : l.Id;
-        var area = await db.Locations.AllSites().AsNoTracking().Where(x => x.Id == top).Select(x => new { x.Id, x.Name, x.NameAr }).FirstOrDefaultAsync(ct);
-        return area is null ? null : new PermitPlace(area.Id, Bilingual.Pick(area.Name, area.NameAr));
-    }
+    private static async Task<PermitPlace?> AreaAsync(CmmsDbContext db, Guid locationId, CancellationToken ct) =>
+        (await PermitBoard.AreasAsync(db, [locationId], ct)).GetValueOrDefault(locationId);
 
     /// <summary>
     /// A reason CMX wrote, in the reader's language: the suspend reasons "Validity ended" and "Gas test out of limits: …", and the cancel reason

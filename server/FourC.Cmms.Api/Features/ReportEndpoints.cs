@@ -92,6 +92,8 @@ public static class ReportEndpoints
             [SiteP, new Param("days", "number", null, 180)]),
         new("stock-recommendations", "Inventory", "Stock level recommendations", "Each store level's minimum, re-order level, maximum and re-order quantity now and as recommended, with the stock value and excess.", Permissions.InventoryView, [SiteP]),
         new("critical-spares", "Inventory", "Critical spares", "Every critical spare on each site it protects: what is held against the minimum, why it is critical, and the assets it protects.", Permissions.InventoryView, [SiteP]),
+        new("permit-register", "Safety", "Permit register", "Every permit requested in the period: its work, holder, who approved and issued it, how long it was valid, how often it was suspended and when it was closed.", Permissions.WorkOrdersView, [Range, SiteP]),
+        new("lockout-log", "Safety", "Lock-out log", "Every lock put on in the period: the point, who locked, checked, removed and signed it off, with the hours it was on.", Permissions.WorkOrdersView, [Range, SiteP]),
         new("spend-by-supplier", "Purchasing", "Spend by supplier", "Goods and services received per supplier, with on-time delivery.", Permissions.PurchasingView, [Range, SiteP]),
         new("open-purchase-orders", "Purchasing", "Open purchase orders", "Orders awaiting approval or delivery, with outstanding value and lateness.", Permissions.PurchasingView, [SiteP]),
     ];

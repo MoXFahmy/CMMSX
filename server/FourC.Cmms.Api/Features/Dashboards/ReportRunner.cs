@@ -81,6 +81,8 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, ISer
             "dormant-stock" => await DormantAsync(db, a, ct),
             "stock-recommendations" => await StockOptimisation.StockOptimisationReports.RecommendationsAsync(db, a, ct),
             "critical-spares" => await StockOptimisation.StockOptimisationReports.CriticalSparesAsync(db, services ?? throw new InvalidOperationException("The critical spares report needs the service provider."), a, ct),
+            "permit-register" => await Safety.SafetyReports.PermitRegisterAsync(db, a, ct),
+            "lockout-log" => await Safety.SafetyReports.LockoutLogAsync(db, a, ct),
             "spend-by-supplier" => await SpendAsync(db, a, ct),
             "open-purchase-orders" => await OpenPoAsync(db, a, ct),
             _ => throw new InvalidOperationException(),
