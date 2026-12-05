@@ -1906,5 +1906,8 @@
  "The interval must be at least 1.": "يجب ألا تقل الفترة عن 1.",
  "Run to failure and redesign tasks have no interval.": "مهام التشغيل حتى العطل وإعادة التصميم ليس لها فترة.",
  "A catch-all cause can't be linked: it says nothing about how something failed.": "لا يمكن ربط سبب عام: فهو لا يوضح كيف حدث الفشل.",
- "This cause code was removed.": "تم حذف رمز السبب هذا."
+ "This cause code was removed.": "تم حذف رمز السبب هذا.",
+ "Choose what the task does.": "اختر ما تفعله المهمة.",
+ "The estimate is too large.": "التقدير كبير جدًا.",
+ "A step unit can be at most 20 characters.": "يمكن أن تتكون وحدة الخطوة من 20 حرفًا على الأكثر."
 }

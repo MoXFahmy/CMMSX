@@ -45,7 +45,9 @@ public sealed record LinkedModesRow(Guid FailureCodeId, List<string> Modes);
 /// </summary>
 public static class FmeaEndpoints
 {
-    public const int MaxModes = 50, MaxCodes = 20, MaxTasks = 5, MaxSteps = 30, MaxName = 200, MaxText = 1000, MaxDescription = 500, MaxFrequency = 1000;
+    public const int MaxModes = 50, MaxCodes = 20, MaxTasks = 5, MaxSteps = 30, MaxName = 200, MaxText = 1000, MaxDescription = 500, MaxFrequency = 1000, MaxStepUnit = 20;
+    /// <summary>The largest estimate the decimal(9,2) column holds.</summary>
+    public const decimal MaxHours = 9_999_999.99m;
     internal const string Stale = "This failure mode was changed by someone else. Reload it.";
 
     public static void Map(RouteGroupBuilder api)
@@ -248,6 +250,17 @@ public static class FmeaEndpoints
             else if (t.Description.Trim().Length > MaxDescription) v.Add($"{at}.description", "A task description can be at most 500 characters.");
             if ((t.DescriptionAr?.Trim().Length ?? 0) > MaxDescription) v.Add($"{at}.descriptionAr", "A task description can be at most 500 characters.");
             if ((t.Steps?.Count ?? 0) > MaxSteps) v.Add($"{at}.steps", "A task can have at most 30 steps.");
+            if (!Enum.IsDefined(t.Strategy)) v.Add($"{at}.strategy", "Choose what the task does.");
+            if (t.TradeId is { } trade && !await db.Trades.AnyAsync(x => x.Id == trade, ct)) v.Add($"{at}.tradeId", "Unknown trade.");
+            if (t.EstimatedHours < 0) v.Add($"{at}.estimatedHours", "Estimate cannot be negative.");
+            else if (t.EstimatedHours > MaxHours) v.Add($"{at}.estimatedHours", "The estimate is too large.");
+            if (t.Unit is { } u && !Enum.IsDefined(u)) v.Add($"{at}.frequency", "The interval must be at least 1.");
+            for (var k = 0; k < (t.Steps?.Count ?? 0); k++)
+            {
+                var st = t.Steps![k];
+                if (!Enum.IsDefined(st.Type)) v.Add($"{at}.steps[{k}].type", "Choose what each step asks for.");
+                if ((st.Unit?.Trim().Length ?? 0) > MaxStepUnit) v.Add($"{at}.steps[{k}].unit", "A step unit can be at most 20 characters.");
+            }
             if (t.Strategy is FmeaStrategy.RunToFailure or FmeaStrategy.Redesign)
             {
                 if (t.Frequency is not null || t.Unit is not null) v.Add($"{at}.frequency", "Run to failure and redesign tasks have no interval.");

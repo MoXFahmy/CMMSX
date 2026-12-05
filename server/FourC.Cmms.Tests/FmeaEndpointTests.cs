@@ -7,6 +7,7 @@ using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -415,6 +416,38 @@ public class FmeaEndpointTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // With the new version the edit goes through.
         var fresh = await o.Admin.PutAsJsonAsync($"/api/failure-modes/{mode}", Input(category, "Second edit", 7, 5, 5, rowVersion: now.GetProperty("rowVersion").GetString()));
         Assert.Equal(HttpStatusCode.OK, fresh.StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Task_values_are_checked()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var other = await OrgAsync(fx, emailOn: false);
+        var category = await CategoryAsync(o.Tenant);
+        var theirTrade = Guid.CreateVersion7();
+        await InTenantAsync(other.Tenant, async db => { db.Trades.Add(new Trade { Id = theirTrade, TenantId = other.Tenant, Code = "FMEA-X", Name = "Other organization trade" }); return await db.SaveChangesAsync(); });
+
+        async Task<List<string>> Refused(object task) => await ErrorsAsync(await o.Admin.PostAsJsonAsync("/api/failure-modes", Input(category, tasks: [task])));
+        static object T(object? strategy = null, object? unit = null, int? frequency = null, Guid? trade = null, decimal? hours = null, object[]? steps = null) =>
+            new { description = "Look", strategy = strategy ?? "Inspect", frequency, unit, tradeId = trade, estimatedHours = hours, steps = steps ?? [] };
+
+        Assert.Contains("Unknown trade.", await Refused(T(trade: Guid.NewGuid())));
+        Assert.Contains("Unknown trade.", await Refused(T(trade: theirTrade)));
+        Assert.Contains("Estimate cannot be negative.", await Refused(T(hours: -1m)));
+        Assert.Contains("The estimate is too large.", await Refused(T(hours: 10_000_000m)));
+        foreach (var strategy in new object[] { 0, 8, -1 })
+            Assert.Contains("Choose what the task does.", await Refused(T(strategy: strategy)));
+        Assert.Contains("Choose what the task does.", await ErrorsAsync(await o.Admin.PostAsJsonAsync("/api/failure-modes",
+            Input(category, tasks: [new { description = "No strategy", steps = Array.Empty<object>() }]))));
+        Assert.Contains("The interval must be at least 1.", await Refused(T(unit: 9, frequency: 1)));
+        Assert.Contains("Choose what each step asks for.", await Refused(T(steps: [new { description = "Look", type = 9 }])));
+        Assert.Contains("A step unit can be at most 20 characters.", await Refused(T(steps: [new { description = "Read", type = "Number", unit = new string('u', 21) }])));
+
+        // The edges are fine: no trade, zero hours, the largest estimate, a 20-character unit.
+        var good = await o.Admin.PostAsJsonAsync("/api/failure-modes", Input(category, tasks:
+            [T(hours: 9_999_999.99m, steps: [new { description = "Read", type = "Number", unit = new string('u', 20) }]), T(hours: 0m, strategy: 7)]));
+        Assert.Equal(HttpStatusCode.Created, good.StatusCode);
     }
 
     [SkippableFact]
