@@ -308,6 +308,7 @@ FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.PmReview.Map(api);
 FourC.Cmms.Api.Features.Safety.SafetyLibraryEndpoints.Map(api); // hazards, permit types and isolation points (0.40.0)
 FourC.Cmms.Api.Features.Safety.SafetyPlanEndpoints.Map(api); // safety plans of templates and assets, and a work order's own (0.40.0)
+FourC.Cmms.Api.Features.Safety.PermitEndpoints.Map(api); // permits to work: request, approve, issue, suspend, close, cancel and gas tests (0.40.0)
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();
