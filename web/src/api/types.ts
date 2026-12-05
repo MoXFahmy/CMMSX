@@ -187,6 +187,42 @@ export type AssetHealthResponse = AssetHealthDetail | { asOf: null };
 /** 0.37.0: the Asset health page. The map has 25 cells (consequence 1 to 5 across, likelihood 1 to 5 up), counts per risk band and the assets not scored. */
 export type HealthMapCell = { consequence: number; likelihood: number; count: number };
 export type HealthMap = { asOf: string | null; cells: HealthMapCell[]; bands: Record<RiskBand, number>; notScored: number };
+/** 0.39.0: failure modes (FMEA). The server writes the enums by name. */
+export type RpnBandName = 'High' | 'Medium' | 'Low';
+export const FMEA_STRATEGIES = ['Inspect', 'ConditionCheck', 'Service', 'Replace', 'Test', 'RunToFailure', 'Redesign'] as const;
+export type FmeaStrategy = (typeof FMEA_STRATEGIES)[number];
+export type FailureModeSource = 'Manual' | 'AiDraft';
+/** One category on the failure modes page: the worst RPN (with its band), how many modes are High or Severity 9+, and how many tasks became templates. */
+export type FmeaCategoryRow = { id: string; code: string; name: string; modes: number; highestRpn: number | null; highestBand: RpnBandName | null; high: number; severe: number; tasksAdopted: number; tasks: number };
+export type FailureModeRow = {
+  id: string; sequence: number; name: string; nameAr: string | null; severity: number; occurrence: number; detection: number; rpn: number; band: RpnBandName; severe: boolean;
+  codes: number; breakdowns: number; tasksAdopted: number; tasks: number; isActive: boolean;
+};
+export type FmeaListResponse = { categoryId: string; categoryCode: string; categoryName: string; rows: FailureModeRow[] };
+export type FailureModeCodeView = { id: string; code: string; name: string; isActive: boolean };
+export type FmeaTemplateLink = { id: string; code: string; name: string };
+/** A step of a recommended task: text, what it asks for (check, number or text here), and a unit for a number. */
+export type FmeaStep = { description: string; descriptionAr?: string | null; type: 'Check' | 'Number' | 'Meter' | 'Text'; unit?: string | null };
+export type FailureModeTaskView = {
+  id: string; sequence: number; description: string; descriptionAr: string | null; strategy: FmeaStrategy; frequency: number | null; unit: FrequencyUnit | null; tradeId: string | null;
+  estimatedHours: number | null; steps: FmeaStep[]; template: FmeaTemplateLink | null;
+};
+/** The 12-month breakdowns on a category's counted assets that have one of the linked cause codes (organization-wide), and the occurrence they suggest (null: nothing to go on). */
+export type FmeaHistoryView = { breakdowns: number; countedAssets: number; perAssetYear: number | null; suggestedOccurrence: number | null };
+export type FailureModeDetail = {
+  id: string; assetCategoryId: string; sequence: number; name: string; nameAr: string | null; effect: string | null; causes: string | null; controls: string | null;
+  severity: number; occurrence: number; detection: number; rpn: number; band: RpnBandName; severe: boolean; isActive: boolean; source: FailureModeSource;
+  codes: FailureModeCodeView[]; tasks: FailureModeTaskView[]; history: FmeaHistoryView; rowVersion: string;
+};
+export type FailureModeTaskInput = {
+  id?: string | null; description: string; descriptionAr?: string | null; strategy: FmeaStrategy; frequency?: number | null; unit?: FrequencyUnit | null; tradeId?: string | null;
+  estimatedHours?: number | null; steps?: FmeaStep[] | null;
+};
+export type FailureModeInput = {
+  assetCategoryId: string; name: string; nameAr?: string | null; effect?: string | null; causes?: string | null; controls?: string | null; severity: number; occurrence: number; detection: number;
+  isActive?: boolean; failureCodeIds?: string[] | null; tasks?: FailureModeTaskInput[] | null; rowVersion?: string | null;
+};
+export type LinkedModesRow = { failureCodeId: string; modes: string[] };
 /** One line of the ranked list; `band` is the health band, `riskBand` the risk band. */
 export type HealthListRow = {
   assetId: string; assetNumber: string; name: string; siteName: string; categoryName: string | null; criticality: Criticality; consequence: number;

@@ -144,3 +144,16 @@ describe('stock level changes in the activity log (0.38.0)', () => {
     expect(recordPath('StockLevelChange', 'c1')).toBe('/inventory/stock-changes/c1');
   });
 });
+
+describe('failure modes in the activity log (0.39.0)', () => {
+  it('lists the record types and labels them in both languages', () => {
+    expect(RECORD_TYPES).toContain('FailureMode');
+    expect(RECORD_TYPES).toContain('FmeaProposal');
+    for (const tree of [en, ar]) {
+      const types = tree.activity.types as Record<string, string>;
+      expect(types.FailureMode).toBeTruthy();
+      expect(types.FmeaProposal).toBeTruthy();
+      expect(types.AssetCategory).toBeTruthy();
+    }
+  });
+});

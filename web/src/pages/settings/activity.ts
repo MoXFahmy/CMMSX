@@ -87,7 +87,7 @@ export const ACTIONS = ['Created', 'Updated', 'Deleted', 'SettingsChanged', 'Sig
   'AccessReviewStarted', 'AccessReviewRowDecided', 'AccessReviewDeactivated', 'AccessReviewSignedOff',
   'SupportVisitStarted', 'SupportVisitEnded', 'StockLevelChangeApplied'] as const;
 export const RECORD_TYPES = ['WorkOrder', 'WorkRequest', 'Asset', 'Location', 'Site', 'Part', 'Store', 'PurchaseOrder', 'PurchaseRequest', 'Supplier', 'Contract',
-  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview', 'StockLevelChange'] as const;
+  'PmSchedule', 'PmTask', 'Employee', 'AppUser', 'Role', 'Tenant', 'Attachment', 'OrganizationExport', 'AccessReview', 'StockLevelChange', 'FailureMode', 'FmeaProposal'] as const;
 
 /** The person the page was linked with (`?userId=`, e.g. "See visits" in Settings › Security opens the CWorks support account), or null. */
 export function personFromSearch(search: string): string | null {
