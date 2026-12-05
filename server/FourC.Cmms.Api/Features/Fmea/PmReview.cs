@@ -141,8 +141,9 @@ public static class PmReview
         return new PmReviewResponse(counts, kept.Count, kept.Skip((page - 1) * pageSize).Take(pageSize).ToList());
     }
 
+    /// <param name="Imported">Brought in from 4CSQL with its history (<c>LegacyRef</c> set): its window does not wait for the day it was saved in CMX.</param>
     private sealed record PmFacts(Guid Id, string Code, string Name, string? NameAr, Guid SiteId, Guid? AssetId, Guid? AssetGroupId, Guid PmTaskId, int Frequency,
-        FrequencyUnit Unit, DateOnly StartDate, DateTimeOffset CreatedAt, byte[] RowVersion);
+        FrequencyUnit Unit, DateOnly StartDate, DateTimeOffset CreatedAt, bool Imported, byte[] RowVersion);
 
     private sealed record AssetFacts(Guid Id, string Number, Guid SiteId, AssetStatus Status, Criticality Criticality);
 
@@ -172,7 +173,7 @@ public static class PmReview
         var pmIds = pms.Select(p => p.Id);
 
         var list = await pms.Select(p => new PmFacts(p.Id, p.Code, p.Name, p.NameAr, p.SiteId, p.AssetId, p.AssetGroupId, p.PmTaskId, p.Frequency, p.Unit, p.StartDate,
-            p.CreatedAt, p.RowVersion)).ToListAsync(ct);
+            p.CreatedAt, p.LegacyRef != null, p.RowVersion)).ToListAsync(ct);
         if (list.Count == 0) return [];
 
         var sites = await db.Sites.AsNoTracking().Where(s => pms.Select(p => p.SiteId).Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
@@ -216,17 +217,18 @@ public static class PmReview
                 db.WorkOrderTasks.Any(t => t.WorkOrderId == w.Id && t.Answer == StepAnswer.NotOk) || db.WorkOrders.Any(f => f.SourceWorkOrderId == w.Id)))
             .ToListAsync(ct)).ToLookup(w => w.PmId);
 
-        // Breakdowns (the reliability rule) on those assets in the year; each PM keeps the ones from its own window start.
+        // Breakdowns (the reliability rule) on those assets in the year; each PM keeps the ones from its own window start. A PM's own work is a
+        // planned stop, never a breakdown here, even with the asset down.
         var breakdowns = (await db.WorkOrders.AsNoTracking().Where(FmeaHistory.Breakdown)
-            .Where(w => w.CreatedAt >= yearFrom && w.CreatedAt < end
+            .Where(w => w.PmScheduleId == null && w.CreatedAt >= yearFrom && w.CreatedAt < end
                 && (roundIds.Contains(w.AssetId!.Value) || memberIds.Contains(w.AssetId!.Value) || singleIds.Contains(w.AssetId!.Value)))
             .Select(w => new BreakdownFacts(w.AssetId!.Value, w.FailureCodeId, w.CreatedAt)).ToListAsync(ct)).ToLookup(b => b.AssetId);
 
         var rows = new List<PmReviewRow>(list.Count);
         foreach (var p in list)
         {
-            // The window: from the latest of a year ago, the PM's start and the day it was made, to today.
-            var from = new[] { yearStart, p.StartDate, Sla.LocalDay(p.CreatedAt, tz) }.Max();
+            // The window: from the latest of a year ago, the PM's start and the day it was made in CMX (an imported PM brought its history), to today.
+            var from = p.Imported ? new[] { yearStart, p.StartDate }.Max() : new[] { yearStart, p.StartDate, Sla.LocalDay(p.CreatedAt, tz) }.Max();
             var fromInstant = DowntimeMath.Midnight(from, tz);
             var covered = Covered(p, rounds[p.Id].Select(r => (r.AssetId, r.Sequence)), members[p.Id], assets);
 

@@ -73,13 +73,14 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
     private Task<Guid> PmAsync(Guid tenant, Guid site, Guid template, string code, Guid? asset = null, IEnumerable<Guid>? round = null, int frequency = 1,
         FrequencyUnit unit = FrequencyUnit.Month, int startedDaysAgo = 400, int createdDaysAgo = 400, PmScheduleType type = PmScheduleType.FixedInterval,
-        bool active = true, MultiAssetMode mode = MultiAssetMode.Round) => InTenantAsync(tenant, async db =>
+        bool active = true, MultiAssetMode mode = MultiAssetMode.Round, string? legacyRef = null) => InTenantAsync(tenant, async db =>
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var s = new PmSchedule
         {
             TenantId = tenant, Code = code, Name = $"Service {code}", SiteId = site, PmTaskId = template, AssetId = asset, Frequency = frequency, Unit = unit, Type = type,
             StartDate = today.AddDays(-startedDaysAgo), NextDueDate = today.AddDays(10), IsActive = active, MultiAssetMode = mode, CreatedAt = DaysAgo(createdDaysAgo),
+            LegacyRef = legacyRef,
         };
         var n = 0;
         foreach (var a in round ?? []) s.Assets.Add(new PmScheduleAsset { AssetId = a, Sequence = ++n });
@@ -102,11 +103,13 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
     };
 
     /// <summary>One work order per visit, due <c>today−15−30k</c> for the k-th visit (k from 0); answers their ids in that order.</summary>
-    private Task<List<Guid>> VisitsAsync(Guid tenant, Guid site, Guid pm, Guid? asset, IEnumerable<Visit> visits, int firstDaysAgo = 15, int step = 30) =>
+    private Task<List<Guid>> VisitsAsync(Guid tenant, Guid site, Guid pm, Guid? asset, IEnumerable<Visit> visits, int firstDaysAgo = 15, int step = 30,
+        bool assetDown = false) =>
         InTenantAsync(tenant, async db =>
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var made = visits.Select((v, k) => PmWork(tenant, site, pm, asset, today.AddDays(-firstDaysAgo - step * k), v)).ToList();
+            foreach (var w in made) w.AssetWasDown = assetDown;
             db.WorkOrders.AddRange(made);
             await db.SaveChangesAsync();
             return made.Select(w => w.Id).ToList();
@@ -438,6 +441,61 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var five = Row(review, fiveYears);
         Assert.Equal("None", Suggestion(five));
         Assert.Equal(["5 of 5 PMs done on time (100%).", "This PM is already every 5 years."], Reasons(five));
+    }
+
+    [SkippableFact]
+    public async Task An_imported_pm_is_reviewed_on_its_imported_history()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        // Both PMs started two years ago and were saved today; only the imported one brought its history with it.
+        var pump = await AssetAsync(o.Tenant, o.Site, "PUMP-01");
+        var imported = await PmAsync(o.Tenant, o.Site, await TemplateAsync(o.Tenant), "PM-IM", asset: pump, startedDaysAgo: 730, createdDaysAgo: 0, legacyRef: "pmschedule:PM-IM");
+        await VisitsAsync(o.Tenant, o.Site, imported, pump, Many(onTime: 10));
+        var fan = await AssetAsync(o.Tenant, o.Site, "FAN-01");
+        var made = await PmAsync(o.Tenant, o.Site, await TemplateAsync(o.Tenant), "PM-CX", asset: fan, startedDaysAgo: 730, createdDaysAgo: 0);
+        await VisitsAsync(o.Tenant, o.Site, made, fan, Many(onTime: 10));
+
+        var review = await ReviewAsync(o.Admin);
+        var row = Row(review, imported);
+        Assert.Equal("Lengthen", Suggestion(row));
+        Assert.Equal(10, row.GetProperty("completedVisits").GetInt32());
+        Assert.Equal(["10 of 10 PMs done on time (100%).", "Suggest every 45 days instead of every month."], Reasons(row));
+        var own = Row(review, made);
+        Assert.Equal("TooNew", Suggestion(own));
+        Assert.Equal(["Too new to review: 0 PMs due since it started."], Reasons(own));
+    }
+
+    [SkippableFact]
+    public async Task A_pm_visit_with_the_asset_down_is_not_a_breakdown()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        // One PM with no linked failure mode (every breakdown counts), one linked through a cause code its visits carry.
+        var pump = await AssetAsync(o.Tenant, o.Site, "PUMP-01");
+        var unlinked = await PmAsync(o.Tenant, o.Site, await TemplateAsync(o.Tenant), "PM-DN", asset: pump);
+        await VisitsAsync(o.Tenant, o.Site, unlinked, pump, Many(onTime: 9, late: 1), assetDown: true);
+
+        var code = await CodeAsync(o.Tenant, "BRG");
+        var fan = await AssetAsync(o.Tenant, o.Site, "FAN-01");
+        var template = await TemplateAsync(o.Tenant, "Fan service");
+        await LinkAsync(o.Tenant, template, "Bearing seizure", 7, code);
+        var linked = await PmAsync(o.Tenant, o.Site, template, "PM-DL", asset: fan);
+        var visits = await VisitsAsync(o.Tenant, o.Site, linked, fan, Many(onTime: 9, late: 1), assetDown: true);
+        await InTenantAsync(o.Tenant, async db =>
+        {
+            foreach (var w in await db.WorkOrders.Where(w => visits.Contains(w.Id)).ToListAsync()) w.FailureCodeId = code;
+            return await db.SaveChangesAsync();
+        });
+
+        var review = await ReviewAsync(o.Admin);
+        foreach (var pm in new[] { unlinked, linked })
+        {
+            var row = Row(review, pm);
+            Assert.Equal("Lengthen", Suggestion(row));
+            Assert.Equal(0, row.GetProperty("linkedBreakdowns").GetInt32());
+            Assert.Equal(["9 of 10 PMs done on time (90%).", "Suggest every 45 days instead of every month."], Reasons(row));
+        }
     }
 
     // ---------------- Scope ----------------
