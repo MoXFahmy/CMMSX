@@ -1956,5 +1956,6 @@
  "This PM is already every 5 years or longer.": "خطة الصيانة هذه كل 5 سنوات أو أكثر بالفعل.",
  "Too new to review: 1 PM due since it started.": "أحدث من أن تُراجع: استحقت صيانة وقائية واحدة منذ بدايتها.",
  "Too new to review: {0} PMs due since it started.": "أحدث من أن تُراجع: استحقت {0} صيانة وقائية منذ بدايتها.",
- "{0} and {1} more": "{0} و{1} أخرى"
+ "{0} and {1} more": "{0} و{1} أخرى",
+ "Its work is spread over {0} parts, so the interval can't be made shorter.": "عمل خطة الصيانة هذه موزع على {0} أجزاء، لذا لا يمكن تقصير الفترة."
 }

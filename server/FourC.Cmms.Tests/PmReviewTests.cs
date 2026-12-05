@@ -73,14 +73,14 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
     private Task<Guid> PmAsync(Guid tenant, Guid site, Guid template, string code, Guid? asset = null, IEnumerable<Guid>? round = null, int frequency = 1,
         FrequencyUnit unit = FrequencyUnit.Month, int startedDaysAgo = 400, int createdDaysAgo = 400, PmScheduleType type = PmScheduleType.FixedInterval,
-        bool active = true, MultiAssetMode mode = MultiAssetMode.Round, string? legacyRef = null) => InTenantAsync(tenant, async db =>
+        bool active = true, MultiAssetMode mode = MultiAssetMode.Round, string? legacyRef = null, int? spreadParts = null) => InTenantAsync(tenant, async db =>
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var s = new PmSchedule
         {
             TenantId = tenant, Code = code, Name = $"Service {code}", SiteId = site, PmTaskId = template, AssetId = asset, Frequency = frequency, Unit = unit, Type = type,
             StartDate = today.AddDays(-startedDaysAgo), NextDueDate = today.AddDays(10), IsActive = active, MultiAssetMode = mode, CreatedAt = DaysAgo(createdDaysAgo),
-            LegacyRef = legacyRef,
+            LegacyRef = legacyRef, SpreadParts = spreadParts,
         };
         var n = 0;
         foreach (var a in round ?? []) s.Assets.Add(new PmScheduleAsset { AssetId = a, Sequence = ++n });
@@ -444,6 +444,37 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_spread_pm_is_not_offered_an_interval_it_cannot_take()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var code = await CodeAsync(o.Tenant, "BRG");
+        var template = await TemplateAsync(o.Tenant);
+        await LinkAsync(o.Tenant, template, "Bearing seizure", 7, code);
+        var pumps = new List<Guid>();
+        for (var n = 1; n <= 5; n++) pumps.Add(await AssetAsync(o.Tenant, o.Site, $"PUMP-0{n}"));
+        // A weekly round spread over 5 parts: half a week is 4 days, and 4 days can't give each of the 5 parts a day of its own.
+        var pm = await PmAsync(o.Tenant, o.Site, template, "PM-SP", round: pumps, unit: FrequencyUnit.Week, spreadParts: 5);
+        await VisitsAsync(o.Tenant, o.Site, pm, null, Many(onTime: 10), firstDaysAgo: 3, step: 7);
+        await BreakdownAsync(o.Tenant, o.Site, pumps[0], code, 20);
+        await BreakdownAsync(o.Tenant, o.Site, pumps[0], code, 40);
+
+        var review = await ReviewAsync(o.Admin);
+        var row = Row(review, pm);
+        Assert.Equal("None", Suggestion(row));
+        Assert.Equal(2, row.GetProperty("linkedBreakdowns").GetInt32());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("suggestedFrequency").ValueKind);
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("suggestedUnit").ValueKind);
+        Assert.Equal(
+        [
+            "2 breakdowns on PUMP-01 linked to Bearing seizure, which this PM's template addresses.",
+            "10 of 10 PMs done on time (100%).",
+            "Its work is spread over 5 parts, so the interval can't be made shorter.",
+        ], Reasons(row));
+        Assert.Equal(0, review.GetProperty("counts").GetProperty("shorten").GetInt32());
+    }
+
+    [SkippableFact]
     public async Task An_imported_pm_is_reviewed_on_its_imported_history()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -603,6 +634,25 @@ public class PmReviewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var meter = await PmAsync(o.Tenant, o.Site, await TemplateAsync(o.Tenant), "PM-MR", asset: pump, type: PmScheduleType.Meter);
         Assert.Contains("Only fixed-interval PMs can be changed here.", await Bad(await ApplyAsync(o.Admin, meter, 2, "Month", null)));
         Assert.Equal(HttpStatusCode.NotFound, (await ApplyAsync(o.Admin, Guid.NewGuid(), 2, "Month", null)).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Apply_refuses_an_interval_the_spread_cannot_take()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var pumps = new List<Guid>();
+        for (var n = 1; n <= 5; n++) pumps.Add(await AssetAsync(o.Tenant, o.Site, $"PUMP-0{n}"));
+        var pm = await PmAsync(o.Tenant, o.Site, await TemplateAsync(o.Tenant), "PM-SA", round: pumps, unit: FrequencyUnit.Week, spreadParts: 5);
+        var rowVersion = Row(await ReviewAsync(o.Admin), pm).GetProperty("rowVersion").GetString();
+
+        Assert.Contains("Spread over at most 4 parts: one a day.", await Bad(await ApplyAsync(o.Admin, pm, 4, "Day", rowVersion)));
+        var after = await IntervalAsync(o.Tenant, pm);
+        Assert.Equal((1, FrequencyUnit.Week), (after.Frequency, after.Unit));
+
+        await Ok(await ApplyAsync(o.Admin, pm, 5, "Day", rowVersion)); // one day for each of the 5 parts
+        after = await IntervalAsync(o.Tenant, pm);
+        Assert.Equal((5, FrequencyUnit.Day), (after.Frequency, after.Unit));
     }
 
     [SkippableFact]

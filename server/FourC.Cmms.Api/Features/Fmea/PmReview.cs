@@ -59,6 +59,7 @@ public static class PmReview
     internal const string AlreadyDaily = "This PM is already daily.";
     internal const string AlreadyFiveYears = "This PM is already every 5 years.";
     internal const string AlreadyFiveYearsOrLonger = "This PM is already every 5 years or longer.";
+    internal const string SpreadCantShorten = "Its work is spread over {0} parts, so the interval can't be made shorter.";
     internal const string TooNewOne = "Too new to review: 1 PM due since it started.";
     internal const string TooNewMany = "Too new to review: {0} PMs due since it started.";
     internal const string AndMore = "{0} and {1} more";
@@ -82,11 +83,9 @@ public static class PmReview
             if (!Enum.IsDefined(input.Unit)) return Results.Problem(title: Translator.T(ChooseUnit), statusCode: 400);
             if (input.Frequency < 1) return Results.Problem(title: Translator.T(AtLeastOne), statusCode: 400);
             if (input.Frequency > FmeaEndpoints.MaxFrequency) return Results.Problem(title: Translator.T(FrequencyRange), statusCode: 400);
-            // The PM stays valid for its own editor: an even spread still needs a day for each part (PmScheduleRules).
-            var shortest = PmEndpoints.ShortestPeriodDays(input.Frequency, input.Unit);
-            if (s.SpreadParts is >= 2 && s.SpreadParts > shortest)
+            if (TooShortForSpread(s.SpreadParts, input.Frequency, input.Unit))
             {
-                var spread = string.Format(CultureInfo.InvariantCulture, Translator.T(PmEndpoints.SpreadDays), shortest);
+                var spread = string.Format(CultureInfo.InvariantCulture, Translator.T(PmEndpoints.SpreadDays), PmEndpoints.ShortestPeriodDays(input.Frequency, input.Unit));
                 return Results.Problem(title: spread, statusCode: 400);
             }
             if (input.RowVersion is not null)
@@ -102,6 +101,13 @@ public static class PmReview
             return Results.Ok(new { id = s.Id });
         }).RequirePermission(Permissions.PmManage);
     }
+
+    /// <summary>
+    /// The interval is too short for the PM's even spread, which needs a day for each part (the rule of <c>PmScheduleRules</c>): Apply refuses it,
+    /// so the review never suggests it, and the PM stays valid for its own editor.
+    /// </summary>
+    private static bool TooShortForSpread(int? spreadParts, int frequency, FrequencyUnit unit) =>
+        spreadParts is >= 2 && spreadParts > PmEndpoints.ShortestPeriodDays(frequency, unit);
 
     private static readonly ReviewSuggestion[] Pressing = [ReviewSuggestion.GetDone, ReviewSuggestion.Shorten, ReviewSuggestion.Lengthen];
 
@@ -143,7 +149,7 @@ public static class PmReview
 
     /// <param name="Imported">Brought in from 4CSQL with its history (<c>LegacyRef</c> set): its window does not wait for the day it was saved in CMX.</param>
     private sealed record PmFacts(Guid Id, string Code, string Name, string? NameAr, Guid SiteId, Guid? AssetId, Guid? AssetGroupId, Guid PmTaskId, int Frequency,
-        FrequencyUnit Unit, DateOnly StartDate, DateTimeOffset CreatedAt, bool Imported, byte[] RowVersion);
+        FrequencyUnit Unit, int? SpreadParts, DateOnly StartDate, DateTimeOffset CreatedAt, bool Imported, byte[] RowVersion);
 
     private sealed record AssetFacts(Guid Id, string Number, Guid SiteId, AssetStatus Status, Criticality Criticality);
 
@@ -172,7 +178,7 @@ public static class PmReview
         if (siteId is { } only) pms = pms.Where(p => p.SiteId == only);
         var pmIds = pms.Select(p => p.Id);
 
-        var list = await pms.Select(p => new PmFacts(p.Id, p.Code, p.Name, p.NameAr, p.SiteId, p.AssetId, p.AssetGroupId, p.PmTaskId, p.Frequency, p.Unit, p.StartDate,
+        var list = await pms.Select(p => new PmFacts(p.Id, p.Code, p.Name, p.NameAr, p.SiteId, p.AssetId, p.AssetGroupId, p.PmTaskId, p.Frequency, p.Unit, p.SpreadParts, p.StartDate,
             p.CreatedAt, p.LegacyRef != null, p.RowVersion)).ToListAsync(ct);
         if (list.Count == 0) return [];
 
@@ -250,29 +256,34 @@ public static class PmReview
                 covered.Any(a => assets[a].Criticality == Criticality.Critical), modes.Any(m => FmeaMath.Severe(m.Severity)));
             var suggestion = FmeaMath.Review(facts);
             FmeaMath.Interval? suggested = null;
-            string? already = null;
+            string? instead = null; // why the scaled interval is not suggested after all
             var current = FmeaMath.Days(p.Frequency, p.Unit);
             if (suggestion == ReviewSuggestion.Shorten)
             {
-                // A shorter interval must have fewer days; one that can't (a daily PM) is no suggestion.
-                suggested = FmeaMath.Scaled(p.Frequency, p.Unit, 0.5m);
-                if (suggested is not { } shorter || FmeaMath.Days(shorter.Frequency, shorter.Unit) >= current)
+                // A shorter interval must have fewer days (a daily PM can't) and leave a day for each part of an even spread (else Apply refuses it).
+                var shorter = FmeaMath.Scaled(p.Frequency, p.Unit, 0.5m);
+                if (shorter is not { } half || FmeaMath.Days(half.Frequency, half.Unit) >= current)
                 {
                     suggestion = ReviewSuggestion.None;
-                    suggested = null;
-                    already = current <= 1 ? AlreadyDaily : null;
+                    instead = current <= 1 ? Translator.T(AlreadyDaily) : null;
                 }
+                else if (TooShortForSpread(p.SpreadParts, half.Frequency, half.Unit))
+                {
+                    suggestion = ReviewSuggestion.None;
+                    instead = Format(SpreadCantShorten, p.SpreadParts!.Value);
+                }
+                else suggested = half;
             }
             else if (suggestion == ReviewSuggestion.Lengthen)
             {
                 // A longer interval must have more days: at 5 years it stays, above 5 years the cap would shorten it.
-                suggested = FmeaMath.Scaled(p.Frequency, p.Unit, 1.5m);
-                if (suggested is not { } longer || FmeaMath.Days(longer.Frequency, longer.Unit) <= current)
+                var longer = FmeaMath.Scaled(p.Frequency, p.Unit, 1.5m);
+                if (longer is not { } more || FmeaMath.Days(more.Frequency, more.Unit) <= current)
                 {
-                    already = suggested is null ? AlreadyFiveYears : AlreadyFiveYearsOrLonger;
                     suggestion = ReviewSuggestion.None;
-                    suggested = null;
+                    instead = Translator.T(longer is null ? AlreadyFiveYears : AlreadyFiveYearsOrLonger);
                 }
+                else suggested = more;
             }
 
             var reasons = new List<string>();
@@ -284,7 +295,7 @@ public static class PmReview
             if (findings == 1) reasons.Add(Translator.T(FindingsOne));
             if (suggestion == ReviewSuggestion.GetDone) reasons.Add(Translator.T(GetDoneFirst));
             if (suggested is { } next) reasons.Add(Format(SuggestEvery, Words(next.Frequency, next.Unit), Words(p.Frequency, p.Unit)));
-            if (already is not null) reasons.Add(Translator.T(already));
+            if (instead is not null) reasons.Add(instead);
             if (suggestion == ReviewSuggestion.TooNew) reasons.Add(due == 1 ? Translator.T(TooNewOne) : Format(TooNewMany, due));
 
             rows.Add(new PmReviewRow(p.Id, p.Code, Bilingual.Pick(p.Name, p.NameAr), sites.GetValueOrDefault(p.SiteId) ?? "",
@@ -341,32 +352,11 @@ public static class PmReview
 
     private static string Format(string english, params object[] values) => string.Format(CultureInfo.InvariantCulture, Translator.T(english), values);
 
-    /// <summary>An interval in a reason: "day", "15 days", "week", "3 months", "5 years"; in Arabic counted as the PM's own description counts it.</summary>
+    /// <summary>An interval in a reason: "day", "15 days", "week", "3 months", "5 years"; in Arabic counted as <see cref="PmCalendar.ArabicCount"/> counts it.</summary>
     internal static string Words(int frequency, FrequencyUnit unit)
     {
-        if (Bilingual.Arabic) return ArabicWords(frequency, unit);
+        if (Bilingual.Arabic) return PmCalendar.ArabicCount(frequency, unit);
         var word = unit switch { FrequencyUnit.Day => "day", FrequencyUnit.Week => "week", FrequencyUnit.Year => "year", _ => "month" };
         return frequency == 1 ? word : $"{frequency} {word}s";
-    }
-
-    /// <summary>Arabic counts by number (as <c>PmCalendar.Describe</c>): 1 شهر, 2 شهرين, 3–10 أشهر, 11–99 شهرًا, 100 شهر.</summary>
-    private static string ArabicWords(int n, FrequencyUnit unit)
-    {
-        var (one, two, few, many) = unit switch
-        {
-            FrequencyUnit.Day => ("يوم", "يومين", "أيام", "يومًا"),
-            FrequencyUnit.Week => ("أسبوع", "أسبوعين", "أسابيع", "أسبوعًا"),
-            FrequencyUnit.Year => ("سنة", "سنتين", "سنوات", "سنة"),
-            _ => ("شهر", "شهرين", "أشهر", "شهرًا"),
-        };
-        var rest = n % 100;
-        return n switch
-        {
-            1 => one,
-            2 => two,
-            _ when rest is >= 3 and <= 10 => $"{n} {few}",
-            _ when rest >= 11 => $"{n} {many}",
-            _ => $"{n} {one}",
-        };
     }
 }

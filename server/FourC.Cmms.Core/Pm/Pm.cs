@@ -347,29 +347,32 @@ public static class PmCalendar
     public static string Describe(PmSchedule s, string? language)
         => language == Languages.Arabic ? DescribeArabic(s) : Describe(s);
 
+    /// <summary>
+    /// <paramref name="frequency"/> units in Arabic, which counts things differently by number: 1 شهر, 2 شهرين, 3–10 أشهر, 11–99 شهرًا, 100 شهر.
+    /// </summary>
+    public static string ArabicCount(int frequency, FrequencyUnit unit)
+    {
+        var (one, two, few, many) = unit switch
+        {
+            FrequencyUnit.Day => ("يوم", "يومين", "أيام", "يومًا"),
+            FrequencyUnit.Week => ("أسبوع", "أسبوعين", "أسابيع", "أسبوعًا"),
+            FrequencyUnit.Year => ("سنة", "سنتين", "سنوات", "سنة"),
+            _ => ("شهر", "شهرين", "أشهر", "شهرًا"),
+        };
+        var rest = frequency % 100;
+        return frequency switch
+        {
+            1 => one,
+            2 => two,
+            _ when rest is >= 3 and <= 10 => $"{frequency} {few}",
+            _ when rest >= 11 => $"{frequency} {many}",
+            _ => $"{frequency} {one}",
+        };
+    }
+
     private static string DescribeArabic(PmSchedule s)
     {
-        // Arabic counts things differently by number: 1 شهر, 2 شهرين, 3–10 أشهر, 11–99 شهرًا, 100 شهر.
-        static string Count(int n, FrequencyUnit unit)
-        {
-            var (one, two, few, many) = unit switch
-            {
-                FrequencyUnit.Day => ("يوم", "يومين", "أيام", "يومًا"),
-                FrequencyUnit.Week => ("أسبوع", "أسبوعين", "أسابيع", "أسبوعًا"),
-                FrequencyUnit.Year => ("سنة", "سنتين", "سنوات", "سنة"),
-                _ => ("شهر", "شهرين", "أشهر", "شهرًا"),
-            };
-            var rest = n % 100;
-            return n switch
-            {
-                1 => one,
-                2 => two,
-                _ when rest is >= 3 and <= 10 => $"{n} {few}",
-                _ when rest >= 11 => $"{n} {many}",
-                _ => $"{n} {one}",
-            };
-        }
-        string Every(int n, FrequencyUnit unit) => $"كل {Count(Math.Max(1, n), unit)}";
+        string Every(int n, FrequencyUnit unit) => $"كل {ArabicCount(Math.Max(1, n), unit)}";
         string[] days = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
         string[] weeks = ["", "الأول", "الثاني", "الثالث", "الرابع", "الأخير"];
         return s.Type switch
