@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import type { FailureModeDetail, FailureModeInput, FmeaHistoryView, RpnBandName } from '@/api/types';
+import i18n from '@/i18n';
+import type { AdoptStyleName, FailureModeDetail, FailureModeInput, FmeaHistoryView, FmeaProposalRow, RpnBandName } from '@/api/types';
 
 /** The RPN bands (0.39.0): high from 200, medium 100 to 199, low below 100. */
 export type Band = 'low' | 'medium' | 'high';
@@ -70,3 +71,65 @@ export const readyToFill = (hasData: boolean, isFetching: boolean, alreadyFilled
 export const blankInput = (categoryId: string): FailureModeInput => ({
   assetCategoryId: categoryId, name: '', nameAr: '', effect: '', causes: '', controls: '', severity: 5, occurrence: 5, detection: 5, isActive: true, failureCodeIds: [], tasks: [], rowVersion: null,
 });
+
+// ---------------- Make template and PMs, manuals and the AI's proposals ----------------
+
+/** The work template code "Make template and PMs" starts from: the category's code, the mode's number and the task's number ("PUMP-12" for mode 1, task 2). */
+export const adoptCode = (categoryCode: string, modeSeq: number, taskSeq: number) => `${categoryCode}-${modeSeq}${taskSeq}`;
+
+/** The code a manual's template starts from: the category's code, M and the template's number in the reading, two digits ("PUMP-M03"). */
+export const manualCode = (categoryCode: string, n: number) => `${categoryCode}-M${String(n).padStart(2, '0')}`;
+
+/** How the adopt dialog names its two PM styles (the server reads them as PerAsset and RoundPerSite). */
+export type AdoptStyle = 'perAsset' | 'roundPerSite';
+export const ADOPT_STYLE_NAME: Record<AdoptStyle, AdoptStyleName> = { perAsset: 'PerAsset', roundPerSite: 'RoundPerSite' };
+/** The most assets one round lists (the server's limit): a site with more gets a round for every 100. */
+export const ROUND_SIZE = 100;
+
+/** How many PMs the ticked assets make: one each, or one round per site (a new round every 100 assets). `ticksPerSite` is the ticked count of each site. */
+export function adoptPmCount(style: AdoptStyle, ticksPerSite: number[]): number {
+  const counts = ticksPerSite.filter((n) => n > 0);
+  return style === 'perAsset' ? counts.reduce((a, n) => a + n, 0) : counts.reduce((a, n) => a + Math.ceil(n / ROUND_SIZE), 0);
+}
+
+/** The line under the adopt dialog's choices: "Creates 1 template and 12 PMs", "Creates 12 PMs", "Creates 1 template" ("1 PM" in the singular). */
+export function adoptSummary(newTemplate: boolean, pms: number, t: TFunction = i18n.t.bind(i18n) as TFunction): string {
+  const count = t('fmea.adopt.pms', { count: pms });
+  if (newTemplate && pms > 0) return t('fmea.adopt.summaryBoth', { pms: count });
+  if (pms > 0) return t('fmea.adopt.summaryPms', { pms: count });
+  return newTemplate ? t('fmea.adopt.summaryTemplate') : t('fmea.adopt.summaryNone');
+}
+
+/** The template's name from the task's text, clipped to the work template name limit (300). */
+export const TEMPLATE_NAME_MAX = 300;
+export const clipName = (text: string, max = TEMPLATE_NAME_MAX) => (text.length > max ? text.slice(0, max).trimEnd() : text);
+
+/** The most pages a manual may have (the server's stop): a page count outside 1 to 600 is not trusted. */
+export const MAX_MANUAL_PAGES = 600;
+
+/**
+ * The page a step or template can be opened at: a whole number from 1 to the manual's page count, and only when the page count itself is known and 1 to 600.
+ * Anything else (missing, 0, negative, past the last page) is unknown: no page is ever guessed.
+ */
+export function usablePage(page: number | null | undefined, pageCount?: number | null): number | null {
+  if (typeof page !== 'number' || !Number.isInteger(page) || page < 1) return null;
+  if (typeof pageCount !== 'number' || !Number.isInteger(pageCount) || pageCount < 1 || pageCount > MAX_MANUAL_PAGES) return null;
+  return page <= pageCount ? page : null;
+}
+
+/** "p. 7", or "page ?" when the page is unknown. */
+export const pageLabel = (page: number | null | undefined, t: TFunction = i18n.t.bind(i18n) as TFunction): string =>
+  typeof page === 'number' && page >= 1 ? t('fmea.page', { n: page }) : t('fmea.pageUnknown');
+
+/** The address of a manual opened at a page: the browser's PDF viewer reads the #page. */
+export const pageLink = (attachmentId: string, page: number) => `/api/attachments/${attachmentId}/content#page=${page}`;
+
+/** Whether any proposal is still waiting or being read: the lists refresh on their own while it is so. */
+export const isWorking = (rows: Pick<FmeaProposalRow, 'status'>[] | undefined) => !!rows?.some((r) => r.status === 'Queued' || r.status === 'Reading');
+
+/** How often the lists ask again while something is working (milliseconds), or false to stop. */
+export const POLL_MS = 4000;
+export const pollEvery = (rows: Pick<FmeaProposalRow, 'status'>[] | undefined): number | false => (isWorking(rows) ? POLL_MS : false);
+
+/** Whether a proposal row offers "Try again": only the server's `canRetry` (the AI didn't answer). */
+export const showRetry = (row: Pick<FmeaProposalRow, 'status' | 'canRetry'>, canManage: boolean) => canManage && row.status === 'Failed' && row.canRetry;

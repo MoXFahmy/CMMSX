@@ -222,6 +222,42 @@ export type FailureModeInput = {
   assetCategoryId: string; name: string; nameAr?: string | null; effect?: string | null; causes?: string | null; controls?: string | null; severity: number; occurrence: number; detection: number;
   isActive?: boolean; failureCodeIds?: string[] | null; tasks?: FailureModeTaskInput[] | null; rowVersion?: string | null;
 };
+// ---------------- Make template and PMs, manuals and the AI's proposals (0.39.0) ----------------
+export type AdoptAsset = { id: string; assetNumber: string; name: string };
+export type AdoptSite = { siteId: string; siteName: string; assets: AdoptAsset[] };
+/** The PM style by the name the server reads (the screen keeps 'perAsset' / 'roundPerSite' to itself). */
+export type AdoptStyleName = 'PerAsset' | 'RoundPerSite';
+export type AdoptInput = {
+  existingTemplateId: string | null; code: string | null; name: string | null; assetIds: string[] | null; style: AdoptStyleName; frequency: number | null; unit: FrequencyUnit | null;
+  startDate: string | null; leadDays: number | null;
+};
+export type AdoptRef = { id: string; code: string };
+export type AdoptResult = { template: AdoptRef; schedules: AdoptRef[] };
+export type FmeaProposalKind = 'Draft' | 'Manual';
+export type FmeaProposalStatus = 'Queued' | 'Reading' | 'Ready' | 'Failed' | 'Closed';
+export type FmeaItemKind = 'Mode' | 'Template';
+export type FmeaItemState = 'Open' | 'Added' | 'Dismissed';
+export type FmeaProposalRow = {
+  id: string; kind: FmeaProposalKind; status: FmeaProposalStatus; attachmentId: string | null; fileName: string | null; requestedByName: string; createdAt: string;
+  error: string | null; canRetry: boolean; open: number; added: number; dismissed: number;
+};
+/** One proposed row; its `payload` is the checked draft as stored (a {@link FmeaModeDraft} for a Mode, a {@link ManualTemplateDraft} for a Template). */
+export type FmeaItemView = { id: string; sequence: number; kind: FmeaItemKind; state: FmeaItemState; payload: unknown; createdId: string | null };
+export type FmeaProposalDetail = {
+  id: string; kind: FmeaProposalKind; status: FmeaProposalStatus; assetCategoryId: string; categoryCode: string; attachmentId: string | null; fileName: string | null;
+  pageCount: number | null; error: string | null; items: FmeaItemView[];
+};
+export type FmeaTaskDraft = { description: string; strategy: FmeaStrategy; frequency: number | null; unit: FrequencyUnit | null; estimatedHours: number | null; steps: FmeaStep[] };
+export type FmeaModeDraft = {
+  name: string; effect: string | null; causes: string | null; controls: string | null; severity: number; occurrence: number; detection: number; ratingReason: string | null;
+  failureCodeIds: string[]; tasks: FmeaTaskDraft[]; alreadyInFmea: boolean;
+};
+export type ManualStepDraft = { text: string; type: FmeaStep['type']; unit: string | null; page: number | null };
+export type ManualTemplateDraft = {
+  name: string; frequency: number | null; unit: FrequencyUnit | null; trade: string | null; estimatedHours: number | null; page: number | null; quote: string | null; steps: ManualStepDraft[];
+};
+/** A ticked template row of "Add ticked" on a manual reading, as the server reads it. */
+export type ManualAddRow = { itemId: string; code: string; name: string; failureModeId: string | null; pageNumbers: boolean };
 export type LinkedModesRow = { failureCodeId: string; modes: string[] };
 /** One line of the ranked list; `band` is the health band, `riskBand` the risk band. */
 export type HealthListRow = {

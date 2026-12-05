@@ -4,8 +4,15 @@ import i18n from '@/i18n';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import { renderHtml } from '@/test/render';
-import type { FailureModeDetail, FailureModeRow, FmeaHistoryView } from '@/api/types';
-import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandColor, bandNameOf, bandOf, bandOfName, historyLine, readyToFill, toInput } from './fmea';
+import type { AiStatus } from '@/components/aiStatus';
+import { manualsState } from '@/components/aiStatus';
+import type { FailureModeDetail, FailureModeRow, FmeaHistoryView, FmeaItemView, FmeaProposalDetail, FmeaProposalRow, ManualTemplateDraft } from '@/api/types';
+import {
+  DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptPmCount, adoptSummary, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
+  pollEvery, readyToFill, showRetry, toInput, usablePage,
+} from './fmea';
+import { DraftReview, startTicked } from './DraftReview';
+import { ManualReview } from './ManualReview';
 import { ModesTable } from './ModesTable';
 
 const tEn = i18n.getFixedT('en');
@@ -140,5 +147,201 @@ describe('when the editor fills its form (0.39.0)', () => {
     expect(readyToFill(true, true, false)).toBe(false); // a cached copy while the server is asked again
     expect(readyToFill(true, false, false)).toBe(true);
     expect(readyToFill(true, false, true)).toBe(false);
+  });
+});
+
+describe('codes of the adopt dialog and the manual review (0.39.0)', () => {
+  it('starts a template code from the category, the mode and the task', () => {
+    expect(adoptCode('PUMP', 1, 2)).toBe('PUMP-12');
+    expect(manualCode('PUMP', 3)).toBe('PUMP-M03');
+    expect(manualCode('PUMP', 12)).toBe('PUMP-M12');
+  });
+  it('clips a long task text to the template name limit', () => {
+    expect(clipName('x'.repeat(400))).toHaveLength(300);
+    expect(clipName('Grease the bearing')).toBe('Grease the bearing');
+  });
+});
+
+describe('how many PMs the adopt makes (0.39.0)', () => {
+  it('makes one PM per ticked asset', () => {
+    expect(adoptPmCount('perAsset', [12])).toBe(12);
+    expect(adoptPmCount('perAsset', [5, 7, 0])).toBe(12);
+  });
+  it('makes one round per site, a new round every 100 assets', () => {
+    expect(adoptPmCount('roundPerSite', [205, 2])).toBe(4);
+    expect(adoptPmCount('roundPerSite', [100])).toBe(1);
+    expect(adoptPmCount('roundPerSite', [101])).toBe(2);
+    expect(adoptPmCount('roundPerSite', [0, 3])).toBe(1);
+    expect(adoptPmCount('roundPerSite', [])).toBe(0);
+  });
+});
+
+describe('the adopt summary line (0.39.0)', () => {
+  it('says what will be made, with the singular PM', () => {
+    expect(adoptSummary(true, 12, tEn)).toBe('Creates 1 template and 12 PMs');
+    expect(adoptSummary(false, 12, tEn)).toBe('Creates 12 PMs');
+    expect(adoptSummary(true, 0, tEn)).toBe('Creates 1 template');
+    expect(adoptSummary(true, 1, tEn)).toBe('Creates 1 template and 1 PM');
+    expect(adoptSummary(false, 0, tEn)).toBe('Creates nothing');
+  });
+  it('has the Arabic of each', () => {
+    for (const [tpl, n] of [[true, 12], [false, 12], [true, 0], [true, 1]] as const) {
+      const ar = adoptSummary(tpl, n, tAr);
+      expect(ar, `${tpl} ${n}`).not.toContain('fmea.adopt');
+      expect(ar).not.toBe(adoptSummary(tpl, n, tEn));
+    }
+    expect(adoptSummary(true, 0, tAr)).toBe('ينشئ قالبًا واحدًا');
+  });
+});
+
+describe('pages of a manual (0.39.0)', () => {
+  it('labels a page "p. 7" and an unknown page "page ?"', () => {
+    expect(pageLabel(7, tEn)).toBe('p. 7');
+    expect(pageLabel(null, tEn)).toBe('page ?');
+    expect(pageLabel(null, tAr)).toBe('الصفحة ؟');
+    expect(pageLabel(7, tAr)).toBe('ص 7');
+  });
+  it('links to the manual at the page', () => {
+    expect(pageLink('a1', 7)).toBe('/api/attachments/a1/content#page=7');
+    expect(pageLink('a1', 7).endsWith('#page=7')).toBe(true);
+  });
+  it('never guesses a page: missing, 0, negative, fractional, past the end, or a page count outside 1 to 600 are all unknown', () => {
+    expect(usablePage(7, 40)).toBe(7);
+    expect(usablePage(40, 40)).toBe(40);
+    expect(usablePage(1, 600)).toBe(1);
+    expect(usablePage(null, 40)).toBeNull();
+    expect(usablePage(undefined, 40)).toBeNull();
+    expect(usablePage(0, 40)).toBeNull();
+    expect(usablePage(-3, 40)).toBeNull();
+    expect(usablePage(2.5, 40)).toBeNull();
+    expect(usablePage(41, 40)).toBeNull();
+    expect(usablePage(7, null)).toBeNull();
+    expect(usablePage(7, 0)).toBeNull();
+    expect(usablePage(7, 601)).toBeNull();
+  });
+});
+
+describe('the proposals lists refresh by themselves while something works (0.39.0)', () => {
+  const row = (status: FmeaProposalRow['status'], over: Partial<FmeaProposalRow> = {}): FmeaProposalRow => ({
+    id: status, kind: 'Draft', status, attachmentId: null, fileName: null, requestedByName: 'Sara', createdAt: '2026-12-05T10:00:00Z', error: null, canRetry: false, open: 0, added: 0, dismissed: 0, ...over,
+  });
+  it('polls while any row is Queued or Reading, and stops when none is', () => {
+    expect(isWorking([row('Ready'), row('Queued')])).toBe(true);
+    expect(isWorking([row('Reading')])).toBe(true);
+    expect(isWorking([row('Ready'), row('Failed'), row('Closed')])).toBe(false);
+    expect(isWorking(undefined)).toBe(false);
+    expect(pollEvery([row('Queued')])).toBe(4000);
+    expect(pollEvery([row('Ready')])).toBe(false);
+    expect(pollEvery([])).toBe(false);
+  });
+  it('offers Try again only to a person who manages, on a failed row the server says can be retried', () => {
+    expect(showRetry(row('Failed', { canRetry: true }), true)).toBe(true);
+    expect(showRetry(row('Failed', { canRetry: false }), true)).toBe(false);
+    expect(showRetry(row('Failed', { canRetry: true }), false)).toBe(false);
+    expect(showRetry(row('Ready', { canRetry: true }), true)).toBe(false);
+  });
+});
+
+describe('Read with AI (0.39.0)', () => {
+  const status = (manuals: Partial<AiStatus['manuals']> = {}, over: Partial<AiStatus> = {}): AiStatus => ({
+    configured: true, enabled: true, ceiling: 300, limit: 300, used: 0, renewsOn: '2027-01-01',
+    readings: { available: true, ceiling: 2000, limit: 2000, used: 5, renewsOn: '2027-01-01' },
+    manuals: { available: true, ceiling: 20, limit: 20, used: 0, renewsOn: '2027-01-01', ...manuals }, ...over,
+  });
+  it('shows the button when AI is on and the manual limit is above 0', () => {
+    expect(manualsState(status())).toBe('ready');
+  });
+  it('hides it when AI is off, not set up, or the manual limit is 0', () => {
+    expect(manualsState(status({}, { enabled: false }))).toBe('hidden');
+    expect(manualsState(status({}, { configured: false }))).toBe('hidden');
+    expect(manualsState(status({ limit: 0, available: false }))).toBe('hidden');
+    expect(manualsState(undefined)).toBe('hidden');
+  });
+  it('shows it disabled when this month\'s readings are used up', () => {
+    expect(manualsState(status({ used: 20, available: false }))).toBe('usedUp');
+  });
+});
+
+describe('the draft review (0.39.0)', () => {
+  const mode = (id: string, name: string, already: boolean, state: FmeaItemView['state'] = 'Open'): FmeaItemView => ({
+    id, sequence: 1, kind: 'Mode', state, createdId: null,
+    payload: { name, effect: 'Stops', causes: 'No grease', controls: null, severity: 8, occurrence: 6, detection: 5, ratingReason: 'Seizure stops the line', failureCodeIds: [], alreadyInFmea: already,
+      tasks: [{ description: 'Grease it', strategy: 'Service', frequency: 3, unit: 'Month', estimatedHours: 1, steps: [] }] },
+  });
+  const detail = (items: FmeaItemView[]): FmeaProposalDetail => ({ id: 'p1', kind: 'Draft', status: 'Ready', assetCategoryId: 'c1', categoryCode: 'PUMP', attachmentId: null, fileName: null, pageCount: null, error: null, items });
+  const items = [mode('i1', 'Bearing seizes', false), mode('i2', 'Seal leaks', true), mode('i3', 'Motor trips', false, 'Added')];
+  it('ticks every open mode except one the FMEA already has', () => {
+    expect([...startTicked(items)]).toEqual(['i1']);
+  });
+  it('shows the ratings, the reason, the RPN and "Already in the FMEA"', () => {
+    const html = renderHtml(createElement(DraftReview, { detail: detail(items), canManage: true, act: async () => true, onClose: () => undefined }));
+    expect(html).toContain('Bearing seizes');
+    expect(html).toContain('Severity 8, occurrence 6, detection 5');
+    expect(html).toContain('Seizure stops the line');
+    expect(html).toContain('240');
+    expect(html).toContain('Already in the FMEA');
+    expect(html).toContain('Add ticked');
+    expect(html).toContain('Dismiss the rest');
+    expect((html.match(/checked=""/g) ?? []).length).toBe(1);
+  });
+});
+
+describe('the manual review (0.39.0)', () => {
+  const template = (over: Partial<ManualTemplateDraft> = {}): ManualTemplateDraft => ({
+    name: 'Quarterly belt check', frequency: 3, unit: 'Month', trade: null, estimatedHours: 1, page: null, quote: null,
+    steps: [{ text: 'Check the belt tension', type: 'Check', unit: null, page: null }], ...over,
+  });
+  const detail = (draft: ManualTemplateDraft, pageCount: number | null = 40): FmeaProposalDetail => ({
+    id: 'p2', kind: 'Manual', status: 'Ready', assetCategoryId: 'c1', categoryCode: 'PUMP', attachmentId: 'a1', fileName: 'pump.pdf', pageCount, error: null,
+    items: [{ id: 'i1', sequence: 1, kind: 'Template', state: 'Open', createdId: null, payload: draft }],
+  });
+  const show = (d: FmeaProposalDetail) => renderHtml(createElement(ManualReview, { detail: d, canAdd: true, canDismiss: true, act: async () => true, onClose: () => undefined }));
+  it('shows "page ?" and no Open page link for a step whose page is null', () => {
+    const html = show(detail(template()));
+    expect(html).toContain('Check the belt tension');
+    expect(html).toContain('page ?');
+    expect(html).not.toContain('Open page');
+    expect(html).not.toContain('#page=');
+  });
+  it('links a known page in a new tab, and shows page ? for pages outside the document', () => {
+    const html = show(detail(template({ page: 12, steps: [
+      { text: 'Check the belt tension', type: 'Check', unit: null, page: 7 },
+      { text: 'Past the end', type: 'Check', unit: null, page: 99 },
+      { text: 'Page zero', type: 'Check', unit: null, page: 0 },
+      { text: 'Negative page', type: 'Check', unit: null, page: -4 },
+    ] })));
+    expect((html.match(/Open page/g) ?? []).length).toBe(2); // the template's page 12 and the step's page 7
+    expect(html).toContain('/api/attachments/a1/content#page=7');
+    expect(html).toContain('/api/attachments/a1/content#page=12');
+    expect(html).toContain('target="_blank"');
+    expect((html.match(/page \?/g) ?? []).length).toBe(3);
+  });
+  it('shows page ? everywhere when the page count is outside 1 to 600', () => {
+    const html = show(detail(template({ page: 3, steps: [{ text: 'A step', type: 'Check', unit: null, page: 3 }] }), 700));
+    expect(html).not.toContain('Open page');
+    expect((html.match(/page \?/g) ?? []).length).toBe(2);
+  });
+  it('starts the code and name from the manual and offers the page numbers option, on', () => {
+    const html = show(detail(template()));
+    expect(html).toContain('PUMP-M01');
+    expect(html).toContain('Add page numbers to steps');
+    expect(html).toContain('Add ticked');
+    expect(html).toContain('Dismiss the rest');
+  });
+});
+
+describe('the words of the adopt, manuals and proposals screens (0.39.0)', () => {
+  const lookup = (tree: unknown, path: string) => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);
+  const keys = ['fmea.aiDraft', 'fmea.adopt.title', 'fmea.adopt.selectNone', 'fmea.manuals.readWithAi', 'fmea.manuals.upload', 'fmea.proposals.tryAgain', 'fmea.proposals.status.Ready', 'fmea.draftReview.already',
+    'fmea.draftReview.addTicked', 'fmea.draftReview.dismissRest', 'fmea.manualReview.openPage', 'fmea.manualReview.pageNumbers', 'fmea.page', 'fmea.pageUnknown'];
+  it.each([['en', en], ['ar', ar]] as const)('has the keys in %s', (_name, tree) => {
+    for (const key of keys) expect(lookup(tree, key), key).toBeTruthy();
+  });
+  it('words the buttons as the brief says', () => {
+    expect(tEn('fmea.adopt.button')).toBe('Make template and PMs');
+    expect(tEn('fmea.draftReview.addTicked')).toBe('Add ticked');
+    expect(tEn('fmea.draftReview.dismissRest')).toBe('Dismiss the rest');
+    expect(tEn('fmea.manualReview.openPage')).toBe('Open page');
+    expect(tEn('fmea.proposals.tryAgain')).toBe('Try again');
   });
 });

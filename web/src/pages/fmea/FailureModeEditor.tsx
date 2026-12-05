@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Anchor, Button, Card, Group, Loader, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Loader, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Text, Textarea, TextInput, Tooltip } from '@mantine/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -7,13 +7,14 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ApiError, del, get, post, put } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import {
-  FMEA_STRATEGIES, FREQ_UNITS, type FailureModeDetail, type FailureModeInput, type FailureModeTaskInput, type FmeaHistoryView, type FmeaTemplateLink, type FrequencyUnit, type Lookup,
+  FMEA_STRATEGIES, FREQ_UNITS, type FailureModeDetail, type FailureModeInput, type FailureModeTaskView, type FailureModeTaskInput, type FmeaHistoryView, type FmeaTemplateLink, type FrequencyUnit, type Lookup,
 } from '@/api/types';
 import { useCodeList } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
 import { confirmDelete } from '@/components/confirm';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandNameOf, blankInput, historyLine, ratingLabel, readyToFill, toInput } from './fmea';
+import { AdoptDialog } from './AdoptDialog';
 import { RpnChip } from './ModesTable';
 import { TaskSteps } from './TaskSteps';
 
@@ -44,11 +45,13 @@ export function toBody(f: FailureModeInput): FailureModeInput {
  * the linked cause codes and the recommended tasks with their steps. Read-only without fmea.manage. A save sends the whole mode; a 409 (someone
  * else saved first) shows the server's message and reloads the mode.
  */
-export function FailureModeEditor({ categoryId, modeId, readOnly, onClose }: { categoryId: string; modeId: string | null; readOnly: boolean; onClose: () => void }) {
+export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, onClose }: { categoryId: string; categoryCode: string; modeId: string | null; readOnly: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const qc = useQueryClient();
   const editable = !readOnly && can(P.fmeaManage);
+  const canAdopt = editable && can(P.pmManage);
+  const [adopting, setAdopting] = useState<FailureModeTaskView | null>(null);
   const detail = useQuery({ queryKey: ['fmea-mode', modeId], queryFn: () => get<FailureModeDetail>(`/failure-modes/${modeId}`), enabled: !!modeId, gcTime: 0 });
   const [form, setForm] = useState<FailureModeInput>(blankInput(categoryId));
   const [loaded, setLoaded] = useState(modeId === null);
@@ -159,6 +162,7 @@ export function FailureModeEditor({ categoryId, modeId, readOnly, onClose }: { c
             {errors.tasks && <Text c="red" fz="sm">{errors.tasks}</Text>}
             {tasks.map((k, i) => (
               <TaskCard key={k.id ?? `new-${i}`} task={k} editable={editable} template={detail.data?.tasks.find((x) => x.id === k.id)?.template ?? null}
+                onAdopt={canAdopt && k.id && modeId ? () => { const saved = detail.data?.tasks.find((x) => x.id === k.id); if (saved) setAdopting(saved); } : undefined}
                 onChange={(patch) => setTask(i, patch)} onRemove={() => setField('tasks', tasks.filter((_, n) => n !== i))} />
             ))}
           </Stack>
@@ -173,6 +177,9 @@ export function FailureModeEditor({ categoryId, modeId, readOnly, onClose }: { c
             </Group>
           </Group>
         </Stack>
+      )}
+      {adopting && modeId && detail.data && (
+        <AdoptDialog modeId={modeId} categoryCode={categoryCode} modeSequence={detail.data.sequence} task={adopting} onClose={() => setAdopting(null)} onDone={() => void refresh()} />
       )}
     </Modal>
   );
@@ -216,8 +223,8 @@ function CauseCodes({ value, saved, editable, onChange }: { value: string[]; sav
 }
 
 /** One recommended task: text, strategy, interval, trade, hours, steps and the work template it became. */
-function TaskCard({ task, editable, template, onChange, onRemove }: {
-  task: FailureModeTaskInput; editable: boolean; template: FmeaTemplateLink | null; onChange: (patch: Partial<FailureModeTaskInput>) => void; onRemove: () => void;
+function TaskCard({ task, editable, template, onAdopt, onChange, onRemove }: {
+  task: FailureModeTaskInput; editable: boolean; template: FmeaTemplateLink | null; onAdopt?: () => void; onChange: (patch: Partial<FailureModeTaskInput>) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation();
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
@@ -251,9 +258,12 @@ function TaskCard({ task, editable, template, onChange, onRemove }: {
         </Group>
         <TaskSteps value={task.steps ?? []} editable={editable} onChange={(steps) => onChange({ steps })} />
         {task.id && (
-          <Text fz="sm">{t('fmea.template')}: {template
-            ? <Anchor component={Link} to={`/pm/templates/${template.id}`}>{template.code} · {template.name}</Anchor>
-            : <Text component="span" c="dimmed">{t('fmea.noTemplate')}</Text>}</Text>
+          <Group justify="space-between" wrap="wrap" gap="xs">
+            <Text fz="sm">{t('fmea.template')}: {template
+              ? <Anchor component={Link} to={`/pm/templates/${template.id}`}>{template.code} · {template.name}</Anchor>
+              : <Text component="span" c="dimmed">{t('fmea.noTemplate')}</Text>}</Text>
+            {onAdopt && <Tooltip label={t('fmea.adopt.savedHint')} withArrow><Button size="compact-sm" variant="light" onClick={onAdopt}>{t('fmea.adopt.button')}</Button></Tooltip>}
+          </Group>
         )}
       </Stack>
     </Card>
