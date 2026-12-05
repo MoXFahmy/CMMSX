@@ -213,8 +213,11 @@ Each message lists its items, separated by semicolons.
 - "{point}: not checked"
 - "{point}: removed"
 
-**Completion** ("This work needs its permit before it can be completed: ..." lists the same permit items, and "Every lock must go on, be checked, come
-off and be signed off before the work is completed: ..." lists):
+**Completion, permit part** ("This work needs its permit before it can be completed: ..."). It lists only the name of each required permit type that
+never had a permit issued, for example "Hot work". It does not use the start items above: a permit that was issued at some time and is now suspended or
+expired does not block completion.
+
+**Completion, lock part** ("Every lock must go on, be checked, come off and be signed off before the work is completed: ...") lists, per lock row:
 - "{point}: never applied"
 - "{point}: not checked"
 - "{point}: still on"
