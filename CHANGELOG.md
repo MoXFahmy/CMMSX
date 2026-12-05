@@ -4,6 +4,54 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.39.0] - 2026-12-05
+
+Failure modes and maintenance strategies. Every **asset category now has an FMEA**: a list of the ways its assets fail, each rated for severity,
+occurrence and detection (1 to 10) with a **risk priority number (RPN)**, linked to the **cause codes** your technicians already pick, and with the
+**tasks** that should stop it. A task becomes a **work template and its PMs in one step**. **AI can draft** the failure modes of a category and **read a
+maker's manual (PDF)** into proposed work templates with the pages they came from. A **PM review** checks each PM against its own last 12 months and
+suggests a shorter or longer interval, with the reasons.
+**AI only proposes. A person adds every row.** The AI never changes a rating, a link, a work template, a PM or an interval by itself; a person presses
+*Add ticked*, *Make template and PMs* or *Apply*. AI answers are in English only; the translate button fills in the Arabic. Nothing changes for an
+organization until someone opens the new screens, no existing screen, report or import changes its meaning, nothing is e-mailed and the phone app is
+unchanged. The change adds the tables for failure modes, their cause-code links, their tasks and the AI proposals, a new column on the AI call log
+(the category), and one new permission, in the migrations `Fmea0390` and `FmeaProposalPoll0390`, applied when the new version starts. **There are no new
+stack parameters and no new secrets.** Guide: [docs/FMEA.md](docs/FMEA.md); endpoints:
+[docs/API.md](docs/API.md#failure-modes-and-maintenance-strategies-0390).
+
+### For administrators
+- **A new permission**, **Manage failure modes and strategies** (`fmea.manage`). The Administrator role has it. In existing organizations the
+  migration gives it to the roles named exactly **Administrator** and **Maintenance Manager**; **a renamed or custom role does not get it until you add
+  it by hand** in Settings › Roles. Everyone with *View assets* can read the failure modes, proposals and the report. Making templates and PMs from a task,
+  and adding the templates of a manual reading, need *Manage PMs* as well. The PM review needs *View PMs*; applying a suggestion needs *Manage PMs*.
+- **The Manuals pool.** Reading a manual is the heaviest AI action, so it has its **own monthly allowance**, apart from the shared AI actions and the
+  nameplate readings. Settings › Organization › AI assistant has a new **Manual readings a month**: empty uses the server's ceiling `Ai__ManualCeiling`
+  (20 a month by default), a number sets your own limit (never above the ceiling), and 0 turns manual readings off. An AI draft of failure modes counts as
+  one ordinary AI action. Settings › AI usage shows the manual readings and their cost, and the call log shows both new features
+  (**FMEA draft** and **Manual reading**) with the category.
+- **Longer AI calls.** A draft may take up to 3 minutes and a manual reading up to 10, so both run in the background and are tried again after 30
+  seconds, 2 minutes and 8 minutes if the AI doesn't answer. Other AI features keep their 45 seconds and one retry. **An answer that is cut off is now a
+  failure for every AI feature** ("The AI answer was cut off. Try again, or use a shorter part of the manual."): it is logged as failed and does not use up
+  the allowance.
+- **Category manuals are PDFs.** A category's attachments accept PDF files only, up to 20 MB. A category's files need *Manage failure modes and
+  strategies* to add or remove.
+
+### For planners and reliability engineers
+- **Assets › Failure modes** lists the categories with their highest RPN, how many failure modes are High and how many have **Severity 9+**. A
+  category's page has the **Failure modes** table (highest RPN first, bands High 200 and over, Medium 100 to 199, Low under 100), **Manuals** and
+  **Proposals**.
+- **Ratings and history.** Each mode has severity, occurrence and detection, with the scales shown as hints. Link cause codes to a mode and the editor
+  shows its **breakdowns in the last 12 months** and the occurrence they suggest (*Use 7*). The counts are organization-wide numbers; a person on some
+  sites never sees another site's records.
+- **Tasks and strategies.** Up to 5 tasks per mode (inspect, check condition, service, replace, test, run to failure, redesign) with an interval, trade,
+  hours and steps. **Make template and PMs** makes the work template (new or an existing one) and one PM per asset or one round per site (a site over 100
+  assets is split into rounds of 100), at most 500 PMs, in one step: if anything is refused, nothing is made. Run to failure and redesign make no PMs.
+- **AI draft** and **Read with AI** appear under **Proposals**; each row is checked, ticked and added by a person.
+- **The PM review** is a new tab on the PM page: for each active fixed-interval PM, *Get the PMs done first*, *Shorten* (half), *Lengthen* (one and a
+  half times) or no change, with the PM's own numbers as the reasons. **Apply** changes only the interval and keeps the next due date.
+- **A new report**, **Failure modes (FMEA)**, in the Reliability group.
+- **Sample data.** Demo Suit gets an FMEA for its pump category.
+
 ## [0.38.0] - 2026-12-05
 
 Stock-level optimisation. CMX now **recommends the four numbers of every store level**: minimum, re-order level, maximum and re-order quantity. They are

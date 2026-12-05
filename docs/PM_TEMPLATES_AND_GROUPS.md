@@ -90,6 +90,20 @@ reset) and readings older than the latest are not passed on. Chains work (vehicl
 The *PM tasks* sheet is now **Work templates** (the old name still imports) with optional columns Title, Work type,
 Priority and Expected stop hours. *PM schedules* has an optional **Multi-asset mode** column (Round / Group).
 
+## Review and Apply (0.39.0)
+
+The **Review** tab on the PM page (needs *View PMs*) checks every active fixed-interval PM against its own last 12 months of PMs done on time, PMs that found
+a problem and breakdowns its work template is meant to prevent, and suggests **Get the PMs done first**, **Shorten** (half the interval), **Lengthen** (one
+and a half times) or no change, with the reasons. It is worked out when the tab opens and keeps nothing: a suggestion you don't want stays on the list.
+Meter, calendar and day-of-month PMs are not reviewed. The rules and the arithmetic are in [FMEA.md](FMEA.md#the-pm-review).
+
+**Apply** (needs *Manage PMs*) changes **only the PM's interval**. **The next due date stays**: the PM is not moved, and later dates follow the new
+interval. It refuses a PM that was edited after the review was worked out ("This PM was changed since the review was worked out. Reload."), and an
+interval too short for a PM whose work is spread over several parts.
+
+A work template can now also come from a failure mode's task: **Make template and PMs** on a category's failure modes page makes the template and one PM
+per asset, or one round per site, in one step ([FMEA.md](FMEA.md#make-template-and-pms)).
+
 ## Upgrading
 
 Nothing changes for existing PMs: no calendars, extra meters, recipients or own rules, so they generate on the same dates

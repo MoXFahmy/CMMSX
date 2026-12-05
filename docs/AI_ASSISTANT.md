@@ -1,7 +1,7 @@
 # AI assistant (0.15.0)
 
-CMX can use Claude (Anthropic's AI) in four places: turning a technician's notes into the completion report, diagnosing
-a fault from the asset's own history, (since 0.32.0) reading an asset's nameplate from photos, and (since 0.38.0) explaining a stock level recommendation. cworks holds one Claude key for the server and pays for it, so every use is counted
+CMX can use Claude (Anthropic's AI) in six places: turning a technician's notes into the completion report, diagnosing
+a fault from the asset's own history, (since 0.32.0) reading an asset's nameplate from photos, (since 0.38.0) explaining a stock level recommendation, and (since 0.39.0) drafting a category's failure modes and reading a maker's manual into proposed work templates. cworks holds one Claude key for the server and pays for it, so every use is counted
 and capped.
 
 ## Turning it on
@@ -13,8 +13,8 @@ Settings › Organization › **AI assistant** (needs *Manage settings*):
 - **Monthly limit** — AI actions a month for this organization. Empty means the server's ceiling (300 unless the server
   says otherwise); a higher number is refused. 0 means no AI.
 
-One AI action is one press of *Fill with AI*, *Fill from notes*, *Diagnose*, *Run again* or *Explain* that reaches Claude, a refusal
-included. A call that fails before Claude answers doesn't count. The month runs in the organization's time zone; when it
+One AI action is one press of *Fill with AI*, *Fill from notes*, *Diagnose*, *Run again*, *Explain* or (0.39.0) *AI draft* that reaches Claude, a refusal
+included (a manual reading has its own allowance, below). A call that fails before Claude answers doesn't count. The month runs in the organization's time zone; when it
 is used up, the buttons answer *This month's AI allowance (N) is used up. It renews on …*.
 
 ## AI report
@@ -108,6 +108,46 @@ sentences on why the recommended levels are what they are. The guide is [STOCK_O
   recommended levels, the values and the stock-outs) and the "why" lines. Never people's names, e-mail addresses or phone numbers, and no photos or
   files. The call is logged under the feature **Stock levels**, with the part.
 
+## Failure mode drafts and manual readings (0.39.0)
+
+Two new uses, both on a category's failure modes page (Assets › Failure modes). The guide is [FMEA.md](FMEA.md).
+
+- **AI draft** proposes up to 12 failure modes for a category, each with its ratings and the reason for them, the cause codes that fit and up to 3 tasks.
+- **Read with AI** reads a PDF manual attached to the category and proposes up to 15 work templates with their steps and the **PDF page** each came from.
+
+**AI only proposes.** Both write proposal rows only. Nothing becomes a failure mode, a rating, a link, a work template, a PM or an interval until a
+person ticks the row and presses *Add ticked* (the AI never changes anything by itself). **The answers are in English only**; the translate button
+(*Arabic drafts*) fills in the Arabic of a name or a step afterwards.
+
+- **Two allowances.** A draft counts as one AI action against the shared **Monthly limit**, with the usual over-limit message; the button is disabled with
+  the reason when the allowance is used up. A manual reading counts against a pool of its own, the **Manual readings a month** (Settings › Organization ›
+  AI assistant): empty uses the server's ceiling `Ai__ManualCeiling` (20 a month by default), a number sets your own limit (never above the ceiling),
+  and 0 turns readings off ("Manual readings are off for this organization."). Readings never use the shared allowance and drafts never use the readings
+  allowance. Both need **Use the AI assistant** switched on. A reading that is queued but not yet answered counts for 15 minutes.
+- **Long asks.** Both are too long for the normal 45 seconds, so they run in the background: the answer is **streamed** (up to 32,000 tokens), the whole
+  call may take up to **180 seconds for a draft and 600 seconds for a manual reading**, and the AI library's own retry is **off**. CMX tries again itself
+  after 30 seconds, 2 minutes and 8 minutes, then fails the proposal with "The AI assistant didn't answer. Try again." and a **Try again** button (offered
+  only for this failure). A reading that is still "working" after 15 minutes (the server restarted) goes back in the queue; the interrupted try counts.
+  Every other AI feature keeps its 45 seconds, one retry and the usual call.
+- **Cut-off answers.** When the AI stops because its answer ran out of room, CMX treats it as a **failure, for every AI feature**: the call is logged as
+  failed with its tokens, **does not count** against the allowance, and the message is "The AI answer was cut off. Try again, or use a shorter part of
+  the manual." A cut-off nameplate reading fails at once as unreadable, with no retries.
+- **Nothing usable.** An answer with nothing usable fails with "The AI assistant couldn't draft failure modes for this category." or "The AI assistant
+  couldn't help with this manual."; one badly typed field in an otherwise good answer drops only that field. A category deleted before its draft or
+  reading runs fails the same way, without retries.
+- **The manual.** PDF only (by its type and its first bytes), up to **20 MB** and **600 pages**; a bigger manual is refused when it is uploaded, and a
+  longer one fails with "The manual is too long to read in one go. Upload the maintenance chapter on its own." Pages are counted from the file's first page;
+  a page outside the document is shown as "page ?" and never guessed. The whole PDF is sent: there is no page picking.
+- **What is sent.** For a draft: the category's name and description, its specification field names and units, its number of assets, the commonest
+  makes and models, the last 3 years of breakdowns on those assets as symptom/cause/remedy combinations with counts and downtime hours, your active
+  cause codes (code and name) and the names of the modes the category already has. For a reading: the PDF, the category's name and the names of its
+  existing templates. Never people's names, e-mail addresses or phone numbers, and no photos. A manual is sent only when a person presses **Read with
+  AI**. The trust page says so.
+- **Usage.** Settings › AI usage shows a line "Manual readings: 3 of 20 this month" with its cost; the usage chart and the call log show every call under
+  **FMEA draft** and **Manual reading**, with the category. The call log's category column is a plain id: deleting a category never touches the log.
+- **Retry and queue.** Drafts and readings run on separate lanes, one proposal each at a time per server. After "AI off", "used up" or "not set up",
+  start a new draft or reading once AI is back.
+
 ## AI diagnosis
 
 **Diagnose** shows on a work order (needs *Execute work orders*) and in a request's panel (needs *Manage requests*) when the
@@ -144,6 +184,10 @@ The one exception is **Read nameplate** (0.32.0). It sends the 1 to 3 nameplate 
 units of the asset's specification fields. It sends them only when a person presses Read. No other photo, file or asset record
 is sent, and the trust page says so.
 
+**Read with AI** (0.39.0) is the second exception: it sends the one PDF manual the person chose, with the category's name and the names of its
+existing templates, and only when a person presses it. The AI draft sends facts about a category (its fields, makes and models, breakdown counts and
+cause codes), never a person's details.
+
 Anthropic's terms for the API (privacy.claude.com, read 23 Nov 2026): inputs and outputs aren't used to train models and
 are deleted within 30 days, except when flagged for a usage-policy breach or required by law.
 
@@ -154,11 +198,12 @@ are deleted within 30 days, except when flagged for a usage-policy breach or req
 | `Ai__ApiKey` | — | The Claude API key. Without it AI is off everywhere. |
 | `Ai__MonthlyCeiling` | 300 | The most AI actions a month any organization may use. Lowering it applies at once. |
 | `Ai__NameplateCeiling` | 2000 | The most nameplate readings a month any organization may use (0.32.0). A pool of its own, apart from the one above. |
+| `Ai__ManualCeiling` | 20 | The most manual readings a month any organization may use (0.39.0). A pool of its own. There is no stack parameter for it: the default stands unless the server's settings say otherwise. |
 | `Ai__Model` | `claude-opus-5-5` | The Claude model for all the features. |
 | `Ai__InputPrice`, `Ai__OutputPrice`, `Ai__CacheReadPrice`, `Ai__CacheWritePrice` | 4, 20, 0.2, 5 | US dollars per million tokens, for the usage estimate. |
-| `Ai__TimeoutSeconds` | 45 | How long one call may take. Keep it under CloudFront's 60-second origin limit. |
+| `Ai__TimeoutSeconds` | 45 | How long one call may take. Keep it under CloudFront's 60-second origin limit. Not used by the two long asks of 0.39.0 (180 and 600 seconds), which run in the background. |
 
-Calls retry once at most on a network or server error; a refusal is re-served by Anthropic's default fallback model on
+Calls retry once at most on a network or server error (the two long asks of 0.39.0 are not retried by the library: CMX retries them itself); a refusal is re-served by Anthropic's default fallback model on
 the same call.
 
 ### Setting up the key on AWS
