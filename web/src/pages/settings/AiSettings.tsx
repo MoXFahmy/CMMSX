@@ -13,6 +13,7 @@ export function AiSettings({ form, editable }: { form: UseFormReturnType<{ name:
   const s = form.values.settings;
   const limit = s.aiMonthlyLimit ?? '';
   const nameplateLimit = s.aiNameplateLimit ?? '';
+  const manualLimit = s.aiManualLimit ?? '';
   return (
     <Card><Stack>
       <div><Title order={5}>{t('ai.title')}</Title><Text c="dimmed" fz="sm">{t('ai.privacy')}</Text></div>
@@ -27,6 +28,10 @@ export function AiSettings({ form, editable }: { form: UseFormReturnType<{ name:
         min={0} max={status.readings.ceiling} allowDecimal={false} disabled={!editable} value={nameplateLimit}
         error={limitError(nameplateLimit, status.readings.ceiling, t) ?? form.errors['settings.aiNameplateLimit']}
         onChange={(v) => form.setFieldValue('settings.aiNameplateLimit', v === '' ? null : Number(v))} />
+      <NumberInput w={260} label={t('ai.manualLimit')} description={t('ai.manualHint', { max: status.manuals.ceiling })} placeholder={String(status.manuals.ceiling)}
+        min={0} max={status.manuals.ceiling} allowDecimal={false} disabled={!editable} value={manualLimit}
+        error={limitError(manualLimit, status.manuals.ceiling, t) ?? form.errors['settings.aiManualLimit']}
+        onChange={(v) => form.setFieldValue('settings.aiManualLimit', v === '' ? null : Number(v))} />
     </Stack></Card>
   );
 }

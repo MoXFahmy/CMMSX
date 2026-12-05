@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '@/i18n';
-import { renderHtml, withoutStyles } from '@/test/render';
+import { renderHtml, renderSeeded, withoutStyles } from '@/test/render';
 import { LookupTable, lookupBody, supportsCatchAll } from './LookupTable';
 
 describe('catch-all codes (0.31.0)', () => {
@@ -20,5 +20,21 @@ describe('catch-all codes (0.31.0)', () => {
     expect(lookupBody(v, { kinds: true, bilingual: false, catchAll: supportsCatchAll('/availability-types') })).not.toHaveProperty('isCatchAll');
     expect(lookupBody(v, { kinds: false, bilingual: true, catchAll: supportsCatchAll('/cancel-reasons') })).not.toHaveProperty('isCatchAll');
     expect(lookupBody({ ...v, isCatchAll: true }, { kinds: false, bilingual: true, catchAll: true })).toMatchObject({ isCatchAll: true, nameAr: '' });
+  });
+});
+
+describe('LookupTable extra line (0.39.0)', () => {
+  const rows = [{ id: 'a', code: 'BRG', name: 'Bearing wear', isActive: true }, { id: 'b', code: 'LEAK', name: 'Seal leak', isActive: true }];
+  const show = (extra?: (r: { id: string }) => string | null) => renderSeeded(
+    <LookupTable path="/failure-codes" title="Causes" newLabel="New cause" editable={false} extra={extra} />, [[['failure-codes'], rows]]);
+  it('shows the extra line under the name of each row', () => {
+    const html = show((r) => (r.id === 'a' ? 'Pumps: Bearing seizure · Fans: Bearing noise' : null));
+    expect(html).toContain('Bearing wear');
+    expect(html).toContain('Pumps: Bearing seizure · Fans: Bearing noise');
+  });
+  it('shows nothing extra when the list has no extra', () => {
+    const html = show();
+    expect(html).toContain('Bearing wear');
+    expect(html).not.toContain('Pumps:');
   });
 });

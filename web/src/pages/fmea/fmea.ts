@@ -154,3 +154,9 @@ export const pollEvery = (rows: Pick<FmeaProposalRow, 'status'>[] | undefined): 
 
 /** Whether a proposal row offers "Try again": only the server's `canRetry` (the AI didn't answer). */
 export const showRetry = (row: Pick<FmeaProposalRow, 'status' | 'canRetry'>, canManage: boolean) => canManage && row.status === 'Failed' && row.canRetry;
+
+/** The failure modes linked to a cause code as one line, "Pumps: Bearing seizure · Fans: Bearing noise"; null when it has none. */
+export function linkedModesLine(rows: { failureCodeId: string; modes: string[] }[] | undefined, failureCodeId: string): string | null {
+  const modes = rows?.find((r) => r.failureCodeId === failureCodeId)?.modes ?? [];
+  return modes.length > 0 ? modes.join(' · ') : null;
+}

@@ -37,6 +37,8 @@ export type TenantSettings = {
   aiEnabled?: boolean; aiMonthlyLimit?: number | null;
   /** Nameplate readings a month (0.32.0): empty = the server's readings ceiling, 0 = off. And the mains frequency, 50 or 60 Hz. */
   aiNameplateLimit?: number | null; mainsFrequency?: 50 | 60;
+  /** Manual readings a month (0.39.0): empty = the server's manual ceiling, 0 = off. */
+  aiManualLimit?: number | null;
   emailEnabled: boolean; disabledEmails: string[];
   /** Who gets each work and request e-mail (0.10.0): event key → recipient kinds; an event not listed uses its defaults. */
   emailRecipients?: Record<string, string[]>;
@@ -889,3 +891,19 @@ export type ApiKeyRow = {
   id: string; name: string; serviceAccountId: string; serviceAccountName?: string | null; prefix: string; readOnly: boolean; createdAt: string;
   createdByName?: string | null; expiresAt?: string | null; lastUsedAt?: string | null; revokedAt?: string | null; status: ApiKeyStatus;
 };
+
+/** The PM review (0.39.0): what the list suggests for a PM; the server writes these names. */
+export type ReviewSuggestionName = 'None' | 'GetDone' | 'Shorten' | 'Lengthen' | 'TooNew';
+export type PmReviewCounts = { getDone: number; shorten: number; lengthen: number; none: number; tooNew: number };
+export type PmReviewRow = {
+  scheduleId: string; code: string; name: string; siteName: string; templateName: string | null; assetsCovered: number; frequency: number; unit: FrequencyUnit;
+  suggestedFrequency: number | null; suggestedUnit: FrequencyUnit | null; suggestion: ReviewSuggestionName;
+  /** On-time visits out of every visit that fell due, 0 to 1; null when none did. */
+  compliance: number | null; completedVisits: number; findings: number; linkedBreakdowns: number;
+  /** Already worded for the reader, in the person's language. */
+  reasons: string[]; rowVersion: string;
+};
+export type PmReviewResponse = { counts: PmReviewCounts; total: number; rows: PmReviewRow[] };
+export type PmReviewApplyInput = { frequency: number; unit: FrequencyUnit; rowVersion: string };
+/** The failure modes linked to each cause code (0.39.0): "Pumps: Bearing seizure" strings, already in the person's language. */
+export type LinkedModesRow = { failureCodeId: string; modes: string[] };

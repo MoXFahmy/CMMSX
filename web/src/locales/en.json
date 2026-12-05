@@ -817,6 +817,48 @@
     "searchPlaceholder": "Search number, title or requester",
     "useNeededBy": "Use the requester’s date ({{date}})"
   },
+  "pmReview": {
+    "hint": "Each active fixed-interval PM, judged on its own last 12 months: PMs done on time, PMs that found a problem and breakdowns its work template is meant to prevent. Suggestions only: nothing changes until a planner applies one.",
+    "show": "Show",
+    "filter": {
+      "default": "PMs that need action",
+      "getDone": "Get PMs done",
+      "shorten": "Shorten the interval",
+      "lengthen": "Lengthen the interval",
+      "all": "All PMs"
+    },
+    "suggestion": {
+      "GetDone": "Get PMs done",
+      "Shorten": "Shorten",
+      "Lengthen": "Lengthen",
+      "None": "No change",
+      "TooNew": "Too new"
+    },
+    "pm": "PM",
+    "template": "Work template",
+    "assets": "Assets",
+    "interval": "Interval",
+    "compliance": "On time",
+    "completed": "PMs done",
+    "findings": "Found a problem",
+    "breakdowns": "Linked breakdowns",
+    "why": "Why",
+    "apply": "Apply",
+    "open": "Open PM",
+    "none": "No PMs to review.",
+    "applied": "{{code}} now has the suggested interval.",
+    "applyAsk": "Change {{code}}: {{from}} → {{to}}?",
+    "every": {
+      "Day_one": "every day",
+      "Day_other": "every {{count}} days",
+      "Week_one": "every week",
+      "Week_other": "every {{count}} weeks",
+      "Month_one": "every month",
+      "Month_other": "every {{count}} months",
+      "Year_one": "every year",
+      "Year_other": "every {{count}} years"
+    }
+  },
   "pm": {
     "parts": "Parts",
     "partsHint": "Every work order generated from this task plans and reserves these parts (per asset on a round).",
@@ -830,6 +872,7 @@
     "tasks": "Work templates",
     "generate": "Generate",
     "forecast": "Forecast",
+    "review": "Review",
     "meters": "Meters",
     "newSchedule": "New PM schedule",
     "editSchedule": "Edit PM schedule",
@@ -2759,6 +2802,9 @@
     "nameplateLimit": "Nameplate readings a month",
     "nameplateHint": "Readings of nameplate photos a month, apart from the AI actions above. Empty uses the server's ceiling of {{max}} a month; 0 turns readings off.",
     "readingsOf": "Nameplate readings: {{used}} of {{limit}} this month",
+    "manualLimit": "Manual readings a month",
+    "manualHint": "Readings of maintenance manuals a month, apart from the AI actions above. Empty uses the server's ceiling of {{max}} a month; 0 turns readings off.",
+    "manualsOf": "Manual readings: {{used}} of {{limit}} this month",
     "usageTab": "AI usage",
     "thisMonth": "This month",
     "usedOf": "{{used}} of {{limit}} AI actions",
@@ -2787,7 +2833,9 @@
       "Diagnosis": "Diagnosis",
       "Translation": "Arabic drafts",
       "Nameplate": "Nameplate readings",
-      "StockLevels": "Stock level explanations"
+      "StockLevels": "Stock level explanations",
+      "FmeaDraft": "FMEA draft",
+      "ManualReading": "Manual reading"
     },
     "results": {
       "Pending": "Waiting",

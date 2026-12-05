@@ -9,7 +9,7 @@ import { manualsState } from '@/components/aiStatus';
 import type { FailureModeDetail, FailureModeRow, FmeaHistoryView, FmeaItemView, FmeaProposalDetail, FmeaProposalRow, ManualTemplateDraft } from '@/api/types';
 import {
   DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptPmCount, adoptSummary, nextManualCodes, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
-  pollEvery, readyToFill, showRetry, toInput, usablePage,
+  linkedModesLine, pollEvery, readyToFill, showRetry, toInput, usablePage,
 } from './fmea';
 import { DraftReview, startTicked } from './DraftReview';
 import { ManualReview } from './ManualReview';
@@ -372,5 +372,15 @@ describe('the manual review without PM rights (0.39.0)', () => {
     const html = show(true);
     expect(html).toContain('Add ticked');
     expect((html.match(/checked=""/g) ?? []).length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('linked modes line on the cause codes (0.39.0)', () => {
+  it('reads "Pumps: Bearing seizure · Fans: Bearing noise" and finds a code\'s modes', () => {
+    const rows = [{ failureCodeId: 'a', modes: ['Pumps: Bearing seizure', 'Fans: Bearing noise'] }, { failureCodeId: 'b', modes: [] }];
+    expect(linkedModesLine(rows, 'a')).toBe('Pumps: Bearing seizure · Fans: Bearing noise');
+    expect(linkedModesLine(rows, 'b')).toBeNull();
+    expect(linkedModesLine(rows, 'zzz')).toBeNull();
+    expect(linkedModesLine(undefined, 'a')).toBeNull();
   });
 });

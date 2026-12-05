@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 
-/** The kinds of AI call the log can be filtered by (0.38.0 adds the stock level explanations). */
-export const AI_FEATURES = ['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels'] as const;
+/** The kinds of AI call the log can be filtered by (0.38.0 adds the stock level explanations, 0.39.0 the FMEA drafts and manual readings). */
+export const AI_FEATURES = ['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels', 'FmeaDraft', 'ManualReading'] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 export type AiResult = 'Pending' | 'Answered' | 'Refused' | 'Failed' | 'OverLimit';
 
@@ -10,6 +10,8 @@ export type AiUsageSummary = {
   ceiling: number; limit: number; used: number; renewsOn: string;
   /** Nameplate readings (0.32.0): their limit, ceiling, this month's count and cost. */
   readings: { limit: number; ceiling: number; used: number; cost: number };
+  /** Manual readings (0.39.0), shaped like the nameplate readings. */
+  manuals: { limit: number; ceiling: number; used: number; cost: number };
   months: { month: string; actions: number; cost: number }[];
   byFeature: { feature: AiFeature; actions: number; cost: number }[];
   byPerson: { userId?: string | null; name: string; actions: number; cost: number }[];

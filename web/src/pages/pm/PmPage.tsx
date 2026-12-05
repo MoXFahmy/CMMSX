@@ -20,6 +20,7 @@ import { usePlaceFields } from '@/components/place/usePlaceFields';
 import { generateNow } from './generateNow';
 import { CalendarsTab } from './CalendarsTab';
 import { MeasurementPointsTab } from './MeasurementPointsTab';
+import { ReviewTab } from './ReviewTab';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, handleFormError, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 import { BulkBar, FilterChips, ListTools, showBulkResult, useListColumns, useListParams, type BulkResult, type FilterDef, type ListColumn } from '@/components/list';
 import { apiQuery } from '@/components/list/apiQueries';
@@ -27,7 +28,7 @@ import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
 
-const TABS = ['schedules', 'tasks', 'calendars', 'points', 'generate', 'forecast', 'meters'] as const;
+const TABS = ['schedules', 'tasks', 'calendars', 'points', 'generate', 'forecast', 'review', 'meters'] as const;
 
 export function PmPage() {
   const { t } = useTranslation();
@@ -40,13 +41,14 @@ export function PmPage() {
       <PageHeader title={t('pm.title')} subtitle={t('pm.subtitle')}
         actions={can(P.pmManage) && current === 'schedules' && <Group gap="xs"><TranslateButton list="pm-schedules" refresh={[['pm-schedules']]} /><Button leftSection={<IconPlus size={16} />} component={Link} to="/pm/schedules/new">{t('pm.newSchedule')}</Button></Group>} />
       <Tabs value={current} onChange={(v) => navigate(`/pm/${v}`)} keepMounted={false}>
-        <Tabs.List mb="lg">{TABS.filter((x) => x !== 'generate' || can(P.pmGenerate)).map((x) => <Tabs.Tab key={x} value={x}>{t(`pm.${x}`)}</Tabs.Tab>)}</Tabs.List>
+        <Tabs.List mb="lg">{TABS.filter((x) => (x !== 'generate' || can(P.pmGenerate)) && (x !== 'review' || can(P.pmView))).map((x) => <Tabs.Tab key={x} value={x}>{t(`pm.${x}`)}</Tabs.Tab>)}</Tabs.List>
         <Tabs.Panel value="schedules"><SchedulesTab /></Tabs.Panel>
         <Tabs.Panel value="tasks"><TasksTab /></Tabs.Panel>
         <Tabs.Panel value="calendars"><CalendarsTab /></Tabs.Panel>
         <Tabs.Panel value="points"><MeasurementPointsTab /></Tabs.Panel>
         <Tabs.Panel value="generate"><GenerateTab /></Tabs.Panel>
         <Tabs.Panel value="forecast"><ForecastTab /></Tabs.Panel>
+        <Tabs.Panel value="review"><ReviewTab /></Tabs.Panel>
         <Tabs.Panel value="meters"><MetersTab /></Tabs.Panel>
       </Tabs>
     </>

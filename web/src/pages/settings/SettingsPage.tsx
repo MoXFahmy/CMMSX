@@ -1,4 +1,5 @@
 import { AiSettings } from './AiSettings';
+import { CausesSettings } from './CausesSettings';
 import { CodeCheckSettings } from './CodeCheckSettings';
 import { RequiredCodesGroup, effectiveRequiredCodes, withRequiredCodes } from './RequiredCodes';
 import { LAST_CHANGED, useLastChanged } from './useLastChanged';
@@ -113,7 +114,7 @@ export function SettingsPage() {
         <Tabs.Panel value="fields"><FieldSettings /></Tabs.Panel>
         <Tabs.Panel value="notifications"><NotificationSettings /></Tabs.Panel>
         <Tabs.Panel value="symptoms"><LookupTable path="/symptoms" bilingual="symptoms" title={t('settings.symptoms')} newLabel={t('settings.newSymptom')} editable={can(P.settingsManage)} /></Tabs.Panel>
-        <Tabs.Panel value="failure-codes"><LookupTable path="/failure-codes" bilingual="causes" title={t('settings.causes')} newLabel={t('settings.newCause')} editable={can(P.settingsManage)} /></Tabs.Panel>
+        <Tabs.Panel value="failure-codes"><CausesSettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="remedies"><LookupTable path="/remedies" bilingual="remedies" title={t('settings.remedies')} newLabel={t('settings.newRemedy')} editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="request-types"><RequestTypesSettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="availability-types"><LookupTable path="/availability-types" title={t('availability.types')} newLabel={t('availability.newType')} editable={can(P.settingsManage)} withColor

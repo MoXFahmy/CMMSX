@@ -17,3 +17,10 @@ export const pressed = (html: string) => {
   const m = html.match(/<button[^>]*aria-pressed="true"[^>]*>([\s\S]*?)<\/button>/);
   return m ? m[1].replace(/<[^>]+>/g, '') : null;
 };
+
+/** Like renderHtml, with query results already in the cache, so a component that reads them shows them on the first render. */
+export const renderSeeded = (node: ReactNode, seeds: [unknown[], unknown][]) => {
+  const client = new QueryClient();
+  for (const [key, data] of seeds) client.setQueryData(key, data);
+  return renderToStaticMarkup(<MantineProvider><QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider></MantineProvider>);
+};

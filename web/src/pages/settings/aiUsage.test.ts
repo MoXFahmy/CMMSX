@@ -27,9 +27,9 @@ describe('AI usage helpers', () => {
   });
 });
 
-describe('AI usage features (0.38.0)', () => {
-  it('lists the stock level explanations, last, with a label in both languages', () => {
-    expect(AI_FEATURES).toEqual(['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels']);
+describe('AI usage features (0.38.0, 0.39.0)', () => {
+  it('lists the FMEA draft and manual reading after the stock level explanations, with a label in both languages', () => {
+    expect(AI_FEATURES).toEqual(['Report', 'Diagnosis', 'Translation', 'Nameplate', 'StockLevels', 'FmeaDraft', 'ManualReading']);
     for (const f of AI_FEATURES) {
       expect((en.ai.features as Record<string, string>)[f]).toBeTruthy();
       expect((ar.ai.features as Record<string, string>)[f]).toBeTruthy();
