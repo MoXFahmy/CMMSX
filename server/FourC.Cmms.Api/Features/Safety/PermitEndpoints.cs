@@ -179,7 +179,7 @@ public static class PermitEndpoints
             new PermitWorkView(w.Id, w.Number, Bilingual.Pick(w.Title, w.TitleAr), w.Status), new PermitPlace(p.SiteId, siteName), area, asset,
             new PermitHolderView(p.HolderEmployeeId, p.HolderCompanyId, company, p.HolderName, p.HolderPhone),
             new PermitHistoryView(p.RequestedAt, p.RequestedByName, p.ApprovedAt, p.ApprovedByName, p.IssuedAt, p.IssuedByName, p.FirstIssuedAt, p.ValidTo, p.SuspendedAt,
-                p.SuspendedByName, ShownReason(p.SuspendReason), p.ClosedAt, p.ClosedByName, p.CloseNote, p.CancelledAt, p.CancelledByName, p.CancelReason, p.TimesSuspended,
+                p.SuspendedByName, ShownReason(p.SuspendReason), p.ClosedAt, p.ClosedByName, p.CloseNote, p.CancelledAt, p.CancelledByName, ShownReason(p.CancelReason), p.TimesSuspended,
                 p.TimesExpired),
             tests.Select(t => new PermitGasTestView(t.Id, t.TakenAt, t.TakenByName, t.Instrument, t.Readings, t.Passed)).ToList(),
             signatures.Select(s => new PermitSignatureView(s.Id, s.Round, s.Role, ShownRole(type, s), s.SignedByName, s.SignedAt, s.AttachmentId)).ToList(),
@@ -202,9 +202,13 @@ public static class PermitEndpoints
         return area is null ? null : new PermitPlace(area.Id, Bilingual.Pick(area.Name, area.NameAr));
     }
 
-    /// <summary>A suspend reason CMX wrote ("Validity ended", "Gas test out of limits: …") in the reader's language; one a person wrote as written.</summary>
+    /// <summary>
+    /// A reason CMX wrote, in the reader's language: the suspend reasons "Validity ended" and "Gas test out of limits: …", and the cancel reason
+    /// "Work order cancelled". One a person wrote shows as written.
+    /// </summary>
     private static string? ShownReason(string? reason) =>
-        reason is not null && (reason == PermitNotices.ValidityEnded || reason.StartsWith(PermitRules.GasOutOfLimits[..PermitRules.GasOutOfLimits.IndexOf('{')], StringComparison.Ordinal))
+        reason is not null && (reason == PermitNotices.ValidityEnded || reason == PermitGate.AutoCancelReason
+                               || reason.StartsWith(PermitRules.GasOutOfLimits[..PermitRules.GasOutOfLimits.IndexOf('{')], StringComparison.Ordinal))
             ? Translator.T(reason) : reason;
 
     private static string? ShownRole(PermitType type, PermitSignature s) => s.Role switch

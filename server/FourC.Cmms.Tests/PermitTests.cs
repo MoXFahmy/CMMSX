@@ -551,4 +551,39 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
         Assert.Equal(PermitStatus.Requested, (await ReadAsync(permit)).Status);
     }
+
+    [SkippableFact]
+    public async Task Reasons_cmx_wrote_read_in_the_readers_language()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org.Admin, org.Site);
+        var byWork = await RequestedAsync(org.Admin, wo, await TypeIdAsync(org.Tenant, "HOT"));
+        var typed = await RequestedAsync(org.Admin, wo, await TypeIdAsync(org.Tenant, "HGT"));
+        await Ok(await CancelAsync(org.Admin, typed, "Not needed"));
+        await Ok(await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo}/status", new { status = "Cancelled", cancelReasonId = await AnyCancelReasonAsync(org.Admin) }));
+        var expired = await RequestedAsync(org.Admin, await WorkAsync(org.Admin, org.Site), await TypeIdAsync(org.Tenant, "HOT"));
+        await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == expired).ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.Status, PermitStatus.Suspended).SetProperty(p => p.SuspendedAt, DateTimeOffset.UtcNow)
+            .SetProperty(p => p.SuspendedByName, "CMX").SetProperty(p => p.SuspendReason, PermitNotices.ValidityEnded)));
+
+        async Task<string?> ReasonAsync(Guid permit, string field) => (await DetailAsync(org.Admin, permit)).GetProperty("history").GetProperty(field).GetString();
+        Assert.Equal(PermitGate.AutoCancelReason, await ReasonAsync(byWork, "cancelReason"));
+        Assert.Equal("Not needed", await ReasonAsync(typed, "cancelReason"));
+        Assert.Equal(PermitNotices.ValidityEnded, await ReasonAsync(expired, "suspendReason"));
+
+        org.Admin.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+        try
+        {
+            foreach (var (permit, field) in new[] { (byWork, "cancelReason"), (expired, "suspendReason") })
+            {
+                var shown = await ReasonAsync(permit, field);
+                Assert.False(string.IsNullOrWhiteSpace(shown));
+                Assert.Empty(ArabicCoverageTests.EnglishLeft(shown!));
+            }
+            Assert.Equal("Not needed", await ReasonAsync(typed, "cancelReason")); // a reason a person typed shows as written
+        }
+        finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
+        Assert.Equal(PermitGate.AutoCancelReason, (await ReadAsync(byWork)).CancelReason); // stored in English
+    }
 }
