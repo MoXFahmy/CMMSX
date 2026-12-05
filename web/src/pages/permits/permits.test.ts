@@ -172,6 +172,15 @@ describe('the printed permit', () => {
     expect(html).toMatch(/signed by Ali Hassan at /i);
     expect(html).not.toMatch(/signed by Omar/i);
   });
+  it('shows every time on the organization clock, whatever the browser zone is', () => {
+    const cairo = renderHtml(createElement(PermitPrintBody, { p: permit, safety, orgName: 'Cairo Hotel', language: 'en', timeZone: 'Africa/Cairo', now: NOW }));
+    expect(cairo).toContain('09:00'); // issued 07:00 UTC
+    expect(cairo).toContain('17:00'); // valid to 15:00 UTC
+    expect(cairo).not.toContain('15:00');
+    const utc = renderHtml(createElement(PermitPrintBody, { p: permit, safety, orgName: 'Cairo Hotel', language: 'en', timeZone: 'UTC', now: NOW }));
+    expect(utc).toContain('07:00');
+    expect(utc).toContain('15:00');
+  });
   it('is right to left in Arabic, with the Arabic words', async () => {
     const before = i18n.language;
     await i18n.changeLanguage('ar');

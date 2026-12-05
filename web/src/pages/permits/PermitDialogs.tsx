@@ -1,13 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Group, Modal, NumberInput, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
-import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { api, post } from '@/api/client';
 import type { PermitAnswer, PermitDetail, PermitTypeRow } from '@/api/types';
 import { PERMIT_ANSWERS } from '@/api/types';
 import { pick } from '@/components/bilingual';
-import { pickerToIso } from '@/components/bulletin';
+import { wallClockDate, zonedPickerToIso } from '@/components/zoned';
 import { dateTimeFormat, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { gasLimitLabel } from '@/pages/safety/safety';
 import { SignaturePad, type SignatureHandle } from '@/tech/SignaturePad';
@@ -187,7 +186,8 @@ function Missing({ lines }: { lines: string[] }) {
 }
 
 /** The body of the Issue / Re-issue dialog (a separate component so it can be shown without the modal). */
-export function IssueBody({ permit, type, onClose, onDone }: Props & { type: PermitTypeRow }) {
+/** `zone`: the organization's time zone: the "valid until" box shows and reads that zone's clock, so it agrees with the times on the permit. */
+export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { type: PermitTypeRow; zone?: string }) {
   const { t } = useTranslation();
   const { busy, run } = useMove({ onClose, onDone });
   const sig = useSignatures();
@@ -212,7 +212,7 @@ export function IssueBody({ permit, type, onClose, onDone }: Props & { type: Per
     fd.set('answers', JSON.stringify(answers));
     const entered = type.gasReadings.filter((r) => isReading(readings[r.name]));
     if (entered.length > 0) fd.set('gasTest', JSON.stringify({ instrument: instrument.trim() || null, readings: entered.map((r) => ({ name: r.name, value: Number(readings[r.name]) })) }));
-    const until = pickerToIso(validTo);
+    const until = zonedPickerToIso(validTo, zone);
     if (until) fd.set('validTo', until);
     fd.set('receiverName', receiverName.trim());
     const pictures: [string, Blob | null][] = await Promise.all(['issuer', 'receiver', ...type.extraSignatures.map((_, i) => `extra${i}`)].map(async (k) => [k, await sig.blob(k)] as [string, Blob | null]));
@@ -246,7 +246,7 @@ export function IssueBody({ permit, type, onClose, onDone }: Props & { type: Per
         </Stack>
       )}
       <DateTimePicker label={t('permits.validUntil')} description={t('permits.validHint', { hours: type.maxValidityHours })} placeholder={t('permits.validDefault', { hours: type.maxValidityHours })} clearable
-        valueFormat={dateTimeFormat()} minDate={now} maxDate={dayjs(now).add(type.maxValidityHours, 'hour').toDate()} value={validTo} onChange={setValidTo} />
+        valueFormat={dateTimeFormat()} minDate={wallClockDate(now, zone)} maxDate={wallClockDate(new Date(now.getTime() + type.maxValidityHours * 3600000), zone)} value={validTo} onChange={setValidTo} />
       <Stack gap="sm">
         <Text fw={600}>{t('permits.signatures')}</Text>
         <SignaturePad label={t('permits.issuerSignature')} {...sig.pad('issuer')} />
@@ -267,11 +267,11 @@ export function IssueBody({ permit, type, onClose, onDone }: Props & { type: Per
 }
 
 /** Issue a permit, or re-issue a suspended one (a new round of answers, gas test and signatures). */
-export function IssueDialog({ permit, onClose, onDone }: Props) {
+export function IssueDialog({ permit, zone, onClose, onDone }: Props & { zone?: string }) {
   const { t } = useTranslation();
   return (
     <Modal opened onClose={onClose} title={t(permit.history.firstIssuedAt ? 'permits.reissue' : 'permits.issue')} size="lg">
-      <IssueBody permit={permit} type={permit.type} onClose={onClose} onDone={onDone} />
+      <IssueBody permit={permit} type={permit.type} zone={zone} onClose={onClose} onDone={onDone} />
     </Modal>
   );
 }

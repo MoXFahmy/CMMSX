@@ -15,7 +15,7 @@ import { useHierarchy } from '@/components/LocationPicker';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
 import { pick } from '@/components/bilingual';
-import { fmtDateTime } from '@/components/utils';
+import { useOrgTime } from '@/components/zoned';
 import { permitTone } from '@/pages/work/safetyTab';
 import { endsIn, shownStatus } from './permits';
 
@@ -25,6 +25,7 @@ const isoDay = (d: string | null) => (d ? dayjs(d).format('YYYY-MM-DD') : null);
 export function PermitsListPage() {
   const { t } = useTranslation();
   const { terms } = useAuth();
+  const { at: fmtDateTime, zone } = useOrgTime();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
@@ -56,7 +57,7 @@ export function PermitsListPage() {
       ? <Stack gap={0}><Text fz="sm">{fmtDateTime(p.validTo)}</Text>{p.status === 'Issued' && <Text fz="xs" c="dimmed">{endsIn(p.validTo, now, t)}</Text>}</Stack> : '—' },
     { accessor: 'requestedAt', title: t('permits.requestedAt'), noWrap: true, render: (p: PermitRow) => fmtDateTime(p.requestedAt) },
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], [t, terms, data]);
+  ], [t, terms, data, zone]);
   return (
     <>
       <PageHeader title={t('permits.title')} subtitle={t('permits.subtitle')}

@@ -53,6 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** The signed-in reader, or null where there is no provider (a component shown on its own): for what only needs the organization's settings. */
+export const useAuthOptional = () => useContext(AuthContext);
+
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');

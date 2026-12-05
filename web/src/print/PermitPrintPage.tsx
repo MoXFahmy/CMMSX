@@ -8,7 +8,7 @@ import { get } from '@/api/client';
 import type { PermitDetail, PermitSignature, WorkOrderSafety } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { pick } from '@/components/bilingual';
-import { fmtDateTime } from '@/components/utils';
+import { fmtZoned } from '@/components/zoned';
 import { directionOf, pickLanguage } from '@/language';
 import { enumLabel } from '@/pages/safety/safety';
 import { shownStatus } from '@/pages/permits/permits';
@@ -24,16 +24,16 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
 );
 
 /** A signature on paper: its picture, or "signed by {name} at {time}" when it has none (the sample data and any picture lost), with the name and time under it. */
-function SignatureBox({ s, role, round }: { s: PermitSignature; role: string; round: string | null }) {
+function SignatureBox({ s, role, round, at }: { s: PermitSignature; role: string; round: string | null; at: (v: string) => string }) {
   const { t } = useTranslation();
   return (
     <div style={{ border: BORDER, padding: 6, width: '31%', minHeight: 100, breakInside: 'avoid' }}>
       <Text fz="xs" c="dimmed">{role}{round ? ` · ${round}` : ''}</Text>
       {s.attachmentId
         ? <Image src={`/api/attachments/${s.attachmentId}/content`} alt={s.signedByName} h={56} fit="contain" />
-        : <Text fz="sm" fs="italic" mt={6}>{t('permits.signedBy', { name: s.signedByName, time: fmtDateTime(s.signedAt) })}</Text>}
+        : <Text fz="sm" fs="italic" mt={6}>{t('permits.signedBy', { name: s.signedByName, time: at(s.signedAt) })}</Text>}
       <Text fz="xs" fw={600} mt={4}>{s.signedByName}</Text>
-      <Text fz="xs">{fmtDateTime(s.signedAt)}</Text>
+      <Text fz="xs">{at(s.signedAt)}</Text>
     </div>
   );
 }
@@ -43,9 +43,11 @@ function SignatureBox({ s, role, round }: { s: PermitSignature; role: string; ro
  * precautions, the isolations with lock numbers and states, the questions and answers, the gas tests, the signatures, and the suspension and close history.
  * A separate component from the page so it can be shown without fetching.
  */
-export function PermitPrintBody({ p, safety, orgName, logoUrl, language, now = new Date() }: { p: PermitDetail; safety: WorkOrderSafety; orgName: string; logoUrl?: string | null; language: string; now?: Date }) {
+export function PermitPrintBody({ p, safety, orgName, logoUrl, language, timeZone, now = new Date() }: { p: PermitDetail; safety: WorkOrderSafety; orgName: string; logoUrl?: string | null; language: string; timeZone?: string; now?: Date }) {
   const { t } = useTranslation();
   const lang = pickLanguage(language);
+  /** Every time on the paper is the organization's own clock, in the reader's language. */
+  const fmtDateTime = (v: string | null | undefined) => fmtZoned(v, timeZone, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
   const shown = shownStatus({ status: p.status, validTo: p.history.validTo }, now);
   const h = p.history;
   const meta: [string, string][] = [
@@ -127,7 +129,7 @@ export function PermitPrintBody({ p, safety, orgName, logoUrl, language, now = n
       {p.signatures.length > 0 && (
         <Section title={t('permits.signatures')}>
           <Group gap="xs" align="stretch" wrap="wrap">{p.signatures.map((s) => (
-            <SignatureBox key={s.id} s={s} role={s.roleName ?? t(`permitSignatureRole.${s.role}`)} round={p.round > 1 ? t('permits.round', { n: s.round }) : null} />))}</Group>
+            <SignatureBox key={s.id} s={s} role={s.roleName ?? t(`permitSignatureRole.${s.role}`)} round={p.round > 1 ? t('permits.round', { n: s.round }) : null} at={fmtDateTime} />))}</Group>
         </Section>
       )}
 
@@ -158,7 +160,7 @@ export function PermitPrintPage() {
   const logoUrl = me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null;
   return (
     <>
-      <PermitPrintBody p={p} safety={safety} orgName={me?.tenant.name ?? ''} logoUrl={logoUrl} language={i18n.language} />
+      <PermitPrintBody p={p} safety={safety} orgName={me?.tenant.name ?? ''} logoUrl={logoUrl} language={i18n.language} timeZone={me?.tenant.settings.timeZone || undefined} />
       <Group justify="center" mt="xl" className="no-print"><Button onClick={() => window.print()} leftSection={<IconPrinter size={16} />}>{t('permits.printButton')}</Button></Group>
     </>
   );

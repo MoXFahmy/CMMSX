@@ -9,7 +9,8 @@ import type { PlanItemInput, WorkOrderDetail, WorkOrderSafety } from '@/api/type
 import { aiOn, useAiStatus } from '@/components/aiStatus';
 import { confirmAction, confirmDelete } from '@/components/confirm';
 import { StatusChip } from '@/components/StatusChip';
-import { fmtDateTime, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
+import { useOrgTime } from '@/components/zoned';
+import { notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { enumLabel } from '@/pages/safety/safety';
 import { HazardAdder, PointAdder, TypeAdder } from '@/pages/safety/PlanPanel';
 import { SuggestDialog } from '@/pages/safety/SuggestDialog';
@@ -46,6 +47,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
   w: WorkOrderDetail; canExec: boolean; canEdit: boolean; canManage: boolean; onChange: () => Promise<void>; onShowSteps: () => void;
 }) {
   const { t } = useTranslation();
+  const { at: fmtDateTime } = useOrgTime();
   const { data: ai } = useAiStatus();
   const key = ['work-order-safety', w.id];
   const { data } = useQuery({ queryKey: key, queryFn: () => get<WorkOrderSafety>(`/work-orders/${w.id}/safety`) });

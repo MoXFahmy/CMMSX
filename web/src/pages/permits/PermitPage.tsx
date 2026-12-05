@@ -12,7 +12,7 @@ import { CodeText } from '@/components/CodeText';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
 import { pick } from '@/components/bilingual';
-import { fmtDateTime } from '@/components/utils';
+import { useOrgTime } from '@/components/zoned';
 import { permitTone } from '@/pages/work/safetyTab';
 import { ApproveDialog, CloseDialog, GasTestDialog, IssueDialog, ReasonDialog } from './PermitDialogs';
 import { endsIn, shownStatus } from './permits';
@@ -44,6 +44,7 @@ export function PermitPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const { can } = useAuth();
+  const { zone, at: fmtDateTime } = useOrgTime();
   const qc = useQueryClient();
   const [move, setMove] = useState<Move | null>(null);
   const { data: p, isLoading, error } = useQuery({ queryKey: ['permit', id], queryFn: () => get<PermitDetail>(`/permits/${id}`) });
@@ -146,7 +147,7 @@ export function PermitPage() {
       </Stack>
 
       {move === 'approve' && <ApproveDialog permit={p} onClose={close} onDone={reload} />}
-      {move === 'issue' && <IssueDialog permit={p} onClose={close} onDone={reload} />}
+      {move === 'issue' && <IssueDialog permit={p} zone={zone} onClose={close} onDone={reload} />}
       {move === 'suspend' && <ReasonDialog permit={p} move="suspend" onClose={close} onDone={reload} />}
       {move === 'cancel' && <ReasonDialog permit={p} move="cancel" onClose={close} onDone={reload} />}
       {move === 'close' && <CloseDialog permit={p} onClose={close} onDone={reload} />}
