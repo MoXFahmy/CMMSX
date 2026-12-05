@@ -206,8 +206,9 @@ A failed proposal says why, in plain words, and keeps nothing:
 - *AI off, not set up, or the allowance used up*: start a new draft or reading once AI is back. A reading whose organization turned manual readings off
   (the limit set to 0) after it was asked says "Manual readings are off for this organization."
 
-Adding or dismissing rows of a proposal someone else has just handled answers "This proposal was already handled. Reload." (or "This proposal was changed
-by someone else. Reload." when both pressed at the same moment); reload and carry on.
+Adding or dismissing rows of a proposal someone else has just handled answers "This proposal was already handled. Reload." When both pressed at the same
+moment it answers "This proposal was changed by someone else. Reload." ("This draft was changed by someone else. Reload it." when adding rows of a
+draft). Reload and carry on.
 
 CMX tries a call that gets no answer again after 30 seconds, 2 minutes and 8 minutes before it fails. A reading that is still marked "working" after 15
 minutes (the server restarted) goes back into the queue; that interrupted try counts. Draft and manual readings run on separate lanes, so a draft never
