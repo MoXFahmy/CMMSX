@@ -204,7 +204,7 @@ public static partial class TechEndpoints
                     // Permits (read-only on the phone) and locks (0.40.0).
                     Permits = jobPermits[j.Id].Select(p => new
                     {
-                        p.Id, p.Number, TypeName = permitTypes.GetValueOrDefault(p.PermitTypeId)?.Name, p.Status, p.IssuedAt, p.ValidTo, p.HolderName,
+                        p.Id, p.Number, p.PermitTypeId, TypeName = permitTypes.GetValueOrDefault(p.PermitTypeId)?.Name, p.Status, p.IssuedAt, p.ValidTo, p.HolderName,
                     }),
                     RequiredPermitTypes = requiredTypes[j.Id].Where(permitTypes.ContainsKey).Select(t => permitTypes[t])
                         .OrderBy(t => t.Sequence).ThenBy(t => t.Name, StringComparer.CurrentCulture).Select(t => new { t.Id, t.Name }),

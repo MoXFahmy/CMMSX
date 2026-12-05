@@ -24,7 +24,7 @@ export function permitGate(job: TechJob, now: Date): string[] {
   const t = now.getTime();
   const reasons: string[] = [];
   for (const r of job.requiredPermitTypes ?? []) {
-    const p = (job.permits ?? []).find((x) => x.typeName === r.name && LIVE.has(x.status));
+    const p = (job.permits ?? []).find((x) => x.permitTypeId === r.id && LIVE.has(x.status));
     const v = { type: r.name, number: p?.number ?? '' };
     if (!p) { reasons.push(item('permitNone', v)); continue; }
     if (p.status === 'Requested') { reasons.push(item('permitRequested', v)); continue; }

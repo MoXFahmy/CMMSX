@@ -9,7 +9,7 @@ const job = (extra: Partial<TechJob> = {}): TechJob => ({
 });
 const now = new Date('2026-11-20T09:00:00Z');
 const hot = { id: 'pt1', name: 'Hot work' };
-const permit = (extra: Partial<TechPermit> = {}): TechPermit => ({ id: 'p1', number: 'PTW-00012', typeName: 'Hot work', status: 'Issued',
+const permit = (extra: Partial<TechPermit> = {}): TechPermit => ({ id: 'p1', number: 'PTW-00012', permitTypeId: 'pt1', typeName: 'Hot work', status: 'Issued',
   issuedAt: '2026-11-20T08:00:00Z', validTo: '2026-11-20T16:00:00Z', ...extra });
 const lock = (extra: Partial<TechIsolation> = {}): TechIsolation => ({ id: 'i1', code: 'MCC-4', where: 'Panel 4', ...extra });
 
@@ -51,6 +51,13 @@ describe('permitGate (start)', () => {
   it('lists every required type that is short, in order', () => {
     const r = permitGate(job({ requiredPermitTypes: [hot, { id: 'pt2', name: 'Electrical work' }], permits: [permit()] }), now);
     expect(r).toEqual(['Electrical work: no permit requested']);
+  });
+  it('matches a required type to its permit by id, even when two types share a name', () => {
+    const twin = { id: 'pt9', name: 'Hot work' };
+    const r = permitGate(job({ requiredPermitTypes: [hot, twin], permits: [permit()] }), now);
+    expect(r).toEqual(['Hot work: no permit requested']);
+    expect(permitGate(job({ requiredPermitTypes: [twin], permits: [permit({ id: 'p2', number: 'PTW-00013', permitTypeId: 'pt9', status: 'Approved' })] }), now))
+      .toEqual(['Hot work: PTW-00013 is approved, not issued']);
   });
   it('speaks Arabic in an Arabic phone', async () => {
     await i18n.changeLanguage('ar');

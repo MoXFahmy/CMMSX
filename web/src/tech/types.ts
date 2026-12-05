@@ -8,7 +8,7 @@ export type TechStep = { id: string; sequence: number; description: string; isDo
   measurementPointId?: string | null; meterId?: string | null; photoRequired?: boolean; beforeStart?: boolean; answer?: import('@/components/measure').StepAnswer | null;
   value?: number | null; textValue?: string | null; level?: import('@/components/measure').MeasureLevel | null; followUpNumber?: string | null };
 /** A permit of a job as the phone shows it, read-only (0.40.0); `typeName` is in the phone's language. */
-export type TechPermit = { id: string; number: string; typeName?: string | null; status: 'Requested' | 'Approved' | 'Issued' | 'Suspended' | 'Closed' | 'Cancelled';
+export type TechPermit = { id: string; number: string; permitTypeId: string; typeName?: string | null; status: 'Requested' | 'Approved' | 'Issued' | 'Suspended' | 'Closed' | 'Cancelled';
   issuedAt?: string | null; validTo?: string | null; holderName?: string | null };
 /** A lock of a job (0.40.0): an isolation point and the cycle of its lock; `sharedWith` names the other live permits relying on the same point. */
 export type TechIsolation = { id: string; code: string; where: string; energyType?: string | null; lockType?: string | null; verifyMethod?: string | null; lockNumber?: string | null;
