@@ -224,6 +224,8 @@ public static class AttachmentEndpoints
         ["PurchaseRequest"] = (Permissions.PurchasingRequest, Permissions.PurchasingRequest),
         // Service contracts (0.17.0).
         ["Contract"] = (Permissions.ContractsView, Permissions.ContractsManage),
+        // A category's manuals (0.39.0): anyone who sees assets sees them; the people who manage failure modes add and remove them.
+        ["AssetCategory"] = (Permissions.AssetsView, Permissions.FmeaManage),
     };
 
     // Files are served from the app's own origin, so a file the browser runs as a page (SVG, HTML, any XML) would run
@@ -302,6 +304,7 @@ public static class AttachmentEndpoints
                 "PurchaseOrder" => await db.PurchaseOrders.AnyAsync(a => a.Id == entityId, ct),
                 "PurchaseRequest" => await db.PurchaseRequests.AnyAsync(a => a.Id == entityId, ct),
                 "Contract" => await db.Contracts.AnyAsync(a => a.Id == entityId, ct),
+                "AssetCategory" => await db.AssetCategories.AnyAsync(a => a.Id == entityId, ct),
                 _ => false,
             };
             if (!exists) return Results.NotFound();
@@ -312,6 +315,10 @@ public static class AttachmentEndpoints
                 if (entityType != "WorkOrder" || !await db.WorkOrderTasks.AnyAsync(t => t.Id == sid && t.WorkOrderId == entityId, ct)) throw new DomainException("This checklist step was removed.");
                 stepId = sid;
             }
+            // A category's files are manuals (0.39.0): PDFs up to 20 MB, checked before the general size rule so a bigger one gets the 20 MB text.
+            if (entityType == "AssetCategory")
+                foreach (var file in form.Files.Where(f => f.Length > 0))
+                    if (await Fmea.ManualReading.RefusalAsync(file, ct) is { } refusal) throw new DomainException(refusal);
             // Sizes are checked before anything is stored, so a too-large third file doesn't leave the first two behind.
             if (form.Files.FirstOrDefault(f => f.Length > MaxSize) is { } tooLarge) throw new DomainException($"{tooLarge.FileName} is larger than 25 MB.");
             var saved = new List<Attachment>();

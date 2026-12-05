@@ -1921,5 +1921,11 @@
  "The AI assistant couldn't draft failure modes for this category.": "تعذّر على المساعد الذكي صياغة أنماط الفشل لهذه الفئة.",
  "Tick at least one failure mode to add.": "حدّد نمط فشل واحدًا على الأقل لإضافته.",
  "This draft is no longer open.": "لم تعد هذه المسودة مفتوحة.",
- "This draft was changed by someone else. Reload it.": "تم تعديل هذه المسودة بواسطة شخص آخر. أعد تحميلها."
+ "This draft was changed by someone else. Reload it.": "تم تعديل هذه المسودة بواسطة شخص آخر. أعد تحميلها.",
+ "The AI assistant couldn't help with this manual.": "تعذّر على المساعد الذكي المساعدة في هذا الدليل.",
+ "This manual is larger than 20 MB. Upload the maintenance chapter on its own.": "حجم هذا الدليل أكبر من 20 ميجابايت. ارفع فصل الصيانة وحده.",
+ "Only PDF manuals can be added to a category.": "يمكن إضافة أدلة بصيغة PDF فقط إلى الفئة.",
+ "Tick at least one template to add.": "حدّد قالبًا واحدًا على الأقل لإضافته.",
+ "Choose a failure mode of this category.": "اختر نمط فشل من هذه الفئة.",
+ "Two templates have the code {0}.": "يوجد قالبان بالرمز {0}."
 }
