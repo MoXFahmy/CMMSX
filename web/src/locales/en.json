@@ -5242,6 +5242,7 @@
       "proposals": "Proposals"
     },
     "aiDraft": "AI draft",
+    "aiDraftUsedUp": "This month's AI allowance ({{limit}}) is used up. It renews on {{date}}.",
     "aiDraftQueued": "The AI draft was queued. It shows under Proposals when it is ready.",
     "page": "p. {{n}}",
     "pageUnknown": "page ?",
@@ -5331,6 +5332,7 @@
     "manualReview": {
       "title": "Manual reading: {{file}}",
       "hint": "Check each work template against the manual. Tick the ones to add, set their code and name, and link a failure mode if one fits.",
+      "dismissTicked": "Dismiss ticked",
       "openPage": "Open page",
       "foundOn": "Found on",
       "interval": "Every {{n}} {{unit}}",

@@ -8,7 +8,7 @@ import type { AiStatus } from '@/components/aiStatus';
 import { manualsState } from '@/components/aiStatus';
 import type { FailureModeDetail, FailureModeRow, FmeaHistoryView, FmeaItemView, FmeaProposalDetail, FmeaProposalRow, ManualTemplateDraft } from '@/api/types';
 import {
-  DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptPmCount, adoptSummary, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
+  DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, adoptCode, adoptPmCount, adoptSummary, nextManualCodes, bandColor, bandNameOf, bandOf, bandOfName, clipName, historyLine, isWorking, manualCode, pageLabel, pageLink,
   pollEvery, readyToFill, showRetry, toInput, usablePage,
 } from './fmea';
 import { DraftReview, startTicked } from './DraftReview';
@@ -343,5 +343,34 @@ describe('the words of the adopt, manuals and proposals screens (0.39.0)', () =>
     expect(tEn('fmea.draftReview.dismissRest')).toBe('Dismiss the rest');
     expect(tEn('fmea.manualReview.openPage')).toBe('Open page');
     expect(tEn('fmea.proposals.tryAgain')).toBe('Try again');
+  });
+});
+
+describe('the next free manual codes (0.39.0)', () => {
+  it('numbers on from the highest code in use', () => {
+    expect(nextManualCodes('PUMP', ['PUMP-M01', 'PUMP-M02'], 1)).toEqual(['PUMP-M03']);
+    expect(nextManualCodes('PUMP', ['PUMP-M01', 'PUMP-M07', 'FAN-M09', 'PUMP-12'], 2)).toEqual(['PUMP-M08', 'PUMP-M09']);
+    expect(nextManualCodes('PUMP', [], 2)).toEqual(['PUMP-M01', 'PUMP-M02']);
+    expect(nextManualCodes('PUMP', ['pump-m02'], 1)).toEqual(['PUMP-M03']);
+  });
+});
+
+describe('the manual review without PM rights (0.39.0)', () => {
+  const detail: FmeaProposalDetail = {
+    id: 'p3', kind: 'Manual', status: 'Ready', assetCategoryId: 'c1', categoryCode: 'PUMP', attachmentId: 'a1', fileName: 'pump.pdf', pageCount: 40, error: null,
+    items: [{ id: 'i1', sequence: 1, kind: 'Template', state: 'Open', createdId: null, payload: { name: 'Belt check', frequency: null, unit: null, trade: null, estimatedHours: null, page: null, quote: null, steps: [] } }],
+  };
+  const show = (canAdd: boolean) => renderHtml(createElement(ManualReview, { detail, canAdd, canDismiss: true, act: async () => true, onClose: () => undefined }));
+  it('hides Add ticked, starts unticked and lets the ticks choose what to dismiss', () => {
+    const html = show(false);
+    expect(html).not.toContain('Add ticked');
+    expect(html).toContain('Dismiss ticked');
+    expect((html.match(/checked=""/g) ?? []).length).toBe(0);
+    expect(html).not.toMatch(/<input[^>]*type="checkbox"[^>]*disabled/);
+  });
+  it('starts ticked with Add ticked for a person who can add', () => {
+    const html = show(true);
+    expect(html).toContain('Add ticked');
+    expect((html.match(/checked=""/g) ?? []).length).toBeGreaterThanOrEqual(1);
   });
 });

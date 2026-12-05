@@ -80,6 +80,27 @@ export const adoptCode = (categoryCode: string, modeSeq: number, taskSeq: number
 /** The code a manual's template starts from: the category's code, M and the template's number in the reading, two digits ("PUMP-M03"). */
 export const manualCode = (categoryCode: string, n: number) => `${categoryCode}-M${String(n).padStart(2, '0')}`;
 
+/**
+ * The next free manual codes: `{category}-M{nn}` numbered on from the highest one already used by a work template (so a second manual of the category
+ * never clashes with the first one's), skipping any code in use.
+ */
+export function nextManualCodes(categoryCode: string, used: string[], count: number): string[] {
+  const taken = new Set(used.map((c) => c.trim().toUpperCase()));
+  const prefix = `${categoryCode}-M`.toUpperCase();
+  let n = 0;
+  for (const c of taken) {
+    const m = c.startsWith(prefix) ? /^\d+$/.exec(c.slice(prefix.length)) : null;
+    if (m) n = Math.max(n, Number(m[0]));
+  }
+  const out: string[] = [];
+  while (out.length < count) {
+    n += 1;
+    const code = manualCode(categoryCode, n);
+    if (!taken.has(code.toUpperCase())) out.push(code);
+  }
+  return out;
+}
+
 /** How the adopt dialog names its two PM styles (the server reads them as PerAsset and RoundPerSite). */
 export type AdoptStyle = 'perAsset' | 'roundPerSite';
 export const ADOPT_STYLE_NAME: Record<AdoptStyle, AdoptStyleName> = { perAsset: 'PerAsset', roundPerSite: 'RoundPerSite' };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Group, Loader, Select, Stack, Switch, Tabs, Text } from '@mantine/core';
+import { Button, Group, Loader, Select, Stack, Switch, Tabs, Text, Tooltip } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,7 @@ import type { FmeaListResponse } from '@/api/types';
 import { aiOn, useAiStatus } from '@/components/aiStatus';
 import { PageHeader } from '@/components/PageHeader';
 import { TranslateButton } from '@/components/TranslateButton';
-import { notifyError, notifySuccess } from '@/components/utils';
+import { fmtDate, notifyError, notifySuccess } from '@/components/utils';
 import { FailureModeEditor } from './FailureModeEditor';
 import { ManualsTab } from './ManualsTab';
 import { ModesTable } from './ModesTable';
@@ -42,6 +42,8 @@ export function FmeaPage() {
   const { data: proposals } = useProposals({ categoryId }, canManage && aiOn(ai));
   const refreshProposals = useRefreshProposals();
   const [drafting, setDrafting] = useState(false);
+  const usedUp = !!ai && ai.limit > 0 && ai.used >= ai.limit;
+  const usedUpText = usedUp && ai ? t('fmea.aiDraftUsedUp', { limit: ai.limit, date: fmtDate(ai.renewsOn) }) : null;
   const draftOpen = !!proposals?.some((p) => p.kind === 'Draft' && (p.status === 'Queued' || p.status === 'Reading'));
   const setTab = (v: string | null) => v && setParams((prev) => { const next = new URLSearchParams(prev); if (v === 'modes') next.delete('tab'); else next.set('tab', v); return next; }, { replace: true });
   const askDraft = async () => {
@@ -53,7 +55,11 @@ export function FmeaPage() {
       <PageHeader title={categoryName || t('fmea.title')} subtitle={data?.categoryCode} crumbs={[{ label: t('fmea.title'), to: '/failure-modes' }, { label: categoryName || '…' }]}
         actions={canManage && <Group gap="xs">
           <TranslateButton list="failure-modes" refresh={[['fmea-modes'], ['fmea-mode']]} />
-          {aiOn(ai) && <Button variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={drafting} disabled={draftOpen} onClick={() => void askDraft()}>{t('fmea.aiDraft')}</Button>}
+          {aiOn(ai) && (
+            <Tooltip label={usedUpText} disabled={!usedUpText} multiline w={260} withArrow>
+              <span><Button variant="light" color="violet" leftSection={<IconSparkles size={16} />} loading={drafting} disabled={draftOpen || usedUp} onClick={() => void askDraft()}>{t('fmea.aiDraft')}</Button></span>
+            </Tooltip>
+          )}
           {tab === 'modes' && <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>{t('fmea.newMode')}</Button>}
         </Group>} />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
