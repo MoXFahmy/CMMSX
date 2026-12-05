@@ -37,6 +37,8 @@ export type QueuedChange = {
 export type LockoutType = 'lockout.apply' | 'lockout.verify' | 'lockout.remove';
 /** The purpose a signature file carries when it signs off the job's removed locks (0.40.0). */
 export const SIGN_OFF_PURPOSE = 'isolations-removed';
+/** The file name of that signature's picture: on the server copy it is how the lock sign-off is told from the job's completion signatures. */
+export const SIGN_OFF_FILE = 'signature-locks.png';
 
 export interface OutboxStore {
   list(userId: string): Promise<QueuedChange[]>;

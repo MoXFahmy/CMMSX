@@ -1,19 +1,20 @@
-import type { QueuedChange } from './outbox';
+import { SIGN_OFF_FILE, SIGN_OFF_PURPOSE, type QueuedChange } from './outbox';
 import { answered, failed } from '@/components/measure';
 import type { TechStep } from './types';
 
-type FileLike = { isSignature?: boolean; signedBy?: string | null };
+type FileLike = { isSignature?: boolean; signedBy?: string | null; fileName?: string };
 
 /**
  * Whether `name` has already signed this job: a signature on the server copy, or one still waiting to be sent (a queued
- * signature without a name is the technician's own, `myName`). Completing again after a refusal doesn't upload it twice.
+ * signature without a name is the technician's own, `myName`). The signature that signs off the locks (0.40.0) is not the job's: it
+ * is told by its purpose when queued and by its file name once saved. Completing again after a refusal doesn't upload it twice.
  */
 export function alreadySigned(name: string, files: FileLike[], queue: QueuedChange[], jobId: string, myName?: string): boolean {
   if (!name.trim()) return false;
-  if (files.some((f) => f.isSignature && f.signedBy === name)) return true;
+  if (files.some((f) => f.isSignature && f.fileName !== SIGN_OFF_FILE && f.signedBy === name)) return true;
   return queue.some((c) => {
-    const p = c.payload as { kind?: string; signedBy?: string | null } | null;
-    return c.workOrderId === jobId && c.type === 'photo.add' && p?.kind === 'signature' && (p.signedBy || myName) === name;
+    const p = c.payload as { kind?: string; signedBy?: string | null; purpose?: string } | null;
+    return c.workOrderId === jobId && c.type === 'photo.add' && p?.kind === 'signature' && p.purpose !== SIGN_OFF_PURPOSE && (p.signedBy || myName) === name;
   });
 }
 

@@ -5,6 +5,7 @@ import { StatusChip } from '@/components/StatusChip';
 import { CodeText } from '@/components/CodeText';
 import { fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { lockTone, permitShown, permitTone } from '@/pages/work/safetyTab';
+import { SIGN_OFF_FILE } from './outbox';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
 import { canApply, lockStateOf, nextActionOf, signOffChange, signOffDue } from './safety';
 import { useTech } from './useTech';
@@ -39,7 +40,7 @@ export function SafetySection({ job }: { job: TechJob }) {
     try {
       const blob = await pad.current?.toBlob();
       if (!blob) { notifyError(new Error(t('tech.safety.signFirst'))); return; }
-      await add(signOffChange(job.id), { blob, fileName: 'signature-locks.png' });
+      await add(signOffChange(job.id), { blob, fileName: SIGN_OFF_FILE });
       notifySuccess(t('techStock.saved'));
     } catch (e) { notifyError(e); }
   };
