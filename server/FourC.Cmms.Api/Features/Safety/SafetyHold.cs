@@ -17,7 +17,7 @@ public static class SafetyHold
     /// <summary>
     /// Called after the rows that may break the gate are saved. When the work order is In progress and the permit and lock part of its start gate
     /// fails at this moment (rows read whatever the caller's scope, B5), moves it On hold, "Waiting for a permit", with <paramref name="note"/>
-    /// through <c>ChangeStatusAsync</c> (so its history, e-mail and push are the ordinary ones), saves, and returns true. Otherwise changes
+    /// through <c>ChangeStatusAsync</c> (its history is the ordinary one; it sends no notice of its own, C24), saves, and returns true. Otherwise changes
     /// nothing and returns false. The note is a stored line, in English: <c>PermitGate.AddedHeld</c>, <c>SuspendedHeld</c> or <c>ClosedHeld</c>
     /// (<c>StoredText</c> shows it in the reader's language).
     /// </summary>

@@ -482,4 +482,28 @@ public class SafetyGateFlowTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains(whole, nested);
         Assert.Empty(ArabicCoverageTests.EnglishLeft(nested));
     }
+
+    [SkippableFact]
+    public async Task Bulk_refusals_reach_an_arabic_reader_in_arabic()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var gated = await HotWorkAsync(org);
+        var cancelled = await WorkAsync(org);
+        await Ok(await MoveAsync(org.Admin, cancelled, new { status = "Cancelled", cancelReasonId = await AnyCancelReasonAsync(org.Admin) }));
+        var missing = Guid.NewGuid();
+
+        org.Admin.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ar");
+        try
+        {
+            var bulked = await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders/bulk", new { ids = new[] { gated, cancelled, missing }, status = new { status = "InProgress" } }));
+            var reasons = bulked.GetProperty("skipped").EnumerateArray().ToDictionary(s => s.GetProperty("id").GetGuid(), s => s.GetProperty("reason").GetString()!);
+            Assert.StartsWith("لا يمكن بدء هذا العمل قبل إصدار تصريحه: ", reasons[gated]);
+            Assert.Equal("لا يمكن نقله من ملغى إلى قيد التنفيذ.", reasons[cancelled]);
+            Assert.Equal("غير موجود.", reasons[missing]);
+            // The type's name as the organization wrote it; nothing else in English.
+            Assert.All(reasons.Values, r => Assert.Empty(ArabicCoverageTests.EnglishLeft(r.Replace("Hot work", " "))));
+        }
+        finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
+    }
 }

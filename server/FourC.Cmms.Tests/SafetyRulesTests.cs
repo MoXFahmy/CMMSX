@@ -277,6 +277,10 @@ public class SafetyRulesTests(ApiFixture fx) : IClassFixture<ApiFixture>
             (Stored: PermitGate.AddedHeld, Arabic: "عُلّق العمل: أُضيف تصريح أو قفل أثناء تنفيذه."),
             (Stored: string.Format(PermitGate.SuspendedHeld, "PTW-00012", "Smoke seen"), Arabic: "أُوقف التصريح PTW-00012: Smoke seen"),
             (Stored: string.Format(PermitGate.ClosedHeld, "PTW-00012"), Arabic: "أُغلق التصريح PTW-00012"),
+            // CMX's own reasons (the sweep's, a failed gas test's) are shown in Arabic too, the readings as written.
+            (Stored: string.Format(PermitGate.SuspendedHeld, "PTW-00013", PermitNotices.ValidityEnded), Arabic: "أُوقف التصريح PTW-00013: انتهت مدة الصلاحية"),
+            (Stored: string.Format(PermitGate.SuspendedHeld, "PTW-00014", string.Format(PermitRules.GasOutOfLimits, string.Format(PermitRules.GasFailure, "O2", "17", "%", "19.5"))),
+                Arabic: "أُوقف التصريح PTW-00014: فحص الغاز خارج الحدود: O2 17 % (الحد 19.5)."),
         };
         var work = new List<Guid>();
         foreach (var (stored, _) in notes)
@@ -355,5 +359,70 @@ public class SafetyRulesTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.All(reasons, m => Assert.Empty(ArabicCoverageTests.EnglishLeft((m ?? "").Replace(number, " ").Replace(Breaker, " ").Replace("Hot work", " "))));
         }
         finally { org.Admin.DefaultRequestHeaders.AcceptLanguage.Clear(); }
+    }
+
+    [SkippableFact]
+    public async Task Finished_work_counts_no_missing_permit_as_open()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org);
+        await RequireAsync(fx, wo, "HOT");
+        await PermitAsync(fx, wo, "HOT", PermitStatus.Closed, Ago(180), Ago(60));
+        await IsolationAsync(fx, wo, Breaker, applied: Ago(170), verified: Ago(165), removed: Ago(70), signedOff: Ago(65));
+        foreach (var status in new[] { WorkOrderStatus.Completed, WorkOrderStatus.Closed })
+        {
+            await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wo).ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, status)));
+            // Its permit was issued and properly closed and its lock signed off: nothing is open, though a restart would need a new permit.
+            Assert.Equal(0, (await DetailAsync(org.Admin, wo)).GetProperty("safety").GetProperty("openItems").GetInt32());
+        }
+    }
+
+    [Fact]
+    public void A_long_reopen_note_is_cut_before_its_form()
+    {
+        const string items = "Hot work: no permit requested";
+        const string form = " Reopened and put on hold: " + items + ".";
+        var held = WorkOrderEndpoints.HoldNote(new string('n', 2500), items);
+        Assert.Equal(2000, held.Length);
+        Assert.Equal(new string('n', 2000 - form.Length) + form, held);
+        Assert.Equal("Pump seized" + form, WorkOrderEndpoints.HoldNote("Pump seized", items));
+        Assert.Equal(form.TrimStart(), WorkOrderEndpoints.HoldNote(null, items));
+        // Items that alone fill the room leave the note out; the form is still the plain one.
+        var many = WorkOrderEndpoints.HoldNote("Pump seized", new string('i', 1990));
+        Assert.True(many.Length <= 2000);
+        Assert.StartsWith("Reopened and put on hold: iii", many);
+    }
+
+    [SkippableFact]
+    public async Task A_permit_issued_while_the_work_is_cancelled_stops_the_cancel()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var reason = await AnyCancelReasonAsync(org.Admin);
+        Task<int> IssueNow(Guid permit) => DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PermitStatus.Issued).SetProperty(p => p.IssuedAt, Ago(1)).SetProperty(p => p.FirstIssuedAt, Ago(1))
+                .SetProperty(p => p.ValidTo, DateTimeOffset.UtcNow.AddHours(4))));
+        Task<PermitStatus> PermitStatusAsync(Guid permit) => DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).Select(p => p.Status).SingleAsync());
+
+        // Issued after the safety rows were read and before the permits to cancel were: the cancel sees it and is refused.
+        var early = await WorkAsync(org);
+        var earlyPermit = await PermitAsync(fx, early, "HOT", PermitStatus.Requested);
+        var touch = new TouchOnce(() => IssueNow(earlyPermit));
+        var c = await FlakyOnce.HostAsync(fx, touch, org.AdminEmail, "Passw0rd!x");
+        touch.Arm("FROM [WorkOrderIsolations]");
+        Assert.Equal([CancelBlocked], Texts(await ErrorsAsync(await MoveAsync(c, early, Cancel(reason))), "safety"));
+        Assert.True(touch.Fired);
+        Assert.Equal(("Open", PermitStatus.Issued), (await StatusAsync(org.Admin, early), await PermitStatusAsync(earlyPermit)));
+
+        // Issued just before the save: the permit's row version fails the save, and nothing is cancelled.
+        var late = await WorkAsync(org);
+        var latePermit = await PermitAsync(fx, late, "HOT", PermitStatus.Requested);
+        var lateTouch = new TouchOnce(() => IssueNow(latePermit));
+        var c2 = await FlakyOnce.HostAsync(fx, lateTouch, org.AdminEmail, "Passw0rd!x");
+        lateTouch.Arm("UPDATE [Permits]");
+        Assert.Equal(System.Net.HttpStatusCode.Conflict, (await MoveAsync(c2, late, Cancel(reason))).StatusCode);
+        Assert.True(lateTouch.Fired);
+        Assert.Equal(("Open", PermitStatus.Issued), (await StatusAsync(org.Admin, late), await PermitStatusAsync(latePermit)));
     }
 }

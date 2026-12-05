@@ -161,13 +161,14 @@ public static partial class WorkGroups
             {
                 string? reason = null;
                 if (w.Status == input.Status) continue;
+                // Translated once, where each reason is made: the fixed sentences whole, the status refusal message by message.
                 if (!WorkOrderWorkflow.CanTransition(w.Status, input.Status))
-                    reason = $"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(input.Status.ToString()).ToLowerInvariant()}.";
-                else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, input.Status) && !canClose) reason = "You can't close, cancel or reopen closed work orders.";
-                else if (input.Status == WorkOrderStatus.OnHold && input.HoldReason is null) reason = "Choose why the work is on hold.";
+                    reason = Translator.T($"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(input.Status.ToString()).ToLowerInvariant()}.");
+                else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, input.Status) && !canClose) reason = Translator.T("You can't close, cancel or reopen closed work orders.");
+                else if (input.Status == WorkOrderStatus.OnHold && input.HoldReason is null) reason = Translator.T("Choose why the work is on hold.");
                 else if (await WorkOrderEndpoints.ChangeStatusAsync(db, ctx, mail, settings, w, change, ct) is { IsValid: false } v)
                     reason = string.Join(" ", v.Messages.Select(m => Translator.T(m))); // each message translated on its own, then joined
-                if (reason is not null) refused.Add(new { w.Id, w.Number, Reason = Translator.T(reason) });
+                if (reason is not null) refused.Add(new { w.Id, w.Number, Reason = reason });
                 else if (WorkOrderEndpoints.HeldNote(db, w, input.Status) is { } note) held.Add(new { w.Id, w.Number, Reason = StoredText.Show(note) }); // a stored line, the group's note in front
                 else changed++;
             }

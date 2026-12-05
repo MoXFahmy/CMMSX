@@ -89,6 +89,8 @@ public static partial class StoredText
         ["Skipped: {0}"] = [Value.Translated], ["Waiting: {0}"] = [Value.Translated], ["the asset is {0}"] = [Value.Translated],
         [PermitGate.ReopenHeld] = [Value.Items], [PermitGate.ReopenHeldAfterNote] = [Value.Note, Value.Items],
         [PermitGate.SkippedAfterNote] = [Value.Note, Value.Count],
+        // The suspend reason: CMX's own ("Validity ended", "Gas test out of limits: …") in the reader's language, a person's as written (0.40.0).
+        [PermitGate.SuspendedHeld] = [Value.Written, Value.Translated],
     };
 
     private sealed record Form(Regex Pattern, string Arabic, Value[] Values);

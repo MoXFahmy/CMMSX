@@ -235,7 +235,11 @@ public static class WorkOrderEndpoints
                     Reasons = (startBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
                     CompleteReasons = (completeBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
                 },
-                OpenItems = (startBlock?.PermitItems.Count ?? 0) + (completeBlock?.LockItems.Count ?? 0) + safetyRows.Steps.Count(t => t.HazardId is not null && !StepRules.Answered(t)),
+                // What is still open: the start items only while the work can still start (finished work's permit is properly closed, not missing).
+                OpenItems = (w.Status is WorkOrderStatus.Open or WorkOrderStatus.InProgress or WorkOrderStatus.OnHold
+                        ? (startBlock?.PermitItems.Count ?? 0) + safetyRows.Steps.Count(t => t.HazardId is not null && !StepRules.Answered(t))
+                        : 0)
+                    + (completeBlock?.LockItems.Count ?? 0),
                 SiteLocked = PermitGate.SiteLocks(safetyRows.Permits, safetyRows.Isolations),
             };
             var recipients = w.RecipientIds.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => w.RecipientIds.Contains(u.Id) && u.TenantId == db.CurrentTenantId)
@@ -391,7 +395,7 @@ public static class WorkOrderEndpoints
             // A lock that was ever applied or a permit that was ever issued stays on the record (0.40.0, B3); the rest goes or follows the work order.
             var safety = await SafetyRows.LoadAsync(db, w, ct);
             if (PermitGate.DeleteBlocks(safety.Permits, safety.Isolations)) throw new DomainException(PermitGate.DeleteBlocked);
-            // Its permits (none was ever issued) go with it: a site-limited reader's filter would hide them, an unlimited one's would not.
+            // Its never-issued permits are deleted with it (soft); its never-applied rows and requirements stay, hidden with the work order.
             db.Permits.RemoveRange(await db.Permits.Where(p => p.WorkOrderId == id).ToListAsync(ct));
             db.WorkOrders.Remove(w);
             // Its request waits again for a decision (an accepted one stays closed); nothing waits for the requester any more, and their link stops working.
@@ -471,13 +475,14 @@ public static class WorkOrderEndpoints
                 string? heldNote = null;
                 if (input.Status is { } st)
                 {
+                    // Every refusal in the reader's language, each message on its own (as the group and the phone do); the held note stays English, the web reads it.
                     if (!WorkOrderWorkflow.CanTransition(w.Status, st.Status))
-                        reason = $"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(st.Status.ToString()).ToLowerInvariant()}.";
-                    else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, st.Status) && !canClose) reason = "You can't close, cancel or reopen closed work orders.";
-                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = string.Join(" ", v.Messages);
+                        reason = Translator.T($"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(st.Status.ToString()).ToLowerInvariant()}.");
+                    else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, st.Status) && !canClose) reason = Translator.T("You can't close, cancel or reopen closed work orders.");
+                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = string.Join(" ", v.Messages.Select(m => Translator.T(m)));
                     else heldNote = HeldNote(db, w, st.Status);
                 }
-                else if (w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) reason = "Reopen it first.";
+                else if (w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) reason = Translator.T("Reopen it first.");
                 else if (input.Priority is { } priority)
                 {
                     var before = w.Priority;
@@ -495,7 +500,7 @@ public static class WorkOrderEndpoints
                 else if (heldNote is not null) held.Add(new BulkSkip(w.Id, w.Number, heldNote));
                 else updated++;
             }
-            skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", "Not found.")));
+            skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", Translator.T("Not found."))));
             await db.SaveChangesAsync(ct);
             return Results.Ok(new WorkOrderBulkResult(updated, skipped, held));
         }).RequirePermission(Permissions.WorkOrdersView);
@@ -701,7 +706,7 @@ public static class WorkOrderEndpoints
         string? heldNote = null;
         if (input.Status is WorkOrderStatus.InProgress or WorkOrderStatus.Completed && input.Status != w.Status)
         {
-            var rows = await SafetyRows.LoadAsync(db, w, ct);
+            var rows = await SafetyRows.LoadAsync(db, w, ct, gateOnly: true);
             if (input.Status == WorkOrderStatus.Completed)
             {
                 if (StepRules.CompleteSafetyBlock(rows.Steps) is { } steps) v.Add("tasks", steps);
@@ -722,17 +727,25 @@ public static class WorkOrderEndpoints
                         var held = PermitGate.StartBlock(rows.EnglishRequirements, rows.Permits, rows.Isolations, at)
                             ?? throw new InvalidOperationException("The start gate refused in one language and not in English.");
                         var items = string.Join("; ", held.PermitItems.Concat(held.LockItems));
-                        heldNote = Cut(note is null ? string.Format(PermitGate.ReopenHeld, items) : string.Format(PermitGate.ReopenHeldAfterNote, note, items), 2000);
+                        heldNote = HoldNote(note, items);
                     }
                     else foreach (var message in start.Messages) v.Add("safety", message);
                 }
             }
         }
         // Cancelling (0.40.0, B3): refused while a lock is on or a permit is Issued or Suspended; its Requested and Approved permits are cancelled below.
+        // The live permits are loaded tracked once, here: the check and the cancel below read the same rows, and their row versions guard the save,
+        // so a permit issued meanwhile fails the save instead of leaving cancelled work with an issued permit.
+        List<Permit> livePermits = [];
         if (input.Status == WorkOrderStatus.Cancelled && w.Status != WorkOrderStatus.Cancelled)
         {
             var rows = await SafetyRows.LoadAsync(db, w, ct);
-            if (PermitGate.CancelBlocks(rows.Permits, rows.Isolations)) v.Add("safety", PermitGate.CancelBlocked);
+            livePermits = await db.Permits.IgnoreQueryFilters()
+                .Where(p => p.TenantId == w.TenantId && p.WorkOrderId == w.Id && !p.IsDeleted
+                    && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended))
+                .ToListAsync(ct);
+            if (PermitGate.CancelBlocks(rows.Permits, rows.Isolations) || livePermits.Any(p => p.Status is PermitStatus.Issued or PermitStatus.Suspended))
+                v.Add("safety", PermitGate.CancelBlocked);
         }
         if (input.Status == WorkOrderStatus.Completed)
         {
@@ -805,7 +818,7 @@ public static class WorkOrderEndpoints
         if (input.Status == WorkOrderStatus.Cancelled)
         {
             // Its permits that nobody has issued go with it, with the person who cancelled the work (0.40.0, B3); its requirements stay.
-            foreach (var permit in await db.Permits.Where(p => p.WorkOrderId == w.Id && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved)).ToListAsync(ct))
+            foreach (var permit in livePermits.Where(p => p.Status is PermitStatus.Requested or PermitStatus.Approved))
             {
                 permit.Status = PermitStatus.Cancelled;
                 permit.CancelledAt = now;
@@ -818,6 +831,18 @@ public static class WorkOrderEndpoints
         if (w.PmScheduleId is not null && input.Status is WorkOrderStatus.Completed or WorkOrderStatus.Cancelled)
             await PmGenerator.OnWorkOrderFinishedAsync(db, w, ct);
         return v;
+    }
+
+    /// <summary>
+    /// The reopen hold note (B1), at most 2,000 characters: the person's note is shortened first, by the room the form and its items need, so the stored
+    /// form stays whole (StoredText and the web read it by its form). Items that alone fill the room leave the note out.
+    /// </summary>
+    internal static string HoldNote(string? note, string items)
+    {
+        const int max = 2000;
+        var room = max - string.Format(PermitGate.ReopenHeldAfterNote, "", items).Length;
+        var kept = note is null || room <= 0 ? null : (note.Length > room ? note[..room] : note).TrimEnd();
+        return string.IsNullOrEmpty(kept) ? Cut(string.Format(PermitGate.ReopenHeld, items), max)! : string.Format(PermitGate.ReopenHeldAfterNote, kept, items);
     }
 
     /// <summary>
@@ -963,7 +988,7 @@ public static class WorkOrderEndpoints
         var started = at ?? now; // work recorded offline started when it was done
         // Not before the safety steps are answered (0.13.0), nor before the permits are issued and the locks on and checked at that time (0.40.0);
         // the work just stays open. The rows are read whatever the caller's scope (B5); the steps are tracked, so the one just answered counts.
-        var rows = await SafetyRows.LoadAsync(db, db.CurrentTenantId!.Value, workOrderId, ct);
+        var rows = await SafetyRows.LoadAsync(db, db.CurrentTenantId!.Value, workOrderId, ct, gateOnly: true);
         if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is not null || PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, started) is not null) return;
         // One guarded update, so two steps ticked at the same moment start the work once instead of clashing on the row version.
         var moved = await db.WorkOrders.Where(x => x.Id == workOrderId && x.Status == WorkOrderStatus.Open).ExecuteUpdateAsync(s => s

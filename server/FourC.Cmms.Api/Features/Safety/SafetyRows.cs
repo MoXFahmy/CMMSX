@@ -22,9 +22,15 @@ public sealed record SafetyRowSet(IReadOnlyList<WorkOrderTask> Steps, IReadOnlyL
 /// </summary>
 public static class SafetyRows
 {
-    public static Task<SafetyRowSet> LoadAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct) => LoadAsync(db, w.TenantId, w.Id, ct);
+    public static Task<SafetyRowSet> LoadAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct, bool gateOnly = false) =>
+        LoadAsync(db, w.TenantId, w.Id, ct, gateOnly);
 
-    public static async Task<SafetyRowSet> LoadAsync(CmmsDbContext db, Guid tenantId, Guid workOrderId, CancellationToken ct)
+    /// <summary>
+    /// <paramref name="gateOnly"/>: the rows are for the start or completion gate only, which reads permits only for the types the work requires; with
+    /// none required the permits aren't read (one query fewer per move for an organization with no safety set-up). Cancel, delete, site and the
+    /// detail view need every permit and leave it off.
+    /// </summary>
+    public static async Task<SafetyRowSet> LoadAsync(CmmsDbContext db, Guid tenantId, Guid workOrderId, CancellationToken ct, bool gateOnly = false)
     {
         // Tracking on purpose: the step answered earlier in this request (not yet saved) is the instance this query returns.
         var steps = await db.WorkOrderTasks.IgnoreQueryFilters()
@@ -49,7 +55,7 @@ public static class SafetyRows
             requirements = ordered.Select(x => new GateRequirement(x.Id, x.Picked)).ToList();
             english = ordered.Select(x => new GateRequirement(x.Id, x.Name)).ToList();
         }
-        var permits = await db.Permits.IgnoreQueryFilters().AsNoTracking()
+        var permits = gateOnly && typeIds.Count == 0 ? [] : await db.Permits.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.TenantId == tenantId && p.WorkOrderId == workOrderId && !p.IsDeleted)
             .Select(p => new GatePermit(p.Id, p.PermitTypeId, p.Number, p.Status, p.IssuedAt, p.ValidTo, p.FirstIssuedAt))
             .ToListAsync(ct);
