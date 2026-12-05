@@ -25,8 +25,8 @@ public sealed record PlanItemView(Guid Id, int Sequence, string Kind, Guid? Haza
 /// Safety plans (0.40.0): a work template's (hazards and permit types; read with <c>pm.view</c>), an asset's (also isolation points on its site;
 /// read with <c>assets.view</c>), both changed with <c>permits.manage</c>; and a work order's own copy, read with <c>workorders.view</c>, added to
 /// with <c>workorders.edit</c> (by hand or "Add from the plan") and removed from with <c>permits.manage</c> (C22). Adding a permit type or an
-/// isolation point to work in progress holds it until its permits and locks are in place (B2); adding a hazard never does. Inactive library items
-/// are accepted (the pickers hide them) and repeats are ignored.
+/// isolation point to work in progress holds it until its permits and locks are in place (B2); adding a hazard never does. A newly chosen
+/// inactive library item is refused as unknown, as an inactive code is (<c>Codes.CheckAsync</c>); one already on the plan stays, and repeats are ignored.
 /// </summary>
 public static class SafetyPlanEndpoints
 {
@@ -38,6 +38,7 @@ public static class SafetyPlanEndpoints
     internal const string PointOffAssetSite = "The isolation point must be on the asset's site.";
     internal const string PointOffWorkOrderSite = "The isolation point must be on the work order's site.";
     internal const string LockUsed = "This lock was used on this work order, so it stays on its record.";
+    internal const string TypeHasLivePermit = "This permit type has a live permit on this work order. Close or cancel the permit first.";
 
     /// <summary>An item as a plan holds it: one of the three ids.</summary>
     private readonly record struct Key(Guid? HazardId, Guid? PermitTypeId, Guid? IsolationPointId)
@@ -70,10 +71,10 @@ public static class SafetyPlanEndpoints
         g.MapPost("/{id:guid}/safety-items", async (Guid id, SafetyItemsInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
             if (!await db.PmTasks.AnyAsync(t => t.Id == id, ct)) return Results.NotFound();
-            var (v, items) = await CheckAsync(db, input, null, ct);
+            var (v, items, inactive) = await CheckAsync(db, input, null, ct);
             if (!v.IsValid) return v.Problem();
             var plan = await db.PmTaskSafetyItems.Where(x => x.PmTaskId == id).ToListAsync(ct);
-            var fresh = Fresh(v, items, plan.Select(x => new Key(x.HazardId, x.PermitTypeId, null)));
+            var fresh = Fresh(v, items, plan.Select(x => new Key(x.HazardId, x.PermitTypeId, null)), inactive);
             if (!v.IsValid) return v.Problem();
             var next = plan.Select(x => x.Sequence).DefaultIfEmpty(0).Max();
             foreach (var i in fresh)
@@ -112,10 +113,10 @@ public static class SafetyPlanEndpoints
         {
             var site = await db.Assets.Where(a => a.Id == id).Select(a => (Guid?)a.SiteId).FirstOrDefaultAsync(ct);
             if (site is null) return Results.NotFound();
-            var (v, items) = await CheckAsync(db, input, (site.Value, PointOffAssetSite), ct);
+            var (v, items, inactive) = await CheckAsync(db, input, (site.Value, PointOffAssetSite), ct);
             if (!v.IsValid) return v.Problem();
             var plan = await db.AssetSafetyItems.Where(x => x.AssetId == id).ToListAsync(ct);
-            var fresh = Fresh(v, items, plan.Select(x => new Key(x.HazardId, x.PermitTypeId, x.IsolationPointId)));
+            var fresh = Fresh(v, items, plan.Select(x => new Key(x.HazardId, x.PermitTypeId, x.IsolationPointId)), inactive);
             if (!v.IsValid) return v.Problem();
             var next = plan.Select(x => x.Sequence).DefaultIfEmpty(0).Max();
             foreach (var i in fresh)
@@ -202,7 +203,7 @@ public static class SafetyPlanEndpoints
         {
             await WorkOrderEndpoints.RequireOpenAsync(db, id, ct);
             var site = await db.WorkOrders.Where(x => x.Id == id).Select(x => x.SiteId).FirstAsync(ct);
-            var (v, items) = await CheckAsync(db, input, (site, PointOffWorkOrderSite), ct);
+            var (v, items, inactive) = await CheckAsync(db, input, (site, PointOffWorkOrderSite), ct);
             if (!v.IsValid) return v.Problem();
             var hazardIds = Ids(items, i => i.HazardId);
             var hazards = await db.Hazards.AsNoTracking().Where(h => hazardIds.Contains(h.Id)).ToDictionaryAsync(h => h.Id, ct);
@@ -215,7 +216,7 @@ public static class SafetyPlanEndpoints
                 var present = await SafetyPlans.PresentAsync(db, w, saved: true, tk);
                 var limits = new Validator();
                 var fresh = Fresh(limits, items, present.Hazards.Select(h => new Key(h, null, null))
-                    .Concat(present.Types.Select(t => new Key(null, t, null))).Concat(present.Points.Select(p => new Key(null, null, p))));
+                    .Concat(present.Types.Select(t => new Key(null, t, null))).Concat(present.Points.Select(p => new Key(null, null, p))), inactive);
                 if (!limits.IsValid) return limits.Problem();
                 var (step, row) = (present.NextStep, present.NextRow);
                 foreach (var i in fresh)
@@ -247,12 +248,16 @@ public static class SafetyPlanEndpoints
             }, ct);
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
-        // Removing needs permits.manage (C22). Neither removal can hold work: the gate only gets easier.
+        // Removing needs permits.manage (C22). Neither removal can hold work: the gate only gets easier. A permit type stays required while the work
+        // order has a live permit of it, so the permit stays on the Safety tab (it is listed under its requirement).
         g.MapDelete("/{id:guid}/permit-requirements/{reqId:guid}", async (Guid id, Guid reqId, CmmsDbContext db, CancellationToken ct) =>
         {
             await WorkOrderEndpoints.RequireOpenAsync(db, id, ct);
             var requirement = await db.WorkOrderPermitRequirements.FirstOrDefaultAsync(x => x.Id == reqId && x.WorkOrderId == id, ct);
             if (requirement is null) return Results.NotFound();
+            if (await db.Permits.AnyAsync(p => p.WorkOrderId == id && p.PermitTypeId == requirement.PermitTypeId
+                    && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended), ct))
+                throw new DomainException(TypeHasLivePermit, 409);
             db.WorkOrderPermitRequirements.Remove(requirement);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -276,44 +281,64 @@ public static class SafetyPlanEndpoints
 
     /// <summary>
     /// The items, each once, checked against the library as the person sees it: each names exactly one thing and it exists. <paramref name="points"/>
-    /// is the site points must be on and the sentence when one isn't; null where a plan holds no points (a template).
+    /// is the site points must be on and the sentence when one isn't; null where a plan holds no points (a template). <c>Inactive</c> holds the
+    /// items whose library entry is inactive: <see cref="Fresh"/> refuses those the plan doesn't already hold.
     /// </summary>
-    private static async Task<(Validator Validator, List<SafetyItemInput> Items)> CheckAsync(CmmsDbContext db, SafetyItemsInput input, (Guid Site, string OffSite)? points,
-        CancellationToken ct)
+    private static async Task<(Validator Validator, List<SafetyItemInput> Items, HashSet<Key> Inactive)> CheckAsync(CmmsDbContext db, SafetyItemsInput input,
+        (Guid Site, string OffSite)? points, CancellationToken ct)
     {
         var v = new Validator();
+        var inactive = new HashSet<Key>();
         var items = (input.Items ?? []).Where(i => i is not null).DistinctBy(Key.Of).ToList();
         if (items.Any(i => (i.HazardId is null ? 0 : 1) + (i.PermitTypeId is null ? 0 : 1) + (i.IsolationPointId is null ? 0 : 1) != 1))
         {
             v.Add("items", OneOfEach);
-            return (v, items);
+            return (v, items, inactive);
         }
         if (points is null && items.Any(i => i.IsolationPointId is not null))
         {
             v.Add("items", TemplateHoldsNoPoints);
-            return (v, items);
+            return (v, items, inactive);
         }
         var hazardIds = Ids(items, i => i.HazardId);
-        if (hazardIds.Count > 0 && await db.Hazards.CountAsync(h => hazardIds.Contains(h.Id), ct) != hazardIds.Count) v.Add("items", UnknownHazard);
+        if (hazardIds.Count > 0)
+        {
+            var found = await db.Hazards.Where(h => hazardIds.Contains(h.Id)).Select(h => new { h.Id, h.IsActive }).ToListAsync(ct);
+            if (found.Count != hazardIds.Count) v.Add("items", UnknownHazard);
+            inactive.UnionWith(found.Where(h => !h.IsActive).Select(h => new Key(h.Id, null, null)));
+        }
         var typeIds = Ids(items, i => i.PermitTypeId);
-        if (typeIds.Count > 0 && await db.PermitTypes.CountAsync(t => typeIds.Contains(t.Id), ct) != typeIds.Count) v.Add("items", UnknownPermitType);
+        if (typeIds.Count > 0)
+        {
+            var found = await db.PermitTypes.Where(t => typeIds.Contains(t.Id)).Select(t => new { t.Id, t.IsActive }).ToListAsync(ct);
+            if (found.Count != typeIds.Count) v.Add("items", UnknownPermitType);
+            inactive.UnionWith(found.Where(t => !t.IsActive).Select(t => new Key(null, t.Id, null)));
+        }
         var pointIds = Ids(items, i => i.IsolationPointId);
         if (pointIds.Count > 0 && points is { } on)
         {
-            var sites = await db.IsolationPoints.Where(p => pointIds.Contains(p.Id)).Select(p => p.SiteId).ToListAsync(ct);
-            if (sites.Count != pointIds.Count) v.Add("items", UnknownPoint);
-            else if (sites.Any(s => s != on.Site)) v.Add("items", on.OffSite);
+            var found = await db.IsolationPoints.Where(p => pointIds.Contains(p.Id)).Select(p => new { p.Id, p.SiteId, p.IsActive }).ToListAsync(ct);
+            if (found.Count != pointIds.Count) v.Add("items", UnknownPoint);
+            else if (found.Any(p => p.SiteId != on.Site)) v.Add("items", on.OffSite);
+            inactive.UnionWith(found.Where(p => !p.IsActive).Select(p => new Key(null, null, p.Id)));
         }
-        return (v, items);
+        return (v, items, inactive);
     }
 
     private static List<Guid> Ids(IEnumerable<SafetyItemInput> items, Func<SafetyItemInput, Guid?> id) => items.Select(id).OfType<Guid>().Distinct().ToList();
 
-    /// <summary>The items the plan doesn't hold yet; the plan's limits are checked on what it would hold with them.</summary>
-    private static List<SafetyItemInput> Fresh(Validator v, List<SafetyItemInput> items, IEnumerable<Key> plan)
+    /// <summary>
+    /// The items the plan doesn't hold yet. Each must be active (an inactive one is refused as unknown, as an inactive code is; one the plan already
+    /// holds stays); the plan's limits are checked on what it would hold with them.
+    /// </summary>
+    private static List<SafetyItemInput> Fresh(Validator v, List<SafetyItemInput> items, IEnumerable<Key> plan, IReadOnlySet<Key> inactive)
     {
         var held = plan.ToHashSet();
         var fresh = items.Where(i => !held.Contains(Key.Of(i))).ToList();
+        var off = fresh.Select(Key.Of).Where(inactive.Contains).ToList();
+        if (off.Any(k => k.HazardId is not null)) v.Add("items", UnknownHazard);
+        if (off.Any(k => k.PermitTypeId is not null)) v.Add("items", UnknownPermitType);
+        if (off.Any(k => k.IsolationPointId is not null)) v.Add("items", UnknownPoint);
         var all = held.Concat(fresh.Select(Key.Of)).ToList();
         if (all.Count(k => k.HazardId is not null) > SafetyPlans.MaxHazards) v.Add("items", SafetyPlans.TooManyHazards);
         if (all.Count(k => k.IsolationPointId is not null) > SafetyPlans.MaxIsolationPoints) v.Add("items", SafetyPlans.TooManyPoints);

@@ -21,6 +21,7 @@ public class SafetyPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private const string Skipped2 = "2 isolation points of the plan are on another site and were left out.";
     private const string Skipped2Ar = "2 من نقاط العزل في الخطة في موقع آخر ولم تُضَف.";
     private const string Held = "Put on hold: a permit or lock was added while the work was in progress.";
+    private const string LivePermit = "This permit type has a live permit on this work order. Close or cancel the permit first.";
 
     private static DateTimeOffset Ago(int minutes)
     {
@@ -279,6 +280,41 @@ public class SafetyPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Inactive_items_are_refused_when_newly_chosen()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (hotHazard, hotType, point) = (await HazardAsync(org, "HOT"), await TypeAsync(org, "HOT"), await PointAsync(fx, org.Site, "OFF-1"));
+        var (kept, other) = (await AssetAsync(org.Admin, org.Site, "Boiler"), await AssetAsync(org.Admin, org.Site, "Dryer"));
+        await Ok(await AddAsync(org.Admin, AssetPlan(kept), Hazard(hotHazard), Type(hotType), Point(point)));
+        await DbAsync(fx, async db =>
+        {
+            (await db.Hazards.IgnoreQueryFilters().SingleAsync(h => h.Id == hotHazard)).IsActive = false;
+            (await db.PermitTypes.IgnoreQueryFilters().SingleAsync(t => t.Id == hotType)).IsActive = false;
+            (await db.IsolationPoints.IgnoreQueryFilters().SingleAsync(p => p.Id == point)).IsActive = false;
+            return await db.SaveChangesAsync();
+        });
+
+        // Already on a plan: they stay, and sending them again changes nothing.
+        Assert.Equal(0, (await Ok(await AddAsync(org.Admin, AssetPlan(kept), Hazard(hotHazard), Type(hotType), Point(point)))).GetProperty("added").GetInt32());
+        Assert.Equal(3, (await Ok(await org.Admin.GetAsync($"/api/assets/{kept}/safety"))).GetProperty("items").GetArrayLength());
+
+        // Newly chosen on an asset's, a template's or a work order's plan: refused as unknown, as an inactive code is, and nothing is added.
+        Assert.Equal("Unknown hazard.", await RefusalAsync(await AddAsync(org.Admin, AssetPlan(other), Hazard(hotHazard))));
+        Assert.Equal("Unknown permit type.", await RefusalAsync(await AddAsync(org.Admin, AssetPlan(other), Type(hotType))));
+        Assert.Equal("Unknown isolation point.", await RefusalAsync(await AddAsync(org.Admin, AssetPlan(other), Point(point))));
+        Assert.Equal(0, (await Ok(await org.Admin.GetAsync($"/api/assets/{other}/safety"))).GetProperty("items").GetArrayLength());
+        Assert.Equal("Unknown permit type.", await RefusalAsync(await AddAsync(org.Admin, TemplatePlan(await TemplateAsync(org.Admin, "DRY1")), Type(hotType))));
+        var wo = await RunningAsync(org);
+        Assert.Equal("Unknown permit type.", await RefusalAsync(await AddAsync(org.Admin, WorkOrderPlan(wo), Hazard(await HazardAsync(org, "ELEC")), Type(hotType))));
+        Assert.Equal("Unknown hazard.", await RefusalAsync(await AddAsync(org.Admin, WorkOrderPlan(wo), Hazard(hotHazard))));
+        Assert.Equal("Unknown isolation point.", await RefusalAsync(await AddAsync(org.Admin, WorkOrderPlan(wo), Point(point))));
+        var copy = await CopyAsync(wo);
+        Assert.Equal((0, 0, 0), (copy.Hazards.Count, copy.Requirements.Count, copy.Rows.Count));
+        Assert.Equal(("InProgress", (string?)null), await StateAsync(org.Admin, wo));
+    }
+
+    [SkippableFact]
     public async Task Plan_changes_leave_existing_work_orders_alone()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
@@ -359,6 +395,18 @@ public class SafetyPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.Forbidden, (await planner.DeleteAsync($"/api/work-orders/{wo}/permit-requirements/{requirement}")).StatusCode);
         // A lock that went on stays on the record.
         Assert.Equal("This lock was used on this work order, so it stays on its record.", await RefusalAsync(await org.Admin.DeleteAsync($"/api/work-orders/{wo}/isolations/{used}")));
+
+        // A permit type stays required while it has a live permit on the work order (the permit is listed under its requirement).
+        var permit = await PermitAsync(fx, wo, "HOT", PermitStatus.Requested);
+        var conflict = await org.Admin.DeleteAsync($"/api/work-orders/{wo}/permit-requirements/{requirement}");
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Equal(LivePermit, JsonDocument.Parse(await conflict.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString());
+        Assert.Equal([("HOT", SafetySource.Added)], (await CopyAsync(wo)).Requirements.ToArray());
+        await DbAsync(fx, async db =>
+        {
+            (await db.Permits.IgnoreQueryFilters().SingleAsync(p => p.Id == permit)).Status = PermitStatus.Cancelled;
+            return await db.SaveChangesAsync();
+        });
 
         // The planned point that wasn't needed blocks completion until it is removed (B4).
         await Ok(await org.Admin.DeleteAsync($"/api/work-orders/{wo}/permit-requirements/{requirement}"));

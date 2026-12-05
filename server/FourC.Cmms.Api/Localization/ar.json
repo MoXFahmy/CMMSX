@@ -2052,5 +2052,6 @@
  "A work template's safety plan holds hazards and permit types only.": "تضم خطة السلامة لقالب العمل المخاطر وأنواع التصاريح فقط.",
  "The isolation point must be on the asset's site.": "يجب أن تكون نقطة العزل في موقع الأصل.",
  "The isolation point must be on the work order's site.": "يجب أن تكون نقطة العزل في موقع أمر العمل.",
- "This lock was used on this work order, so it stays on its record.": "استُخدم هذا القفل في أمر العمل هذا، لذا يبقى في سجله."
+ "This lock was used on this work order, so it stays on its record.": "استُخدم هذا القفل في أمر العمل هذا، لذا يبقى في سجله.",
+ "This permit type has a live permit on this work order. Close or cancel the permit first.": "لنوع التصريح هذا تصريح قائم في أمر العمل هذا. أغلق التصريح أو ألغِه أولًا."
 }
