@@ -18,7 +18,7 @@ hand.**
 |---|---|
 | **Set up permit types, hazards, isolation points and safety plans** (`permits.manage`) | Edit the library and the plans on templates and assets; remove a permit requirement or a lock row from a work order. |
 | **Approve permits** (`permits.approve`) | Approve a requested permit; cancel one before it is issued. |
-| **Issue, suspend, close and re-issue permits** (`permits.issue`) | Issue and re-issue, suspend, close, record gas tests. |
+| **Issue, suspend, close and re-issue permits** (`permits.issue`) | Issue and re-issue, suspend, close, record gas tests, and cancel a permit before it is issued. |
 
 The rest uses permissions that already exist: asking for a permit, applying and checking locks and signing off use *Execute work orders*; seeing
 permits, the board and the reports uses *View work orders*; adding hazards, permit types or points to one work order uses *Edit work orders*.
@@ -92,7 +92,7 @@ whole organization and follows the numbering settings).
    - sets **valid until** (never in the past, never longer than the type's longest validity);
    - signs, and so do the receiver (the holder) and each extra role. Signatures are drawn with a finger or a mouse.
 4. **Suspend** (the issuer side, or the holder's own user), with a reason. **Re-issue** repeats the questions, gas test and signatures as a new round.
-5. **Close**: the holder's hand-back signature and the issuer's. **Cancel**: before it is issued, with a reason, by the requester or an approver.
+5. **Close**: the holder's hand-back signature and the issuer's. **Cancel**: before it is issued, with a reason, by the requester, an approver or an issuer.
 
 A later **gas test outside its limits** on an Issued permit suspends it at once ("Gas test out of limits: ..."). A permit **past its valid-until time
 is Suspended** by a check that runs every minute ("Validity ended"); the start check does not wait for it, so an expired permit is refused at once. **30
@@ -179,3 +179,70 @@ Loading the sample data now also makes the standard lists, two points on the sam
 pump, and three permits: one **Requested** on an open work order, one **Issued** (valid for 8 hours from loading) on running work with both locks on
 and checked, and one **Closed** with its whole history. The signatures carry names but no pictures. The sample's history has no work in progress,
 so the next open work order is started to carry the Issued permit. Organizations that already loaded the sample are unchanged.
+
+## Rules worth knowing
+
+- **Retired items.** A hazard, permit type or isolation point that has been made inactive can't be newly added to a plan or a work order (it is refused
+  as unknown) and is not copied. One already on a plan stays there.
+- **A requirement stays while a permit is live.** A required permit type can't be removed from a work order while a Requested, Approved, Issued or
+  Suspended permit of that type is on it ("This permit type has a live permit on this work order. Close or cancel the permit first."). A lock row that
+  was ever applied can't be removed either ("This lock was used on this work order, so it stays on its record.").
+- **Signatures stay.** The drawn signature of a permit or of a lock sign-off is part of the safety record and can't be deleted ("This signature is part
+  of a safety record and can't be deleted.").
+- **Duplicate.** Duplicating a work order does not copy its hazard steps; the new work order gets its hazards from its own safety plan, once each.
+- **A queued lock action for a lock row that was removed later** is refused on sync: "This isolation point is no longer on the work order."
+- **Expiry does not depend on e-mail.** The check that suspends an expired permit (at its valid-until time) and holds the running work runs whatever
+  the organization's e-mail settings are; only the notices depend on them. If putting the work on hold fails, the check tries again on its next run,
+  without a second notice. One permit's or organization's trouble never stops the rest.
+- **Times are in the organization's time zone** on the permit list, the permit page (history, gas tests, signatures), the work order's Safety tab and the "valid until" box, as well as on the print. The phone's Safety section shows times on the phone's own clock.
+
+## The start and completion messages in full
+
+Each message lists its items, separated by semicolons.
+
+**Start, permit part** ("This work can't start until its permit is issued: ..."), one item per required type, with the type's name first:
+- "{type}: no permit requested"
+- "{type}: {number} is requested, not issued"
+- "{type}: {number} is approved, not issued"
+- "{type}: {number} is suspended"
+- "{type}: {number} has expired"
+- "{type}: {number} was issued after this start"
+
+**Start, lock part** ("This work can't start until its locks are on and checked: ..."), one item per lock row, with the point's code and place first:
+- "{point}: not applied"
+- "{point}: not checked"
+- "{point}: removed"
+
+**Completion** ("This work needs its permit before it can be completed: ..." lists the same permit items, and "Every lock must go on, be checked, come
+off and be signed off before the work is completed: ..." lists):
+- "{point}: never applied"
+- "{point}: not checked"
+- "{point}: still on"
+- "{point}: removal not signed off"
+
+Other sentences: "Reopened and put on hold: {reasons}." and "Put on hold: a permit or lock was added while the work was in progress." (the
+hold notes); "Permit {number} suspended: {reason}" and "Permit {number} closed" (when a permit leaving Issued holds running work); "Remove the locks
+and close the permit first." (cancel); "This work order has safety records. Cancel it instead." (delete).
+
+## Limits
+
+Hazards 200 per organization; a hazard's code 20 characters, name 100, precautions 800 per language. Permit types 30; per type 20 questions (300
+characters each), 5 extra signatures (60 each), 6 gas readings (name 40, unit 10). Isolation point code 30 characters. Plans: 30 hazards, 30 points and
+5 permit types per template, asset or work order. A hazard step is cut at 1,000 characters. **A permit's description 1,000 characters, the holder's name
+200, the holder's phone 50, a reason (suspend or cancel) 500, a close note 500, a lock number 30.** AI suggestions: at most 10 hazards, 10 points and 3
+permit types, each reason up to 200 characters.
+
+## What it does not do
+
+0.40.0 is built for one permit on one work order, signed on the web. These are left for later:
+- **Permits that cover several work orders.** A permit belongs to exactly one work order.
+- **Personal locks for each crew member, and group lock boxes.** There is one lock row per point per work order.
+- **Isolation for testing** (putting energy back on in the middle of the job).
+- **Signing permits and recording gas tests in the phone app.** The phone shows permits read-only; the web works in a phone browser.
+- **Periodic gas re-tests with a reminder.** A gas test is taken at issue and re-issue and whenever someone records one.
+- **A permit paper in print layouts, and a safety block on the job card.** The permit prints from its own fixed A4 page; hazards print as safety steps.
+- **A second-person check of locks, as a setting.** The same person may apply and check a lock.
+- **Simultaneous-operations rules** (types that may not be live in one area). The board only warns about shared isolation points.
+- **Safety plans for the assets of a round.** A round copies the template's plan only.
+- **Site prefixes for permit numbers, e-mails for requested and approved permits, and KPI tiles.**
+- **HSE incidents and change control.**

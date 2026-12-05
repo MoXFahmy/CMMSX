@@ -327,7 +327,7 @@ answers 409 "... was changed by someone else. Reload to see the change." when th
 | `POST /api/work-orders/{id}/safety-items` | Add hazards, permit types or isolation points to the work order. On running work, a permit type or point puts it on hold until they are in place. `workorders.edit`. |
 | `POST /api/work-orders/{id}/safety/from-plan` | Adds what the template's and the asset's plans have and the work order doesn't. Answers how many points were left out because they are on another site. `workorders.edit`. |
 | `DELETE /api/work-orders/{id}/permit-requirements/{reqId}` | Removes a required permit type. `permits.manage`. |
-| `DELETE /api/work-orders/{id}/isolations/{rowId}` | Removes an isolation row (refused while its lock is on). `permits.manage`. |
+| `DELETE /api/work-orders/{id}/isolations/{rowId}` | Removes an isolation row (refused once its lock has ever been applied: "This lock was used on this work order, so it stays on its record."). `permits.manage`. |
 
 **Permits** (all under `/api`)
 
