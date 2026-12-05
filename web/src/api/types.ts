@@ -905,5 +905,3 @@ export type PmReviewRow = {
 };
 export type PmReviewResponse = { counts: PmReviewCounts; total: number; rows: PmReviewRow[] };
 export type PmReviewApplyInput = { frequency: number; unit: FrequencyUnit; rowVersion: string };
-/** The failure modes linked to each cause code (0.39.0): "Pumps: Bearing seizure" strings, already in the person's language. */
-export type LinkedModesRow = { failureCodeId: string; modes: string[] };
