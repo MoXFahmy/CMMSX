@@ -174,6 +174,22 @@ internal static class FmeaDraft
     private sealed record TaskAnswer(string? Description, string? Strategy, decimal? Frequency, string? Unit, decimal? EstimatedHours, List<StepAnswer?>? Steps);
     private sealed record StepAnswer(string? Text, string? Type, string? Unit);
 
+    // The answer is read field by field: a field of the wrong type or out of range reads as absent, and the rest of its mode survives.
+    private static JsonArray? AsItems(JsonNode? n) => n as JsonArray;
+    private static string? AsStr(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    private static decimal? AsDec(JsonNode? n)
+    {
+        try { return n is JsonValue v && v.TryGetValue<decimal>(out var d) ? d : null; }
+        catch (Exception e) when (e is FormatException or InvalidOperationException or OverflowException) { return null; }
+    }
+
+    private static Answer? ReadAnswer(JsonNode? root) => root is JsonObject o && o["modes"] is JsonArray modes
+        ? new Answer(modes.Select(m => m is JsonObject mo ? new ModeAnswer(AsStr(mo["name"]), AsStr(mo["effect"]), AsStr(mo["causes"]), AsStr(mo["controls"]), AsDec(mo["severity"]),
+            AsDec(mo["occurrence"]), AsDec(mo["detection"]), AsStr(mo["ratingReason"]), AsItems(mo["failureCodeIds"])?.Select(k => AsStr(k)).ToList(),
+            AsItems(mo["tasks"])?.Select(t => t is JsonObject to ? new TaskAnswer(AsStr(to["description"]), AsStr(to["strategy"]), AsDec(to["frequency"]), AsStr(to["unit"]), AsDec(to["estimatedHours"]),
+                AsItems(to["steps"])?.Select(st => st is JsonObject so ? new StepAnswer(AsStr(so["text"]), AsStr(so["type"]), AsStr(so["unit"])) : null).ToList()) : null).ToList()) : null).ToList())
+        : null;
+
     /// <summary>
     /// Checks Claude's answer: unknown cause-code keys dropped and repeats removed; ratings clamped to 1-10 (a missing one reads 5); texts clipped; a
     /// mode with no name, or a task with no description or an unknown strategy, dropped; rows past the limits cut; run to failure and redesign get no
@@ -183,7 +199,7 @@ internal static class FmeaDraft
     internal static List<FmeaModeDraft> Validate(string json, IReadOnlyDictionary<string, Guid> codeKeys, IReadOnlyCollection<string> existingNames)
     {
         Answer? answer;
-        try { answer = JsonSerializer.Deserialize<Answer>(json, Read); }
+        try { answer = ReadAnswer(JsonNode.Parse(json)); }
         catch (JsonException) { return []; }
         var existing = existingNames.Select(n => n.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -238,7 +254,7 @@ internal static class FmeaDraft
 
     /// <summary>
     /// Asks Claude for the category's failure modes (as the person who pressed, so the AI allowance and the call log are theirs) and checks the answer
-    /// into Open <see cref="FmeaItemKind.Mode"/> items in answer order. A refusal or an answer that isn't JSON is a clean failure
+    /// into Open <see cref="FmeaItemKind.Mode"/> items in answer order. A refusal, an answer that isn't JSON or one with no usable mode is a clean failure
     /// (<see cref="FmeaFailures.Refused"/>); every other failure (the AI off or used up, no answer, cut off) is the <see cref="AiProblem"/> of the AI
     /// service, left to the caller to classify.
     /// </summary>
@@ -248,10 +264,9 @@ internal static class FmeaDraft
         var facts = await FactsAsync(c.Db, p.AssetCategoryId, OrganizationTime.Today(DateTimeOffset.UtcNow, zone), Sla.Zone(zone), ct);
         var run = await c.Ai.RunAsync(AiFeature.FmeaDraft, null, null, null, BuildAsk(facts), ct, assetCategoryId: p.AssetCategoryId);
         if (run.Reply.Refused || run.Reply.Json is not { } json) throw new FmeaFailedException(FmeaFailures.Refused);
-        try { JsonNode.Parse(json); }
-        catch (JsonException) { throw new FmeaFailedException(FmeaFailures.Refused); }
-
+        // No JSON, no "modes", or nothing usable in it: a clean failure, not an empty review.
         var modes = Validate(json, facts.Codes.ToDictionary(x => x.Key, x => x.Id), facts.ExistingModes);
+        if (modes.Count == 0) throw new FmeaFailedException(FmeaFailures.Refused);
         var items = modes.Select((m, n) => new FmeaProposalItem
         {
             FmeaProposalId = p.Id, Sequence = n + 1, Kind = FmeaItemKind.Mode, State = FmeaItemState.Open, PayloadJson = JsonSerializer.Serialize(m, FmeaProposals.PayloadJson),

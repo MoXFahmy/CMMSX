@@ -345,6 +345,35 @@ public class FmeaDraftTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(FmeaFailures.Refused, junk.Key);
     }
 
+    [Fact]
+    public void A_wrong_typed_field_drops_only_that_field()
+    {
+        var bad = ModeJson("Bearing seizure", severity: "high");
+        bad["tasks"]![0]!["estimatedHours"] = JsonNode.Parse("1e40");
+        var result = FmeaDraft.Validate(Answer(bad, ModeJson("Overheating", severity: 9)), new Dictionary<string, Guid>(), []);
+
+        Assert.Equal(["Bearing seizure", "Overheating"], result.Select(m => m.Name).ToList());
+        Assert.Equal(5, result[0].Severity);
+        Assert.Null(result[0].Tasks.Single().EstimatedHours);
+        Assert.Equal("Task 1", result[0].Tasks.Single().Description);
+        Assert.Equal((9, 1.5m), (result[1].Severity, result[1].Tasks.Single().EstimatedHours));
+    }
+
+    [SkippableFact]
+    public async Task An_answer_with_no_usable_modes_is_a_clean_failure()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await SetupAsync();
+        var category = await CategoryAsync(o.Tenant);
+        fx.Ai.Responder = _ => Task.FromResult(FakeAiClient.Answer(Answer(ModeJson("  "))));
+
+        var failed = await Assert.ThrowsAsync<FmeaFailedException>(() => ReadAsync(o, category));
+        Assert.Equal(FmeaFailures.Refused, failed.Key);
+
+        fx.Ai.Responder = _ => Task.FromResult(FakeAiClient.Answer("{\"other\": []}"));
+        Assert.Equal(FmeaFailures.Refused, (await Assert.ThrowsAsync<FmeaFailedException>(() => ReadAsync(o, category))).Key);
+    }
+
     [SkippableFact]
     public async Task A_cut_off_answer_is_left_to_the_caller()
     {
