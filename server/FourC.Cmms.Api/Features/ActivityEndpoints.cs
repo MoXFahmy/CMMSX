@@ -217,6 +217,20 @@ public static class ActivityLabels
                                      where f.TenantId == tenant && k.TenantId == tenant && fp.Contains(f.Id)
                                      select new { f.Id, k.Code, f.Kind }).ToListAsync(ct))
                 labels[("FmeaProposal", x.Id)] = x.Code + " · " + Translator.T(x.Kind == FmeaProposalKind.Draft ? "AI draft" : "Manual reading");
+        // 0.40.0: the safety libraries by code and name (an isolation point by where it is); a permit by its number and its type's name (both
+        // lifted, the organization matched on both).
+        if (byType.TryGetValue("Hazard", out var hz))
+            foreach (var x in await db.Hazards.IgnoreQueryFilters().Where(x => x.TenantId == tenant && hz.Contains(x.Id)).Select(x => new { x.Id, x.Code, Name = Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name }).ToListAsync(ct)) labels[("Hazard", x.Id)] = $"{x.Code} · {x.Name}";
+        if (byType.TryGetValue("PermitType", out var ptt))
+            foreach (var x in await db.PermitTypes.IgnoreQueryFilters().Where(x => x.TenantId == tenant && ptt.Contains(x.Id)).Select(x => new { x.Id, x.Code, Name = Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name }).ToListAsync(ct)) labels[("PermitType", x.Id)] = $"{x.Code} · {x.Name}";
+        if (byType.TryGetValue("IsolationPoint", out var ip))
+            foreach (var x in await db.IsolationPoints.IgnoreQueryFilters().Where(x => x.TenantId == tenant && ip.Contains(x.Id)).Select(x => new { x.Id, x.Code, Where = Bilingual.Arabic && x.WhereAr != null ? x.WhereAr : x.Where }).ToListAsync(ct)) labels[("IsolationPoint", x.Id)] = $"{x.Code} · {x.Where}";
+        if (byType.TryGetValue("Permit", out var pe))
+            foreach (var x in await (from m in db.Permits.IgnoreQueryFilters()
+                                     join k in db.PermitTypes.IgnoreQueryFilters() on m.PermitTypeId equals k.Id
+                                     where m.TenantId == tenant && k.TenantId == tenant && pe.Contains(m.Id)
+                                     select new { m.Id, m.Number, Name = Bilingual.Arabic && k.NameAr != null ? k.NameAr : k.Name }).ToListAsync(ct))
+                labels[("Permit", x.Id)] = $"{x.Number} · {x.Name}";
         // 0.39.0: a category's entries (its attachments, such as manuals) show the type's name, not the raw type.
         if (byType.TryGetValue("AssetCategory", out var ac)) foreach (var id in ac) labels[("AssetCategory", id)] = Translator.T("Category");
         if (byType.ContainsKey("Tenant")) foreach (var id in byType["Tenant"]) labels[("Tenant", id)] = Translator.T("Organization settings");
@@ -234,7 +248,9 @@ public static class ActivitySites
     /// <summary>Site-limited records whose lines' entries follow them.</summary>
     public static readonly HashSet<string> Parents =
         ["Site", "Location", "Asset", "WorkRequest", "WorkOrder", "WorkOrderGroup", "PmSchedule", "Store", "PurchaseOrder", "PurchaseRequest", "Contract",
-         "StockCount", "AssetGroup", "Meter", "DowntimeEvent", "Shipment"];
+         "StockCount", "AssetGroup", "Meter", "DowntimeEvent", "Shipment",
+         // 0.40.0: a permit follows its work order; its gas tests and signatures follow it.
+         "Permit"];
 
     /// <summary>Site-limited rows checked by themselves: records of their own, and lines whose record is organization-wide (a part's stock level in one store).</summary>
     public static readonly HashSet<string> Own =
@@ -242,7 +258,9 @@ public static class ActivitySites
          // 0.37.0: a link between two assets is visible when both assets are (the same rule as its site filter).
          "AssetLink",
          // 0.38.0: a change to stock levels is visible when any of its lines' stores is (the same rule as its site filter).
-         "StockLevelChange"];
+         "StockLevelChange",
+         // 0.40.0: an isolation point belongs to one site.
+         "IsolationPoint"];
 
     public static bool Checks(string type, string? parentType) => (parentType is not null && Parents.Contains(parentType)) || Own.Contains(type);
 

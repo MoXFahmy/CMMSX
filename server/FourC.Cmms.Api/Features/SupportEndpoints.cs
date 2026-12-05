@@ -226,6 +226,8 @@ public static class AttachmentEndpoints
         ["Contract"] = (Permissions.ContractsView, Permissions.ContractsManage),
         // A category's manuals (0.39.0): anyone who sees assets sees them; the people who manage failure modes add and remove them.
         ["AssetCategory"] = (Permissions.AssetsView, Permissions.FmeaManage),
+        // A permit's drawn signatures (0.40.0): anyone who sees work orders sees them; the people who issue permits add them.
+        ["Permit"] = (Permissions.WorkOrdersView, Permissions.PermitsIssue),
     };
 
     // Files are served from the app's own origin, so a file the browser runs as a page (SVG, HTML, any XML) would run
@@ -444,6 +446,8 @@ public static class SiteAccess
             "Team" => await db.Teams.AnyAsync(x => x.Id == id, ct),
             "Meter" => await db.Meters.AnyAsync(x => x.Id == id, ct),
             "DowntimeEvent" => await db.DowntimeEvents.AnyAsync(x => x.Id == id, ct),
+            // 0.40.0: a permit follows its work order.
+            "Permit" => await db.Permits.AnyAsync(x => x.Id == id, ct),
             // Rows of a site's records: visible when their record is (their own site filters say so).
             "WorkOrderLabor" => await db.WorkOrderLabor.AnyAsync(x => x.Id == id, ct),
             "WorkOrderPart" => await db.WorkOrderParts.AnyAsync(x => x.Id == id, ct),

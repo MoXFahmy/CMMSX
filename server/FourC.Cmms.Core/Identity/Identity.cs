@@ -111,6 +111,12 @@ public static class Permissions
     public const string WorkOrdersDelete = "workorders.delete";
     /// <summary>A crew leader logs hours for the other technicians on a job (0.11.0).</summary>
     public const string WorkOrdersLogForOthers = "workorders.logForOthers";
+    /// <summary>Set up permit types, hazards, isolation points and the safety plans of templates and assets (0.40.0).</summary>
+    public const string PermitsManage = "permits.manage";
+    /// <summary>Approve requested permits; never one's own request (0.40.0).</summary>
+    public const string PermitsApprove = "permits.approve";
+    /// <summary>Issue, suspend, close and re-issue permits (0.40.0).</summary>
+    public const string PermitsIssue = "permits.issue";
     public const string PmView = "pm.view";
     public const string PmManage = "pm.manage";
     public const string PmGenerate = "pm.generate";
@@ -167,6 +173,9 @@ public static class Permissions
         new(WorkOrdersClose, "Work orders", "Close, cancel and reopen work orders"),
         new(WorkOrdersDelete, "Work orders", "Delete work orders"),
         new(WorkOrdersLogForOthers, "Work orders", "Log hours for others"),
+        new(PermitsManage, "Permits and safety", "Set up permit types, hazards, isolation points and safety plans"),
+        new(PermitsApprove, "Permits and safety", "Approve permits"),
+        new(PermitsIssue, "Permits and safety", "Issue, suspend, close and re-issue permits"),
         new(PmView, "Preventive maintenance", "View PM tasks, schedules, meters and forecast"),
         new(PmManage, "Preventive maintenance", "Create and edit PM tasks, schedules and meters"),
         new(PmGenerate, "Preventive maintenance", "Generate PM work orders"),

@@ -5,8 +5,9 @@ namespace FourC.Cmms.Core.Ai;
 /// <summary>What an AI action was for (0.15.0).</summary>
 /// <remarks>Translation (0.28.0): drafts of missing Arabic texts. Nameplate (0.32.0): readings of nameplate photos, with their own monthly allowance.
 /// StockLevels (0.38.0): explanations of recommended stock levels. FmeaDraft and ManualReading (0.39.0): an AI draft of a category's failure modes,
-/// and a reading of an OEM manual into proposed templates. New features are appended: never reorder.</remarks>
-public enum AiFeature { Report, Diagnosis, Translation, Nameplate, StockLevels, FmeaDraft, ManualReading }
+/// and a reading of an OEM manual into proposed templates. SafetyPlan (0.40.0): a suggested safety plan (hazards, isolation points and permits) for
+/// a template or an asset. New features are appended: never reorder.</remarks>
+public enum AiFeature { Report, Diagnosis, Translation, Nameplate, StockLevels, FmeaDraft, ManualReading, SafetyPlan }
 
 /// <summary>
 /// How an AI call ended. Answered and Refused reached Claude and count against the month's allowance; Pending holds a place while

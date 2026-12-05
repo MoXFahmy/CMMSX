@@ -1975,5 +1975,10 @@
  "Failure modes": "أنماط الفشل",
  "High risk": "خطورة عالية",
  "Severity 9 or more": "الخطورة 9 أو أكثر",
- "Fmea draft": "مسودة FMEA"
+ "Fmea draft": "مسودة FMEA",
+ "Permits and safety": "تصاريح العمل والسلامة",
+ "Set up permit types, hazards, isolation points and safety plans": "إعداد أنواع التصاريح والمخاطر ونقاط العزل وخطط السلامة",
+ "Approve permits": "اعتماد التصاريح",
+ "Issue, suspend, close and re-issue permits": "إصدار التصاريح وإيقافها وإغلاقها وإعادة إصدارها",
+ "permit": "تصريح"
 }
