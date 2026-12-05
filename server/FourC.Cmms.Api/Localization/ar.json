@@ -1980,5 +1980,7 @@
  "Set up permit types, hazards, isolation points and safety plans": "إعداد أنواع التصاريح والمخاطر ونقاط العزل وخطط السلامة",
  "Approve permits": "اعتماد التصاريح",
  "Issue, suspend, close and re-issue permits": "إصدار التصاريح وإيقافها وإغلاقها وإعادة إصدارها",
- "permit": "تصريح"
+ "permit": "تصريح",
+ "Waiting for permit": "بانتظار تصريح العمل",
+ "Safety plan": "خطة السلامة"
 }
