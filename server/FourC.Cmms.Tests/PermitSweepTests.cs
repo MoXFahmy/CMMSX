@@ -260,4 +260,27 @@ public class PermitSweepTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(5, Count(await AlertsAsync(org.Admin)));             // both roles on every site: HOT, ELEC, HGT, EXC and the other site's ELEC
         Assert.Null(Count(await AlertsAsync(technician.Client)));
     }
+
+    [SkippableFact]
+    public async Task A_suspension_that_fails_never_stops_the_sweep()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var (stuck, first) = await RunningAsync(org);
+        var (held, second) = await RunningAsync(org);
+        await ChangeAsync(first, p => { p.Number = "PTW-BOOM"; p.ValidTo = Ago(30); });
+        await ChangeAsync(second, p => p.ValidTo = Ago(5));
+
+        // The database refuses to suspend the first permit, as a save failing for any reason would: it is skipped and the second is still suspended.
+        await using (await FailureInjection.RefuseAsync(fx, "Permits", $"[TenantId] <> '{org.Tenant}' OR [Number] <> 'PTW-BOOM' OR [Status] <> {(int)PermitStatus.Suspended}"))
+            Assert.Equal((1, 0), await Sweep.RunOnceAsync(DateTimeOffset.UtcNow, CancellationToken.None, org.Tenant));
+
+        Assert.Equal([PermitStatus.Issued, PermitStatus.Suspended], [(await ReadAsync(first)).Status, (await ReadAsync(second)).Status]);
+        Assert.Equal(("InProgress", (string?)null), await StateAsync(org.Admin, stuck));
+        Assert.Equal(("OnHold", "WaitingForPermit"), await StateAsync(org.Admin, held));
+        // The next run suspends it and holds its work.
+        Assert.Equal((1, 0), await Sweep.RunOnceAsync(DateTimeOffset.UtcNow, CancellationToken.None, org.Tenant));
+        Assert.Equal(PermitStatus.Suspended, (await ReadAsync(first)).Status);
+        Assert.Equal(("OnHold", "WaitingForPermit"), await StateAsync(org.Admin, stuck));
+    }
 }

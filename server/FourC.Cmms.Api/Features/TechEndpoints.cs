@@ -100,7 +100,7 @@ public static partial class TechEndpoints
                 .Select(p => new { p.WorkOrderId, p.Part!.PartNumber, PartName = ar && p.Part.NameAr != null ? p.Part.NameAr : p.Part.Name, p.Part.UnitOfMeasure, p.Quantity, StoreCode = p.Store != null ? p.Store.Code : null })
                 .ToListAsync(ct)).ToLookup(p => p.WorkOrderId);
             var files = (await db.Attachments.AsNoTracking().Where(a => a.EntityType == "WorkOrder" && ids.Contains(a.EntityId)).OrderBy(a => a.CreatedAt)
-                .Select(a => new { a.EntityId, a.Id, a.FileName, a.ContentType, a.IsSignature, a.SignedBy, a.WorkOrderTaskId }).ToListAsync(ct)).ToLookup(a => a.EntityId);
+                .Select(a => new { a.EntityId, a.Id, a.FileName, a.ContentType, a.IsSignature, a.SignedBy, a.WorkOrderTaskId, a.SafetyRecord }).ToListAsync(ct)).ToLookup(a => a.EntityId);
             var comments = (await db.WorkOrderComments.AsNoTracking().Where(c => ids.Contains(c.WorkOrderId)).OrderByDescending(c => c.CreatedAt)
                 .Select(c => new { c.WorkOrderId, c.Body, c.UserName, c.CreatedAt }).ToListAsync(ct)).ToLookup(c => c.WorkOrderId);
             // Anyone's hours satisfy "log labour before completing" (as on the server); the phone lists only mine.
@@ -182,7 +182,7 @@ public static partial class TechEndpoints
                         t.Type, t.Unit, t.Decimals, t.MeasurementPointId, t.MeterId, t.PhotoRequired, t.BeforeStart,
                         Answer = t.Answer ?? (t.Type == StepType.Check && t.IsDone ? StepAnswer.Ok : null), t.Value, t.TextValue, t.Level, t.FollowUpNumber }),
                     PlannedParts = parts[j.Id].Select(p => new { p.PartNumber, p.PartName, p.UnitOfMeasure, p.Quantity, p.StoreCode }),
-                    Files = files[j.Id].Select(f => new { f.Id, f.FileName, f.ContentType, f.IsSignature, f.SignedBy, f.WorkOrderTaskId }),
+                    Files = files[j.Id].Select(f => new { f.Id, f.FileName, f.ContentType, f.IsSignature, f.SignedBy, f.WorkOrderTaskId, f.SafetyRecord }),
                     TemplateDocuments = j.PmTaskId is { } tid ? templateDocs[tid].Select(d => new { d.Id, d.FileName, d.ContentType }) : [],
                     Comments = comments[j.Id].Take(CommentsPerJob).Select(c => new { c.Body, c.UserName, c.CreatedAt }),
                     MyLabor = labor[j.Id].Select(l => new { l.WorkDate, l.Hours, l.OvertimeHours, l.Notes }),

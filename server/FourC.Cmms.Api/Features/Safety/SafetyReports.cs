@@ -42,7 +42,7 @@ internal static class SafetyReports
             .Select(x => new
             {
                 x.p.Number, x.p.PermitTypeId, x.p.Status, x.p.SiteId, x.p.HolderName, x.p.HolderCompanyId, x.p.RequestedAt, x.p.ApprovedAt, x.p.IssuedByName, x.p.IssuedAt,
-                x.p.FirstIssuedAt, x.p.ValidTo, x.p.TimesSuspended, x.p.ClosedByName, x.p.ClosedAt, WorkOrderNumber = x.w.Number, x.w.AssetId, x.w.LocationId,
+                x.p.FirstIssuedAt, x.p.ValidTo, x.p.TimesSuspended, x.p.ClosedByName, x.p.ClosedAt, x.p.SuspendedAt, WorkOrderNumber = x.w.Number, x.w.AssetId, x.w.LocationId,
             }).ToListAsync(ct);
         var cut = found.Count > most;
         if (cut) found = found.Take(most).ToList();
@@ -66,7 +66,7 @@ internal static class SafetyReports
             ("asset", p.AssetId is { } asset ? assets.GetValueOrDefault(asset) ?? noAsset : noAsset), ("holder", p.HolderName),
             ("company", p.HolderCompanyId is { } c ? companies.GetValueOrDefault(c) : null), ("requested", Local(p.RequestedAt, tz)), ("approved", Local(p.ApprovedAt, tz)),
             ("issuedBy", p.IssuedByName), ("issuedAt", Local(p.IssuedAt, tz)), ("validTo", Local(p.ValidTo, tz)), ("timesSuspended", p.TimesSuspended),
-            ("closedBy", p.ClosedByName), ("closedAt", Local(p.ClosedAt, tz)), ("hours", Hours(p.FirstIssuedAt, p.ClosedAt, now)))).ToList();
+            ("closedBy", p.ClosedByName), ("closedAt", Local(p.ClosedAt, tz)), ("hours", Hours(p.FirstIssuedAt, p.Status == PermitStatus.Suspended ? p.SuspendedAt : p.ClosedAt, now)))).ToList(); // a suspended permit stopped counting when it was suspended
         return new("permit-register", "Permit register", cut ? $"{Period(a)} · {Cut}" : Period(a),
             [new("number", "Permit"), new("type", "Type"), new("status", "Status"), new("workOrder", "Work order"), new("site", "Site"), new("area", "Area"), new("asset", "Asset"),
              new("holder", "Holder"), new("company", "Company"), new("requested", "Requested at", "datetime"), new("approved", "Approved at", "datetime"), new("issuedBy", "Issued by"),

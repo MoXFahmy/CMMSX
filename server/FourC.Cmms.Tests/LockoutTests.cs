@@ -7,10 +7,12 @@ using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
+using static FourC.Cmms.Tests.ApiKeyTests;
 using static FourC.Cmms.Tests.BilingualEditTests;
 using static FourC.Cmms.Tests.Loop;
 using static FourC.Cmms.Tests.Phone;
 using static FourC.Cmms.Tests.SafetyRig;
+using static FourC.Cmms.Tests.ServiceAccountTests;
 
 namespace FourC.Cmms.Tests;
 
@@ -27,6 +29,8 @@ public class LockoutTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private const string SignOffTooEarly = "The sign-off can't be before the lock came off.";
     private const string NothingToSignOff = "There are no removed locks to sign off.";
     private const string SignatureKept = "This signature is part of a safety record and can't be deleted.";
+    private const string AlreadyOff = "This lock is already off.";
+    private const string ByAPerson = "A lock is put on by a person.";
 
     /// <summary>A 1×1 PNG: a drawn signature as the screens send it.</summary>
     private static readonly byte[] Pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==");
@@ -482,6 +486,8 @@ public class LockoutTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await org.Admin.PostAsync($"/api/permits/{permit}/issue", issue));
         var issuerPicture = await DbAsync(fx, db => db.PermitSignatures.IgnoreQueryFilters().Where(s => s.PermitId == permit && s.Role == PermitSignatureRole.Issuer)
             .Select(s => s.AttachmentId!.Value).SingleAsync());
+        var issuerFile = await DbAsync(fx, db => db.Attachments.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == issuerPicture));
+        Assert.Equal(("Signature — Admin", Attachment.PermitSignature), (issuerFile.Description, issuerFile.SafetyRecord)); // a permit signature keeps its caption
 
         foreach (var picture in new[] { lockPicture, issuerPicture })
         {
@@ -494,10 +500,132 @@ public class LockoutTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
         Assert.Equal(lockPicture, (await DbAsync(fx, db => db.WorkOrderIsolations.IgnoreQueryFilters().SingleAsync(i => i.WorkOrderId == wo))).SignOffAttachmentId);
 
+        // The lock goes on again: a new cycle, and its row no longer names the old sign-off. The old picture is still part of the record.
+        var row = (await DbAsync(fx, db => db.WorkOrderIsolations.IgnoreQueryFilters().SingleAsync(i => i.WorkOrderId == wo))).Id;
+        Assert.Equal("done", Status(await ApplyAsync(org.Admin, wo, row, "L-9", Ago(5))));
+        Assert.Null((await RowAsync(row)).SignOffAttachmentId);
+        Assert.Equal(SignatureKept, await TitleAsync(await org.Admin.DeleteAsync($"/api/attachments/{lockPicture}"), HttpStatusCode.Conflict));
+        Assert.True(await DbAsync(fx, db => db.Attachments.IgnoreQueryFilters().AnyAsync(x => x.Id == lockPicture)));
+
         // A plain photo of the same work order still deletes.
         using var form = new MultipartFormDataContent { { new StringContent("WorkOrder"), "entityType" }, { new StringContent(wo.ToString()), "entityId" } };
         form.Add(Png(), "file", "photo.png");
         var photo = Id((await Ok(await org.Admin.PostAsync("/api/attachments", form)))[0]); // the upload answers the list of files it saved
         Assert.Equal(HttpStatusCode.NoContent, (await org.Admin.DeleteAsync($"/api/attachments/{photo}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task Web_lock_moves_refuse_api_keys()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org);
+        var row = await IsolationAsync(fx, wo, "MCC-1");
+        var off = await IsolationAsync(fx, wo, "MCC-2", applied: Ago(60), verified: Ago(59), removed: Ago(20));
+        await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new
+        {
+            name = "Lock robot", description = "", permissions = new[] { "workorders.view", "workorders.execute", "permits.manage" },
+        }));
+        var key = KeyClient(fx, (await KeyAsync(org.Admin, await ServiceAccountAsync(org.Admin, "Robot", "Lock robot"))).Key);
+
+        // A key acts for a service account: it can't put a lock on, check it, take it off or sign for it.
+        Assert.Equal(ByAPerson, await TitleAsync(await WebAsync(key, wo, row, "apply", "L-1")));
+        Assert.Equal(ByAPerson, await TitleAsync(await WebAsync(key, wo, row, "verify")));
+        Assert.Equal(ByAPerson, await TitleAsync(await WebAsync(key, wo, row, "remove")));
+        Assert.Equal(ByAPerson, await TitleAsync(await WebSignOffAsync(key, wo)));
+        Assert.Null((await RowAsync(row)).AppliedAt);
+        Assert.Null((await RowAsync(off)).SignedOffAt);
+        Assert.Empty(await SignaturesAsync(wo));
+        // Planning stays open to keys: a point that wasn't needed comes off the plan.
+        Assert.Equal(HttpStatusCode.NoContent, (await key.DeleteAsync($"/api/work-orders/{wo}/isolations/{row}")).StatusCode);
+    }
+
+    [SkippableFact]
+    public async Task A_lock_that_came_off_cant_be_checked()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org);
+        var (on, off) = (Ago(60), Ago(20));
+        var phone = await IsolationAsync(fx, wo, "MCC-1", applied: on, removed: off);
+        var web = await IsolationAsync(fx, wo, "MCC-2", applied: on, removed: Ago(5));
+        var unchecked_ = await IsolationAsync(fx, wo, "MCC-3", applied: on);
+
+        // A check after the removal, from the phone's queue or the web, is refused.
+        var late = await VerifyAsync(org.Admin, wo, phone, Ago(10));
+        Assert.Equal(("rejected", AlreadyOff), (Status(late), Message(late)));
+        Assert.Equal(AlreadyOff, await TitleAsync(await WebAsync(org.Admin, wo, web, "verify")));
+        Assert.Null((await RowAsync(web)).VerifiedAt);
+        // A check queued offline before the removal still lands, at its own time.
+        var queued = Ago(30);
+        Assert.Equal("done", Status(await VerifyAsync(org.Admin, wo, phone, queued)));
+        Assert.Equal((DateTimeOffset?)queued, (await RowAsync(phone)).VerifiedAt);
+        // A removal without a check stays allowed.
+        Assert.Equal("done", Status(await RemoveAsync(org.Admin, wo, unchecked_, Ago(2))));
+        Assert.NotNull((await RowAsync(unchecked_)).RemovedAt);
+    }
+
+    [SkippableFact]
+    public async Task Two_people_putting_a_lock_on_at_once()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = Cairo);
+        var wo = await WorkAsync(org);
+        var row = await IsolationAsync(fx, wo, "MCC-1");
+        var theirs = Ago(1);
+        // Sami's lock lands between this apply reading the row and writing it.
+        var touch = new TouchOnce(() => DbAsync(fx, db => db.WorkOrderIsolations.IgnoreQueryFilters().Where(i => i.Id == row).ExecuteUpdateAsync(x => x
+            .SetProperty(i => i.LockNumber, "L-1").SetProperty(i => i.AppliedAt, theirs).SetProperty(i => i.AppliedByName, "Sami"))));
+        var c = await FlakyOnce.HostAsync(fx, touch, org.AdminEmail, "Passw0rd!x");
+        touch.Arm("UPDATE [WorkOrderIsolations]");
+        Assert.Equal($"Already locked by Sami with lock L-1 at {InCairo(theirs)}.", await TitleAsync(await WebAsync(c, wo, row, "apply", "L-2")));
+        Assert.True(touch.Fired);
+        var r = await RowAsync(row);
+        Assert.Equal(("L-1", "Sami", (DateTimeOffset?)theirs), (r.LockNumber, r.AppliedByName, r.AppliedAt));
+    }
+
+    [SkippableFact]
+    public async Task No_lock_on_finished_work_reads_in_arabic()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        foreach (var status in new[] { WorkOrderStatus.Completed, WorkOrderStatus.Closed, WorkOrderStatus.Cancelled })
+        {
+            var wo = await WorkAsync(org);
+            var row = await IsolationAsync(fx, wo, "MCC-1");
+            await SetStatusAsync(wo, status);
+            var title = await TitleAsync(await SendAsync(org.Admin, HttpMethod.Post, $"/api/work-orders/{wo}/isolations/{row}/apply", "ar", new { lockNumber = "L-1" }));
+            Assert.StartsWith("أمر العمل هذا", title);
+            Assert.Empty(ArabicCoverageTests.EnglishLeft(title));
+        }
+    }
+
+    [SkippableFact]
+    public async Task Lock_sign_off_pictures_are_marked_and_captioned()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var me = (await EmployeeAsync(org.Admin, $"ME{Guid.NewGuid():N}"[..8], userId: org.AdminId)).Id;
+        var phone = await WorkAsync(org, [me]);
+        await IsolationAsync(fx, phone, "MCC-1", applied: Ago(60), verified: Ago(59), removed: Ago(20));
+        var web = await WorkAsync(org);
+        await IsolationAsync(fx, web, "MCC-2", applied: Ago(60), verified: Ago(59), removed: Ago(20));
+
+        Assert.Equal("done", Status(await SignOffAsync(org.Admin, phone, Ago(10))));
+        await Ok(await WebSignOffAsync(org.Admin, web));
+        foreach (var wo in new[] { phone, web })
+        {
+            var picture = Assert.Single(await SignaturesAsync(wo));
+            Assert.Equal(("Locks removed — signed by Admin", Attachment.LockSignOff), (picture.Description, picture.SafetyRecord));
+            // Stored in English, shown in the reader's language.
+            var listed = Assert.Single((await Ok(await org.Admin.GetAsync($"/api/attachments?entityType=WorkOrder&entityId={wo}"))).EnumerateArray());
+            Assert.Equal(("Locks removed — signed by Admin", "lock-sign-off"), (listed.GetProperty("description").GetString(), listed.GetProperty("safetyRecord").GetString()));
+            var arabic = Assert.Single((await GetAsync(org.Admin, $"/api/attachments?entityType=WorkOrder&entityId={wo}", "ar")).EnumerateArray());
+            Assert.Equal("أُزيلت الأقفال — اعتمدها Admin", arabic.GetProperty("description").GetString());
+        }
+        // The phone knows the picture by its mark, never by its file name.
+        var job = (await Ok(await org.Admin.GetAsync("/api/tech/bundle"))).GetProperty("jobs").EnumerateArray().Single(j => Id(j) == phone);
+        Assert.Equal("lock-sign-off", Assert.Single(job.GetProperty("files").EnumerateArray()).GetProperty("safetyRecord").GetString());
     }
 }

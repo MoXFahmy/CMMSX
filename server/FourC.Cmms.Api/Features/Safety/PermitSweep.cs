@@ -89,6 +89,12 @@ public sealed class PermitSweep(IServiceScopeFactory scopes, IConfiguration conf
             p.TimesExpired++;
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { return false; }
+            // Any other failure of this one save is logged and skipped: the organization's other permits are still swept, and the next run tries again.
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogWarning(ex, "Permit sweep could not suspend permit {Permit}", p.Number);
+                return false;
+            }
             permit = p;
         }
         await HoldAsync(options, ctx, mail, permit.Id, ct);

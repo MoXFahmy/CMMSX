@@ -149,13 +149,18 @@ public static class AnonymiseEndpoints
             total += count;
             foreach (var id in byId) linked.Add((entity.Name, id));
         }
-        // A signature's caption repeats the signer's name ("Signature — Karim Saad").
+        // A signature's caption repeats the signer's name ("Signature — Karim Saad", and a lock sign-off's "Locks removed — signed by Karim Saad", 0.40.0).
         if (!clash)
         {
-            var captions = p.Names.Select(n => $"Signature — {n}").ToList();
-            var signatures = db.Attachments.IgnoreQueryFilters().Where(a => a.TenantId == p.TenantId && a.IsSignature && captions.Contains(a.Description!));
-            total += apply ? await signatures.ExecuteUpdateAsync(s => s.SetProperty(a => a.Description, $"Signature — {p.Placeholder}"), ct) : await signatures.CountAsync(ct);
+            foreach (var caption in Captions)
+            {
+                var captions = p.Names.Select(n => string.Format(caption, n)).ToList();
+                var signatures = db.Attachments.IgnoreQueryFilters().Where(a => a.TenantId == p.TenantId && a.IsSignature && captions.Contains(a.Description!));
+                var replaced = string.Format(caption, p.Placeholder);
+                total += apply ? await signatures.ExecuteUpdateAsync(s => s.SetProperty(a => a.Description, replaced), ct) : await signatures.CountAsync(ct);
+            }
         }
+        total += await PermitHoldersAsync(db, p, clash, apply, ct);
         // A request typed by the person with their own e-mail address.
         if (p.Emails.Count > 0)
         {
@@ -171,6 +176,27 @@ public static class AnonymiseEndpoints
         var zone = await OrganizationTime.ZoneOfAsync(db, ct);
         total += await AccessReviews.AnonymiseAsync(db, p.TenantId, p.UserId, clash ? [] : p.Names, p.Emails, p.Placeholder, OrganizationTime.Today(DateTimeOffset.UtcNow, zone), apply, log, ct);
         return total;
+    }
+
+    /// <summary>
+    /// A permit's holder (0.40.0): the permits naming them as the holder employee lose the name and the phone copied from the employee record, also when
+    /// someone else shares the name; with no one sharing it, the permits carrying the name typed in (replaced by the name columns just before) lose
+    /// their phone too. A dry run counts what the run will change after the name columns.
+    /// </summary>
+    private static async Task<int> PermitHoldersAsync(CmmsDbContext db, Person p, bool clash, bool apply, CancellationToken ct)
+    {
+        var employeeId = p.Employee?.Id;
+        var typed = clash ? [] : p.Names;
+        if (employeeId is null && typed.Count == 0) return 0;
+        var placeholder = p.Placeholder;
+        var permits = db.Permits.IgnoreQueryFilters().Where(x => x.TenantId == p.TenantId);
+        if (apply)
+            return await permits.Where(x => ((employeeId != null && x.HolderEmployeeId == employeeId) || (typed.Count > 0 && x.HolderName == placeholder))
+                    && (x.HolderPhone != null || x.HolderName != placeholder))
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.HolderName, placeholder).SetProperty(x => x.HolderPhone, (string?)null), ct);
+        return await permits.Where(x => ((employeeId != null && x.HolderEmployeeId == employeeId) || typed.Contains(x.HolderName.Trim()))
+                && (x.HolderPhone != null || (x.HolderName != placeholder && !typed.Contains(x.HolderName.Trim()))))
+            .CountAsync(ct);
     }
 
     private static async Task<int> MailAsync(CmmsDbContext db, Person p, bool clash, bool apply, CancellationToken ct)
@@ -227,6 +253,9 @@ public static class AnonymiseEndpoints
         var read = Expression.Call(typeof(EF), nameof(EF.Property), [type], x, Expression.Constant(idProperty));
         return Expression.Lambda<Func<T, bool>>(Expression.Equal(read, Expression.Constant(value, type)), x);
     }
+
+    /// <summary>The captions that repeat a signer's name: a signature's, and a lock sign-off's (0.40.0), in the record and in the activity log.</summary>
+    private static readonly string[] Captions = ["Signature — {0}", Safety.Lockout.SignOffCaption];
 
     /// <summary>Personal values in a person's own employee and user records' entries.</summary>
     private static readonly HashSet<string> Personal = new(StringComparer.OrdinalIgnoreCase)
@@ -313,7 +342,8 @@ public static class AnonymiseEndpoints
     {
         var v = value.Trim();
         if (names.Any(n => v.Equals(n, StringComparison.OrdinalIgnoreCase))) return placeholder;
-        if (names.Any(n => v.Equals($"Signature — {n}", StringComparison.OrdinalIgnoreCase))) return $"Signature — {placeholder}";
+        foreach (var caption in Captions)
+            if (names.Any(n => v.Equals(string.Format(caption, n), StringComparison.OrdinalIgnoreCase))) return string.Format(caption, placeholder);
         if (emails.Any(e => v.Equals(e, StringComparison.OrdinalIgnoreCase))) return AuditScope.Masked;
         return null;
     }

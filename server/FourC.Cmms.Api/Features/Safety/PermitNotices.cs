@@ -86,15 +86,26 @@ public static class PermitNotices
     /// The permits waiting for <paramref name="userId"/>, by the one rule the bell counts with and the permit list's "waiting for me" filter shows: with
     /// <c>permits.approve</c>, Requested permits whose type needs approval that the person didn't request; with <c>permits.issue</c>, Approved permits and
     /// the Requested ones whose type needs no approval. Nothing without either permission. <paramref name="permits"/> is the person's own view (a
-    /// permit follows its work order's site), <paramref name="types"/> the permit types.
+    /// permit follows its work order's site), <paramref name="types"/> the permit types, <paramref name="held"/> the person's own employee records
+    /// (<see cref="EmployeesOfAsync"/>): a permit the person holds is never theirs to issue.
     /// </summary>
-    public static IQueryable<Permit> WaitingFor(IQueryable<Permit> permits, IQueryable<PermitType> types, IReadOnlySet<string> perms, Guid userId)
+    public static IQueryable<Permit> WaitingFor(IQueryable<Permit> permits, IQueryable<PermitType> types, IReadOnlyCollection<Guid> held, IReadOnlySet<string> perms,
+        Guid userId)
     {
         var approve = perms.Contains(Permissions.PermitsApprove);
         var issue = perms.Contains(Permissions.PermitsIssue);
         if (!approve && !issue) return permits.Where(_ => false);
+        // Four eyes: a permit the reader holds is never theirs to issue, so it doesn't wait for them.
         return permits.Where(p =>
             (approve && p.Status == PermitStatus.Requested && p.RequestedById != userId && types.Any(t => t.Id == p.PermitTypeId && t.NeedsApproval))
-            || (issue && (p.Status == PermitStatus.Approved || (p.Status == PermitStatus.Requested && types.Any(t => t.Id == p.PermitTypeId && !t.NeedsApproval)))));
+            || (issue && (p.Status == PermitStatus.Approved || (p.Status == PermitStatus.Requested && types.Any(t => t.Id == p.PermitTypeId && !t.NeedsApproval)))
+                && (p.HolderEmployeeId == null || !held.Contains(p.HolderEmployeeId.Value))));
     }
+
+    /// <summary>
+    /// The employee records of <paramref name="userId"/> in the organization, deleted ones and those at sites the person can't see included, for
+    /// <see cref="WaitingFor"/>. A query of its own: lifting the filters inside <see cref="WaitingFor"/> would lift them for the permits too.
+    /// </summary>
+    public static Task<List<Guid>> EmployeesOfAsync(CmmsDbContext db, Guid tenant, Guid userId, CancellationToken ct) =>
+        db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == tenant && e.UserId == userId).Select(e => e.Id).ToListAsync(ct);
 }

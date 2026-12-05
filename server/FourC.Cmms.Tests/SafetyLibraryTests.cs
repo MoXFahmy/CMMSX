@@ -459,4 +459,38 @@ public class SafetyLibraryTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("DB-7 · Distribution board 7", await LabelAsync("IsolationPoint", point, null));
         Assert.Equal("DB-7 · لوحة التوزيع 7", await LabelAsync("IsolationPoint", point, "ar"));
     }
+
+    [SkippableFact]
+    public async Task A_type_open_work_still_needs_cant_be_deleted()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        var types = await Ok(await o.Admin.GetAsync("/api/permit-types"));
+        var (hot, hgt) = (Id(By(types, "HOT")), Id(By(types, "HGT")));
+        async Task<Guid> WorkAsync() =>
+            Id(await Ok(await o.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Replace seal", siteId = o.Site, type = "Corrective", priority = "Low" })));
+        Task<int> SetAsync(Guid wo, FourC.Cmms.Core.Work.WorkOrderStatus status) =>
+            DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wo).ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, status)));
+        static async Task<string> TitleAsync(HttpResponseMessage r) =>
+            JsonDocument.Parse(await TextAsync(r, HttpStatusCode.Conflict)).RootElement.GetProperty("title").GetString()!;
+
+        // Running work still requires hot work; a suspended work-at-height permit sits on work that has since been completed.
+        var running = await WorkAsync();
+        await SafetyRig.RequireAsync(fx, running, "HOT");
+        var finished = await WorkAsync();
+        var permit = await SafetyRig.PermitAsync(fx, finished, "HGT", PermitStatus.Suspended, DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddHours(2));
+        await SetAsync(finished, FourC.Cmms.Core.Work.WorkOrderStatus.Completed);
+
+        foreach (var type in new[] { hot, hgt })
+            Assert.Equal("This permit type is used by open work. Make it inactive instead.", await TitleAsync(await o.Admin.DeleteAsync($"/api/permit-types/{type}")));
+        Assert.Equal("نوع التصريح هذا مستخدم في أعمال مفتوحة. اجعله غير نشط بدلًا من ذلك.",
+            await TitleAsync(await BilingualEditTests.SendAsync(o.Admin, HttpMethod.Delete, $"/api/permit-types/{hot}", "ar")));
+        Assert.False(await DbAsync(fx, db => db.PermitTypes.IgnoreQueryFilters().AnyAsync(t => (t.Id == hot || t.Id == hgt) && t.IsDeleted)));
+
+        // Once the work is closed and the permit is closed, both types go (finished work keeps naming them).
+        await SetAsync(running, FourC.Cmms.Core.Work.WorkOrderStatus.Closed);
+        await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).ExecuteUpdateAsync(x => x.SetProperty(p => p.Status, PermitStatus.Closed)));
+        foreach (var type in new[] { hot, hgt })
+            Assert.Equal(HttpStatusCode.NoContent, (await o.Admin.DeleteAsync($"/api/permit-types/{type}")).StatusCode);
+    }
 }

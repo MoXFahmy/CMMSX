@@ -49,7 +49,11 @@ public static class AlertEndpoints
                 contracts = await ContractEndpoints.NeedingAttention(db.Contracts, await ContractEndpoints.TodayAsync(db, ct)).CountAsync(ct);
             // Permits waiting for me (0.40.0): to approve (not my own request) and to issue, on my sites, by the rule of the permit list's "waiting for me".
             if (mine.Contains(Permissions.PermitsApprove) || mine.Contains(Permissions.PermitsIssue))
-                permitsWaiting = await PermitNotices.WaitingFor(db.Permits, db.PermitTypes, mine, Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!)).CountAsync(ct);
+            {
+                var userId = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var held = await PermitNotices.EmployeesOfAsync(db, db.CurrentTenantId!.Value, userId, ct);
+                permitsWaiting = await PermitNotices.WaitingFor(db.Permits, db.PermitTypes, held, mine, userId).CountAsync(ct);
+            }
             // 0.30.1: the CWorks people inside the organization now, for the banner (the web leaves the operator's own name out).
             var visitors = await SupportVisits.ActiveNamesAsync(db, db.CurrentTenantId!.Value, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { SupportVisits = visitors, OverdueWorkOrders = overdue, MyOverdueWorkOrders = myOverdue, RequestsToTriage = triage, PartsBelowReorder = lowStock, WaitingForMyApproval = approvals,

@@ -2145,5 +2145,15 @@
  "Still on": "ما زالت مركّبة",
  "Signed off": "معتمدة الإزالة",
  "Choose one asset, work template or work order.": "اختر أصلاً واحداً أو قالب عمل واحداً أو أمر عمل واحداً.",
- "The AI assistant couldn't suggest a safety plan.": "تعذّر على المساعد الذكي اقتراح خطة سلامة."
+ "The AI assistant couldn't suggest a safety plan.": "تعذّر على المساعد الذكي اقتراح خطة سلامة.",
+ "You can't close a permit you hold.": "لا يمكنك إغلاق تصريح أنت حامله.",
+ "The test can't be before the permit was requested.": "لا يمكن أن يكون الفحص قبل طلب التصريح.",
+ "The test can't be in the future.": "لا يمكن أن يكون الفحص في المستقبل.",
+ "A gas test can have at most {0} extra readings.": "يمكن أن يحتوي فحص الغاز على {0} قراءات إضافية على الأكثر.",
+ "A lock is put on by a person.": "يركّب القفلَ شخصٌ، لا حساب خدمة.",
+ "This lock is already off.": "أُزيل هذا القفل بالفعل.",
+ "This permit type is used by open work. Make it inactive instead.": "نوع التصريح هذا مستخدم في أعمال مفتوحة. اجعله غير نشط بدلًا من ذلك.",
+ "Locks removed — signed by {0}": "أُزيلت الأقفال — اعتمدها {0}",
+ "It can't go from {0} to {1}.": "لا يمكن نقله من {0} إلى {1}.",
+ "Reopen it first.": "أعد فتحه أولًا."
 }

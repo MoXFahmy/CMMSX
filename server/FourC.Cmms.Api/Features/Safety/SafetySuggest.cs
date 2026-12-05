@@ -91,7 +91,8 @@ public static class SafetySuggest
         try { a = JsonSerializer.Deserialize<Answer>(run.Reply.Json, AiText.Read); }
         catch (JsonException) { a = null; }
         if (a is null) return AiEndpoints.Problem(StatusCodes.Status502BadGateway, AiService.NoAnswer);
-        return Results.Ok(Check(a, hazards, types, points, subject.AssetFacts is not null));
+        // A new point becomes an isolation point in the library, which only someone who may manage permits can add: nobody else is offered one.
+        return Results.Ok(Check(a, hazards, types, points, subject.AssetFacts is not null, mine.Contains(Permissions.PermitsManage)));
     }
 
     // ---------------- What the suggestion is for ----------------
@@ -194,8 +195,12 @@ public static class SafetySuggest
         return b.ToString();
     }
 
-    /// <summary>The answer cut to what the organization has: unknown codes dropped, repeats ignored, at most 10 hazards, 3 types and 10 points together, reasons of 200.</summary>
-    private static SuggestionView Check(Answer a, List<Hazard> hazards, List<PermitType> types, List<IsolationPoint> points, bool pointsAllowed)
+    /// <summary>
+    /// The answer cut to what the organization has: unknown codes dropped, repeats ignored, at most 10 hazards, 3 types and 10 points together, reasons of
+    /// 200. New points only for a reader who may add them (<paramref name="newPointsAllowed"/>), each place once (trimmed, any case), and none that names
+    /// a point already in the list by its code or place.
+    /// </summary>
+    private static SuggestionView Check(Answer a, List<Hazard> hazards, List<PermitType> types, List<IsolationPoint> points, bool pointsAllowed, bool newPointsAllowed)
     {
         static string Key(string? code) => (code ?? "").Trim().ToUpperInvariant();
         static string Reason(string? r) => AiText.Clip(r, MaxReason);
@@ -212,7 +217,9 @@ public static class SafetySuggest
 
         var pointRows = (a.Points ?? []).Where(x => pointByCode.ContainsKey(Key(x.Code))).DistinctBy(x => Key(x.Code)).Take(MaxPoints)
             .Select(x => { var p = pointByCode[Key(x.Code)]; return new SuggestedPoint(p.Id, p.Code, Bilingual.Pick(p.Where, p.WhereAr), Reason(x.Reason)); }).ToList();
-        var fresh = (a.NewPoints ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Where)).Take(MaxPoints - pointRows.Count)
+        var known = points.SelectMany(p => new[] { p.Code, p.Where, p.WhereAr }).Select(Key).Where(k => k.Length > 0).ToHashSet();
+        var fresh = (newPointsAllowed ? a.NewPoints ?? [] : []).Where(x => !string.IsNullOrWhiteSpace(x.Where) && !known.Contains(Key(x.Where)))
+            .DistinctBy(x => Key(x.Where)).Take(MaxPoints - pointRows.Count)
             .Select(x => new SuggestedNewPoint(AiText.Clip(x.Where, 300), Parse(x.EnergyType, EnergyType.Other), Parse(x.LockType, LockType.Other), Parse(x.VerifyMethod, VerifyMethod.Other), Reason(x.Reason)))
             .ToList();
         return new SuggestionView(hazardRows, typeRows, pointRows, fresh);

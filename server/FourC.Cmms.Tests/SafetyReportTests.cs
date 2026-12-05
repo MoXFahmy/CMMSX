@@ -168,4 +168,18 @@ public class SafetyReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.DoesNotContain(board.GetProperty("sites").EnumerateArray().SelectMany(s => s.GetProperty("areas").EnumerateArray()).SelectMany(a => a.GetProperty("permits").EnumerateArray()),
             p => p.GetProperty("number").GetString() == "PTW-00303");
     }
+
+    [SkippableFact]
+    public async Task A_suspended_permit_stops_counting_when_it_was_suspended()
+    {
+        Skip.IfNot(fx.Enabled);
+        var org = await OrgAsync(fx, emailOn: false);
+        var now = DateTimeOffset.UtcNow;
+        var wo = await WorkAsync(org.Admin, org.Site);
+        var permit = await PermitAsync(fx, wo, "HOT", PermitStatus.Suspended, now.AddHours(-5), now.AddHours(3), "PTW-00401");
+        await SetAsync(fx, permit, p => { p.SuspendedAt = now.AddHours(-3); p.TimesSuspended = 1; });
+
+        var register = await Ok(await org.Admin.GetAsync($"/api/reports/permit-register?{Range}"));
+        Assert.Equal(2.0m, Cells(RowOf(register, "PTW-00401"))["hours"].GetDecimal()); // issued five hours ago, suspended three hours ago
+    }
 }

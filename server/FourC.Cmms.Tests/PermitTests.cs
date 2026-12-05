@@ -78,6 +78,17 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         readings = new[] { new { name = "O₂", value = 20.9m }, new { name = "LEL", value = lel } }.Concat(more.Select(m => new { name = m.Name, value = m.Value })).ToArray(),
     };
 
+    /// <summary>A gas test sent with an issue that says when it was taken.</summary>
+    private static object GasAt(DateTimeOffset takenAt, decimal lel = 0) => new
+    {
+        instrument = "Altair 4X", takenAt,
+        readings = new[] { new { name = "O₂", value = 20.9m }, new { name = "LEL", value = lel } },
+    };
+
+    /// <summary>The permit was asked for <paramref name="minutes"/> ago (a test may not be older than the request).</summary>
+    private Task<int> RequestedAgoAsync(Guid permit, int minutes) =>
+        DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).ExecuteUpdateAsync(s => s.SetProperty(p => p.RequestedAt, Ago(minutes))));
+
     /// <summary>An issue form: answers, an optional gas test (recorded at the issue time), valid until, and the issuer's, receiver's and extra signatures.</summary>
     private static MultipartFormDataContent IssueForm(string version, string[] answers, object? gas, string[] extras, DateTimeOffset? validTo = null, bool receiver = true)
     {
@@ -303,6 +314,22 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var issued = await ReadAsync(held);
         Assert.Equal((PermitStatus.Issued, (Guid?)a.Id, (Guid?)a.Id), (issued.Status, issued.ApprovedById, issued.IssuedById));
 
+        // Closing is four-eyes too: the holder hands the permit back (their name on the hand-back), someone else closes it.
+        Assert.Equal("You can't close a permit you hold.", await TitleAsync(await CloseAsync(holder.Client, held)));
+        Assert.False((await DetailAsync(holder.Client, held)).GetProperty("canClose").GetBoolean());
+        Assert.True((await DetailAsync(a.Client, held)).GetProperty("canClose").GetBoolean());
+        Assert.Equal(PermitStatus.Issued, (await ReadAsync(held)).Status);
+        await Ok(await CloseAsync(a.Client, held));
+        Assert.Equal("Tech H1", Assert.Single(await SignaturesAsync(held), x => x.Role == PermitSignatureRole.HandBack).SignedByName);
+
+        // The holder's employee deleted since still holds the permit: its user still can't issue it.
+        var later = await RequestedAsync(org.Admin, await WorkAsync(org.Admin, org.Site), hot, holderEmployee);
+        await Ok(await ApproveAsync(a.Client, later));
+        await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == holderEmployee).ExecuteUpdateAsync(x => x.SetProperty(e => e.IsDeleted, true)));
+        Assert.Equal("You can't issue a permit you hold.", await TitleAsync(await IssueAsync(holder.Client, later, AllYes, Gas(), ["Omar Watch"])));
+        Assert.False((await DetailAsync(holder.Client, later)).GetProperty("canIssue").GetBoolean());
+        Assert.Equal(PermitStatus.Approved, (await ReadAsync(later)).Status);
+
         // One person may request and issue a permit that needs no approval.
         var height = await RequestedAsync(a.Client, await WorkAsync(org.Admin, org.Site), hgt);
         Assert.True((await DetailAsync(a.Client, height)).GetProperty("canIssue").GetBoolean());
@@ -318,7 +345,9 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal("A permit is signed by a person.", await TitleAsync(await IssueAsync(key, height, AllYes, null, [])));
         Assert.Equal("A permit is signed by a person.", await TitleAsync(await SuspendAsync(key, height, "Wind")));
         Assert.Equal("A permit is signed by a person.", await TitleAsync(await CloseAsync(key, height)));
+        Assert.Equal("A permit is signed by a person.", await TitleAsync(await GasTestAsync(key, waiting, Gas()))); // a test is signed for by who took it
         Assert.Equal((PermitStatus.Requested, PermitStatus.Issued), ((await ReadAsync(waiting)).Status, (await ReadAsync(height)).Status));
+        Assert.Empty(await GasTestsAsync(waiting));
     }
 
     [SkippableFact]
@@ -350,10 +379,17 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, Gas(), ["Omar Watch"], DateTimeOffset.UtcNow.AddHours(9))));
         await NothingSavedAsync(0);
 
-        // A test recorded 61 minutes ago is too old to issue on.
+        // A test recorded 61 minutes ago is too old to issue on, and so is one sent with the issue that says it was taken then.
+        await RequestedAgoAsync(permit, 120);
         await Ok(await GasTestAsync(org.Admin, permit, Gas(), Ago(61)));
         Assert.Equal("Record a gas test taken in the last 60 minutes.", await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, null, ["Omar Watch"])));
         await NothingSavedAsync(1);
+        Assert.Equal("Record a gas test taken in the last 60 minutes.", await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, GasAt(Ago(61)), ["Omar Watch"])));
+        await NothingSavedAsync(1);
+        // One taken 30 minutes ago keeps its time.
+        var taken = Ago(30);
+        await Ok(await IssueAsync(org.Admin, permit, AllYes, GasAt(taken), ["Omar Watch"]));
+        Assert.Equal(taken, (await GasTestsAsync(permit)).Max(t => t.TakenAt));
     }
 
     [SkippableFact]
@@ -380,10 +416,18 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await ApproveAsync(approver.Client, permit));
 
         Assert.Equal("Enter every reading: CO.", await TitleAsync(await GasTestAsync(org.Admin, permit, Gas(0, ("H₂S", 0m)))));
+        // At most six readings beyond the type's own.
+        var extras = Enumerable.Range(1, 7).Select(i => ($"X{i}", 1m)).ToArray();
+        Assert.Equal("A gas test can have at most 6 extra readings.",
+            await TitleAsync(await GasTestAsync(org.Admin, permit, Gas(0, [("H₂S", 0m), ("CO", 0m), .. extras]))));
+        Assert.Empty(await GasTestsAsync(permit));
+        // A time more than two minutes ahead is refused.
+        Assert.Equal("The test can't be in the future.",
+            await TitleAsync(await GasTestAsync(org.Admin, permit, Gas(10, ("H₂S", 0m), ("CO", 25m)), DateTimeOffset.UtcNow.AddHours(2))));
         Assert.Empty(await GasTestsAsync(permit));
 
-        // Limits are inclusive: LEL 10 passes, and the issue uses the recorded test. A time after now counts as now.
-        var exact = await Ok(await GasTestAsync(org.Admin, permit, Gas(10, ("H₂S", 0m), ("CO", 25m)), DateTimeOffset.UtcNow.AddHours(2)));
+        // Limits are inclusive: LEL 10 passes, and the issue uses the recorded test. A time up to two minutes ahead (a phone clock running fast) counts as now.
+        var exact = await Ok(await GasTestAsync(org.Admin, permit, Gas(10, ("H₂S", 0m), ("CO", 25m)), DateTimeOffset.UtcNow.AddMinutes(1)));
         Assert.Equal((true, false), (exact.GetProperty("passed").GetBoolean(), exact.GetProperty("suspended").GetBoolean()));
         Assert.True(Assert.Single(await GasTestsAsync(permit)).TakenAt <= DateTimeOffset.UtcNow);
         await Ok(await IssueAsync(org.Admin, permit, AllYes, null, ["Sara Attendant"]));
@@ -486,11 +530,13 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var org = await OrgAsync(fx, emailOn: false);
         var approver = await RoleUserAsync(org.Admin, ["workorders.view", "permits.approve"]);
-        var issuer = await RoleUserAsync(org.Admin, ["workorders.view", "permits.issue"]);
+        // The issuer sees only the first site: a permit waiting at another site is neither counted nor listed.
+        var issuer = await RoleUserAsync(org.Admin, ["workorders.view", "permits.issue"], [org.Site]);
+        var site2 = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Second site", isActive = true })));
 
-        async Task<Guid> PermitOnAsync(string type, PermitStatus status, Guid? requestedBy = null)
+        async Task<Guid> PermitOnAsync(string type, PermitStatus status, Guid? requestedBy = null, Guid? site = null)
         {
-            var permit = await PermitAsync(fx, await WorkAsync(org.Admin, org.Site), type, status);
+            var permit = await PermitAsync(fx, await WorkAsync(org.Admin, site ?? org.Site), type, status);
             if (requestedBy is not null)
                 await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).ExecuteUpdateAsync(s => s.SetProperty(p => p.RequestedById, requestedBy)));
             return permit;
@@ -500,6 +546,11 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var hgt = await PermitOnAsync("HGT", PermitStatus.Requested);
         var exc = await PermitOnAsync("EXC", PermitStatus.Approved);
         await PermitOnAsync("CSE", PermitStatus.Issued);
+        // An approved permit the issuer holds themselves: four eyes would refuse them, so it doesn't wait for them.
+        var (issuerEmployee, _) = await EmployeeAsync(org.Admin, "IS1", userId: issuer.Id);
+        var mine = await PermitOnAsync("ELEC", PermitStatus.Approved);
+        await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == mine).ExecuteUpdateAsync(s => s.SetProperty(p => p.HolderEmployeeId, issuerEmployee)));
+        await PermitOnAsync("EXC", PermitStatus.Approved, site: site2);
 
         foreach (var (client, expected) in new[] { (approver.Client, new[] { hot }), (issuer.Client, new[] { hgt, exc }) })
         {
@@ -508,9 +559,95 @@ public class PermitTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.Equal(expected.Order().ToList(), listed);
             Assert.Equal(bell, listed.Count);
         }
-        Assert.Equal(5, (await Ok(await org.Admin.GetAsync("/api/permits"))).GetProperty("total").GetInt32());
+        Assert.Equal(7, (await Ok(await org.Admin.GetAsync("/api/permits"))).GetProperty("total").GetInt32());
         Assert.Equal([hgt], (await Ok(await org.Admin.GetAsync($"/api/permits?status=Requested&typeId={await TypeIdAsync(org.Tenant, "HGT")}")))
             .GetProperty("items").EnumerateArray().Select(Id));
+    }
+
+    [SkippableFact]
+    public async Task Gas_test_times_are_bounded_and_a_failure_always_suspends()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var approver = await RoleUserAsync(org.Admin, ["workorders.view", "permits.approve"]);
+        var permit = await RequestedAsync(org.Admin, await WorkAsync(org.Admin, org.Site), await TypeIdAsync(org.Tenant, "HOT"));
+        await Ok(await ApproveAsync(approver.Client, permit));
+        await RequestedAgoAsync(permit, 180);
+
+        // Not before the permit was asked for, on its own route or sent with the issue.
+        Assert.Equal("The test can't be before the permit was requested.", await TitleAsync(await GasTestAsync(org.Admin, permit, Gas(), Ago(200))));
+        Assert.Equal("The test can't be before the permit was requested.", await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, GasAt(Ago(200)), ["Omar Watch"])));
+        Assert.Equal("The test can't be in the future.", await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, GasAt(DateTimeOffset.UtcNow.AddMinutes(10)), ["Omar Watch"])));
+        Assert.Empty(await GasTestsAsync(permit));
+        var taken = Ago(170);
+        await Ok(await GasTestAsync(org.Admin, permit, Gas(), taken));
+        Assert.Equal(taken, Assert.Single(await GasTestsAsync(permit)).TakenAt);
+        await Ok(await IssueAsync(org.Admin, permit, AllYes, Gas(), ["Omar Watch"]));
+
+        // A failed reading taken before the issue, entered late, still suspends the Issued permit: the reading failed.
+        var late = await Ok(await GasTestAsync(org.Admin, permit, Gas(12), Ago(20)));
+        Assert.Equal((false, true), (late.GetProperty("passed").GetBoolean(), late.GetProperty("suspended").GetBoolean()));
+        var p = await ReadAsync(permit);
+        Assert.Equal((PermitStatus.Suspended, "Gas test out of limits: LEL 12 %LEL (limit 10)."), (p.Status, p.SuspendReason));
+    }
+
+    [SkippableFact]
+    public async Task A_failing_test_sent_with_the_issue_refuses_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var approver = await RoleUserAsync(org.Admin, ["workorders.view", "permits.approve"]);
+        // Hot work that needs no gas test, but has readings: a test sent with the issue is still judged.
+        var hot = await TypeIdAsync(org.Tenant, "HOT");
+        await DbAsync(fx, db => db.PermitTypes.IgnoreQueryFilters().Where(t => t.Id == hot).ExecuteUpdateAsync(x => x.SetProperty(t => t.GasTestRequired, false)));
+        var permit = await RequestedAsync(org.Admin, await WorkAsync(org.Admin, org.Site), hot);
+        await Ok(await ApproveAsync(approver.Client, permit));
+        Assert.Equal("Gas test out of limits: LEL 12 %LEL (limit 10).", await TitleAsync(await IssueAsync(org.Admin, permit, AllYes, Gas(12), ["Omar Watch"])));
+        var p = await ReadAsync(permit);
+        Assert.Equal((PermitStatus.Approved, 0), (p.Status, p.Round));
+        Assert.Empty(await GasTestsAsync(permit));
+        Assert.Empty(await SignaturesAsync(permit));
+        await Ok(await IssueAsync(org.Admin, permit, AllYes, null, ["Omar Watch"])); // none sent: none needed
+
+        // A type with no readings has nothing to judge: a test sent with its issue is ignored.
+        var height = await RequestedAsync(org.Admin, await WorkAsync(org.Admin, org.Site), await TypeIdAsync(org.Tenant, "HGT"));
+        await Ok(await IssueAsync(org.Admin, height, AllYes, Gas(12), []));
+        Assert.Equal(PermitStatus.Issued, (await ReadAsync(height)).Status);
+        Assert.Empty(await GasTestsAsync(height));
+    }
+
+    [SkippableFact]
+    public async Task Closed_or_cancelled_work_takes_no_permit_moves()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var approver = await RoleUserAsync(org.Admin, ["workorders.view", "permits.approve"]);
+        const string Closed = "This work order is closed. Reopen it to make changes.";
+        async Task<(Guid Work, Guid Permit)> OnAsync(string type)
+        {
+            var wo = await WorkAsync(org.Admin, org.Site);
+            return (wo, await RequestedAsync(org.Admin, wo, await TypeIdAsync(org.Tenant, type)));
+        }
+        Task<int> SetAsync(Guid wo, WorkOrderStatus status) =>
+            DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wo).ExecuteUpdateAsync(x => x.SetProperty(w => w.Status, status)));
+
+        var (closed, toApprove) = await OnAsync("HOT");
+        await SetAsync(closed, WorkOrderStatus.Closed);
+        Assert.Equal(Closed, await TitleAsync(await ApproveAsync(approver.Client, toApprove)));
+        Assert.Equal(Closed, await TitleAsync(await GasTestAsync(org.Admin, toApprove, Gas())));
+        var (cancelled, toIssue) = await OnAsync("HGT");
+        await SetAsync(cancelled, WorkOrderStatus.Cancelled);
+        Assert.Equal(Closed, await TitleAsync(await IssueAsync(org.Admin, toIssue, AllYes, null, [])));
+        Assert.Equal((PermitStatus.Requested, PermitStatus.Requested), ((await ReadAsync(toApprove)).Status, (await ReadAsync(toIssue)).Status));
+        Assert.Empty(await GasTestsAsync(toApprove));
+
+        // Completed work still may: a permit is often closed out after the job.
+        var (done, late) = await OnAsync("HOT");
+        await SetAsync(done, WorkOrderStatus.Completed);
+        await Ok(await ApproveAsync(approver.Client, late));
+        await Ok(await GasTestAsync(org.Admin, late, Gas()));
+        await Ok(await IssueAsync(org.Admin, late, AllYes, null, ["Omar Watch"]));
+        Assert.Equal(PermitStatus.Issued, (await ReadAsync(late)).Status);
     }
 
     [Fact]

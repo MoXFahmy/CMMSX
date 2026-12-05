@@ -70,6 +70,11 @@ public static class PermitEndpoints
     internal const string Changed = "This permit was changed by someone else. Reload to see the change.";
     internal const string OwnRequest = "You can't approve a permit you requested.";
     internal const string OwnPermit = "You can't issue a permit you hold.";
+    internal const string OwnClose = "You can't close a permit you hold.";
+    internal const string TestBeforeRequest = "The test can't be before the permit was requested.";
+    internal const string TestInFuture = "The test can't be in the future.";
+    internal const string TooManyExtraReadings = "A gas test can have at most {0} extra readings.";
+    internal const int MaxExtraReadings = 6;
     internal const string AddSignatures = "Add every signature: {0}.";
     internal const string AlreadyLive = "This work order already has a live {0} permit: {1}.";
     internal const string ContractorCompany = "Choose a contractor company.";
@@ -109,7 +114,8 @@ public static class PermitEndpoints
         var q = db.Permits.AsNoTracking();
         // The bell's link: exactly what the bell counts (Task 7's one rule).
         if (string.Equals(f.Waiting, "me", StringComparison.OrdinalIgnoreCase))
-            q = PermitNotices.WaitingFor(q, db.PermitTypes, await perms.GetAsync(ctx.UserId!.Value), ctx.UserId!.Value);
+            q = PermitNotices.WaitingFor(q, db.PermitTypes, await PermitNotices.EmployeesOfAsync(db, ctx.TenantId!.Value, ctx.UserId!.Value, ct),
+                await perms.GetAsync(ctx.UserId!.Value), ctx.UserId!.Value);
         if (string.Equals(f.Status, "live", StringComparison.OrdinalIgnoreCase))
             q = q.Where(p => p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended);
         else if (Enum.TryParse<PermitStatus>(f.Status, true, out var status)) q = q.Where(p => p.Status == status);
@@ -187,7 +193,7 @@ public static class PermitEndpoints
             CanApprove: person && approve && p.Status == PermitStatus.Requested && type.NeedsApproval && PermitRules.MayApprove(me, p.RequestedById),
             CanIssue: person && issue && Issuable(p, type) && PermitRules.MayIssue(me, holderUser),
             CanSuspend: person && p.Status == PermitStatus.Issued && (issue || holderUser == me),
-            CanClose: person && issue && (p.Status is PermitStatus.Issued or PermitStatus.Suspended),
+            CanClose: person && issue && (p.Status is PermitStatus.Issued or PermitStatus.Suspended) && PermitRules.MayIssue(me, holderUser),
             CanCancel: (p.Status is PermitStatus.Requested or PermitStatus.Approved) && (p.RequestedById == me || approve || issue)));
     }
 
@@ -274,6 +280,7 @@ public static class PermitEndpoints
         return await SavingAsync(async () =>
         {
             var p = await LoadAsync(db, id, ct);
+            await WorkOrderEndpoints.RequireOpenAsync(db, p.WorkOrderId, ct); // closed or cancelled work takes no permit move; completed work still may
             CheckVersion(p, input.RowVersion);
             var type = await TypeOfAsync(db, p, ct);
             if (p.Status != PermitStatus.Requested || !type.NeedsApproval) throw Wrong(p.Status, "approved");
@@ -302,6 +309,7 @@ public static class PermitEndpoints
             db.ChangeTracker.Clear(); // a retry starts again from what is saved
             files.NewTry();
             var p = await LoadAsync(db, id, tk);
+            await WorkOrderEndpoints.RequireOpenAsync(db, p.WorkOrderId, tk);
             CheckVersion(p, form["rowVersion"]);
             var type = await TypeOfAsync(db, p, tk);
             if (!Issuable(p, type)) throw Wrong(p.Status, p.FirstIssuedAt is null ? "issued" : "re-issued");
@@ -314,14 +322,21 @@ public static class PermitEndpoints
             if (PermitRules.AnswersProblem(type.Questions.Select(q => new PermitQuestion(Bilingual.Pick(q.Text, q.TextAr), null)).ToList(), answers) is { } answerProblem)
                 throw new DomainException(answerProblem);
 
+            // A test sent with the issue keeps the time it was taken (bounded as on its own route); a type with no readings has nothing to judge, so it is ignored.
             PermitGasTest? test = null;
-            if (type.GasReadings.Count > 0 && form["gasTest"].ToString().Clean() is { } gasJson) test = NewTest(type, p.Id, ReadGas(gasJson), now, ctx);
+            if (type.GasReadings.Count > 0 && form["gasTest"].ToString().Clean() is { } gasJson)
+            {
+                var gas = ReadGas(gasJson);
+                test = NewTest(type, p.Id, gas, TakenAt(p, gas.TakenAt, now), ctx);
+            }
             if (type.GasTestRequired)
             {
                 var latest = test ?? await db.PermitGasTests.AsNoTracking().Where(t => t.PermitId == p.Id).OrderByDescending(t => t.TakenAt).FirstOrDefaultAsync(tk);
                 if (PermitRules.IssueGasProblem(true, latest?.TakenAt, latest?.Passed ?? false, latest is null ? null : PermitRules.Failures(latest.Readings), now) is { } gasProblem)
                     throw new DomainException(gasProblem);
             }
+            // A test out of limits stops the issue even when the type needs none: nobody issues over a reading they just saw fail.
+            if (test is { Passed: false }) throw new DomainException(string.Format(PermitRules.GasOutOfLimits, PermitRules.Failures(test.Readings)));
 
             var (validTo, validityProblem) = PermitRules.Validity(now, ReadValidTo(form["validTo"]), type.MaxValidityHours);
             if (validityProblem is not null) throw new DomainException(validityProblem);
@@ -416,6 +431,8 @@ public static class PermitEndpoints
             var p = await LoadAsync(db, id, tk);
             CheckVersion(p, form["rowVersion"]);
             if (p.Status is not (PermitStatus.Issued or PermitStatus.Suspended)) throw Wrong(p.Status, "closed");
+            // Four eyes, as on the issue: the holder hands the permit back (the hand-back signature), and someone else closes it.
+            if (!PermitRules.MayIssue(ctx.UserId!.Value, await HolderUserAsync(db, p, tk))) throw new DomainException(OwnClose);
             var note = form["note"].ToString().Clean();
             var v = new Validator().MaxLength("note", note, "Note", 500);
             if (!v.IsValid) return v.Problem();
@@ -478,25 +495,41 @@ public static class PermitEndpoints
 
     // ---------------- Gas tests ----------------
 
-    private static async Task<IResult> GasTestAsync(Guid id, GasTestInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, PushOutbox push, CancellationToken ct) =>
-        await SavingAsync(() => Atomic.RunAsync<IResult>(db, async tk =>
+    private static async Task<IResult> GasTestAsync(Guid id, GasTestInput input, HttpContext http, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, PushOutbox push,
+        CancellationToken ct)
+    {
+        PersonOnly(http); // a test is signed for by the person who took it
+        return await SavingAsync(() => Atomic.RunAsync<IResult>(db, async tk =>
         {
             db.ChangeTracker.Clear(); // a retry starts again from what is saved
             var p = await LoadAsync(db, id, tk);
+            await WorkOrderEndpoints.RequireOpenAsync(db, p.WorkOrderId, tk);
             if (!PermitGate.IsLive(p.Status)) throw new DomainException(string.Format(NoGasTestNow, Word(p.Status)));
             var type = await TypeOfAsync(db, p, tk);
             var now = DateTimeOffset.UtcNow;
-            // A time after now counts as now (the phone's Clamp rule).
-            var takenAt = input.TakenAt is { } at && at < now ? at : now;
+            var takenAt = TakenAt(p, input.TakenAt, now);
             var test = NewTest(type, p.Id, input, takenAt, ctx);
             db.PermitGasTests.Add(test);
-            // A later test out of limits stops the work under an Issued permit at once.
-            var suspend = !test.Passed && p.Status == PermitStatus.Issued && takenAt >= p.IssuedAt;
+            // A test out of limits stops the work under an Issued permit at once, whenever it was taken: the reading failed.
+            var suspend = !test.Passed && p.Status == PermitStatus.Issued;
             if (suspend) Suspend(p, string.Format(PermitRules.GasOutOfLimits, PermitRules.Failures(test.Readings)), now, ctx);
             await db.SaveChangesAsync(tk);
             if (suspend) await AfterSuspendAsync(db, ctx, mail, push, p, tk);
             return Results.Ok(new { test.Id, test.Passed, Suspended = suspend });
         }, ct));
+    }
+
+    /// <summary>
+    /// When a gas test was taken: none sent means now; a time up to two minutes ahead (a phone clock running fast) counts as now; one further ahead, or
+    /// before the permit was asked for, is refused.
+    /// </summary>
+    private static DateTimeOffset TakenAt(Permit p, DateTimeOffset? sent, DateTimeOffset now)
+    {
+        if (sent is not { } at) return now;
+        if (at > now.AddMinutes(2)) throw new DomainException(TestInFuture);
+        if (at < p.RequestedAt) throw new DomainException(TestBeforeRequest);
+        return at > now ? now : at;
+    }
 
     /// <summary>A test of the permit's type: every reading of the type entered, each kept with its unit and limits (in the type's order, others after).</summary>
     private static PermitGasTest NewTest(PermitType type, Guid permitId, GasTestInput input, DateTimeOffset takenAt, ITenantContext ctx)
@@ -506,7 +539,8 @@ public static class PermitEndpoints
         if (PermitRules.MissingReadings(type.GasReadings, entered.Keys) is { } missing) throw new DomainException(missing);
         var known = type.GasReadings.Select(l => new GasValue(l.Name, l.Unit, l.Min, l.Max, entered[l.Name]));
         var others = entered.Where(e => !type.GasReadings.Any(l => string.Equals(l.Name, e.Key, StringComparison.OrdinalIgnoreCase)))
-            .Select(e => new GasValue(Cut(e.Key, SafetyLibraryEndpoints.MaxReadingName)!, "", null, null, e.Value));
+            .Select(e => new GasValue(Cut(e.Key, SafetyLibraryEndpoints.MaxReadingName)!, "", null, null, e.Value)).ToList();
+        if (others.Count > MaxExtraReadings) throw new DomainException(string.Format(TooManyExtraReadings, MaxExtraReadings));
         var values = known.Concat(others).ToList();
         return new PermitGasTest
         {
@@ -568,6 +602,7 @@ public static class PermitEndpoints
             att.IsSignature = true;
             att.SignedBy = signedBy;
             att.Description = $"Signature — {signedBy}";
+            att.SafetyRecord = Attachment.PermitSignature; // part of the permit's record: it can't be deleted on its own
             return att;
         }
 
@@ -610,9 +645,11 @@ public static class PermitEndpoints
     private static Task<PermitType> TypeOfAsync(CmmsDbContext db, Permit p, CancellationToken ct) =>
         db.PermitTypes.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.TenantId == p.TenantId && t.Id == p.PermitTypeId, ct);
 
-    /// <summary>The holder's own user: the holder employee's login, when there is one.</summary>
+    /// <summary>The holder's own user: the holder employee's login, when there is one, also when the employee was deleted since (the organization matched by hand).</summary>
     private static async Task<Guid?> HolderUserAsync(CmmsDbContext db, Permit p, CancellationToken ct) =>
-        p.HolderEmployeeId is { } employee ? await db.Employees.AsNoTracking().Where(e => e.Id == employee).Select(e => e.UserId).FirstOrDefaultAsync(ct) : null;
+        p.HolderEmployeeId is { } employee
+            ? await db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.TenantId == p.TenantId && e.Id == employee).Select(e => e.UserId).FirstOrDefaultAsync(ct)
+            : null;
 
     /// <summary>A key acts for a service account, and a permit is approved, issued, suspended, closed and signed by a person.</summary>
     private static void PersonOnly(HttpContext http)

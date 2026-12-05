@@ -284,7 +284,10 @@ public static class AttachmentEndpoints
                 .OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
             var userIds = rows.Select(r => r.CreatedById).OfType<Guid>().Distinct().ToList();
             var users = await db.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-            return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size, a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt, CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId }));
+            // A lock sign-off's caption is CMX's own sentence ("Locks removed — signed by …", 0.40.0): shown in the reader's language.
+            return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size,
+                Description = a.SafetyRecord == Attachment.LockSignOff ? Translator.T(a.Description) : a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt,
+                CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId, a.SafetyRecord }));
         });
 
         g.MapPost("/", async (HttpRequest req, CmmsDbContext db, IFileStorage storage, PermissionService perms, CancellationToken ct) =>
@@ -375,9 +378,13 @@ public static class AttachmentEndpoints
             var a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (a is null || !await SiteAccess.VisibleAsync(db, a.EntityType, a.EntityId, ct)) return Results.NotFound();
             if (!await AllowedAsync(http, perms, a.EntityType, edit: true, db, a.EntityId)) return Results.Forbid();
-            // A permit's or a lock sign-off's signature stays with its safety record (0.40.0, F27), whatever the caller's scope.
-            if (await db.PermitSignatures.IgnoreQueryFilters().AnyAsync(s => s.TenantId == a.TenantId && s.AttachmentId == a.Id, ct)
-                || await db.WorkOrderIsolations.IgnoreQueryFilters().AnyAsync(i => i.TenantId == a.TenantId && i.SignOffAttachmentId == a.Id, ct))
+            // A permit's or a lock sign-off's signature stays with its safety record (0.40.0, F27), whatever the caller's scope: marked when it was saved
+            // (so a re-applied lock's earlier sign-off stays kept), or still named by a signature or lock row of its own record (pictures saved before the mark).
+            if (a.SafetyRecord is not null
+                || (a.EntityType == "Permit" && await db.PermitSignatures.IgnoreQueryFilters()
+                    .AnyAsync(s => s.TenantId == a.TenantId && s.PermitId == a.EntityId && s.AttachmentId == a.Id, ct))
+                || (a.EntityType == "WorkOrder" && await db.WorkOrderIsolations.IgnoreQueryFilters()
+                    .AnyAsync(i => i.TenantId == a.TenantId && i.WorkOrderId == a.EntityId && i.SignOffAttachmentId == a.Id, ct)))
                 throw new DomainException(SignatureKept, 409);
             db.Attachments.Remove(a);
             await db.SaveChangesAsync(ct);

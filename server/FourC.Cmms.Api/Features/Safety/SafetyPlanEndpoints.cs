@@ -282,22 +282,27 @@ public static class SafetyPlanEndpoints
 
         // Lock-out on the web (spec §4): the phone's moves through the same service, at the time of the click. Each answers { message }: the other
         // live permits relying on the point after a lock goes on, else null. The sign-off takes the drawn signature as a picture of the work order.
-        g.MapPost("/{id:guid}/isolations/{rowId:guid}/apply", async (Guid id, Guid rowId, LockApplyInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        // A lock is put on, checked, taken off and signed for by a person: an API key (a service account) is refused; planning stays open to keys.
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/apply", async (Guid id, Guid rowId, LockApplyInput input, HttpContext http, CmmsDbContext db, ITenantContext ctx,
+            CancellationToken ct) =>
         {
+            PersonOnly(http);
             if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
             var message = await Lockout.ApplyAsync(db, ctx, id, rowId, input.LockNumber, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { Message = message is null ? null : Translator.T(message) });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
-        g.MapPost("/{id:guid}/isolations/{rowId:guid}/verify", async (Guid id, Guid rowId, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/verify", async (Guid id, Guid rowId, HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
+            PersonOnly(http);
             if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
             await Lockout.VerifyAsync(db, ctx, id, rowId, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { Message = (string?)null });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
-        g.MapPost("/{id:guid}/isolations/{rowId:guid}/remove", async (Guid id, Guid rowId, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        g.MapPost("/{id:guid}/isolations/{rowId:guid}/remove", async (Guid id, Guid rowId, HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         {
+            PersonOnly(http);
             if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
             await Lockout.RemoveAsync(db, ctx, id, rowId, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { Message = (string?)null });
@@ -305,6 +310,7 @@ public static class SafetyPlanEndpoints
 
         g.MapPost("/{id:guid}/isolations/sign-off", async (Guid id, HttpRequest req, CmmsDbContext db, ITenantContext ctx, IFileStorage storage, CancellationToken ct) =>
         {
+            PersonOnly(req.HttpContext);
             if (!await db.WorkOrders.AnyAsync(w => w.Id == id, ct)) return Results.NotFound();
             if (!req.HasFormContentType) throw new DomainException("Upload must be multipart/form-data.");
             var file = (await req.ReadFormAsync(ct)).Files.GetFile("file") ?? throw new DomainException("The file is missing.");
@@ -315,16 +321,20 @@ public static class SafetyPlanEndpoints
             var signature = await AttachmentEndpoints.SaveAttachmentAsync(db, storage, "WorkOrder", id, file, ct);
             signature.IsSignature = true;
             signature.SignedBy = Person(ctx);
-            signature.Description = $"Signature — {signature.SignedBy}";
             var signedOff = 0;
-            // A refused sign-off keeps no picture.
+            // A refused sign-off keeps no picture. The service captions it and marks it as the locks' record.
             await Housekeeping.SaveOrRemoveFileAsync(storage, signature.StorageKey,
-                async () => signedOff = await Lockout.SignOffAsync(db, ctx, id, signature.Id, DateTimeOffset.UtcNow, ct), ct);
+                async () => signedOff = await Lockout.SignOffAsync(db, ctx, id, signature, DateTimeOffset.UtcNow, ct), ct);
             return Results.Ok(new { Message = (string?)null, SignedOff = signedOff });
         }).RequirePermission(Permissions.WorkOrdersExecute).DisableAntiforgery();
     }
 
     // ---------------- Shared ----------------
+
+    private static void PersonOnly(HttpContext http)
+    {
+        if (ApiKeyAuth.IsKey(http.User)) throw new DomainException(Lockout.ByAPerson);
+    }
 
     /// <summary>
     /// The items, each once, checked against the library as the person sees it: each names exactly one thing and it exists. <paramref name="points"/>

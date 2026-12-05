@@ -1,6 +1,7 @@
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,10 @@ public static class Lockout
     internal const string RemovalTooEarly = "The removal can't be before the lock went on.";
     internal const string NothingToSignOff = "There are no removed locks to sign off.";
     internal const string SignOffTooEarly = "The sign-off can't be before the lock came off.";
+    internal const string AlreadyOff = "This lock is already off.";
+    internal const string ByAPerson = "A lock is put on by a person.";
+    /// <summary>The sign-off picture's caption, stored in English and shown in the reader's language (it marks a <see cref="Attachment.LockSignOff"/> file).</summary>
+    internal const string SignOffCaption = "Locks removed — signed by {0}";
     private const int MaxLockNumber = 30;
 
     /// <summary>
@@ -59,7 +64,18 @@ public static class Lockout
         row.SignedOffByName = null;
         row.SignOffAttachmentId = null;
         row.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Someone put a lock on the same point between this read and this save: the answer names them, as when their lock was already on. Only this
+            // row is let go (the phone's change may hold other tracked rows of its own).
+            db.Entry(row).State = EntityState.Detached;
+            var won = await db.WorkOrderIsolations.AsNoTracking().FirstOrDefaultAsync(i => i.Id == isolationId && i.WorkOrderId == workOrderId, ct)
+                      ?? throw new DomainException(RowGone);
+            if (won.AppliedAt is { } wonAt && won.RemovedAt is null)
+                throw new DomainException(string.Format(AlreadyLocked, won.AppliedByName, won.LockNumber, await TechEndpoints.LocalTimeAsync(db, wonAt, ct)));
+            throw;
+        }
 
         var others = (await SafetyPlanEndpoints.UsedByAsync(db, [row.IsolationPointId], workOrderId, ct))[row.IsolationPointId].ToList();
         return others.Count == 0 ? null : string.Format(AlsoRelies, string.Join(", ", others));
@@ -70,6 +86,8 @@ public static class Lockout
     {
         var row = await RowAsync(db, workOrderId, isolationId, ct);
         if (row.AppliedAt is not { } on || at < on) throw new DomainException(CheckTooEarly);
+        // A lock that came off can't be checked any more; a queued check from before the removal is still recorded, as queued times are elsewhere.
+        if (row.RemovedAt is { } off && at >= off) throw new DomainException(AlreadyOff);
         if (row.VerifiedAt is not null) return;
         row.VerifiedAt = at;
         row.VerifiedById = ctx.UserId;
@@ -92,11 +110,14 @@ public static class Lockout
     }
 
     /// <summary>
-    /// Signs off every removed, unsigned lock of the work order at <paramref name="at"/> with the drawn signature <paramref name="attachmentId"/> (saved
-    /// with this change by the caller). Refused, with nothing stamped, when no lock is waiting or <paramref name="at"/> is before a removal. Answers how many.
+    /// Signs off every removed, unsigned lock of the work order at <paramref name="at"/> with the drawn signature <paramref name="picture"/> (added to the
+    /// context by the caller and saved with this change): it is marked as a lock sign-off, so it can't be deleted on its own, and captioned "Locks removed
+    /// — signed by …". Refused, with nothing stamped, when no lock is waiting or <paramref name="at"/> is before a removal. Answers how many.
     /// </summary>
-    public static async Task<int> SignOffAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, Guid? attachmentId, DateTimeOffset at, CancellationToken ct)
+    public static async Task<int> SignOffAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, Attachment picture, DateTimeOffset at, CancellationToken ct)
     {
+        picture.SafetyRecord = Attachment.LockSignOff;
+        picture.Description = string.Format(SignOffCaption, picture.SignedBy);
         var rows = await db.WorkOrderIsolations.Where(i => i.WorkOrderId == workOrderId && i.RemovedAt != null && i.SignedOffAt == null).ToListAsync(ct);
         if (rows.Count == 0) throw new DomainException(NothingToSignOff);
         if (rows.Any(r => at < r.RemovedAt)) throw new DomainException(SignOffTooEarly);
@@ -107,7 +128,7 @@ public static class Lockout
             row.SignedOffAt = at;
             row.SignedOffById = ctx.UserId;
             row.SignedOffByName = person;
-            row.SignOffAttachmentId = attachmentId;
+            row.SignOffAttachmentId = picture.Id;
             row.UpdatedAt = now;
         }
         await db.SaveChangesAsync(ct);

@@ -228,4 +228,32 @@ public class SafetySuggestTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var call = Assert.Single(await DbAsync(fx, db => db.AiCalls.IgnoreQueryFilters().AsNoTracking().Where(c => c.TenantId == org.Tenant).ToListAsync()));
         Assert.Equal((AiFeature.SafetyPlan, AiResult.Answered, wo), (call.Feature, call.Result, call.WorkOrderId));
     }
+
+    [SkippableFact]
+    public async Task New_points_come_once_and_only_to_someone_who_may_add_them()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await SetupAsync();
+        var asset = await Pm12.AssetAsync(org.Admin, org.Site, "Cooling pump", org.Location);
+        await PointAsync(fx, org.Site, "PT01", asset); // its place is "Panel PT01"
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Fix", siteId = org.Site, assetId = asset, priority = "Medium", type = "Corrective" })));
+        static string Fresh(string where) => Json(new { where, energyType = "Process", lockType = "ValveLock", verifyMethod = "Visual", reason = "feeds the pump" });
+        Answering($$"""
+            {"hazards":[{{Hazards("ELEC")}}],"permitTypes":[],"points":[{{Hazards("PT01")}}],
+             "newPoints":[{{Fresh("Main valve")}},{{Fresh(" main VALVE ")}},{{Fresh("panel pt01")}},{{Fresh("pt01")}},{{Fresh("Drain valve")}}]}
+            """);
+
+        // Each place once, and none that is already a listed point by its code or its place.
+        var r = await Ok(await SuggestAsync(org.Admin, new { workOrderId = wo }));
+        Assert.Equal(["Main valve", "Drain valve"], r.GetProperty("newPoints").EnumerateArray().Select(x => x.GetProperty("where").GetString()).ToList());
+        Assert.Single(r.GetProperty("points").EnumerateArray());
+
+        // A planner may plan the work order but can't add points to the library: the known point and the hazard, no new points.
+        await Ok(await org.Admin.PostAsJsonAsync("/api/roles", new { name = "Work planner", description = "", permissions = new[] { "workorders.view", "workorders.edit" } }));
+        var planner = await UserAsync(fx, org.Admin, "Work planner");
+        var p = await Ok(await SuggestAsync(planner.Client, new { workOrderId = wo }));
+        Assert.Empty(p.GetProperty("newPoints").EnumerateArray());
+        Assert.Single(p.GetProperty("points").EnumerateArray());
+        Assert.Single(p.GetProperty("hazards").EnumerateArray());
+    }
 }

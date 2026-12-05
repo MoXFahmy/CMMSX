@@ -160,9 +160,9 @@ public static partial class TechEndpoints
                     att.SignedBy = by is { Length: > 200 } ? by[..200] : by;
                     att.Description = $"Signature — {att.SignedBy}";
                 }
-                // A refused sign-off keeps no picture.
+                // A refused sign-off keeps no picture; a kept one is captioned "Locks removed — signed by …" and marked as the locks' record.
                 await Housekeeping.SaveOrRemoveFileAsync(storage, att.StorageKey,
-                    signOff ? () => Safety.Lockout.SignOffAsync(db, ctx, w.Id, att.Id, at, ct) : () => db.SaveChangesAsync(ct), ct);
+                    signOff ? () => Safety.Lockout.SignOffAsync(db, ctx, w.Id, att, at, ct) : () => db.SaveChangesAsync(ct), ct);
                 return new Answer("done");
             }, ct));
         }).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes + 2 * 1024 * 1024));

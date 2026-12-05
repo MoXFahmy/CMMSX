@@ -3,6 +3,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Safety;
+using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Safety;
@@ -55,6 +56,7 @@ public static class SafetyLibraryEndpoints
     internal const string PointOffSite = "The asset and location must be on the isolation point's site.";
     internal const string HazardChanged = "This hazard was changed by someone else. Reload to see the change.";
     internal const string PermitTypeChanged = "This permit type was changed by someone else. Reload to see the change.";
+    internal const string TypeInUse = "This permit type is used by open work. Make it inactive instead.";
     internal const string PointChanged = "This isolation point was changed by someone else. Reload to see the change.";
 
     public static void Map(RouteGroupBuilder api)
@@ -189,6 +191,14 @@ public static class SafetyLibraryEndpoints
         {
             var t = await db.PermitTypes.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (t is null) return Results.NotFound();
+            // A type that running work still needs, or that a live permit is of, stays: deleting it would take its rules (questions, gas limits,
+            // signatures) away from work under way. Finished work keeps naming it (types are read past their deletion). Any branch counts.
+            var inUse = await db.WorkOrderPermitRequirements.IgnoreQueryFilters().AnyAsync(r => r.TenantId == t.TenantId && r.PermitTypeId == t.Id
+                    && db.WorkOrders.IgnoreQueryFilters().Any(w => w.TenantId == t.TenantId && w.Id == r.WorkOrderId && !w.IsDeleted
+                        && w.Status != WorkOrderStatus.Completed && w.Status != WorkOrderStatus.Closed && w.Status != WorkOrderStatus.Cancelled), ct)
+                || await db.Permits.IgnoreQueryFilters().AnyAsync(p => p.TenantId == t.TenantId && p.PermitTypeId == t.Id && !p.IsDeleted
+                    && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended), ct);
+            if (inUse) return Results.Problem(title: Translator.T(TypeInUse), statusCode: 409);
             db.PermitTypes.Remove(t);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
