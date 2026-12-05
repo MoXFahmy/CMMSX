@@ -81,6 +81,26 @@ public class SafetyNoChangeTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.True(await SafetyRig.WorkTablesEmptyAsync(fx, org.Tenant));
     }
 
+    /// <summary>Final wave (core M5): a start or completion of work that requires no permit doesn't read the permits at all; cancel still does.</summary>
+    [SkippableFact]
+    public async Task Start_and_complete_without_required_permits_never_read_the_permits()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wo = await WorkAsync(org);
+        var cancelled = await WorkAsync(org);
+        var recorder = new CommandRecorder("[Permits]");
+        var c = await FlakyOnce.HostAsync(fx, recorder, org.AdminEmail, "Passw0rd!x");
+
+        await Ok(await MoveAsync(c, wo, new { status = "InProgress" }));
+        await Ok(await MoveAsync(c, wo, new { status = "Completed", completionNotes = "Done" }));
+        Assert.Empty(recorder.Seen);
+
+        // Cancel, delete and site checks read every permit of the work order, required or not.
+        await Ok(await MoveAsync(c, cancelled, new { status = "Cancelled", cancelReasonId = await AnyCancelReasonAsync(c) }));
+        Assert.NotEmpty(recorder.Seen);
+    }
+
     [SkippableFact]
     public async Task Pm_generation_without_plans_makes_the_same_work_orders()
     {
