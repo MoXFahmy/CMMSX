@@ -109,6 +109,12 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<Brand> Brands => Set<Brand>();
     public DbSet<BrandModel> BrandModels => Set<BrandModel>();
     public DbSet<NameplateReading> NameplateReadings => Set<NameplateReading>();
+    /// <summary>0.39.0: failure modes per asset category (FMEA) with their cause codes and recommended tasks, and the AI's proposals with their items.</summary>
+    public DbSet<FailureMode> FailureModes => Set<FailureMode>();
+    public DbSet<FailureModeCode> FailureModeCodes => Set<FailureModeCode>();
+    public DbSet<FailureModeTask> FailureModeTasks => Set<FailureModeTask>();
+    public DbSet<FmeaProposal> FmeaProposals => Set<FmeaProposal>();
+    public DbSet<FmeaProposalItem> FmeaProposalItems => Set<FmeaProposalItem>();
     public DbSet<AssetGroup> AssetGroups => Set<AssetGroup>();
     public DbSet<AssetGroupMember> AssetGroupMembers => Set<AssetGroupMember>();
     public DbSet<Inventory.Unit> Units => Set<Inventory.Unit>();
@@ -866,6 +872,50 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             // The reading worker's queue, across organizations: due Queued readings by NextTryAt, and Reading ones left stuck.
             e.HasIndex(x => new { x.Status, x.NextTryAt });
         });
+        // Failure modes and maintenance strategies (0.39.0), organization-wide (no site filter). The ratings are kept 1-10 by the database and the
+        // RPN is worked out by it, so lists sort by it in SQL. Categories, cause codes and templates are soft-deleted: a mode keeps its links to
+        // them; a template's hard delete (erasing an organization) clears the task's link.
+        b.Entity<FailureMode>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Name).HasMaxLength(200); e.Property(x => x.NameAr).HasMaxLength(200);
+            e.Property(x => x.Effect).HasMaxLength(1000); e.Property(x => x.Causes).HasMaxLength(1000); e.Property(x => x.Controls).HasMaxLength(1000);
+            e.Property(x => x.Rpn).HasComputedColumnSql("CAST([Severity] AS int) * [Occurrence] * [Detection]", stored: true);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_FailureModes_Severity", "[Severity] BETWEEN 1 AND 10");
+                t.HasCheckConstraint("CK_FailureModes_Occurrence", "[Occurrence] BETWEEN 1 AND 10");
+                t.HasCheckConstraint("CK_FailureModes_Detection", "[Detection] BETWEEN 1 AND 10");
+            });
+            e.HasOne<AssetCategory>().WithMany().HasForeignKey(x => x.AssetCategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Codes).WithOne().HasForeignKey(x => x.FailureModeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => x.FailureModeId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.TenantId, x.AssetCategoryId, x.Rpn });
+        });
+        b.Entity<FailureModeCode>(e =>
+        {
+            e.HasOne<FailureCode>().WithMany().HasForeignKey(x => x.FailureCodeId).OnDelete(DeleteBehavior.Restrict); // cause codes are soft-deleted; links stay
+            e.HasIndex(x => new { x.FailureModeId, x.FailureCodeId }).IsUnique();
+        });
+        b.Entity<FailureModeTask>(e =>
+        {
+            e.Property(x => x.Description).HasMaxLength(500); e.Property(x => x.DescriptionAr).HasMaxLength(500);
+            e.Property(x => x.EstimatedHours).HasPrecision(9, 2);
+            e.Property(x => x.StepsJson).HasColumnType("nvarchar(max)").HasDefaultValueSql("'[]'");
+            e.HasOne<PmTask>().WithMany().HasForeignKey(x => x.PmTaskId).OnDelete(DeleteBehavior.SetNull);
+        });
+        // The AI's proposals (0.39.0): the worker's queue across organizations is by status, kind (its two lanes) and the next try.
+        b.Entity<FmeaProposal>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.RequestedByName).HasMaxLength(200);
+            e.Property(x => x.Error).HasMaxLength(50);
+            e.Property(x => x.AnswerJson).HasColumnType("nvarchar(max)");
+            e.HasOne<AssetCategory>().WithMany().HasForeignKey(x => x.AssetCategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.FmeaProposalId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.TenantId, x.Status, x.Kind, x.NextTryAt });
+        });
+        b.Entity<FmeaProposalItem>(e => e.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)"));
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>
         {
@@ -1696,7 +1746,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
          // Two-step bookkeeping (0.30.0): the last code step and passkey options change at every sign-in; two-step changes are logged as events of their own.
          nameof(AppUser.LastTotpStep), nameof(AppUser.LastPasskeyOptionsAt),
          // A nameplate reading's proposal holds the plate's text (0.32.0, ruling R15): the audited change is the asset's save, not the proposal.
-         nameof(NameplateReading.ProposalJson)];
+         nameof(NameplateReading.ProposalJson),
+         // An FMEA proposal's answer holds the AI's text and a manual's quotes (0.39.0): the audited changes are the modes and templates a person adds.
+         nameof(FmeaProposal.AnswerJson)];
 
     /// <summary>Who this context acts for (0.25.0: hand-written change entries take it).</summary>
     public ITenantContext Actor => tenant;

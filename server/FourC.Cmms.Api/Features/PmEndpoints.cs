@@ -190,6 +190,8 @@ public static class PmEndpoints
                 || await db.MeasurementPoints.AnyAsync(p => p.AlarmLowTemplateId == id || p.AlertLowTemplateId == id || p.AlertHighTemplateId == id || p.AlarmHighTemplateId == id, ct)
                 || await db.PmTasks.AnyAsync(o => o.Id != id && o.Steps.Any(st => st.FollowUpTemplateId == id), ct))
                 throw new DomainException(UsedForFollowUps);
+            // Failure mode tasks made into or linked to this template lose the link in the same save, so the field audit records it (0.39.0).
+            foreach (var linked in await db.FailureModeTasks.Where(f => f.PmTaskId == id).ToListAsync(ct)) linked.PmTaskId = null;
             db.PmTasks.Remove(x);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();

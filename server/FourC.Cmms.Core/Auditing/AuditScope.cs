@@ -64,6 +64,9 @@ public static class AuditScope
         [typeof(SupplierContact)] = ("Supplier", nameof(SupplierContact.SupplierId)),
         [typeof(SupplierCategoryRate)] = ("Supplier", nameof(SupplierCategoryRate.SupplierId)),
         [typeof(AssetPart)] = ("Asset", nameof(AssetPart.AssetId)),
+        // 0.39.0: a failure mode's cause codes and recommended tasks.
+        [typeof(FailureModeCode)] = ("FailureMode", nameof(FailureModeCode.FailureModeId)),
+        [typeof(FailureModeTask)] = ("FailureMode", nameof(FailureModeTask.FailureModeId)),
         [typeof(RoleListSetting)] = ("Role", nameof(RoleListSetting.RoleId)),
         [typeof(UserRole)] = ("AppUser", nameof(UserRole.UserId)),
         [typeof(ApiKey)] = ("AppUser", nameof(ApiKey.ServiceAccountId)),
@@ -91,6 +94,9 @@ public static class AuditScope
         // 0.38.0: recommended levels are worked out again, not edited; a change's lines are logged through the change itself (a StockLevelChange is
         // recorded: it is a TenantEntity) and through the field audit of the levels it applies.
         typeof(StockRecommendation), typeof(StockLevelChangeLine),
+        // 0.39.0: an FMEA proposal's items are the AI's suggestions; a proposal is recorded (it is a TenantEntity), and what a person adds from it is
+        // recorded as the failure modes and templates it makes.
+        typeof(FmeaProposalItem),
     };
 
     /// <summary>The record type a child row belongs to ("WorkOrder" for a labour line); null for a record of its own.</summary>
