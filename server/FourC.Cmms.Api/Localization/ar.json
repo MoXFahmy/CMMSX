@@ -1890,5 +1890,21 @@
  "There are no recommended levels to explain for this part yet.": "لا توجد مستويات موصى بها لشرحها لهذا الصنف بعد.",
  "The AI assistant couldn't explain these levels.": "تعذّر على المساعد الذكي شرح هذه المستويات.",
  "AI draft": "مسودة المساعد الذكي",
- "Manual reading": "قراءة الدليل"
+ "Manual reading": "قراءة الدليل",
+ "This failure mode was changed by someone else. Reload it.": "تم تعديل نمط الفشل هذا بواسطة شخص آخر. أعد تحميله.",
+ "Choose a category.": "اختر فئة.",
+ "Give the failure mode a name.": "أعطِ نمط الفشل اسمًا.",
+ "The name can be at most 200 characters.": "يجب ألا يزيد الاسم عن 200 حرف.",
+ "Effect, causes and controls can be at most 1,000 characters each.": "يجب ألا يزيد كل من الأثر والأسباب وإجراءات التحكم عن 1,000 حرف.",
+ "Ratings are whole numbers from 1 to 10.": "التقييمات أعداد صحيحة من 1 إلى 10.",
+ "A category can have at most 50 failure modes.": "يمكن أن تحتوي الفئة على 50 نمط فشل كحد أقصى.",
+ "A failure mode can link at most 20 cause codes.": "يمكن ربط 20 رمز سبب كحد أقصى بنمط الفشل الواحد.",
+ "A failure mode can have at most 5 tasks.": "يمكن أن يحتوي نمط الفشل على 5 مهام كحد أقصى.",
+ "Describe the task.": "صِف المهمة.",
+ "A task description can be at most 500 characters.": "يجب ألا يزيد وصف المهمة عن 500 حرف.",
+ "A task can have at most 30 steps.": "يمكن أن تحتوي المهمة على 30 خطوة كحد أقصى.",
+ "The interval must be at least 1.": "يجب ألا تقل الفترة عن 1.",
+ "Run to failure and redesign tasks have no interval.": "مهام التشغيل حتى العطل وإعادة التصميم ليس لها فترة.",
+ "A catch-all cause can't be linked: it says nothing about how something failed.": "لا يمكن ربط سبب عام: فهو لا يوضح كيف حدث الفشل.",
+ "This cause code was removed.": "تم حذف رمز السبب هذا."
 }

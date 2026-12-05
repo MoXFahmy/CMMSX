@@ -297,6 +297,7 @@ api.MapWorkOrderEndpoints();
 api.MapCodeEndpoints();
 FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
 FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
+FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();

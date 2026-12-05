@@ -130,6 +130,43 @@ public static class AiTranslate
         }
     }
 
+    /// <summary>
+    /// Recommended failure mode tasks (0.39.0): no tenant column of their own, so only the tasks of the organization's own failure modes, reached through
+    /// their mode (a deleted mode's tasks are out), ordered by mode name then task order.
+    /// </summary>
+    private sealed class ModeTasks : ISource
+    {
+        public string Field => "tasks";
+        public int Batch => 50;
+        public int Max => 500;
+
+        private static IQueryable<Core.Assets.FailureModeTask> Visible(CmmsDbContext db) => db.FailureModeTasks.Where(t => db.FailureModes.Any(m => m.Id == t.FailureModeId));
+
+        public async Task<(List<(Guid Id, string Text)> Items, int Missing, int SkippedLeft)> NextAsync(CmmsDbContext db, IReadOnlyCollection<Guid> skip, CancellationToken ct)
+        {
+            var all = Visible(db).Where(t => t.Description != "" && t.DescriptionAr == null);
+            var q = all.Where(t => !skip.Contains(t.Id));
+            var rows = await (from t in q join m in db.FailureModes on t.FailureModeId equals m.Id orderby m.Name, t.Sequence select new { t.Id, t.Description })
+                .Take(Batch).ToListAsync(ct);
+            return (rows.Select(r => (r.Id, r.Description)).ToList(), await q.CountAsync(ct), skip.Count == 0 ? 0 : await all.CountAsync(t => skip.Contains(t.Id), ct));
+        }
+
+        public async Task<List<(string Main, string Ar)>> PairsAsync(CmmsDbContext db, CancellationToken ct) =>
+            // Tasks carry no change time of their own: their mode's last change orders them, newest first.
+            (await (from t in Visible(db).Where(t => t.DescriptionAr != null) join m in db.FailureModes on t.FailureModeId equals m.Id
+                    orderby (m.UpdatedAt ?? m.CreatedAt) descending, t.Sequence select new { t.Description, t.DescriptionAr })
+                .Take(ContextPairs).ToListAsync(ct)).Select(r => (r.Description, r.DescriptionAr!)).ToList();
+
+        public async Task<int> SaveAsync(CmmsDbContext db, IReadOnlyDictionary<Guid, string> texts, CancellationToken ct)
+        {
+            var ids = texts.Keys.ToList();
+            var saved = 0;
+            foreach (var t in await Visible(db).Where(t => ids.Contains(t.Id)).ToListAsync(ct))
+                if (t.DescriptionAr is null) { t.DescriptionAr = texts[t.Id]; saved++; }
+            return saved;
+        }
+    }
+
     private static Source<T> Name<T>(Func<CmmsDbContext, IQueryable<T>> set, Expression<Func<T, string?>> main, Expression<Func<T, string?>> ar,
         Expression<Func<T, string>> order, Func<T, string?> get, Action<T, string> put, int max, string field = "name", int batch = 50) where T : TenantEntity =>
         new(field, batch, max, set, main, ar, order, get, put);
@@ -155,6 +192,9 @@ public static class AiTranslate
             Name(db => db.PmTasks, x => x.Title, x => x.TitleAr, x => x.Code, x => x.TitleAr, (x, v) => x.TitleAr = v, 300, "title"),
             Name(db => db.PmTasks, x => x.SafetyNotes, x => x.SafetyNotesAr, x => x.Code, x => x.SafetyNotesAr, (x, v) => x.SafetyNotesAr = v, 4000, "safetyNotes", 20),
             new Steps()]),
+        ["failure-modes"] = (Permissions.FmeaManage, [
+            Name(db => db.FailureModes, x => x.Name, x => x.NameAr, x => x.Name, x => x.NameAr, (x, v) => x.NameAr = v, 200),
+            new ModeTasks()]),
         ["pm-schedules"] = (Permissions.PmManage, [Name(db => db.PmSchedules, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 300)]),
     };
 

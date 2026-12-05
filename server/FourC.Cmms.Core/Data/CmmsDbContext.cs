@@ -874,7 +874,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         });
         // Failure modes and maintenance strategies (0.39.0), organization-wide (no site filter). The ratings are kept 1-10 by the database and the
         // RPN is worked out by it, so lists sort by it in SQL. Categories, cause codes and templates are soft-deleted: a mode keeps its links to
-        // them; a template's hard delete (erasing an organization) clears the task's link.
+        // them, except that deleting a template clears the task's link (PmEndpoints; the database's SetNull covers an organization's erasure).
         b.Entity<FailureMode>(e =>
         {
             ConfigureTenantEntity(e);
