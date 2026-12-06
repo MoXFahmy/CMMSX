@@ -46,7 +46,10 @@ export function CrewHoursDialog({ w, onClose, onDone }: { w: WorkOrderDetail; on
     <NumberInput size="xs" w={90} min={0} max={24} step={0.25} decimalScale={2} placeholder={String((field === 'hours' ? form.values.hours : form.values.overtimeHours) || 0)}
       aria-label={t(field === 'hours' ? 'qual.crewHours.ownHours' : 'qual.crewHours.ownOvertime', { name })}
       value={form.values.own[id]?.[field] ?? ''} error={form.errors[`own.${id}.${field}`]}
-      onChange={(x) => form.setFieldValue('own', { ...form.values.own, [id]: { hours: '', overtimeHours: '', ...form.values.own[id], [field]: typeof x === 'number' ? x : '' } })} />
+      onChange={(x) => {
+        const was: OwnHours = form.values.own[id] ?? { hours: '', overtimeHours: '' };
+        form.setFieldValue('own', { ...form.values.own, [id]: { ...was, [field]: typeof x === 'number' ? x : '' } });
+      }} />
   );
   return (
     <Modal opened onClose={onClose} title={t('qual.crewHours.title')}>
