@@ -83,7 +83,7 @@ describe('the Organization form keeps the Maps card (F7)', () => {
 
 // Final review F7: saving the Maps card (it refreshes the settings) used to put the Organization form back to what was saved, wiping edits.
 describe('saving another card keeps unsaved Organization edits', () => {
-  type Org = { name: string; settings: { currency?: string; maps?: { on: boolean; checkInEnabled: boolean; checkInRadiusM: number } } };
+  type Org = { name: string; settings: { currency?: string; maps?: { on: boolean; checkIn: boolean; checkInRadiusM: number } } };
   /** Mantine's form as far as the sync goes: values, and the clean copy dirtiness is judged against. */
   const fakeForm = (start: Org) => {
     let values = start; let clean = start;
@@ -95,7 +95,7 @@ describe('saving another card keeps unsaved Organization edits', () => {
       resetDirty: (v?: Org) => { clean = v ?? values; },
     };
   };
-  const off = { on: false, checkInEnabled: false, checkInRadiusM: 200 };
+  const off = { on: false, checkIn: false, checkInRadiusM: 200 };
   const on = { ...off, on: true };
 
   it('keeps the edited name when the Maps card saves, and takes the fresh copy after its own save', () => {
