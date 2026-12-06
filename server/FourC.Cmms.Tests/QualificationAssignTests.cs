@@ -256,6 +256,27 @@ public class QualificationAssignTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal([r.Sara.Id], await AssigneesAsync(w));
     }
 
+    /// <summary>The own list is returned as stored (<c>ownIds</c>): an id a required permit type also needs and an inactive id both survive a web-style PUT that adds a third.</summary>
+    [SkippableFact]
+    public async Task Own_list_keeps_masked_and_inactive_ids_when_the_web_adds_one()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var r = await RigAsync();
+        var gone = await QualificationAsync(r.Org.Admin, "GONE", "Retired licence");
+        var w = await WorkAsync(r.Org);
+        await Ok(await OwnListAsync(r.Org.Admin, w, r.Elic!.Value, gone));
+        await RequireElecAsync(w); // ELEC needs ELIC, so the own ELIC is shown as a permit-type need
+        await DbAsync(fx, async db => { (await db.Qualifications.IgnoreQueryFilters().SingleAsync(q => q.Id == gone)).IsActive = false; await db.SaveChangesAsync(); return 0; });
+
+        var detail = (await Ok(await r.Org.Admin.GetAsync($"/api/work-orders/{w}"))).GetProperty("qualifications");
+        var own = detail.GetProperty("ownIds").EnumerateArray().Select(x => x.GetGuid()).ToList();
+        Assert.Equivalent(new[] { r.Elic!.Value, gone }, own);
+
+        await Ok(await OwnListAsync(r.Org.Admin, w, [.. own, r.Fork]));
+        var after = await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(x => x.Id == w).Select(x => x.QualificationIds).SingleAsync());
+        Assert.Equivalent(new[] { r.Elic!.Value, gone, r.Fork }, after!);
+    }
+
     /// <summary>8.2, 8.4: bulk "add people" skips the row a permit type blocks, with the sentence, updates the rest and lists their warnings.</summary>
     [SkippableFact]
     public async Task Bulk_skips_blocked_rows_and_lists_warnings()

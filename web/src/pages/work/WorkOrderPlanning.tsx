@@ -267,6 +267,7 @@ export function RequirementsCard({ w, canEdit, onChange }: { w: WorkOrderDetail;
   const { t } = useTranslation();
   const { data: catalogue } = useQualifications();
   const needed = w.qualifications?.needed ?? [];
+  const own = w.qualifications?.ownIds ?? [];
   const canAdd = canEdit && !!catalogue;
   if (needed.length === 0 && !canAdd) return null;
   const save = async (ids: string[]) => {
@@ -292,15 +293,15 @@ export function RequirementsCard({ w, canEdit, onChange }: { w: WorkOrderDetail;
           </div>
           <Group gap={6} wrap="nowrap">
             <Badge size="xs" variant="light" color={n.level === 'block' ? 'red' : 'yellow'}>{t(n.level === 'block' ? 'qual.wo.required' : 'qual.wo.warnOnly')}</Badge>
-            {canEdit && n.source !== 'permitType' && (
-              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('qual.wo.remove')} onClick={() => void save(listAfterRemove(needed, n.id))}><IconX size={14} /></ActionIcon>
+            {canEdit && own.includes(n.id) && (
+              <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('qual.wo.remove')} onClick={() => void save(listAfterRemove(own, n.id))}><IconX size={14} /></ActionIcon>
             )}
           </Group>
         </Group>
       ))}
       {canAdd && choices.length > 0 && (
         <Select placeholder={t('qual.wo.add')} aria-label={t('qual.wo.add')} searchable clearable data={choices} value={null} nothingFoundMessage={t('common.noRecords')}
-          onChange={(id) => { if (id) void save(listAfterAdd(needed, id)); }} />
+          onChange={(id) => { if (id) void save(listAfterAdd(own, id)); }} />
       )}
     </Stack></Card>
   );

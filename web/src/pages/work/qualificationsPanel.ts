@@ -13,7 +13,7 @@ export type Gap = { employeeId: string; qualificationId: string; level: GapLevel
 export type Needed = { id: string; name: string; level: GapLevel; source: 'permitType' | 'template' | 'added'; permitType?: { id: string; name: string } | null };
 
 /** The detail's `qualifications`: what is needed, who lacks it, and the banner for the first blocking gap (null when none). */
-export type WorkOrderQualifications = { needed: Needed[]; gaps: Gap[]; banner: string | null };
+export type WorkOrderQualifications = { needed: Needed[]; gaps: Gap[]; banner: string | null; ownIds?: string[] };
 
 /** `POST /qualifications/check`: for each asked person, "block", "warn" or null and the sentences. */
 export type CheckPerson = { employeeId: string; level: GapLevel | null; messages: string[] };
@@ -76,11 +76,12 @@ export const holderBlocked = (type: { qualificationIds?: string[] | null } | nul
 
 // ---------------- The work order's own list ----------------
 
-/** The ids of the list a work order carries itself: those its template gave it and those a person added (a permit type's are not its own). */
-export const ownListIds = (needed: Needed[]): string[] => needed.filter((n) => n.source !== 'permitType').map((n) => n.id);
-
-export const listAfterAdd = (needed: Needed[], id: string): string[] => { const own = ownListIds(needed); return own.includes(id) ? own : [...own, id]; };
-export const listAfterRemove = (needed: Needed[], id: string): string[] => ownListIds(needed).filter((x) => x !== id);
+/**
+ * The work order's own list changes from the list exactly as stored (`ownIds`, inactive ids and ids a permit type also needs included), never from the
+ * merged "needed" rows: the PUT replaces the list with what is sent, so rebuilding it from what is shown would drop what is not shown.
+ */
+export const listAfterAdd = (own: string[], id: string): string[] => (own.includes(id) ? [...own] : [...own, id]);
+export const listAfterRemove = (own: string[], id: string): string[] => own.filter((x) => x !== id);
 
 /** The sentences a save answered with (`qualificationWarnings`), each shown as a notice after the save has worked. */
 export function savedQualificationWarnings(answer: unknown): string[] {

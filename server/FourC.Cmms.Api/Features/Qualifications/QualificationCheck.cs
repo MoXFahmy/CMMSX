@@ -360,7 +360,9 @@ public static class QualificationCheck
     /// </summary>
     internal static async Task<object> DetailAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct)
     {
-        var nothing = new { Needed = Array.Empty<object>(), Gaps = Array.Empty<object>(), Banner = (string?)null };
+        // OwnIds is the work order's own list exactly as stored (inactive ids and ones a permit type also needs included): the list PUT /qualifications replaces.
+        var own = (IReadOnlyList<Guid>)(w.QualificationIds ?? []);
+        var nothing = new { Needed = Array.Empty<object>(), Gaps = Array.Empty<object>(), Banner = (string?)null, OwnIds = own };
         if (!await AnySetUpAsync(db, ct)) return nothing;
         var rows = await QualificationRows.LoadAsync(db, w.TenantId, w.Id, ct);
         var needs = await MergeAsync(db, rows.Own, rows.PermitTypes, ct);
@@ -386,7 +388,7 @@ public static class QualificationCheck
             p.EmployeeId, p.QualificationId, Level = Level(p.Level), Text = Translator.T(p.Level == QualificationLevel.Block ? p.BlockText() : p.WarnText()),
         }).ToList();
         var banner = check.Blocks.FirstOrDefault() is { } first ? Translator.T(first.BannerText()) : null;
-        return new { Needed = needed, Gaps = gaps, Banner = banner };
+        return new { Needed = needed, Gaps = gaps, Banner = banner, OwnIds = own };
     }
 
     private static string Level(QualificationLevel level) => level == QualificationLevel.Block ? "block" : "warn";

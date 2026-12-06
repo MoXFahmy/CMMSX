@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  chipFor, gapLines, holderBlocked, holderMustBePicked, listAfterAdd, listAfterRemove, ownListIds, pickerOptions, savedQualificationWarnings, teamMembersToAdd,
+  chipFor, gapLines, holderBlocked, holderMustBePicked, listAfterAdd, listAfterRemove, pickerOptions, savedQualificationWarnings, teamMembersToAdd,
   type Gap, type Needed,
 } from './qualificationsPanel';
 
@@ -70,18 +70,18 @@ describe('the permit holder', () => {
 });
 
 describe("the work order's own list", () => {
-  const needed: Needed[] = [
-    { id: 'a', name: 'A', level: 'block', source: 'permitType', permitType: { id: 'p', name: 'Hot work' } },
-    { id: 'b', name: 'B', level: 'warn', source: 'template', permitType: null },
-    { id: 'c', name: 'C', level: 'warn', source: 'added', permitType: null },
-  ];
-  it('is what the template and the person added, not what a permit type needs', () => {
-    expect(ownListIds(needed)).toEqual(['b', 'c']);
+  // 'm' is also needed by a permit type (shown as a permit-type row), 'x' is inactive (not shown at all): the stored list holds both.
+  const own = ['m', 'b', 'x'];
+  it('keeps a masked id and an inactive id when one is added', () => {
+    expect(listAfterAdd(own, 'd')).toEqual(['m', 'b', 'x', 'd']);
+    expect(listAfterAdd(own, 'b')).toEqual(['m', 'b', 'x']);
   });
-  it('adds and removes one', () => {
-    expect(listAfterAdd(needed, 'd')).toEqual(['b', 'c', 'd']);
-    expect(listAfterAdd(needed, 'b')).toEqual(['b', 'c']);
-    expect(listAfterRemove(needed, 'b')).toEqual(['c']);
+  it('keeps them when another is removed', () => {
+    expect(listAfterRemove(own, 'b')).toEqual(['m', 'x']);
+  });
+  it('does not change the stored list it was given', () => {
+    listAfterAdd(own, 'd'); listAfterRemove(own, 'b');
+    expect(own).toEqual(['m', 'b', 'x']);
   });
 });
 
