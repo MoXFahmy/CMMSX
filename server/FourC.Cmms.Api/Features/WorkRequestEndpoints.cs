@@ -173,9 +173,10 @@ public static class WorkRequestEndpoints
             var r = await db.WorkRequests.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (r is null) return Results.NotFound();
             if (r.Status != WorkRequestStatus.New) throw new DomainException("Only new requests can be approved.");
-            var (v, wo) = await AtomicallyAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token), ct);
+            var qualifications = QualificationOutcome.None; // the warnings of the qualifications check (0.41.0), shown after saving as the form's are
+            var (v, wo) = await AtomicallyAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token, o => qualifications = o), ct);
             if (!v.IsValid) return v.Problem();
-            return Results.Ok(new { workOrderId = wo!.Id, wo.Number });
+            return Results.Ok(new { workOrderId = wo!.Id, wo.Number, qualificationWarnings = qualifications.Warnings.Select(m => Translator.T(m)).ToList() });
         }).RequirePermission(Permissions.RequestsManage);
 
         g.MapPost("/{id:guid}/reject", async (Guid id, DecisionInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -248,9 +249,12 @@ public static class WorkRequestEndpoints
     /// <summary>
     /// Approves a new request into a work order (the caller holds the transaction). The work order takes the request's place, deadline,
     /// stop, access windows and "only while stopped". <paramref name="autoNote"/>: approved automatically by its type (decided by nobody).
+    /// Approved by a person, a qualifications refusal (0.41.0) answers the validator and no work order: the caller must not save afterwards, since
+    /// only the work order leaves the context (its steps and safety copy stay tracked, unsaved). <paramref name="onQualifications"/>: the check's
+    /// warnings, for the approver's answer.
     /// </summary>
     internal static async Task<(Validator V, WorkOrder? Wo)> ApproveCoreAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, WorkRequest r, ApproveInput input,
-        string? autoNote, CancellationToken ct)
+        string? autoNote, CancellationToken ct, Action<QualificationOutcome>? onQualifications = null)
     {
         var priority = input.Priority ?? r.Priority;
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
@@ -274,7 +278,7 @@ public static class WorkRequestEndpoints
                 made = w;
                 w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
                 w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
-            }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background);
+            }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background, onQualifications: onQualifications);
         }
         catch (QualificationBlockedException blocked)
         {

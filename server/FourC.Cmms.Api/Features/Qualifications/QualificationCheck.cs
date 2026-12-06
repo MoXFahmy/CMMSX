@@ -226,12 +226,19 @@ public static class QualificationCheck
                 : new CreationCheck(new HashSet<Guid>(), [], new QualificationOutcome(mine.Warns.Select(p => p.WarnText()).ToList(), []));
         }
 
+        // The stored note is English whatever the request's language (a phone or a PM run started by an Arabic reader): the check's names and the
+        // items' words and dates are all made inside the English scope (the items call Translator.Date through StateText).
         CheckResult english;
-        using (Translator.Use(Languages.English)) english = await CheckAsync(db, needs, people, day, ct);
-        if (english.Problems.Count == 0) return CreationCheck.None;
-        var leftOff = english.Blocked;
-        var items = english.Blocks.Select(p => p.LeftOffItemText())
-            .Concat(english.Warns.Where(p => !leftOff.Contains(p.EmployeeId)).Select(p => p.WarnItemText())).ToList();
+        IReadOnlySet<Guid> leftOff;
+        List<string> items;
+        using (Translator.Use(Languages.English))
+        {
+            english = await CheckAsync(db, needs, people, day, ct);
+            if (english.Problems.Count == 0) return CreationCheck.None;
+            leftOff = english.Blocked;
+            items = english.Blocks.Select(p => p.LeftOffItemText())
+                .Concat(english.Warns.Where(p => !leftOff.Contains(p.EmployeeId)).Select(p => p.WarnItemText())).ToList();
+        }
         var outcome = QualificationOutcome.None;
         if (answer)
         {

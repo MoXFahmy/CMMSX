@@ -171,7 +171,8 @@ public static partial class TechEndpoints
 
     /// <summary>
     /// Runs a change once (see <see cref="RunOnceAsync"/>); the answer is said in the phone's language. Most answers are kept in English; a rejection
-    /// from the checks (<see cref="Ensure"/>) is kept already translated, in the language of the request that made it.
+    /// from the checks (<see cref="Ensure"/>) and a <c>workorder.create</c> answer that carries the qualifications check's sentences (0.41.0) are kept
+    /// already translated, sentence by sentence, in the language of the request that made them.
     /// </summary>
     private static async Task<Answer> RunAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {

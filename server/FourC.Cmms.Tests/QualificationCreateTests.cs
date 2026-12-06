@@ -32,6 +32,11 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private const string AliLeftOff = "Left off this work: Ali Hassan. Electrical work needs a valid Electrical licence: ended on 3 Dec 2026.";
     /// <summary>The same as an item of a creation note: no full stop of its own.</summary>
     private const string AliItem = "Left off this work: Ali Hassan. Electrical work needs a valid Electrical licence: ended on 3 Dec 2026";
+    /// <summary>
+    /// The left-off sentence said to an Arabic phone: its words and its date in Arabic, each name in Arabic where it has one (the standard ELEC
+    /// permit type does; this licence and the person don't).
+    /// </summary>
+    private const string AliLeftOffAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـأعمال كهربائية وجود صلاحية سارية لـElectrical licence: انتهى في 3 ديسمبر 2026.";
     /// <summary>The item shown in Arabic: the item's words in Arabic, the names and the date as written.</summary>
     private const string AliItemAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـElectrical work وجود صلاحية سارية لـElectrical licence: انتهى في 3 Dec 2026";
     private const string SaraWarnItem = "Sara Adel has no valid Forklift licence for this job: none recorded";
@@ -220,9 +225,10 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         // A request approved by hand, and one approved automatically (nobody assigned; the type's team told).
         var request = await RequestAsync(r);
-        var approved = (await Ok(await org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve",
-            new { assigneeIds = new[] { ali.Id, sara.Id }, teamId = r.Team }))).GetProperty("workOrderId").GetGuid();
-        await MadeAsync(approved, "Created from work request", [ali, sara], [ali, sara, omar]);
+        var approval = await Ok(await org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve",
+            new { assigneeIds = new[] { ali.Id, sara.Id }, teamId = r.Team }));
+        Assert.Empty(approval.GetProperty("qualificationWarnings").EnumerateArray());
+        await MadeAsync(approval.GetProperty("workOrderId").GetGuid(), "Created from work request", [ali, sara], [ali, sara, omar]);
         await MadeAsync(await AutoApprovedAsync(r, r.Team), "Created from work request", [], [ali, omar]);
 
         // PM generation: a single asset, a round and a group.
@@ -318,10 +324,11 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal($"أُنشئ من الصيانة الوقائية PM-0002 (المجموعة {group}) المؤهلات: {AliItemAr}.", StoredText.Show(childNote, "ar"));
 
         // A checklist follow-up and an automatic approval put nobody on the work, so nobody is left off and nothing is refused, though the
-        // plan's permit type needs the licence (team members who are not assignees aren't checked).
+        // plan's permit type needs the licence. Team members who are not assignees aren't checked (spec §1): the type's team is the one Ali is
+        // in, and he still hears that it was given to his team, as Omar does.
         var (followUp, source) = await FollowUpAsync(r);
         await MadeAsync(followUp, $"Follow-up of {source}", [], []);
-        await MadeAsync(await AutoApprovedAsync(r), "Created from work request", [], []);
+        await MadeAsync(await AutoApprovedAsync(r, r.Team), "Created from work request", [], [ali, omar]);
     }
 
     /// <summary>8.2: the phone's create (made in the background) leaves "me" off and says why in its answer.</summary>
@@ -343,6 +350,44 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var wo = await TitledAsync(org, "Panel trip");
         Assert.Empty(await AssigneesAsync(wo));
         Assert.Equal($"Created on the phone Qualifications: {AliItem}.", await NoteAsync(wo));
+    }
+
+    /// <summary>
+    /// Review fix 1: made in the background for an Arabic reader (a phone, a PM run started from an Arabic page), the stored note is English
+    /// throughout, its date too, and is shown in Arabic through its form; the phone's answer is the Arabic sentence with an Arabic date.
+    /// </summary>
+    [SkippableFact]
+    public async Task An_Arabic_request_stores_the_note_in_English()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var elic = await QualificationAsync(org.Admin, "ELIC", "Electrical licence");
+        var elec = await TypeIdAsync(org, "ELEC");
+        await SaveTypeAsync(org.Admin, elec, [elic]);
+        var asset = await AssetAsync(org.Admin, org.Site, "Switchboard");
+        await Ok(await PlanAsync(org.Admin, $"/api/assets/{asset}/safety-items", elec));
+        var me = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/employees", new { code = "ALI", fullName = "Ali Hassan", userId = org.AdminId })));
+        await RecordAsync(org.Admin, me, elic, EndedOn.AddYears(-3).AddDays(1), EndedOn);
+
+        // The phone, in Arabic.
+        var answer = await Ok(await SendAsync(org.Admin, HttpMethod.Post, "/api/tech/actions",
+            new { clientId = Guid.NewGuid(), at = DateTimeOffset.UtcNow, type = "workorder.create", payload = new { title = "Panel trip", assetId = asset, priority = "High" } }, "ar"));
+        Assert.Equal(("done", AliLeftOffAr), (Phone.Status(answer), Phone.Message(answer)));
+        var phoned = await TitledAsync(org, "Panel trip");
+        Assert.Empty(await AssigneesAsync(phoned));
+        var note = $"Created on the phone Qualifications: {AliItem}.";
+        Assert.Equal(note, await NoteAsync(phoned));
+        Assert.Equal($"أُنشئ من الهاتف المؤهلات: {AliItemAr}.", StoredText.Show(note, "ar"));
+
+        // A PM run started from an Arabic page.
+        var template = await TemplateAsync(org.Admin, "PANEL", ["Open the panel"]);
+        var schedule = Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, asset: asset, extra: new() { ["code"] = "PM-0001", ["assigneeIds"] = new[] { me } })));
+        var run = await Ok(await SendAsync(org.Admin, HttpMethod.Post, "/api/pm/generate", new { until = Iso(Today), scheduleIds = new[] { schedule } }, "ar"));
+        var generated = run.GetProperty("results").EnumerateArray().Single().GetProperty("workOrderId").GetGuid();
+        Assert.Empty(await AssigneesAsync(generated));
+        var pmNote = $"Generated from PM PM-0001 Qualifications: {AliItem}.";
+        Assert.Equal(pmNote, await NoteAsync(generated));
+        Assert.Equal($"أُنشئ من الصيانة الوقائية PM-0001 المؤهلات: {AliItemAr}.", StoredText.Show(pmNote, "ar"));
     }
 
     /// <summary>F1: the creation note's forms are tried before the history notes of equal fixed length, so neither takes the other's lines.</summary>
@@ -420,8 +465,10 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(before, await QueuedAsync(r.Org));
 
         // Approved without him: made, Sara and the team's members other than her told.
-        var approved = (await Ok(await r.Org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve", new { assigneeIds = new[] { r.Sara.Id }, teamId = r.Team })))
-            .GetProperty("workOrderId").GetGuid();
+        var approval = await Ok(await r.Org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve", new { assigneeIds = new[] { r.Sara.Id }, teamId = r.Team }));
+        // A work order made from a request has no qualification list of its own (no template), so its approval can't warn; the answer still says so.
+        Assert.Empty(approval.GetProperty("qualificationWarnings").EnumerateArray());
+        var approved = approval.GetProperty("workOrderId").GetGuid();
         await MadeAsync(approved, "Created from work request", [r.Sara], [r.Sara, r.Ali, r.Omar]);
         Assert.Equal(1, await WorkOrderCountAsync(r.Org));
 

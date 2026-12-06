@@ -510,7 +510,8 @@ public class QualificationCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         using var scope = fx.Factory!.Services.CreateScope();
         var ctx = new FixedTenantContext(org.Tenant, null, "PM scheduler");
-        await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), ctx);
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>();
+        await using var db = new CmmsDbContext(options, ctx);
         async Task<PmSchedule> ScheduleAsync(Guid id) => await db.PmSchedules.Include(s => s.ExtraTasks).Include(s => s.Asset).Include(s => s.Assets)
             .Include(s => s.Calendars).Include(s => s.ExtraMeters).AsSplitQuery().FirstAsync(s => s.Id == id);
         var task = await db.PmTasks.AsNoTracking().Include(t => t.Steps).FirstAsync(t => t.Id == template);
@@ -536,11 +537,28 @@ public class QualificationCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         db.WorkOrders.Add(w);
         Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsavedTypeIds: []));
         Assert.False(await QualificationCheck.AnySetUpAsync(db, CancellationToken.None));
-        await QualificationAsync(org.Admin, "IDLE", "Idle licence");
-        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsavedTypeIds: []));
-        Assert.Empty((await QualificationCheck.ForWorkOrderAsync(db, w, [Guid.NewGuid()], Today, CancellationToken.None, unsavedTypeIds: [])).Problems);
         Assert.Equal(0, detections);
         Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+
+        // Set up, with a qualification nothing needs. It is made through another request, so a context remembers "not set up" (Task 5); the next
+        // context (the next request, or the next organization's PM run) asks and sees it. A creation with someone on it then goes through the whole
+        // check and still costs no pass more than before; the check's own entry points make none.
+        await QualificationAsync(org.Admin, "IDLE", "Idle licence");
+        var ali = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/employees", new { code = "ALI", fullName = "Ali Hassan" })));
+        await using var next = new CmmsDbContext(options, ctx);
+        Assert.True(await QualificationCheck.AnySetUpAsync(next, CancellationToken.None));
+        var nextDetections = 0;
+        next.ChangeTracker.DetectingAllChanges += (_, _) => nextDetections++;
+        var staffed = await WorkOrderEndpoints.CreateAsync(next, ctx, input with { AssigneeIds = [ali] }, null, CancellationToken.None);
+        Assert.Equal(Baseline, nextDetections);
+        Assert.Equal([ali], staffed.Assignees.Select(x => x.EmployeeId));
+        nextDetections = 0;
+        var made = new WorkOrder { Number = "RUN-NEXT", Title = "Being made", SiteId = org.Site, PmTaskId = template };
+        next.WorkOrders.Add(made);
+        Assert.Empty(await QualificationCheck.NeedsAsync(next, made, CancellationToken.None, unsavedTypeIds: []));
+        Assert.Empty((await QualificationCheck.ForWorkOrderAsync(next, made, [ali], Today, CancellationToken.None, unsavedTypeIds: [])).Problems);
+        Assert.Equal(0, nextDetections);
+        Assert.True(next.ChangeTracker.AutoDetectChangesEnabled);
     }
 
     /// <summary>
