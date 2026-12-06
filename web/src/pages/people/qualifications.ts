@@ -39,13 +39,18 @@ export type CrewType = {
   teams: number; missing: CrewMissing[]; rowVersion: string;
 };
 
+/** "3 templates, 1 permit type, 12 people": the catalogue's "used by" line, each count in its own plural form. */
+export const usedByLine = (u: { templates: number; permitTypes: number; people: number }, t: Say): string => t('qual.usedByLine', {
+  templates: t('qual.usedByTemplates', { count: u.templates }), permitTypes: t('qual.usedByPermitTypes', { count: u.permitTypes }), people: t('qual.usedByPeople', { count: u.people }),
+});
+
 /** The way a state reads: Valid; Ending in N days; Ended on {date}; Starts on {date}; None recorded. */
 export function stateLabel(state: QualificationState, t: Say, formatDate: (d: string) => string): string {
   switch (state.status) {
     case 'Valid': return t('qual.state.valid');
     case 'Ending': {
       const n = state.daysLeft ?? 0;
-      return n <= 0 ? t('qual.state.endingToday') : n === 1 ? t('qual.state.endingOne') : t('qual.state.ending', { n });
+      return n <= 0 ? t('qual.state.endingToday') : t('qual.state.ending', { count: n });
     }
     case 'Ended': return state.on ? t('qual.state.ended', { date: formatDate(state.on) }) : t('qual.chip.ended');
     case 'NotStarted': return state.on ? t('qual.state.starts', { date: formatDate(state.on) }) : t('qual.chip.starts');
@@ -168,6 +173,12 @@ export function toolPartChoices(parts: { id: string; partNumber: string; name: s
 
 // ---------------- The part form ----------------
 
+/**
+ * Whether a 0.41.0 picker (qualifications, crew types) shows in a form that existed before: only once its list has loaded and has something to pick,
+ * or when a value is already saved (so a removed or inactive one can still be cleared). An organization that sets nothing up sees no new empty field.
+ */
+export const showPicker = (list: readonly unknown[] | null | undefined, hasValue: boolean): boolean => !!list && (list.length > 0 || hasValue);
+
 /** A part is a tool only when its pieces have serial numbers: the flag and the charge are shown, and sent, only then. */
 export function toolFields(serial: boolean, v: { isTool: boolean; toolRate: number | '' }): { isTool?: boolean; toolRate?: number } {
   return serial ? { isTool: v.isTool, toolRate: v.toolRate === '' ? 0 : v.toolRate } : {};
@@ -180,10 +191,10 @@ export const showEndedArg = (ticked: boolean): 'false' | undefined => (ticked ? 
 /** Whether the box is ticked, from the address's `showEnded` (anything but 'false'). */
 export const showEndedTicked = (param: string | null | undefined): boolean => param !== 'false';
 
-/** A report's choice list as a select: its options and the value chosen (the address's, else the report's default). */
 /** The days the Expiring report is read with: 30, 60 or 90, and anything else as 60 (as the server reads it). */
 export const expiringDays = (days: unknown): string => (['30', '60', '90'].includes(String(days)) ? String(days) : '60');
 
+/** A report's choice list as a select: its options and the value chosen (the address's, else the report's default). */
 export function choiceSelect(param: { options?: { value: string; label: string }[]; default?: string | number }, chosen: string | null | undefined) {
   const data = param.options ?? [];
   const value = chosen && data.some((o) => o.value === chosen) ? chosen : param.default !== undefined ? String(param.default) : null;

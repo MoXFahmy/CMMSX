@@ -105,6 +105,8 @@ export type Me = {
   supportVisits?: string[];
   /** 0.30.0: whether this person uses two-step, must, and should see the weekly reminder to administrators. */
   twoStep?: { enabled: boolean; required: boolean; nudge: boolean };
+  /** 0.41.0: the organization has a tool part, so Inventory shows its Tools page. */
+  toolParts?: boolean;
 };
 
 export type Site = {
@@ -468,8 +470,8 @@ export type WorkOrderDetail = {
   safety?: WorkOrderSafetySummary;
   /** 0.41.0: what the work needs (with where it comes from), who lacks it and the banner; empty when the organization has set nothing up. */
   qualifications?: import('@/lib/qualificationCheck').WorkOrderQualifications;
-  /** 0.41.0: the tools planned for the job, out on it and back from it. */
-  tools?: import('@/pages/work/tools').WorkOrderTools;
+  /** 0.41.0: the tools planned for the job, out on it and back from it; null (no Tools tab) when the organization has no tool part and the job no tool line. */
+  tools?: import('@/pages/work/tools').WorkOrderTools | null;
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';

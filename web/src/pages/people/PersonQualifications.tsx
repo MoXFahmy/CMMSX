@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import dayjs from 'dayjs';
 import { ActionIcon, Badge, Button, Card, Drawer, Group, Modal, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title, Tooltip } from '@mantine/core';
 import { DateInput } from '@mantine/dates';
 import { useDisclosure } from '@mantine/hooks';
@@ -11,11 +10,11 @@ import { del, get, post, put } from '@/api/client';
 import { Attachments } from '@/components/Attachments';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { useAuth } from '@/auth/AuthContext';
+import { localToday } from '@/pages/reports/presets';
 import { useQualifications } from '@/components/QualificationSelect';
 import { defaultExpiry, qualificationOptions, kindLabel, newRecordValues, recordBody, renewValues, stateColor, stateLabel, type QualificationRecord, type RecordValues } from './qualifications';
 
-const ISO = 'YYYY-MM-DD';
-const today = () => dayjs().format(ISO);
 
 /**
  * One person's licences, certificates and training (0.41.0), opened from their row on the People tab: each record with how it stands, its
@@ -26,6 +25,11 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
   const qc = useQueryClient();
   const id = person?.id;
   const key = ['employee-qualifications', id];
+  const { me } = useAuth();
+  // The default issue date is the organization's day, not the browser's.
+  const today = () => localToday(me?.tenant.settings.timeZone);
+  // A record change also changes the catalogue's "used by N people" line.
+  const refresh = async () => { await qc.invalidateQueries({ queryKey: key }); await qc.invalidateQueries({ queryKey: ['qualifications'] }); };
   const { data, isFetching } = useQuery({ queryKey: key, queryFn: () => get<QualificationRecord[]>(`/employees/${id}/qualifications`), enabled: !!id });
   const { data: catalogue } = useQualifications();
   const [opened, m] = useDisclosure();
@@ -51,7 +55,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
     const body = recordBody(v, editing?.rowVersion);
     try {
       if (editing) await put(`/employee-qualifications/${editing.id}`, body); else await post(`/employees/${id}/qualifications`, body);
-      notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: key }); m.close();
+      notifySuccess(t('common.saved')); await refresh(); m.close();
     } catch (e) { handleFormError(form, e); }
   });
   const options = qualificationOptions(catalogue, form.values.qualificationId ? [form.values.qualificationId] : []);
@@ -77,7 +81,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
                   <Tooltip label={t('qual.person.renew')}><ActionIcon variant="subtle" aria-label={t('qual.person.renew')} onClick={() => open('renew', r)}><IconRefresh size={16} /></ActionIcon></Tooltip>
                   <Tooltip label={t('common.edit')}><ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => open('edit', r)}><IconPencil size={16} /></ActionIcon></Tooltip>
                   <Tooltip label={t('common.delete')}><ActionIcon variant="subtle" color="red" aria-label={t('common.delete')}
-                    onClick={() => confirmDelete(r.qualificationName, async () => { try { await del(`/employee-qualifications/${r.id}`); await qc.invalidateQueries({ queryKey: key }); } catch (e) { notifyError(e); } })}>
+                    onClick={() => confirmDelete(r.qualificationName, async () => { try { await del(`/employee-qualifications/${r.id}`); await refresh(); } catch (e) { notifyError(e); } })}>
                     <IconTrash size={16} /></ActionIcon></Tooltip>
                 </Group>}
               </Stack>
@@ -91,7 +95,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
         <form onSubmit={submit}><Stack>
           <Select label={t('qual.person.qualification')} required searchable allowDeselect={false} disabled={mode !== 'new'} data={options}
             value={form.values.qualificationId} onChange={(v) => { form.setFieldValue('qualificationId', v); refill(v, form.values.issuedOn); }} error={form.errors.qualificationId} />
-          <TextInput label={t('qual.person.number')} maxLength={100} {...form.getInputProps('number')} />
+          <TextInput label={t('qual.person.number')} maxLength={50} {...form.getInputProps('number')} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <DateInput label={t('qual.person.issuedOn')} required valueFormat="DD MMM YYYY" value={form.values.issuedOn || null}
               onChange={(v) => { const d = v ?? ''; form.setFieldValue('issuedOn', d); if (d) refill(form.values.qualificationId, d); }} error={form.errors.issuedOn} />
@@ -99,7 +103,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
               onChange={(v) => { setTypedExpiry(true); form.setFieldValue('expiresOn', v ?? ''); }} error={form.errors.expiresOn} />
           </SimpleGrid>
           <TextInput label={t('qual.person.issuedBy')} maxLength={200} {...form.getInputProps('issuedBy')} />
-          <Textarea label={t('common.notes')} autosize {...form.getInputProps('notes')} />
+          <Textarea label={t('common.notes')} autosize maxLength={500} {...form.getInputProps('notes')} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>

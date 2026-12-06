@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Anchor, Button, Card, Group, Select, Table, Text } from '@mantine/core';
+import { Alert, Anchor, Button, Card, Group, Select, Table, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +31,7 @@ function ToolsList() {
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
     setParams(next, { replace: true });
   };
-  const { data, isLoading, refetch } = useQuery({ queryKey: ['tools', 'list'], queryFn: () => get<ToolRow[]>('/tools') });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['tools', 'list'], queryFn: () => get<ToolRow[]>('/tools') });
   const rows = useMemo(() => filterRows(data ?? [], { storeId, state, partId }), [data, storeId, state, partId]);
   const stores = useMemo(() => [...new Map((data ?? []).filter((r) => r.storeId).map((r) => [r.storeId!, `${r.storeCode ?? ''} · ${r.storeName ?? ''}`])).entries()].map(([value, label]) => ({ value, label })), [data]);
   const tools = useMemo(() => [...new Map((data ?? []).map((r) => [r.partId, `${r.partNumber} · ${r.partName}`])).entries()].map(([value, label]) => ({ value, label })), [data]);
@@ -48,6 +48,8 @@ function ToolsList() {
           <Select size="xs" w={200} clearable searchable placeholder={t('qual.tools.allStores')} aria-label={t('inv.store')} value={storeId} onChange={(v) => set({ storeId: v })} data={stores} />
           <Select size="xs" w={220} clearable searchable placeholder={t('qual.tools.allTools')} aria-label={t('qual.tools.tool')} value={partId} onChange={(v) => set({ partId: v })} data={tools} />
         </Group>
+        {/* A failed read says so, with a retry: an empty list would read as "no tools". */}
+        {isError && <Alert m="md" mt={0} color="red" variant="light" role="alert"><Group justify="space-between"><Text fz="sm">{error instanceof Error ? error.message : t('qual.tools.loadFailed')}</Text><Button size="xs" variant="default" onClick={() => void refetch()}>{t('qual.tools.retry')}</Button></Group></Alert>}
         <Table.ScrollContainer minWidth={820}>
           <Table verticalSpacing="sm" highlightOnHover>
             <Table.Thead><Table.Tr>
@@ -55,7 +57,7 @@ function ToolsList() {
               <Table.Th>{t('qual.tools.outAt')}</Table.Th><Table.Th>{t('qual.tools.dueBack')}</Table.Th><Table.Th w={canTransact ? 190 : 0} />
             </Table.Tr></Table.Thead>
             <Table.Tbody>
-              {!isLoading && rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">{t('qual.tools.noTools')}</Text></Table.Td></Table.Tr>}
+              {!isLoading && !isError && rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">{t('qual.tools.noTools')}</Text></Table.Td></Table.Tr>}
               {rows.map((r) => {
                 const actions = toolActions(r, canTransact);
                 const held = r.state === 'out' || r.state === 'overdue';

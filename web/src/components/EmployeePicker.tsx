@@ -3,6 +3,9 @@ import { MultiSelect, Stack, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { get, post } from '@/api/client';
 import type { EmployeeLookup, Lookup } from '@/api/types';
+import { useTranslation } from 'react-i18next';
+import { useQualifications } from '@/components/QualificationSelect';
+import { P, useAuth } from '@/auth/AuthContext';
 import { checkBody, MAX_CHECKED, pickerOptions, type CheckAnswer, type PickerOption } from '@/lib/qualificationCheck';
 
 export function useEmployees(siteId?: string | null) {
@@ -24,15 +27,21 @@ export function useAssigneeOptions({ siteId, tradeId, check, chosen = [] }: { si
     const list = [...(data ?? [])].sort((a, b) => Number(tradeId ? !b.tradeIds.includes(tradeId) : 0) - Number(tradeId ? !a.tradeIds.includes(tradeId) : 0) || a.fullName.localeCompare(b.fullName));
     return list.map((e) => ({ id: e.id, fullName: e.fullName, label: `${e.fullName}${e.tradeIds.length ? ` · ${tradeName(e.tradeIds)}` : ''}${e.isContractor ? ` (${e.company ?? 'contractor'})` : ''}` }));
   }, [data, trades, tradeId]);
+  const { t } = useTranslation();
+  const { can } = useAuth();
+  // An organization with no qualifications has nothing to check: no request. Someone who can't read the catalogue still gets the check (the server decides).
+  const { data: catalogue } = useQualifications();
+  const nothingSetUp = can(P.peopleView) && (catalogue === undefined || catalogue.length === 0);
   const ids = people.slice(0, MAX_CHECKED).map((p) => p.id);
-  const body = check ? checkBody({ ...check, employeeIds: ids }) : null;
+  const body = check && !nothingSetUp ? checkBody({ ...check, employeeIds: ids }) : null;
   const { data: answer, isLoading: checking } = useQuery({
     queryKey: ['qualifications', 'check', body],
     queryFn: () => post<CheckAnswer>('/qualifications/check', body),
     enabled: !!body && ids.length > 0,
   });
-  const options = useMemo(() => pickerOptions(people, answer, chosen), [people, answer, chosen]);
-  return { options, checking };
+  const notChecked = t('qual.notChecked', { max: MAX_CHECKED });
+  const options = useMemo(() => pickerOptions(people, body ? answer : null, chosen, notChecked), [people, body, answer, chosen, notChecked]);
+  return { options, checking: !!body && checking };
 }
 
 export function EmployeePicker({ value, onChange, label, siteId, tradeId, error, check }: {

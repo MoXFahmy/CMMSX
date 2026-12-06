@@ -22,7 +22,7 @@ import { ActiveChip } from '@/components/ActiveChip';
 import { CrewTypesTab } from './CrewTypesTab';
 import { PersonQualifications } from './PersonQualifications';
 import { QualificationsTab } from './QualificationsTab';
-import { qualificationName, savedWarnings, teamBody, type CrewType } from './qualifications';
+import { qualificationName, savedWarnings, showPicker, teamBody, type CrewType } from './qualifications';
 
 export function PeoplePage() {
   const { t } = useTranslation();
@@ -185,6 +185,8 @@ function TeamsTable() {
   // Members: people who work at the team's site (or every site), plus anyone already in it.
   const memberOptions = (employees ?? []).filter((e) => (e.isActive && (!form.values.siteId || e.siteIds.length === 0 || e.siteIds.includes(form.values.siteId)))
     || form.values.memberIds.includes(e.id)).map((e) => ({ value: e.id, label: e.fullName }));
+  // Crew types: active ones plus the one already chosen. The field shows only when there is one to pick or one is saved (nothing set up, no new field).
+  const crewTypeOptions = crewTypes?.filter((c) => c.isActive || c.id === form.values.crewTypeId).map((c) => ({ value: c.id, label: qualificationName(c) }));
   return (
     <Card p={0}>
       <Group justify="space-between" p="md">
@@ -215,8 +217,8 @@ function TeamsTable() {
             onChange={(ids) => { form.setFieldValue('memberIds', ids); if (form.values.leadEmployeeId && !ids.includes(form.values.leadEmployeeId)) form.setFieldValue('leadEmployeeId', null); }} error={form.errors.memberIds} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label={t('qual.team.lead')} description={t('qual.team.leadHint')} searchable clearable data={memberOptions.filter((o) => form.values.memberIds.includes(o.value))} {...form.getInputProps('leadEmployeeId')} />
-            {crewTypes && <Select label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
-              data={crewTypes.filter((c) => c.isActive || c.id === form.values.crewTypeId).map((c) => ({ value: c.id, label: qualificationName(c) }))} {...form.getInputProps('crewTypeId')} />}
+            {crewTypeOptions && showPicker(crewTypeOptions, !!form.values.crewTypeId) && <Select label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
+              data={crewTypeOptions} {...form.getInputProps('crewTypeId')} />}
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">

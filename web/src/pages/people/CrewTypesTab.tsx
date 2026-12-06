@@ -61,10 +61,10 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
       {editable && <Modal opened={opened} onClose={m.close} title={editing ? t('qual.crew.edit') : t('qual.crew.new')} size="lg">
         <form onSubmit={submit}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('qual.code')} required maxLength={50} {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required maxLength={200} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput label={t('qual.code')} required maxLength={20} {...form.getInputProps('code')} />
+            <TextInput label={t('common.name')} required maxLength={100} style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
-          <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} {...form.getInputProps('nameAr')} />
+          <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={100} {...form.getInputProps('nameAr')} />
           <QualificationSelect label={t('qual.crew.qualifications')} value={form.values.qualificationIds} onChange={(ids) => form.setFieldValue('qualificationIds', ids)} error={form.errors.qualificationIds} />
           {editing && (editing.missing.length > 0
             ? <Alert color="yellow" title={t('qual.crew.missing')}><Stack gap={2}>{editing.missing.map((x) => (

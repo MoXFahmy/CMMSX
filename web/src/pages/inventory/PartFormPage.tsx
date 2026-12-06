@@ -91,6 +91,8 @@ export function PartFormPage() {
       await qc.invalidateQueries({ queryKey: ['parts'] });
       await qc.invalidateQueries({ queryKey: ['part'] });
       await qc.invalidateQueries({ queryKey: ['part-lookup'] });
+      // The Tools button on Inventory shows once a tool part exists (/auth/me's toolParts), so a change to the flag refreshes it.
+      if (canSetTool && isTool !== !!part?.isTool) await qc.invalidateQueries({ queryKey: ['me'] });
       navigate(`/inventory/parts/${r.id}`, { replace: true });
     } catch (e) { handleFormError(form, e); }
   });

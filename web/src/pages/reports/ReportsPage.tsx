@@ -177,7 +177,7 @@ export function ReportViewPage() {
             {groupParam && <Select label={t('rep.groupBy')} w={180} allowDeselect={false} data={groupParam.options ?? []} value={q.groupBy ?? null} onChange={(v) => { setSort(NONE); set({ groupBy: v }); }} />}
             {assetParam && place.asset}
             {tradeParam && <Select label={t('rep.trade')} placeholder={t('common.all')} w={200} clearable searchable
-              data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} value={q.tradeId ?? null} onChange={(v) => set({ tradeId: v })} />}
+              data={(trades ?? []).filter((x) => x.isActive || x.id === q.tradeId).map((x) => ({ value: x.id, label: x.name }))} value={q.tradeId ?? null} onChange={(v) => set({ tradeId: v })} />}
             {boolParam && <Switch label={t('rep.withComponents')} checked={q.components === 'true'} onChange={(e) => set({ components: e.currentTarget.checked ? 'true' : null })} mb={8} />}
             {yearParam && <NumberInput label={t('rep.year')} w={120} min={2000} max={2100} value={Number(q.year)} onChange={(v) => set({ year: v ? String(v) : null })} />}
             {daysParam?.type === 'select' && <Select label={t('rep.endsWithin')} w={160} allowDeselect={false}

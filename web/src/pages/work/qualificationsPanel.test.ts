@@ -49,6 +49,12 @@ describe('the assignee picker options', () => {
     expect(pickerOptions(people, null).every((o) => !o.disabled && o.description === undefined)).toBe(true);
     expect(pickerOptions(people, check, ['e1'])[0].disabled).toBe(false);
   });
+  it('says "not checked" for people the answer does not cover (past the first 100), never a blank that reads as qualified', () => {
+    const firstTwo = { day: check.day, people: check.people.slice(0, 2) };
+    expect(pickerOptions(people, firstTwo, [], 'Not checked')[2]).toEqual({ value: 'e3', label: 'Sara Nabil', disabled: false, description: 'Not checked' });
+    expect(pickerOptions(people, check, [], 'Not checked')[2].description).toBeUndefined();
+    expect(pickerOptions(people, null, [], 'Not checked')[2].description).toBeUndefined();
+  });
 });
 
 describe('the permit holder', () => {

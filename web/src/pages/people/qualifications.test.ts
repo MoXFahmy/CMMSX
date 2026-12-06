@@ -10,7 +10,7 @@ import { choicesFromView, paramsFromChoices, type ViewChoices } from '@/pages/re
 import { printFilters } from '@/pages/reports/printFilters';
 import {
   choiceSelect, crewTypeBody, expiringDays, toolLookupParams, crewTypeValues, qualificationValues, defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, savedWarnings, showEndedArg, showEndedTicked, stateChip, stateColor, stateLabel,
-  teamBody, toolFields, toolLineCost, toolPartChoices, toolsBody, type Qualification,
+  showPicker, teamBody, usedByLine, toolFields, toolLineCost, toolPartChoices, toolsBody, type Qualification,
 } from './qualifications';
 import { QualificationsTab } from './QualificationsTab';
 import { CrewTypesTab } from './CrewTypesTab';
@@ -44,7 +44,7 @@ describe('how a qualification state reads', () => {
   });
   it('reads in Arabic, with the server\'s words', () => {
     expect(stateLabel({ status: 'Valid' }, tAr, fmt)).toBe('ساري');
-    expect(stateLabel({ status: 'Ending', daysLeft: 10 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال 10 يومًا');
+    expect(stateLabel({ status: 'Ending', daysLeft: 10 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال 10 أيام'); // 3 to 10 take the plural (R3-M2)
     expect(stateLabel({ status: 'Ended', on: '2026-03-01' }, tAr, fmt)).toBe('انتهت الصلاحية في 2026-03-01');
     expect(stateLabel({ status: 'NotStarted', on: '2026-09-01' }, tAr, fmt)).toBe('تبدأ الصلاحية في 2026-09-01');
     expect(stateLabel({ status: 'None' }, tAr, fmt)).toBe('لا يوجد سجل');
@@ -164,7 +164,7 @@ describe('the catalogue tab', () => {
 });
 
 describe('locales (0.41.0)', () => {
-  const keys = ['qual.state.valid', 'qual.state.ending', 'qual.state.ended', 'qual.state.starts', 'qual.state.none', 'qual.chip.ended', 'qual.chip.endingSoon', 'qual.chip.starts',
+  const keys = ['qual.state.valid', 'qual.state.ending_other', 'qual.state.ending_one', 'qual.state.ended', 'qual.state.starts', 'qual.state.none', 'qual.chip.ended', 'qual.chip.endingSoon', 'qual.chip.starts',
     'qual.kind.Licence', 'qual.kind.Certificate', 'qual.kind.Training', 'rep.cat.People', 'rep.endsWithin', 'rep.showEnded', 'rep.daysN'];
   it('has every new key in both languages', () => {
     for (const l of [en, ar]) for (const k of keys) expect(at(l, k), k).toBeTruthy();
@@ -231,5 +231,39 @@ describe('the Expiring qualifications report (F11)', () => {
     expect(lines).toContain('rep.showEnded: common.no');
     expect(printFilters(def, { days: '60' }, {}, t)).toContain('rep.showEnded: common.yes');
     expect(printFilters(def, { days: '45' }, {}, t)).toContain('rep.endsWithin: rep.daysN{"n":"60"}');
+  });
+});
+
+describe('a 0.41.0 picker in an older form shows only once something is set up', () => {
+  it('is hidden until its list has loaded', () => {
+    expect(showPicker(undefined, false)).toBe(false);
+    expect(showPicker(null, true)).toBe(false);
+  });
+  it('is hidden when there is nothing to pick and nothing saved', () => {
+    expect(showPicker([], false)).toBe(false);
+  });
+  it('shows when there is something to pick, or a value is already saved (so it can be cleared)', () => {
+    expect(showPicker([{ value: 'q1', label: 'EL1' }], false)).toBe(true);
+    expect(showPicker([], true)).toBe(true);
+  });
+});
+
+describe('counts read in their plural forms (R3-M2)', () => {
+  it('says one person, not one people, after logging crew hours', () => {
+    expect(tEn('qual.crewHours.logged', { count: 1 })).toBe('Hours logged for 1 person.');
+    expect(tEn('qual.crewHours.logged', { count: 3 })).toBe('Hours logged for 3 people.');
+    expect(at(en, 'qual.crewHours.logged_one')).toBeTruthy();
+    expect(tAr('qual.crewHours.logged', { count: 2 })).toBe('سُجلت الساعات لشخصين.');
+    expect(tAr('qual.crewHours.logged', { count: 5 })).toBe('سُجلت الساعات لـ5 أشخاص.');
+  });
+  it('gives each count of the used-by line its own form', () => {
+    expect(usedByLine({ templates: 1, permitTypes: 2, people: 0 }, tEn)).toBe('1 template, 2 permit types, 0 people');
+    expect(usedByLine({ templates: 1, permitTypes: 2, people: 11 }, tAr)).toBe('قالب واحد، نوعا تصريح، 11 شخصًا');
+  });
+  it('reads the days left in Arabic plural forms', () => {
+    expect(stateLabel({ status: 'Ending', daysLeft: 1 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال يوم واحد');
+    expect(stateLabel({ status: 'Ending', daysLeft: 2 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال يومين');
+    expect(stateLabel({ status: 'Ending', daysLeft: 5 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال 5 أيام');
+    expect(stateLabel({ status: 'Ending', daysLeft: 30 }, tAr, fmt)).toBe('تنتهي الصلاحية خلال 30 يومًا');
   });
 });

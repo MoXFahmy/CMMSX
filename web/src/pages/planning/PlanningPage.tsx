@@ -19,7 +19,7 @@ import { notifyError } from '@/components/utils';
 import { generateNow } from '@/pages/pm/generateNow';
 import { useTeams, teamOptions } from '@/components/teams';
 import { useQualifications } from '@/components/QualificationSelect';
-import { qualificationOptions } from '@/pages/people/qualifications';
+import { qualificationOptions, showPicker } from '@/pages/people/qualifications';
 import { canAssignToMe, capacityOn, cellsByAsset, cellsByPerson, dayOf, days as dayList, groupByTeam, isPm, markFor, NO_ASSET, parseTeamDrop, plannedOn, planMove, teamDropBody, teamDropId, teamDropNotice, TRAY, UNASSIGNED, type Board, type BoardDay, type BoardJob, type BoardTeam, type ForecastRow, type Move } from './board';
 import { ContractorBoard } from './ContractorBoard';
 
@@ -160,7 +160,7 @@ export function PlanningPage() {
           {(teams?.length ?? 0) > 0 && (
             <Select size="xs" w={160} placeholder={t('teams.team')} clearable data={teamOptions(teams, teamId)} value={teamId} onChange={(v) => set({ teamId: v })} />
           )}
-          {view === 'person' && qualifications && (
+          {view === 'person' && qualifications && showPicker(qualificationOptions(qualifications, qualificationId ? [qualificationId] : []), !!qualificationId) && (
             <Select size="xs" w={180} placeholder={t('planning.peopleWith')} aria-label={t('planning.peopleWith')} clearable searchable data={qualificationOptions(qualifications, qualificationId ? [qualificationId] : [])}
               value={qualificationId} onChange={(v) => set({ qualificationId: v })} />
           )}

@@ -28,7 +28,11 @@ export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
   // The server refuses a job at another site than the tool's, so with a job the only tools offered are those in that site's stores.
   const jobSiteId = job?.siteId;
   const siteStoreCodes = useMemo(() => (jobSiteId ? (stores ?? []).filter((x) => x.siteId === jobSiteId).map((x) => x.code) : undefined), [stores, jobSiteId]);
-  const form = useForm({ initialValues: { unitId: null as string | null, employeeId: (job?.assigneeId ?? null) as string | null, workOrderId: null as string | null, dueBackAt: null as string | null, notes: '' } });
+  const form = useForm({
+    initialValues: { unitId: null as string | null, employeeId: (job?.assigneeId ?? null) as string | null, workOrderId: null as string | null, dueBackAt: null as string | null, notes: '' },
+    // Opened from Tools (no unit given), the tool must be picked: the field says so rather than a request to a unit that isn't there.
+    validate: { unitId: (v) => (!unit && !v ? t('qual.tools.needUnit') : null) },
+  });
   // The job picker offers only jobs at the tool's site (the server refuses another site's job): the unit's store, or the store of the unit picked.
   const pickedStoreCode = (units ?? []).find((x) => x.unitId === form.values.unitId)?.storeCode;
   const toolSiteId = unit
@@ -36,6 +40,7 @@ export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
     : (stores ?? []).find((x) => x.code === pickedStoreCode)?.siteId;
   const submit = form.onSubmit(async (v) => {
     const unitId = unit?.id ?? v.unitId;
+    if (!unitId) { form.setFieldError('unitId', t('qual.tools.needUnit')); return; }
     const workOrderId = job?.id ?? v.workOrderId;
     if (!hasHolder({ employeeId: v.employeeId, workOrderId })) { form.setFieldError('employeeId', t('qual.tools.needHolder')); return; }
     try {

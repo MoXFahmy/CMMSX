@@ -51,17 +51,20 @@ export function bulkSections(t: TFunction, r: BulkResult): BulkSection[] {
   return sections;
 }
 
-/** Says how many rows changed and, when some were skipped, put on hold or updated with a warning, which and why (the first ten of each). */
-export function showBulkResult(t: TFunction, r: BulkResult) {
+/**
+ * Says how many rows changed and, when some were skipped, put on hold or updated with a warning, which and why (the first ten of each), in one notice.
+ * `title` replaces the count line for actions that say it their own way (a work group's assign).
+ */
+export function showBulkResult(t: TFunction, r: BulkResult, title?: string) {
   const sections = bulkSections(t, r);
   if (sections.length === 0) {
-    notifications.show({ color: 'teal', message: t('list.bulkUpdated', { count: r.updated }), autoClose: 3000 });
+    notifications.show({ color: 'teal', message: title ?? t('list.bulkUpdated', { count: r.updated }), autoClose: 3000 });
     return;
   }
   const held = r.held ?? [];
   notifications.show({
     color: r.updated > 0 || held.length > 0 ? 'yellow' : 'red', autoClose: 12000,
-    title: bulkTitle(t, r),
+    title: title ?? bulkTitle(t, r),
     message: (
       <Stack gap={4}>
         {sections.map((s, i) => (

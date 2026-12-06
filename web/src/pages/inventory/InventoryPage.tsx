@@ -35,6 +35,7 @@ import { TranslateButton } from '@/components/TranslateButton';
 import { CodeText } from '@/components/CodeText';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
+import { showToolsPage } from '@/pages/work/tools';
 
 const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
 export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
@@ -64,7 +65,7 @@ export function InventoryPage() {
               </Menu.Dropdown>
             </Menu>
           )}
-          {can(P.inventoryView) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to="/inventory/tools">{t('qual.tools.title')}</Button>}
+          {can(P.inventoryView) && showToolsPage(me) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to="/inventory/tools">{t('qual.tools.title')}</Button>}
           <TranslateButton list="parts" refresh={[['parts']]} />
           {can(P.inventoryManage) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/inventory/parts/new">{t('inv.newPart')}</Button>}
         </>} />

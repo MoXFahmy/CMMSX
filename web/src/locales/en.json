@@ -2287,7 +2287,8 @@
       "whole": "Whole crew",
       "wholeHint": "One entry for each person ticked, with the hours below. Change a person's hours in their row.",
       "tickOne": "Tick at least one person.",
-      "save": "Log hours for {{n}} people"
+      "save_one": "Log hours for {{count}} person",
+      "save_other": "Log hours for {{count}} people"
     },
     "state": {
       "waiting": "Waiting",
@@ -5998,7 +5999,14 @@
     "validityHint": "Leave empty when it never ends.",
     "remind": "Remind before it ends (days)",
     "usedBy": "Used by",
-    "usedByLine": "{{templates}} templates, {{permitTypes}} permit types, {{people}} people",
+    "usedByLine": "{{templates}}, {{permitTypes}}, {{people}}",
+    "usedByTemplates_one": "{{count}} template",
+    "usedByTemplates_other": "{{count}} templates",
+    "usedByPermitTypes_one": "{{count}} permit type",
+    "usedByPermitTypes_other": "{{count}} permit types",
+    "usedByPeople_one": "{{count}} person",
+    "usedByPeople_other": "{{count}} people",
+    "notChecked": "Qualifications not checked: only the first {{max}} people are checked.",
     "noExpiry": "No expiry",
     "kind": {
       "Licence": "Licence",
@@ -6007,8 +6015,8 @@
     },
     "state": {
       "valid": "Valid",
-      "ending": "Ending in {{n}} days",
-      "endingOne": "Ending in 1 day",
+      "ending_one": "Ending in {{count}} day",
+      "ending_other": "Ending in {{count}} days",
       "endingToday": "Ends today",
       "ended": "Ended on {{date}}",
       "starts": "Starts on {{date}}",
@@ -6107,14 +6115,18 @@
     "crewHours": {
       "button": "Crew hours",
       "title": "Hours for the crew",
-      "hint": "The same hours are logged for each person ticked, at their own rate.",
+      "hint": "The hours above are logged for each person ticked, at their own rate. Give someone their own hours in their row.",
       "date": "Date",
       "hours": "Hours",
       "overtime": "Overtime hours",
       "people": "People",
       "notes": "Notes",
       "log": "Log hours",
-      "logged": "Hours logged for {{count}} people.",
+      "logged_one": "Hours logged for {{count}} person.",
+      "logged_other": "Hours logged for {{count}} people.",
+      "ownHours": "Hours for {{name}}",
+      "ownOvertime": "Overtime for {{name}}",
+      "ownHint": "Leave a person's hours blank to use the hours above.",
       "noCrew": "No one is on this job's crew yet."
     },
     "tools": {
@@ -6180,6 +6192,7 @@
       "where": "Where",
       "job": "Job",
       "needHolder": "Choose a person, a job or both.",
+      "needUnit": "Choose the tool to check out.",
       "checkoutJob": "Job (optional)",
       "checkoutUnitTitle": "Check out {{unit}}",
       "checkoutHintUnit": "Choose who has it and the job it is for: a person, a job or both.",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultReturnHours, timeOutHours } from '@/lib/toolHours';
-import { changeHoursRequest, checkoutBody, hasHolder, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, unitOptions } from './tools';
+import { changeHoursRequest, checkoutBody, hasHolder, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, showToolsPage, showToolsTab, toolStoreOptions, unitOptions } from './tools';
 
 describe('planned tool cost', () => {
   it('is planned hours × quantity × the part rate, added up', () => {
@@ -105,5 +105,38 @@ describe('a checkout needs someone to hold the tool', () => {
     expect(hasHolder({ employeeId: null, workOrderId: 'w' })).toBe(true);
     expect(hasHolder({ employeeId: 'e', workOrderId: 'w' })).toBe(true);
     expect(hasHolder({ employeeId: null, workOrderId: null })).toBe(false);
+  });
+});
+
+describe('the Tools tab and the Tools page show only once something is set up', () => {
+  const empty = { planned: [], out: [], returned: [] };
+  it('shows the tab when the server sends a tools block, even an empty one (a tool part exists)', () => {
+    expect(showToolsTab({ tools: empty })).toBe(true);
+  });
+  it('hides the tab when the server sends no tools block (no tool part and nothing on the job)', () => {
+    expect(showToolsTab({ tools: null })).toBe(false);
+    expect(showToolsTab({})).toBe(false);
+  });
+  it('shows the Inventory Tools button only when the organization has a tool part', () => {
+    expect(showToolsPage({ toolParts: true })).toBe(true);
+    expect(showToolsPage({ toolParts: false })).toBe(false);
+    expect(showToolsPage({})).toBe(false);
+    expect(showToolsPage(null)).toBe(false);
+    expect(showToolsPage(undefined)).toBe(false);
+  });
+});
+
+describe('the stores a planned tool can be taken from', () => {
+  const stores = [
+    { id: 's1', code: 'A1', name: 'Main', siteId: 'site-a', isActive: true },
+    { id: 's2', code: 'A2', name: 'Old', siteId: 'site-a', isActive: false },
+    { id: 's3', code: 'B1', name: 'North', siteId: 'site-b', isActive: true },
+  ];
+  it('are the active stores at the job\'s site', () => {
+    expect(toolStoreOptions(stores, 'site-a').map((o) => o.value)).toEqual(['s1']);
+  });
+  it('keep the line\'s own store when it is changed, even another site\'s or an inactive one', () => {
+    expect(toolStoreOptions(stores, 'site-a', 's3').map((o) => o.value)).toEqual(['s1', 's3']);
+    expect(toolStoreOptions(stores, 'site-a', 's2').map((o) => o.value)).toEqual(['s1', 's2']);
   });
 });

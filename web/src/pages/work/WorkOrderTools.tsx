@@ -15,7 +15,7 @@ import { ToolCheckoutDialog } from '@/components/tools/ToolCheckoutDialog';
 import { ToolMoveDialog, type ToolMove } from '@/components/tools/ToolMoveDialog';
 import { useOrgTime } from '@/components/zoned';
 import { MAX_PLANNED_HOURS, MAX_TOOL_QUANTITY, toolLookupParams } from '@/pages/people/qualifications';
-import { MAX_TOOL_NOTES, plannedToolCost, planToolChoices, type PlannedToolLine } from './tools';
+import { MAX_TOOL_NOTES, plannedToolCost, planToolChoices, toolStoreOptions, type PlannedToolLine } from './tools';
 
 type Props = { w: WorkOrderDetail; onChange: () => Promise<void>; currency: string };
 type ToolPart = { id: string; partNumber: string; name: string };
@@ -136,7 +136,7 @@ function PlanToolDialog({ w, line, onClose, onDone }: { w: WorkOrderDetail; line
   // The chosen tool stays in the options whatever the search text becomes (picking a tool makes its label the next search, which finds nothing).
   const [picked, setPicked] = useState<{ value: string; label: string } | null>(line ? { value: line.partId, label: `${line.partNumber} · ${line.partName}` } : null);
   const choices = useMemo(() => planToolChoices(parts, picked, (w.tools?.planned ?? []).filter((p) => p.id !== line?.id).map((p) => p.partId)), [parts, picked, w.tools, line]);
-  const storeOpts = useMemo(() => (stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })), [stores]);
+  const storeOpts = useMemo(() => toolStoreOptions(stores, w.siteId, line?.storeId), [stores, w.siteId, line]);
   const submit = form.onSubmit(async (v) => {
     const body = { partId: v.partId, storeId: v.storeId, quantity: v.quantity || 0, plannedHours: v.plannedHours === '' ? null : v.plannedHours, notes: v.notes.trim() || null };
     try {

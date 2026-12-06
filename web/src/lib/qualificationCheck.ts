@@ -40,13 +40,14 @@ export type PickerOption = { value: string; label: string; disabled: boolean; de
 
 /**
  * The picker's options: a blocked person is greyed with the reason, a person who only warns stays pickable with the message. People already chosen are
- * never greyed, so they can still be taken off (the server checks only people being added).
+ * never greyed, so they can still be taken off (the server checks only people being added). With an answer, a person it does not cover (past the
+ * first {@link MAX_CHECKED}) shows `notChecked`, so no mark is not read as "qualified".
  */
-export function pickerOptions(people: PickerPerson[], check: CheckAnswer | null | undefined, chosen: string[] = []): PickerOption[] {
+export function pickerOptions(people: PickerPerson[], check: CheckAnswer | null | undefined, chosen: string[] = [], notChecked?: string): PickerOption[] {
   const byPerson = new Map((check?.people ?? []).map((p) => [p.employeeId, p]));
   return people.map((p) => {
     const found = byPerson.get(p.id);
-    const text = found && found.level && found.messages.length > 0 ? found.messages.join(' ') : undefined;
+    const text = found && found.level && found.messages.length > 0 ? found.messages.join(' ') : check && !found ? notChecked : undefined;
     return { value: p.id, label: p.label ?? p.fullName, disabled: found?.level === 'block' && !chosen.includes(p.id), description: text };
   });
 }

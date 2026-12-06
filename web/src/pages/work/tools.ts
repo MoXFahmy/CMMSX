@@ -16,6 +16,22 @@ export type ToolBack = {
 };
 export type WorkOrderTools = { planned: PlannedToolLine[]; out: ToolOut[]; returned: ToolBack[] };
 
+/**
+ * The stores a planned tool can be taken from: the active stores at the job's site (the server refuses another site's store), plus the line's own store
+ * when it is changed, so an older line keeps its store.
+ */
+export const toolStoreOptions = (stores: { id: string; code: string; name: string; siteId: string; isActive: boolean }[] | undefined, siteId: string, current?: string | null) =>
+  (stores ?? []).filter((s) => (s.isActive && s.siteId === siteId) || s.id === current).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }));
+
+/**
+ * Whether the work order shows its Tools tab: the server sends no tools (null) while the organization has no tool part and the job has no tool line,
+ * so an organization that sets nothing up sees no new tab.
+ */
+export const showToolsTab = <T extends { tools?: WorkOrderTools | null }>(w: T): w is T & { tools: WorkOrderTools } => !!w.tools;
+
+/** Whether Inventory shows its Tools page button: only once the organization has a tool part (from /auth/me). */
+export const showToolsPage = (me: { toolParts?: boolean } | null | undefined): boolean => me?.toolParts === true;
+
 /** Planned hours × quantity × the part's hourly rate, added up (to two places, as the server does). */
 export function plannedToolCost(lines: { plannedHours?: number | null; quantity: number; rate: number }[]): number {
   return Math.round(lines.reduce((a, l) => a + (toolLineCost({ quantity: l.quantity, plannedHours: l.plannedHours ?? 0, rate: l.rate }) ?? 0), 0) * 100) / 100;

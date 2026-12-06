@@ -34,7 +34,7 @@ import { fmtDate, fmtDateTime, fmtMoney, fmtPrice, fmtQty, handleFormError, hour
 import { AssigneeList, PlannedHoursCard, PlannedPartsCard, PlanVsActualCard, QualificationBanner, RequirementsCard } from './WorkOrderPlanning';
 import { WorkOrderTools } from './WorkOrderTools';
 import { CrewHoursDialog } from './CrewHoursDialog';
-import { isToolCost } from './tools';
+import { isToolCost, showToolsTab } from './tools';
 import { GroupCard, TemplateCard } from './WorkOrderGroupBits';
 import { ChecklistPanel } from './ChecklistPanel';
 import { SourceBanner } from './SourceBanner';
@@ -155,7 +155,7 @@ export function WorkOrderDetailPage() {
           <Tabs.Tab value="labor" rightSection={w.labor.length ? <Badge size="xs" variant="default">{hoursText(w.totals.laborHours)}</Badge> : null}>{t('wo.labor')}</Tabs.Tab>
           <Tabs.Tab value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
           {can(P.inventoryView) && <Tabs.Tab value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
-          {w.tools && <Tabs.Tab value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
+          {showToolsTab(w) && <Tabs.Tab value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
           <Tabs.Tab value="costs">{t('wo.costs')}</Tabs.Tab>
           <Tabs.Tab value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
           <Tabs.Tab value="activity">{t('wo.activity')}</Tabs.Tab>
@@ -294,7 +294,7 @@ export function WorkOrderDetailPage() {
           <WoPartsPanel w={w} canPlan={canPlan} canIssue={can(P.inventoryTransact) && !locked} canOrder={can(P.purchasingCreate) && !locked} onChange={refresh} currency={currency} />
           <WorkOrderUnits w={w} canAct={can(P.woExecute) && can(P.inventoryTransact) && !locked} />
         </Stack></Tabs.Panel>
-        {w.tools && <Tabs.Panel value="tools"><WorkOrderTools w={w} onChange={refresh} currency={currency} /></Tabs.Panel>}
+        {showToolsTab(w) && <Tabs.Panel value="tools"><WorkOrderTools w={w} onChange={refresh} currency={currency} /></Tabs.Panel>}
         <Tabs.Panel value="costs"><Stack><PlanVsActualCard w={w} currency={currency} /><CostsPanel w={w} canExec={canExec} onChange={refresh} currency={currency} /></Stack></Tabs.Panel>
         <Tabs.Panel value="safety"><SafetyTab w={w} canExec={canExec} canEdit={can(P.woEdit) && isOpen} canManage={can(P.permitsManage)} onChange={refresh} onShowSteps={() => setTab('tasks')} /></Tabs.Panel>
         <Tabs.Panel value="activity"><ActivityPanel id={w.id} /></Tabs.Panel>
