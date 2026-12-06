@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Pm;
@@ -550,8 +551,8 @@ public static partial class TechEndpoints
                 Require(allowed, Permissions.InventoryTransact);
                 var p = Read<ToolCheckoutPayload>(input.Payload, options);
                 var me = await EmployeeAsync(db, ctx, ct) ?? throw new Rejected("Your account isn't linked to an employee.");
-                await FourC.Cmms.Api.Features.Tools.ToolDesk.CheckOutAsync(db, ctx, p.UnitId,
-                    new FourC.Cmms.Api.Features.Tools.CheckoutInput(me.EmployeeId, p.WorkOrderId ?? input.WorkOrderId, p.DueBackAt, null), at, ct);
+                await ToolDesk.CheckOutAsync(db, ctx, p.UnitId,
+                    new CheckoutInput(me.EmployeeId, p.WorkOrderId ?? input.WorkOrderId, p.DueBackAt, null), at, ct);
                 return new Answer("done");
             }
             case "tool.return":
@@ -561,11 +562,11 @@ public static partial class TechEndpoints
                 try
                 {
                     var outcome = p.CheckoutId is { } checkoutId
-                        ? await FourC.Cmms.Api.Features.Tools.ToolDesk.ReturnAsync(db, ctx, checkoutId, new FourC.Cmms.Api.Features.Tools.ReturnInput(p.Hours, null, null), at, ct)
-                        : await FourC.Cmms.Api.Features.Tools.ToolDesk.ReturnWithoutIdAsync(db, ctx, p.UnitId, p.Hours, at, ct);
+                        ? await ToolDesk.ReturnAsync(db, ctx, checkoutId, new ReturnInput(p.Hours, null, null), at, ct)
+                        : await ToolDesk.ReturnWithoutIdAsync(db, ctx, p.UnitId, p.Hours, at, ct);
                     return new Answer("done", outcome.Note);
                 }
-                catch (FourC.Cmms.Api.Features.Tools.ToolReturnedException e)
+                catch (ToolReturnedException e)
                 {
                     return new Answer("done", string.Format(ToolRules.AlreadyReturned, e.By, e.At));
                 }

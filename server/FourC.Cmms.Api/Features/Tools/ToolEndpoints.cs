@@ -31,7 +31,7 @@ public static class ToolEndpoints
             var units = await db.Assets.AsNoTracking().Where(a => a.PartId != null && partIds.Contains(a.PartId.Value))
                 .Select(a => new { a.Id, PartId = a.PartId!.Value, a.AssetNumber, a.SerialNumber, a.StoreId, a.Status, a.ParentAssetId }).ToListAsync(ct);
             var unitIds = units.Select(u => u.Id).ToList();
-            var checkouts = unitIds.Count == 0 ? [] : await db.ToolCheckouts.AllSites().AsNoTracking()
+            var checkouts = unitIds.Count == 0 ? [] : await db.ToolCheckouts.AsNoTracking()
                 .Where(c => unitIds.Contains(c.UnitId) && c.ReturnedAt == null).ToListAsync(ct); // open or lost
             var open = checkouts.Where(c => c.ReturnedAt == null && c.LostAt == null).ToDictionary(c => c.UnitId);
             var lost = checkouts.Where(c => c.LostAt != null).GroupBy(c => c.UnitId).ToDictionary(x => x.Key, x => x.OrderByDescending(c => c.LostAt).First());
@@ -51,7 +51,7 @@ public static class ToolEndpoints
                 return new { u, State = s, Checkout = o ?? gone, StoreId = u.StoreId ?? gone?.StoreId };
             }).Where(x => x.State is not null && (storeId == null || x.StoreId == storeId) && (string.IsNullOrEmpty(state) || x.State == state)).ToList();
             var storeIds = rows.Select(x => x.StoreId).OfType<Guid>().Distinct().ToList();
-            var stores = storeIds.Count == 0 ? [] : await db.Stores.AllSites().AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => new { s.Code, s.Name }, ct);
+            var stores = storeIds.Count == 0 ? [] : await db.Stores.AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => new { s.Code, s.Name }, ct);
             return Results.Ok(rows.OrderBy(x => parts[x.u.PartId].PartNumber, StringComparer.Ordinal).ThenBy(x => x.u.AssetNumber, StringComparer.Ordinal).Select(x =>
             {
                 var c = x.Checkout;
@@ -112,8 +112,8 @@ public static class ToolEndpoints
         {
             if (!await db.ToolCheckouts.AnyAsync(c => c.Id == id, ct)) return Results.NotFound();
             var c = await ToolDesk.ChangeAsync(db, ctx, id, input, ct);
-            var charge = await db.WorkOrderCosts.AsNoTracking().Where(x => x.ToolCheckoutId == c.Id).Select(x => (decimal?)(x.Quantity * x.UnitCost)).FirstOrDefaultAsync(ct);
-            return Results.Ok(new { c.Id, c.Hours, Charge = charge is { } v ? Math.Round(v, 2, MidpointRounding.AwayFromZero) : (decimal?)null, RowVersion = Convert.ToBase64String(c.RowVersion) });
+            var row = await db.WorkOrderCosts.AsNoTracking().Where(x => x.ToolCheckoutId == c.Id).Select(x => new { x.Quantity, x.UnitCost }).FirstOrDefaultAsync(ct);
+            return Results.Ok(new { c.Id, c.Hours, Charge = row is null ? (decimal?)null : ToolRules.Charge(row.Quantity, row.UnitCost), RowVersion = Convert.ToBase64String(c.RowVersion) });
         }).RequirePermission(Permissions.InventoryTransact);
     }
 

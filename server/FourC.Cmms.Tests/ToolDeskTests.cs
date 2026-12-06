@@ -19,7 +19,6 @@ namespace FourC.Cmms.Tests;
 public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
     private const string Cairo = "Africa/Cairo";
-    private const string Hasnt = "This tool hasn't been returned yet.";
 
     /// <summary>
     /// A tool part "Insulation tester" (rate <paramref name="rate"/>) with units U1 and U2 in store ST1, Chiller 2, and a work order on it assigned to
@@ -105,6 +104,13 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     private static string CheckedOutText(DateTimeOffset outAt) => $"This tool is checked out to Sara Adel since {InCairo(outAt)}. Return it first.";
+
+    private static string? ScrappedNote(JsonElement unit) =>
+        unit.GetProperty("movements").EnumerateArray().Single(m => m.GetProperty("kind").GetString() == "Scrapped").GetProperty("note").GetString();
+
+    /// <summary>What the overdue reminder does to a checkout (a later task): stamps it, which moves its row version.</summary>
+    private Task<int> StampAsync(Guid checkout) =>
+        DbAsync(fx, db => db.ToolCheckouts.IgnoreQueryFilters().Where(c => c.Id == checkout).ExecuteUpdateAsync(x => x.SetProperty(c => c.OverdueNotifiedAt, DateTimeOffset.UtcNow)));
 
     private static decimal Number(JsonElement row, string name) =>
         row.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDecimal() : 0m;
@@ -245,7 +251,7 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var s = await SetupAsync();
         var c = s.Org.Admin;
         var id = await CheckOutOkAsync(c, s.U1, s.SaraEmp, s.Wo);
-        Assert.Equal(Hasnt, await TitleAsync(await c.PutAsJsonAsync($"/api/tools/checkouts/{id}", new { hours = 1 })));
+        Assert.Equal(ToolRules.NotBackYet, await TitleAsync(await c.PutAsJsonAsync($"/api/tools/checkouts/{id}", new { hours = 1 })));
         await OutSinceAsync(id, TimeSpan.FromHours(3.5));
         var returned = await Ok(await Return(c, id, 3.5m));
         var row = Assert.Single(await ChargesAsync(s.Wo));
@@ -317,12 +323,12 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         var s = await SetupAsync();
-        // Sara's return lands between this return reading the checkout and saving it (it reads the part's name last).
+        // Sara's return lands just before this return's save (armed on its UPDATE: Fired proves it got past every check to the save).
         var first = await CheckOutOkAsync(s.Org.Admin, s.U1, s.SaraEmp, s.Wo);
         await OutSinceAsync(first, TimeSpan.FromHours(1));
         var touch = new TouchOnce(async () => await Ok(await Return(s.Sara.Client, first)));
         var c = await FlakyOnce.HostAsync(fx, touch, s.Org.AdminEmail, "Passw0rd!x");
-        touch.Arm("FROM [Parts]");
+        touch.Arm("UPDATE [ToolCheckouts]");
         var title = await TitleAsync(await Return(c, first), HttpStatusCode.Conflict);
         Assert.True(touch.Fired);
         var at = (await CheckoutAsync(first)).ReturnedAt!.Value;
@@ -334,7 +340,7 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await OutSinceAsync(second, TimeSpan.FromHours(1));
         var touch2 = new TouchOnce(async () => await Ok(await Return(s.Sara.Client, second)));
         var phone = await FlakyOnce.HostAsync(fx, touch2, s.Org.AdminEmail, "Passw0rd!x");
-        touch2.Arm("FROM [Parts]");
+        touch2.Arm("UPDATE [ToolCheckouts]");
         var answer = await ActAsync(phone, "tool.return", new { checkoutId = second, unitId = s.U2 });
         Assert.True(touch2.Fired);
         var at2 = (await CheckoutAsync(second)).ReturnedAt!.Value;
@@ -346,7 +352,7 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await OutSinceAsync(third, TimeSpan.FromHours(1));
         var touch3 = new TouchOnce(async () => await Ok(await Return(s.Sara.Client, third)));
         var lost = await FlakyOnce.HostAsync(fx, touch3, s.Org.AdminEmail, "Passw0rd!x");
-        touch3.Arm("FROM [Parts]");
+        touch3.Arm("UPDATE [ToolCheckouts]");
         title = await TitleAsync(await Return(lost, third, 1m, move: "lost"), HttpStatusCode.Conflict);
         Assert.True(touch3.Fired);
         var at3 = (await CheckoutAsync(third)).ReturnedAt!.Value;
@@ -459,6 +465,10 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((AssetStatus.Disposed, UnitState.Scrapped), (unit.Status, UnitRules.StateOf(unit)));
         var scrapped = (await UnitFitTests.MovesAsync(fx, s.U1)).Single(m => m.Kind == UnitMovementKind.Scrapped);
         Assert.Equal($"Lost while checked out to Sara Adel ({s.WoNumber})", scrapped.Note);
+        // Stored in English as written; the unit's history shows it in the reader's language.
+        Assert.Equal(scrapped.Note, ScrappedNote(await Ok(await c.GetAsync($"/api/serial-units/{s.U1}"))));
+        var arabic = new HttpRequestMessage(HttpMethod.Get, $"/api/serial-units/{s.U1}") { Headers = { { "Accept-Language", "ar" } } };
+        Assert.Equal($"فُقدت أثناء صرفها إلى Sara Adel ({s.WoNumber})", ScrappedNote(await Ok(await c.SendAsync(arabic))));
         Assert.Equal(1, await OnHandAsync(c, s.Part, s.Store));
         var ledger = await DbAsync(fx, db => db.StockTransactions.IgnoreQueryFilters().AsNoTracking()
             .Where(t => t.PartId == s.Part && t.Type == StockTransactionType.Adjustment).ToListAsync());
@@ -604,5 +614,121 @@ public class ToolDeskTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Single((await Ok(await s.Org.Admin.GetAsync($"/api/tools?state=overdue"))).EnumerateArray());
         var history = Assert.Single((await Ok(await s.Org.Admin.GetAsync($"/api/tools/units/{s.U1}/checkouts"))).EnumerateArray());
         Assert.Equal((id, 15m), (Id(history), history.GetProperty("rate").GetDecimal()));
+    }
+
+    [SkippableFact]
+    public async Task A_reminder_stamp_doesnt_lose_a_return()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        // The overdue reminder stamps the checkout just before the phone's return saves: the return is made again on the stamped row, once.
+        var id = await CheckOutOkAsync(s.Org.Admin, s.U1, s.SaraEmp, s.Wo);
+        await OutSinceAsync(id, TimeSpan.FromHours(1));
+        var touch = new TouchOnce(async () => await StampAsync(id));
+        var phone = await FlakyOnce.HostAsync(fx, touch, s.Org.AdminEmail, "Passw0rd!x");
+        touch.Arm("UPDATE [ToolCheckouts]");
+        var answer = await ActAsync(phone, "tool.return", new { checkoutId = id, unitId = s.U1 });
+        Assert.True(touch.Fired);
+        Assert.Equal(("done", (string?)null), (Status(answer), Message(answer)));
+        var back = await CheckoutAsync(id);
+        Assert.NotNull(back.ReturnedAt);
+        Assert.NotNull(back.OverdueNotifiedAt);
+        Assert.Single(await DbAsync(fx, db => db.WorkOrderCosts.IgnoreQueryFilters().Where(x => x.ToolCheckoutId == id).ToListAsync()));
+
+        // The web without a row version: the same.
+        var second = await CheckOutOkAsync(s.Org.Admin, s.U2, s.SaraEmp, s.Wo);
+        await OutSinceAsync(second, TimeSpan.FromHours(1));
+        var touch2 = new TouchOnce(async () => await StampAsync(second));
+        var web = await FlakyOnce.HostAsync(fx, touch2, s.Org.AdminEmail, "Passw0rd!x");
+        touch2.Arm("UPDATE [ToolCheckouts]");
+        await Ok(await Return(web, second));
+        Assert.True(touch2.Fired);
+        Assert.NotNull((await CheckoutAsync(second)).ReturnedAt);
+        Assert.Single(await DbAsync(fx, db => db.WorkOrderCosts.IgnoreQueryFilters().Where(x => x.ToolCheckoutId == second).ToListAsync()));
+
+        // With the row version the screen showed, the change in between still answers the usual 409: nothing is closed behind the person's back.
+        var third = await CheckOutOkAsync(s.Org.Admin, s.U1, s.SaraEmp, s.Wo);
+        await OutSinceAsync(third, TimeSpan.FromHours(1));
+        var version = (await Ok(await s.Org.Admin.GetAsync($"/api/tools/units/{s.U1}/checkouts"))).EnumerateArray().Single(h => Id(h) == third).GetProperty("rowVersion").GetString();
+        var touch3 = new TouchOnce(async () => await StampAsync(third));
+        var held = await FlakyOnce.HostAsync(fx, touch3, s.Org.AdminEmail, "Passw0rd!x");
+        touch3.Arm("UPDATE [ToolCheckouts]");
+        await TitleAsync(await held.PostAsJsonAsync($"/api/tools/checkouts/{third}/return", new { rowVersion = version }), HttpStatusCode.Conflict);
+        Assert.True(touch3.Fired);
+        Assert.Null((await CheckoutAsync(third)).ReturnedAt);
+    }
+
+    [SkippableFact]
+    public async Task Tools_show_on_the_parts_list_and_end_with_serial_numbers()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        var c = s.Org.Admin;
+        var plain = await PartAsync(c, s.Store, "PL-9");
+        var list = (await Ok(await c.GetAsync("/api/parts?pageSize=100"))).GetProperty("items").EnumerateArray().ToDictionary(p => Id(p));
+        Assert.Equal((true, false), (list[s.Part].GetProperty("isTool").GetBoolean(), list[plain].GetProperty("isTool").GetBoolean()));
+
+        // Serial numbers switched off (no unit left) on the part page, or by an import: no longer a tool.
+        var meter = Id(await Ok(await c.PostAsJsonAsync("/api/parts", PartBody("MM-1", "Multimeter", s.Store, serial: true, isTool: true))));
+        await Ok(await c.PostAsJsonAsync($"/api/parts/{meter}/serial-tracking", new { on = false }));
+        var detail = await Ok(await c.GetAsync($"/api/parts/{meter}"));
+        Assert.Equal((false, false), (detail.GetProperty("isSerialTracked").GetBoolean(), detail.GetProperty("isTool").GetBoolean()));
+        var clamp = Id(await Ok(await c.PostAsJsonAsync("/api/parts", PartBody("CM-1", "Clamp meter", s.Store, serial: true, isTool: true))));
+        var result = await ImportFiles.RunAsync(c, ImportFiles.Book(new ImportFiles.Sheet("Parts", ["Part number", "Name", "Unit", "Serial tracked", "Unit life (months)"],
+            ["CM-1", "Clamp meter", "EA", "no", null])));
+        Assert.Empty(ImportFiles.ProblemsOf(ImportFiles.SheetOf(result, "Parts")));
+        detail = await Ok(await c.GetAsync($"/api/parts/{clamp}"));
+        Assert.Equal((false, false), (detail.GetProperty("isSerialTracked").GetBoolean(), detail.GetProperty("isTool").GetBoolean()));
+    }
+
+    [SkippableFact]
+    public async Task The_list_shows_tools_at_repair()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        var c = s.Org.Admin;
+        await Ok(await c.PostAsJsonAsync($"/api/serial-units/{s.U2}/send-for-repair", new { note = "Calibration" }));
+        var row = Assert.Single((await Ok(await c.GetAsync("/api/tools?state=atRepair"))).EnumerateArray());
+        Assert.Equal((s.U2, "atRepair", JsonValueKind.Null), (row.GetProperty("unitId").GetGuid(), row.GetProperty("state").GetString(), row.GetProperty("checkoutId").ValueKind));
+        Assert.Equal(s.U1, Assert.Single((await Ok(await c.GetAsync("/api/tools?state=inCrib"))).EnumerateArray()).GetProperty("unitId").GetGuid());
+    }
+
+    [SkippableFact]
+    public async Task Changing_a_person_only_return_writes_no_charge()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        var c = s.Org.Admin;
+        var id = await CheckOutOkAsync(c, s.U1, s.SaraEmp, null);
+        await OutSinceAsync(id, TimeSpan.FromHours(2));
+        await Ok(await Return(c, id, 1m));
+        var changed = await Ok(await c.PutAsJsonAsync($"/api/tools/checkouts/{id}", new { hours = 1.5 }));
+        Assert.Equal((1.5m, JsonValueKind.Null), (changed.GetProperty("hours").GetDecimal(), changed.GetProperty("charge").ValueKind));
+        Assert.Equal(1.5m, (await CheckoutAsync(id)).Hours);
+        Assert.Equal(0, await DbAsync(fx, db => db.WorkOrderCosts.IgnoreQueryFilters().CountAsync(x => x.ToolCheckoutId == id)));
+    }
+
+    [SkippableFact]
+    public async Task Another_sites_checkout_is_not_found()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var s = await SetupAsync();
+        var c = s.Org.Admin;
+        var site2 = Id(await Ok(await c.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Site 2", isActive = true })));
+        var store2 = await StoreAsync(c, site2, "ST3");
+        await Ok(await c.PostAsJsonAsync("/api/inventory/receive", new { partId = s.Part, storeId = store2, quantity = 1, unitCost = 900, serials = new[] { "IT-C" } }));
+        var away = await DbAsync(fx, db => db.Assets.IgnoreQueryFilters().Where(a => a.PartId == s.Part && a.SerialNumber == "IT-C").Select(a => a.Id).SingleAsync());
+        var id = await CheckOutOkAsync(c, away, s.SaraEmp, null);
+
+        // A person limited to the first site doesn't reach the second site's tool or its checkout.
+        var local = await UserAsync(fx, c, "Technician", siteIds: [s.Org.Site], name: "Local Tech");
+        Assert.Equal(HttpStatusCode.NotFound, (await Return(local.Client, id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Return(local.Client, id, move: "lost")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await local.Client.PutAsJsonAsync($"/api/tools/checkouts/{id}", new { hours = 1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await local.Client.GetAsync($"/api/tools/units/{away}/checkouts")).StatusCode);
+        var seen = (await Ok(await local.Client.GetAsync("/api/tools"))).EnumerateArray().Select(r => r.GetProperty("unitId").GetGuid()).ToList();
+        Assert.Contains(s.U1, seen);
+        Assert.DoesNotContain(away, seen);
+        Assert.Null((await CheckoutAsync(id)).ReturnedAt);
     }
 }

@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
+using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Safety;
 
@@ -53,6 +54,9 @@ public static partial class StoredText
         // Stock movement notes.
         "From the phone", "Stock take {0}", "Stock take {0}: {1}", "Stock count {0}", "Received on {0}", "Opening balance (import)", "Unit found",
         "Unit {0} fitted to {1}", "Unit {0} removed", "Unit {0} sent for repair", "Unit {0} back from repair", "Unit {0} scrapped",
+        // Unit movement notes (0.41.0): a tool marked lost while out ("Lost while checked out to Sara Adel (WO-00012)"). Its fixed text is the only one
+        // starting "Lost while", so no other form takes its lines and it takes none of theirs (F1).
+        ToolRules.LostNote,
         // Shipments between stores (0.34.0).
         "Shipment {0} to {1}", "Shipment {0} from {1}", "Shipment {0} sent back", "Shipment {0} closed short", "Lost in transit, shipment {0}: {1}",
         // A reopen of finished work held for its permits and locks (0.40.0, B1), alone or after the note the reopen came with.

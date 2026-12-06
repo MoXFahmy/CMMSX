@@ -37,6 +37,9 @@ public static class ToolRules
     public const string WrongSite = "The job must be at the tool's site.";
     public const string JobClosed = "Tools can't be checked out to closed or cancelled work.";
     public const string NotCheckedOut = "This tool isn't checked out.";
+    public const string NotBackYet = "This tool hasn't been returned yet.";
+    /// <summary>The holder or the closer of a checkout when no name is known; it goes into AlreadyOut, CheckedOut, ReturnedConflict and LostNote.</summary>
+    public const string Someone = "someone else";
     public const string DueBackPast = "Due back can't be in the past.";
     public const string DueBackFar = "Due back can be at most 30 days ahead.";
     public const string QuantityRange = "A tool's quantity is 1 to 10 units.";

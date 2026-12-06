@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -311,7 +312,7 @@ public static class SerialUnits
     /// Scraps a unit in a store (stock −1) or under repair (no stock move); a fitted unit is removed first. A checked-out tool is refused, except when it is
     /// scrapped because it was lost while out (<paramref name="forLostTool"/>, 0.41.0): its checkout is closed in the same change.
     /// </summary>
-    public static async Task ScrapAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, string? note, DateTimeOffset at, CancellationToken ct, bool forLostTool = false)
+    public static async Task ScrapAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, string? note, DateTimeOffset at, bool forLostTool, CancellationToken ct)
     {
         if (!forLostTool) await RefuseWhileOutAsync(db, unit, ct);
         var state = UnitRules.StateOf(unit);
@@ -334,7 +335,7 @@ public static class SerialUnits
     /// <summary>A checked-out tool stays in its store and doesn't move until it is back (0.41.0).</summary>
     private static async Task RefuseWhileOutAsync(CmmsDbContext db, Asset unit, CancellationToken ct)
     {
-        if (await FourC.Cmms.Api.Features.Tools.ToolDesk.OpenCheckoutProblemAsync(db, unit.Id, ct) is { } why) throw new DomainException(why);
+        if (await ToolDesk.OpenCheckoutProblemAsync(db, unit.Id, ct) is { } why) throw new DomainException(why);
     }
 
     /// <summary>A unit already on a machine (at go-live): created fitted to <paramref name="target"/>, with no stock move. Never a tool's (0.41.0).</summary>

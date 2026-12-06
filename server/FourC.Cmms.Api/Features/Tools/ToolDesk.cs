@@ -46,8 +46,6 @@ public static class ToolDesk
 {
     public const string OpenPerUnit = "UX_ToolCheckouts_OpenPerUnit";
     public const int MaxNotes = 300;
-    internal const string NotBackYet = "This tool hasn't been returned yet.";
-    private const string Someone = "someone else";
 
     // ---------------- Checkout ----------------
 
@@ -103,7 +101,7 @@ public static class ToolDesk
     public static async Task<ReturnOutcome> ReturnAsync(CmmsDbContext db, ITenantContext ctx, Guid checkoutId, ReturnInput input, DateTimeOffset at, CancellationToken ct)
     {
         var c = await OpenToCloseAsync(db, checkoutId, input.RowVersion, ct);
-        var (outcome, _) = await CloseAsync(db, ctx, c, input, at, lost: false, ct);
+        var (outcome, _) = await CloseAsync(db, ctx, c, input, at, lost: false, retry: true, ct);
         return outcome;
     }
 
@@ -133,9 +131,10 @@ public static class ToolDesk
         {
             if (!outer) db.ChangeTracker.Clear(); // may run again after a dropped connection: load afresh
             var c = await OpenToCloseAsync(db, checkoutId, input.RowVersion, tk);
-            var (outcome, note) = await CloseAsync(db, ctx, c, input, at, lost: true, tk);
-            var unit = await db.Assets.AllSites().FirstAsync(a => a.Id == c.UnitId, tk);
-            await SerialUnits.ScrapAsync(db, ctx, unit, note, c.LostAt!.Value, tk, forLostTool: true);
+            var (outcome, note) = await CloseAsync(db, ctx, c, input, at, lost: true, retry: true, tk);
+            var closed = outcome.Checkout;
+            var unit = await db.Assets.AllSites().FirstAsync(a => a.Id == closed.UnitId, tk);
+            await SerialUnits.ScrapAsync(db, ctx, unit, note, closed.LostAt!.Value, forLostTool: true, tk);
             await db.SaveChangesAsync(tk);
             return outcome;
         }, ct);
@@ -152,10 +151,11 @@ public static class ToolDesk
 
     /// <summary>
     /// Closes the checkout (returned or lost) and writes its charge; saves. A save that loses to another close answers <see cref="ToolReturnedException"/>.
-    /// Also gives the lost note ("Lost while checked out to {0} ({1})").
+    /// A save that loses to any other change of the row (the overdue reminder stamps it) is made again once on what is stored now, when the caller gave
+    /// no row version to hold to (<paramref name="retry"/>; the phone never does). Also gives the lost note ("Lost while checked out to {0} ({1})").
     /// </summary>
     private static async Task<(ReturnOutcome Outcome, string LostNote)> CloseAsync(CmmsDbContext db, ITenantContext ctx, ToolCheckout c, ReturnInput input, DateTimeOffset at,
-        bool lost, CancellationToken ct)
+        bool lost, bool retry, CancellationToken ct)
     {
         var back = at < c.OutAt ? c.OutAt : at; // F19: a phone's queued time before the server's checkout time
         var timeOut = ToolRules.TimeOut(c.OutAt, back);
@@ -173,10 +173,9 @@ public static class ToolDesk
         if (lost)
         {
             var person = await EmployeeNameAsync(db, c.EmployeeId, ct);
-            lostNote = string.Format(ToolRules.LostNote, person ?? wo?.Number ?? Someone,
+            lostNote = string.Format(ToolRules.LostNote, person ?? wo?.Number ?? ToolRules.Someone,
                 person is not null && wo is not null ? wo.Number : await TechEndpoints.LocalTimeAsync(db, c.OutAt, ct));
         }
-        // The part's name is read last, right before the save: the race tests step in on it.
         var partName = await db.Parts.AsNoTracking().Where(p => p.Id == c.PartId).Select(p => p.Name).FirstAsync(ct);
 
         c.Hours = hours;
@@ -200,13 +199,16 @@ public static class ToolDesk
         {
             await db.SaveChangesAsync(ct);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
             // Another return (or loss) of this checkout got in first: its row version moved, or its charge holds the checkout's one charge.
             db.Entry(c).State = EntityState.Detached;
             if (charge is not null) db.Entry(charge).State = EntityState.Detached;
             var now = await db.ToolCheckouts.AllSites().AsNoTracking().FirstOrDefaultAsync(x => x.Id == c.Id, ct);
             if (now is not null && (now.ReturnedAt ?? now.LostAt) is not null) throw await ReturnedAsync(db, now, ct);
+            // Still open: something else changed the row (M2). With no row version to hold to, close it once more on what is stored now.
+            if (now is not null && retry && ex is DbUpdateConcurrencyException && string.IsNullOrEmpty(input.RowVersion))
+                return await CloseAsync(db, ctx, await OpenToCloseAsync(db, c.Id, null, ct), input, at, lost, retry: false, ct);
             throw;
         }
         return (new ReturnOutcome(c, charge, note), lostNote);
@@ -227,7 +229,7 @@ public static class ToolDesk
     public static async Task<ToolCheckout> ChangeAsync(CmmsDbContext db, ITenantContext ctx, Guid checkoutId, ChangeReturnInput input, CancellationToken ct)
     {
         var c = await db.ToolCheckouts.FirstOrDefaultAsync(x => x.Id == checkoutId, ct) ?? throw new DomainException(ToolRules.NotCheckedOut);
-        if ((c.ReturnedAt ?? c.LostAt) is not { } back) throw new DomainException(NotBackYet);
+        if ((c.ReturnedAt ?? c.LostAt) is not { } back) throw new DomainException(ToolRules.NotBackYet);
         if (!string.IsNullOrEmpty(input.RowVersion)) db.Entry(c).Property(x => x.RowVersion).OriginalValue = input.RowVersion.ToVersion();
         var status = c.WorkOrderId is { } wid
             ? await db.WorkOrders.AllSites().AsNoTracking().Where(w => w.Id == wid).Select(w => (WorkOrderStatus?)w.Status).FirstOrDefaultAsync(ct)
@@ -311,20 +313,20 @@ public static class ToolDesk
         return (units, parts);
     }
 
-    /// <summary>The people's full names and the jobs' numbers, by id (jobs in any site: a checkout names its own).</summary>
+    /// <summary>The people's full names and the numbers of the jobs the person sees, by id (a checkout's job is at its unit's site).</summary>
     internal static async Task<(Dictionary<Guid, string> People, Dictionary<Guid, string> Jobs)> NamesAsync(CmmsDbContext db, IEnumerable<Guid?> employeeIds,
         IEnumerable<Guid?> workOrderIds, CancellationToken ct)
     {
         var personIds = employeeIds.OfType<Guid>().Distinct().ToList();
         var jobIds = workOrderIds.OfType<Guid>().Distinct().ToList();
         var people = personIds.Count == 0 ? [] : await db.Employees.AsNoTracking().Where(e => personIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
-        var jobs = jobIds.Count == 0 ? [] : await db.WorkOrders.AllSites().AsNoTracking().Where(w => jobIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.Number, ct);
+        var jobs = jobIds.Count == 0 ? [] : await db.WorkOrders.AsNoTracking().Where(w => jobIds.Contains(w.Id)).ToDictionaryAsync(w => w.Id, w => w.Number, ct);
         return (people, jobs);
     }
 
     /// <summary>Who holds a checkout: the person, else the job's number.</summary>
     internal static string Holder(Dictionary<Guid, string> people, Dictionary<Guid, string> jobs, Guid? employeeId, Guid? workOrderId) =>
-        (employeeId is { } e ? people.GetValueOrDefault(e) : null) ?? (workOrderId is { } w ? jobs.GetValueOrDefault(w) : null) ?? Someone;
+        (employeeId is { } e ? people.GetValueOrDefault(e) : null) ?? (workOrderId is { } w ? jobs.GetValueOrDefault(w) : null) ?? ToolRules.Someone;
 
     private static async Task<string> HolderAsync(CmmsDbContext db, ToolCheckout c, CancellationToken ct)
     {
@@ -339,7 +341,7 @@ public static class ToolDesk
         new(string.Format(ToolRules.AlreadyOut, await HolderAsync(db, open, ct), await TechEndpoints.LocalTimeAsync(db, open.OutAt, ct)));
 
     private static async Task<ToolReturnedException> ReturnedAsync(CmmsDbContext db, ToolCheckout closed, CancellationToken ct) =>
-        new(closed.ReturnedByName.Clean() ?? Someone, await TechEndpoints.LocalTimeAsync(db, (closed.ReturnedAt ?? closed.LostAt)!.Value, ct));
+        new(closed.ReturnedByName.Clean() ?? ToolRules.Someone, await TechEndpoints.LocalTimeAsync(db, (closed.ReturnedAt ?? closed.LostAt)!.Value, ct));
 
     internal static async Task<TimeZoneInfo> ZoneAsync(CmmsDbContext db, CancellationToken ct) => Sla.Zone((await SlaQueries.SettingsAsync(db, ct)).TimeZone);
 

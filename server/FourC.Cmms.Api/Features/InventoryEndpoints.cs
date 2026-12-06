@@ -72,7 +72,7 @@ public static class InventoryEndpoints
     }
 
     public sealed record PartListItem(Guid Id, string PartNumber, string Name, string? Manufacturer, string UnitOfMeasure, string? GroupName, decimal AverageCost,
-        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false, string? AbcClass = null);
+        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false, string? AbcClass = null, bool IsTool = false);
 
     /// <summary>One page of the part list (the list screen and its export share it).</summary>
     internal static async Task<PagedResult<PartListItem>> ListAsync(CmmsDbContext db, PartFilter f, int page, int pageSize, CancellationToken ct, int maxPageSize = 500)
@@ -91,7 +91,7 @@ public static class InventoryEndpoints
         var ar = Bilingual.Arabic;
         var paged = await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "partNumber").Select(p => new
         {
-            p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name, p.Manufacturer, p.UnitOfMeasure, GroupName = p.Group!.Name, p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.IsSerialTracked,
+            p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name, p.Manufacturer, p.UnitOfMeasure, GroupName = p.Group!.Name, p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.IsSerialTracked, p.IsTool,
             Abc = storeId == null ? null : db.StockLevels.Where(l => l.PartId == p.Id && l.StoreId == storeId).Select(l => l.AbcClass).FirstOrDefault(),
             OnHand = db.StockLevels.Where(l => l.PartId == p.Id && (storeId == null || l.StoreId == storeId)).Sum(l => (decimal?)l.QuantityOnHand) ?? 0,
             Reserved = db.StockReservations.Where(r => r.PartId == p.Id && (storeId == null || r.StoreId == storeId)).Sum(r => (decimal?)r.Reserved) ?? 0,
@@ -106,7 +106,7 @@ public static class InventoryEndpoints
             values = (await db.StockLevels.AsNoTracking().Where(l => serialIds.Contains(l.PartId) && (storeId == null || l.StoreId == storeId)).Select(l => new { l.PartId, l.StoreId, l.QuantityOnHand }).ToListAsync(ct))
                 .GroupBy(l => l.PartId).ToDictionary(g => g.Key, g => g.Sum(l => SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, true, l.QuantityOnHand, paged.Items.First(p => p.Id == l.PartId).AverageCost)));
         return new PagedResult<PartListItem>(paged.Items.Select(p => new PartListItem(p.Id, p.PartNumber, p.Name, p.Manufacturer, p.UnitOfMeasure, p.GroupName,
-            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(values.TryGetValue(p.Id, out var v) ? v : p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString())).ToList(),
+            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(values.TryGetValue(p.Id, out var v) ? v : p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString(), p.IsTool)).ToList(),
             paged.Total, paged.Page, paged.PageSize);
     }
 

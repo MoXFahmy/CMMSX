@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FourC.Cmms.Api.Features.Specifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -162,8 +163,8 @@ public static partial class TechEndpoints
             // My qualifications (0.41.0): the record that matters today for each of my active qualifications, with my state for it.
             var myQualifications = await FourC.Cmms.Api.Features.Qualifications.QualificationEndpoints.MineAsync(db, me.EmployeeId, ct);
             // Tools (0.41.0): those out to me, and each job's tools out, kept for offline use.
-            var myTools = await FourC.Cmms.Api.Features.Tools.ToolDesk.MineAsync(db, me.EmployeeId, ct);
-            var jobTools = await FourC.Cmms.Api.Features.Tools.ToolDesk.OutOnJobsAsync(db, ids, ct);
+            var myTools = await ToolDesk.MineAsync(db, me.EmployeeId, ct);
+            var jobTools = await ToolDesk.OutOnJobsAsync(db, ids, ct);
             var body = new
             {
                 MyDay = new
@@ -313,7 +314,7 @@ public static partial class TechEndpoints
             // Tools among them (0.41.0): which units are tools, and who has each one out now.
             var spareParts = spareUnits.Select(u => u.PartId!.Value).Distinct().ToList();
             var toolParts = (await db.Parts.AsNoTracking().Where(p => p.IsTool && spareParts.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
-            var outTo = await FourC.Cmms.Api.Features.Tools.ToolDesk.HoldersAsync(db, spareUnits.Where(u => toolParts.Contains(u.PartId!.Value)).Select(u => u.Id).ToList(), ct);
+            var outTo = await ToolDesk.HoldersAsync(db, spareUnits.Where(u => toolParts.Contains(u.PartId!.Value)).Select(u => u.Id).ToList(), ct);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
             var body = new
             {
