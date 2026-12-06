@@ -73,7 +73,7 @@ public sealed class PositionChain(IReadOnlyDictionary<Guid, ChainAsset> assets, 
     }
 
     /// <summary>An asset's own point: its position, else (when linear) its first line point.</summary>
-    private static (double Lat, double Lng)? Own(ChainAsset a)
+    public static (double Lat, double Lng)? Own(ChainAsset a)
     {
         if (Geo.Point(a.Lat, a.Lng) is { } p) return p;
         if (a is { StartKm: not null, EndKm: not null } && Line(a) is { Count: > 0 } line && line[0] is { Length: 2 } first && Geo.Point(first[0], first[1]) is { } f) return f;
@@ -83,7 +83,7 @@ public sealed class PositionChain(IReadOnlyDictionary<Guid, ChainAsset> assets, 
     private static IReadOnlyList<double[]>? Line(ChainAsset a) => Chainage.ParseLine(a.LinePoints);
 
     /// <summary>The location, then its ancestors up to the root (nearest first), from its <c>Path</c>.</summary>
-    private static IEnumerable<Guid> Steps(Guid id, string path)
+    public static IEnumerable<Guid> Steps(Guid id, string path)
     {
         yield return id;
         var ids = path.Split('/', StringSplitOptions.RemoveEmptyEntries)

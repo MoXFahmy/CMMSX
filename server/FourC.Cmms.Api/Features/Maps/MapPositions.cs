@@ -19,7 +19,19 @@ public static class MapPositions
     /// <see cref="PositionChain.MaxParentLevels"/> queries and only above assets without a position of their own; then the assets' locations and every
     /// location on their paths; then their sites.
     /// </summary>
-    public static async Task<PositionChain> ForAssetsAsync(CmmsDbContext db, IReadOnlyCollection<Guid> assetIds, bool withParents, CancellationToken ct)
+    public static Task<PositionChain> ForAssetsAsync(CmmsDbContext db, IReadOnlyCollection<Guid> assetIds, bool withParents, CancellationToken ct) =>
+        ChainAsync(db, assetIds, withParents, [], [], ct);
+
+    /// <summary>
+    /// The chain for jobs (<see cref="PositionChain.Work"/>): their assets and round assets with their parents, as <see cref="ForAssetsAsync"/>
+    /// loads them, and also the jobs' own locations (with their paths) and sites, for jobs whose point comes from where they are.
+    /// </summary>
+    public static Task<PositionChain> ForWorkAsync(CmmsDbContext db, IReadOnlyCollection<Guid> assetIds, IEnumerable<Guid> locationIds, IEnumerable<Guid> siteIds,
+        CancellationToken ct) =>
+        ChainAsync(db, assetIds, withParents: true, locationIds, siteIds, ct);
+
+    private static async Task<PositionChain> ChainAsync(CmmsDbContext db, IReadOnlyCollection<Guid> assetIds, bool withParents, IEnumerable<Guid> locationIds,
+        IEnumerable<Guid> siteIds, CancellationToken ct)
     {
         var wanted = assetIds.Distinct().ToList();
         var found = wanted.Count == 0 ? [] : await AssetsAsync(db, wanted, ct);
@@ -38,7 +50,8 @@ public static class MapPositions
                 foreach (var a in level) assets[a.Id] = a;
             }
         }
-        var (locations, sites) = await PlacesAsync(db, found.Where(a => a.LocationId is not null).Select(a => a.LocationId!.Value), found.Select(a => a.SiteId), ct);
+        var (locations, sites) = await PlacesAsync(db, found.Where(a => a.LocationId is not null).Select(a => a.LocationId!.Value).Concat(locationIds),
+            found.Select(a => a.SiteId).Concat(siteIds), ct);
         return new PositionChain(assets, locations, sites);
     }
 

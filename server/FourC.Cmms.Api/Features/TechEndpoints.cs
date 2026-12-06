@@ -386,7 +386,7 @@ public static partial class TechEndpoints
     }
 
     /// <summary>The JSON with an ETag of its content, or 304 when the phone sent that ETag (its copy is current).</summary>
-    private static IResult Versioned(HttpContext http, byte[] bytes)
+    internal static IResult Versioned(HttpContext http, byte[] bytes)
     {
         var etag = $"\"{Convert.ToBase64String(SHA256.HashData(bytes))[..22].Replace('+', '-').Replace('/', '_')}\"";
         http.Response.Headers.ETag = etag;
