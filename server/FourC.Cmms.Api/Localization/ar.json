@@ -2261,5 +2261,17 @@
  "Charges": "الرسوم المحتسبة",
  "Overdue now": "متأخرة الآن",
  "Lost in the period": "فُقدت في الفترة",
- "Hours used": "ساعات الاستخدام"
+ "Hours used": "ساعات الاستخدام",
+ "0, 0 is in the sea. Leave the position empty if you don't know it.": "الإحداثيات 0، 0 تقع في البحر. اترك الموقع فارغاً إن لم تكن تعرفه.",
+ "Enter both latitude and longitude, or neither.": "أدخل خط العرض وخط الطول معاً، أو اتركهما فارغين.",
+ "Your phone's position is only good to {0} m. Try outside, or pick on the map.": "دقة موقع هاتفك {0} م فقط. جرّب في مكان مفتوح، أو اختر على الخريطة.",
+ "Chainage must be between {0} and {1} km.": "يجب أن تكون المسافة على الخط بين {0} و{1} كم.",
+ "Chainage is only for linear assets.": "المسافة على الخط للأصول الخطية فقط.",
+ "Enter From when you enter To.": "أدخل البداية عند إدخال النهاية.",
+ "Enter both the start and the end, or neither.": "أدخل البداية والنهاية معاً، أو اتركهما فارغين.",
+ "A line needs 2 to 1,000 points.": "يحتاج الخط إلى نقطتين على الأقل و1,000 نقطة على الأكثر.",
+ "Each line point needs a valid latitude and longitude.": "كل نقطة من الخط تحتاج خط عرض وخط طول صحيحين.",
+ "Check-in distance must be between 50 and 2,000 m.": "يجب أن تكون مسافة تسجيل الحضور بين 50 و2,000 م.",
+ "Check-in is off for your organization.": "تسجيل الحضور متوقف في مؤسستك.",
+ "This job has no position, so a check-in can't show where you were. Ask your planner to add the asset's position.": "ليس لهذا العمل موقع على الخريطة، لذا لا يمكن لتسجيل الحضور أن يبيّن أين كنت. اطلب من المخطِّط إضافة موقع الأصل."
 }
