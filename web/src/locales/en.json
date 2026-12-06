@@ -2263,7 +2263,9 @@
       "nameplate.retry": "Read nameplate again",
       "nameplate.discard": "Nameplate reading discarded",
       "tool.checkout": "Tool checked out",
-      "tool.return": "Tool returned"
+      "tool.return": "Tool returned",
+      "position.set": "Position from the phone",
+      "checkin.add": "Check-in"
     },
     "tools": {
       "mine": "My tools",
@@ -2876,6 +2878,23 @@
     "publicTitle": "Is the work done?",
     "workDone": "Work done",
     "answer": "Requester's answer"
+  },
+  "techMap": {
+    "list": "List",
+    "allMyJobs": "All my jobs",
+    "nearestFirst": "Nearest first",
+    "openNearest": "Open the nearest",
+    "notOnMap": "Not on the map: {{list}}",
+    "holdToReport": "Press and hold on the map to report a problem there.",
+    "walkingOrder": "Walking order",
+    "total": "Total {{d}}",
+    "directions": "Directions",
+    "checkIn": "Check in",
+    "checkInPrivacy": "Records only how far you are from the job, once, when you press. CMX never follows your position.",
+    "connectOnce": "Connect once to load the map. Your jobs list works offline.",
+    "setMyPosition": "Set to my position",
+    "replacePosition": "Replace the saved position?",
+    "replace": "Replace"
   },
   "techStock": {
     "stock": "Stock",

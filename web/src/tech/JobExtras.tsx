@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Anchor, Button, Card, Group, Modal, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconChevronLeft, IconFileUpload, IconHandStop, IconListCheck, IconPlayerPlay, IconX } from '@tabler/icons-react';
 import { dateTimeFormat, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
@@ -11,6 +11,9 @@ import { cancelBlocked } from './safety';
 import type { TechJob } from './types';
 import { listItems } from '@/components/listLabels';
 import { placeFilter } from '@/components/bilingualSearch';
+import type { LatLng } from '@/map/geo';
+import { SpotFields } from '@/pages/work/SpotFields';
+import { linearAsset, spotFields } from './techMap';
 
 /** A picker's local "YYYY-MM-DD HH:mm:ss" (or Date) as an ISO instant. */
 const iso = (v: string | Date | null) => (v ? new Date(typeof v === 'string' ? v.replace(' ', 'T') : v).toISOString() : new Date().toISOString());
@@ -97,21 +100,33 @@ export function JobActions({ job }: { job: TechJob }) {
   );
 }
 
+/** What a long press on the phone's map opens the form with (0.42.0): the asset or location picked near the spot, the spot, and its site (the nearest). */
+type FromMap = { assetId?: string | null; locationId?: string | null; siteId?: string | null; lat?: number; lng?: number };
+
 /** A work order raised on the phone (0.11.0), for people who may create them; offline too, assigned to me. */
 export function NewWorkOrderPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { places, bundle, add } = useTech();
+  const { places, bundle, add, mapsOn, map } = useTech();
+  const fromMap = (useLocation().state as FromMap | null) ?? {};
   const [symptom, setSymptom] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<string | null>('Medium');
-  const [asset, setAsset] = useState<string | null>(null);
-  const [location, setLocation] = useState<string | null>(null);
-  const site = asset ? places?.assets.find((a) => a.id === asset)?.siteId : location ? places?.locations.find((l) => l.id === location)?.siteId : undefined;
+  const [asset, setAsset] = useState<string | null>(fromMap.assetId ?? null);
+  const [location, setLocation] = useState<string | null>(fromMap.assetId ? null : fromMap.locationId ?? null);
+  const [spot, setSpot] = useState<LatLng | null>(fromMap.lat != null && fromMap.lng != null ? { lat: fromMap.lat, lng: fromMap.lng } : null);
+  const [from, setFrom] = useState<number | ''>('');
+  const [to, setTo] = useState<number | ''>('');
+  // With neither an asset nor a location, a spot from the map brings its site (the nearest of mine, else my only one).
+  const spotSite = !asset && !location && spot ? fromMap.siteId ?? undefined : undefined;
+  const site = asset ? places?.assets.find((a) => a.id === asset)?.siteId : location ? places?.locations.find((l) => l.id === location)?.siteId : spotSite;
+  // Chainage only for a linear asset, with maps on (0.42.0).
+  const linear = mapsOn && linearAsset(asset, map);
   const save = async () => {
     try {
-      await add({ type: 'workorder.create', payload: { title: title.trim(), description: description.trim() || null, priority, type: 'Corrective', siteId: site, assetId: asset, locationId: location, ...(symptom ? { symptomId: symptom } : {}) } });
+      await add({ type: 'workorder.create', payload: { title: title.trim(), description: description.trim() || null, priority, type: 'Corrective', siteId: site, assetId: asset, locationId: location, ...(symptom ? { symptomId: symptom } : {}),
+        ...spotFields({ spot, from: linear ? from : '', to: linear ? to : '' }) } });
       notifySuccess(t('techJob.workOrderSaved')); navigate('/tech');
     } catch (e) { notifyError(e); }
   };
@@ -128,6 +143,8 @@ export function NewWorkOrderPage() {
         data={(places?.assets ?? []).map((a) => ({ value: a.id, label: `${a.assetNumber} · ${a.name}` }))} value={asset} onChange={(v) => { setAsset(v); if (v) setLocation(null); }} />
       {!asset && <Select label={t('wo.location')} searchable clearable filter={placeFilter(new Map((places?.locations ?? []).map((l) => [l.id, l.otherName])))}
         data={(places?.locations ?? []).map((l) => ({ value: l.id, label: l.path ?? l.name }))} value={location} onChange={setLocation} />}
+      {spotSite && <Text fz="xs" c="dimmed">{t('assets.site')}: {places?.sites?.find((s) => s.id === spotSite)?.name ?? ''}</Text>}
+      <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spot} onRemoveSpot={() => setSpot(null)} />
       <Button disabled={!title.trim() || !site} onClick={save}>{t('techJob.createWorkOrder')}</Button>
     </Stack>
   );

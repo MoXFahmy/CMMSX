@@ -52,6 +52,17 @@ describe('bundle rules', () => {
     expect(config).toContain('bundleGuard()');
   });
 
+  it('loads the phone\'s map lazily, inside a boundary that never reloads by itself, and MapLibre only through the map\'s loader (0.42.0)', () => {
+    const panel = read('src/tech/MapPanel.tsx');
+    expect(panel).toContain("lazy(() => import('./TechMap'))");
+    expect(panel).toMatch(/<LazyBoundary message="map\.loadFailed" reload=\{false\}><Suspense fallback=\{<MapLoading \/>\}><TechMap \{\.\.\.props\} \/><\/Suspense><\/LazyBoundary>/);
+    const statics = sources.filter(([, text]) => /^\s*import\s+(?!type\s)[^;]*from\s*['"](?:\.\/|@\/tech\/)TechMap['"]/m.test(text)).map(([path]) => path);
+    expect(statics).toEqual([]);
+    const map = read('src/tech/TechMap.tsx');
+    expect(map).toContain("from '@/map/load'");
+    expect(map).not.toMatch(/['"]@\/map\/maplibre['"]/);
+  });
+
   it('opens the lazy picker dialog inside a boundary that keeps an open form (no automatic reload), and holds the outer form modal\'s Escape while it is open', () => {
     const buttons = read('src/pages/map/PositionButtons.tsx');
     expect(buttons).toMatch(/<LazyBoundary message="map\.loadFailed" reload=\{false\}><Suspense fallback=\{null\}><Dialog \{\.\.\.props\} \/><\/Suspense><\/LazyBoundary>/);

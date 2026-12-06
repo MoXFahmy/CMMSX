@@ -2366,7 +2366,9 @@
       "nameplate.retry": "إعادة قراءة اللوحة التعريفية",
       "nameplate.discard": "حذف قراءة اللوحة التعريفية",
       "tool.checkout": "تم صرف أداة",
-      "tool.return": "تمت إعادة أداة"
+      "tool.return": "تمت إعادة أداة",
+      "position.set": "موقع من الهاتف",
+      "checkin.add": "تسجيل حضور"
     },
     "tools": {
       "mine": "أدواتي",
@@ -3010,6 +3012,23 @@
     "publicTitle": "هل تم إنجاز العمل؟",
     "workDone": "العمل المنجز",
     "answer": "رد مقدم الطلب"
+  },
+  "techMap": {
+    "list": "قائمة",
+    "allMyJobs": "كل أعمالي",
+    "nearestFirst": "الأقرب أولاً",
+    "openNearest": "افتح الأقرب",
+    "notOnMap": "غير ظاهر على الخريطة: {{list}}",
+    "holdToReport": "اضغط مطولاً على الخريطة للإبلاغ عن مشكلة هناك.",
+    "walkingOrder": "ترتيب السير",
+    "total": "الإجمالي {{d}}",
+    "directions": "الاتجاهات",
+    "checkIn": "تسجيل الحضور",
+    "checkInPrivacy": "يسجّل فقط بُعدك عن العمل، مرة واحدة، عند الضغط. لا يتتبّع CMX موقعك أبداً.",
+    "connectOnce": "اتصل بالإنترنت مرة واحدة لتحميل الخريطة. قائمة أعمالك تعمل دون اتصال.",
+    "setMyPosition": "اضبط على موقعي",
+    "replacePosition": "استبدال الموقع المحفوظ؟",
+    "replace": "استبدال"
   },
   "techStock": {
     "stock": "المخزون",

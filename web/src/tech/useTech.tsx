@@ -2,12 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Anchor } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useNavigate } from 'react-router';
-import { fetchBundle, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, setTechUser, SignedOut } from './api';
-import { confirmUser, forgetUser, type IdentityDeps } from './identity';
+import { fetchBundle, fetchMap, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, logout, Offline, refreshProblem, sendChange, ServerError, setTechUser, SignedOut } from './api';
+import { confirmUser, forgetUser, storedMapsOn, type IdentityDeps } from './identity';
 import { drain, retryNow, type QueuedChange, type SendResult } from './outbox';
 import { stillShown, type SentChange } from './overlay';
-import { enqueue, getMeta, idbOutboxStore, loadBundle, loadPlaces, loadStock, queued, saveBundle, savePlaces, saveStock, setMeta, techDb, wipeCopy } from './store';
-import type { TechBundle, TechPlaces, TechStock } from './types';
+import { enqueue, getMeta, idbOutboxStore, loadBundle, loadMap, loadPlaces, loadStock, queued, saveBundle, saveMap, savePlaces, saveStock, setMeta, techDb, wipeCopy } from './store';
+import type { TechBundle, TechMapData, TechPlaces, TechStock } from './types';
 import { registerTechWorker } from './worker';
 import { keepData } from './persist';
 import { stillPaused } from './pause';
@@ -35,6 +35,10 @@ type TechState = {
   phase: Phase; userId?: string; fullName?: string; bundle?: TechBundle; places?: TechPlaces; queue: QueuedChange[]; online: boolean;
   /** Parts, stock, counts and orders of my sites (0.11.0). */
   stock?: TechStock;
+  /** 0.42.0: maps are on for the organization (as the server last said; false after an offline start by an older app's stored user). */
+  mapsOn: boolean;
+  /** The phone's map (0.42.0): points of my jobs, rounds, assets, locations and sites, my check-ins; kept for offline use while maps are on. */
+  map?: TechMapData;
   /** Changes the server took that the phone's copy doesn't show yet (shown on top of it like waiting ones). */
   sent: SentChange[];
   lastRefresh?: number; notes: Note[]; busy: boolean;
@@ -72,6 +76,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
   useMemo(() => applyListLabels(i18n, bundle?.listLabels), [labelsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [places, setPlaces] = useState<TechPlaces>();
   const [stock, setStock] = useState<TechStock>();
+  const [mapsOn, setMapsOn] = useState(false);
+  const [map, setMap] = useState<TechMapData>();
+  const mapsOnRef = useRef(false);
   const [queue, setQueue] = useState<QueuedChange[]>([]);
   const [online, setOnline] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<number>();
@@ -104,7 +111,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
   /** The server said this device was signed out: forget the jobs and places on the phone (the queue stays with its owner). */
   const revoked = useCallback(async () => {
     if (user.current) await wipeCopy(user.current);
-    setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]); setReadings([]); setNameplateSent([]); setPhase('revoked');
+    setBundle(undefined); setPlaces(undefined); setStock(undefined); setMap(undefined); setSent([]); setReadings([]); setNameplateSent([]); setPhase('revoked');
   }, []);
 
   /**
@@ -123,6 +130,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
   /** What `/auth/me` says about CWorks support (0.30.1). Not kept for an offline start: a visit is only meaningful while connected. */
   const rememberSupport = useCallback((m: { support?: Support | null; supportVisits?: string[] }) => { setSupport(m.support ?? null); setSupportVisits(m.supportVisits ?? []); }, []);
 
+  /** Whether maps are on (0.42.0), as `/auth/me` last said: kept with the stored user, so an offline start shows the map too. */
+  const rememberMaps = useCallback((on: boolean) => { mapsOnRef.current = on; setMapsOn(on); void setMeta('mapsOn', on); }, []);
+
   /** The server answered: the phone is online. */
   const contact = useCallback(async () => { setOnline(true); await setMeta('lastContactAt', Date.now()); }, []);
 
@@ -136,11 +146,11 @@ export function TechProvider({ children }: { children: ReactNode }) {
       const { me } = await confirmUser(identity);
       setTechUser(me.userId);
       confirmed.current = true;
-      rememberSubscription(me.subscription); rememberSupport(me);
+      rememberSubscription(me.subscription); rememberSupport(me); rememberMaps(!!me.mapsOn);
       if (!me.employeeId) { window.location.replace('/'); return false; }
       if (me.userId !== user.current) {
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
-        setBundle(undefined); setPlaces(undefined); setStock(undefined); setSent([]); setNameplateSent([]); setReadingsAt(undefined);
+        setBundle(undefined); setPlaces(undefined); setStock(undefined); setMap(undefined); setSent([]); setNameplateSent([]); setReadingsAt(undefined);
         setNotes((await getMeta<Note[]>(`notes:${me.userId}`)) ?? []);
         setReadings(await savedReadings(me.userId, getMeta));
         await reloadQueue();
@@ -152,7 +162,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       else if (e instanceof SignedOut) await ended(e);
       return false;
     }
-  }, [contact, ended, reloadQueue, rememberSubscription, rememberSupport]);
+  }, [contact, ended, reloadQueue, rememberMaps, rememberSubscription, rememberSupport]);
 
   /** A nameplate reading is ready or failed (0.32.0): one notice, which opens it (none while the person is looking at it already). */
   const tell = useCallback((r: NameplateReadingView) => {
@@ -202,7 +212,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
     try {
       const started = Date.now();
       const current = await loadBundle(id);
-      const fresh = await fetchBundle(current?.etag, background);
+      // 0.42.0: how many changes wait on the phone, for the devices list.
+      const fresh = await fetchBundle(current?.etag, background, (await queued(id)).length);
       if (fresh) {
         await saveBundle(id, fresh.data, fresh.etag);
         setBundle(fresh.data);
@@ -216,7 +227,16 @@ export function TechProvider({ children }: { children: ReactNode }) {
       const st = await fetchStock(savedStock?.etag, background);
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
-      try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
+      let on = mapsOnRef.current;
+      try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); on = m.mapsOn; rememberMaps(on); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
+      // The map (0.42.0), only while maps are on; best effort, so a failure keeps the phone's copy and never fails the refresh.
+      if (on) {
+        const savedMap = await loadMap(id);
+        try {
+          const mp = await fetchMap(savedMap?.etag, background);
+          if (mp) { await saveMap(id, mp.data, mp.etag); setMap(mp.data); } else if (savedMap) setMap(savedMap.data);
+        } catch { if (savedMap) setMap(savedMap.data); }
+      } else setMap(undefined);
       await syncNameplates(background);
       await contact();
       setLastRefresh(Date.now());
@@ -226,7 +246,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
       if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);
       else if (e instanceof SignedOut) await ended(e);
     } finally { setBusy(false); }
-  }, [contact, ended, ensureUser, rememberSubscription, rememberSupport, syncNameplates]);
+  }, [contact, ended, ensureUser, rememberMaps, rememberSubscription, rememberSupport, syncNameplates]);
   const refresh = useCallback(() => run(false), [run]);
   const refreshOnTimer = useCallback(() => run(true), [run]);
 
@@ -269,12 +289,13 @@ export function TechProvider({ children }: { children: ReactNode }) {
         const { me } = await confirmUser(identity);
         setTechUser(me.userId);
         confirmed.current = true;
-        rememberSubscription(me.subscription); rememberSupport(me);
+        rememberSubscription(me.subscription); rememberSupport(me); rememberMaps(!!me.mapsOn);
         if (!me.employeeId || localStorage.getItem(MODE_KEY) === 'full') { window.location.replace('/'); return; }
         user.current = me.userId; setUserId(me.userId); setFullName(me.fullName);
         await contact();
         const cached = await loadBundle(me.userId);
         if (cached) setBundle(cached.data);
+        if (me.mapsOn) setMap((await loadMap(me.userId))?.data);
         setNotes((await getMeta<Note[]>(`notes:${me.userId}`)) ?? []);
         setReadings(await savedReadings(me.userId, getMeta));
         await reloadQueue();
@@ -294,6 +315,10 @@ export function TechProvider({ children }: { children: ReactNode }) {
         const cached = await loadBundle(id);
         if (!cached) { setPhase('noCopy'); return; }
         setBundle(cached.data); setPlaces((await loadPlaces(id))?.data); setStock((await loadStock(id))?.data); setLastRefresh(cached.savedAt);
+        // Maps as the server last said (an older app's stored user has no flag: off until the next sync), with the map kept on the phone.
+        const on = await storedMapsOn({ getMeta });
+        mapsOnRef.current = on; setMapsOn(on);
+        if (on) setMap((await loadMap(id))?.data);
         setNotes((await getMeta<Note[]>(`notes:${id}`)) ?? []);
         setReadings(await savedReadings(id, getMeta));
         setPhase('ready');
@@ -364,8 +389,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(poll);
   }, [phase, online, beingRead, syncNameplates]);
 
-  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut }),
-    [phase, userId, fullName, bundle, places, stock, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut]);
+  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, mapsOn, map, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut }),
+    [phase, userId, fullName, bundle, places, stock, mapsOn, map, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

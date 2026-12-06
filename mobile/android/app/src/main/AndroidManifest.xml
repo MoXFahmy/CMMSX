@@ -40,6 +40,10 @@
     <!-- Dictating the work done (0.15.0) with the phone's own speech recognition; asked the first time the microphone is pressed. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- The phone's position (0.42.0), once, when the technician presses Nearest first, Check in or Set to my position; never in the background. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- Android 11+: lets the app see that the phone has a speech recognition service. -->
     <queries>
         <intent>

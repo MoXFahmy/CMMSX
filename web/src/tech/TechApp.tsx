@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Group, Indicator, Loader, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Chip, Group, Indicator, Loader, Modal, Radio, SegmentedControl, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { changeLabelKey } from './changeLabel';
 import { CountPage, PartPage, ReceivePage, StockSearchPage } from './StockPages';
 import { NewWorkOrderPage } from './JobExtras';
 import { useTranslation } from 'react-i18next';
-import dayjs from 'dayjs';
 import { notifications } from '@mantine/notifications';
-import { IconClock, IconCloudOff, IconCloudCheck, IconFingerprint, IconList, IconLogout, IconMoon, IconCertificate, IconPackage, IconRefresh, IconTool, IconScan, IconSearch, IconSun, IconTransferVertical } from '@tabler/icons-react';
+import { IconClock, IconCloudOff, IconCloudCheck, IconCurrentLocation, IconFingerprint, IconList, IconLogout, IconMoon, IconNavigation, IconCertificate, IconPackage, IconRefresh, IconTool, IconScan, IconSearch, IconSun, IconTransferVertical } from '@tabler/icons-react';
 import { BIOMETRIC_KEY, biometricAvailable, registerPush, shouldLock, verifyBiometric } from './native';
 import { sendPushToken } from './api';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
@@ -35,7 +34,12 @@ import { assetLabel } from './nameplate';
 import { ScanPage } from './ScanPage';
 import { MODE_KEY, TechProvider, useTech, type Phase } from './useTech';
 import { FILE_TRIES, waitsForPhotos, type QueuedChange } from './outbox';
-import type { TechJob } from './types';
+import type { TechJob, TechMapData, TechPlaces } from './types';
+import { groupOf, type Chip as ChipValue } from './groups';
+import { MapPanel } from './MapPanel';
+import { distanceLabel, fixReason, jobsForChip, located, nearestFirst, notOnMapText, openTheNearest, reportPlace, suggestionsAt } from './techMap';
+import { distanceM, type LatLng } from '@/map/geo';
+import { getFix } from '@/map/gps';
 
 /** Fingerprint/face lock (0.11.0): locked when the app opens or comes back after 5 minutes, if switched on and the phone can. */
 function useLock(ready: boolean) {
@@ -263,20 +267,40 @@ function PhaseScreen({ phase }: { phase: Phase }) {
   );
 }
 
-/** Overdue, today, the next 7 days, then the rest (later or no due date). */
-function groupOf(j: TechJob): 'overdue' | 'today' | 'week' | 'later' {
-  if (!j.dueDate) return 'later';
-  const d = dayjs(j.dueDate).startOf('day');
-  const today = dayjs().startOf('day');
-  if (d.isBefore(today)) return 'overdue';
-  if (d.isSame(today)) return 'today';
-  return d.isBefore(today.add(8, 'day')) ? 'week' : 'later';
+/** A job in the list: number, title, asset, priority, status and due; with Nearest first, its distance (the nearest marked). */
+function JobCard({ job: j, pending, distance, nearest }: { job: TechJob; pending: boolean; distance?: string | null; nearest?: boolean }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const overdue = groupOf(j) === 'overdue';
+  return (
+    <Card withBorder p="sm" onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer', ...(nearest ? { borderColor: 'var(--mantine-color-blue-6)', borderWidth: 2 } : {}) }}>
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <div style={{ minWidth: 0 }}>
+          <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending && <StatusChip tone="warning" label={t('tech.unsent')} />}</Group>
+          <Text fz={15} fw={600} lh="22px" lineClamp={2}>{j.title}</Text>
+          {j.asset && <Text fz="xs" c="dimmed" lineClamp={1}><CodeText>{j.asset.assetNumber}</CodeText> · {j.asset.name}</Text>}
+          {distance && <Text fz="xs" fw={nearest ? 600 : undefined} c={nearest ? 'blue' : 'dimmed'}>{distance}</Text>}
+        </div>
+        <Stack gap={4} align="flex-end">
+          <PriorityBadge value={j.priority} />
+          <WoStatusBadge status={j.status} />
+          <Text fz="xs" fw={overdue ? 600 : undefined} c={overdue ? 'var(--cmx-stopped-fg)' : 'dimmed'}>{dueLabel(j.dueDate, j.dueAt) ?? '—'}</Text>
+        </Stack>
+      </Group>
+    </Card>
+  );
 }
 
 function MyJobsPage() {
   const { t } = useTranslation();
-  const { bundle, queue, lastRefresh, problem } = useTech();
+  const { bundle, places, queue, lastRefresh, problem, mapsOn, map, online } = useTech();
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<'list' | 'map'>('list');
+  const [chip, setChip] = useState<ChipValue>('today');
+  // Nearest first and Open the nearest: where the technician stands, kept on this page only (never queued or sent).
+  const [fix, setFix] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState<'nearest' | 'open' | null>(null);
+  const [spot, setSpot] = useState<LatLng | null>(null);
   const navigate = useNavigate();
   const pending = useMemo(() => new Set(queue.map((c) => c.workOrderId).filter(Boolean)), [queue]);
   const jobs = useMemo(() => {
@@ -284,6 +308,30 @@ function MyJobsPage() {
     return (bundle?.jobs ?? []).filter((j) => !s || [j.number, j.title, j.asset?.assetNumber, j.asset?.name].some((x) => x?.toLowerCase().includes(s)));
   }, [bundle, search]);
   const groups = (['overdue', 'today', 'week', 'later'] as const).map((g) => ({ g, items: jobs.filter((j) => groupOf(j) === g) })).filter((x) => x.items.length > 0);
+  const withPoints = useMemo(() => (mapsOn ? located(jobs, map) : []), [mapsOn, jobs, map]);
+  const nearest = useMemo(() => (fix ? nearestFirst(withPoints, fix) : null), [fix, withPoints]);
+  const chipJobs = useMemo(() => (mapsOn && view === 'map' ? jobsForChip(jobs, map, chip) : null), [mapsOn, view, jobs, map, chip]);
+  const mapJobs = useMemo(() => (chipJobs?.onMap ?? []).map((x) => ({
+    id: x.job.id, number: x.job.number, point: x.point!, src: x.src ?? 0, status: x.job.status, priority: x.job.priority, dueDate: x.job.dueDate ?? null, overdue: groupOf(x.job) === 'overdue',
+  })), [chipJobs]);
+  const openJob = useCallback((id: string) => navigate(`/tech/jobs/${id}`), [navigate]);
+
+  // One fix, when pressed: Nearest first keeps it for the sort (pressed again, the list goes back to its groups); Open the nearest opens that job.
+  const locate = async (kind: 'nearest' | 'open') => {
+    if (kind === 'nearest' && fix) { setFix(null); return; }
+    setLocating(kind);
+    try {
+      const f = await getFix();
+      const why = fixReason(f, navigator.userAgent, t);
+      if (why || !f.ok) { notifications.show({ color: 'orange', message: why }); return; }
+      const here = { lat: f.lat, lng: f.lng };
+      if (kind === 'nearest') { setFix(here); return; }
+      const near = openTheNearest(withPoints, here);
+      if (near) openJob(near.job.id);
+    } finally { setLocating(null); }
+  };
+  const anyLocated = withPoints.some((x) => x.point !== null);
+
   return (
     <Stack gap="sm">
       {problem && <Alert color="orange" p="xs">{problem === 'server' ? t('tech.refreshServerProblem') : problem}</Alert>}
@@ -299,31 +347,101 @@ function MyJobsPage() {
           {showMyTools(bundle) && <Button variant="light" leftSection={<IconTool size={16} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
         </Group>
       )}
-      {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
-      {groups.map(({ g, items }) => (
-        <Stack key={g} gap={6}>
-          <Text className="cmx-label" c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : undefined}>{t(`tech.group.${g}`)} · {items.length}</Text>
-          {items.map((j) => (
-            <Card key={j.id} withBorder p="sm" onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer' }}>
-              <Group justify="space-between" wrap="nowrap" align="flex-start">
-                <div style={{ minWidth: 0 }}>
-                  <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending.has(j.id) && <StatusChip tone="warning" label={t('tech.unsent')} />}</Group>
-                  <Text fz={15} fw={600} lh="22px" lineClamp={2}>{j.title}</Text>
-                  {j.asset && <Text fz="xs" c="dimmed" lineClamp={1}><CodeText>{j.asset.assetNumber}</CodeText> · {j.asset.name}</Text>}
-                </div>
-                <Stack gap={4} align="flex-end">
-                  <PriorityBadge value={j.priority} />
-                  <WoStatusBadge status={j.status} />
-                  <Text fz="xs" fw={g === 'overdue' ? 600 : undefined} c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : 'dimmed'}>{dueLabel(j.dueDate, j.dueAt) ?? '—'}</Text>
-                </Stack>
-              </Group>
-            </Card>
+      {/* 0.42.0: with maps on, the list or the map, nearest first and the nearest job, from one fix taken when pressed. */}
+      {mapsOn && (
+        <Stack gap="xs">
+          <SegmentedControl fullWidth value={view} onChange={(v) => setView(v as 'list' | 'map')}
+            data={[{ value: 'list', label: t('techMap.list') }, { value: 'map', label: t('map.title') }]} />
+          <Group gap="xs" grow>
+            {view === 'list' && <Button variant={fix ? 'filled' : 'light'} leftSection={<IconCurrentLocation size={16} />} loading={locating === 'nearest'} onClick={() => void locate('nearest')}>{t('techMap.nearestFirst')}</Button>}
+            <Button variant="light" leftSection={<IconNavigation size={16} />} disabled={!anyLocated} loading={locating === 'open'} onClick={() => void locate('open')}>{t('techMap.openNearest')}</Button>
+          </Group>
+        </Stack>
+      )}
+      {mapsOn && view === 'map' && map && chipJobs ? (
+        <Stack gap="xs">
+          <Chip.Group value={chip} onChange={(v) => setChip(v as ChipValue)}>
+            <Group gap="xs">
+              <Chip value="today">{t('map.today')}</Chip>
+              <Chip value="week">{t('map.thisWeek')}</Chip>
+              <Chip value="all">{t('techMap.allMyJobs')}</Chip>
+            </Group>
+          </Chip.Group>
+          <MapPanel styleUrl={map.styleUrl} online={online} h={420} jobs={mapJobs} fix={fix} spot={spot} onOpenJob={openJob} onLongPress={setSpot} />
+          {notOnMapText(chipJobs.notOnMap, t) && <Text fz="xs" c="dimmed">{notOnMapText(chipJobs.notOnMap, t)}</Text>}
+          <Text fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
+        </Stack>
+      ) : mapsOn && view === 'map' ? (
+        <Text fz="sm" c="dimmed" ta="center" py="md">{t('techMap.connectOnce')}</Text>
+      ) : nearest ? (
+        <Stack gap={6}>
+          {nearest.map((x, i) => (
+            <JobCard key={x.job.id} job={x.job} pending={pending.has(x.job.id)} nearest={i === 0 && x.point !== null}
+              distance={x.point && fix ? distanceLabel(distanceM(fix, x.point), t) : null} />
           ))}
         </Stack>
-      ))}
+      ) : (
+        <>
+          {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
+          {groups.map(({ g, items }) => (
+            <Stack key={g} gap={6}>
+              <Text className="cmx-label" c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : undefined}>{t(`tech.group.${g}`)} · {items.length}</Text>
+              {items.map((j) => <JobCard key={j.id} job={j} pending={pending.has(j.id)} />)}
+            </Stack>
+          ))}
+        </>
+      )}
       {bundle?.can?.createWorkOrders && <Anchor fz="sm" ta="center" onClick={() => navigate('/tech/new-work-order')}>{t('techJob.newWorkOrder')}</Anchor>}
       {lastRefresh && <Text fz="xs" c="dimmed" ta="center">{t('tech.updated', { when: fromNow(new Date(lastRefresh).toISOString()) })}</Text>}
+      {map && <ReportSheet spot={spot} map={map} places={places} canCreateWorkOrders={!!bundle?.can?.createWorkOrders} onClose={() => setSpot(null)} />}
     </Stack>
+  );
+}
+
+/**
+ * 0.42.0 (§6): a long press on the phone's map: the assets and the location on record near the spot to pick from, then **New request**
+ * (about the picked asset or location, which the phone's request needs) or **New work order** (its form asks for the place if none is picked).
+ */
+function ReportSheet({ spot, map, places, canCreateWorkOrders, onClose }: { spot: LatLng | null; map: TechMapData; places?: TechPlaces; canCreateWorkOrders: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState<string | null>(null);
+  const near = useMemo(() => (spot ? suggestionsAt(spot, map, places) : null), [spot, map, places]);
+  useEffect(() => { setPicked(null); }, [spot]);
+  const asset = near?.assets.find((a) => `asset:${a.id}` === picked) ?? null;
+  const location = near?.location && picked === `location:${near.location.id}` ? near.location : null;
+  const place = reportPlace({ asset, location });
+  const nothing = !!near && near.assets.length === 0 && !near.location;
+  const request = () => {
+    if (!spot || !place) return;
+    onClose();
+    navigate(`/tech/place/${place.kind}/${place.assetId ?? place.locationId}`, { state: { report: spot } });
+  };
+  const workOrder = () => {
+    if (!spot) return;
+    onClose();
+    navigate('/tech/new-work-order', { state: { assetId: asset?.id ?? null, locationId: location?.id ?? null, siteId: near?.siteId ?? null, lat: spot.lat, lng: spot.lng } });
+  };
+  return (
+    <Modal opened={!!spot} onClose={onClose} title={t('map.report')}>
+      <Stack gap="sm">
+        {nothing ? <Text fz="sm" c="dimmed">{t('map.nothingNear')}</Text> : (
+          <Radio.Group value={picked} onChange={setPicked}>
+            <Stack gap={6}>
+              {near?.assets.map((a) => (
+                <Radio key={a.id} value={`asset:${a.id}`} label={<><CodeText>{a.assetNumber}</CodeText> · {a.name} · {distanceLabel(a.distanceM, t)}</>} />
+              ))}
+              {near?.location && <Radio value={`location:${near.location.id}`} label={`${near.location.path ?? near.location.name} · ${distanceLabel(near.location.distanceM, t)}`} />}
+            </Stack>
+          </Radio.Group>
+        )}
+        {!place && !nothing && <Text fz="xs" c="dimmed">{t('map.pickNear')}</Text>}
+        <Group grow>
+          <Button disabled={!place} onClick={request}>{t('map.newRequest')}</Button>
+          {canCreateWorkOrders && <Button variant="light" onClick={workOrder}>{t('techJob.newWorkOrder')}</Button>}
+        </Group>
+      </Stack>
+    </Modal>
   );
 }
 
@@ -332,9 +450,13 @@ function SyncPage() {
   const { queue, bundle, places, online, lastRefresh, notes, busy, problem, refresh, drainNow, retry, discard } = useTech();
   const jobNo = (id?: string) => bundle?.jobs.find((j) => j.id === id)?.number ?? '';
   // A nameplate reading's change (0.32.0) names its asset; the others their job.
+  // A position from the phone (0.42.0) names its asset or location.
+  const placeNo = (p: { kind?: string; id?: string } | null) => p?.kind === 'location'
+    ? places?.locations.find((l) => l.id === p.id)?.name ?? ''
+    : assetLabel(p?.id ?? '', places, bundle?.jobs) ?? '';
   const whereNo = (c: QueuedChange) => c.type.startsWith('nameplate.')
     ? assetLabel((c.payload as { assetId?: string } | null)?.assetId ?? '', places, bundle?.jobs) ?? ''
-    : jobNo(c.workOrderId);
+    : c.type === 'position.set' ? placeNo(c.payload as { kind?: string; id?: string } | null) : jobNo(c.workOrderId);
   const sorted = [...queue].sort((a, b) => a.seq - b.seq);
   const confirmDiscard = (c: QueuedChange) => modals.openConfirmModal({
     title: t('tech.discardTitle'), children: <Text fz="sm">{t('tech.discardBody')}</Text>,

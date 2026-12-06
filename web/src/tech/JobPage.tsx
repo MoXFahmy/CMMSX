@@ -35,6 +35,7 @@ import { useTech } from './useTech';
 import { PausedNotice } from './PausedNotice';
 import { JobParts } from './StockPages';
 import { JobActions, StopCard } from './JobExtras';
+import { JobMap } from './JobMap';
 import type { TechJob } from './types';
 import type { AiReportResult } from '@/components/aiReport';
 import { aiChanges, aiEnabled, defaultTicks, partStore } from './aiFill';
@@ -133,6 +134,7 @@ export function JobPage() {
           </Stack>
         </Card>
       )}
+      <JobMap job={job} />
       {job.asset?.downSince && (
         <Alert color="red" title={t('downtime.downSince', { when: fmtDateTime(job.asset.downSince), for: downFor(job.asset.downSince, new Date()) })} />
       )}

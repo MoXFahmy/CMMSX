@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setTechUser, fetchBundle, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
+import { setTechUser, fetchBundle, fetchMap, fetchMe, fetchNameplateReadings, fetchPlaces, fetchStock, fillReport, NetworkRefused, Offline, refreshProblem, sendChange, sendPushToken, ServerError, SignedOut, uploadTimeoutMs } from './api';
 import type { QueuedChange } from './outbox';
 import { clearNetworkRefused, isNetworkRefused } from '@/pages/settings/networks';
 
@@ -145,7 +145,51 @@ describe('api', () => {
   it('who is signed in also carries the subscription, for the read-only banner (0.29.4)', async () => {
     const subscription = { state: 'ReadOnly', endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user: { id: 'u1', fullName: 'Ann' }, employeeId: 'e1', subscription }), { status: 200 }));
-    expect(await fetchMe()).toEqual({ userId: 'u1', employeeId: 'e1', fullName: 'Ann', subscription });
+    expect(await fetchMe()).toEqual({ userId: 'u1', employeeId: 'e1', fullName: 'Ann', subscription, mapsOn: false });
+  });
+
+  it('maps are on only when the server has a map style and the organization switched them on (0.42.0)', async () => {
+    const me = (extra: object) => vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user: { id: 'u1', fullName: 'Ann' }, employeeId: 'e1', ...extra }), { status: 200 }));
+    const style = { styleUrl: 'https://tiles.openfreemap.org/styles/liberty' };
+    me({ maps: style, tenant: { settings: { maps: { on: true } } } });
+    expect((await fetchMe()).mapsOn).toBe(true);
+    me({ maps: null, tenant: { settings: { maps: { on: true } } } });
+    expect((await fetchMe()).mapsOn).toBe(false);
+    me({ maps: style, tenant: { settings: { maps: { on: false } } } });
+    expect((await fetchMe()).mapsOn).toBe(false);
+    me({ maps: style, tenant: { settings: {} } });
+    expect((await fetchMe()).mapsOn).toBe(false);
+    me({}); // an older server
+    expect((await fetchMe()).mapsOn).toBe(false);
+  });
+
+  it('says the web view\'s version on every call, for the devices list (0.42.0)', async () => {
+    const seen: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      seen.push(new Headers(init.headers).get('X-App-Version'));
+      return new Response('{"status":"done","jobs":[],"user":{"id":"u","fullName":"U"}}', { status: 200 });
+    });
+    await fetchBundle(); await fetchPlaces(); await fetchStock(); await fetchMap(); await fetchMe(); await sendChange(change());
+    expect(__APP_VERSION__).toBeTruthy();
+    expect(seen).toEqual(Array(6).fill(__APP_VERSION__));
+  });
+
+  it('tells the server how many changes wait on the phone with the jobs only (0.42.0)', async () => {
+    const seen: (string | null)[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { seen.push(new Headers(init.headers).get('X-Pending')); return new Response('{"jobs":[]}', { status: 200 }); });
+    await fetchBundle('"v1"', false, 3); await fetchBundle(undefined, true, 0); await fetchBundle(); await fetchPlaces(); await fetchMap();
+    expect(seen).toEqual(['3', '0', null, null, null]);
+  });
+
+  it('asks for the map only if it changed since the copy on the phone (0.42.0)', async () => {
+    let url = ''; let sent: string | null = null;
+    vi.stubGlobal('fetch', async (u: string, init: RequestInit) => { url = u; sent = new Headers(init.headers).get('If-None-Match'); return new Response(null, { status: 304 }); });
+    expect(await fetchMap('"m1"')).toBeNull();
+    expect([url, sent]).toEqual(['/api/tech/map', '"m1"']);
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ jobs: [] }), { status: 200, headers: { ETag: '"m2"' } }));
+    expect(await fetchMap('"m1"')).toEqual({ data: { jobs: [] }, etag: '"m2"' });
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ title: 'Maps are off.' }), { status: 404 }));
+    await expect(fetchMap()).rejects.toThrow('Maps are off.');
   });
 
   it('a server error is told apart from no signal', async () => {
@@ -216,9 +260,9 @@ describe('refreshProblem', () => {
   it('marks the periodic refresh as background, and the person\'s own refresh as use (R49)', async () => {
     const seen: (string | null)[] = [];
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => { seen.push(new Headers(init.headers).get('X-Background')); return new Response('{"jobs":[],"user":{"id":"u","fullName":"U"}}', { status: 200 }); });
-    await fetchBundle('"v1"', true); await fetchPlaces(undefined, true); await fetchStock('"v1"', true); await fetchMe(true);
-    await fetchBundle('"v1"'); await fetchMe();
-    expect(seen).toEqual(['1', '1', '1', '1', null, null]);
+    await fetchBundle('"v1"', true); await fetchPlaces(undefined, true); await fetchStock('"v1"', true); await fetchMe(true); await fetchMap(undefined, true);
+    await fetchBundle('"v1"'); await fetchMe(); await fetchMap();
+    expect(seen).toEqual(['1', '1', '1', '1', '1', null, null, null]);
   });
 });
 

@@ -1,14 +1,21 @@
 import { useState } from 'react';
+import { modals } from '@mantine/modals';
+import { notifications } from '@mantine/notifications';
 import { Alert, Anchor, Button, Card, Checkbox, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { IconChevronLeft, IconGauge, IconId, IconMessageReport } from '@tabler/icons-react';
+import { IconChevronLeft, IconCurrentLocation, IconGauge, IconId, IconMessageReport } from '@tabler/icons-react';
 import type { WorkPriority } from '@/api/types';
 import { WoStatusBadge } from '@/components/WorkBadges';
-import { fmtDateTime, fmtQty } from '@/components/utils';
+import { fmtDate, fmtDateTime, fmtQty } from '@/components/utils';
 import { useTech } from './useTech';
 import { placeText } from '@/components/place/placeText';
 import { requestPlace } from './requestPlace';
+import type { LatLng } from '@/map/geo';
+import { getFix } from '@/map/gps';
+import { positionLine, roughNote } from '@/map/position';
+import { SpotFields } from '@/pages/work/SpotFields';
+import { fixReason, linearAsset, positionSetChange, shownPosition, spotFields, type SpotPayload } from './techMap';
 
 const PRIORITIES: WorkPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -17,9 +24,12 @@ export function PlacePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { kind = 'asset', id = '' } = useParams();
-  const { places, bundle, add, online } = useTech();
+  const { places, bundle, add, online, mapsOn, map, queue, sent } = useTech();
+  // 0.42.0: a long press on the phone's map opens this page with the spot, straight into a request about it.
+  const report = (useLocation().state as { report?: LatLng } | null)?.report ?? null;
   const [meter, setMeter] = useState<string | null>(null);
-  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestOpen, setRequestOpen] = useState(!!report);
+  const [spot, setSpot] = useState<LatLng | null>(report);
   const asset = kind === 'asset' ? places?.assets.find((a) => a.id === id) : undefined;
   const location = kind === 'location' ? places?.locations.find((l) => l.id === id) : places?.locations.find((l) => l.id === asset?.locationId);
   if (!asset && !(kind === 'location' && location)) {
@@ -69,6 +79,8 @@ export function PlacePage() {
           ))}
         </Card>
       )}
+      {mapsOn && map && <PositionCard kind={asset ? 'asset' : 'location'} id={asset ? asset.id : location!.id}
+        may={asset ? map.can.assetPosition : map.can.locationPosition} changes={[...sent, ...queue.filter((c) => c.state !== 'failed')]} />}
       <Button variant="light" leftSection={<IconMessageReport size={16} />} onClick={() => setRequestOpen(true)}>{t('tech.raiseRequest')}</Button>
       {/* 0.32.0: shown only while readings are available and the person may record nameplates. */}
       {asset && bundle?.nameplate?.enabled && (
@@ -78,6 +90,7 @@ export function PlacePage() {
       <ReadingModal meter={meters.find((m) => m.id === meter)} onClose={() => setMeter(null)}
         onSave={(p) => void add({ type: 'reading.add', payload: { meterId: meter, ...p } })} />
       <RequestModal opened={requestOpen} onClose={() => setRequestOpen(false)} withAsset={!!asset}
+        spot={spot} onRemoveSpot={() => setSpot(null)} linear={mapsOn && !!asset && linearAsset(asset.id, map)}
         onSave={(p) => void add({ type: 'request.create', payload: { ...p, ...requestPlace({ kind, siteId, assetId: asset?.id ?? null, locationId: location?.id ?? null }) } })} />
     </Stack>
   );
@@ -101,8 +114,10 @@ function ReadingModal({ meter, onClose, onSave }: { meter?: { name: string; unit
 }
 
 /** A request about the scanned place; with an asset, it can say the asset is down (the stop starts when the request is made, even offline). */
-function RequestModal({ opened, onClose, onSave, withAsset }: { opened: boolean; onClose: () => void; withAsset: boolean;
-  onSave: (p: { title: string; description: string | null; priority: WorkPriority; assetIsDown?: boolean; symptomId?: string | null }) => void }) {
+function RequestModal({ opened, onClose, onSave, withAsset, spot, onRemoveSpot, linear }: { opened: boolean; onClose: () => void; withAsset: boolean;
+  /** 0.42.0: the spot long-pressed on the map (Remove drops it) and, for a linear asset with maps on, its chainage. */
+  spot: LatLng | null; onRemoveSpot: () => void; linear: boolean;
+  onSave: (p: { title: string; description: string | null; priority: WorkPriority; assetIsDown?: boolean; symptomId?: string | null } & SpotPayload) => void }) {
   const { t } = useTranslation();
   const { bundle } = useTech();
   const [symptom, setSymptom] = useState<string | null>(null);
@@ -110,6 +125,8 @@ function RequestModal({ opened, onClose, onSave, withAsset }: { opened: boolean;
   const [description, setDescription] = useState('');
   const [priority, setPriority] = useState<WorkPriority>('Medium');
   const [down, setDown] = useState(false);
+  const [from, setFrom] = useState<number | ''>('');
+  const [to, setTo] = useState<number | ''>('');
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.raiseRequest')}>
       <Stack>
@@ -119,11 +136,51 @@ function RequestModal({ opened, onClose, onSave, withAsset }: { opened: boolean;
         {(bundle?.symptoms ?? []).length > 0 && <Select label={t('codes.symptom')} description={t('codes.symptomHint')} clearable searchable
           data={(bundle?.symptoms ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={symptom} onChange={setSymptom} />}
         {withAsset && <Checkbox color="red" label={t('downtime.assetIsDown')} description={t('tech.assetIsDownHint')} checked={down} onChange={(e) => setDown(e.currentTarget.checked)} />}
+        <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spot} onRemoveSpot={onRemoveSpot} />
         <Button disabled={!title.trim()} onClick={() => {
-          onSave({ title: title.trim(), description: description.trim() || null, priority, ...(withAsset && down ? { assetIsDown: true } : {}), ...(symptom ? { symptomId: symptom } : {}) });
-          setTitle(''); setDescription(''); setDown(false); setSymptom(null); onClose();
+          onSave({ title: title.trim(), description: description.trim() || null, priority, ...(withAsset && down ? { assetIsDown: true } : {}), ...(symptom ? { symptomId: symptom } : {}),
+            ...spotFields({ spot, from: linear ? from : '', to: linear ? to : '' }) });
+          setTitle(''); setDescription(''); setDown(false); setSymptom(null); setFrom(''); setTo(''); onRemoveSpot(); onClose();
         }}>{t('tech.send')}</Button>
       </Stack>
     </Modal>
+  );
+}
+
+/**
+ * 0.42.0 (§6): the asset's or location's position on the phone: the one set from this phone last (how and when), else its own ("Exact"),
+ * and **Set to my position** for people who may (it asks first when one is saved). The phone's position is queued once, with its accuracy.
+ */
+function PositionCard({ kind, id, may, changes }: { kind: 'asset' | 'location'; id: string; may: boolean; changes: { type: string; at: string; payload?: unknown }[] }) {
+  const { t } = useTranslation();
+  const { map, add } = useTech();
+  const [busy, setBusy] = useState(false);
+  const shown = shownPosition(kind, id, map, changes);
+  const mine = shown?.at ? { positionSource: 'Gps' as const, positionAccuracyM: shown.accuracyM ?? null, positionSetAt: shown.at } : null;
+  const rough = mine ? roughNote(mine, t) : null;
+  if (!shown && !may) return null;
+  const setHere = async () => {
+    setBusy(true);
+    try {
+      const fix = await getFix();
+      const why = fixReason(fix, navigator.userAgent, t);
+      if (why || !fix.ok) { notifications.show({ color: 'orange', message: why }); return; }
+      await add(positionSetChange(kind, id, fix));
+    } finally { setBusy(false); }
+  };
+  const press = () => shown
+    ? modals.openConfirmModal({ title: t('techMap.replacePosition'), labels: { confirm: t('techMap.replace'), cancel: t('common.cancel') }, onConfirm: () => { void setHere(); } })
+    : void setHere();
+  return (
+    <Card withBorder p="sm">
+      <Group justify="space-between" wrap="nowrap" align="flex-start">
+        <div style={{ minWidth: 0 }}>
+          <Text fw={600}>{t('map.position')}</Text>
+          {shown && <Text fz="xs" c="dimmed">{mine ? positionLine(mine, t, fmtDate) : t('map.exact')}</Text>}
+          {rough && <Text fz="xs" c="orange">{rough}</Text>}
+        </div>
+        {may && <Button size="xs" variant="light" leftSection={<IconCurrentLocation size={14} />} loading={busy} onClick={press}>{t('techMap.setMyPosition')}</Button>}
+      </Group>
+    </Card>
   );
 }
