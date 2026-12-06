@@ -511,6 +511,26 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
     `tool`, `unit`, `store`, `heldBy`, `workOrder`, `out`, `dueBack`, `back`, `hours`, `rate`, `charge`, `state` (Returned, Overdue, Lost or Checked out).
     `hours` is the checkout's own time used; `rate` and `charge` come from its cost line, so a return on closed work, which isn't charged, shows its hours but no rate or charge.
 
+## Positions and linear assets (0.42.0)
+
+Sites, locations and assets can carry a position: WGS 84 decimal degrees, latitude -90 to 90, longitude -180 to 180. **0, 0 is no position.** The API
+accepts positions, chainage and lines whether or not maps are on for the organization. All of it is additive: a body without the new fields changes
+nothing, and a value is checked only when it changes, so a record with an old out-of-range or 0, 0 value still saves.
+
+| Call | What changes |
+|---|---|
+| `POST /api/sites`, `PUT /api/sites/{id}` | `latitude` and `longitude` as before, with the same range checks. A changed pair is also refused with one half only ("Enter both latitude and longitude, or neither.") or at 0, 0 ("0, 0 is in the sea. Leave the position empty if you don't know it."). |
+| `POST /api/locations`, `PUT /api/locations/{id}` | Take `positionSource` (`Typed`, `Map`, `Gps` or `Import`), `positionAccuracyM` and `managesPosition`. `latitude` and `longitude` are assigned as before (send the stored pair back to keep it); a changed pair is checked (ranges, both halves, 0, 0). With `managesPosition: true` the source comes from the body (`Typed` when left out), the accuracy is kept only for `Gps` (over 100 m is refused on `positionAccuracyM`: "Your phone's position is only good to {0} m. Try outside, or pick on the map."), and `positionSetAt` moves when the pair or the source changes. Without it, a changed pair is recorded as `Typed` with no accuracy, a cleared one has none of the three, and an unchanged one keeps them. |
+| `GET /api/locations/{id}` | Adds `positionSource`, `positionAccuracyM`, `positionSetAt` and `position`. |
+| `POST /api/assets`, `PUT /api/assets/{id}` | Take `latitude`, `longitude`, `positionSource` and `positionAccuracyM` with `managesPosition: true` (as a location with the flag), and `startChainageKm`, `endChainageKm` and `linePoints` with `managesLinear: true`. Without a flag that part stays as it is. Chainage is in km, 0 to 99,999.999, kept to 3 decimals: both ends or neither ("Enter both the start and the end, or neither."), the end after the start ("The end must be after the start."); an asset with both is linear. `linePoints` is `[[lat, lng], …]`, 2 to 1,000 points ("A line needs 2 to 1,000 points.", "Each line point needs a valid latitude and longitude."), kept with 6 decimals and only while both ends are set: clearing the ends clears the line, and a body that manages the linear part sends the line every time (left out = no line). |
+| `GET /api/assets/{id}` | Adds `latitude`, `longitude`, `positionSource`, `positionAccuracyM`, `positionSetAt`, `startChainageKm`, `endChainageKm`, `linePoints` (an array of `[lat, lng]` pairs, or null) and `position`. |
+
+**`position`** is where the record shows on the map, or null: `{ lat, lng, src, from }`, the point rounded to 5 decimals. `src` says where the point
+came from: 1 a job's own spot, 2 a job's chainage on its line, 3 the asset's own position (or a linear asset's first line point), 4 its parent asset's
+(up to 10 levels up), 5 a location's (its own location or the nearest place above it with a position), 6 its site's. `from` names what an inherited
+point came from (the parent asset's number, the location's or the site's name); it is null for an asset's own point. The chain reads only what the
+caller can see: a parent asset, a place above their branch or a site they can't see is skipped.
+
 ## Examples
 
 Open work orders:

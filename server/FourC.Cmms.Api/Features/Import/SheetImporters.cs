@@ -208,7 +208,7 @@ internal sealed class SiteImporter : RecordImporter<Site>
     {
         var input = new SiteEndpoints.SiteInput(S(v, "code")!, S(v, "name") ?? "", S(v, "address"), S(v, "city"), S(v, "country"), S(v, "timeZone"),
             existing?.Latitude, existing?.Longitude, existing?.Notes, B(v, "active", true));
-        var rules = SiteEndpoints.SiteRules(input);
+        var rules = SiteEndpoints.SiteRules(input, existing?.Latitude, existing?.Longitude);
         if (row.Has("timeZone") && !TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZone!, out _))
             rules.Add("timeZone", $"{input.TimeZone} isn't a time zone CMX knows (for example Africa/Cairo).");
         if (existing is null && c.Db.CurrentSiteIds is not null) rules.Add("code", SiteEndpoints.OnlyEveryoneAddsSites);
@@ -281,7 +281,7 @@ internal sealed class LocationImporter : RecordImporter<Location>
             E(v, "criticality", Criticality.Medium), S(v, "description"), S(v, "notesToTechnician"), existing?.Latitude, existing?.Longitude, B(v, "active", true),
             CostCentreId: Ref(row, c.CostCentres, S(v, "costCentreCode"), "Cost centre"), ManagesCostCentre: true,
             NameAr: S(v, "nameAr"), NotesToTechnicianAr: S(v, "notesToTechnicianAr"));
-        if (!Accept(row, LocationEndpoints.LocationRules(input, existing?.Id))) return null;
+        if (!Accept(row, LocationEndpoints.LocationRules(input, existing?.Id, existing?.Latitude, existing?.Longitude))) return null;
         if (existing is not null)
         {
             var (oldPath, oldDepth) = (existing.Path, existing.Depth);
