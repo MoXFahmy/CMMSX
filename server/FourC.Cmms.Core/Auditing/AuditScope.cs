@@ -9,6 +9,7 @@ using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Purchasing;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Settings;
 using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Core.Work;
@@ -67,6 +68,14 @@ public static class AuditScope
         // 0.39.0: a failure mode's cause codes and recommended tasks.
         [typeof(FailureModeCode)] = ("FailureMode", nameof(FailureModeCode.FailureModeId)),
         [typeof(FailureModeTask)] = ("FailureMode", nameof(FailureModeTask.FailureModeId)),
+        // 0.40.0: the safety plan items of a template and of an asset, a work order's required permit types and isolation rows, and a permit's
+        // gas tests and signatures.
+        [typeof(PmTaskSafetyItem)] = ("PmTask", nameof(PmTaskSafetyItem.PmTaskId)),
+        [typeof(AssetSafetyItem)] = ("Asset", nameof(AssetSafetyItem.AssetId)),
+        [typeof(WorkOrderPermitRequirement)] = ("WorkOrder", nameof(WorkOrderPermitRequirement.WorkOrderId)),
+        [typeof(WorkOrderIsolation)] = ("WorkOrder", nameof(WorkOrderIsolation.WorkOrderId)),
+        [typeof(PermitGasTest)] = ("Permit", nameof(PermitGasTest.PermitId)),
+        [typeof(PermitSignature)] = ("Permit", nameof(PermitSignature.PermitId)),
         [typeof(RoleListSetting)] = ("Role", nameof(RoleListSetting.RoleId)),
         [typeof(UserRole)] = ("AppUser", nameof(UserRole.UserId)),
         [typeof(ApiKey)] = ("AppUser", nameof(ApiKey.ServiceAccountId)),

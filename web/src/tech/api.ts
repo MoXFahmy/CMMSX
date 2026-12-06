@@ -126,13 +126,15 @@ export async function sendChange(c: QueuedChange, file?: Blob): Promise<SendResu
       form.set('at', c.at);
       if (c.workOrderId) form.set('workOrderId', c.workOrderId);
       const p = c.payload as { kind: 'photo' | 'signature' | 'file' | 'nameplate'; signedBy?: string; fileName?: string; taskId?: string; stepText?: string;
-        assetId?: string; readingClientId?: string };
+        assetId?: string; readingClientId?: string; purpose?: 'isolations-removed' };
       form.set('kind', p.kind);
       // A nameplate photo (0.32.0) names its asset and the press it belongs to (the phone's id for the reading).
       if (p.kind === 'nameplate') {
         if (p.assetId) form.set('assetId', p.assetId);
         if (p.readingClientId) form.set('readingClientId', p.readingClientId);
       }
+      // A signature that signs off the job's removed locks (0.40.0) says so; the server stamps every removed, unsigned lock with the queued time.
+      if (p.kind === 'signature' && p.purpose) form.set('purpose', p.purpose);
       if (p.signedBy) form.set('signedBy', p.signedBy);
       if (p.taskId) form.set('taskId', p.taskId);
       // The step's text (0.29.1): if the step is removed before the photo arrives, the server keeps the photo with a note naming it.

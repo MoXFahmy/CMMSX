@@ -34,6 +34,14 @@ dashboard, the alert bell, e-mails and the technician app. A record outside it a
 - Changes apply at once: the person doesn't need to sign in again.
 - Background work (PM generation, e-mail sending) is never limited.
 
+## Permits and locks (0.40.0)
+
+A permit, its gas tests and signatures, and a work order's lock rows **follow their work order**: a person who can't see the work order (because of a
+site or branch limit) can't see them, and they are left out of the permit list, the board, conflicts, the reports and the bell count. Isolation
+points belong to a site and are limited like assets. Hazards and permit types are shared by every site. The checks that keep work from starting always
+see all of a work order's permits and locks, so a limit can never hide one. Changing a work order's site is refused while it has lock rows or a permit
+that isn't closed or cancelled. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
+
 ## Picking a site, location and asset
 
 From 0.29.5, every screen that asks for a site, a location and an asset together treats them as one linked group: work

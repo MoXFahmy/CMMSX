@@ -14,6 +14,9 @@ public sealed record LocalWords(string En, string Ar)
     public override string ToString() => Translator.CurrentLanguage == "ar" ? Ar : En;
 }
 
+/// <summary>0.40.0: what a permit's e-mails say: the permit, its type and work order (both languages), the reason it stopped and when it is valid until.</summary>
+public sealed record PermitFacts(string Number, LocalWords Type, string WorkOrderNumber, LocalWords WorkOrderTitle, string? Reason, DateTimeOffset? ValidTo, string? TimeZone);
+
 /// <remarks>0.28.0: the title and the place in both languages too (each recipient reads their own).</remarks>
 public sealed record WorkOrderFacts(string Number, LocalWords Title, LocalWords Priority, DateOnly? DueDate, LocalWords? Place, string? Description, string? CompletionNotes,
     LocalWords? Safety = null);
@@ -291,6 +294,28 @@ public static class EmailTemplates
         [("Contract", $"{c.Number} · {c.Title}"), ("Company", c.Company), ("Site", c.Site), ("Ends", Translator.Date(c.End)),
          ("Last day to stop the renewal", c.AutoRenew ? Translator.Date(c.Deadline) : null)],
         null, link, "Open the contract");
+
+    /// <summary>A permit was suspended (0.40.0): its validity ended, a gas test failed or a person suspended it; the work on it is held.</summary>
+    public static EmailContent PermitSuspended(string org, PermitFacts p, string? link) => Layout(org,
+        $"Permit {p.Number} suspended", "A permit was suspended",
+        [("Permit", p.Number), ("Type", p.Type.ToString()), ("Work order", $"{p.WorkOrderNumber} · {p.WorkOrderTitle}"), ("Reason", Translator.T(p.Reason)),
+         ("Valid until", p.ValidTo is { } v ? When(v, p.TimeZone) : null)],
+        null, link, "Open the work order");
+
+    /// <summary>A permit ends in 30 minutes (0.40.0): sent once for each validity.</summary>
+    public static EmailContent PermitEnding(string org, PermitFacts p, string? link) => Layout(org,
+        $"Permit {p.Number} ends in 30 minutes", "A permit ends in 30 minutes",
+        [("Permit", p.Number), ("Type", p.Type.ToString()), ("Work order", $"{p.WorkOrderNumber} · {p.WorkOrderTitle}"),
+         ("Valid until", p.ValidTo is { } v ? When(v, p.TimeZone) : null)],
+        "Issue the permit again before it ends, or finish the work.", link, "Open the work order");
+
+    /// <summary>A moment in the organization's time zone, in the reader's language (digits 0-9, the zone named).</summary>
+    internal static string When(DateTimeOffset at, string? timeZone)
+    {
+        var zone = FourC.Cmms.Core.Work.Sla.Zone(timeZone);
+        var culture = Translator.CurrentLanguage == "ar" ? System.Globalization.CultureInfo.GetCultureInfo("ar-EG") : System.Globalization.CultureInfo.InvariantCulture;
+        return $"{TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM yyyy HH:mm", culture)} ({zone.Id})";
+    }
 
     /// <summary>
     /// A saved report or dashboard sent on its schedule (0.36.0): the name people gave it heads the e-mail, the parts come worked out for the

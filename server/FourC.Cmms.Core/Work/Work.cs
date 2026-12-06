@@ -8,7 +8,7 @@ namespace FourC.Cmms.Core.Work;
 public enum WorkType { Corrective = 1, Preventive = 2, Breakdown = 3, Inspection = 4, Predictive = 5, Project = 6, Safety = 7, Other = 99 }
 public enum WorkPriority { Low = 1, Medium = 2, High = 3, Urgent = 4 }
 public enum WorkOrderStatus { Open = 1, InProgress = 2, OnHold = 3, Completed = 4, Closed = 5, Cancelled = 6 }
-public enum HoldReason { WaitingForParts = 1, WaitingForApproval = 2, WaitingForAccess = 3, WaitingForContractor = 4, Other = 99 }
+public enum HoldReason { WaitingForParts = 1, WaitingForApproval = 2, WaitingForAccess = 3, WaitingForContractor = 4, WaitingForPermit = 5, Other = 99 }
 /// <summary>Closed = the requester accepted the finished work (0.10.0).</summary>
 public enum WorkRequestStatus { New = 1, Approved = 2, Rejected = 3, Cancelled = 4, Closed = 5 }
 
@@ -271,6 +271,8 @@ public class WorkOrderTask : Entity, ITenantOwned
     public DateTimeOffset? UpdatedAt { get; set; }
     public Guid? UpdatedById { get; set; }
     public string? UpdatedByName { get; set; }
+    /// <summary>0.40.0: the hazard of the safety plan this step was copied from, when it is one (no foreign key: a hazard is soft-deleted).</summary>
+    public Guid? HazardId { get; set; }
 }
 
 public class WorkOrderLabor : Entity, ITenantOwned, IAuditable

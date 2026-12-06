@@ -209,6 +209,7 @@ public static partial class CustomFieldEndpoints
 public static class AttachmentEndpoints
 {
     private const long MaxSize = 25 * 1024 * 1024;
+    internal const string SignatureKept = "This signature is part of a safety record and can't be deleted.";
     private static readonly Dictionary<string, (string View, string Edit)> EntityPermissions = new()
     {
         ["Asset"] = (Permissions.AssetsView, Permissions.AssetsEdit),
@@ -226,6 +227,8 @@ public static class AttachmentEndpoints
         ["Contract"] = (Permissions.ContractsView, Permissions.ContractsManage),
         // A category's manuals (0.39.0): anyone who sees assets sees them; the people who manage failure modes add and remove them.
         ["AssetCategory"] = (Permissions.AssetsView, Permissions.FmeaManage),
+        // A permit's drawn signatures (0.40.0): anyone who sees work orders sees them; the people who issue permits add them.
+        ["Permit"] = (Permissions.WorkOrdersView, Permissions.PermitsIssue),
     };
 
     // Files are served from the app's own origin, so a file the browser runs as a page (SVG, HTML, any XML) would run
@@ -281,7 +284,10 @@ public static class AttachmentEndpoints
                 .OrderByDescending(a => a.CreatedAt).ToListAsync(ct);
             var userIds = rows.Select(r => r.CreatedById).OfType<Guid>().Distinct().ToList();
             var users = await db.Users.Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-            return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size, a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt, CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId }));
+            // A lock sign-off's caption is CMX's own sentence ("Locks removed — signed by …", 0.40.0): shown in the reader's language.
+            return Results.Ok(rows.Select(a => new { a.Id, a.FileName, a.ContentType, a.Size,
+                Description = a.SafetyRecord == Attachment.LockSignOff ? Translator.T(a.Description) : a.Description, a.IsPrimaryImage, a.IsSignature, a.SignedBy, a.CreatedAt,
+                CreatedBy = a.CreatedById is { } c ? users.GetValueOrDefault(c) : null, a.WorkOrderTaskId, a.SafetyRecord }));
         });
 
         g.MapPost("/", async (HttpRequest req, CmmsDbContext db, IFileStorage storage, PermissionService perms, CancellationToken ct) =>
@@ -372,6 +378,14 @@ public static class AttachmentEndpoints
             var a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (a is null || !await SiteAccess.VisibleAsync(db, a.EntityType, a.EntityId, ct)) return Results.NotFound();
             if (!await AllowedAsync(http, perms, a.EntityType, edit: true, db, a.EntityId)) return Results.Forbid();
+            // A permit's or a lock sign-off's signature stays with its safety record (0.40.0, F27), whatever the caller's scope: marked when it was saved
+            // (so a re-applied lock's earlier sign-off stays kept), or still named by a signature or lock row of its own record (pictures saved before the mark).
+            if (a.SafetyRecord is not null
+                || (a.EntityType == "Permit" && await db.PermitSignatures.IgnoreQueryFilters()
+                    .AnyAsync(s => s.TenantId == a.TenantId && s.PermitId == a.EntityId && s.AttachmentId == a.Id, ct))
+                || (a.EntityType == "WorkOrder" && await db.WorkOrderIsolations.IgnoreQueryFilters()
+                    .AnyAsync(i => i.TenantId == a.TenantId && i.WorkOrderId == a.EntityId && i.SignOffAttachmentId == a.Id, ct)))
+                throw new DomainException(SignatureKept, 409);
             db.Attachments.Remove(a);
             await db.SaveChangesAsync(ct);
             await storage.DeleteAsync(a.StorageKey, ct);
@@ -444,6 +458,8 @@ public static class SiteAccess
             "Team" => await db.Teams.AnyAsync(x => x.Id == id, ct),
             "Meter" => await db.Meters.AnyAsync(x => x.Id == id, ct),
             "DowntimeEvent" => await db.DowntimeEvents.AnyAsync(x => x.Id == id, ct),
+            // 0.40.0: a permit follows its work order.
+            "Permit" => await db.Permits.AnyAsync(x => x.Id == id, ct),
             // Rows of a site's records: visible when their record is (their own site filters say so).
             "WorkOrderLabor" => await db.WorkOrderLabor.AnyAsync(x => x.Id == id, ct),
             "WorkOrderPart" => await db.WorkOrderParts.AnyAsync(x => x.Id == id, ct),

@@ -17,6 +17,10 @@ import { AssetFormPage } from './pages/assets/AssetFormPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
 import { AccessReviewPage } from './pages/settings/AccessReviewPage';
 import { AccessReviewPrintPage } from './print/AccessReviewPrintPage';
+import { PermitPrintPage } from './print/PermitPrintPage';
+import { PermitsListPage } from './pages/permits/PermitsListPage';
+import { PermitBoardPage } from './pages/permits/PermitBoardPage';
+import { PermitPage } from './pages/permits/PermitPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { WorkOrdersPage } from './pages/work/WorkOrdersPage';
 import { WorkOrderDetailPage } from './pages/work/WorkOrderDetailPage';
@@ -101,6 +105,7 @@ export function App() {
       <Route path="work-requests/:id/print" element={<RequestPrintPage />} />
       <Route path="work-orders/:id/print" element={<WorkOrderPrintPage />} />
       <Route path="settings/security/access-reviews/:id/print" element={<AccessReviewPrintPage />} />
+      <Route path="permits/:id/print" element={<PermitPrintPage />} />
       <Route path="labels" element={<LabelsPage />} />
       <Route path="q/:type/:id" element={<QrRedirect />} />
       <Route element={<AppLayout />}>
@@ -123,6 +128,9 @@ export function App() {
         <Route path="work-orders/:id/edit" element={<WorkOrderFormPage />} />
         <Route path="work-groups" element={<WorkGroupsPage />} />
         <Route path="work-groups/:id" element={<WorkGroupDetailPage />} />
+        <Route path="permits" element={<PermitsListPage />} />
+        <Route path="permits/board" element={<PermitBoardPage />} />
+        <Route path="permits/:id" element={<PermitPage />} />
         <Route path="work-requests" element={<WorkRequestsPage />} />
         <Route path="people" element={<PeoplePage />} />
         <Route path="pm" element={<PmPage />} />

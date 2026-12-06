@@ -157,3 +157,16 @@ describe('failure modes in the activity log (0.39.0)', () => {
     }
   });
 });
+
+describe('permit records in the activity log (0.40.0)', () => {
+  it('lists the four record types, each labelled in both languages', () => {
+    for (const type of ['Hazard', 'PermitType', 'IsolationPoint', 'Permit']) {
+      expect(RECORD_TYPES).toContain(type);
+      expect((en as { activity: { types: Record<string, string> } }).activity.types[type]).toBeTruthy();
+      expect((ar as { activity: { types: Record<string, string> } }).activity.types[type]).toBeTruthy();
+    }
+  });
+  it('opens a permit on its own page', () => {
+    expect(recordPath('Permit', 'p1')).toBe('/permits/p1');
+  });
+});

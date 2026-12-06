@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stillShown, unitsWithQueued, withQueued } from './overlay';
+import { signOffChange } from './safety';
 import type { QueuedChange } from './outbox';
 import type { StockUnit, TechJob } from './types';
 
@@ -152,5 +153,64 @@ describe('part requests on the phone (0.34.0)', () => {
     const j = withQueued(planned, [q(1, 'part.request', { partId: 'p1', quantity: 2 }), q(2, 'part.request.cancel', { requestId: 'queued-c1' })]);
     expect(j.plannedLines![0].quantity).toBe(4);
     expect(j.plannedLines![0].requests).toEqual([]);
+  });
+});
+
+describe('locks on the phone (0.40.0)', () => {
+  const locked: TechJob = { ...job, isolations: [{ id: 'i1', code: 'MCC-4', where: 'Panel 4' }, { id: 'i2', code: 'V-2', where: 'Valve 2' }] };
+  const apply = (seq: number, id: string, lockNumber: string, at: string) => q(seq, 'lockout.apply', { isolationId: id, lockNumber }, { at });
+
+  it('shows a lock on, with its number and the time it was pressed, before it syncs', () => {
+    const j = withQueued(locked, [apply(1, 'i1', 'L-7', '2026-11-20T08:00:00Z')]);
+    expect(j.isolations![0]).toMatchObject({ lockNumber: 'L-7', appliedAt: '2026-11-20T08:00:00Z' });
+    expect(j.isolations![1].appliedAt).toBeUndefined();
+    expect(locked.isolations![0].appliedAt).toBeUndefined();
+  });
+
+  it('shows the check and the removal after it', () => {
+    const j = withQueued(locked, [apply(1, 'i1', 'L-7', '2026-11-20T08:00:00Z'),
+      q(2, 'lockout.verify', { isolationId: 'i1' }, { at: '2026-11-20T08:05:00Z' }), q(3, 'lockout.remove', { isolationId: 'i1' }, { at: '2026-11-20T08:50:00Z' })]);
+    expect(j.isolations![0]).toMatchObject({ verifiedAt: '2026-11-20T08:05:00Z', removedAt: '2026-11-20T08:50:00Z' });
+  });
+
+  it('leaves a check before its lock, and a lock already on, as the server will', () => {
+    const j = withQueued(locked, [q(1, 'lockout.verify', { isolationId: 'i1' }, { at: '2026-11-20T08:05:00Z' }), apply(2, 'i2', 'L-1', '2026-11-20T08:00:00Z'),
+      apply(3, 'i2', 'L-2', '2026-11-20T08:10:00Z')]);
+    expect(j.isolations![0].verifiedAt).toBeUndefined();
+    expect(j.isolations![1]).toMatchObject({ lockNumber: 'L-1', appliedAt: '2026-11-20T08:00:00Z' });
+  });
+
+  it('starts a new cycle when a removed lock goes on again', () => {
+    const done: TechJob = { ...job, isolations: [{ id: 'i1', code: 'MCC-4', where: 'Panel 4', lockNumber: 'L-7', appliedAt: '2026-11-20T07:00:00Z', verifiedAt: '2026-11-20T07:05:00Z',
+      removedAt: '2026-11-20T07:50:00Z', signedOffAt: '2026-11-20T07:55:00Z' }] };
+    const j = withQueued(done, [apply(1, 'i1', 'L-8', '2026-11-20T08:00:00Z')]);
+    expect(j.isolations![0]).toMatchObject({ lockNumber: 'L-8', appliedAt: '2026-11-20T08:00:00Z' });
+    expect([j.isolations![0].verifiedAt, j.isolations![0].removedAt, j.isolations![0].signedOffAt]).toEqual([null, null, null]);
+  });
+
+  it('stamps removed, unsigned rows with a queued sign-off, and not a lock still on', () => {
+    const two: TechJob = { ...job, isolations: [
+      { id: 'i1', code: 'A', where: 'a', appliedAt: '2026-11-20T07:00:00Z', verifiedAt: '2026-11-20T07:05:00Z', removedAt: '2026-11-20T07:50:00Z' },
+      { id: 'i2', code: 'B', where: 'b', appliedAt: '2026-11-20T07:00:00Z', verifiedAt: '2026-11-20T07:05:00Z' }] };
+    const sign = { ...q(1, 'photo.add', signOffChange('w1').payload, { fileKey: 'f' }), at: '2026-11-20T08:00:00Z' };
+    const j = withQueued(two, [sign]);
+    expect(j.isolations![0].signedOffAt).toBe('2026-11-20T08:00:00Z');
+    expect(j.isolations![1].signedOffAt).toBeUndefined();
+    expect([j.pendingPhotos, j.pendingSignatures]).toEqual([0, 1]);
+  });
+
+  it('keeps a sent sign-off on screen, without counting it as waiting', () => {
+    const sentSign = { ...q(1, 'photo.add', signOffChange('w1').payload, { fileKey: 'f' }), sentAt: 100 };
+    expect(stillShown([sentSign], undefined)).toHaveLength(1);
+    expect(stillShown([sentSign], 200)).toHaveLength(0);
+    const one: TechJob = { ...job, isolations: [{ id: 'i1', code: 'A', where: 'a', appliedAt: '2026-11-20T07:00:00Z', removedAt: '2026-11-20T07:50:00Z' }] };
+    const j = withQueued(one, [sentSign]);
+    expect(j.isolations![0].signedOffAt).toBe('2026-11-20T08:00:00Z');
+    expect(j.pendingSignatures).toBe(0);
+  });
+
+  it('ignores a lock change that failed', () => {
+    const j = withQueued(locked, [{ ...apply(1, 'i1', 'L-7', '2026-11-20T08:00:00Z'), state: 'failed' }]);
+    expect(j.isolations![0].appliedAt).toBeUndefined();
   });
 });

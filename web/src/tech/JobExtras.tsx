@@ -7,6 +7,7 @@ import { IconChevronLeft, IconFileUpload, IconHandStop, IconListCheck, IconPlaye
 import { dateTimeFormat, fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { FILE_ACCEPT, fileKind, sizeProblem } from './files';
 import { useTech } from './useTech';
+import { cancelBlocked } from './safety';
 import type { TechJob } from './types';
 import { listItems } from '@/components/listLabels';
 import { placeFilter } from '@/components/bilingualSearch';
@@ -74,7 +75,7 @@ export function JobActions({ job }: { job: TechJob }) {
       {pmTasks.length > 0 && <Button size="xs" variant="light" leftSection={<IconListCheck size={14} />} onClick={() => setChecklist(true)}>{t('techJob.addChecklist')}</Button>}
       <Button size="xs" variant="light" leftSection={<IconFileUpload size={14} />} onClick={() => fileInput.current?.click()}>{t('techJob.attachFile')}</Button>
       <input ref={fileInput} type="file" accept={FILE_ACCEPT} hidden multiple onChange={(e) => void attach(e.currentTarget.files)} />
-      {bundle?.can?.cancel && <Button size="xs" variant="subtle" color="red" leftSection={<IconX size={14} />} onClick={() => setCancelling(true)}>{t('techJob.cancelJob')}</Button>}
+      {bundle?.can?.cancel && <Button size="xs" variant="subtle" color="red" leftSection={<IconX size={14} />} onClick={() => (cancelBlocked(job) ? notifyError(new Error(t('tech.safety.cancelBlocked'))) : setCancelling(true))}>{t('techJob.cancelJob')}</Button>}
       <Modal opened={checklist} onClose={() => setChecklist(false)} title={t('techJob.addChecklist')}>
         <Stack>
           <Select label={t('techJob.pmTask')} searchable data={pmTasks.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} value={task} onChange={setTask}

@@ -473,6 +473,8 @@ public static class AdminEndpoints
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
             // 0.39.0: five failure modes with their tasks, so the FMEA has something to show. Nothing is made when the category already has some.
             await db.InTransactionAsync(tk => SampleFmea.SeedAsync(db, tk), ct);
+            // 0.40.0: the standard hazards and permit types, two locks on the sample pump and three permits. Nothing more is made when a permit exists.
+            await db.InTransactionAsync(tk => SamplePermits.SeedAsync(db, tk), ct);
             await DueBackfill.RunAsync(db, ct);
             // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
             // is logged and the nightly run catches up.

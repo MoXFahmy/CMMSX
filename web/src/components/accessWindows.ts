@@ -16,7 +16,7 @@ export function windowProblem(list: AccessWindow[]): string | null {
 }
 
 /** How far <zone>'s clock is ahead of UTC at <instant>, in milliseconds. */
-function offsetMs(instant: number, zone: string): number {
+export function offsetMs(instant: number, zone: string): number {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
     timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
   }).formatToParts(new Date(instant)).map((p) => [p.type, p.value]));

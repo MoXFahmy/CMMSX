@@ -193,4 +193,67 @@ public class AnonymiseTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Empty(await LeftoversAsync(org.Tenant, "Sam Nour"));
         Assert.Contains("can't be used again", await Bad(await org.Admin.PostAsJsonAsync($"/api/users/{second.Id}/password", new { password = "Another0ne!x" })));
     }
+
+    /// <summary>0.40.0: a permit's holder and a lock sign-off's caption lose the name; the permit holding them by their employee record also when the name is shared.</summary>
+    [SkippableFact]
+    public async Task Permit_holders_and_lock_sign_offs_lose_the_name()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var omar = await PersonAsync(org.Admin, "E-040", "Omar Nabil");
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Fix", siteId = org.Site, type = "Corrective", priority = "Low" })));
+        var held = await HolderPermitAsync(wo, "HOT", omar, "Omar Nabil", "0100 000 0001");
+        var typed = await HolderPermitAsync(wo, "ELEC", null, "Omar Nabil", "0100 000 0002");
+        var picture = Guid.CreateVersion7();
+        await DbAsync(fx, async db =>
+        {
+            db.Attachments.Add(new Attachment
+            {
+                Id = picture, TenantId = org.Tenant, EntityType = "WorkOrder", EntityId = wo, FileName = "locks-removed.png", ContentType = "image/png", StorageKey = $"{org.Tenant}/locks",
+                IsSignature = true, SignedBy = "Omar Nabil", Description = "Locks removed — signed by Omar Nabil", SafetyRecord = Attachment.LockSignOff,
+            });
+            return await db.SaveChangesAsync();
+        });
+        await Deactivate(omar);
+        await Ok(await Anonymise(org.Admin, new { employeeId = omar, confirm = "E-040" }));
+
+        const string placeholder = "Former employee E-040";
+        foreach (var permit in new[] { held, typed }) Assert.Equal((placeholder, (string?)null), await HolderAsync(permit));
+        var file = await DbAsync(fx, db => db.Attachments.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == picture));
+        Assert.Equal(($"Locks removed — signed by {placeholder}", placeholder), (file.Description, file.SignedBy));
+        Assert.Empty(await LeftoversAsync(org.Tenant, "Omar Nabil"));
+    }
+
+    [SkippableFact]
+    public async Task A_shared_name_still_leaves_the_permit_held_by_the_employee()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var leaving = await PersonAsync(org.Admin, "E-050", "Sara Adel");
+        await PersonAsync(org.Admin, "E-051", "Sara Adel");
+        var wo = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Fix", siteId = org.Site, type = "Corrective", priority = "Low" })));
+        var held = await HolderPermitAsync(wo, "HOT", leaving, "Sara Adel", "0100 000 0003");
+        var typed = await HolderPermitAsync(wo, "ELEC", null, "Sara Adel", "0100 000 0004");
+        await Deactivate(leaving);
+        await Ok(await Anonymise(org.Admin, new { employeeId = leaving, confirm = "E-050" }));
+
+        // The permit naming her employee record is hers whatever the name; a name only typed in may be the other Sara's and stays.
+        Assert.Equal(("Former employee E-050", (string?)null), await HolderAsync(held));
+        Assert.Equal(("Sara Adel", "0100 000 0004"), await HolderAsync(typed));
+    }
+
+    /// <summary>A closed permit of the work order held by <paramref name="name"/> (through their employee record when given), with a phone.</summary>
+    private async Task<Guid> HolderPermitAsync(Guid wo, string type, Guid? employee, string name, string phone)
+    {
+        var id = await SafetyRig.PermitAsync(fx, wo, type, FourC.Cmms.Core.Safety.PermitStatus.Closed, DateTimeOffset.UtcNow.AddHours(-3), DateTimeOffset.UtcNow.AddHours(-1));
+        await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == id).ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.HolderEmployeeId, employee).SetProperty(p => p.HolderName, name).SetProperty(p => p.HolderPhone, phone)));
+        return id;
+    }
+
+    private async Task<(string Name, string? Phone)> HolderAsync(Guid permit)
+    {
+        var p = await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == permit).Select(x => new { x.HolderName, x.HolderPhone }).SingleAsync());
+        return (p.HolderName, p.HolderPhone);
+    }
 }

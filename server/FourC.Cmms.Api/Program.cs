@@ -170,6 +170,9 @@ services.AddHostedService(sp => sp.GetRequiredService<PushSenderService>());
 services.AddHostedService(sp => sp.GetRequiredService<OverdueNotifier>());
 services.AddSingleton<ContractNotifier>();
 services.AddHostedService(sp => sp.GetRequiredService<ContractNotifier>());
+// Permits to work (0.40.0): every 60 s an Issued permit past its end is suspended and its running work held; a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Safety.PermitSweep>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Safety.PermitSweep>());
 // Scheduled report e-mails (0.36.0): every 5 minutes, off where e-mail isn't sent automatically (and under tests, which call RunDueAsync);
 // a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.Dashboards.AsPerson>();
@@ -303,6 +306,11 @@ FourC.Cmms.Api.Features.CodeQuality.CodeHistory.Map(api);
 FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.PmReview.Map(api);
+FourC.Cmms.Api.Features.Safety.SafetyLibraryEndpoints.Map(api); // hazards, permit types and isolation points (0.40.0)
+FourC.Cmms.Api.Features.Safety.SafetyPlanEndpoints.Map(api); // safety plans of templates and assets, and a work order's own (0.40.0)
+FourC.Cmms.Api.Features.Safety.PermitEndpoints.Map(api); // permits to work: request, approve, issue, suspend, close, cancel and gas tests (0.40.0)
+FourC.Cmms.Api.Features.Safety.PermitBoard.Map(api); // the permit board: live permits by site and area, with conflicts (0.40.0)
+FourC.Cmms.Api.Features.Safety.SafetySuggest.Map(api); // AI suggestions of hazards, permit types and isolation points; a person ticks them (0.40.0)
 api.MapDowntimeEndpoints();
 api.MapHealthAdminEndpoints();
 api.MapCriticalityEndpoints();

@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
@@ -222,6 +224,24 @@ public static class WorkOrderEndpoints
             // Its group (0.12.0): the group's comments are shown here, not copied.
             var group = w.GroupId is { } gid ? await db.WorkOrderGroups.AsNoTracking().Where(g => g.Id == gid).Select(g => new { g.Id, g.Number, g.Title }).FirstOrDefaultAsync(ct) : null;
             var groupComments = group is null ? [] : await WorkGroups.CommentsAsync(db, group.Id, ct);
+            // The permit and lock gate as it stands now (0.40.0): why the work can't start or be completed, and what is still open on its safety plan.
+            var safetyRows = await SafetyRows.LoadAsync(db, w, ct);
+            var startBlock = PermitGate.StartBlock(safetyRows.Requirements, safetyRows.Permits, safetyRows.Isolations, now);
+            var completeBlock = PermitGate.CompleteBlock(safetyRows.Requirements, safetyRows.Permits, safetyRows.Isolations);
+            var safety = new
+            {
+                Gate = new
+                {
+                    Reasons = (startBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
+                    CompleteReasons = (completeBlock?.Messages ?? []).Select(m => Translator.T(m)).ToList(),
+                },
+                // What is still open: the start items only while the work can still start (finished work's permit is properly closed, not missing).
+                OpenItems = (w.Status is WorkOrderStatus.Open or WorkOrderStatus.InProgress or WorkOrderStatus.OnHold
+                        ? (startBlock?.PermitItems.Count ?? 0) + safetyRows.Steps.Count(t => t.HazardId is not null && !StepRules.Answered(t))
+                        : 0)
+                    + (completeBlock?.LockItems.Count ?? 0),
+                SiteLocked = PermitGate.SiteLocks(safetyRows.Permits, safetyRows.Isolations),
+            };
             var recipients = w.RecipientIds.Count == 0 ? [] : await db.Users.AsNoTracking().Where(u => w.RecipientIds.Contains(u.Id) && u.TenantId == db.CurrentTenantId)
                 .OrderBy(u => u.FullName).Select(u => new { u.Id, u.FullName }).ToListAsync(ct);
             return Results.Ok(new
@@ -249,14 +269,14 @@ public static class WorkOrderEndpoints
                 },
                 Pm = pm, w.PmDueDate, w.AccessWindows, w.OnlyWhenStopped,
                 Template = template is null ? null : new { template.Id, template.Code, template.Name, template.ExpectedStopHours, Documents = templateDocuments },
-                Recipients = recipients,
+                Recipients = recipients, Safety = safety,
                 Group = group is null ? null : new { group.Id, group.Number, group.Title, Comments = groupComments },
                 Assets = roundAssets,
                 Tasks = tasks.Select(t => new
                 {
                     t.Id, t.Sequence, t.Description, t.DescriptionAr, t.IsDone, t.DoneAt, t.DoneBy, t.AssetId, t.Reading, t.Remarks, t.UpdatedAt, t.UpdatedByName,
                     t.Type, Unit = t.Unit ?? stepPoints.FirstOrDefault(p => p.Id == t.MeasurementPointId)?.Unit, Decimals = t.Decimals ?? stepPoints.FirstOrDefault(p => p.Id == t.MeasurementPointId)?.Decimals,
-                    t.MeasurementPointId, t.MeterId, MeterName = t.MeterId is { } mid ? meterNames.GetValueOrDefault(mid) : null, t.PhotoRequired, t.BeforeStart,
+                    t.MeasurementPointId, t.MeterId, MeterName = t.MeterId is { } mid ? meterNames.GetValueOrDefault(mid) : null, t.PhotoRequired, t.BeforeStart, t.HazardId,
                     FollowUpKind = t.FollowUp, Answer = StepRules.ShownAnswer(t), t.Value, t.TextValue, t.Level, Photos = stepPhotos[t.Id],
                     FollowUp = t.FollowUpWorkOrderId is { } fw ? new { Kind = "workOrder", Id = fw, Number = followUpNumbers.GetValueOrDefault(fw) }
                         : t.FollowUpRequestId is { } fr ? new { Kind = "request", Id = fr, Number = followUpNumbers.GetValueOrDefault(fr) } : null,
@@ -291,9 +311,10 @@ public static class WorkOrderEndpoints
                 v.Add("contractId", problem);
             if (!v.IsValid) return v.Problem();
             // The work order, its stop and its copied plan are saved together, or none (0.29.1).
+            var skipped = 0; // isolation points of the safety plans left out for being on another site (0.40.0, B6)
             var w = await Atomic.RunAsync(db, async tk =>
             {
-                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail);
+                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite);
                 if (input.AssetIsDown == true && made.AssetId is { } downAsset)
                 {
                     // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
@@ -308,7 +329,7 @@ public static class WorkOrderEndpoints
                 }
                 return made;
             }, ct);
-            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number });
+            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number, SkippedIsolationPoints = skipped });
         }).RequirePermission(Permissions.WorkOrdersCreate);
 
         g.MapPut("/{id:guid}", async (Guid id, WorkOrderInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -330,6 +351,9 @@ public static class WorkOrderEndpoints
             // The contract (0.17.0): a newly named one must be usable here; one already named stays even after it ends.
             if (input.ManagesContract == true && input.ContractId is { } contract && contract != w.ContractId
                 && await ContractEndpoints.ChoiceProblemAsync(db, contract, input.SiteId, ct) is { } problem) v.Add("contractId", problem);
+            // The site can't change under isolation rows or permits that are still live (0.40.0, B6); an asset change within the site touches no safety row.
+            if (input.SiteId != w.SiteId && await SafetyRows.LoadAsync(db, w, ct) is var safety && PermitGate.SiteLocks(safety.Permits, safety.Isolations))
+                v.Add("siteId", PermitGate.SiteLocked);
             if (!v.IsValid) return v.Problem();
             var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
@@ -368,6 +392,11 @@ public static class WorkOrderEndpoints
             if (w is null) return Results.NotFound();
             if (await db.WorkOrderLabor.AnyAsync(l => l.WorkOrderId == id, ct)) throw new DomainException("Work with logged labour cannot be deleted. Cancel it instead.");
             if (await db.WorkOrderParts.AnyAsync(l => l.WorkOrderId == id && l.StagedQuantity > 0, ct)) throw new DomainException("Put the staged parts back first.");
+            // A lock that was ever applied or a permit that was ever issued stays on the record (0.40.0, B3); the rest goes or follows the work order.
+            var safety = await SafetyRows.LoadAsync(db, w, ct);
+            if (PermitGate.DeleteBlocks(safety.Permits, safety.Isolations)) throw new DomainException(PermitGate.DeleteBlocked);
+            // Its never-issued permits are deleted with it (soft); its never-applied rows and requirements stay, hidden with the work order.
+            db.Permits.RemoveRange(await db.Permits.Where(p => p.WorkOrderId == id).ToListAsync(ct));
             db.WorkOrders.Remove(w);
             // Its request waits again for a decision (an accepted one stays closed); nothing waits for the requester any more, and their link stops working.
             var unlinked = await db.WorkRequests.Where(r => r.WorkOrderId == id).ExecuteUpdateAsync(s => s.SetProperty(r => r.WorkOrderId, (Guid?)null)
@@ -438,18 +467,22 @@ public static class WorkOrderEndpoints
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var canClose = mine.Contains(Permissions.WorkOrdersClose);
             var skipped = new List<BulkSkip>();
+            var held = new List<BulkSkip>();
             var updated = 0;
             foreach (var w in rows)
             {
                 string? reason = null;
+                string? heldNote = null;
                 if (input.Status is { } st)
                 {
+                    // Every refusal in the reader's language, each message on its own (as the group and the phone do); the held note stays English, the web reads it.
                     if (!WorkOrderWorkflow.CanTransition(w.Status, st.Status))
-                        reason = $"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(st.Status.ToString()).ToLowerInvariant()}.";
-                    else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, st.Status) && !canClose) reason = "You can't close, cancel or reopen closed work orders.";
-                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = v.Messages.First();
+                        reason = Translator.T($"It can't go from {TableExport.Words(w.Status.ToString()).ToLowerInvariant()} to {TableExport.Words(st.Status.ToString()).ToLowerInvariant()}.");
+                    else if (WorkOrderWorkflow.RequiresClosePermission(w.Status, st.Status) && !canClose) reason = Translator.T("You can't close, cancel or reopen closed work orders.");
+                    else if (await ChangeStatusAsync(db, ctx, mail, settings, w, st, ct) is { IsValid: false } v) reason = string.Join(" ", v.Messages.Select(m => Translator.T(m)));
+                    else heldNote = HeldNote(db, w, st.Status);
                 }
-                else if (w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) reason = "Reopen it first.";
+                else if (w.Status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) reason = Translator.T("Reopen it first.");
                 else if (input.Priority is { } priority)
                 {
                     var before = w.Priority;
@@ -463,11 +496,13 @@ public static class WorkOrderEndpoints
                     SyncAssignees(w, [.. before, .. add]);
                     await mail.AssigneesAddedAsync(db, ctx, w, add.Where(e => !before.Contains(e)).ToList(), ct);
                 }
-                if (reason is null) updated++; else skipped.Add(new BulkSkip(w.Id, w.Number, reason));
+                if (reason is not null) skipped.Add(new BulkSkip(w.Id, w.Number, reason));
+                else if (heldNote is not null) held.Add(new BulkSkip(w.Id, w.Number, heldNote));
+                else updated++;
             }
-            skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", "Not found.")));
+            skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", Translator.T("Not found."))));
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new BulkResult(updated, skipped));
+            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held));
         }).RequirePermission(Permissions.WorkOrdersView);
 
         // "Check Warranty/WO" (4CSQL): warranty status plus open requests and work on an asset, to avoid duplicate jobs.
@@ -643,6 +678,7 @@ public static class WorkOrderEndpoints
     internal static async Task<Validator> ChangeStatusAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, TenantSettings settings, WorkOrder w,
         StatusInput input, CancellationToken ct, bool fromPhone = false)
     {
+        var now = DateTimeOffset.UtcNow;
         // Comments the organization requires (0.10.0); completing has its own completion-notes rule below.
         var rules = settings.CommentRequiredFor ?? [];
         var note = input.Note.Clean();
@@ -663,13 +699,53 @@ public static class WorkOrderEndpoints
             }
             else if (await db.CancelReasons.AnyAsync(x => x.IsActive, ct)) v.Add("cancelReasonId", "Choose why it is cancelled.");
         }
-        // Safety steps before starting (0.13.0): starting needs them answered (on a round, the round-wide ones); completing needs every one,
-        // each asset's too (a tracking query keeps answers made in this request).
+        // The start and completion gates. Safety steps first (0.13.0): starting needs them answered (on a round, the round-wide ones); completing
+        // needs every one, each asset's too (the steps are tracked, so answers made in this request count). Then permits and locks (0.40.0): a start
+        // needs each required permit issued and each lock on and checked at the start's own time; completing needs each permit issued once and
+        // each lock's full cycle. The rows are read whatever the caller's scope (B5).
+        string? heldNote = null;
         if (input.Status is WorkOrderStatus.InProgress or WorkOrderStatus.Completed && input.Status != w.Status)
         {
-            var all = await db.WorkOrderTasks.Where(t => t.WorkOrderId == w.Id).ToListAsync(ct);
-            if ((input.Status == WorkOrderStatus.Completed ? StepRules.CompleteSafetyBlock(all) : StepRules.SafetyBlock(all, null, forStart: true)) is { } safety)
-                v.Add("tasks", safety);
+            var rows = await SafetyRows.LoadAsync(db, w, ct, gateOnly: true);
+            if (input.Status == WorkOrderStatus.Completed)
+            {
+                if (StepRules.CompleteSafetyBlock(rows.Steps) is { } steps) v.Add("tasks", steps);
+                if (PermitGate.CompleteBlock(rows.Requirements, rows.Permits, rows.Isolations) is { } done)
+                    foreach (var message in done.Messages) v.Add("safety", message);
+            }
+            else
+            {
+                if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is { } steps) v.Add("tasks", steps);
+                var at = input.ActualStart ?? input.At ?? now;
+                if (PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, at) is { } start)
+                {
+                    // A reopen of finished work that fails only on permits and locks goes On hold instead (B1); any other problem refuses it as before.
+                    // The hold note is a stored line: English whatever the request's language (the types' English names), shown in the reader's
+                    // language by StoredText, the note the reopen came with in front of it.
+                    if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && v.IsValid)
+                    {
+                        var held = PermitGate.StartBlock(rows.EnglishRequirements, rows.Permits, rows.Isolations, at)
+                            ?? throw new InvalidOperationException("The start gate refused in one language and not in English.");
+                        var items = string.Join("; ", held.PermitItems.Concat(held.LockItems));
+                        heldNote = HoldNote(note, items);
+                    }
+                    else foreach (var message in start.Messages) v.Add("safety", message);
+                }
+            }
+        }
+        // Cancelling (0.40.0, B3): refused while a lock is on or a permit is Issued or Suspended; its Requested and Approved permits are cancelled below.
+        // The live permits are loaded tracked once, here: the check and the cancel below read the same rows, and their row versions guard the save,
+        // so a permit issued meanwhile fails the save instead of leaving cancelled work with an issued permit.
+        List<Permit> livePermits = [];
+        if (input.Status == WorkOrderStatus.Cancelled && w.Status != WorkOrderStatus.Cancelled)
+        {
+            var rows = await SafetyRows.LoadAsync(db, w, ct);
+            livePermits = await db.Permits.IgnoreQueryFilters()
+                .Where(p => p.TenantId == w.TenantId && p.WorkOrderId == w.Id && !p.IsDeleted
+                    && (p.Status == PermitStatus.Requested || p.Status == PermitStatus.Approved || p.Status == PermitStatus.Issued || p.Status == PermitStatus.Suspended))
+                .ToListAsync(ct);
+            if (PermitGate.CancelBlocks(rows.Permits, rows.Isolations) || livePermits.Any(p => p.Status is PermitStatus.Issued or PermitStatus.Suspended))
+                v.Add("safety", PermitGate.CancelBlocked);
         }
         if (input.Status == WorkOrderStatus.Completed)
         {
@@ -698,8 +774,8 @@ public static class WorkOrderEndpoints
             if (input.ActualEnd > DateTimeOffset.UtcNow.AddHours(1)) v.Add("actualEnd", "Actual end cannot be in the future.");
         }
         if (!v.IsValid) return v;
+        if (heldNote is not null) input = input with { Status = WorkOrderStatus.OnHold, HoldReason = HoldReason.WaitingForPermit, Note = heldNote };
 
-            var now = DateTimeOffset.UtcNow;
         // Reopened or cancelled by maintenance: the requester is no longer asked to answer (their link stops working).
         if (w.Status is WorkOrderStatus.Completed or WorkOrderStatus.Closed && input.Status is not WorkOrderStatus.Closed)
             await RequestFeedbackService.EndWaitAsync(db, w, ct);
@@ -735,14 +811,49 @@ public static class WorkOrderEndpoints
                 break;
             case WorkOrderStatus.Closed: w.ClosedAt = now; w.CompletedAt ??= now; break;
             case WorkOrderStatus.Open: w.CompletedAt = null; w.ClosedAt = null; break;
+            case WorkOrderStatus.OnHold when heldNote is not null: w.CompletedAt = null; w.ClosedAt = null; break; // a reopen that went On hold (B1)
         }
         if (input.Status == WorkOrderStatus.Completed)
             await mail.WorkOrderCompletedAsync(db, ctx, w, ct, await RequestFeedbackService.AskAsync(db, w, now, ct));
-        if (input.Status == WorkOrderStatus.Cancelled) await mail.WorkOrderCancelledAsync(db, ctx, w, cancelReason, note, ct);
+        if (input.Status == WorkOrderStatus.Cancelled)
+        {
+            // Its permits that nobody has issued go with it, with the person who cancelled the work (0.40.0, B3); its requirements stay.
+            foreach (var permit in livePermits.Where(p => p.Status is PermitStatus.Requested or PermitStatus.Approved))
+            {
+                permit.Status = PermitStatus.Cancelled;
+                permit.CancelledAt = now;
+                permit.CancelledById = ctx.UserId;
+                permit.CancelledByName = ctx.UserName;
+                permit.CancelReason = PermitGate.AutoCancelReason;
+            }
+            await mail.WorkOrderCancelledAsync(db, ctx, w, cancelReason, note, ct);
+        }
         if (w.PmScheduleId is not null && input.Status is WorkOrderStatus.Completed or WorkOrderStatus.Cancelled)
             await PmGenerator.OnWorkOrderFinishedAsync(db, w, ct);
         return v;
     }
+
+    /// <summary>
+    /// The reopen hold note (B1), at most 2,000 characters: the person's note is shortened first, by the room the form and its items need, so the stored
+    /// form stays whole (StoredText and the web read it by its form). Items that alone fill the room leave the note out.
+    /// </summary>
+    internal static string HoldNote(string? note, string items)
+    {
+        const int max = 2000;
+        var room = max - string.Format(PermitGate.ReopenHeldAfterNote, "", items).Length;
+        var kept = note is null || room <= 0 ? null : (note.Length > room ? note[..room] : note).TrimEnd();
+        return string.IsNullOrEmpty(kept) ? Cut(string.Format(PermitGate.ReopenHeld, items), max)! : string.Format(PermitGate.ReopenHeldAfterNote, kept, items);
+    }
+
+    /// <summary>
+    /// The hold note when a move asked for In progress went On hold instead (B1, in <see cref="ChangeStatusAsync"/>): the note of the status change
+    /// it just added; null when the move did what was asked.
+    /// </summary>
+    internal static string? HeldNote(CmmsDbContext db, WorkOrder w, WorkOrderStatus asked) =>
+        asked == WorkOrderStatus.InProgress && w.Status == WorkOrderStatus.OnHold
+            ? db.ChangeTracker.Entries<WorkOrderStatusChange>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id && e.Entity.ToStatus == WorkOrderStatus.OnHold)
+                .Select(e => e.Entity.Note).LastOrDefault() ?? ""
+            : null;
 
     private static Guid UserId(HttpContext http) => Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -873,10 +984,12 @@ public static class WorkOrderEndpoints
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         if (!settings.AutoStartWork) return;
-        // Not before the safety steps are answered (0.13.0); the work just stays open.
-        if (StepRules.SafetyBlock(await db.WorkOrderTasks.Where(t => t.WorkOrderId == workOrderId).ToListAsync(ct), null, forStart: true) is not null) return;
         var now = DateTimeOffset.UtcNow;
         var started = at ?? now; // work recorded offline started when it was done
+        // Not before the safety steps are answered (0.13.0), nor before the permits are issued and the locks on and checked at that time (0.40.0);
+        // the work just stays open. The rows are read whatever the caller's scope (B5); the steps are tracked, so the one just answered counts.
+        var rows = await SafetyRows.LoadAsync(db, db.CurrentTenantId!.Value, workOrderId, ct, gateOnly: true);
+        if (StepRules.SafetyBlock(rows.Steps, null, forStart: true) is not null || PermitGate.StartBlock(rows.Requirements, rows.Permits, rows.Isolations, started) is not null) return;
         // One guarded update, so two steps ticked at the same moment start the work once instead of clashing on the row version.
         var moved = await db.WorkOrders.Where(x => x.Id == workOrderId && x.Status == WorkOrderStatus.Open).ExecuteUpdateAsync(s => s
             .SetProperty(x => x.Status, WorkOrderStatus.InProgress)
@@ -926,7 +1039,7 @@ public static class WorkOrderEndpoints
 
     public static async Task<WorkOrder> CreateAsync(CmmsDbContext db, ITenantContext ctx, WorkOrderInput input, Guid? requestId, CancellationToken ct,
         Action<WorkOrder>? configure = null, string? note = null, EmailOutbox? mail = null, bool applyTargets = true, DateTimeOffset? raisedAt = null,
-        IReadOnlyList<PmTaskStep>? typedSteps = null)
+        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null)
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var (sequence, prefix) = Numbering.For(settings, await db.Sites.AllSites().AsNoTracking().FirstOrDefaultAsync(s => s.Id == input.SiteId, ct), NumberKind.WorkOrder);
@@ -971,11 +1084,19 @@ public static class WorkOrderEndpoints
         var seq = db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity.Sequence).DefaultIfEmpty(0).Max();
         foreach (var st in typedSteps ?? (input.Tasks ?? []).Select(x => x.Clean()).OfType<string>().Select(x => new PmTaskStep { Description = x }).ToList())
             db.WorkOrderTasks.Add(StepCopy.ToWorkOrder(st, w.Id, ++seq, null));
+        // The template's and the asset's safety plans (0.40.0): hazards as safety steps, permit types, isolation points. Read after configure, which
+        // sets a PM work order's template. A caller that answers someone (the form, the phone) is told how many points were left out (B6); a work
+        // order made in the background says so in its creation note.
+        var safety = await SafetyPlans.CopyAsync(db, w, onlyMissing: false, ct);
+        onSafetyCopy?.Invoke(safety);
+        var created = note ?? (requestId is null ? null : "Created from work request");
+        if (onSafetyCopy is null && safety.SkippedOffSite > 0)
+            created = created is null ? string.Format(PermitGate.Skipped, safety.SkippedOffSite) : string.Format(PermitGate.SkippedAfterNote, created, safety.SkippedOffSite);
         // Checklists on the asset or its category (0.12.0), after the work order's own steps.
         await AssetChecklists.AppendAsync(db, w, w.Assets.Count > 0 ? w.Assets.OrderBy(a => a.Sequence).Select(a => a.AssetId).ToList() : w.AssetId is { } onAsset ? [onAsset] : [], ct);
         await Checklists.ResolveMetersAsync(db, w, ct);
         db.WorkOrderStatusChanges.Add(new WorkOrderStatusChange { WorkOrderId = w.Id, ToStatus = WorkOrderStatus.Open, ChangedAt = DateTimeOffset.UtcNow,
-            ChangedById = ctx.UserId, ChangedByName = ctx.UserName, Note = note ?? (requestId is null ? null : "Created from work request") });
+            ChangedById = ctx.UserId, ChangedByName = ctx.UserName, Note = created });
         await db.SaveChangesAsync(ct);
         return w;
     }

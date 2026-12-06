@@ -113,6 +113,23 @@ public class StoredTextTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Contains("Skipped: Open", notes);
     }
 
+    /// <summary>
+    /// 0.40.0 (B1): a reopen held for its permits and locks is stored in English and shown in the reader's language: the gate's items one by
+    /// one (the type names, numbers and codes in them as written), and the note the reopen came with in front, itself a stored line or typed words.
+    /// </summary>
+    [Fact]
+    public void Reopen_hold_notes_show_in_arabic_with_the_note_in_front()
+    {
+        const string Items = "Hot work: PTW-00001 is requested, not issued; MCC-2 breaker 14: not applied";
+        const string Arabic = "أُعيد فتحه وعُلّق: Hot work: التصريح PTW-00001 مطلوب ولم يُصدر; MCC-2 breaker 14: لم يُركّب القفل.";
+        Assert.Equal(Arabic, StoredText.Show($"Reopened and put on hold: {Items}.", "ar"));
+        Assert.Equal("Still flickers " + Arabic, StoredText.Show($"Still flickers Reopened and put on hold: {Items}.", "ar"));
+        // A requester's refusal in front is a stored line in its turn; the words they typed, a known phrase included, stay as typed.
+        Assert.Equal("رفضه Rana: Inactive " + Arabic, StoredText.Show($"Refused by Rana: Inactive Reopened and put on hold: {Items}.", "ar"));
+        Assert.Equal("Inactive أُعيد فتحه وعُلّق: Hot work: لم يُطلب تصريح.", StoredText.Show("Inactive Reopened and put on hold: Hot work: no permit requested.", "ar"));
+        Assert.Equal($"Still flickers Reopened and put on hold: {Items}.", StoredText.Show($"Still flickers Reopened and put on hold: {Items}.", "en"));
+    }
+
     [Fact]
     public void Pm_reasons_inside_a_line_are_translated_too()
     {

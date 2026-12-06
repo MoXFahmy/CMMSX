@@ -328,6 +328,25 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
             siteId: c.SiteId, siteLevel: true);
     }
 
+    /// <summary>
+    /// A permit was suspended (0.40.0): <paramref name="to"/> hear (the work order's assignees, the holder's user and the issuer, worked out by
+    /// <c>PermitNotices</c>), never the person who acted, each in their language. Fixed recipients, so not in the notification grid.
+    /// </summary>
+    internal async Task PermitSuspendedAsync(CmmsDbContext db, ITenantContext ctx, PermitFacts facts, Guid permitId, WorkOrder w, IReadOnlyCollection<EmailRecipient> to, CancellationToken ct)
+    {
+        if (!Available || to.Count == 0) return;
+        await QueueAsync(db, ctx, EmailEvents.PermitSuspended, to, org => EmailTemplates.PermitSuspended(org, facts, Link($"/work-orders/{w.Id}")), "Permit", permitId, ct,
+            siteId: w.SiteId, locationId: w.LocationId);
+    }
+
+    /// <summary>A permit ends in 30 minutes (0.40.0): its holder's user and the issuer hear, never the person who acted.</summary>
+    internal async Task PermitEndingAsync(CmmsDbContext db, ITenantContext ctx, PermitFacts facts, Guid permitId, WorkOrder w, IReadOnlyCollection<EmailRecipient> to, CancellationToken ct)
+    {
+        if (!Available || to.Count == 0) return;
+        await QueueAsync(db, ctx, EmailEvents.PermitEnding, to, org => EmailTemplates.PermitEnding(org, facts, Link($"/work-orders/{w.Id}")), "Permit", permitId, ct,
+            siteId: w.SiteId, locationId: w.LocationId);
+    }
+
     /// <summary>Approved or returned: the requester hears.</summary>
     public async Task PrDecidedAsync(CmmsDbContext db, ITenantContext ctx, PurchaseRequest r, bool approved, string? reason, CancellationToken ct)
     {

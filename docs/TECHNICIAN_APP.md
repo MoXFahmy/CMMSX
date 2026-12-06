@@ -257,6 +257,24 @@ Receiving shipments is **not** on the phone in this release. Do it on the web. P
   signed-out phone stops working within a minute; its waiting changes stay on it.
 - A phone that has had no contact with the server for 30 days locks until you sign in again.
 
+## Locks and the start check (0.40.0)
+
+A job with permits or isolation points shows a **Safety** section with its permits (read-only) and its locks. Everything below works offline and is stored
+with the time it really happened; on the next sync the office sees those times.
+
+- **Apply** a lock: type the lock number (only while the job is Open, In progress or On hold). **Check** that isolation is proved (not after the lock
+  came off). **Remove** the lock when the work is done, checked or not. A lock someone else already put on says who, with which lock and when.
+- Once no lock is still on, **Sign off** (draw with a finger): "Locks removed; the equipment can go back to service". It stamps every removed lock
+  with the time you signed. The drawing is kept with the job as "Locks removed — signed by {name}", not as the job's completion signature.
+- **Start** shows what is missing: a permit that isn't issued yet, or a lock that isn't on and checked, besides the safety steps. A permit issued
+  after your start time doesn't count for it. If the phone's copy is old, the office's answer at sync decides.
+- **Complete** needs every lock to have gone on, been checked, come off and been signed off. **Cancel** is refused while a lock is on or a permit is
+  Issued or Suspended. Removals and sign-offs are accepted even on closed work.
+- If a permit is suspended or runs out, or a lock is added to running work, the job goes **On hold, "Waiting for a permit"**. The phone sees it at the
+  next sync; step answers, hours and photos made meanwhile are still accepted, but a queued resume is refused at sync with the reasons; it stays in the
+  Sync list as not saved, to retry once the permit is issued and the locks are on and checked, or to discard.
+- Permits are requested, approved, issued and signed on the web (a phone browser works); the phone app shows them but doesn't change them.
+
 ## QR labels
 
 *Print labels* on the asset list and the parts list (select rows first; selecting needs permission to edit assets or

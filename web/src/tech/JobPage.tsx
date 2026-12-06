@@ -26,6 +26,8 @@ import { aiCodeConfidence } from '@/components/aiReport';
 import { causeOptions, chipNames, jobLastJobs, jobSuggestions, missingCodes, neededCodes, symptomChange } from './jobCodes';
 import { alreadySigned, needsLabour, safetyOpen, staleCompletions, stepProblems } from './complete';
 import { Checklist } from './Checklist';
+import { SafetySection } from './SafetySection';
+import { lockGate, lockStartBlock, permitGate } from './safety';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
 import { useTech } from './useTech';
 import { PausedNotice } from './PausedNotice';
@@ -60,7 +62,16 @@ export function JobPage() {
   const change = (type: string, payload: unknown) => add({ type, workOrderId: job.id, payload });
   // Safety steps first (0.13.0): the work doesn't start until they are answered.
   const safetyBlocked = safetyOpen(job.tasks, null).some((s) => !s.assetId);
-  const start = () => (safetyBlocked ? notifyError(new Error(t('checklist.safetyFirstBody'))) : void change('status.change', { status: 'InProgress' }));
+  // Permits and locks (0.40.0): the server's start gate, offline. The permit must be issued and the locks on and checked at the time the button is pressed.
+  const start = () => {
+    if (safetyBlocked) return notifyError(new Error(t('checklist.safetyFirstBody')));
+    const now = new Date();
+    const permits = permitGate(job, now);
+    const locks = lockStartBlock(job, now);
+    const why = [permits.length > 0 && t('tech.safety.gate.startPermit', { items: permits.join('; ') }), locks.length > 0 && t('tech.safety.gate.startLocks', { items: locks.join('; ') })].filter(Boolean);
+    if (why.length > 0) return notifyError(new Error(why.join(' ')));
+    void change('status.change', { status: 'InProgress' });
+  };
   const addStepPhoto = async (taskId: string, f: File) => {
     const stepText = job.tasks.find((s) => s.id === taskId)?.description;
     try { await add({ type: 'photo.add', workOrderId: job.id, payload: { kind: 'photo', taskId, stepText } }, { blob: await shrink(f), fileName: f.name.replace(/\.\w+$/, '') + '.jpg' }); }
@@ -150,6 +161,7 @@ export function JobPage() {
         <Checklist job={job} bundle={bundle} meters={places?.meters ?? []} stepPhotos={job.stepPhotos} onChange={(taskId, p) => void change('task.update', { taskId, ...p })} onPhoto={(taskId, f) => void addStepPhoto(taskId, f)} />
       )}
 
+      <SafetySection job={job} />
       <StopCard job={job} />
       <JobParts job={job} />
       <JobUnits job={job} />
@@ -311,6 +323,8 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
     ...missingCodes(rules, job, { symptom, failure, remedy, assetWasDown }, t),
     rules?.labour && needsLabour(job) && !logsHours && t('tech.rule.labour'),
     rules?.allSteps && job.tasks.some((x) => !x.isDone) && t('tech.rule.allSteps'),
+    // Every lock needs a full cycle before the work is completed (0.40.0, B4).
+    ...(() => { const locks = lockGate(job); return locks.length > 0 ? [t('tech.safety.gate.completeLocks', { items: locks.join('; ') })] : []; })(),
     ...(() => { const sp = stepProblems(job, queue, { readings: rules?.readings });
       return [sp.safety.length > 0 && t('tech.rule.safety', { steps: sp.safety.join(', ') }), sp.photos.length > 0 && t('tech.rule.photos', { steps: sp.photos.join(', ') }), sp.readings.length > 0 && t('tech.rule.readings', { steps: sp.readings.join(', ') })]; })(),
   ].filter(Boolean) as string[];

@@ -54,14 +54,16 @@ public static partial class TechEndpoints
     private sealed record StopPayload(Guid? AssetId, DateTimeOffset? At, string? Reason);
     /// <summary>A PM task's steps added to a job's checklist (0.11.0).</summary>
     private sealed record PmTasksPayload(Guid PmTaskId);
+    /// <summary>A lock going on, being checked or coming off an isolation row of the job (0.40.0); the lock number only when it goes on.</summary>
+    private sealed record LockPayload(Guid IsolationId, string? LockNumber = null);
     /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false.</summary>
     private sealed record WorkOrderPayload(string? Title, string? Description, WorkPriority? Priority, WorkType? Type, Guid? SiteId, Guid? LocationId, Guid? AssetId,
         bool? AssignToMe = null, Guid? SymptomId = null);
     /// <summary>A change that can't be applied; rolls back anything it did and is answered "rejected".</summary>
     private sealed class Rejected(string message, string? code = null) : Exception(message) { public string? Code { get; } = code; }
 
-    private static readonly HashSet<string> ImageTypes = ["image/jpeg", "image/png", "image/webp"];
-    private const long MaxImageBytes = 10 * 1024 * 1024;
+    internal static readonly HashSet<string> ImageTypes = ["image/jpeg", "image/png", "image/webp"];
+    internal const long MaxImageBytes = 10 * 1024 * 1024;
     /// <summary>Videos and documents a technician can attach from the phone (0.11.0), by the type their file name gives.</summary>
     private static readonly HashSet<string> FileTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -113,9 +115,11 @@ public static partial class TechEndpoints
                 return Results.Ok(await RunAsync(db, ctx, clientId, "nameplate.photo", at, () => NameplatePhotoAsync(db, ctx, storage, canRecord, form, ct), ct));
             }
             var signature = kind == "signature";
+            // The sign-off of the job's removed locks (0.40.0): the drawn signature stamps every removed, unsigned lock with the queued time, on any status (C18).
+            var signOff = signature && form["purpose"] == "isolations-removed";
             var document = kind == "file"; // a video or document (0.11.0)
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
-            return Results.Ok(await RunAsync(db, ctx, clientId, signature ? "signature.add" : document ? "file.add" : "photo.add", at, async () =>
+            return Results.Ok(await RunAsync(db, ctx, clientId, signOff ? "lockout.signoff" : signature ? "signature.add" : document ? "file.add" : "photo.add", at, async () =>
             {
                 Require(allowed, Permissions.WorkOrdersExecute);
                 var w = await WorkOrderAsync(db, Guid.TryParse(form["workOrderId"], out var wid) ? wid : null, ct);
@@ -156,23 +160,28 @@ public static partial class TechEndpoints
                     att.SignedBy = by is { Length: > 200 } ? by[..200] : by;
                     att.Description = $"Signature — {att.SignedBy}";
                 }
-                await Housekeeping.SaveOrRemoveFileAsync(storage, att.StorageKey, () => db.SaveChangesAsync(ct), ct);
+                // A refused sign-off keeps no picture; a kept one is captioned "Locks removed — signed by …" and marked as the locks' record.
+                await Housekeeping.SaveOrRemoveFileAsync(storage, att.StorageKey,
+                    signOff ? () => Safety.Lockout.SignOffAsync(db, ctx, w.Id, att, at, ct) : () => db.SaveChangesAsync(ct), ct);
                 return new Answer("done");
             }, ct));
         }).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxFileBytes + 2 * 1024 * 1024));
     }
 
     /// <summary>
-    /// Applies a change once per (user, client id): a repeat gets the stored answer. The change and its record commit together;
-    /// a rejection rolls the change back and is recorded on its own, so a retry gets the same answer.
+    /// Runs a change once (see <see cref="RunOnceAsync"/>); the answer is said in the phone's language. Most answers are kept in English; a rejection
+    /// from the checks (<see cref="Ensure"/>) is kept already translated, in the language of the request that made it.
     /// </summary>
-    /// <summary>Runs a change once (see <see cref="RunOnceAsync"/>); the answer is kept in English and said in the phone's language.</summary>
     private static async Task<Answer> RunAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {
         var answer = await RunOnceAsync(db, ctx, clientId, type, at, apply, ct);
         return answer.Message is null ? answer : answer with { Message = Translator.T(answer.Message) };
     }
 
+    /// <summary>
+    /// Applies a change once per (user, client id): a repeat gets the stored answer. The change and its record commit together;
+    /// a rejection rolls the change back and is recorded on its own, so a retry gets the same answer.
+    /// </summary>
     private static async Task<Answer> RunOnceAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {
         var userId = ctx.UserId!.Value;
@@ -250,9 +259,10 @@ public static partial class TechEndpoints
         catch (JsonException) { throw new Rejected("This change couldn't be read."); }
     }
 
+    /// <summary>A refused check rejects the change with every message, each translated on its own (a permit and a lock sentence both show, 0.40.0).</summary>
     private static void Ensure(Validator v)
     {
-        if (!v.IsValid) throw new Rejected(string.Join(" ", v.Messages));
+        if (!v.IsValid) throw new Rejected(string.Join(" ", v.Messages.Select(m => Translator.T(m))));
     }
 
     private static async Task<Answer> ApplyAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, AccessService access, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs,
@@ -475,8 +485,11 @@ public static partial class TechEndpoints
                 var woInput = new WorkOrderEndpoints.WorkOrderInput(p.Title ?? "", p.Description, p.Type ?? WorkType.Corrective, p.Priority ?? WorkPriority.Medium, site, p.LocationId,
                     p.AssetId, null, p.AssignToMe != false && me is not null ? [me.EmployeeId] : null, null, null, null, null, SymptomId: p.SymptomId);
                 Ensure(await WorkOrderEndpoints.ValidateAsync(woInput, db, ct));
-                await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone");
-                return new Answer("done");
+                // Isolation points of the asset's safety plan left out for being on another site are said in the answer (0.40.0, B6).
+                var skipped = 0;
+                await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone",
+                    onSafetyCopy: r => skipped = r.SkippedOffSite);
+                return new Answer("done", skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null);
             }
             case "request.create":
             {
@@ -499,6 +512,25 @@ public static partial class TechEndpoints
                 return await NameplateRetryAsync(db, ctx, ai, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
             case "nameplate.discard":
                 return await NameplateDiscardAsync(db, storage, ctx, ai, logs, allowed, Read<ReadingIdPayload>(input.Payload, options), ct);
+            // Lock-out (0.40.0) at the time it really happened: a lock goes on open work only; its check and removal are recorded on any status (C18).
+            case "lockout.apply":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var w = await WorkOrderAsync(db, input.WorkOrderId, ct);
+                RequireNotClosed(w);
+                var p = Read<LockPayload>(input.Payload, options);
+                return new Answer("done", await Safety.Lockout.ApplyAsync(db, ctx, w.Id, p.IsolationId, p.LockNumber, at, ct));
+            }
+            case "lockout.verify":
+            case "lockout.remove":
+            {
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var w = await WorkOrderAsync(db, input.WorkOrderId, ct);
+                var p = Read<LockPayload>(input.Payload, options);
+                if (input.Type == "lockout.verify") await Safety.Lockout.VerifyAsync(db, ctx, w.Id, p.IsolationId, at, ct);
+                else await Safety.Lockout.RemoveAsync(db, ctx, w.Id, p.IsolationId, at, ct);
+                return new Answer("done");
+            }
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");
         }
@@ -562,7 +594,7 @@ public static partial class TechEndpoints
         WorkOrderStatus.InProgress => "in progress", WorkOrderStatus.OnHold => "on hold", _ => s.ToString().ToLowerInvariant(),
     };
 
-    private static async Task<string> LocalTimeAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct)
+    internal static async Task<string> LocalTimeAsync(CmmsDbContext db, DateTimeOffset at, CancellationToken ct)
     {
         var zone = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings.TimeZone;
         try { return TimeZoneInfo.ConvertTime(at, TimeZoneInfo.FindSystemTimeZoneById(zone)).ToString("d MMM HH:mm"); }

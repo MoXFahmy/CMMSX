@@ -50,6 +50,7 @@ import { InventorySettings } from './InventorySettings';
 import { HealthSettings } from './HealthSettingsPage';
 import { StockSettings } from './StockSettingsPage';
 import { AssetGroupsSettings } from './AssetGroupsSettings';
+import { SafetySettings } from '@/pages/safety/SafetySettings';
 import { previewNumber } from './numbering';
 import { locationOptions } from '@/components/LocationPicker';
 import { confirmDelete } from '@/components/confirm';
@@ -86,6 +87,7 @@ export function SettingsPage() {
     { value: 'asset-health', label: t('healthSettings.title'), show: can(P.settingsManage) },
     { value: 'stock-optimisation', label: t('stockSettings.title'), show: can(P.settingsManage) },
     { value: 'asset-groups', label: t('assetGroups.title'), show: can(P.assetsView) },
+    { value: 'safety', label: t('settings.safety'), show: can(P.permitsManage) },
     { value: 'bulletin', label: t('bulletin.title'), show: can(P.bulletinManage) },
     { value: 'cost-centres', label: t('costCentres.title'), show: can(P.woView) || can(P.settingsManage) },
     { value: 'purchasing', label: t('settings.purchasingTab'), show: can(P.settingsManage) },
@@ -137,6 +139,7 @@ export function SettingsPage() {
         <Tabs.Panel value="asset-health"><HealthSettings /></Tabs.Panel>
         <Tabs.Panel value="stock-optimisation"><StockSettings /></Tabs.Panel>
         <Tabs.Panel value="asset-groups"><AssetGroupsSettings editable={can(P.assetsEdit)} /></Tabs.Panel>
+        <Tabs.Panel value="safety"><SafetySettings /></Tabs.Panel>
         <Tabs.Panel value="bulletin"><BulletinSettings /></Tabs.Panel>
         <Tabs.Panel value="cost-centres"><CostCentresSettings editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="purchasing"><PurchasingSettings /></Tabs.Panel>

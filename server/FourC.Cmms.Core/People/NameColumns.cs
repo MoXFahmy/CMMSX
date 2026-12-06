@@ -7,6 +7,7 @@ using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Purchasing;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 
 namespace FourC.Cmms.Core.People;
@@ -50,6 +51,23 @@ public static class NameColumns
         // 0.38.0: who proposed a change to stock levels, and who approved or rejected it.
         (typeof(StockLevelChange), nameof(StockLevelChange.ProposedByName), nameof(StockLevelChange.ProposedById)),
         (typeof(StockLevelChange), nameof(StockLevelChange.DecidedByName), nameof(StockLevelChange.DecidedById)),
+        // 0.40.0: everyone a permit names (the holder is a name only), who locked, checked, removed and signed off each isolation row, who took a
+        // gas test, who signed a permit, and who added a safety plan item. A signature's role name is a role, not a person.
+        (typeof(Permit), nameof(Permit.RequestedByName), nameof(Permit.RequestedById)),
+        (typeof(Permit), nameof(Permit.ApprovedByName), nameof(Permit.ApprovedById)),
+        (typeof(Permit), nameof(Permit.IssuedByName), nameof(Permit.IssuedById)),
+        (typeof(Permit), nameof(Permit.SuspendedByName), nameof(Permit.SuspendedById)),
+        (typeof(Permit), nameof(Permit.ClosedByName), nameof(Permit.ClosedById)),
+        (typeof(Permit), nameof(Permit.CancelledByName), nameof(Permit.CancelledById)),
+        (typeof(Permit), nameof(Permit.HolderName), null),
+        (typeof(WorkOrderIsolation), nameof(WorkOrderIsolation.AppliedByName), nameof(WorkOrderIsolation.AppliedById)),
+        (typeof(WorkOrderIsolation), nameof(WorkOrderIsolation.VerifiedByName), nameof(WorkOrderIsolation.VerifiedById)),
+        (typeof(WorkOrderIsolation), nameof(WorkOrderIsolation.RemovedByName), nameof(WorkOrderIsolation.RemovedById)),
+        (typeof(WorkOrderIsolation), nameof(WorkOrderIsolation.SignedOffByName), nameof(WorkOrderIsolation.SignedOffById)),
+        (typeof(PermitGasTest), nameof(PermitGasTest.TakenByName), nameof(PermitGasTest.TakenById)),
+        (typeof(PermitSignature), nameof(PermitSignature.SignedByName), nameof(PermitSignature.SignedById)),
+        (typeof(PmTaskSafetyItem), nameof(PmTaskSafetyItem.AddedByName), nameof(PmTaskSafetyItem.AddedById)),
+        (typeof(AssetSafetyItem), nameof(AssetSafetyItem.AddedByName), nameof(AssetSafetyItem.AddedById)),
         (typeof(UnitMovement), nameof(UnitMovement.ByName), nameof(UnitMovement.ByUserId)),
         (typeof(Attachment), nameof(Attachment.SignedBy), null),
         (typeof(AiCall), nameof(AiCall.UserName), nameof(AiCall.UserId)),

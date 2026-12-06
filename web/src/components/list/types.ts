@@ -14,4 +14,4 @@ export type FilterDef = { keys: string[]; label: string; format?: (values: strin
 
 export type SavedView = { id: string; name: string; query: string; hiddenColumns: string[]; isDefault: boolean; pinnedToHome?: boolean };
 
-export type BulkResult = { updated: number; skipped: { id: string; number: string; reason: string }[] };
+export type BulkResult = { updated: number; skipped: { id: string; number: string; reason: string }[]; /** 0.40.0: rows asked to start that went On hold instead (not counted as updated). */ held?: { id: string; number: string; reason: string }[] };

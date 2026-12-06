@@ -104,7 +104,7 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
         <span className="tech-step-num" data-done={isDone}>{isDone ? <IconCheck size={18} stroke={3} aria-hidden /> : n}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Group gap={6} wrap="nowrap" align="flex-start" mih={32}>
-            {s.beforeStart && <IconShieldCheck size={18} color="var(--cmx-warning)" style={{ marginTop: 5, flexShrink: 0 }} aria-label={t('tech.safety')} />}
+            {s.beforeStart && <IconShieldCheck size={18} color="var(--cmx-warning)" style={{ marginTop: 5, flexShrink: 0 }} aria-label={t('tech.safety.title')} />}
             {locked && <IconLock size={16} style={{ marginTop: 6, flexShrink: 0 }} />}
             <Text fz={15} lh="22px" className="tech-step-text" style={{ flex: 1, paddingTop: 5 }}>{s.description}</Text>
             {s.followUpNumber && <span style={{ marginTop: 6 }}><StatusChip tone="warning" label={t('checklist.followUp', { number: s.followUpNumber })} /></span>}

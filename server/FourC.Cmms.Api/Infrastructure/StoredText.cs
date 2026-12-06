@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
+using FourC.Cmms.Core.Safety;
 
 namespace FourC.Cmms.Api.Infrastructure;
 
@@ -14,7 +15,7 @@ namespace FourC.Cmms.Api.Infrastructure;
 /// a request's automatic approval). They stay stored exactly as written (searches and old rows rely on it), so rows written before 0.29.2
 /// show in Arabic too. Their columns also hold what people typed: that text never matches a form and is shown as written, even when it
 /// happens to be a phrase the catalogue knows. Inside a form the values (a name, a number, a code, a date, a person's own words) are shown
-/// as written.</item>
+/// as written, apart from those CMX wrote itself (a reopen hold note's gate items, 0.40.0).</item>
 /// <item><see cref="PmForms"/> / <see cref="PmResult"/>: PM generation results, never stored, only returned by the PM endpoints
 /// (<c>PmGenerator.Shown</c>). Here a value can itself be a line CMX wrote (a skip reason, an asset status) and is translated in turn.</item>
 /// </list>
@@ -49,6 +50,13 @@ public static partial class StoredText
         "Unit {0} fitted to {1}", "Unit {0} removed", "Unit {0} sent for repair", "Unit {0} back from repair", "Unit {0} scrapped",
         // Shipments between stores (0.34.0).
         "Shipment {0} to {1}", "Shipment {0} from {1}", "Shipment {0} sent back", "Shipment {0} closed short", "Lost in transit, shipment {0}: {1}",
+        // A reopen of finished work held for its permits and locks (0.40.0, B1), alone or after the note the reopen came with.
+        PermitGate.ReopenHeld, PermitGate.ReopenHeldAfterNote,
+        // Running work put on hold by SafetyHold (0.40.0): a permit or lock added, a permit suspended or closed.
+        PermitGate.AddedHeld, PermitGate.SuspendedHeld, PermitGate.ClosedHeld,
+        // A plan copied onto a work order made in the background with isolation points left out for being on another site (0.40.0, B6): the
+        // sentence alone, or after the note the work order was made with.
+        PermitGate.Skipped, PermitGate.SkippedAfterNote,
     ];
 
     /// <summary>PM generation results and their reasons (<c>PmGenerator</c>): never stored, so never matched against a note column.</summary>
@@ -60,19 +68,46 @@ public static partial class StoredText
         "No next date: its calendars have no dates after {0}.",
     ];
 
-    /// <summary>PM forms whose value is itself a line CMX wrote (a PM skip reason, an asset status), translated in turn.</summary>
-    private static readonly HashSet<string> ValuesTranslated = ["Skipped: {0}", "Waiting: {0}", "the asset is {0}"];
+    /// <summary>How a value inside a form is shown.</summary>
+    private enum Value
+    {
+        /// <summary>As written: a name, a number, a code, a date, a person's own words (every value not listed in <see cref="Values"/>).</summary>
+        Written,
+        /// <summary>A line CMX wrote (a PM skip reason, an asset status), translated in turn.</summary>
+        Translated,
+        /// <summary>The note a change came with: a stored line in its turn ("Refused by Rana: Still flickers"), else as written.</summary>
+        Note,
+        /// <summary>The gate's items ("Hot work: PTW-00001 is requested, not issued; MCC-2: not applied"), each translated; the names and numbers in them as written.</summary>
+        Items,
+        /// <summary>A count, as written. It is matched as one word, so the note in front of it keeps all of its words ("Generated from PM PM-0004 2 …").</summary>
+        Count,
+    }
 
-    private sealed record Form(Regex Pattern, string Arabic, bool TranslateValues);
+    /// <summary>The forms with values that aren't simply written, by hole ({0} first).</summary>
+    private static readonly Dictionary<string, Value[]> Values = new()
+    {
+        ["Skipped: {0}"] = [Value.Translated], ["Waiting: {0}"] = [Value.Translated], ["the asset is {0}"] = [Value.Translated],
+        [PermitGate.ReopenHeld] = [Value.Items], [PermitGate.ReopenHeldAfterNote] = [Value.Note, Value.Items],
+        [PermitGate.SkippedAfterNote] = [Value.Note, Value.Count],
+        // The suspend reason: CMX's own ("Validity ended", "Gas test out of limits: …") in the reader's language, a person's as written (0.40.0).
+        [PermitGate.SuspendedHeld] = [Value.Written, Value.Translated],
+    };
+
+    private sealed record Form(Regex Pattern, string Arabic, Value[] Values);
 
     /// <summary>The forms with the most fixed text first, so "Refused by {0}" doesn't take "Refused by {0}: {1}"'s lines.</summary>
     private static Form[] Compile(IEnumerable<string> forms) => forms
         .OrderByDescending(f => Hole().Replace(f, "").Length)
-        .Select(f => new Form(
-            new Regex("^" + Hole().Replace(Regex.Escape(f).Replace(@"\{", "{"), h => $"(?<p{h.Groups[1].Value}>.+?)") + "$",
-                RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
-            Translator.T(f, "ar"), // the form is its own key: this is its Arabic, {0}… kept
-            ValuesTranslated.Contains(f)))
+        .Select(f =>
+        {
+            var values = Values.GetValueOrDefault(f) ?? [];
+            string Pattern(Match h) => values.ElementAtOrDefault(int.Parse(h.Groups[1].Value)) == Value.Count ? @"\S+" : ".+?";
+            return new Form(
+                new Regex("^" + Hole().Replace(Regex.Escape(f).Replace(@"\{", "{"), h => $"(?<p{h.Groups[1].Value}>{Pattern(h)})") + "$",
+                    RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)),
+                Translator.T(f, "ar"), // the form is its own key: this is its Arabic, {0}… kept
+                values);
+        })
         .ToArray();
 
     private static readonly Form[] Stored = Compile(Forms);
@@ -80,7 +115,8 @@ public static partial class StoredText
 
     /// <summary>
     /// A stored line in the reader's language (or <paramref name="language"/>); anything that isn't one of <see cref="Forms"/> as it is.
-    /// For note columns (history, decision and stock notes) and activity summaries; values inside a form are never translated.
+    /// For note columns (history, decision and stock notes) and activity summaries; values inside a form are shown as written, apart from
+    /// a reopen hold note's gate items and the note in front of them (<see cref="Value"/>).
     /// </summary>
     [return: NotNullIfNotNull(nameof(english))]
     public static string? Show(string? english, string? language = null) => Shown(Stored, english, language);
@@ -103,7 +139,13 @@ public static partial class StoredText
             return Hole().Replace(form.Arabic, h =>
             {
                 var value = m.Groups["p" + h.Groups[1].Value].Value;
-                return form.TranslateValues && depth < 2 ? Arabic(forms, value, depth + 1) ?? Translator.T(value, "ar") : value;
+                return depth >= 2 ? value : form.Values.ElementAtOrDefault(int.Parse(h.Groups[1].Value)) switch
+                {
+                    Value.Translated => Arabic(forms, value, depth + 1) ?? Translator.T(value, "ar"),
+                    Value.Note => Arabic(forms, value, depth + 1) ?? value,
+                    Value.Items => Translator.Inner(value, "ar"),
+                    _ => value,
+                };
             });
         }
         return null;

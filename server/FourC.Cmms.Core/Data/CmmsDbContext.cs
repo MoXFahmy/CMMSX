@@ -14,6 +14,7 @@ using FourC.Cmms.Core.Platform;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Purchasing;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 using FourC.Cmms.Core.Settings;
 using FourC.Cmms.Core.Tenancy;
@@ -115,6 +116,18 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<FailureModeTask> FailureModeTasks => Set<FailureModeTask>();
     public DbSet<FmeaProposal> FmeaProposals => Set<FmeaProposal>();
     public DbSet<FmeaProposalItem> FmeaProposalItems => Set<FmeaProposalItem>();
+    /// <summary>0.40.0: permits to work, lock-out and hazards: the libraries (hazards, permit types, isolation points), the safety plans of
+    /// templates and assets, a work order's own copy (required permit types, isolation rows) and the permits with their gas tests and signatures.</summary>
+    public DbSet<Hazard> Hazards => Set<Hazard>();
+    public DbSet<PermitType> PermitTypes => Set<PermitType>();
+    public DbSet<IsolationPoint> IsolationPoints => Set<IsolationPoint>();
+    public DbSet<PmTaskSafetyItem> PmTaskSafetyItems => Set<PmTaskSafetyItem>();
+    public DbSet<AssetSafetyItem> AssetSafetyItems => Set<AssetSafetyItem>();
+    public DbSet<WorkOrderPermitRequirement> WorkOrderPermitRequirements => Set<WorkOrderPermitRequirement>();
+    public DbSet<WorkOrderIsolation> WorkOrderIsolations => Set<WorkOrderIsolation>();
+    public DbSet<Permit> Permits => Set<Permit>();
+    public DbSet<PermitGasTest> PermitGasTests => Set<PermitGasTest>();
+    public DbSet<PermitSignature> PermitSignatures => Set<PermitSignature>();
     public DbSet<AssetGroup> AssetGroups => Set<AssetGroup>();
     public DbSet<AssetGroupMember> AssetGroupMembers => Set<AssetGroupMember>();
     public DbSet<Inventory.Unit> Units => Set<Inventory.Unit>();
@@ -598,6 +611,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.ContentType).HasMaxLength(200);
             e.Property(x => x.SignedBy).HasMaxLength(200);
             e.Property(x => x.StorageKey).HasMaxLength(400);
+            e.Property(x => x.SafetyRecord).HasMaxLength(30); // nullable, no default: adding it is a metadata-only change on large tables
             e.HasIndex(x => new { x.TenantId, x.EntityType, x.EntityId });
             e.HasIndex(x => x.WorkOrderTaskId).HasFilter("[WorkOrderTaskId] IS NOT NULL");
             e.HasIndex(x => x.NameplateReadingId).HasFilter("[NameplateReadingId] IS NOT NULL");
@@ -918,6 +932,114 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.Status, x.Kind, x.NextTryAt });
         });
         b.Entity<FmeaProposalItem>(e => e.Property(x => x.PayloadJson).HasColumnType("nvarchar(max)"));
+        // Permits to work, lock-out and hazards (0.40.0). Hazards and permit types are organization-wide (no site filter); an isolation point
+        // belongs to one site. The libraries are soft-deleted, so the plans and work orders that use them keep their links (Restrict). Plan items
+        // and a work order's rows are children: they go with their template, asset or work order. The JSON lists follow PrintLayout.Blocks.
+        b.Entity<Hazard>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(100); e.Property(x => x.NameAr).HasMaxLength(100);
+            e.Property(x => x.Precautions).HasMaxLength(800); e.Property(x => x.PrecautionsAr).HasMaxLength(800);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<PermitType>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(100); e.Property(x => x.NameAr).HasMaxLength(100);
+            e.Property(x => x.GasReadings).HasConversion(JsonConverter<List<GasReading>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<GasReading>>());
+            e.Property(x => x.Questions).HasConversion(JsonConverter<List<PermitQuestion>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<PermitQuestion>>());
+            e.Property(x => x.ExtraSignatures).HasConversion(JsonConverter<List<PermitRole>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<PermitRole>>());
+            e.ToTable(t => t.HasCheckConstraint("CK_PermitTypes_MaxValidityHours", "[MaxValidityHours] BETWEEN 1 AND 168"));
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<IsolationPoint>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.Where).HasMaxLength(300); e.Property(x => x.WhereAr).HasMaxLength(300);
+            e.Property(x => x.VerifyNotes).HasMaxLength(500); e.Property(x => x.VerifyNotesAr).HasMaxLength(500);
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Location>().WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.SiteId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<PmTaskSafetyItem>(e =>
+        {
+            e.Property(x => x.AddedByName).HasMaxLength(200);
+            e.ToTable(t => t.HasCheckConstraint("CK_PmTaskSafetyItems_OneKind",
+                "(CASE WHEN [HazardId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [PermitTypeId] IS NULL THEN 0 ELSE 1 END) = 1"));
+            e.HasOne<PmTask>().WithMany().HasForeignKey(x => x.PmTaskId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Hazard>().WithMany().HasForeignKey(x => x.HazardId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PermitType>().WithMany().HasForeignKey(x => x.PermitTypeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<AssetSafetyItem>(e =>
+        {
+            e.Property(x => x.AddedByName).HasMaxLength(200);
+            e.ToTable(t => t.HasCheckConstraint("CK_AssetSafetyItems_OneKind",
+                "(CASE WHEN [HazardId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [IsolationPointId] IS NULL THEN 0 ELSE 1 END) + (CASE WHEN [PermitTypeId] IS NULL THEN 0 ELSE 1 END) = 1"));
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Hazard>().WithMany().HasForeignKey(x => x.HazardId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<IsolationPoint>().WithMany().HasForeignKey(x => x.IsolationPointId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PermitType>().WithMany().HasForeignKey(x => x.PermitTypeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<WorkOrderPermitRequirement>(e =>
+        {
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PermitType>().WithMany().HasForeignKey(x => x.PermitTypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.WorkOrderId, x.PermitTypeId }).IsUnique();
+        });
+        // A work order's isolation rows copy the point as it was; two phones can change one row, so it has a row version of its own.
+        b.Entity<WorkOrderIsolation>(e =>
+        {
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.Where).HasMaxLength(300); e.Property(x => x.WhereAr).HasMaxLength(300);
+            e.Property(x => x.LockNumber).HasMaxLength(30);
+            e.Property(x => x.AppliedByName).HasMaxLength(200); e.Property(x => x.VerifiedByName).HasMaxLength(200);
+            e.Property(x => x.RemovedByName).HasMaxLength(200); e.Property(x => x.SignedOffByName).HasMaxLength(200);
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<IsolationPoint>().WithMany().HasForeignKey(x => x.IsolationPointId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.WorkOrderId, x.IsolationPointId }).IsUnique();
+        });
+        // A permit is a record of its own (soft-deleted), so it holds on to its work order, site, type and holder (Restrict). A work order holds
+        // one live permit (Requested, Approved, Issued or Suspended) per type.
+        b.Entity<Permit>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Number).HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.RequestedByName).HasMaxLength(200); e.Property(x => x.ApprovedByName).HasMaxLength(200);
+            e.Property(x => x.IssuedByName).HasMaxLength(200); e.Property(x => x.SuspendedByName).HasMaxLength(200);
+            e.Property(x => x.ClosedByName).HasMaxLength(200); e.Property(x => x.CancelledByName).HasMaxLength(200);
+            e.Property(x => x.SuspendReason).HasMaxLength(500); e.Property(x => x.CloseNote).HasMaxLength(500); e.Property(x => x.CancelReason).HasMaxLength(500);
+            e.Property(x => x.HolderName).HasMaxLength(200); e.Property(x => x.HolderPhone).HasMaxLength(50);
+            e.Property(x => x.Answers).HasConversion(JsonConverter<List<PermitAnswerItem>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<PermitAnswerItem>>());
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Site>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PermitType>().WithMany().HasForeignKey(x => x.PermitTypeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.HolderEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Supplier>().WithMany().HasForeignKey(x => x.HolderCompanyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
+            e.HasIndex(x => new { x.TenantId, x.Status, x.ValidTo });
+            e.HasIndex(x => new { x.TenantId, x.SiteId, x.Status });
+            e.HasIndex(x => new { x.WorkOrderId, x.PermitTypeId }, "UX_Permits_LivePerType").IsUnique().HasFilter("[Status] IN (1,2,3,4) AND [IsDeleted] = 0");
+        });
+        b.Entity<PermitGasTest>(e =>
+        {
+            e.Property(x => x.TakenByName).HasMaxLength(200);
+            e.Property(x => x.Instrument).HasMaxLength(100);
+            e.Property(x => x.Readings).HasConversion(JsonConverter<List<GasValue>>()).HasDefaultValueSql("'[]'").Metadata.SetValueComparer(JsonComparer<List<GasValue>>());
+            e.HasOne<Permit>().WithMany().HasForeignKey(x => x.PermitId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<PermitSignature>(e =>
+        {
+            e.Property(x => x.RoleName).HasMaxLength(60);
+            e.Property(x => x.SignedByName).HasMaxLength(200);
+            e.HasOne<Permit>().WithMany().HasForeignKey(x => x.PermitId).OnDelete(DeleteBehavior.Cascade);
+        });
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>
         {
@@ -1642,6 +1764,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
                 && e.LocationId != null && CurrentBranchPaths!.Any(p => e.Location!.Path.StartsWith(p)));
         }
         b.Entity<Store>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
+        // 0.40.0: an isolation point belongs to one site (no branch limit, like a store).
+        b.Entity<IsolationPoint>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
         b.Entity<WorkOrderGroup>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
         b.Entity<PurchaseOrder>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
         b.Entity<Team>().HasQueryFilter(SiteFilter, e => e.SiteId == null || CurrentSiteIds!.Contains(e.SiteId.Value));
@@ -1708,6 +1832,15 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<FourC.Cmms.Core.Contracts.ContractAmendment>().HasQueryFilter(SiteFilter, x => Contracts.Any(c => c.Id == x.ContractId));
         b.Entity<FourC.Cmms.Core.Contracts.ContractAsset>().HasQueryFilter(SiteFilter, x => Contracts.Any(c => c.Id == x.ContractId));
         b.Entity<StockReservation>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
+        // 0.40.0: a permit follows its work order (so branch limits hold); an asset's plan items follow the asset; a work order's required permit
+        // types and isolation rows follow it; a permit's gas tests and signatures follow the permit. A template's plan items are for the whole
+        // organization, like the template.
+        b.Entity<Permit>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
+        b.Entity<AssetSafetyItem>().HasQueryFilter(SiteFilter, x => Assets.Any(a => a.Id == x.AssetId));
+        b.Entity<WorkOrderPermitRequirement>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
+        b.Entity<WorkOrderIsolation>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
+        b.Entity<PermitGasTest>().HasQueryFilter(SiteFilter, x => Permits.Any(p => p.Id == x.PermitId));
+        b.Entity<PermitSignature>().HasQueryFilter(SiteFilter, x => Permits.Any(p => p.Id == x.PermitId));
     }
 
     private static void ConfigureTenantEntity<T>(EntityTypeBuilder<T> e) where T : TenantEntity

@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 
 export type SignatureHandle = { isEmpty(): boolean; toBlob(): Promise<Blob | null> };
 
-/** A box to sign in with a finger or a mouse. */
-export function SignaturePad({ label, ref }: { label: string; ref?: Ref<SignatureHandle> }) {
+/** A box to sign in with a finger or a mouse. `onChange` hears whether the box is empty (0.40.0: the permit dialogs wait for every signature). */
+export function SignaturePad({ label, ref, onChange }: { label: string; ref?: Ref<SignatureHandle>; onChange?: (empty: boolean) => void }) {
   const { t } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const [empty, setEmpty] = useState(true);
+  useEffect(() => { onChange?.(empty); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [empty]);
 
   useEffect(() => {
     const c = canvas.current!;

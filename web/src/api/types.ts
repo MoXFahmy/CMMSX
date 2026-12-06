@@ -412,7 +412,7 @@ export type WorkOrderListItem = {
 /** A work order's checklist step (0.13.0 adds its type, answer, photos and follow-up). */
 export type WorkOrderStep = { id: string; sequence: number; description: string; /** 0.28.0 */ descriptionAr?: string | null; isDone: boolean; doneAt?: string; doneBy?: string; assetId?: string; reading?: string;
   remarks?: string; updatedAt?: string; updatedByName?: string; type: import('@/components/measure').StepType; unit?: string | null; decimals?: number | null;
-  measurementPointId?: string | null; meterId?: string | null; meterName?: string | null; photoRequired: boolean; beforeStart: boolean; followUpKind: FollowUpKind;
+  measurementPointId?: string | null; meterId?: string | null; meterName?: string | null; photoRequired: boolean; beforeStart: boolean; followUpKind: FollowUpKind; /** 0.40.0: the hazard this safety step came from. */ hazardId?: string | null;
   answer?: import('@/components/measure').StepAnswer | null; value?: number | null; textValue?: string | null; level?: import('@/components/measure').MeasureLevel | null;
   photos: { id: string; fileName: string; contentType: string }[]; followUp?: FollowUpLink | null };
 export type WorkOrderDetail = {
@@ -461,6 +461,8 @@ export type WorkOrderDetail = {
   group?: { id: string; number: string; title: string; comments: { id: string; body: string; userName?: string; createdAt: string }[] } | null;
   /** 0.31.0: its code check (null when it has none, or the check is off). */
   codeCheck?: CodeCheck | null;
+  /** 0.40.0: the permit and lock gate as it stands now, and what is still open on its safety plan. */
+  safety?: WorkOrderSafetySummary;
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
@@ -905,3 +907,102 @@ export type PmReviewRow = {
 };
 export type PmReviewResponse = { counts: PmReviewCounts; total: number; rows: PmReviewRow[] };
 export type PmReviewApplyInput = { frequency: number; unit: FrequencyUnit; rowVersion: string };
+
+/** Permits to work, lock-out and hazards (0.40.0): the server writes these names. */
+export const ENERGY_TYPES = ['Electrical', 'Mechanical', 'Hydraulic', 'Pneumatic', 'Chemical', 'Thermal', 'Gravity', 'Process', 'Radiation', 'Other'] as const;
+export const LOCK_TYPES = ['Padlock', 'BreakerLock', 'ValveLock', 'PlugLock', 'BlindFlange', 'Other'] as const;
+export const VERIFY_METHODS = ['TryStart', 'VoltageTest', 'PressureGauge', 'BleedPoint', 'Visual', 'Other'] as const;
+export const PERMIT_STATUSES = ['Requested', 'Approved', 'Issued', 'Suspended', 'Closed', 'Cancelled'] as const;
+export const PERMIT_ANSWERS = ['Yes', 'No', 'NotApplicable'] as const;
+export const PERMIT_SIGNATURE_ROLES = ['Issuer', 'Receiver', 'Extra', 'HandBack', 'CloseIssuer'] as const;
+export type EnergyType = (typeof ENERGY_TYPES)[number];
+export type LockType = (typeof LOCK_TYPES)[number];
+export type VerifyMethod = (typeof VERIFY_METHODS)[number];
+export type PermitStatus = (typeof PERMIT_STATUSES)[number];
+export type PermitAnswer = (typeof PERMIT_ANSWERS)[number];
+export type PermitSignatureRole = (typeof PERMIT_SIGNATURE_ROLES)[number];
+
+/** A gas reading a permit type asks for; a limit left out is not checked. */
+export type GasReading = { name: string; nameAr: string | null; unit: string; min: number | null; max: number | null };
+export type PermitQuestion = { text: string; textAr: string | null };
+export type PermitRole = { name: string; nameAr: string | null };
+
+export type Hazard = {
+  id: string; code: string; name: string; nameAr: string | null; precautions: string | null; precautionsAr: string | null; isActive: boolean; rowVersion: string;
+};
+export type PermitTypeRow = {
+  id: string; code: string; name: string; nameAr: string | null; gasTestRequired: boolean; gasReadings: GasReading[]; maxValidityHours: number; needsApproval: boolean;
+  questions: PermitQuestion[]; extraSignatures: PermitRole[]; isActive: boolean; sequence: number; rowVersion: string;
+};
+export type IsolationPointRow = {
+  id: string; siteId: string; siteName: string | null; assetId: string | null; assetName: string | null; locationId: string | null; locationName: string | null; code: string;
+  where: string; whereAr: string | null; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod; verifyNotes: string | null; verifyNotesAr: string | null;
+  fromAi: boolean; isActive: boolean; rowVersion: string;
+};
+/** What "Add the standard list" added. */
+export type StandardListResult = { hazardsAdded: number; permitTypesAdded: number };
+
+/** An item of a template's, an asset's or a work order's safety plan, named in the reader's language. */
+export type PlanItem = {
+  id: string; sequence: number; kind: 'hazard' | 'permitType' | 'isolationPoint'; hazardId: string | null; permitTypeId: string | null; isolationPointId: string | null;
+  code: string; name: string; isActive: boolean; fromAi: boolean; addedByName: string | null; onAnotherSite: boolean; usedBy: string[];
+};
+/** An item to put on a plan: exactly one id. */
+export type PlanItemInput = { hazardId?: string | null; permitTypeId?: string | null; isolationPointId?: string | null; fromAi: boolean };
+
+/** What the AI suggests for a plan: nothing is saved until a person ticks rows. */
+export type SafetySuggestion = {
+  hazards: { id: string; code: string; name: string; reason: string }[];
+  permitTypes: { id: string; code: string; name: string; reason: string }[];
+  points: { id: string; code: string; where: string; reason: string }[];
+  newPoints: { where: string; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod; reason: string }[];
+};
+
+/** A work order's permit and lock gate (0.40.0): the reasons are already worded for the reader. */
+export type WorkOrderSafetySummary = { gate: { reasons: string[]; completeReasons: string[] }; openItems: number; siteLocked: boolean };
+/** A permit as the work order's Safety tab lists it under its permit type. */
+export type SafetyPermit = { id: string; permitTypeId: string; number: string; status: PermitStatus; issuedAt: string | null; validTo: string | null; holderName: string };
+export type SafetyRequirement = { id: string; permitTypeId: string; code: string | null; name: string | null; source: string; permits: SafetyPermit[] };
+/** An isolation row of a work order and its lock's current cycle. */
+export type SafetyIsolation = {
+  id: string; isolationPointId: string; sequence: number; source: string; code: string; where: string; energyType: EnergyType; lockType: LockType; verifyMethod: VerifyMethod;
+  lockNumber: string | null; appliedAt: string | null; appliedByName: string | null; verifiedAt: string | null; verifiedByName: string | null;
+  removedAt: string | null; removedByName: string | null; signedOffAt: string | null; signedOffByName: string | null; sharedWith: string[]; rowVersion: string;
+};
+export type SafetyHazard = { stepId: string; hazardId: string; sequence: number; code: string | null; name: string | null; description: string; answered: boolean };
+/** GET /work-orders/{id}/safety: the Safety tab. */
+export type WorkOrderSafety = { hazards: SafetyHazard[]; requirements: SafetyRequirement[]; isolations: SafetyIsolation[]; planHasMore: boolean; gate: WorkOrderSafetySummary['gate'] };
+
+/** A row of the permit list (GET /permits). */
+export type PermitRow = {
+  id: string; number: string; status: PermitStatus; permitTypeId: string; typeCode: string; typeName: string; workOrderId: string; workOrderNumber: string; workOrderTitle: string;
+  siteId: string; siteName: string; holderName: string; requestedAt: string; issuedAt: string | null; validTo: string | null; timesSuspended: number;
+};
+/** A reading of a gas test with the limits it was held to. */
+export type GasValue = { name: string; unit: string; min: number | null; max: number | null; value: number };
+export type PermitAnswerItem = { text: string; textAr: string | null; answer: PermitAnswer };
+export type PermitGasTest = { id: string; takenAt: string; takenByName: string; instrument: string | null; readings: GasValue[]; passed: boolean };
+export type PermitSignature = { id: string; round: number; role: PermitSignatureRole; roleName: string | null; signedByName: string; signedAt: string; attachmentId: string | null };
+export type PermitHistory = {
+  requestedAt: string; requestedByName: string; approvedAt: string | null; approvedByName: string | null; issuedAt: string | null; issuedByName: string | null; firstIssuedAt: string | null;
+  validTo: string | null; suspendedAt: string | null; suspendedByName: string | null; suspendReason: string | null; closedAt: string | null; closedByName: string | null; closeNote: string | null;
+  cancelledAt: string | null; cancelledByName: string | null; cancelReason: string | null; timesSuspended: number; timesExpired: number;
+};
+/** GET /permits/{id}: the permit, its type, history, gas tests and signatures, and the moves the reader may make. */
+export type PermitDetail = {
+  id: string; number: string; status: PermitStatus; description: string | null; round: number; rowVersion: string; type: PermitTypeRow;
+  workOrder: { id: string; number: string; title: string; status: WorkOrderStatus }; site: { id: string; name: string }; area: { id: string; name: string } | null; asset: { id: string; name: string } | null;
+  holder: { employeeId: string | null; companyId: string | null; companyName: string | null; name: string; phone: string | null }; history: PermitHistory;
+  gasTests: PermitGasTest[]; signatures: PermitSignature[]; answers: PermitAnswerItem[];
+  canApprove: boolean; canIssue: boolean; canSuspend: boolean; canClose: boolean; canCancel: boolean;
+};
+
+/** GET /permits/board: the live permits by site and area. `endsInMinutes` is negative once an Issued permit is past its end: read `expired` first. */
+export type BoardConflict = { permitId: string; number: string; pointCode: string };
+export type BoardPermit = {
+  id: string; number: string; typeName: string; status: PermitStatus; expired: boolean; workOrderId: string; workOrderNumber: string; assetName: string | null; holderName: string;
+  holderCompany: string | null; validTo: string | null; endsInMinutes: number | null; locksOn: number; locksTotal: number; conflicts: BoardConflict[];
+};
+export type BoardArea = { locationId: string | null; name: string; permits: BoardPermit[] };
+export type BoardSite = { siteId: string; siteName: string; areas: BoardArea[] };
+export type PermitBoardView = { sites: BoardSite[] };

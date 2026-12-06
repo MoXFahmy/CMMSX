@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Features.Support;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
@@ -17,7 +18,7 @@ public static class AlertEndpoints
         api.MapGet("/alerts", async (CmmsDbContext db, HttpContext http, PermissionService perms, AccessService access, ITenantContext ctx, CancellationToken ct) =>
         {
             var mine = await perms.GetAsync(Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-            int? overdue = null, myOverdue = null, triage = null, lowStock = null, approvals = null, contracts = null, endingLife = null;
+            int? overdue = null, myOverdue = null, triage = null, lowStock = null, approvals = null, contracts = null, endingLife = null, permitsWaiting = null;
             if (mine.Contains(Permissions.WorkOrdersView))
             {
                 // The same rule as the work order list's "late" filter.
@@ -46,10 +47,17 @@ public static class AlertEndpoints
             if (mine.Contains(Permissions.ContractsView))
                 // Contracts in their alert window (0.17.0), the ones the person's sites let them see.
                 contracts = await ContractEndpoints.NeedingAttention(db.Contracts, await ContractEndpoints.TodayAsync(db, ct)).CountAsync(ct);
+            // Permits waiting for me (0.40.0): to approve (not my own request) and to issue, on my sites, by the rule of the permit list's "waiting for me".
+            if (mine.Contains(Permissions.PermitsApprove) || mine.Contains(Permissions.PermitsIssue))
+            {
+                var userId = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                var held = await PermitNotices.EmployeesOfAsync(db, db.CurrentTenantId!.Value, userId, ct);
+                permitsWaiting = await PermitNotices.WaitingFor(db.Permits, db.PermitTypes, held, mine, userId).CountAsync(ct);
+            }
             // 0.30.1: the CWorks people inside the organization now, for the banner (the web leaves the operator's own name out).
             var visitors = await SupportVisits.ActiveNamesAsync(db, db.CurrentTenantId!.Value, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { SupportVisits = visitors, OverdueWorkOrders = overdue, MyOverdueWorkOrders = myOverdue, RequestsToTriage = triage, PartsBelowReorder = lowStock, WaitingForMyApproval = approvals,
-                ContractsNeedingAttention = contracts, UnitsEndingLife = endingLife });
+                ContractsNeedingAttention = contracts, UnitsEndingLife = endingLife, PermitsWaitingForMe = permitsWaiting });
         }).WithTags("Alerts").RequireAuthorization();
     }
 }

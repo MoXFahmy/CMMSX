@@ -17,6 +17,16 @@ describe('completing again', () => {
     expect(alreadySigned('Nobody', files, queue, 'w1')).toBe(false);
   });
 
+  it('does not take the lock sign-off for the technician\'s own completion signature, queued or saved', () => {
+    const queue = [q('s1', { type: 'photo.add', state: 'waiting', payload: { kind: 'signature', purpose: 'isolations-removed' } })];
+    expect(alreadySigned('Tess Tech', [], queue, 'w1', 'Tess Tech')).toBe(false);
+    // Saved: told by the server's safety-record marker, whichever route (phone or web) and file name it came with.
+    expect(alreadySigned('Tess Tech', [{ isSignature: true, signedBy: 'Tess Tech', fileName: 'signature-locks.png', safetyRecord: 'lock-sign-off' }], [], 'w1', 'Tess Tech')).toBe(false);
+    expect(alreadySigned('Tess Tech', [{ isSignature: true, signedBy: 'Tess Tech', fileName: 'signature.png', safetyRecord: 'lock-sign-off' }], [], 'w1', 'Tess Tech')).toBe(false);
+    expect(alreadySigned('Tess Tech', [{ isSignature: true, signedBy: 'Tess Tech', fileName: 'signature-locks.png', safetyRecord: null }], [], 'w1')).toBe(true);
+    expect(alreadySigned('Tess Tech', [{ isSignature: true, signedBy: 'Tess Tech', fileName: 'signature-technician.png' }], [], 'w1')).toBe(true);
+  });
+
   it('finds the earlier completions of this job that were refused', () => {
     const queue = [q('a', {}), q('b', { state: 'waiting' }), q('c', { workOrderId: 'w2' }), q('d', { payload: { status: 'OnHold' } })];
     expect(staleCompletions(queue, 'w1').map((c) => c.clientId)).toEqual(['a']);
