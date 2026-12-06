@@ -69,40 +69,23 @@ public static class QualificationCheck
         QualificationRules.JobDay(w.PlannedStart, w.DueDate, await TodayAsync(db, now, ct));
 
     /// <summary>
-    /// What the work order needs. <paramref name="unsaved"/>: the work order is being made in this request, so its own list is <c>w.QualificationIds</c>
-    /// and its requirements are the rows this request added (the safety copy just made); otherwise both are read saved, lifted
-    /// (<see cref="QualificationRows.LoadAsync"/>). Empty at once, after one query, when the organization has no active qualification.
+    /// What the work order needs. Saved work (<paramref name="unsavedTypeIds"/> null): its own list and its requirements, read lifted
+    /// (<see cref="QualificationRows.LoadAsync"/>). A work order being made in this request: its own list is <c>w.QualificationIds</c> and its
+    /// requirements are <paramref name="unsavedTypeIds"/>, which the caller knows (at creation <see cref="SafetyCopyResult.TypeIds"/>); the change
+    /// tracker is never read, so the cost doesn't grow with what a long-lived context tracks. Empty at once, after one query, when the organization
+    /// has no active qualification.
     /// </summary>
-    public static async Task<IReadOnlyList<QualificationNeed>> NeedsAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct, bool unsaved = false)
+    public static async Task<IReadOnlyList<QualificationNeed>> NeedsAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct,
+        IReadOnlyCollection<Guid>? unsavedTypeIds = null)
     {
         if (!await AnySetUpAsync(db, ct)) return [];
         var tenantId = w.TenantId != Guid.Empty ? w.TenantId : db.CurrentTenantId ?? Guid.Empty;
-        if (!unsaved)
+        if (unsavedTypeIds is null)
         {
             var rows = await QualificationRows.LoadAsync(db, tenantId, w.Id, ct);
             return await MergeAsync(db, rows.Own, rows.PermitTypes, ct);
         }
-        return await MergeAsync(db, w.QualificationIds ?? [], await QualificationRows.TypesAsync(db, tenantId, AddedTypeIds(db, w.Id), ct), ct);
-    }
-
-    /// <summary>
-    /// The permit types this request required of a new work order (Added rows; no navigation leads to them, so they are known without detection).
-    /// Read with DetectChanges off, as the safety copy reads its own rows: a pass over everything a long-lived context tracks is what it must not cost.
-    /// </summary>
-    private static List<Guid> AddedTypeIds(CmmsDbContext db, Guid workOrderId)
-    {
-        var tracker = db.ChangeTracker;
-        var detect = tracker.AutoDetectChangesEnabled;
-        tracker.AutoDetectChangesEnabled = false;
-        try
-        {
-            return tracker.Entries<Core.Safety.WorkOrderPermitRequirement>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId)
-                .Select(e => e.Entity.PermitTypeId).Distinct().ToList();
-        }
-        finally
-        {
-            tracker.AutoDetectChangesEnabled = detect;
-        }
+        return await MergeAsync(db, w.QualificationIds ?? [], await QualificationRows.TypesAsync(db, tenantId, unsavedTypeIds, ct), ct);
     }
 
     /// <summary>
@@ -159,9 +142,10 @@ public static class QualificationCheck
         return problems.Count == 0 ? CheckResult.None : new CheckResult(problems);
     }
 
+    /// <summary>Who of <paramref name="employeeIds"/> lacks a need of the work order (<see cref="NeedsAsync"/>, with the same <paramref name="unsavedTypeIds"/>).</summary>
     public static async Task<CheckResult> ForWorkOrderAsync(CmmsDbContext db, WorkOrder w, IReadOnlyCollection<Guid> employeeIds, DateOnly day, CancellationToken ct,
-        bool unsaved = false) =>
-        employeeIds.Count == 0 ? CheckResult.None : await CheckAsync(db, await NeedsAsync(db, w, ct, unsaved), employeeIds, day, ct);
+        IReadOnlyCollection<Guid>? unsavedTypeIds = null) =>
+        employeeIds.Count == 0 ? CheckResult.None : await CheckAsync(db, await NeedsAsync(db, w, ct, unsavedTypeIds), employeeIds, day, ct);
 
     /// <summary>A list as a work order keeps it: each id once, in order, and null for none.</summary>
     internal static List<Guid>? Union(IEnumerable<IEnumerable<Guid>?> lists)
@@ -209,29 +193,42 @@ public static class QualificationCheck
 
     // ---------------- POST /qualifications/check ----------------
 
+    /// <summary>At most this many people per check (the existing "Choose at most {0} people." text).</summary>
+    internal const int MaxCheckedPeople = 100;
+    private const string TooManyPeople = "Choose at most {0} people.";
+
     /// <summary>
     /// The check before saving (the work order form, the assign dialogs): for each person, "block", "warn" or null and the sentences, in the reader's
-    /// language. With a work order: its saved requirements, its own list replaced by <c>QualificationIds</c> when given. Without: the plan of new work
-    /// (the template, the asset and <c>QualificationIds</c>); <c>SiteId</c> is the new work's site, which the needs don't depend on. The day is
-    /// <c>Day</c> when given, else the work order's job day, else today; never before today.
+    /// language. With a work order (found through the person's own filter): its saved requirements, its own list replaced by <c>QualificationIds</c>
+    /// when given. Without: the plan of new work (the template, the asset and <c>QualificationIds</c>); the asset is found through the person's own
+    /// filter, on <c>SiteId</c> (the new work's site) when given, so no one reads the plan of an asset they can't see. The day is <c>Day</c> when
+    /// given, else the work order's job day, else today; never before today. At most <see cref="MaxCheckedPeople"/> people.
     /// </summary>
     internal static void MapCheck(RouteGroupBuilder api)
     {
         api.MapPost("/qualifications/check", async (QualificationCheckInput i, CmmsDbContext db, CancellationToken ct) =>
         {
             var listed = i.QualificationIds?.Distinct().ToList();
+            var people = (i.EmployeeIds ?? []).Distinct().ToList();
+            var w = i.WorkOrderId is { } workOrderId ? await db.WorkOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == workOrderId, ct) : null;
+            if (i.WorkOrderId is not null && w is null) return Results.NotFound();
+            if (w is null && i.SiteId is { } siteId && !await db.Sites.AnyAsync(x => x.Id == siteId, ct)) return Results.NotFound();
+            if (w is null && i.AssetId is { } assetId && !await db.Assets.AnyAsync(x => x.Id == assetId && (i.SiteId == null || x.SiteId == i.SiteId), ct))
+                return Results.NotFound();
+
             var v = new Validator();
-            if (listed is { Count: > QualificationEndpoints.MaxListed }) v.Add("qualificationIds", QualificationRules.TooManyListed);
+            // More than 10 only when the list adds to a work order's longer saved one (a round's copy may hold more); a removal is never refused.
+            if (listed is { Count: > QualificationEndpoints.MaxListed } && listed.Except(w?.QualificationIds ?? []).Any())
+                v.Add("qualificationIds", QualificationRules.TooManyListed);
+            if (people.Count > MaxCheckedPeople) v.Add("employeeIds", string.Format(TooManyPeople, MaxCheckedPeople));
             if (!v.IsValid) return v.Problem();
 
             var now = DateTimeOffset.UtcNow;
             var today = await TodayAsync(db, now, ct);
             IReadOnlyList<QualificationNeed> needs;
             DateOnly day;
-            if (i.WorkOrderId is { } workOrderId)
+            if (w is not null)
             {
-                var w = await db.WorkOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == workOrderId, ct);
-                if (w is null) return Results.NotFound();
                 if (await AnySetUpAsync(db, ct))
                 {
                     var rows = await QualificationRows.LoadAsync(db, w.TenantId, w.Id, ct);
@@ -246,7 +243,6 @@ public static class QualificationCheck
                 day = QualificationRules.JobDay(i.Day, null, today);
             }
 
-            var people = (i.EmployeeIds ?? []).Distinct().ToList();
             var check = await CheckAsync(db, needs, people, day, ct);
             return Results.Ok(new
             {

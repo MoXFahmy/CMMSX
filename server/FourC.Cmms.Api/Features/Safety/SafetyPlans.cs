@@ -6,9 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Safety;
 
-/// <summary>What a copy of a safety plan added to a work order, and how many isolation points it left out for being on another site (B6).</summary>
-public sealed record SafetyCopyResult(int Hazards, int Requirements, int Isolations, int SkippedOffSite)
+/// <summary>
+/// What a copy of a safety plan added to a work order, and how many isolation points it left out for being on another site (B6). <c>TypeIds</c>
+/// (0.41.0) are the permit types it required, in order: a work order being made passes them to the qualification check, which reads no change tracker.
+/// </summary>
+public sealed record SafetyCopyResult(int Hazards, int Requirements, int Isolations, int SkippedOffSite, IReadOnlyList<Guid> TypeIds)
 {
+    public static SafetyCopyResult Nothing { get; } = new(0, 0, 0, 0, []);
     public int Added => Hazards + Requirements + Isolations;
 }
 
@@ -55,14 +59,15 @@ public static class SafetyPlans
         // The plans first (at most two small reads): with none, as in an organization that has set up nothing, there is nothing to copy and
         // nothing else is read. Every creation comes here, the PM generator's too, whose one context tracks everything its run has made.
         var sources = await SourcesAsync(db, w, ct);
-        if (sources.Count == 0) return new SafetyCopyResult(0, 0, 0, 0);
+        if (sources.Count == 0) return SafetyCopyResult.Nothing;
         var present = await PresentAsync(db, w, saved: onlyMissing, ct);
         var missing = await MissingAsync(db, w, sources, present, ct);
         var (step, row) = (present.NextStep, present.NextRow);
         foreach (var h in missing.Hazards) db.WorkOrderTasks.Add(HazardStep(h, w.Id, step++));
         foreach (var (typeId, source) in missing.Types) db.WorkOrderPermitRequirements.Add(new WorkOrderPermitRequirement { WorkOrderId = w.Id, PermitTypeId = typeId, Source = source });
         foreach (var (point, source) in missing.Points) db.WorkOrderIsolations.Add(Row(point, w.Id, source, row++));
-        return new SafetyCopyResult(missing.Hazards.Count, missing.Types.Count, missing.Points.Count, missing.SkippedOffSite);
+        return new SafetyCopyResult(missing.Hazards.Count, missing.Types.Count, missing.Points.Count, missing.SkippedOffSite,
+            missing.Types.Select(t => t.TypeId).ToList());
     }
 
     /// <summary>"The template's or asset's plan has items this work order doesn't": "Add from the plan" would add something.</summary>

@@ -8,6 +8,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
+using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -496,6 +497,8 @@ public class QualificationCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
     public async Task Creation_and_generation_add_no_change_tracker_scans()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        // The count before 0.41.0 (07918ec), on these same three paths. It must never be raised to make this test pass: a higher count means
+        // something added a scan of everything the context tracks, once per work order.
         const int Baseline = 4;
         var org = await OrgAsync(fx, emailOn: false);
         var template = await TemplateAsync(org.Admin, "RUN1", ["Look", "Grease"]);
@@ -531,12 +534,120 @@ public class QualificationCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         detections = 0;
         var w = new WorkOrder { Number = "RUN-NEW", Title = "Being made", SiteId = org.Site, PmTaskId = template };
         db.WorkOrders.Add(w);
-        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsaved: true));
+        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsavedTypeIds: []));
         Assert.False(await QualificationCheck.AnySetUpAsync(db, CancellationToken.None));
         await QualificationAsync(org.Admin, "IDLE", "Idle licence");
-        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsaved: true));
-        Assert.Empty((await QualificationCheck.ForWorkOrderAsync(db, w, [Guid.NewGuid()], Today, CancellationToken.None, unsaved: true)).Problems);
+        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, CancellationToken.None, unsavedTypeIds: []));
+        Assert.Empty((await QualificationCheck.ForWorkOrderAsync(db, w, [Guid.NewGuid()], Today, CancellationToken.None, unsavedTypeIds: [])).Problems);
         Assert.Equal(0, detections);
         Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+    }
+
+    /// <summary>
+    /// Fix round 1, Important 1: a work order being made is checked from what the caller passes (at creation, the safety copy's permit types), never
+    /// from the change tracker. A requirement that is only tracked and not passed is not seen; passed, it is.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_check_reads_no_change_tracker()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var elic = await QualificationAsync(org.Admin, "ELIC", "Electrical licence");
+        var elec = await ElecNeedsAsync(org, elic);
+        var template = await TemplateAsync(org.Admin, "TRK", ["Open the panel"]);
+        await Ok(await PlanAsync(org.Admin, $"/api/pm-tasks/{template}/safety-items", elec));
+        var ali = await PersonAsync(org.Admin, "ALI", "Ali Hassan");
+        var ct = CancellationToken.None;
+
+        using var scope = fx.Factory!.Services.CreateScope();
+        var ctx = new FixedTenantContext(org.Tenant, null, "Test");
+        await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), ctx);
+
+        // The copy at creation says which permit types it required.
+        SafetyCopyResult? copy = null;
+        var input = new WorkOrderEndpoints.WorkOrderInput("Panel", null, WorkType.Corrective, WorkPriority.Medium, org.Site, null, null, null, null, null, null, null, null,
+            TemplateId: template);
+        await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, onSafetyCopy: r => copy = r);
+        Assert.Equal([elec], copy!.TypeIds);
+
+        // A work order being made whose requirement is only in the change tracker: not passed, so not seen.
+        var w = new WorkOrder { Number = "TRK-1", Title = "Being made", SiteId = org.Site };
+        db.WorkOrders.Add(w);
+        db.WorkOrderPermitRequirements.Add(new WorkOrderPermitRequirement { WorkOrderId = w.Id, PermitTypeId = elec, Source = SafetySource.Added });
+        Assert.Empty(await QualificationCheck.NeedsAsync(db, w, ct, unsavedTypeIds: []));
+        Assert.Empty((await QualificationCheck.ForWorkOrderAsync(db, w, [ali], Today, ct, unsavedTypeIds: [])).Problems);
+
+        // Passed, it is: the Block need and the person who lacks it.
+        Assert.Equal([new QualificationNeed(elic, QualificationLevel.Block, elec)], await QualificationCheck.NeedsAsync(db, w, ct, unsavedTypeIds: [elec]));
+        var gap = Assert.Single((await QualificationCheck.ForWorkOrderAsync(db, w, [ali], Today, ct, unsavedTypeIds: copy.TypeIds)).Problems);
+        Assert.Equal((ali, elic, QualificationLevel.Block), (gap.EmployeeId, gap.QualificationId, gap.Level));
+    }
+
+    /// <summary>Fix round 1, Minor 1: a round's copy may hold more than 10; removing from it is never refused, adding to it is.</summary>
+    [SkippableFact]
+    public async Task A_longer_copied_list_can_still_be_trimmed()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var ids = new List<Guid>();
+        for (var n = 1; n <= 12; n++) ids.Add(await QualificationAsync(org.Admin, $"Q{n}", $"Licence {n}"));
+        var (eleven, twelfth) = (ids.Take(11).ToArray(), ids[11]);
+        var wo = await WorkAsync(org.Admin, org);
+        await DbAsync(fx, async db =>
+        {
+            var w = await db.WorkOrders.IgnoreQueryFilters().SingleAsync(x => x.Id == wo);
+            w.QualificationIds = [.. eleven]; // as a round's union of template lists can be
+            return await db.SaveChangesAsync();
+        });
+
+        // The check route: the saved 11 are fine, one more is not.
+        await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications/check", new { workOrderId = wo, qualificationIds = eleven, employeeIds = Array.Empty<Guid>() }));
+        Assert.Contains(QualificationRules.TooManyListed, await Bad(await org.Admin.PostAsJsonAsync("/api/qualifications/check",
+            new { workOrderId = wo, qualificationIds = eleven.Append(twelfth).ToArray(), employeeIds = Array.Empty<Guid>() })));
+
+        // The edit: adding (or swapping one in) over 10 is refused and changes nothing; saving the same 11 is fine.
+        Assert.Contains(QualificationRules.TooManyListed, await Bad(await EditListAsync(org.Admin, wo, [.. eleven, twelfth])));
+        Assert.Contains(QualificationRules.TooManyListed, await Bad(await EditListAsync(org.Admin, wo, [.. eleven.Skip(1), twelfth])));
+        Assert.Equal([.. eleven], await ListAsync(wo));
+        await Ok(await EditListAsync(org.Admin, wo, eleven));
+
+        // Removing works, even with an id of the copy deleted since (it isn't looked up again; the list keeps it).
+        await DbAsync(fx, db => db.Qualifications.IgnoreQueryFilters().Where(q => q.Id == eleven[0]).ExecuteUpdateAsync(x => x.SetProperty(q => q.IsDeleted, true)));
+        var ten = eleven.Where(id => id != eleven[5]).ToArray();
+        Assert.Equal(ten, (await Ok(await EditListAsync(org.Admin, wo, ten))).GetProperty("qualificationIds").EnumerateArray().Select(x => x.GetGuid()));
+        Assert.Equal([.. ten], await ListAsync(wo));
+    }
+
+    /// <summary>Fix round 1, Minor 2 and 5: the check route reads the plan only of an asset the person sees (on the site given), and at most 100 people.</summary>
+    [SkippableFact]
+    public async Task The_check_route_reads_only_what_the_person_sees()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var elic = await QualificationAsync(org.Admin, "ELIC", "Electrical licence");
+        var elec = await ElecNeedsAsync(org, elic);
+        var away = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Away", isActive = true })));
+        var hidden = await AssetAsync(org.Admin, away, "Away press");
+        await Ok(await PlanAsync(org.Admin, $"/api/assets/{hidden}/safety-items", elec));
+        var ali = await PersonAsync(org.Admin, "ALI", "Ali Hassan");
+        var local = await UserAsync(fx, org.Admin, "Technician", siteIds: [org.Site]);
+
+        // Someone who sees the asset: its plan blocks Ali.
+        var seen = await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications/check", new { assetId = hidden, siteId = away, employeeIds = new[] { ali } }));
+        Assert.Equal("block", seen.GetProperty("people").EnumerateArray().Single().GetProperty("level").GetString());
+
+        // Someone limited to the first site: not found, with or without the site, so the plan isn't read.
+        Assert.Equal(HttpStatusCode.NotFound, (await local.Client.PostAsJsonAsync("/api/qualifications/check", new { assetId = hidden, employeeIds = new[] { ali } })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await local.Client.PostAsJsonAsync("/api/qualifications/check", new { assetId = hidden, siteId = away, employeeIds = new[] { ali } })).StatusCode);
+        // The asset must be on the site given.
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await org.Admin.PostAsJsonAsync("/api/qualifications/check", new { assetId = hidden, siteId = org.Site, employeeIds = new[] { ali } })).StatusCode);
+
+        // At most 100 people a check.
+        Assert.Contains("Choose at most 100 people.", await Bad(await org.Admin.PostAsJsonAsync("/api/qualifications/check",
+            new { employeeIds = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()).ToArray() })));
+        Assert.Equal(100, (await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications/check",
+            new { employeeIds = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToArray() }))).GetProperty("people").GetArrayLength());
     }
 }

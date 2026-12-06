@@ -45,10 +45,6 @@ public static class QualificationEndpoints
 
     private static bool Stale(byte[] stored, string? sent) => !string.IsNullOrEmpty(sent) && !stored.AsSpan().SequenceEqual(sent.ToVersion());
 
-    /// <summary>The organization's date today.</summary>
-    internal static async Task<DateOnly> TodayAsync(CmmsDbContext db, CancellationToken ct) =>
-        OrganizationTime.Today(DateTimeOffset.UtcNow, await OrganizationTime.ZoneOfAsync(db, ct));
-
     private static object StateView(QualificationState s) => new { s.Status, s.On, s.DaysLeft };
 
     // ---------------- The catalogue ----------------
@@ -146,7 +142,7 @@ public static class QualificationEndpoints
         {
             if (!await db.Employees.AnyAsync(e => e.Id == id, ct)) return Results.NotFound();
             var rows = await db.EmployeeQualifications.AsNoTracking().Where(r => r.EmployeeId == id).ToListAsync(ct);
-            var today = await TodayAsync(db, ct);
+            var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
             var quals = await db.Qualifications.AsNoTracking().Where(q => db.EmployeeQualifications.Any(r => r.EmployeeId == id && r.QualificationId == q.Id)).ToDictionaryAsync(q => q.Id, ct);
             var recordIds = rows.Select(r => r.Id).ToList();
             var files = await db.Attachments.AsNoTracking().Where(a => a.EntityType == RecordFiles && recordIds.Contains(a.EntityId))
@@ -159,7 +155,7 @@ public static class QualificationEndpoints
         api.MapPost("/employees/{id:guid}/qualifications", async (Guid id, EmployeeQualificationInput i, CmmsDbContext db, CancellationToken ct) =>
         {
             if (!await db.Employees.AnyAsync(e => e.Id == id, ct)) return Results.NotFound();
-            var today = await TodayAsync(db, ct);
+            var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
             var (v, q) = await ValidateRecordAsync(db, i, today, ct);
             if (!v.IsValid) return v.Problem();
             var r = new EmployeeQualification { EmployeeId = id, QualificationId = q!.Id };
@@ -176,7 +172,7 @@ public static class QualificationEndpoints
             var r = await db.EmployeeQualifications.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (r is null) return Results.NotFound();
             if (Stale(r.RowVersion, i.RowVersion)) throw new DomainException(Changed, 409);
-            var today = await TodayAsync(db, ct);
+            var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
             var (v, q) = await ValidateRecordAsync(db, i, today, ct);
             if (!v.IsValid) return v.Problem();
             r.QualificationId = q!.Id;
@@ -250,7 +246,7 @@ public static class QualificationEndpoints
         var recordIds = records.Select(r => r.Id).ToList();
         var files = (await db.Attachments.AsNoTracking().Where(a => a.EntityType == RecordFiles && recordIds.Contains(a.EntityId)).OrderBy(a => a.CreatedAt)
             .Select(a => new { a.EntityId, a.Id }).ToListAsync(ct)).ToLookup(a => a.EntityId, a => a.Id);
-        var today = await TodayAsync(db, ct);
+        var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
         var mine = new List<object>();
         foreach (var q in quals.OrderBy(q => q.Name))
         {
@@ -341,7 +337,7 @@ public static class QualificationEndpoints
         var people = await db.Employees.AsNoTracking().Where(e => e.IsActive && memberIds.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var records = (await db.EmployeeQualifications.AsNoTracking().Where(r => memberIds.Contains(r.EmployeeId)).ToListAsync(ct))
             .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToList();
-        var today = await TodayAsync(db, ct);
+        var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
         var active = quals.Values.Where(q => q.IsActive).Select(q => q.Id).ToHashSet();
         foreach (var type in withTeams)
         {

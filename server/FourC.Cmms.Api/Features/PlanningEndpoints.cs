@@ -105,12 +105,14 @@ public static class PlanningEndpoints
             var w = await PlannableAsync(db, id, ct);
             if (w is null) return Results.NotFound();
             var listed = (input.QualificationIds ?? []).Distinct().ToList();
+            var added = listed.Except(w.QualificationIds ?? []).ToList();
+            // Only what the edit adds is limited and looked up: a round's copy may hold more than 10, or an id since deleted, and removing from
+            // it is never refused.
             var v = new Validator();
-            if (listed.Count > QualificationEndpoints.MaxListed) v.Add("qualificationIds", QualificationRules.TooManyListed);
-            else if (listed.Count > 0 && await db.Qualifications.CountAsync(q => listed.Contains(q.Id), ct) != listed.Count) v.Add("qualificationIds", QualificationEndpoints.UnknownQualification);
+            if (listed.Count > QualificationEndpoints.MaxListed && added.Count > 0) v.Add("qualificationIds", QualificationRules.TooManyListed);
+            else if (added.Count > 0 && await db.Qualifications.CountAsync(q => added.Contains(q.Id), ct) != added.Count) v.Add("qualificationIds", QualificationEndpoints.UnknownQualification);
             if (!v.IsValid) return v.Problem();
             if (input.RowVersion is not null) db.Entry(w).Property(x => x.RowVersion).OriginalValue = input.RowVersion.ToVersion();
-            var added = listed.Except(w.QualificationIds ?? []).ToList();
             w.QualificationIds = QualificationCheck.Union([listed]);
             await db.SaveChangesAsync(ct);
 
