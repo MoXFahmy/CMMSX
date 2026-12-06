@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeHoursRequest, checkoutBody, hasHolder, defaultReturnHours, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, timeOutHours, unitOptions } from './tools';
+import { defaultReturnHours, timeOutHours } from '@/lib/toolHours';
+import { changeHoursRequest, checkoutBody, hasHolder, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, unitOptions } from './tools';
 
 describe('planned tool cost', () => {
   it('is planned hours × quantity × the part rate, added up', () => {

@@ -22,7 +22,7 @@ const has = (tree: any, key: string) => typeof find(tree, key) === 'string' || t
 
 describe('phone labels', () => {
   it('names every change the phone sends on the Sync page, in English and Arabic', () => {
-    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate', 'lockout'];
+    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate', 'lockout', 'tool'];
     const sent = [...new Set([...code.matchAll(new RegExp(`(?<!\\bt\\()'((?:${families.join('|')})\\.[a-zA-Z]+)'`, 'g'))].map((m) => m[1]))];
     expect(sent.length).toBeGreaterThan(12);
     const missing = languages.flatMap(([lang, tree]) => [...sent, 'file'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
@@ -49,6 +49,20 @@ describe('phone labels', () => {
     expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'signature', purpose: 'isolations-removed' } })).toBe('tech.change.lockout.signoff');
     expect(changeLabelKey({ type: 'photo.add', payload: { kind: 'signature' } })).toBe('tech.change.photo.add');
     const missing = languages.flatMap(([lang, tree]) => [...types, 'lockout.signoff'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('labels the tool checkout and return on the Sync page, in English and Arabic (0.41.0)', () => {
+    const types = ['tool.checkout', 'tool.return'];
+    types.forEach((type) => expect(changeLabelKey({ type, payload: { unitId: 'u1' } })).toBe(`tech.change.${type}`));
+    const missing = languages.flatMap(([lang, tree]) => types.filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('has every new phone label for qualifications and tools, in English and Arabic (0.41.0)', () => {
+    const keys = [...new Set([...code.matchAll(/\bt\('(tech\.(?:tools|qualifications|crew)\.[a-zA-Z0-9.]+)'/g)].map((m) => m[1]))];
+    expect(keys.length).toBeGreaterThan(15);
+    const missing = languages.flatMap(([lang, tree]) => keys.filter((k) => !has(tree, k)).map((k) => `${lang}: ${k}`));
     expect(missing).toEqual([]);
   });
 

@@ -1,8 +1,8 @@
 import { toolLineCost, toolPartChoices } from '@/pages/people/qualifications';
 
 /**
- * Tools on the work order (0.41.0): planned tool cost, which cost lines come from a tool, and the hours a return starts with: the server's rule
- * (ToolRules.DefaultHours) in the organization's time zone, so what the dialog proposes is what the server would work out.
+ * Tools on the work order (0.41.0): planned tool cost, which cost lines come from a tool and the bodies the dialogs send. The hours a return starts with
+ * (the server's ToolRules.DefaultHours) are in lib/toolHours.ts, shared with the phone.
  */
 
 export type PlannedToolLine = {
@@ -23,33 +23,6 @@ export function plannedToolCost(lines: { plannedHours?: number | null; quantity:
 
 /** A cost line that comes from returning a tool: it can't be edited or deleted from the costs list. */
 export const isToolCost = (cost: { toolCheckoutId?: string | null }): boolean => !!cost.toolCheckoutId;
-
-const QUARTER_MS = 15 * 60 * 1000;
-const MAX_HOURS_PER_DAY = 12;
-
-/** The time a tool was out in hours, rounded up to the next quarter hour; 0 when it came back at or before it went out. */
-export function timeOutHours(outAt: string, backAt: string): number {
-  const ms = new Date(backAt).getTime() - new Date(outAt).getTime();
-  return ms > 0 ? Math.ceil(ms / QUARTER_MS) * 0.25 : 0;
-}
-
-/** The calendar day of a moment in a zone, as a day number (so two moments can be counted in days). */
-function dayNumber(iso: string, zone: string): number {
-  let text: string;
-  // An unknown zone name falls back to the reader's own, as zoned.ts does, instead of throwing while the dialog draws.
-  try { text = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }
-  catch { text = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }
-  const [y, m, d] = text.split('-').map(Number);
-  return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
-}
-
-/** The hours a return starts with: the time out, capped at 12 hours for each calendar day (in the zone) from the out day to the back day, both included. */
-export function defaultReturnHours(outAt: string, now: string, zone: string): number {
-  const out = timeOutHours(outAt, now);
-  if (out === 0) return 0;
-  const days = dayNumber(now, zone) - dayNumber(outAt, zone) + 1;
-  return Math.min(out, MAX_HOURS_PER_DAY * days);
-}
 
 /** The hours box of a return: required (the server reads a blank as no hours and refuses it), so a blank is a field message rather than a rejected save. */
 export const hoursRequired = (hours: number | ''): boolean => hours === '';

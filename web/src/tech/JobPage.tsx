@@ -11,6 +11,8 @@ import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils';
 import { downFor } from '@/components/downtime';
 import { JobUnits } from './JobUnits';
+import { ToolsSection } from './ToolsSection';
+import { crewChanges, crewRowOk, crewRows, mayLogCrew, type LaborPayload } from './crew';
 import { withQueued } from './overlay';
 import { shrink } from '@/components/photos';
 import { dueLabel } from './due';
@@ -45,11 +47,11 @@ export function JobPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const { bundle, places, queue, sent, add, online } = useTech();
+  const { bundle, places, queue, sent, add, addAll, online, fullName } = useTech();
   const base = bundle?.jobs.find((j) => j.id === id);
   // Sent changes first (they are older), then those still waiting.
   const canIssue = bundle?.can?.issueStock ?? true;
-  const job = useMemo(() => (base ? withQueued(base, [...sent, ...queue], { canIssue, points: bundle?.points }) : undefined), [base, sent, queue, canIssue, bundle?.points]);
+  const job = useMemo(() => (base ? withQueued(base, [...sent, ...queue], { canIssue, points: bundle?.points, myName: fullName, me: bundle?.employeeId }) : undefined), [base, sent, queue, canIssue, bundle?.points, fullName, bundle?.employeeId]);
   const siteName = places?.sites?.find((s) => s.id === job?.siteId)?.name;
   const [hoursOpen, setHoursOpen] = useState(false);
   const [holdOpen, setHoldOpen] = useState(false);
@@ -165,6 +167,7 @@ export function JobPage() {
       <StopCard job={job} />
       <JobParts job={job} />
       <JobUnits job={job} />
+      <ToolsSection job={job} />
       <JobActions job={job} />
 
       <Card withBorder p="sm">
@@ -209,7 +212,8 @@ export function JobPage() {
       {bundle?.can?.createWorkOrders && <Anchor fz="xs" ta="center" onClick={() => navigate('/tech/new-work-order')}>{t('techJob.newWorkOrder')}</Anchor>}
 
       <HoursModal opened={hoursOpen} onClose={() => setHoursOpen(false)} onSave={(p) => void change('labor.add', p)}
-        crew={bundle?.can?.logForOthers ? job.crew : undefined} me={bundle?.employeeId} />
+        crew={mayLogCrew(bundle, job) ? job.crew : undefined} me={bundle?.employeeId}
+        job={mayLogCrew(bundle, job) ? job : undefined} onSaveAll={(ps) => void addAll(ps.map((payload) => ({ type: 'labor.add', workOrderId: job.id, payload })))} />
       <HoldModal opened={holdOpen} noteRequired={!!bundle?.completionRules.holdNote} onClose={() => setHoldOpen(false)} onSave={(p) => void change('status.change', { status: 'OnHold', ...p })} />
       <CompleteSheet opened={completeOpen} job={job} onClose={() => setCompleteOpen(false)} onDone={() => navigate('/tech')} />
       <JobBar status={job.status} onStart={start} onHold={() => setHoldOpen(true)} onFinish={() => setCompleteOpen(true)} />
@@ -217,12 +221,14 @@ export function JobPage() {
   );
 }
 
-export function HoursModal({ opened, onClose, onSave, crew, me, initialDate }: {
+export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job, onSaveAll }: {
   opened: boolean; onClose: () => void; onSave: (p: { workDate: string; hours: number; overtimeHours: number; notes: string | null; employeeId?: string }) => void;
   /** A crew leader picks whose hours these are (0.11.0); empty for everyone else. */
   crew?: { employeeId: string; name: string }[]; me?: string;
   /** The day the hours are for (My day, 0.19.0); today when not given. */
   initialDate?: string;
+  /** Whole crew (0.41.0): with the job and `onSaveAll`, the person who may log for the crew can log the same hours for each person of it at once, one entry each. */
+  job?: TechJob; onSaveAll?: (payloads: LaborPayload[]) => void;
 }) {
   const { t } = useTranslation();
   const [who, setWho] = useState<string | null>(me ?? null);
@@ -230,11 +236,26 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate }: {
   const [hours, setHours] = useState<number | string>(1);
   const [ot, setOt] = useState<number | string>(0);
   const [notes, setNotes] = useState('');
+  const [whole, setWhole] = useState(false);
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
+  // A row follows the hours above until it is edited by hand.
+  const [edits, setEdits] = useState<Record<string, { hours?: number | string; overtime?: number | string }>>({});
   const total = Number(hours || 0) + Number(ot || 0);
+  const canWhole = !!job && !!onSaveAll;
+  const rows = canWhole ? crewRows(job!, Number(hours || 0), Number(ot || 0)).map((r) => {
+    const e = edits[r.employeeId];
+    return { ...r, hours: e?.hours !== undefined ? Number(e.hours || 0) : r.hours, overtimeHours: e?.overtime !== undefined ? Number(e.overtime || 0) : r.overtimeHours };
+  }) : [];
+  const ticked = new Set(rows.filter((r) => !unticked.has(r.employeeId)).map((r) => r.employeeId));
+  const wholeOk = ticked.size > 0 && rows.filter((r) => ticked.has(r.employeeId)).every(crewRowOk);
+  const reset = () => { setNotes(''); setEdits({}); setUnticked(new Set()); setWhole(false); };
+  const setEdit = (id: string, part: { hours?: number | string; overtime?: number | string }) => setEdits((x) => ({ ...x, [id]: { ...x[id], ...part } }));
+  const day = date ? dayjs(date).format('YYYY-MM-DD') : '';
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.logHours')}>
       <Stack>
-        {crew && crew.length > 0 && (
+        {canWhole && rows.length > 0 && <Switch label={t('tech.crew.whole')} description={t('tech.crew.wholeHint')} checked={whole} onChange={(e) => setWhole(e.currentTarget.checked)} />}
+        {!whole && crew && crew.length > 0 && (
           <Select label={t('techJob.whoseHours')} data={[...(me && !crew.some((c) => c.employeeId === me) ? [{ value: me, label: t('tech.me') }] : []),
             ...crew.map((c) => ({ value: c.employeeId, label: c.employeeId === me ? `${c.name} (${t('tech.me')})` : c.name }))]} value={who} onChange={setWho} />
         )}
@@ -243,12 +264,27 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate }: {
           <NumberInput label={t('tech.hours')} min={0} max={24} step={0.25} decimalScale={2} value={hours} onChange={setHours} data-autofocus />
           <NumberInput label={t('tech.overtime')} min={0} max={24} step={0.25} decimalScale={2} value={ot} onChange={setOt} />
         </Group>
+        {whole && (
+          <Stack gap={6} data-crew-rows={rows.length}>
+            {rows.map((r) => (
+              <Group key={r.employeeId} wrap="nowrap" align="flex-end" gap={6}>
+                <Checkbox checked={ticked.has(r.employeeId)} aria-label={r.name} onChange={(e) => { const on = e.currentTarget.checked; setUnticked((x) => { const n = new Set(x); if (on) n.delete(r.employeeId); else n.add(r.employeeId); return n; }); }}
+                  label={r.employeeId === me ? `${r.name} (${t('tech.me')})` : r.name} style={{ flex: 1, minWidth: 0 }} />
+                <NumberInput w={78} aria-label={`${r.name} ${t('tech.hours')}`} min={0} max={24} step={0.25} decimalScale={2} value={r.hours} disabled={!ticked.has(r.employeeId)} onChange={(v) => setEdit(r.employeeId, { hours: v })} />
+                <NumberInput w={78} aria-label={`${r.name} ${t('tech.overtime')}`} min={0} max={24} step={0.25} decimalScale={2} value={r.overtimeHours} disabled={!ticked.has(r.employeeId)} onChange={(v) => setEdit(r.employeeId, { overtime: v })} />
+              </Group>
+            ))}
+            {ticked.size === 0 && <Text fz="xs" c="orange">{t('tech.crew.tickOne')}</Text>}
+          </Stack>
+        )}
         <Textarea label={t('common.notes')} autosize value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
-        <Button disabled={!date || total <= 0 || total > 24} onClick={() => {
-          onSave({ workDate: dayjs(date).format('YYYY-MM-DD'), hours: Number(hours || 0), overtimeHours: Number(ot || 0), notes: notes.trim() || null,
-            ...(who && who !== me ? { employeeId: who } : {}) });
-          setNotes(''); onClose();
-        }}>{t('common.save')}</Button>
+        {whole
+          ? <Button disabled={!date || !wholeOk} onClick={() => { onSaveAll!(crewChanges(rows, ticked, { workDate: day, notes: notes.trim() || null }, me)); reset(); onClose(); }}>{t('tech.crew.save', { n: ticked.size })}</Button>
+          : <Button disabled={!date || total <= 0 || total > 24} onClick={() => {
+              onSave({ workDate: dayjs(date).format('YYYY-MM-DD'), hours: Number(hours || 0), overtimeHours: Number(ot || 0), notes: notes.trim() || null,
+                ...(who && who !== me ? { employeeId: who } : {}) });
+              setNotes(''); onClose();
+            }}>{t('common.save')}</Button>}
       </Stack>
     </Modal>
   );

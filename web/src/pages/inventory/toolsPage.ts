@@ -1,5 +1,5 @@
 import type { Tone } from '@/components/tones';
-import { defaultReturnHours } from '@/pages/work/tools';
+import { defaultReturnHours } from '@/lib/toolHours';
 
 /**
  * The Inventory › Tools page (0.41.0): the states a tool unit shows in, the filters, what a row offers and the small rules for the unit's card and the

@@ -7,6 +7,7 @@ import { fmtQty, notifyError, notifySuccess } from '@/components/utils';
 import { PartSearch } from './PartSearch';
 import { RequestParts } from './RequestParts';
 import { available, canCancelRequest, canUseByQuantity, canUseStock, queuedCount, shortBy, stillReserved } from './stock';
+import { unitsWithQueued } from './overlay';
 import { useTech } from './useTech';
 import type { PlannedLine, StockPart, TechJob } from './types';
 
@@ -149,12 +150,14 @@ export function StockSearchPage() {
 export function PartPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
-  const { stock, bundle, online, add } = useTech();
+  const { stock, bundle, online, add, queue, sent, fullName } = useTech();
   const [issuing, setIssuing] = useState(false);
   const [job, setJob] = useState<string | null>(null);
   const part = stock?.parts.find((p) => p.id === id);
   if (!part) return <Stack><Back to="/tech/stock" label={t('techStock.stock')} /><Text c="dimmed">{t('techStock.partGone')}</Text></Stack>;
   const jobs = bundle?.jobs ?? [];
+  // Tool units (0.41.0): each is in the crib or out to someone, with my own waiting checkouts and returns counted.
+  const toolUnits = unitsWithQueued(stock?.units ?? [], [...(sent ?? []), ...(queue ?? [])], jobs, fullName).filter((u) => u.isTool && u.partId === part.id);
   return (
     <Stack>
       <Back to="/tech/stock" label={t('techStock.stock')} />
@@ -168,8 +171,16 @@ export function PartPage() {
             <Text fz="sm" fw={600}>{fmtQty(l.onHand)} {part.unitOfMeasure}{l.reserved > 0 ? ` (${t('techStock.reserved', { qty: fmtQty(l.reserved) })})` : ''}</Text></Group>;
         })}
       </Stack></Card>
+      {toolUnits.length > 0 && (
+        <Card><Stack gap={4}>
+          {toolUnits.map((u) => (
+            <Group key={u.id} justify="space-between" wrap="nowrap"><Text fz="sm">{u.serialNumber || u.assetNumber}</Text>
+              <Text fz="sm" c={u.outTo ? 'orange' : 'dimmed'}>{u.outTo ? t('tech.tools.outTo', { name: u.outTo }) : t('qual.tools.state.inCrib')}</Text></Group>
+          ))}
+        </Stack></Card>
+      )}
       {canUseStock(bundle) && jobs.length > 0 && canUseByQuantity(part) && <Button onClick={() => setIssuing(true)}>{t('techStock.issueToJob')}</Button>}
-      {!canUseByQuantity(part) && <Text fz="sm" c="dimmed">{t('techStock.fitInstead')}</Text>}
+      {!canUseByQuantity(part) && toolUnits.length === 0 && <Text fz="sm" c="dimmed">{t('techStock.fitInstead')}</Text>}
       <Modal opened={issuing} onClose={() => setIssuing(false)} title={t('techStock.issueToJob')}>
         {!job ? (
           <Stack gap="xs">{jobs.map((j) => <Card key={j.id} withBorder p="xs" onClick={() => setJob(j.id)} style={{ cursor: 'pointer' }}><Text fz="sm" fw={600}>{j.number}</Text><Text fz="xs" c="dimmed">{j.title}</Text></Card>)}</Stack>

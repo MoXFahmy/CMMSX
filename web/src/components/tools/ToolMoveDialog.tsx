@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { post, put } from '@/api/client';
 import { handleFormError, notifySuccess } from '@/components/utils';
 import { useOrgTime } from '@/components/zoned';
-import { changeHoursRequest, defaultReturnHours, hoursRequired, MAX_TOOL_NOTES, returnBody, timeOutHours, type ToolBack } from '@/pages/work/tools';
+import { defaultReturnHours, timeOutHours } from '@/lib/toolHours';
+import { changeHoursRequest, hoursRequired, MAX_TOOL_NOTES, returnBody, type ToolBack } from '@/pages/work/tools';
 
 /** The tool out that is being returned or marked lost: only what the dialog needs (a work order's out line or a row of the Tools page). */
 export type ToolMoveLine = { checkoutId: string; unitNumber: string; outAt: string };

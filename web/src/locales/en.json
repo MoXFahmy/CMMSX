@@ -2260,7 +2260,34 @@
       "nameplate.read": "Read nameplate",
       "nameplate.save": "Nameplate values",
       "nameplate.retry": "Read nameplate again",
-      "nameplate.discard": "Nameplate reading discarded"
+      "nameplate.discard": "Nameplate reading discarded",
+      "tool.checkout": "Tool checked out",
+      "tool.return": "Tool returned"
+    },
+    "tools": {
+      "mine": "My tools",
+      "noneMine": "No tools are out to you.",
+      "forJob": "For {{job}}",
+      "noJob": "With you, for no job",
+      "noHours": "Hours are not charged: this tool was not out for a job.",
+      "outTo": "Out to {{name}}",
+      "notInCrib": "Not a planned tool in the crib at this job's site.",
+      "noneInCrib": "No unit of a planned tool is in the crib at this site."
+    },
+    "qualifications": {
+      "title": "My qualifications",
+      "none": "No qualifications are recorded for you.",
+      "number": "No. {{number}}",
+      "issued": "Issued {{date}}",
+      "expires": "Valid until {{date}}",
+      "file": "File {{n}}",
+      "filesOffline": "The files open when you have signal."
+    },
+    "crew": {
+      "whole": "Whole crew",
+      "wholeHint": "One entry for each person ticked, with the hours below. Change a person's hours in their row.",
+      "tickOne": "Tick at least one person.",
+      "save": "Log hours for {{n}} people"
     },
     "state": {
       "waiting": "Waiting",

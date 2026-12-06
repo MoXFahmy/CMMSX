@@ -302,3 +302,27 @@ describe('lock sign-off (0.40.0)', () => {
     expect(store.items.get('a')).toMatchObject({ state: 'failed', message: expect.stringContaining('Already locked') });
   });
 });
+
+describe('tools (0.41.0)', () => {
+  const out = change('t1', 1, 'u1', { type: 'tool.checkout', at: '2026-12-06T08:00:00Z', payload: { unitId: 'u1', workOrderId: 'w1' } });
+  const back = change('t2', 2, 'u1', { type: 'tool.return', at: '2026-12-06T10:00:00Z', workOrderId: undefined, payload: { unitId: 'u1', hours: 2 } });
+
+  it('queues a checkout and a return with the time they were pressed, and sends them oldest first, once', async () => {
+    const store = memoryStore([out, back]);
+    const seen: QueuedChange[] = [];
+    const r = await drain(store, 'u1', async (c) => { seen.push(c); return { kind: 'done' as const }; }, () => 0);
+    expect(r).toEqual({ sent: 2, failed: 0 });
+    expect(seen.map((c) => [c.type, c.at])).toEqual([['tool.checkout', '2026-12-06T08:00:00Z'], ['tool.return', '2026-12-06T10:00:00Z']]);
+    expect(seen[1].payload).toEqual({ unitId: 'u1', hours: 2 });
+    expect(store.items.size).toBe(0);
+  });
+
+  it('keeps a checkout the server refused as failed, with its words as given, and goes on', async () => {
+    const store = memoryStore([out, back]);
+    const refusal = 'Already checked out to Ali at 6 Dec 2026, 07:00.';
+    const { sent, send } = answers({ t1: { kind: 'rejected', message: refusal } });
+    expect(await drain(store, 'u1', send, () => 0)).toEqual({ sent: 1, failed: 1 });
+    expect(sent).toEqual(['t1', 't2']);
+    expect(store.items.get('t1')).toMatchObject({ state: 'failed', message: refusal });
+  });
+});
