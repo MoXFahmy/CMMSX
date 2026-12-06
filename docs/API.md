@@ -393,10 +393,15 @@ as planned parts are. A work order made from a template, by PM generation (a rou
 split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) gets the lines.
 
 **Changes to existing calls (0.41.0).** Without planned tools, qualifications or teams every figure and card is as before.
-- `GET /api/work-orders/{id}` has `tools { planned, out, returned }`: `planned` lines carry `rate`, `plannedCost` and `shortage` ("Short of {0} on {1}: {2}
-  planned, {3} in {4}.", on the job day, in the reader's language; never a refusal); `returned` lists tools back from the job with `hours`, `rate`
-  and `charge`. `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
-- `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day) and answers `teams: [{ id, name, leadEmployeeId,
+- `GET /api/work-orders/{id}` has `tools { planned, out, returned }`:
+  - `planned` lines: `{ id, partId, partNumber, partName, storeId, storeCode, quantity, plannedHours, rate, plannedCost, shortage, notes }`. `shortage` is
+    "Short of {0} on {1}: {2} planned, {3} in {4}." on the job day, in the reader's language, or null; never a refusal. The store's demand counts every
+    active work order planning that tool from it that day, at any site; its supply is the tool's units in that store, checked out or not.
+  - `out`: the tools checked out to the job now, `{ workOrderId, checkoutId, unitId, unitNumber, partName, employeeName, outAt, dueBackAt }`.
+  - `returned`: the tools back from the job, `{ checkoutId, unitId, unitNumber, partName, employeeName, outAt, returnedAt, lostAt, hours, rate, charge,
+    rowVersion }`; `rowVersion` is for changing the return (`PUT /api/tools/checkouts/{id}`).
+  - The work order's `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
+- `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day; an inactive or deleted qualification matches no one) and answers `teams: [{ id, name, leadEmployeeId,
   memberIds }]` (active teams with members among the people shown). Each card gains `qualificationMark` (`"block"` or `"warn"`), `qualificationText`
   and `toolText`, null when nothing is wrong.
 - The phone bundle's jobs have `tools.planned: [{ partId, partName, quantity, plannedHours, storeId }]`.

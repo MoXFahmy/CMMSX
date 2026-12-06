@@ -8,6 +8,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
+using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -225,6 +226,47 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Null(Str(Assert.Single(await PlannedToolsAsync(c, wo)), "shortage"));
     }
 
+    /// <summary>
+    /// A tool line's store passes the planned parts' check (<c>ActiveStoreAsync</c>), with its text: a store at a site the person isn't given, or an
+    /// inactive store, is refused on adding and on changing a line. Someone who sees both sites may plan from either, as for planned parts (spec §5
+    /// counts a store's demand from every site).
+    /// </summary>
+    [SkippableFact]
+    public async Task Planned_tools_refuse_a_store_of_another_site_as_planned_parts_do()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        const string NoStore = "Choose an active store.";
+        var r = await RigAsync();
+        var c = r.Org.Admin;
+        var away = Id(await Ok(await c.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Away", isActive = true })));
+        var awayStore = Id(await Ok(await c.PostAsJsonAsync("/api/stores", new { code = "AWAY", name = "Away store", siteId = away })));
+        var bearing = await Phone.PartAsync(c, r.Store, "BRG-1");
+        var wo = await WorkAsync(r.Org, "Rewind the motor");
+        var line = Id(await Ok(await AddToolAsync(c, wo, r.Megger)));
+        var local = await UserAsync(fx, c, "Maintenance Manager", siteIds: [r.Org.Site]);
+        Task<HttpResponseMessage> PutStore(HttpClient who, Guid store) =>
+            who.PutAsJsonAsync($"/api/work-orders/{wo}/tools/{line}", new { partId = r.Megger, storeId = store, quantity = 1, plannedHours = 2m, notes = (string?)null });
+
+        // Limited to the first site: the away store is refused for a part and for a tool, added or changed; the line keeps its store.
+        Assert.Equal(NoStore, await TitleAsync(await local.Client.PostAsJsonAsync($"/api/work-orders/{wo}/planned-parts", new { partId = bearing, storeId = awayStore, quantity = 1m })));
+        Assert.Equal(NoStore, await TitleAsync(await AddToolAsync(local.Client, wo, r.Megger, store: awayStore)));
+        Assert.Equal(NoStore, await TitleAsync(await PutStore(local.Client, awayStore)));
+        var kept = Assert.Single(await LinesAsync(wo));
+        Assert.Equal((line, (Guid?)r.Store), (kept.Id, kept.StoreId));
+
+        // An inactive store: refused for everyone, both ways.
+        await DbAsync(fx, db => db.Stores.IgnoreQueryFilters().Where(s => s.Id == awayStore).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, false)));
+        Assert.Equal(NoStore, await TitleAsync(await c.PostAsJsonAsync($"/api/work-orders/{wo}/planned-parts", new { partId = bearing, storeId = awayStore, quantity = 1m })));
+        Assert.Equal(NoStore, await TitleAsync(await AddToolAsync(c, wo, r.Megger, store: awayStore)));
+        Assert.Equal(NoStore, await TitleAsync(await PutStore(c, awayStore)));
+
+        // Active again, for someone who sees both sites: accepted for a part and for a tool, as before 0.41.0 for parts.
+        await DbAsync(fx, db => db.Stores.IgnoreQueryFilters().Where(s => s.Id == awayStore).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true)));
+        await Ok(await c.PostAsJsonAsync($"/api/work-orders/{wo}/planned-parts", new { partId = bearing, storeId = awayStore, quantity = 1m }));
+        await Ok(await PutStore(c, awayStore));
+        Assert.Equal((Guid?)awayStore, Assert.Single(await LinesAsync(wo)).StoreId);
+    }
+
     /// <summary>8.9, C29: two jobs on one day planning the store's only megger are both warned; moved apart, neither is. It never blocks.</summary>
     [SkippableFact]
     public async Task Shortage_on_the_day_never_blocks()
@@ -407,6 +449,14 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(board.GetProperty("jobs").GetArrayLength(), holders.GetProperty("jobs").GetArrayLength()); // the jobs stay
         var later = await BoardAsync(c, Today.AddDays(3), Today.AddDays(6), $"&qualificationId={elic}");
         Assert.Equal(new[] { omar, sara }.OrderBy(x => x), later.GetProperty("people").EnumerateArray().Select(Id).OrderBy(x => x));
+
+        // An inactive or unknown (deleted) qualification is checked nowhere, so it matches no one; the jobs stay.
+        await DbAsync(fx, db => db.Qualifications.IgnoreQueryFilters().Where(q => q.Id == elic).ExecuteUpdateAsync(s => s.SetProperty(q => q.IsActive, false)));
+        foreach (var gone in new[] { elic, Guid.NewGuid() })
+        {
+            var none = await BoardAsync(c, Today.AddDays(3), Today.AddDays(6), $"&qualificationId={gone}");
+            Assert.Equal((0, later.GetProperty("jobs").GetArrayLength()), (none.GetProperty("people").GetArrayLength(), none.GetProperty("jobs").GetArrayLength()));
+        }
     }
 
     /// <summary>
@@ -520,15 +570,17 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     /// <summary>
-    /// Per-record cost (controller ruling 1): in an organization with no template tool lines, PM generation over several schedules and a template
-    /// create ask "any template tools?" once for the life of the context, read no template's tools, add no DetectChanges pass (4 per work order, the
-    /// count before 0.41.0) and write no tool line. A template tool line made in the same context is seen on the next work order.
+    /// Per-record cost (controller ruling 1): in an organization with no template tool lines, PM generation on every path (single schedules, a round
+    /// with an asset's own template, a group with one, and a template create) asks "any template tools?" once for the life of the context, reads no
+    /// template's tools, adds no DetectChanges pass and writes no tool line. The baselines are the counts measured with the tool copy taken out of all
+    /// three paths: 4 for a work order (on its own, on a round or from a template), 9 for a group of two. A template tool line made in the same context
+    /// is seen on the next work order.
     /// </summary>
     [SkippableFact]
     public async Task Nothing_set_up_generation_does_no_tool_work()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
-        const int Baseline = 4;
+        const int Baseline = 4, RoundBaseline = 4, GroupBaseline = 9;
         var org = await OrgAsync(fx, emailOn: false);
         var store = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/stores", new { code = "MAIN", name = "Main store", siteId = org.Site })));
         var template = await TemplateAsync(org.Admin, "RUN1", ["Look", "Grease"]);
@@ -542,6 +594,11 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, assets: [a2, a3],
                 extra: new() { ["code"] = "S3", ["assetTemplates"] = new[] { new { assetId = a3, pmTaskId = (Guid?)other } } }))),
         };
+        var groupSchedule = Id(await SaveScheduleAsync(org.Admin, Schedule(org.Site, template, Today, assets: [a1, a3], extra: new()
+        {
+            ["code"] = "S4", ["name"] = "Group run", ["multiAssetMode"] = "Group", ["groupPlan"] = "Split",
+            ["assetTemplates"] = new[] { new { assetId = a3, pmTaskId = (Guid?)other } },
+        })));
 
         using var scope = fx.Factory!.Services.CreateScope();
         var ctx = new FixedTenantContext(org.Tenant, null, "PM scheduler");
@@ -553,35 +610,49 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var detections = 0;
         db.ChangeTracker.DetectingAllChanges += (_, _) => detections++;
         var made = new List<WorkOrder>();
+        var counts = new List<(string Path, int Detections)>();
         foreach (var id in schedules)
         {
-            var s = await db.PmSchedules.Include(x => x.ExtraTasks).Include(x => x.Asset).Include(x => x.Assets).Include(x => x.Calendars).Include(x => x.ExtraMeters)
-                .AsSplitQuery().FirstAsync(x => x.Id == id);
+            var s = await ScheduleAsync(id);
             var task = await db.PmTasks.AsNoTracking().Include(t => t.Steps).FirstAsync(t => t.Id == s.PmTaskId);
             for (var i = 0; i < 3; i++)
             {
                 detections = 0;
                 made.Add(await PmGenerator.CreateWorkOrderAsync(db, ctx, s, task, Today.AddDays(i), null, ct));
-                if (s.Assets.Count == 0) Assert.Equal(Baseline, detections);
+                counts.Add((s.Assets.Count == 0 ? "single" : "round", detections));
             }
         }
         detections = 0;
         var input = new WorkOrderEndpoints.WorkOrderInput("From a template", null, WorkType.Corrective, WorkPriority.Medium, org.Site, null, a1, null, [ali], null, null, null, null,
             TemplateId: template);
         made.Add(await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, check: CheckMode.Person));
-        Assert.Equal(Baseline, detections);
-        // Ten work orders, one question, no tool line read or written.
+        counts.Add(("template", detections));
+        // A group PM, as the generator runs it: its assets, then the group with a work order each (configure included).
+        var g = await ScheduleAsync(groupSchedule);
+        var groupTask = await db.PmTasks.AsNoTracking().Include(t => t.Steps).FirstAsync(t => t.Id == g.PmTaskId);
+        var groups = new List<Guid>();
+        for (var i = 0; i < 2; i++)
+        {
+            detections = 0;
+            var covered = await PmGenerator.RoundAssetsAsync(db, g, ct);
+            groups.Add((await WorkGroups.CreateGroupAsync(db, ctx, g, groupTask, Today.AddDays(i), covered, [], ct)).Id);
+            counts.Add(("group", detections));
+        }
+        Assert.Equal(counts.Select(x => (x.Path, x.Path switch { "round" => RoundBaseline, "group" => GroupBaseline, _ => Baseline })).ToList(), counts);
+        // Fourteen work orders on every path, one question, no tool line read or written.
         Assert.Equal(1, taskTools.Seen.Count + workTools.Seen.Count);
         Assert.Single(taskTools.Seen);
         var ids = made.Select(w => w.Id).ToList();
+        var children = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.GroupId != null && groups.Contains(w.GroupId.Value)).Select(w => w.Id).ToListAsync(ct);
+        Assert.Equal(4, children.Count);
+        ids.AddRange(children);
         Assert.False(await db.WorkOrderTools.IgnoreQueryFilters().AnyAsync(l => ids.Contains(l.WorkOrderId), ct));
 
         // A template tool line made in this context: seen on the next work order, which plans the tool in the site's store.
         var megger = await ToolPartAsync(org.Admin, store, "IT-1", "Insulation tester", 15);
         db.PmTaskTools.Add(new PmTaskTool { PmTaskId = template, PartId = megger, Quantity = 1, PlannedHours = 2m, Sequence = 1 });
         await db.SaveChangesAsync(ct);
-        var first = await db.PmSchedules.Include(x => x.ExtraTasks).Include(x => x.Asset).Include(x => x.Assets).Include(x => x.Calendars).Include(x => x.ExtraMeters)
-            .AsSplitQuery().FirstAsync(x => x.Id == schedules[0]);
+        var first = await ScheduleAsync(schedules[0]);
         var firstTask = await db.PmTasks.AsNoTracking().Include(t => t.Steps).FirstAsync(t => t.Id == template);
         var next = await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, Today.AddDays(5), null, ct);
         var line = Assert.Single(await db.WorkOrderTools.IgnoreQueryFilters().AsNoTracking().Where(l => l.WorkOrderId == next.Id).ToListAsync(ct));
@@ -591,6 +662,9 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await PmGenerator.CreateWorkOrderAsync(db, ctx, first, firstTask, Today.AddDays(6), null, ct);
         Assert.Equal(seen, taskTools.Seen.Count);
         Assert.True(db.ChangeTracker.AutoDetectChangesEnabled);
+
+        Task<PmSchedule> ScheduleAsync(Guid id) => db.PmSchedules.Include(x => x.ExtraTasks).Include(x => x.Asset).Include(x => x.Assets).Include(x => x.Calendars)
+            .Include(x => x.ExtraMeters).AsSplitQuery().FirstAsync(x => x.Id == id);
     }
 }
 

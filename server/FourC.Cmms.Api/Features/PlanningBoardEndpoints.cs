@@ -85,11 +85,15 @@ public static class PlanningBoardEndpoints
         ExpectedStopHours = tasks.Where(t => t.Id == w.PmTaskId).Select(t => t.ExpectedStopHours).FirstOrDefault(),
     });
 
-    /// <summary>The people holding <paramref name="qualificationId"/> on every day from <paramref name="from"/> to <paramref name="to"/> (one query).</summary>
+    /// <summary>
+    /// The people holding <paramref name="qualificationId"/> on every day from <paramref name="from"/> to <paramref name="to"/> (one query). An inactive
+    /// or deleted qualification is not checked anywhere, so it matches no one.
+    /// </summary>
     private static async Task<List<BoardPerson>> HoldersAsync(CmmsDbContext db, List<BoardPerson> people, Guid qualificationId, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var ids = people.Select(p => p.Id).ToList();
-        var records = await db.EmployeeQualifications.AsNoTracking().Where(r => r.QualificationId == qualificationId && ids.Contains(r.EmployeeId))
+        var records = await db.EmployeeQualifications.AsNoTracking()
+            .Where(r => r.QualificationId == qualificationId && ids.Contains(r.EmployeeId) && db.Qualifications.Any(q => q.Id == r.QualificationId && q.IsActive))
             .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToListAsync(ct);
         var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).ToList();
         return people.Where(p => days.All(d => QualificationRules.Holds(records, p.Id, qualificationId, d))).ToList();
