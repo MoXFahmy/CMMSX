@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
+import { LazyBoundary } from '@/components/LazyBoundary';
 import type { PositionSource } from '@/api/types';
 import type { LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
@@ -13,7 +14,8 @@ const Dialog = lazy(() => import('./PickOnMapDialog'));
 
 /** Opens the dialog (downloading it the first time); nothing while closed. */
 export function PickDialog(props: PickOnMapDialogProps) {
-  return props.opened ? <Suspense fallback={null}><Dialog {...props} /></Suspense> : null;
+  // Over a form someone is filling in: a file that can't load (a release replaced it) shows its message, and the page is never reloaded by itself.
+  return props.opened ? <LazyBoundary message="map.loadFailed" reload={false}><Suspense fallback={null}><Dialog {...props} /></Suspense></LazyBoundary> : null;
 }
 
 /** A position as a form takes it: how it was set, and a phone's accuracy in whole metres. */
@@ -23,11 +25,14 @@ export type PickedPosition = { lat: number; lng: number; source: PositionSource;
  * 0.42.0 (§2): the buttons under a position's latitude and longitude. **Pick on map** (the dialog), **Use my position** (the device's
  * fix, once, shown with its accuracy, refused over 100 m) when `gps`, and **Clear** when `onClear` is given and there is a position.
  */
-export function PositionButtons({ start, siteId, hasPosition, gps = false, onPicked, onClear }: {
+export function PositionButtons({ start, siteId, hasPosition, gps = false, onPicked, onClear, onPicking }: {
   start: LatLng | null; siteId?: string | null; hasPosition: boolean; gps?: boolean; onPicked: (p: PickedPosition) => void; onClear?: () => void;
+  /** Told when the picker opens and closes, so a form modal under it can hold its own Escape (every open modal closes on one Escape). */
+  onPicking?: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
+  const pick = (v: boolean) => { setPicking(v); onPicking?.(v); };
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -43,12 +48,12 @@ export function PositionButtons({ start, siteId, hasPosition, gps = false, onPic
   return (
     <Stack gap={4}>
       <Group gap="xs">
-        <Button size="xs" variant="default" onClick={() => { setProblem(null); setPicking(true); }}>{t('map.pickOnMap')}</Button>
+        <Button size="xs" variant="default" onClick={() => { setProblem(null); pick(true); }}>{t('map.pickOnMap')}</Button>
         {gps && <Button size="xs" variant="default" loading={busy} onClick={useMyPosition}>{t('map.useMyPosition')}</Button>}
         {hasPosition && onClear && <Button size="xs" variant="subtle" color="gray" onClick={() => { setProblem(null); onClear(); }}>{t('common.clear')}</Button>}
       </Group>
       {problem && <Text fz="xs" c="red" role="alert">{problem}</Text>}
-      <PickDialog opened={picking} onClose={() => setPicking(false)} start={start} siteId={siteId} mode="point"
+      <PickDialog opened={picking} onClose={() => pick(false)} start={start} siteId={siteId} mode="point"
         onPick={(r) => { if (!Array.isArray(r)) onPicked({ lat: r.lat, lng: r.lng, source: 'Map', accuracyM: null }); }} />
     </Stack>
   );

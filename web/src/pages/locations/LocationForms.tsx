@@ -3,7 +3,7 @@ import { useForm } from '@mantine/form';
 import { CostCentrePicker } from '@/components/CostCentrePicker';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { get, post, put } from '@/api/client';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
 import type { WorkingDay } from '@/components/workingHours';
@@ -26,6 +26,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
   const qc = useQueryClient();
   const { me, can } = useAuth();
   const maps = mapsOn(me);
+  const [picking, setPicking] = useState(false);
   // "Last changed by" for this site's own settings, from the activity log (0.30.0); only for those who may read the log.
   const lastChanged = useLastChanged('Site', ['site.*'], { entityId: site?.id, enabled: opened && !!site && can(P.settingsManage) });
   const blankSettings = { assetNumberPrefix: '', workOrderNumberPrefix: '', workRequestNumberPrefix: '', purchaseOrderNumberPrefix: '', defaultStoreId: null as string | null,
@@ -69,7 +70,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
     } catch (e) { handleFormError(form, e); }
   });
   return (
-    <Modal opened={opened} onClose={onClose} title={site ? t('locations.editSite') : t('locations.newSite')} size="lg">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!picking} title={site ? t('locations.editSite') : t('locations.newSite')} size="lg">
       <form onSubmit={submit}>
         <Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -86,7 +87,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
             <NumberInput label={t('locations.latitude')} decimalScale={6} min={-90} max={90} {...form.getInputProps('latitude')} />
             <NumberInput label={t('locations.longitude')} decimalScale={6} min={-180} max={180} {...form.getInputProps('longitude')} />
           </SimpleGrid>
-          {maps && <PositionButtons hasPosition={false} siteId={site?.id}
+          {maps && <PositionButtons hasPosition={false} siteId={site?.id} onPicking={setPicking}
             start={isPosition(Number(form.values.latitude), Number(form.values.longitude)) && form.values.latitude !== '' && form.values.longitude !== ''
               ? { lat: Number(form.values.latitude), lng: Number(form.values.longitude) } : null}
             onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng })} />}
@@ -139,6 +140,7 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
   const qc = useQueryClient();
   const { data: h } = useHierarchy();
   const maps = mapsOn(me);
+  const [picking, setPicking] = useState(false);
   const form = useForm<LocationValues>({
     initialValues: {
       siteId: '' as string | null, parentId: null as string | null, code: '', name: '', type: 'Space' as string | null, criticality: 'Medium' as string | null,
@@ -178,7 +180,7 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
     } catch (e) { handleFormError(form, e); }
   });
   return (
-    <Modal opened={opened} onClose={onClose} title={location ? t('locations.editLocation') : t('locations.newLocation')} size="lg">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!picking} title={location ? t('locations.editLocation') : t('locations.newLocation')} size="lg">
       <form onSubmit={submit}>
         <Stack>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -208,7 +210,7 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
           {maps && <>
             {positionText && <Text fz="sm" c="dimmed">{positionText}</Text>}
             {rough && <Text fz="xs" c="dimmed">{rough}</Text>}
-            <PositionButtons gps start={here} siteId={siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
+            <PositionButtons gps start={here} onPicking={setPicking} siteId={siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
               onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng, positionSource: p.source, positionAccuracyM: p.accuracyM })}
               onClear={() => form.setValues({ latitude: '', longitude: '', positionSource: null, positionAccuracyM: null })} />
           </>}

@@ -16,7 +16,11 @@ export function LazyFailed({ message }: { message: string }) {
   );
 }
 
-type Props = { children: ReactNode; /** The translation key of the message shown when the page can't load. */ message: string };
+type Props = {
+  children: ReactNode; /** The translation key of the message shown when the page can't load. */ message: string;
+  /** False for a piece shown over a form someone is filling in: a stale file shows the message only, and never reloads the page by itself (default true). */
+  reload?: boolean;
+};
 type State = { failed: boolean };
 
 /**
@@ -36,10 +40,12 @@ export class LazyBoundary extends Component<Props, State> {
   }
 
   componentDidMount() {
+    if (this.props.reload === false) return;
     window.addEventListener('vite:preloadError', this.onPreloadError);
   }
 
   componentWillUnmount() {
+    if (this.props.reload === false) return;
     window.removeEventListener('vite:preloadError', this.onPreloadError);
   }
 

@@ -51,4 +51,12 @@ describe('bundle rules', () => {
     expect(config).toContain('precacheFiles(walk(outDir))');
     expect(config).toContain('bundleGuard()');
   });
+
+  it('opens the lazy picker dialog inside a boundary that keeps an open form (no automatic reload), and holds the outer form modal\'s Escape while it is open', () => {
+    const buttons = read('src/pages/map/PositionButtons.tsx');
+    expect(buttons).toMatch(/<LazyBoundary message="map\.loadFailed" reload=\{false\}><Suspense fallback=\{null\}><Dialog \{\.\.\.props\} \/><\/Suspense><\/LazyBoundary>/);
+    const forms = read('src/pages/locations/LocationForms.tsx');
+    expect(forms.match(/closeOnEscape=\{!picking\}/g)).toHaveLength(2);
+    expect(forms.match(/onPicking=\{setPicking\}/g)).toHaveLength(2);
+  });
 });

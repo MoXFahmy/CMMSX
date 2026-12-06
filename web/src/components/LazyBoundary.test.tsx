@@ -75,3 +75,17 @@ describe('lazy boundary', () => {
     } finally { await i18n.changeLanguage('en'); }
   });
 });
+
+describe('a boundary that keeps an open form', () => {
+  it('listens for a stale file (and reloads once) by default, never with reload={false}', () => {
+    const add = vi.fn();
+    vi.stubGlobal('window', { addEventListener: add, removeEventListener: vi.fn() });
+    try {
+      new LazyBoundary({ message: 'map.loadFailed', children: null }).componentDidMount();
+      expect(add).toHaveBeenCalledWith('vite:preloadError', expect.any(Function));
+      add.mockClear();
+      new LazyBoundary({ message: 'map.loadFailed', children: null, reload: false }).componentDidMount();
+      expect(add).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
