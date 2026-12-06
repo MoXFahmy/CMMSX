@@ -475,6 +475,7 @@ public static class AdminEndpoints
             // Not tied to the request: if a proxy gives up waiting on a slow database, loading still completes
             // instead of rolling back, and the data is there on the next refresh.
             var ct = CancellationToken.None;
+            var sitesBefore = await db.Sites.CountAsync(ct);
             var created = await SampleData.SeedAsync(db, ct: ct);
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
             // 0.39.0: five failure modes with their tasks, so the FMEA has something to show. Nothing is made when the category already has some.
@@ -482,6 +483,18 @@ public static class AdminEndpoints
             // 0.40.0: the standard hazards and permit types, two locks on the sample pump and three permits. Nothing more is made when a permit exists.
             await db.InTransactionAsync(tk => SamplePermits.SeedAsync(db, tk), ct);
             await db.InTransactionAsync(tk => SampleQualifications.SeedAsync(db, tk), ct);
+            // 0.42.0: positions on the sample assets, the water main with its leak and coating defect, and maps switched on: an administrator who
+            // loads sample data is trying the product. Only when this load made a site; a second load leaves the switch where it was put.
+            if (await db.Sites.CountAsync(ct) > sitesBefore)
+            {
+                await db.InTransactionAsync(tk => SampleMaps.SeedAsync(db, tk), ct);
+                var tenant = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
+                if (!tenant.Settings.Maps.On)
+                {
+                    tenant.Settings.Maps.On = true;
+                    await db.SaveChangesAsync(ct);
+                }
+            }
             await DueBackfill.RunAsync(db, ct);
             // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
             // is logged and the nightly run catches up.
