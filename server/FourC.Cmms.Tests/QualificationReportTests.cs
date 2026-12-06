@@ -84,6 +84,20 @@ public class QualificationReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(new Dictionary<string, decimal> { ["Ended"] = 1, ["Ending within 30 days"] = 1, ["Ending within 90 days"] = 2, ["People affected"] = 3 }, Summary(wide));
         Assert.Equal(["Ali Hassan", "Sara Adel"], People(await Ok(await c.GetAsync("/api/reports/expiring-qualifications?days=45")))); // only 30, 60 or 90 are choices: 45 counts as 60
 
+        // At 30 days the window figure would repeat the 30-day one, so it is left out: no two figures share a label.
+        var narrow = await Ok(await c.GetAsync("/api/reports/expiring-qualifications?days=30"));
+        Assert.Equal(["Ended", "Ending within 30 days", "People affected"], narrow.GetProperty("summary").EnumerateArray().Select(k => Str(k, "label")!).ToArray());
+
+        // Only active people are listed: an inactive and an anonymised person with a record ending soon are not.
+        var gone = Id(await Ok(await c.PostAsJsonAsync("/api/employees", new { code = "GONE", fullName = "Gone Left" })));
+        var anon = Id(await Ok(await c.PostAsJsonAsync("/api/employees", new { code = "ANON", fullName = "Anon Person" })));
+        var q = await DbAsync(fx, db => db.Qualifications.IgnoreQueryFilters().Where(x => x.TenantId == p.Org.Tenant).Select(x => x.Id).SingleAsync());
+        foreach (var who in new[] { gone, anon })
+            await Ok(await c.PostAsJsonAsync($"/api/employees/{who}/qualifications", new { qualificationId = q, issuedOn = Iso(today.AddDays(-300)), expiresOn = Iso(today.AddDays(8)) }));
+        await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(x => x.Id == gone).ExecuteUpdateAsync(x => x.SetProperty(e => e.IsActive, false)));
+        await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(x => x.Id == anon).ExecuteUpdateAsync(x => x.SetProperty(e => e.AnonymisedAt, DateTimeOffset.UtcNow)));
+        Assert.Equal(["Ali Hassan", "Sara Adel"], People(await Ok(await c.GetAsync("/api/reports/expiring-qualifications"))));
+
         // Show ended off hides Ali (and so the ended count).
         var open = await Ok(await c.GetAsync("/api/reports/expiring-qualifications?showEnded=false"));
         Assert.Equal(["Sara Adel"], People(open));
@@ -193,6 +207,7 @@ public class QualificationReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var back = rows[0];
         Assert.Equal(("IT-1 · Insulation tester", t.U1Number, "Store ST1", "Sara Adel", t.WoNumber), (Str(back, "tool"), Str(back, "unit"), Str(back, "store"), Str(back, "heldBy"), Str(back, "workOrder")));
         Assert.Equal((3.5m, 15m, 52.50m), (Num(back, "hours"), Num(back, "rate"), Num(back, "charge")));
+        Assert.Null(Num(rows[1], "rate"));
         Assert.NotNull(Str(back, "back"));
         Assert.NotNull(Str(back, "dueBack"));
         var late = rows[1];
@@ -210,6 +225,23 @@ public class QualificationReportTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var elsewhere = Id(await Ok(await c.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Other site", isActive = true })));
         Assert.Empty(Rows(await Ok(await c.GetAsync($"/api/reports/tool-use?{Period()}&siteId={elsewhere}"))));
         Assert.Equal(3, Rows(await Ok(await c.GetAsync($"/api/reports/tool-use?{Period()}&siteId={t.Org.Site}"))).Count);
+    }
+
+    [SkippableFact]
+    public async Task A_tool_returned_on_closed_work_shows_its_hours_and_no_charge()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var t = await SetupToolsAsync();
+        var c = t.Org.Admin;
+        var out1 = await OutAsync(c, t.U1, t.Sara, t.Wo);
+        await MoveAsync(out1, TimeSpan.FromHours(4), TimeSpan.FromHours(8));
+        await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == t.Wo).ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, Core.Work.WorkOrderStatus.Closed)));
+        await Ok(await c.PostAsJsonAsync($"/api/tools/checkouts/{out1}/return", new { hours = 2m }));
+        var row = Rows(await Ok(await c.GetAsync($"/api/reports/tool-use?{Period()}"))).Single();
+        Assert.Equal("Returned", Str(row, "state"));
+        Assert.Equal(2m, Num(row, "hours"));
+        Assert.Null(Num(row, "rate"));
+        Assert.Null(Num(row, "charge"));
     }
 
     // ------------------------------------------------------------------ catalog and Arabic

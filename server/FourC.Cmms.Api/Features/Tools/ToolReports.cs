@@ -8,8 +8,8 @@ namespace FourC.Cmms.Api.Features.Tools;
 
 /// <summary>
 /// 0.41.0: the "Tool use" report. Every checkout that went out in the period (a checkout still open from before the period is not listed), on the
-/// person's own sites, with who held it, the job, the hours charged and the charge written when it came back. The hours and the charge are those of the
-/// checkout's cost line, so a tool returned on closed work, which was not charged, shows its time but no hours or charge. Times are the organization's.
+/// person's own sites, with who held it, the job, the hours used and the charge written when it came back. The hours are the checkout's own; the rate and the charge are those
+/// of its cost line, so a tool returned on closed work, which was not charged, shows its hours but no rate or charge. Times are the organization's.
 /// </summary>
 internal static class ToolReports
 {
@@ -44,13 +44,13 @@ internal static class ToolReports
             return (Charged: line is null ? 0m : line.Quantity, Charge: line is null ? (decimal?)null : ToolRules.Charge(line.Quantity, line.UnitCost), Overdue: state == "Overdue",
                 Cells: Row(("tool", parts.GetValueOrDefault(c.PartId) ?? ""), ("unit", units.GetValueOrDefault(c.UnitId)), ("store", stores.GetValueOrDefault(c.StoreId)),
                     ("heldBy", c.EmployeeId is { } emp ? people.GetValueOrDefault(emp) : null), ("workOrder", c.WorkOrderId is { } w ? jobs.GetValueOrDefault(w) : null),
-                    ("out", Local(c.OutAt, tz)), ("dueBack", Local(c.DueBackAt, tz)), ("back", Local(c.ReturnedAt, tz)), ("hours", line?.Quantity), ("rate", c.Rate),
+                    ("out", Local(c.OutAt, tz)), ("dueBack", Local(c.DueBackAt, tz)), ("back", Local(c.ReturnedAt, tz)), ("hours", c.Hours), ("rate", line?.UnitCost),
                     ("charge", line is null ? null : ToolRules.Charge(line.Quantity, line.UnitCost)), ("state", Translator.T(state))));
         }).ToList();
 
         return new("tool-use", "Tool use", Period(a),
             [new("tool", "Tool"), new("unit", "Unit"), new("store", "Store"), new("heldBy", "Held by"), new("workOrder", "Work order"), new("out", "Out at", "datetime"),
-             new("dueBack", "Due back", "datetime"), new("back", "Returned at", "datetime"), new("hours", "Hours charged", "hours"), new("rate", "Hourly charge", "currency"),
+             new("dueBack", "Due back", "datetime"), new("back", "Returned at", "datetime"), new("hours", "Hours used", "hours"), new("rate", "Hourly charge", "currency"),
              new("charge", "Charge", "currency"), new("state", "Status")],
             rows.Select(r => r.Cells).ToList(), null,
             [new("Checkouts", rows.Count), new("Hours charged", rows.Sum(r => r.Charged), "hours"), new("Charges", rows.Sum(r => r.Charge ?? 0m), "currency"),

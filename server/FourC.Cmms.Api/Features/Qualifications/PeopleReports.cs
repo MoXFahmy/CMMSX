@@ -9,8 +9,7 @@ namespace FourC.Cmms.Api.Features.Qualifications;
 /// <summary>
 /// 0.41.0: the "Expiring qualifications" report. Each person's latest record of every active qualification that ends within the window (30, 60 or 90
 /// days; anything else counts as 60) or, when "show ended" is on (the default), ended in the last 90 days. A record replaced by a later one (a renewal,
-/// or one that never ends) is not listed, by the rule of the header bell's count. People who were deleted or have left (inactive, unless anonymised, who
-/// show under their anonymised name) don't appear. The site choice keeps people whose sites include it (no sites = every site). Dates are the organization's.
+/// or one that never ends) is not listed, by the rule of the header bell's count. Only active people appear (not deleted, inactive or anonymised ones), as with the bell and the reminders. The site choice keeps people whose sites include it (no sites = every site). Dates are the organization's.
 /// </summary>
 internal static class PeopleReports
 {
@@ -36,7 +35,7 @@ internal static class PeopleReports
         var found = await (from r in db.EmployeeQualifications.AsNoTracking()
                            join q in db.Qualifications.AsNoTracking() on r.QualificationId equals q.Id
                            join e in db.Employees.AsNoTracking() on r.EmployeeId equals e.Id
-                           where r.ExpiresOn >= earliest && r.ExpiresOn <= latest && q.IsActive && (e.IsActive || e.AnonymisedAt != null)
+                           where r.ExpiresOn >= earliest && r.ExpiresOn <= latest && q.IsActive && e.IsActive && e.AnonymisedAt == null
                               && !db.EmployeeQualifications.Any(o => o.EmployeeId == r.EmployeeId && o.QualificationId == r.QualificationId && o.Id != r.Id
                                   && (o.ExpiresOn == null || o.ExpiresOn > r.ExpiresOn || (o.ExpiresOn == r.ExpiresOn && (o.IssuedOn > r.IssuedOn || (o.IssuedOn == r.IssuedOn && o.Id.CompareTo(r.Id) > 0)))))
                            select new
@@ -74,7 +73,8 @@ internal static class PeopleReports
             [new("person", "Person"), new("code", "Code"), new("trades", "Trades"), new("qualification", "Qualification"), new("kind", "Type"), new("number", "Number"),
              new("issued", "Issued on", "date"), new("ends", "Ends on", "date"), new("daysLeft", "Days left", "number"), new("state", "Status"), new("hasFile", "Has file")],
             rows.Select(r => r.Cells).ToList(), null,
-            [new("Ended", ended), new("Ending within 30 days", soon), new(string.Format(EndingWithin, window), rows.Count(r => r.ExpiresOn >= today)), new("People affected", people)]);
+            [new("Ended", ended), new("Ending within 30 days", soon), .. window == 30 ? Array.Empty<Kpi>() : [new Kpi(string.Format(EndingWithin, window), rows.Count(r => r.ExpiresOn >= today))],
+             new("People affected", people)]);
     }
 
     /// <summary>A record's state as the report's word (the days left have their own column).</summary>
