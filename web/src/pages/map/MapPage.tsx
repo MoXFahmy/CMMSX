@@ -560,8 +560,6 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
         <Anchor component={Link} to={viewAll} fz="xs">{t('common.viewAll')}</Anchor>
       </>
     );
-  } else if (popup.kind === 'line' || popup.kind === 'defect') {
-    body = <Anchor component={Link} to={popup.kind === 'line' ? `/assets/${popup.id}` : `/work-orders/${popup.id}`} fw={600}>{popup.number}</Anchor>;
   } else if (popup.kind === 'work') {
     const r = popup.row;
     body = (
@@ -576,7 +574,7 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
         {!r.assigned && <Text fz="xs" c="dimmed">{t('map.notAssigned')}</Text>}
       </>
     );
-  } else {
+  } else if (popup.kind === 'permit') {
     const r = popup.row;
     const shown = shownStatus({ status: r.status as PermitStatus, validTo: r.validTo }, now);
     body = (
@@ -599,6 +597,9 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
         </Group>
       </>
     );
+  } else {
+    // A line or a defect on it (a union discriminant, so it is the last branch: TypeScript does not narrow it out of an else).
+    body = <Anchor component={Link} to={popup.kind === 'line' ? `/assets/${popup.id}` : `/work-orders/${popup.id}`} fw={600}>{popup.number}</Anchor>;
   }
   return (
     <Paper withBorder shadow="md" p="sm" role="dialog">
