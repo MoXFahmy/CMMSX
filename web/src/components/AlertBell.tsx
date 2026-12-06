@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { IconAlertTriangle, IconBarcode, IconBell, IconClipboardText, IconFileCertificate, IconPackage, IconShieldLock, IconSignature } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBarcode, IconBell, IconCertificate, IconClipboardText, IconFileCertificate, IconPackage, IconShieldLock, IconSignature, IconTool } from '@tabler/icons-react';
 import { getBackground } from '@/api/client';
 
 /** Counts the signed-in user may see; null means "not for you". */
@@ -12,6 +12,8 @@ export type Alerts = { overdueWorkOrders: number | null; myOverdueWorkOrders: nu
   unitsEndingLife?: number | null;
   /** 0.40.0: permits waiting for this person: Requested ones for approvers, Approved ones for issuers. */
   permitsWaitingForMe?: number | null;
+  /** 0.41.0: qualifications that end or ended within 30 days (people.manage), and tools past their due-back time (inventory.view). */
+  qualificationsEnding?: number | null; toolsOverdue?: number | null;
   /** 0.30.1: the operators of CWorks support visits open in this organization now. */
   supportVisits?: string[] };
 
@@ -30,6 +32,9 @@ export function alertLines(data: Alerts | undefined, t: TFunction) {
       text: t('alerts.contracts', { count: data.contractsNeedingAttention }) } : null,
     data?.unitsEndingLife ? { key: 'units', to: '/inventory/units?ending=30', icon: IconBarcode, color: 'grape', text: t('alerts.unitsEnding', { count: data.unitsEndingLife }) } : null,
     data?.permitsWaitingForMe ? { key: 'permits', to: '/permits?waiting=me', icon: IconShieldLock, color: 'violet', text: t('alerts.permits', { count: data.permitsWaitingForMe }) } : null,
+    data?.qualificationsEnding ? { key: 'qualifications', to: '/reports/expiring-qualifications', icon: IconCertificate, color: 'yellow',
+      text: t('alerts.qualificationsEnding', { count: data.qualificationsEnding }) } : null,
+    data?.toolsOverdue ? { key: 'tools', to: '/inventory/tools?state=overdue', icon: IconTool, color: 'red', text: t('alerts.toolsOverdue', { count: data.toolsOverdue }) } : null,
   ].filter((x) => x !== null);
 }
 
@@ -39,7 +44,7 @@ export function AlertBell() {
   const { data } = useAlerts();
   const lines = alertLines(data, t);
   const total = (data?.overdueWorkOrders ?? 0) + (data?.requestsToTriage ?? 0) + (data?.partsBelowReorder ?? 0) + (data?.waitingForMyApproval ?? 0) + (data?.contractsNeedingAttention ?? 0)
-    + (data?.unitsEndingLife ?? 0) + (data?.permitsWaitingForMe ?? 0);
+    + (data?.unitsEndingLife ?? 0) + (data?.permitsWaitingForMe ?? 0) + (data?.qualificationsEnding ?? 0) + (data?.toolsOverdue ?? 0);
   return (
     <Menu position="bottom-end" width={300}>
       <Menu.Target>

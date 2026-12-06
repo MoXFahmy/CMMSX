@@ -79,3 +79,6 @@ export const returnBody = (v: { hours: number | ''; notes: string }, rowVersion?
 export type ToolUnitRow = { unitId: string; partId: string; partNumber: string; partName: string; unitNumber: string; serialNumber?: string | null; state: string; storeCode?: string | null };
 export const unitOptions = (units: ToolUnitRow[] | undefined, storeCodes?: string[]) =>
   (units ?? []).filter((u) => u.state === 'inCrib' && (!storeCodes || (!!u.storeCode && storeCodes.includes(u.storeCode)))).map((u) => ({ value: u.unitId, label: `${u.partNumber} · ${u.partName} · ${u.unitNumber}${u.storeCode ? ` (${u.storeCode})` : ''}` }));
+
+/** A checkout is for a person, a job or both (the server refuses neither): checked here so the dialog says so on its fields. */
+export const hasHolder = (v: { employeeId: string | null; workOrderId: string | null }): boolean => !!v.employeeId || !!v.workOrderId;

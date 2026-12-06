@@ -11,6 +11,8 @@ export type BoardJob = {
   accessWindows?: AccessWindow[] | null; outsideWindows?: boolean; onlyWhenStopped?: boolean;
   /** 0.19.0: the expected stop of the work template it came from. */
   expectedStopHours?: number | null;
+  /** 0.41.0: "block" or "warn" when someone on it lacks a qualification on its day, with the server's sentence; the tools short on that day (both in the reader's language). */
+  qualificationMark?: 'block' | 'warn' | null; qualificationText?: string | null; toolText?: string | null;
 };
 /** Time away or extra time that applies to a person on a day (0.19.0). */
 export type Slot = { typeId: string; name: string; color?: string | null; kind: 'Away' | 'Extra'; hours?: number | null };
@@ -32,7 +34,9 @@ export type ForecastRow = {
   /** The people its work order will go to (the schedule's technicians). */
   assigneeIds?: string[];
 };
-export type Board = { capacityHours: number; people: BoardPerson[]; jobs: BoardJob[]; earlier: BoardJob[]; unscheduled: BoardJob[]; pms: ForecastRow[] };
+/** 0.41.0: an active team with the members of it who are on the board (a member the filters leave out isn't listed). */
+export type BoardTeam = { id: string; name: string; leadEmployeeId?: string | null; memberIds: string[] };
+export type Board = { capacityHours: number; people: BoardPerson[]; jobs: BoardJob[]; earlier: BoardJob[]; unscheduled: BoardJob[]; pms: ForecastRow[]; teams?: BoardTeam[] };
 
 /** Row key for jobs nobody is on yet. */
 export const UNASSIGNED = 'unassigned';
@@ -167,4 +171,54 @@ export function recordVisitBody(line: ContractorLine, input: { hours: number; do
     personName: line.contactId ? null : input.person ?? line.personName ?? null, plannedHours: line.plannedHours, rate: null,
     hoursDone: input.hours, doneOn: input.hours > 0 ? input.doneOn : null, notes: input.notes ?? line.notes ?? null, plannedOn: line.plannedOn ?? null,
   };
+}
+
+// ---------------- Crews and marks (0.41.0) ----------------
+
+/**
+ * The board's people under their teams: each team by name, its lead first and then its members by name; people in no team last under `null`.
+ * A person in two teams is under each. A team none of whose members is shown is left out.
+ */
+export function groupByTeam(people: BoardPerson[], teams: BoardTeam[]): { team: BoardTeam | null; people: BoardPerson[] }[] {
+  const byName = (a: BoardPerson, b: BoardPerson) => a.name.localeCompare(b.name);
+  const shown = new Map(people.map((p) => [p.id, p]));
+  const inTeam = new Set<string>();
+  const groups: { team: BoardTeam | null; people: BoardPerson[] }[] = [];
+  for (const team of [...teams].sort((a, b) => a.name.localeCompare(b.name))) {
+    const members = [...new Set(team.memberIds)].map((id) => shown.get(id)).filter((p): p is BoardPerson => !!p).sort(byName);
+    if (members.length === 0) continue;
+    const lead = members.find((p) => p.id === team.leadEmployeeId);
+    for (const m of members) inTeam.add(m.id);
+    groups.push({ team, people: lead ? [lead, ...members.filter((p) => p !== lead)] : members });
+  }
+  const rest = people.filter((p) => !inTeam.has(p.id)).sort(byName);
+  return rest.length > 0 ? [...groups, { team: null, people: rest }] : groups;
+}
+
+/** The marks on a card, qualification first and then tools: red for a block, amber for a warning and for tools short. The words are the server's. */
+export function markFor(job: Pick<BoardJob, 'qualificationMark' | 'qualificationText' | 'toolText'>): { color: 'red' | 'yellow'; text: string }[] {
+  const marks: { color: 'red' | 'yellow'; text: string }[] = [];
+  if (job.qualificationMark && job.qualificationText) marks.push({ color: job.qualificationMark === 'block' ? 'red' : 'yellow', text: job.qualificationText });
+  if (job.toolText) marks.push({ color: 'yellow', text: job.toolText });
+  return marks;
+}
+
+/** The droppable of a team's header: the label has no day, each day of the header has one. */
+export const teamDropId = (teamId: string, day: string | null): string => `team:${teamId}|${day ?? ''}`;
+
+/** The team and the day of a drop on a team header; null for a drop anywhere else. */
+export function parseTeamDrop(overId: string): { teamId: string; day: string | null } | null {
+  if (!overId.startsWith('team:')) return null;
+  const [head, day] = overId.slice('team:'.length).split('|');
+  return head ? { teamId: head, day: day || null } : null;
+}
+
+/** What dropping a card on a team header sends (`POST /planning/team`): without a day only the team is added. */
+export const teamDropBody = (workOrderId: string, drop: { teamId: string; day: string | null }) =>
+  ({ workOrderId, teamId: drop.teamId, ...(drop.day ? { day: drop.day } : {}) });
+
+/** How a team drop's answer shows: the server's sentences as they come (who was left off, the warnings), else the plain "added" line. */
+export function teamDropNotice(answer: { message?: string | null; warning?: string | null }, added: string): { color: 'orange' | 'teal'; lines: string[] } {
+  const lines = [answer.message, answer.warning].filter((x): x is string => !!x);
+  return lines.length > 0 ? { color: 'orange', lines } : { color: 'teal', lines: [added] };
 }

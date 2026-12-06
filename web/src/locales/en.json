@@ -1928,7 +1928,11 @@
     "unitsEnding_one": "{{count}} unit reaches its end of life within 30 days",
     "unitsEnding_other": "{{count}} units reach their end of life within 30 days",
     "permits_one": "{{count}} permit waiting for you",
-    "permits_other": "{{count}} permits waiting for you"
+    "permits_other": "{{count}} permits waiting for you",
+    "qualificationsEnding_one": "{{count}} qualification ends or has ended within 30 days",
+    "qualificationsEnding_other": "{{count}} qualifications end or have ended within 30 days",
+    "toolsOverdue_one": "{{count}} tool is overdue",
+    "toolsOverdue_other": "{{count}} tools are overdue"
   },
   "jobCard": {
     "title": "Job card",
@@ -2512,7 +2516,12 @@
     "visitRecorded": "Visit recorded.",
     "visitHours": "{{done}} of {{planned}} h done",
     "notesForPlanners": "Planners write the notes; add yours as a comment on the work order.",
-    "followsWorkOrder": "This visit has no date of its own: it follows the work order's day. Change that day on the work order."
+    "followsWorkOrder": "This visit has no date of its own: it follows the work order's day. Change that day on the work order.",
+    "groupByTeam": "Group by team",
+    "noTeam": "No team",
+    "peopleWith": "People with…",
+    "teamDropHint": "Drop a card here to add this team to the work.",
+    "teamAdded": "{{team}} added to {{number}}."
   },
   "import": {
     "title": "Import data",
@@ -6126,7 +6135,29 @@
       "wasLost": "Lost",
       "notCharged": "Not charged",
       "fromTool": "Charged for a tool",
-      "costLocked": "This cost comes from returning a tool. Change the return on the Tools tab instead."
+      "costLocked": "This cost comes from returning a tool. Change the return on the Tools tab instead.",
+      "state": {
+        "inCrib": "In the crib",
+        "out": "Out",
+        "overdue": "Overdue",
+        "atRepair": "At repair",
+        "lost": "Lost"
+      },
+      "returnedState": "Returned",
+      "title": "Tools",
+      "subtitle": "Every tool unit: in the crib, out, overdue, at repair or lost.",
+      "allStores": "All stores",
+      "allStates": "All states",
+      "allTools": "All tools",
+      "noTools": "No tools match.",
+      "where": "Where",
+      "job": "Job",
+      "needHolder": "Choose a person, a job or both.",
+      "checkoutJob": "Job (optional)",
+      "checkoutUnitTitle": "Check out {{unit}}",
+      "checkoutHintUnit": "Choose who has it and the job it is for: a person, a job or both.",
+      "checkouts": "Checkouts",
+      "noCheckouts": "This tool has not been checked out yet."
     },
     "holder": {
       "choose": "Choose the holder from your people or a contractor company.",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeHoursRequest, checkoutBody, defaultReturnHours, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, timeOutHours, unitOptions } from './tools';
+import { changeHoursRequest, checkoutBody, hasHolder, defaultReturnHours, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, timeOutHours, unitOptions } from './tools';
 
 describe('planned tool cost', () => {
   it('is planned hours × quantity × the part rate, added up', () => {
@@ -95,5 +95,14 @@ describe('the planned-tool picker options', () => {
   });
   it('does not drop the chosen tool because it is among the planned ones (editing that line)', () => {
     expect(planToolChoices(found, { value: 'a', label: 'T1 · Drill' }, ['a']).map((o) => o.value)).toEqual(['a', 'b']);
+  });
+});
+
+describe('a checkout needs someone to hold the tool', () => {
+  it('is a person, a job or both', () => {
+    expect(hasHolder({ employeeId: 'e', workOrderId: null })).toBe(true);
+    expect(hasHolder({ employeeId: null, workOrderId: 'w' })).toBe(true);
+    expect(hasHolder({ employeeId: 'e', workOrderId: 'w' })).toBe(true);
+    expect(hasHolder({ employeeId: null, workOrderId: null })).toBe(false);
   });
 });

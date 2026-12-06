@@ -659,6 +659,8 @@ export type PartListItem = {
   isActive: boolean; onHand: number; reserved: number; available: number; onOrder: number; low: boolean; value: number;
   /** 0.24.0: its stock is serial units. */
   isSerialTracked?: boolean;
+  /** 0.41.0: a serial part that is a tool (checked out and returned, never fitted). */
+  isTool?: boolean;
   /** 0.34.0: its ABC class in the chosen store (only when a store is chosen). */
   abcClass?: AbcClass | null;
 };
@@ -852,7 +854,8 @@ export type UnitMovement = {
   workOrderId?: string | null; workOrderNumber?: string | null; purchaseOrderId?: string | null; purchaseOrderNumber?: string | null;
   outcome?: UnitOutcome | null; note?: string | null; cost?: number | null; byName?: string | null;
 };
-export type UnitDetail = UnitRow & { movements: UnitMovement[] };
+/** 0.41.0: isTool is true for a unit of a tool part: its card shows its checkouts. */
+export type UnitDetail = UnitRow & { movements: UnitMovement[]; isTool?: boolean };
 /** A work order's units: fitted to its asset(s). */
 export type WoUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; partNumber?: string | null; partName?: string | null; fittedToId: string; since?: string | null };
 /** An asset's units now and before. */

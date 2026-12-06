@@ -2003,7 +2003,19 @@
     "permits_two": "تصريحان بانتظارك",
     "permits_few": "{{count}} تصاريح بانتظارك",
     "permits_many": "{{count}} تصريحًا بانتظارك",
-    "permits_other": "{{count}} تصريح بانتظارك"
+    "permits_other": "{{count}} تصريح بانتظارك",
+    "qualificationsEnding_zero": "لا مؤهلات تنتهي أو انتهت خلال 30 يومًا",
+    "qualificationsEnding_one": "مؤهل واحد ينتهي أو انتهى خلال 30 يومًا",
+    "qualificationsEnding_two": "مؤهلان ينتهيان أو انتهيا خلال 30 يومًا",
+    "qualificationsEnding_few": "{{count}} مؤهلات تنتهي أو انتهت خلال 30 يومًا",
+    "qualificationsEnding_many": "{{count}} مؤهلًا ينتهي أو انتهى خلال 30 يومًا",
+    "qualificationsEnding_other": "{{count}} مؤهل ينتهي أو انتهى خلال 30 يومًا",
+    "toolsOverdue_zero": "لا أدوات متأخرة",
+    "toolsOverdue_one": "أداة واحدة متأخرة",
+    "toolsOverdue_two": "أداتان متأخرتان",
+    "toolsOverdue_few": "{{count}} أدوات متأخرة",
+    "toolsOverdue_many": "{{count}} أداة متأخرة",
+    "toolsOverdue_other": "{{count}} أداة متأخرة"
   },
   "jobCard": {
     "title": "بطاقة العمل",
@@ -2624,7 +2636,12 @@
     "visitRecorded": "تم تسجيل الزيارة.",
     "visitHours": "تم {{done}} من {{planned}} س",
     "notesForPlanners": "يكتب المخططون الملاحظات؛ أضف ملاحظتك كتعليق على أمر العمل.",
-    "followsWorkOrder": "هذه الزيارة بلا تاريخ خاص بها: تتبع يوم أمر العمل. غيّر ذلك اليوم من أمر العمل."
+    "followsWorkOrder": "هذه الزيارة بلا تاريخ خاص بها: تتبع يوم أمر العمل. غيّر ذلك اليوم من أمر العمل.",
+    "groupByTeam": "تجميع حسب الفريق",
+    "noTeam": "بلا فريق",
+    "peopleWith": "الأشخاص الحاملون لـ…",
+    "teamDropHint": "أفلت بطاقة هنا لإضافة هذا الفريق إلى العمل.",
+    "teamAdded": "أُضيف {{team}} إلى {{number}}."
   },
   "import": {
     "title": "استيراد البيانات",
@@ -6488,7 +6505,29 @@
       "wasLost": "مفقودة",
       "notCharged": "غير محسوبة",
       "fromTool": "رسم أداة",
-      "costLocked": "هذه التكلفة ناتجة عن إعادة أداة. غيّر الإعادة من تبويب الأدوات بدلًا من ذلك."
+      "costLocked": "هذه التكلفة ناتجة عن إعادة أداة. غيّر الإعادة من تبويب الأدوات بدلًا من ذلك.",
+      "state": {
+        "inCrib": "في المخزن",
+        "out": "مصروفة",
+        "overdue": "متأخرة",
+        "atRepair": "في الإصلاح",
+        "lost": "مفقودة"
+      },
+      "returnedState": "أُعيدت",
+      "title": "الأدوات",
+      "subtitle": "كل وحدة أداة: في المخزن أو مصروفة أو متأخرة أو في الإصلاح أو مفقودة.",
+      "allStores": "كل المخازن",
+      "allStates": "كل الحالات",
+      "allTools": "كل الأدوات",
+      "noTools": "لا توجد أدوات مطابقة.",
+      "where": "المكان",
+      "job": "المهمة",
+      "needHolder": "اختر شخصًا أو مهمة أو كليهما.",
+      "checkoutJob": "المهمة (اختياري)",
+      "checkoutUnitTitle": "صرف {{unit}}",
+      "checkoutHintUnit": "اختر من يحملها والمهمة التي صُرفت لها: شخص أو مهمة أو كلاهما.",
+      "checkouts": "عمليات الصرف",
+      "noCheckouts": "لم تُصرف هذه الأداة بعد."
     },
     "holder": {
       "choose": "اختر الحامل من العاملين لديك أو من شركة مقاولات.",

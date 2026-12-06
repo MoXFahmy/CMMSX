@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
-import { IconAlertTriangle, IconArrowsExchange, IconClipboardCheck, IconDownload, IconEdit, IconFilterOff, IconPackageExport, IconPackageImport, IconPlus, IconSearch, IconTrash, IconAdjustments, IconArrowBackUp, IconQrcode } from '@tabler/icons-react';
+import { IconAlertTriangle, IconArrowsExchange, IconClipboardCheck, IconDownload, IconEdit, IconFilterOff, IconPackageExport, IconPackageImport, IconPlus, IconSearch, IconTrash, IconAdjustments, IconArrowBackUp, IconQrcode, IconTool } from '@tabler/icons-react';
 import { openLabels } from '@/pages/labels/LabelsPage';
 import { del, get, post, put } from '@/api/client';
 import type { AbcClass, Lookup, Paged, PartListItem, StockTransactionItem, StockTransactionType, StoreItem } from '@/api/types';
@@ -64,6 +64,7 @@ export function InventoryPage() {
               </Menu.Dropdown>
             </Menu>
           )}
+          {can(P.inventoryView) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to="/inventory/tools">{t('qual.tools.title')}</Button>}
           <TranslateButton list="parts" refresh={[['parts']]} />
           {can(P.inventoryManage) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/inventory/parts/new">{t('inv.newPart')}</Button>}
         </>} />
