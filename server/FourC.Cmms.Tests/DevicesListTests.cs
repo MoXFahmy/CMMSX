@@ -103,6 +103,8 @@ public class DevicesListTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var big = await ListAsync(org.Admin, "?pageSize=500");
         Assert.Equal(200, big.GetProperty("pageSize").GetInt32());
         Assert.True(big.GetProperty("items").GetArrayLength() <= 200);
+        // By person (name) first, then the newest use: the order of a page-through doesn't move while phones sync.
+        Assert.Equal(["Admin", "Dina Desk", "Zaki Phone"], (await ListAsync(org.Admin)).GetProperty("items").EnumerateArray().Select(r => r.GetProperty("personName").GetString()).ToList());
         var second = await ListAsync(org.Admin, "?pageSize=1&page=2");
         Assert.NotEqual(Users(one), Users(second));
 

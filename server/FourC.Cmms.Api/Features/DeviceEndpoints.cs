@@ -118,7 +118,7 @@ public static class DeviceEndpoints
         }
         if (search.Clean() is { } term)
             q = q.Where(x => x.u.FullName.Contains(term) || (x.u.Email != null && x.u.Email.Contains(term)) || x.s.DeviceName.Contains(term));
-        return await q.OrderByDescending(x => x.s.LastSeenAt).ThenBy(x => x.s.Id)
+        return await q.OrderBy(x => x.u.FullName).ThenBy(x => x.u.Id).ThenByDescending(x => x.s.LastSeenAt).ThenBy(x => x.s.Id)
             .Select(x => new DeviceRow(x.s.Id, x.s.UserId, x.u.FullName, x.u.Email, x.s.DeviceName, x.s.AppVersion, x.s.ViewVersion, x.s.CreatedAt, x.s.LastSeenAt, x.s.LastSyncAt,
                 x.s.PendingActions, x.s.PushToken != null, x.s.Country))
             .ToPagedAsync(page ?? 1, pageSize ?? 50, ct, MaxDevicesPage);
