@@ -58,13 +58,33 @@ export type TechJob = {
   partsReady?: string | null;
   /** 0.40.0: the job's permits, the permit types it requires and its locks; missing from older servers. */
   permits?: TechPermit[]; requiredPermitTypes?: { id: string; name: string }[]; isolations?: TechIsolation[];
+  /** 0.41.0: the tools planned for the job and those out on it now; missing from older servers. */
+  tools?: TechJobTools;
+  /** 0.41.0: who leads the job's team (the lead logs the crew's hours, even without the log-for-others right). */
+  crewLeadId?: string | null;
 };
+
+/** A tool line planned on a job (0.41.0): `storeId` is where its units come from; null means any store. */
+export type PlannedTool = { partId: string; partName: string; quantity: number; plannedHours?: number | null; storeId?: string | null };
+/** A tool out on a job (0.41.0). `checkoutId` starts with `queued-` for a checkout still waiting on the phone; `dueBackAt` is empty for that one until it syncs. */
+export type JobToolOut = { checkoutId: string; unitId: string; unitNumber: string; partName: string; employeeName?: string | null; outAt: string; dueBackAt?: string | null };
+export type TechJobTools = { planned: PlannedTool[]; out: JobToolOut[] };
+
+/** A tool out to me (0.41.0): `workOrderId` is empty for a checkout to a person alone, which is returned without hours. */
+export type MyTool = { checkoutId: string; unitId: string; unitNumber: string; partName: string; workOrderId?: string | null; workOrderNumber?: string | null;
+  outAt: string; dueBackAt?: string | null; overdue?: boolean };
+
+/** One of my qualifications (0.41.0): the record that matters today, with my state for it. `name` is in the phone's language. */
+export type MyQualification = { qualificationId: string; name: string; nameAr?: string | null; kind: string; number?: string | null; issuedOn: string; expiresOn?: string | null;
+  state: string; daysLeft?: number | null; fileIds: string[] };
 
 /** A serial unit fitted to one of a job's assets (0.24.0). */
 export type TechUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; partName?: string | null; fittedToId: string };
 /** A serial unit in a store of my sites (0.24.0), for fitting offline. */
 /** 0.34.0: condition (never empty in the bundle; an older copy has none). */
-export type StockUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; storeId: string; condition?: import('@/pages/inventory/units').UnitCondition };
+export type StockUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; storeId: string; condition?: import('@/pages/inventory/units').UnitCondition;
+  /** 0.41.0: a unit of a tool part (it is checked out, never fitted), and who has it out now (empty while it is in the crib). */
+  isTool?: boolean; outTo?: string | null };
 
 /** A request for parts on a job (0.34.0): state is as the server works it out (used once done, ready after Mark ready); mine is true for my own requests. Cancelled ones are not sent. */
 export type PartRequestMark = { id: string; quantity: number; status: 'Open' | 'Done'; state: 'requested' | 'ready' | 'used'; mine: boolean };
@@ -119,7 +139,10 @@ export type TechBundle = {
   points?: TechPoint[];
   /** What this person may do on the phone (0.11.0). */
   can?: { logForOthers: boolean; cancel: boolean; createWorkOrders: boolean; issueStock?: boolean;
-    /** 0.40.0: put locks on, check, take them off and sign off. */ lockout?: boolean };
+    /** 0.40.0: put locks on, check, take them off and sign off. */ lockout?: boolean;
+    /** 0.41.0: check tools out and return them; log hours for a crew (the right, or leading a job's team). */ tools?: boolean; logCrew?: boolean };
+  /** 0.41.0: my qualifications and the tools out to me; missing from older servers. */
+  myQualifications?: MyQualification[]; myTools?: MyTool[];
   /** The AI assistant (0.15.0): "Fill with AI" on the completion sheet; missing from 0.14 servers. */
   ai?: { enabled: boolean };
   /** "Read nameplate" (0.32.0): readings are available and the person may record nameplates; missing from older servers. */

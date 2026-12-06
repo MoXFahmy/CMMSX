@@ -6,6 +6,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { post, put } from '@/api/client';
 import type { GasReading, PermitQuestion, PermitRole, PermitTypeRow } from '@/api/types';
 import { notifySuccess } from '@/components/utils';
+import { QualificationSelect, useQualifications } from '@/components/QualificationSelect';
 import { showSaveError } from './saveError';
 
 /** The limits the server keeps (0.40.0). */
@@ -15,8 +16,10 @@ type F = {
   code: string; name: string; nameAr: string; needsApproval: boolean; maxValidityHours: number | ''; gasTestRequired: boolean;
   gasReadings: { name: string; nameAr: string; unit: string; min: number | ''; max: number | '' }[];
   questions: { text: string; textAr: string }[]; extraSignatures: { name: string; nameAr: string }[]; isActive: boolean;
+  /** 0.41.0: the qualifications this permit type asks for. */
+  qualificationIds?: string[];
 };
-const blank: F = { code: '', name: '', nameAr: '', needsApproval: true, maxValidityHours: 8, gasTestRequired: false, gasReadings: [], questions: [], extraSignatures: [], isActive: true };
+const blank: F = { code: '', name: '', nameAr: '', needsApproval: true, maxValidityHours: 8, gasTestRequired: false, gasReadings: [], questions: [], extraSignatures: [], isActive: true, qualificationIds: [] };
 const orBlank = (n: number | null) => (n === null ? '' : n);
 const orNull = (n: number | '') => (n === '' ? null : n);
 
@@ -24,16 +27,21 @@ const fromRow = (r: PermitTypeRow): F => ({
   code: r.code, name: r.name, nameAr: r.nameAr ?? '', needsApproval: r.needsApproval, maxValidityHours: r.maxValidityHours, gasTestRequired: r.gasTestRequired,
   gasReadings: r.gasReadings.map((g) => ({ name: g.name, nameAr: g.nameAr ?? '', unit: g.unit, min: orBlank(g.min), max: orBlank(g.max) })),
   questions: r.questions.map((q) => ({ text: q.text, textAr: q.textAr ?? '' })), extraSignatures: r.extraSignatures.map((s) => ({ name: s.name, nameAr: s.nameAr ?? '' })), isActive: r.isActive,
+  qualificationIds: r.qualificationIds ?? [],
 });
 
-/** The request body: blank limits are no limit, blank Arabic is none. */
-export function permitTypeBody(v: F, rowVersion?: string, sequence?: number) {
+/**
+ * The request body: blank limits are no limit, blank Arabic is none. The qualifications go only when asked for (<c>withQualifications</c>: the
+ * catalogue could be read); left out, the server keeps the permit type's own.
+ */
+export function permitTypeBody(v: F, rowVersion?: string, sequence?: number, withQualifications = false) {
   const ar = (s: string) => (s.trim() ? s.trim() : null);
   return {
     code: v.code, name: v.name, nameAr: ar(v.nameAr), needsApproval: v.needsApproval, maxValidityHours: v.maxValidityHours === '' ? 0 : v.maxValidityHours, gasTestRequired: v.gasTestRequired,
     gasReadings: v.gasReadings.map((g): GasReading => ({ name: g.name, nameAr: ar(g.nameAr), unit: g.unit.trim(), min: orNull(g.min), max: orNull(g.max) })),
     questions: v.questions.map((q): PermitQuestion => ({ text: q.text, textAr: ar(q.textAr) })),
     extraSignatures: v.extraSignatures.map((s): PermitRole => ({ name: s.name, nameAr: ar(s.nameAr) })), isActive: v.isActive, sequence: sequence ?? 0, rowVersion,
+    ...(withQualifications ? { qualificationIds: v.qualificationIds ?? [] } : {}),
   };
 }
 
@@ -42,10 +50,11 @@ export function PermitTypeEditor({ editing, onClose }: { editing: PermitTypeRow 
   const { t } = useTranslation();
   const qc = useQueryClient();
   const form = useForm<F>({ initialValues: editing ? fromRow(editing) : blank });
+  const quals = useQualifications();
   const refresh = () => qc.invalidateQueries({ queryKey: ['permit-types'] });
   const submit = form.onSubmit(async (v) => {
     try {
-      if (editing) await put(`/permit-types/${editing.id}`, permitTypeBody(v, editing.rowVersion, editing.sequence)); else await post('/permit-types', permitTypeBody(v));
+      if (editing) await put(`/permit-types/${editing.id}`, permitTypeBody(v, editing.rowVersion, editing.sequence, !!quals.data)); else await post('/permit-types', permitTypeBody(v, undefined, undefined, !!quals.data));
       notifySuccess(t('common.saved')); await refresh(); onClose();
     } catch (e) { showSaveError(e, form.setErrors, () => { onClose(); return refresh(); }); }
   });
@@ -65,6 +74,9 @@ export function PermitTypeEditor({ editing, onClose }: { editing: PermitTypeRow 
             <Switch label={t('common.active')} description={t('safety.inactiveHint')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           </Stack>
         </Group>
+
+        <QualificationSelect label={t('qual.permit.required')} description={t('qual.permit.requiredHint')} value={v.qualificationIds ?? []}
+          onChange={(ids) => form.setFieldValue('qualificationIds', ids)} error={form.errors.qualificationIds} />
 
         <Divider label={t('safety.types.gasTest')} labelPosition="left" />
         <Checkbox label={t('safety.types.gasTestRequired')} description={t('safety.types.gasTestHint')} {...form.getInputProps('gasTestRequired', { type: 'checkbox' })} />

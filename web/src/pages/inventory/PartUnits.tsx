@@ -250,7 +250,8 @@ export function PartUnits({ part }: { part: PartDetail }) {
             <Menu.Target><Button size="xs" leftSection={<IconPlus size={14} />}>{t('units.register')}</Button></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item onClick={() => setRegister('found')}>{t('units.registerFound')}</Menu.Item>
-              <Menu.Item onClick={() => setRegister('fitted')}>{t('units.registerFitted')}</Menu.Item>
+              {/* A tool is never fitted to an asset (0.41.0): it is checked out instead. */}
+              {!part.isTool && <Menu.Item onClick={() => setRegister('fitted')}>{t('units.registerFitted')}</Menu.Item>}
             </Menu.Dropdown>
           </Menu>}
         </Group>

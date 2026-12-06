@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
@@ -141,7 +142,9 @@ public static class Planning
         return new PlannedLabour(hours, Math.Round(hours * AverageRate(assignees.Select(a => a.Rate)), 2));
     }
 
-    /// <summary>Copies another work order's planned parts (stores re-picked for the new site) and the planned hours of technicians on both.</summary>
+    /// <summary>
+    /// Copies another work order's planned parts and planned tools (stores re-picked for the new site) and the planned hours of technicians on both.
+    /// </summary>
     public static async Task CopyPlanAsync(CmmsDbContext db, Guid fromWorkOrderId, WorkOrder to, CancellationToken ct)
     {
         var lines = await db.WorkOrderParts.AsNoTracking().Where(p => p.WorkOrderId == fromWorkOrderId).ToListAsync(ct);
@@ -150,5 +153,6 @@ public static class Planning
         var hours = await db.WorkOrderAssignees.AsNoTracking().Where(a => a.WorkOrderId == fromWorkOrderId && a.PlannedHours != null)
             .ToDictionaryAsync(a => a.EmployeeId, a => a.PlannedHours, ct);
         foreach (var a in to.Assignees) if (hours.TryGetValue(a.EmployeeId, out var h)) a.PlannedHours = h;
+        await ToolPlan.CopyAsync(db, fromWorkOrderId, to, ct); // 0.41.0
     }
 }

@@ -16,7 +16,9 @@ import { PageHeader } from '@/components/PageHeader';
 import { PlacePicker } from '@/components/place/PlacePicker';
 import { ContractSelect } from '@/components/ContractSelect';
 import { CodeSelect } from '@/components/CodeSelect';
-import { EmployeePicker } from '@/components/EmployeePicker';
+import { EmployeePicker, useAssigneeOptions } from '@/components/EmployeePicker';
+import { teamMembersToAdd } from './qualificationsPanel';
+import { savedWarnings } from '@/pages/people/qualifications';
 import { AssetCheck } from '@/components/AssetCheck';
 import { teamOptions, useTeams } from '@/components/teams';
 import { dateTimeFormat, handleFormError, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
@@ -73,6 +75,21 @@ export function WorkOrderFormPage() {
   const start = useMemo<Values>(() => ({ ...empty, type: listDefault('workType', empty.type), priority: listDefault('priority', empty.priority) }), []);
   const form = useForm<Values>({ initialValues: start });
   const { data: teams } = useTeams(form.values.siteId);
+  // Who can be put on the job (0.41.0): a saved work order is checked by its own plan, new work by its template, asset and site, on the planned day.
+  const check = useMemo(() => ({
+    workOrderId: editing ? id : null, pmTaskId: editing ? null : form.values.templateId, assetId: form.values.assetId, siteId: form.values.siteId,
+    day: form.values.plannedStart ? toIsoDate(form.values.plannedStart) : null,
+  }), [editing, id, form.values.templateId, form.values.assetId, form.values.siteId, form.values.plannedStart]);
+  const { options: assigneeOptions, checking } = useAssigneeOptions({ siteId: form.values.siteId, tradeId: form.values.tradeId, check, chosen: form.values.assigneeIds });
+  // "Add the team's members": fills the list here (nothing is saved until Save), leaving off those the check blocks.
+  const addTeamMembers = () => {
+    const team = (teams ?? []).find((x) => x.id === form.values.teamId);
+    if (!team) { notifyWarning(t('qual.wo.addTeamChoose')); return; }
+    const r = teamMembersToAdd(team.memberIds, assigneeOptions, form.values.assigneeIds);
+    if (r.add.length > 0) form.setFieldValue('assigneeIds', [...form.values.assigneeIds, ...r.add]);
+    notifySuccess(t('qual.wo.teamAdded', { added: r.add.length, eligible: r.eligible }));
+    if (r.blocked.length > 0) notifyWarning(t('qual.wo.teamLeftOff', { names: r.blocked.map((x) => assigneeOptions.find((o) => o.value === x)?.label ?? x).join(', ') }));
+  };
   const { data: templates } = useQuery({ queryKey: ['pm-tasks'], queryFn: () => get<PmTaskListItem[]>('/pm-tasks'), enabled: !editing });
   // From a work template (0.12.0): fills what the job is; on save its parts and recipients come along and its documents show.
   const applyTemplate = async (templateId: string | null) => {
@@ -138,11 +155,13 @@ export function WorkOrderFormPage() {
       managesCostCentre: true, // and the cost centre (0.20.0); empty on a new one takes the asset's or location's
     };
     try {
-      const r = editing ? await put<{ id: string }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string; skippedIsolationPoints?: number }>('/work-orders', body);
+      const r = editing ? await put<{ id: string; qualificationWarnings?: string[] }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string; skippedIsolationPoints?: number }>('/work-orders', body);
       notifySuccess(editing ? t('common.saved') : `${t('common.created')}: ${(r as { number?: string }).number ?? ''}`);
       // Isolation points of the plans on another site were left out (0.40.0).
       const skipped = (r as { skippedIsolationPoints?: number }).skippedIsolationPoints ?? 0;
       if (skipped > 0) notifyWarning(t('safety.gate.skipped', { count: skipped }));
+      // People who lack a qualification the job asks for, which only warns here (0.41.0).
+      for (const x of savedWarnings(r, 'qualificationWarnings')) notifyWarning(x);
       await qc.invalidateQueries({ queryKey: ['work-orders'] });
       await qc.invalidateQueries({ queryKey: ['work-order'] });
       await qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -223,7 +242,10 @@ export function WorkOrderFormPage() {
               <Select label={t('teams.team')} description={t('teams.fieldHint')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />
             )}
             <EmployeePicker label={t('wo.assignees')} value={form.values.assigneeIds} onChange={(v) => form.setFieldValue('assigneeIds', v)}
-              siteId={form.values.siteId} tradeId={form.values.tradeId} error={err('assigneeIds')} />
+              siteId={form.values.siteId} tradeId={form.values.tradeId} error={err('assigneeIds')} check={check} />
+            {(teams?.length ?? 0) > 0 && (
+              <Button variant="subtle" size="compact-sm" w="fit-content" disabled={!form.values.teamId || checking} title={t('qual.wo.addTeamHint')} onClick={addTeamMembers}>{t('qual.wo.addTeam')}</Button>
+            )}
             <SimpleGrid cols={2}>
               <DateInput label={t('wo.plannedStart')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('plannedStart')} />
               <DateTimePicker label={t('wo.dueAt')} description={wo?.group ? t('groups.dueFromGroup', { number: wo.group.number }) : t('wo.dueAtHint')} clearable valueFormat={dateTimeFormat()} {...form.getInputProps('dueAt')}

@@ -5,16 +5,22 @@ import { useQuery } from '@tanstack/react-query';
 import { get } from '@/api/client';
 import type { Paged, WorkOrderListItem } from '@/api/types';
 
-/** Picks an open work order (open, in progress or on hold). */
-export function WorkOrderPicker({ value, onChange, label, initial, error, required, placeholder }: {
+/** The lookup's request: open, in progress or on hold, newest first, and at one site when asked (0.41.0: a tool's checkout only takes a job at its own site). */
+export const workOrderLookup = (search: string, siteId?: string | null) => ({
+  queryKey: ['wo-lookup', search, siteId ?? null] as const,
+  params: { search, status: ['Open', 'InProgress', 'OnHold'], pageSize: 20, sort: 'createdAt', dir: 'desc', siteId: siteId ?? undefined },
+});
+
+/** Picks an open work order (open, in progress or on hold), at one site when `siteId` is given. */
+export function WorkOrderPicker({ value, onChange, label, initial, error, required, placeholder, siteId }: {
   value: string | null; onChange: (v: string | null) => void; label?: string; initial?: { id: string; number: string; title?: string } | null;
-  error?: React.ReactNode; required?: boolean; placeholder?: string;
+  error?: React.ReactNode; required?: boolean; placeholder?: string; siteId?: string | null;
 }) {
   const [search, setSearch] = useState('');
   const [debounced] = useDebouncedValue(search, 250);
   const { data } = useQuery({
-    queryKey: ['wo-lookup', debounced],
-    queryFn: () => get<Paged<WorkOrderListItem>>('/work-orders', { search: debounced, status: ['Open', 'InProgress', 'OnHold'], pageSize: 20, sort: 'createdAt', dir: 'desc' }),
+    queryKey: workOrderLookup(debounced, siteId).queryKey,
+    queryFn: () => get<Paged<WorkOrderListItem>>('/work-orders', workOrderLookup(debounced, siteId).params),
   });
   const options = useMemo(() => {
     const list = (data?.items ?? []).map((w) => ({ value: w.id, label: `${w.number} · ${w.title}${w.assetNumber ? ` (${w.assetNumber})` : ''}` }));

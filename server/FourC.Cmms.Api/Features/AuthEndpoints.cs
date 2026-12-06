@@ -384,6 +384,8 @@ public static class AuthEndpoints
                 twoStep = await TwoStepStateAsync(db, perms, user, tenant, permissions, DateTimeOffset.UtcNow, default),
                 support = visit is null ? null : new { visit.visitId, visit.clientId, visit.clientName, visit.operatorName },
                 supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),
+                // 0.41.0: the organization has a tool part, so the web shows Inventory's Tools page (one query; an older web ignores it).
+                toolParts = await Tools.ToolPlan.AnyToolPartsAsync(db, default),
             });
         }).RequireAuthorization();
 

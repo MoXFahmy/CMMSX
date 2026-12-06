@@ -128,6 +128,13 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<Permit> Permits => Set<Permit>();
     public DbSet<PermitGasTest> PermitGasTests => Set<PermitGasTest>();
     public DbSet<PermitSignature> PermitSignatures => Set<PermitSignature>();
+    /// <summary>0.41.0: qualifications and the records people hold of them, crew types, and tools (a template's and a work order's planned tools, and checkouts).</summary>
+    public DbSet<Qualification> Qualifications => Set<Qualification>();
+    public DbSet<EmployeeQualification> EmployeeQualifications => Set<EmployeeQualification>();
+    public DbSet<CrewType> CrewTypes => Set<CrewType>();
+    public DbSet<PmTaskTool> PmTaskTools => Set<PmTaskTool>();
+    public DbSet<WorkOrderTool> WorkOrderTools => Set<WorkOrderTool>();
+    public DbSet<ToolCheckout> ToolCheckouts => Set<ToolCheckout>();
     public DbSet<AssetGroup> AssetGroups => Set<AssetGroup>();
     public DbSet<AssetGroupMember> AssetGroupMembers => Set<AssetGroupMember>();
     public DbSet<Inventory.Unit> Units => Set<Inventory.Unit>();
@@ -779,6 +786,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             ConfigureTenantEntity(e);
             e.Property(x => x.Code).HasMaxLength(50); e.Property(x => x.Name).HasMaxLength(200); e.Property(x => x.Color).HasMaxLength(20);
             e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.LeadEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<CrewType>().WithMany().HasForeignKey(x => x.CrewTypeId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
         b.Entity<WorkRequest>(e =>
@@ -863,6 +872,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Description).HasMaxLength(500); e.Property(x => x.Vendor).HasMaxLength(200); e.Property(x => x.Reference).HasMaxLength(100);
             e.Property(x => x.Quantity).HasPrecision(18, 3); e.Property(x => x.UnitCost).HasPrecision(18, 2);
             e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
+            // 0.41.0: a tool's charge belongs to one checkout (no foreign key: the charge is rewritten or removed with the return).
+            e.HasIndex(x => x.ToolCheckoutId).IsUnique().HasFilter("[ToolCheckoutId] IS NOT NULL");
         });
         b.Entity<WorkOrderComment>(e => { e.Property(x => x.UserName).HasMaxLength(200); e.HasIndex(x => new { x.TenantId, x.WorkOrderId }); });
         // The code check (0.31.0): one row per work order; the reasons as comma text ("Missing,CatchAll").
@@ -1040,6 +1051,75 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.SignedByName).HasMaxLength(200);
             e.HasOne<Permit>().WithMany().HasForeignKey(x => x.PermitId).OnDelete(DeleteBehavior.Cascade);
         });
+        // Qualifications, crews and tools (0.41.0). Qualifications and crew types are organization-wide and soft-deleted, so a person's records
+        // and a team keep their links (Restrict). A tool's template and work order lines are children (they go with their template or work
+        // order). A checkout belongs to one site (its store's) and one unit; the unit and the part keep their rows while it exists.
+        b.Entity<Qualification>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(100); e.Property(x => x.NameAr).HasMaxLength(100);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Qualifications_ValidityMonths", "[ValidityMonths] IS NULL OR [ValidityMonths] BETWEEN 1 AND 120");
+                t.HasCheckConstraint("CK_Qualifications_RemindDays", "[RemindDays] BETWEEN 0 AND 180");
+            });
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<EmployeeQualification>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Number).HasMaxLength(50); e.Property(x => x.IssuedBy).HasMaxLength(200); e.Property(x => x.Notes).HasMaxLength(500);
+            e.ToTable(t => t.HasCheckConstraint("CK_EmployeeQualifications_Dates", "[ExpiresOn] IS NULL OR [ExpiresOn] >= [IssuedOn]"));
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Qualification>().WithMany().HasForeignKey(x => x.QualificationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.EmployeeId, x.QualificationId });
+            e.HasIndex(x => new { x.TenantId, x.ExpiresOn });
+        });
+        b.Entity<CrewType>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(100); e.Property(x => x.NameAr).HasMaxLength(100);
+            e.Property(x => x.QualificationIds).HasDefaultValueSql("'[]'");
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+        b.Entity<PmTaskTool>(e =>
+        {
+            e.Property(x => x.PlannedHours).HasPrecision(18, 2);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_PmTaskTools_Quantity", "[Quantity] BETWEEN 1 AND 10");
+                t.HasCheckConstraint("CK_PmTaskTools_PlannedHours", "[PlannedHours] IS NULL OR [PlannedHours] BETWEEN 0 AND 1000");
+            });
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.PmTaskId, x.PartId }).IsUnique();
+        });
+        b.Entity<WorkOrderTool>(e =>
+        {
+            e.Property(x => x.PlannedHours).HasPrecision(18, 2);
+            e.Property(x => x.Notes).HasMaxLength(300);
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_WorkOrderTools_Quantity", "[Quantity] BETWEEN 1 AND 10");
+                t.HasCheckConstraint("CK_WorkOrderTools_PlannedHours", "[PlannedHours] IS NULL OR [PlannedHours] BETWEEN 0 AND 1000");
+            });
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
+        });
+        b.Entity<ToolCheckout>(e =>
+        {
+            ConfigureTenantEntity(e);
+            e.Property(x => x.OutByName).HasMaxLength(200); e.Property(x => x.ReturnedByName).HasMaxLength(200); e.Property(x => x.Notes).HasMaxLength(300);
+            e.Property(x => x.Hours).HasPrecision(18, 2); e.Property(x => x.Rate).HasPrecision(18, 2);
+            e.ToTable(t => t.HasCheckConstraint("CK_ToolCheckouts_Target", "[EmployeeId] IS NOT NULL OR [WorkOrderId] IS NOT NULL"));
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.UnitId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.UnitId }, "UX_ToolCheckouts_OpenPerUnit").IsUnique().HasFilter("[ReturnedAt] IS NULL AND [LostAt] IS NULL AND [IsDeleted] = 0");
+            e.HasIndex(x => new { x.TenantId, x.EmployeeId, x.ReturnedAt });
+            e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
+            e.HasIndex(x => new { x.TenantId, x.SiteId, x.DueBackAt });
+        });
         // The past 12 months check's runs (0.31.0); the counts per reason as JSON ({"Missing":240,"CatchAll":40}).
         b.Entity<CodeCheckRun>(e =>
         {
@@ -1207,6 +1287,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.RecipientIds).HasDefaultValueSql("'[]'");
             e.HasMany(x => x.Steps).WithOne().HasForeignKey(x => x.PmTaskId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Parts).WithOne().HasForeignKey(x => x.PmTaskId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Tools).WithOne().HasForeignKey(x => x.PmTaskId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
         b.Entity<PmTaskStep>(e =>
@@ -1362,6 +1443,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.PartNumber).HasMaxLength(100); e.Property(x => x.Name).HasMaxLength(300); e.Property(x => x.Manufacturer).HasMaxLength(200); e.Property(x => x.NameAr).HasMaxLength(300);
             e.Property(x => x.ManufacturerPartNumber).HasMaxLength(100); e.Property(x => x.UnitOfMeasure).HasMaxLength(30); e.Property(x => x.Barcode).HasMaxLength(200);
             e.Property(x => x.StandardPrice).HasPrecision(18, 4); e.Property(x => x.AverageCost).HasPrecision(18, 4); e.Property(x => x.LastPurchasePrice).HasPrecision(18, 4);
+            e.Property(x => x.ToolRate).HasPrecision(18, 2);
             e.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.TenantId, x.PartNumber }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Barcode });
@@ -1841,6 +1923,10 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<WorkOrderIsolation>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<PermitGasTest>().HasQueryFilter(SiteFilter, x => Permits.Any(p => p.Id == x.PermitId));
         b.Entity<PermitSignature>().HasQueryFilter(SiteFilter, x => Permits.Any(p => p.Id == x.PermitId));
+        // 0.41.0: a checkout belongs to its store's site; a work order's planned tools follow it. Qualifications, people's records, crew types and a
+        // template's planned tools are for the whole organization.
+        b.Entity<ToolCheckout>().HasQueryFilter(SiteFilter, e => CurrentSiteIds!.Contains(e.SiteId));
+        b.Entity<WorkOrderTool>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
     }
 
     private static void ConfigureTenantEntity<T>(EntityTypeBuilder<T> e) where T : TenantEntity

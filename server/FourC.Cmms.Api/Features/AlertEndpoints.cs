@@ -18,7 +18,7 @@ public static class AlertEndpoints
         api.MapGet("/alerts", async (CmmsDbContext db, HttpContext http, PermissionService perms, AccessService access, ITenantContext ctx, CancellationToken ct) =>
         {
             var mine = await perms.GetAsync(Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-            int? overdue = null, myOverdue = null, triage = null, lowStock = null, approvals = null, contracts = null, endingLife = null, permitsWaiting = null;
+            int? overdue = null, myOverdue = null, triage = null, lowStock = null, approvals = null, contracts = null, endingLife = null, permitsWaiting = null, qualificationsEnding = null, toolsOverdue = null;
             if (mine.Contains(Permissions.WorkOrdersView))
             {
                 // The same rule as the work order list's "late" filter.
@@ -37,6 +37,22 @@ public static class AlertEndpoints
                 var limit = (await ContractEndpoints.TodayAsync(db, ct)).AddDays(30);
                 endingLife = await db.Assets.CountAsync(a => a.PartId != null && a.EndOfLifeOn != null && a.EndOfLifeOn <= limit
                     && a.Status != FourC.Cmms.Core.Assets.AssetStatus.Disposed, ct);
+                // Tools past their due-back time (0.41.0), on the person's sites: one COUNT on the (tenant, site, due back) index.
+                var now = DateTimeOffset.UtcNow;
+                toolsOverdue = await db.ToolCheckouts.CountAsync(c => c.ReturnedAt == null && c.LostAt == null && c.DueBackAt < now, ct);
+            }
+            if (mine.Contains(Permissions.PeopleManage))
+            {
+                // Qualifications ending (0.41.0): people's qualifications whose latest record ends from 30 days ago to 30 days ahead, with nothing later,
+                // for active people and qualifications. One COUNT on the (tenant, expiry) index; a pair with two records ending the same day counts once.
+                var today = await ContractEndpoints.TodayAsync(db, ct);
+                var from = today.AddDays(-30);
+                var to = today.AddDays(30);
+                qualificationsEnding = await db.EmployeeQualifications.CountAsync(r => r.ExpiresOn >= from && r.ExpiresOn <= to
+                    && db.Qualifications.Any(q => q.Id == r.QualificationId && q.IsActive)
+                    && db.Employees.Any(e => e.Id == r.EmployeeId && e.IsActive && e.AnonymisedAt == null)
+                    && !db.EmployeeQualifications.Any(o => o.EmployeeId == r.EmployeeId && o.QualificationId == r.QualificationId && o.Id != r.Id
+                        && (o.ExpiresOn == null || o.ExpiresOn > r.ExpiresOn || (o.ExpiresOn == r.ExpiresOn && o.Id.CompareTo(r.Id) > 0))), ct);
             }
             if (MyApprovals.Approves(mine))
             {
@@ -57,7 +73,8 @@ public static class AlertEndpoints
             // 0.30.1: the CWorks people inside the organization now, for the banner (the web leaves the operator's own name out).
             var visitors = await SupportVisits.ActiveNamesAsync(db, db.CurrentTenantId!.Value, DateTimeOffset.UtcNow, ct);
             return Results.Ok(new { SupportVisits = visitors, OverdueWorkOrders = overdue, MyOverdueWorkOrders = myOverdue, RequestsToTriage = triage, PartsBelowReorder = lowStock, WaitingForMyApproval = approvals,
-                ContractsNeedingAttention = contracts, UnitsEndingLife = endingLife, PermitsWaitingForMe = permitsWaiting });
+                ContractsNeedingAttention = contracts, UnitsEndingLife = endingLife, PermitsWaitingForMe = permitsWaiting,
+                QualificationsEnding = qualificationsEnding, ToolsOverdue = toolsOverdue });
         }).WithTags("Alerts").RequireAuthorization();
     }
 }

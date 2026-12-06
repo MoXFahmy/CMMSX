@@ -183,6 +183,17 @@ Two e-mails (and a push on the phone), in the reader's language and never to the
 gas test) to the work order's assignees, the holder's user and the issuer; **Permit ends in 30 minutes** to the holder's user and the issuer. Requests
 and approvals show only in the bell.
 
+## Qualifications on permits (0.41.0)
+
+A permit type can list **qualifications** (Settings › Permits and safety › Permit types: *Qualifications required*, up to 10). Work that needs the permit type then needs them.
+Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md).
+
+- **Putting people on the job.** Someone without a qualification the type lists can't be assigned to a job that needs the permit. The work order shows a banner: "{person} has no valid {qualification}, which {type} needs. The permit can't be issued while they are on the job."
+- **Issue and re-issue.** The holder and everyone assigned to the job must hold each qualification **on the day of issue and on the day the permit's validity ends**. If not, the issue is refused: "This permit can't be issued while people on the job lack a qualification it needs: {list}." Each person is named once for each qualification.
+- **The holder is picked.** For a type with qualifications the holder is an employee from your list or a contractor company. A holder typed as a name only is refused: "Choose the holder from your people or a contractor company." Permits of other types keep a name-only holder.
+- **Contractors.** A contractor company is not checked, because CMX does not keep a contractor's qualifications. The permit page says: "A contractor's qualifications aren't kept in CMX. Check them before you sign."
+- A type with no qualifications is issued as before.
+
 ## Access
 
 A permit follows its work order: whoever can't see the work order (a site or branch limit) can't see its permits, locks or conflicts. Hazards and
@@ -194,7 +205,7 @@ Loading the sample data now also makes the standard lists, two points on the sam
 suction valve), a plan on the
 pump, and three permits: one **Requested** on an open work order, one **Issued** (valid for 8 hours from loading) on running work with both locks on
 and checked, and one **Closed** with its whole history. The signatures carry names but no pictures. The sample's history has no work in progress,
-so the next open work order is started to carry the Issued permit. Organizations that already loaded the sample are unchanged.
+so the next open work order is started to carry the Issued permit. Organizations that already loaded the sample are unchanged. Since 0.41.0 the sample also sets the Electrical licence on the **Electrical** permit type, and the confined-space training on the **Confined space** type, so the sample electrician whose licence ended can't be put on the pump's electrical work. See [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md#demo-suit-sample-data).
 
 ## Rules worth knowing
 

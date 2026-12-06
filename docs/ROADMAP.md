@@ -18,6 +18,7 @@ Built in the order the business depends on it. Each module ships with API, UI, p
 | 12 | Integrations | SPOC, Dynamics GP | REST API keys & webhooks, alarm → work order, ERP export |
 | ✅ 13 | Languages | ObjectCaptions (12 languages) | Arabic with right-to-left screens (0.6.0): per-person language with an organization default, Arabic server messages, reports and e-mails. Next: other languages from the existing caption tables |
 | ✅ 14 | Permits and lock-out | | Hazard library, isolation points, safety plans on templates and assets, permits to work with gas tests and signatures, lock-out on the phone, one start gate, permit board, AI suggestions (0.40.0, see [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md)) |
+| ✅ 15 | Qualifications, crews and tools | Course/EmployeeTrainings | Licences, certificates and training with expiry and reminders, checked when people are put on work and on permits, team leads and crew types, adding a team to a job, crew hours, tools lent from the crib by the hour with charges and overdue alerts, planned tools with shortage warnings (0.41.0, see [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md)) |
 
 Workflows are checked against the *4CSQL User's Guide* (251 pages) so that existing customers find the same concepts:
 work request → generate work order, notes to technician (asset + location), warranty/contract alert, assignment to employees

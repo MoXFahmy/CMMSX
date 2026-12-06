@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { EmployeePicker } from '@/components/EmployeePicker';
 import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
+import { showBulkResult } from '@/components/list/BulkBar';
 import { CodeSelect } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
 import { heldReason } from '@/components/heldReason';
@@ -69,8 +70,13 @@ export function WorkGroupDetailPage() {
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['work-group', id] }), qc.invalidateQueries({ queryKey: ['work-groups'] }), qc.invalidateQueries({ queryKey: ['work-orders'] })]);
   const run = async (action: () => Promise<unknown>) => { try { await action(); setModal(null); await refresh(); } catch (e) { notifyError(e); } };
   const assign = () => run(async () => {
-    const r = await post<{ assigned: number; message?: string | null }>(`/work-groups/${id}/assign`, { employeeIds: people, childIds });
-    notifySuccess(t('groups.assigned', { count: r.assigned })); if (r.message) notifyWarning(r.message); setPeople([]);
+    const r = await post<{ assigned: number; message?: string | null; skipped?: { number: string; reason: string }[]; warnings?: { number: string; reason: string }[] }>(`/work-groups/${id}/assign`, { employeeIds: people, childIds });
+    // Jobs a person was refused on (a missing required qualification), and jobs they were put on despite a warning (0.41.0): the server's sentences as
+    // given, in one notice with the count (the first ten of each), as a bulk action shows them, not one notice per job.
+    const listed = (rows: { number: string; reason: string }[] | undefined) => (rows ?? []).map((x) => ({ id: '', ...x }));
+    showBulkResult(t, { updated: r.assigned, skipped: listed(r.skipped), warnings: listed(r.warnings) }, t('groups.assigned', { count: r.assigned }));
+    if (r.message) notifyWarning(r.message);
+    setPeople([]);
   });
   const sendReport = () => run(async () => {
     const r = await post<{ updated: number }>(`/work-groups/${id}/report`, { ...report, childIds });

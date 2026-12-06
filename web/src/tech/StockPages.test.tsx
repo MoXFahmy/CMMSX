@@ -94,3 +94,30 @@ describe('part requests on a job (0.34.0)', () => {
     expect(cancels).toEqual(['r1', 'r2']);
   });
 });
+
+describe('tool units on the phone (0.41.0)', () => {
+  const tester: StockPart = { ...part, id: 'p9', partNumber: 'IT-TESTER', name: 'Insulation tester', isSerialTracked: true, levels: [] };
+  const withUnits = { ...stock, parts: [part, tester], units: [
+    { id: 'u1', assetNumber: 'IT-1', serialNumber: 'SN-1', partId: 'p9', storeId: 's1', isTool: true },
+    { id: 'u2', assetNumber: 'IT-2', serialNumber: 'SN-2', partId: 'p9', storeId: 's1', isTool: true, outTo: 'Ali Hassan' }] } as unknown as TechStock;
+
+  it('shows each tool unit of the part as in the crib or out to someone', () => {
+    const html = pageWith('/tech/parts/p9', '/tech/parts/:id', <PartPage />, { stock: withUnits, queue: [], sent: [] });
+    expect(html).toContain('SN-1');
+    expect(html).toContain('In the crib');
+    expect(html).toContain('Out to Ali Hassan');
+    // A tool is checked out from a job, never fitted.
+    expect(html).not.toContain('Serial part: fit a unit');
+  });
+
+  it('shows a unit I have queued a checkout of as out to me before it syncs', () => {
+    const queued: QueuedChange = { clientId: 'c1', userId: 'u', seq: 1, at: '2026-12-06T08:00:00Z', type: 'tool.checkout', workOrderId: 'j1', payload: { unitId: 'u1', workOrderId: 'j1' }, state: 'waiting', tries: 0 };
+    const html = pageWith('/tech/parts/p9', '/tech/parts/:id', <PartPage />, { stock: withUnits, queue: [queued], sent: [], fullName: 'Sam Nour' });
+    expect(html).toContain('Out to Sam Nour');
+  });
+
+  it('still says to fit a unit for a serial part that is not a tool', () => {
+    const plain = { ...stock, parts: [{ ...tester, isSerialTracked: true }], units: [{ id: 'u3', assetNumber: 'P-1', serialNumber: 'SN-3', partId: 'p9', storeId: 's1' }] } as unknown as TechStock;
+    expect(pageWith('/tech/parts/p9', '/tech/parts/:id', <PartPage />, { stock: plain, queue: [], sent: [] })).toContain('Serial part: fit a unit');
+  });
+});

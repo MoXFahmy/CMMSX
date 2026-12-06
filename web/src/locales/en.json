@@ -1789,7 +1789,8 @@
       "Assets": "Assets",
       "Inventory": "Inventory",
       "Purchasing": "Purchasing",
-      "Safety": "Safety"
+      "Safety": "Safety",
+      "People": "People"
     },
     "notFound": "Report not found, or you do not have access to it.",
     "print": "Print",
@@ -1797,6 +1798,10 @@
     "dates": "Dates",
     "groupBy": "Group by",
     "idleDays": "Idle days",
+    "endsWithin": "Ends within",
+    "showEnded": "Show ended",
+    "daysN": "{{n}} days",
+    "trade": "Trade",
     "presets": {
       "last7": "Last 7 days",
       "last30": "Last 30 days",
@@ -1923,7 +1928,11 @@
     "unitsEnding_one": "{{count}} unit reaches its end of life within 30 days",
     "unitsEnding_other": "{{count}} units reach their end of life within 30 days",
     "permits_one": "{{count}} permit waiting for you",
-    "permits_other": "{{count}} permits waiting for you"
+    "permits_other": "{{count}} permits waiting for you",
+    "qualificationsEnding_one": "{{count}} qualification ends or has ended within 30 days",
+    "qualificationsEnding_other": "{{count}} qualifications end or have ended within 30 days",
+    "toolsOverdue_one": "{{count}} tool is overdue",
+    "toolsOverdue_other": "{{count}} tools are overdue"
   },
   "jobCard": {
     "title": "Job card",
@@ -2066,6 +2075,14 @@
         "label": "Permit ending soon",
         "description": "30 minutes before a permit you hold or issued ends."
       },
+      "qualification_ending": {
+        "label": "Qualification ending",
+        "description": "Your own licence, certificate or training is about to end or has ended."
+      },
+      "tool_overdue": {
+        "label": "Tool overdue",
+        "description": "A tool you hold, or one you checked out, is past its due-back time."
+      },
       "report_scheduled": {
         "label": "Scheduled reports",
         "description": "Saved reports and dashboards someone scheduled to send you, with an Excel file."
@@ -2119,7 +2136,8 @@
     "reservedBody": "These work orders would be short of this part:",
     "moreShort": "{{qty}} {{unit}} more short",
     "issueAnyway": "Issue anyway",
-    "transferAnyway": "Transfer anyway"
+    "transferAnyway": "Transfer anyway",
+    "tools": "Tools"
   },
   "list": {
     "views": "Views",
@@ -2150,6 +2168,7 @@
     "bulkPartly": "{{updated}} updated, {{skipped}} skipped",
     "bulkHeld": "{{updated}} updated, {{held}} put on hold",
     "andMore": "…and {{count}} more",
+    "bulkWarned": "{{updated}} updated, but someone lacks a qualification",
     "setStatus": "Change status",
     "setPriority": "Set priority",
     "addTechnicians": "Add technicians",
@@ -2241,7 +2260,35 @@
       "nameplate.read": "Read nameplate",
       "nameplate.save": "Nameplate values",
       "nameplate.retry": "Read nameplate again",
-      "nameplate.discard": "Nameplate reading discarded"
+      "nameplate.discard": "Nameplate reading discarded",
+      "tool.checkout": "Tool checked out",
+      "tool.return": "Tool returned"
+    },
+    "tools": {
+      "mine": "My tools",
+      "noneMine": "No tools are out to you.",
+      "forJob": "For {{job}}",
+      "noJob": "With you, for no job",
+      "noHours": "Hours are not charged: this tool was not out for a job.",
+      "outTo": "Out to {{name}}",
+      "notInCrib": "Not a planned tool in the crib at this job's site.",
+      "noneInCrib": "No unit of a planned tool is in the crib at this site."
+    },
+    "qualifications": {
+      "title": "My qualifications",
+      "none": "No qualifications are recorded for you.",
+      "number": "No. {{number}}",
+      "issued": "Issued {{date}}",
+      "expires": "Valid until {{date}}",
+      "file": "File {{n}}",
+      "filesOffline": "The files open when you have signal."
+    },
+    "crew": {
+      "whole": "Whole crew",
+      "wholeHint": "One entry for each person ticked, with the hours below. Change a person's hours in their row.",
+      "tickOne": "Tick at least one person.",
+      "save_one": "Log hours for {{count}} person",
+      "save_other": "Log hours for {{count}} people"
     },
     "state": {
       "waiting": "Waiting",
@@ -2497,7 +2544,12 @@
     "visitRecorded": "Visit recorded.",
     "visitHours": "{{done}} of {{planned}} h done",
     "notesForPlanners": "Planners write the notes; add yours as a comment on the work order.",
-    "followsWorkOrder": "This visit has no date of its own: it follows the work order's day. Change that day on the work order."
+    "followsWorkOrder": "This visit has no date of its own: it follows the work order's day. Change that day on the work order.",
+    "groupByTeam": "Group by team",
+    "noTeam": "No team",
+    "peopleWith": "People with…",
+    "teamDropHint": "Drop a card here to add this team to the work.",
+    "teamAdded": "{{team}} added to {{number}}."
   },
   "import": {
     "title": "Import data",
@@ -5933,6 +5985,225 @@
       "8": "Remote",
       "9": "Very remote chance",
       "10": "Cannot be detected"
+    }
+  },
+  "qual": {
+    "tab": "Qualifications",
+    "crewTab": "Crew types",
+    "hint": "The licences, certificates and training your work depends on. Templates, permit types and crew types can ask for them.",
+    "new": "New qualification",
+    "edit": "Edit qualification",
+    "code": "Code",
+    "kindLabel": "Kind",
+    "validity": "Valid for (months)",
+    "validityHint": "Leave empty when it never ends.",
+    "remind": "Remind before it ends (days)",
+    "usedBy": "Used by",
+    "usedByLine": "{{templates}}, {{permitTypes}}, {{people}}",
+    "usedByTemplates_one": "{{count}} template",
+    "usedByTemplates_other": "{{count}} templates",
+    "usedByPermitTypes_one": "{{count}} permit type",
+    "usedByPermitTypes_other": "{{count}} permit types",
+    "usedByPeople_one": "{{count}} person",
+    "usedByPeople_other": "{{count}} people",
+    "notChecked": "Qualifications not checked: only the first {{max}} people are checked.",
+    "noExpiry": "No expiry",
+    "kind": {
+      "Licence": "Licence",
+      "Certificate": "Certificate",
+      "Training": "Training"
+    },
+    "state": {
+      "valid": "Valid",
+      "ending_one": "Ending in {{count}} day",
+      "ending_other": "Ending in {{count}} days",
+      "endingToday": "Ends today",
+      "ended": "Ended on {{date}}",
+      "starts": "Starts on {{date}}",
+      "none": "None recorded"
+    },
+    "chip": {
+      "ended": "Ended",
+      "endingSoon": "Ending soon",
+      "starts": "Not started yet"
+    },
+    "person": {
+      "open": "Qualifications",
+      "title": "Qualifications of {{name}}",
+      "add": "Add a qualification",
+      "renew": "Renew",
+      "qualification": "Qualification",
+      "number": "Number",
+      "issuedOn": "Issued on",
+      "expiresOn": "Expires on",
+      "expiresHint": "Worked out from the qualification's validity; change it if the document says otherwise.",
+      "issuedBy": "Issued by",
+      "files": "Files",
+      "empty": "No qualifications recorded for this person.",
+      "newRecord": "New record",
+      "editRecord": "Edit record",
+      "renewRecord": "Renew qualification"
+    },
+    "crew": {
+      "new": "New crew type",
+      "edit": "Edit crew type",
+      "hint": "A crew type lists the qualifications a team's members need. Each team can be given one.",
+      "qualifications": "Qualifications needed",
+      "teams": "Teams",
+      "missing": "Members missing a qualification",
+      "missingLine": "{{name}} ({{team}}): {{qualification}}",
+      "allCovered": "Every member of its teams holds these qualifications.",
+      "none": "No qualifications"
+    },
+    "team": {
+      "lead": "Team lead",
+      "leadHint": "Chosen from the team's members.",
+      "crewType": "Crew type",
+      "crewTypeHint": "The qualifications this team's crew needs.",
+      "leadCol": "Lead"
+    },
+    "tpl": {
+      "required": "Qualifications required",
+      "requiredHint": "Everyone assigned to a work order from this template is checked against these.",
+      "tools": "Tools",
+      "toolsHint": "Tools the job needs, and the hours each is planned to be used.",
+      "addTool": "Add a tool",
+      "tool": "Tool",
+      "quantity": "Quantity",
+      "plannedHours": "Planned hours",
+      "rate": "Hourly charge",
+      "plannedCost": "Planned cost",
+      "toolsCost": "Tools cost",
+      "noTools": "No tools listed.",
+      "toolsMax": "Up to {{n}} tools."
+    },
+    "permit": {
+      "required": "Qualifications required",
+      "requiredHint": "People who work under or issue this permit type are checked against these."
+    },
+    "sched": {
+      "addMembers": "Add the team's members to each work order",
+      "addMembersHint": "Choose a team to use this."
+    },
+    "part": {
+      "isTool": "This part is a tool",
+      "isToolHint": "Tools are checked out to people and returned; they are not used up.",
+      "toolRate": "Hourly charge",
+      "toolRateHint": "Charged to a work order for each hour the tool is used."
+    },
+    "wo": {
+      "needed": "Qualifications needed",
+      "neededHint": "Everyone on the job is checked against these. A permit type's are required; the others only warn.",
+      "required": "Required",
+      "warnOnly": "Warns only",
+      "fromPermit": "Needed by {{type}}",
+      "fromTemplate": "From the work template",
+      "added": "Added to this work order",
+      "none": "No qualifications needed.",
+      "add": "Add a qualification",
+      "remove": "Remove from the list",
+      "bannerTitle": "Someone on this job lacks a qualification",
+      "warnTitle": "Qualifications to check",
+      "chipBlock": "Can't be on this job",
+      "chipWarn": "Qualification missing",
+      "addTeam": "Add the team's members",
+      "addTeamHint": "Puts the team's members who can work on this job in the list of people.",
+      "addTeamChoose": "Choose a team first.",
+      "teamAdded": "Added {{added}} of {{eligible}} team members.",
+      "teamLeftOff": "Left off: {{names}}."
+    },
+    "crewHours": {
+      "button": "Crew hours",
+      "title": "Hours for the crew",
+      "hint": "The hours above are logged for each person ticked, at their own rate. Give someone their own hours in their row.",
+      "date": "Date",
+      "hours": "Hours",
+      "overtime": "Overtime hours",
+      "people": "People",
+      "notes": "Notes",
+      "log": "Log hours",
+      "logged_one": "Hours logged for {{count}} person.",
+      "logged_other": "Hours logged for {{count}} people.",
+      "ownHours": "Hours for {{name}}",
+      "ownOvertime": "Overtime for {{name}}",
+      "ownHint": "Leave a person's hours blank to use the hours above.",
+      "noCrew": "No one is on this job's crew yet."
+    },
+    "tools": {
+      "tab": "Tools",
+      "planned": "Planned tools",
+      "plan": "Plan a tool",
+      "editPlanned": "Change planned tool",
+      "tool": "Tool",
+      "store": "Store",
+      "defaultStore": "Default store of the site",
+      "quantity": "Quantity",
+      "plannedHours": "Planned hours",
+      "rate": "Hourly charge",
+      "plannedCost": "Planned cost",
+      "noPlanned": "No tools planned.",
+      "out": "Checked out to this job",
+      "noOut": "No tools are checked out to this job.",
+      "back": "Back from this job",
+      "noBack": "No tools have come back from this job yet.",
+      "checkout": "Check out a tool",
+      "checkoutUnit": "Tool in the crib",
+      "checkoutPerson": "To a person",
+      "checkoutHint": "The tool is checked out to this job. Choose who has it, if anyone.",
+      "dueBack": "Due back",
+      "dueBackHint": "Left empty, it is due back at the end of today.",
+      "notes": "Notes",
+      "unit": "Unit",
+      "heldBy": "Held by",
+      "outAt": "Out",
+      "returnedAt": "Back",
+      "hours": "Hours used",
+      "charge": "Charge",
+      "return": "Return",
+      "returnTitle": "Return {{unit}}",
+      "lost": "Mark lost",
+      "lostTitle": "Mark {{unit}} lost",
+      "lostHint": "The tool is scrapped. The hours used up to now are still charged to the job.",
+      "changeHours": "Change hours",
+      "changeTitle": "Change the hours of {{unit}}",
+      "hoursHint": "In steps of 0.25. Up to {{max}} h, the time the tool was out.",
+      "checkedOut": "Tool checked out.",
+      "returned": "Tool returned.",
+      "markedLost": "Tool marked lost.",
+      "changed": "Hours changed.",
+      "wasLost": "Lost",
+      "notCharged": "Not charged",
+      "fromTool": "Charged for a tool",
+      "costLocked": "This cost comes from returning a tool. Change the return on the Tools tab instead.",
+      "state": {
+        "inCrib": "In the crib",
+        "out": "Out",
+        "overdue": "Overdue",
+        "atRepair": "At repair",
+        "lost": "Lost"
+      },
+      "returnedState": "Returned",
+      "title": "Tools",
+      "subtitle": "Every tool unit: in the crib, out, overdue, at repair or lost.",
+      "allStores": "All stores",
+      "allStates": "All states",
+      "allTools": "All tools",
+      "noTools": "No tools match.",
+      "where": "Where",
+      "job": "Job",
+      "needHolder": "Choose a person, a job or both.",
+      "needUnit": "Choose the tool to check out.",
+      "checkoutJob": "Job (optional)",
+      "checkoutUnitTitle": "Check out {{unit}}",
+      "checkoutHintUnit": "Choose who has it and the job it is for: a person, a job or both.",
+      "checkouts": "Checkouts",
+      "loadFailed": "Could not load the checkouts.",
+      "retry": "Try again",
+      "noCheckouts": "This tool has not been checked out yet."
+    },
+    "holder": {
+      "choose": "Choose the holder from your people or a contractor company.",
+      "contractorNote": "A contractor's qualifications aren't kept in CMX. Check them before you sign."
     }
   }
 }

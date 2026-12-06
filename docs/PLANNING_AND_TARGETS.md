@@ -55,3 +55,9 @@ Maintenance › **Planning**. Week (7 days from today) or month; by technician o
 - Only people who may edit work orders can drag; everyone who can see work orders can look.
 - Since 0.19.0 each day counts time away and extra time, the board warns when work lands on a day someone is away or
   over their hours, and it has a contractor view — see [CALENDARS_AND_TIMESHEET.md](CALENDARS_AND_TIMESHEET.md).
+- Since 0.41.0 the board also shows **qualifications, crews and tools** (see [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md)):
+  - **Filter by qualification** in the people view: only the people who hold it on every day shown. An inactive qualification matches no one.
+  - **Teams.** Drop a team onto a day to add its members to the job. The members who can work at the job's site and hold what the job needs go on; the others are left off, and the message names them. The day you drop on is checked.
+  - **Marks on cards.** A card shows a mark when someone on it can't be on the job (a required qualification is missing), another for a warning, and a mark when a planned tool is **short**: more units planned at a store that day than the store has. The mark's text says which person or tool.
+  - **A move that would put someone on a job they can't do is refused** with the same message as on the work order.
+  - Shortage counts are for the whole organization, at every site. They are not limited by the site filter.

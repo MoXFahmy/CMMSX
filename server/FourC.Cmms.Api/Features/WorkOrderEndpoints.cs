@@ -1,8 +1,11 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Safety;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Safety;
@@ -178,8 +181,10 @@ public static class WorkOrderEndpoints
             var contract = w.ContractId is { } kid ? await db.Contracts.AllSites().AsNoTracking().Where(k => k.Id == kid)
                 .Select(k => new { k.Id, k.Number, k.Title, CompanyName = k.Supplier!.Name }).FirstOrDefaultAsync(ct) : null;
             var coveredBy = await ContractEndpoints.CoveredByAsync(db, w.AssetId, w.ContractId, ct);
-            var costs = await db.WorkOrderCosts.AsNoTracking().Where(c => c.WorkOrderId == id).OrderBy(c => c.CreatedAt)
-                .Select(c => new { c.Id, c.Description, c.Quantity, c.UnitCost, c.Vendor, c.Reference, Total = c.Quantity * c.UnitCost, c.CreatedAt }).ToListAsync(ct);
+            var costs = (await db.WorkOrderCosts.AsNoTracking().Where(c => c.WorkOrderId == id).OrderBy(c => c.CreatedAt)
+                .Select(c => new { c.Id, c.Description, c.Quantity, c.UnitCost, c.Vendor, c.Reference, Total = c.Quantity * c.UnitCost, c.CreatedAt, c.ToolCheckoutId }).ToListAsync(ct))
+                // A tool's charge (0.41.0) is CMX's own line: said in the reader's language.
+                .Select(c => c.ToolCheckoutId is null ? c : c with { Description = Translator.T(c.Description) }).ToList();
             var parts = await db.StockTransactions.AsNoTracking().Where(t => t.WorkOrderId == id && (t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Issue || t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Return))
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt)
                 .Select(t => new { t.Id, t.Type, t.Date, t.PartId, t.Part!.PartNumber, PartName = Bilingual.Arabic && t.Part.NameAr != null ? t.Part.NameAr : t.Part.Name, t.Part.UnitOfMeasure, t.StoreId, StoreCode = t.Store!.Code,
@@ -214,6 +219,19 @@ public static class WorkOrderEndpoints
             var planned = await Planning.LinesAsync(db, w, ct);
             var labour = Planning.Labour(w.Assignees.Select(a => (a.PlannedHours, a.Employee?.HourlyRate)).ToList(), w.EstimatedHours);
             var plannedParts = planned.Sum(p => p.PlannedCost);
+            // Tools (0.41.0): the planned lines (with the shortage warning on the job day), those out on the job now and those back from it with their charge.
+            // Read only when the organization has a tool part or some work has a tool line (each asked once a context), so an organization with nothing set
+            // up pays no read per work order; it gets tools: null (no Tools tab), as does a job with no line while no part is a tool.
+            var toolParts = await ToolPlan.AnyToolPartsAsync(db, ct);
+            var toolsRead = toolParts || await ToolPlan.AnyToolLinesAsync(db, ct);
+            List<PlannedToolView> toolLines = toolsRead ? await ToolPlan.LinesAsync(db, w, ct) : [];
+            var toolHours = toolLines.Sum(l => (l.PlannedHours ?? 0) * l.Quantity);
+            var toolCost = toolLines.Sum(l => l.PlannedCost);
+            List<JobTool> toolsOut = toolsRead ? (await ToolDesk.OutOnJobsAsync(db, [id], ct))[id].ToList() : [];
+            var toolCharges = costs.Where(c => c.ToolCheckoutId != null).GroupBy(c => c.ToolCheckoutId!.Value).ToDictionary(g => g.Key, g => g.Sum(c => c.Total));
+            List<ReturnedTool> toolsBack = toolsRead ? await ToolDesk.BackFromJobAsync(db, id, toolCharges, ct) : [];
+            var tools = toolParts || toolLines.Count > 0 || toolsOut.Count > 0 || toolsBack.Count > 0
+                ? new { Planned = toolLines, Out = toolsOut, Returned = toolsBack } : null;
             var pm = w.PmScheduleId is { } pmId ? await db.PmSchedules.AsNoTracking().Where(p => p.Id == pmId).Select(p => new { p.Id, p.Code, Name = Bilingual.Arabic && p.NameAr != null ? p.NameAr : p.Name }).FirstOrDefaultAsync(ct) : null;
             // The work template it was made from (0.12.0): its documents are shown, not copied, so they follow changes.
             var template = w.PmTaskId is { } tplId ? await db.PmTasks.AsNoTracking().Where(t => t.Id == tplId)
@@ -270,6 +288,7 @@ public static class WorkOrderEndpoints
                 Pm = pm, w.PmDueDate, w.AccessWindows, w.OnlyWhenStopped,
                 Template = template is null ? null : new { template.Id, template.Code, template.Name, template.ExpectedStopHours, Documents = templateDocuments },
                 Recipients = recipients, Safety = safety,
+                Qualifications = await QualificationCheck.DetailAsync(db, w, now, ct),
                 Group = group is null ? null : new { group.Id, group.Number, group.Title, Comments = groupComments },
                 Assets = roundAssets,
                 Tasks = tasks.Select(t => new
@@ -283,13 +302,15 @@ public static class WorkOrderEndpoints
                 }),
                 Source = await Checklists.SourceAsync(db, w.SourceWorkOrderId, w.SourceTaskId, ct), Points = stepPoints,
                 Labor = labor, Costs = costs, Parts = parts, PlannedParts = planned, Signatures = signatures, Contractors = contractors,
+                Tools = tools,
                 w.ContractId, Contract = contract, CoveredBy = coveredBy,
                 CodeCheck = settings.CodeCheckEnabled ? CodeQuality.CodeCheckDto.From(await db.WorkOrderCodeChecks.AsNoTracking().FirstOrDefaultAsync(c => c.WorkOrderId == id, ct)) : null,
                 w.CostCentreId, CostCentrePath = w.CostCentreId is { } cc ? (await CostCentreEndpoints.PathsAsync(db, ct)).GetValueOrDefault(cc) : null,
                 Planned = new
                 {
                     LaborHours = labour.Hours, LaborCost = labour.Cost, PartsCost = plannedParts, ContractorHours = contractors.Sum(l => l.PlannedHours),
-                    ContractorCost = contractors.Sum(l => l.PlannedCost), TotalCost = labour.Cost + plannedParts + contractors.Sum(l => l.PlannedCost),
+                    ContractorCost = contractors.Sum(l => l.PlannedCost), ToolHours = toolHours, ToolCost = toolCost,
+                    TotalCost = labour.Cost + plannedParts + contractors.Sum(l => l.PlannedCost) + toolCost,
                 },
                 Totals = new
                 {
@@ -312,24 +333,36 @@ public static class WorkOrderEndpoints
             if (!v.IsValid) return v.Problem();
             // The work order, its stop and its copied plan are saved together, or none (0.29.1).
             var skipped = 0; // isolation points of the safety plans left out for being on another site (0.40.0, B6)
-            var w = await Atomic.RunAsync(db, async tk =>
+            var qualifications = QualificationOutcome.None; // the warnings of the qualifications check (0.41.0)
+            WorkOrder w;
+            // Made in person: someone without a qualification a permit type of the job needs refuses the create (B1). The catch sits outside the
+            // transaction, which has rolled back and dropped what the create had tracked: no work order, no e-mail, no phone message.
+            try
             {
-                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite);
-                if (input.AssetIsDown == true && made.AssetId is { } downAsset)
+                w = await Atomic.RunAsync(db, async tk =>
                 {
-                    // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
-                    made.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, made.CreatedAt, made.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, made.Number, tk)).Id;
-                    await db.SaveChangesAsync(tk);
-                }
-                if (input.CopyPlanFromId is { } source)
-                {
-                    // Duplicate: the plan comes along (planned parts with stores re-picked, planned hours of technicians on both).
-                    await Planning.CopyPlanAsync(db, source, made, tk);
-                    await db.SaveChangesAsync(tk);
-                }
-                return made;
-            }, ct);
-            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number, SkippedIsolationPoints = skipped });
+                    var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite,
+                        check: CheckMode.Person, onQualifications: o => qualifications = o);
+                    if (input.AssetIsDown == true && made.AssetId is { } downAsset)
+                    {
+                        // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
+                        made.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, made.CreatedAt, made.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, made.Number, tk)).Id;
+                        await db.SaveChangesAsync(tk);
+                    }
+                    if (input.CopyPlanFromId is { } source)
+                    {
+                        // Duplicate: the plan comes along (planned parts with stores re-picked, planned hours of technicians on both).
+                        await Planning.CopyPlanAsync(db, source, made, tk);
+                        await db.SaveChangesAsync(tk);
+                    }
+                    return made;
+                }, ct);
+            }
+            catch (QualificationBlockedException blocked) { return blocked.ToValidator().Problem(); }
+            return Results.Created($"/api/work-orders/{w.Id}", new
+            {
+                w.Id, w.Number, SkippedIsolationPoints = skipped, QualificationWarnings = qualifications.Warnings.Select(m => Translator.T(m)).ToList(),
+            });
         }).RequirePermission(Permissions.WorkOrdersCreate);
 
         g.MapPut("/{id:guid}", async (Guid id, WorkOrderInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -354,6 +387,11 @@ public static class WorkOrderEndpoints
             // The site can't change under isolation rows or permits that are still live (0.40.0, B6); an asset change within the site touches no safety row.
             if (input.SiteId != w.SiteId && await SafetyRows.LoadAsync(db, w, ct) is var safety && PermitGate.SiteLocks(safety.Permits, safety.Isolations))
                 v.Add("siteId", PermitGate.SiteLocked);
+            var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+            var raisedAt = w.WorkRequestId is { } rid ? await db.WorkRequests.Where(r => r.Id == rid).Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefaultAsync(ct) ?? w.CreatedAt : w.CreatedAt;
+            // Qualifications (0.41.0): a person added whom a permit type of the work blocks is refused, as is everyone when the edit moves the job day.
+            var qualifications = await EditCheckAsync(db, w, input, settings, raisedAt, ct);
+            foreach (var block in qualifications.Blocks) v.Add("assigneeIds", block.BlockText());
             if (!v.IsValid) return v.Problem();
             var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
@@ -373,8 +411,6 @@ public static class WorkOrderEndpoints
                 if (w.Status == WorkOrderStatus.Completed) throw new DomainException(StopOnCompleted);
                 w.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, DateTimeOffset.UtcNow, w.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, w.Number, ct)).Id;
             }
-            var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
-            var raisedAt = w.WorkRequestId is { } rid ? await db.WorkRequests.Where(r => r.Id == rid).Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefaultAsync(ct) ?? w.CreatedAt : w.CreatedAt;
             Deadlines.OnUpdate(w, input.DueAt, input.DueDate, priorityBefore, settings, raisedAt);
             var before = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
             SyncAssignees(w, input.AssigneeIds);
@@ -383,7 +419,7 @@ public static class WorkOrderEndpoints
             if (w.Status == WorkOrderStatus.Completed && (w.Type, w.SymptomId) != checkedBefore)
                 await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { w.Id });
+            return Results.Ok(new { w.Id, QualificationWarnings = qualifications.Warns.Select(p => Translator.T(p.WarnText())).ToList() });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         g.MapDelete("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
@@ -466,8 +502,13 @@ public static class WorkOrderEndpoints
             var raised = await db.WorkRequests.Where(r => requestIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.CreatedAt, ct);
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var canClose = mine.Contains(Permissions.WorkOrdersClose);
+            // Qualifications (0.41.0): the people each open row gains, checked for all rows together (a fixed number of queries, one when the
+            // organization has set nothing up, none for a status or priority change). A row a permit type blocks is skipped with the sentences.
+            var qualifications = await QualificationCheck.ForManyAsync(db, rows.Where(w => w.Status is not (WorkOrderStatus.Closed or WorkOrderStatus.Cancelled))
+                .Select(w => new CheckJob(w, add.Where(e => w.Assignees.All(a => a.EmployeeId != e)).ToList())).ToList(), DateTimeOffset.UtcNow, ct);
             var skipped = new List<BulkSkip>();
             var held = new List<BulkSkip>();
+            var warnings = new List<BulkSkip>();
             var updated = 0;
             foreach (var w in rows)
             {
@@ -490,11 +531,15 @@ public static class WorkOrderEndpoints
                     Deadlines.OnUpdate(w, w.DueAt, w.DueDate, before, settings,
                         w.WorkRequestId is { } rid && raised.TryGetValue(rid, out var at) ? at : w.CreatedAt);
                 }
+                else if (qualifications.GetValueOrDefault(w.Id) is { } blocked && blocked.Blocks.Any())
+                    reason = string.Join(" ", blocked.Blocks.Select(p => Translator.T(p.BlockText())));
                 else
                 {
                     var before = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
                     SyncAssignees(w, [.. before, .. add]);
                     await mail.AssigneesAddedAsync(db, ctx, w, add.Where(e => !before.Contains(e)).ToList(), ct);
+                    if (qualifications.GetValueOrDefault(w.Id) is { } gaps && gaps.Warns.Any())
+                        warnings.Add(new BulkSkip(w.Id, w.Number, string.Join(" ", gaps.Warns.Select(p => Translator.T(p.WarnText())))));
                 }
                 if (reason is not null) skipped.Add(new BulkSkip(w.Id, w.Number, reason));
                 else if (heldNote is not null) held.Add(new BulkSkip(w.Id, w.Number, heldNote));
@@ -502,7 +547,7 @@ public static class WorkOrderEndpoints
             }
             skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", Translator.T("Not found."))));
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held));
+            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held, warnings));
         }).RequirePermission(Permissions.WorkOrdersView);
 
         // "Check Warranty/WO" (4CSQL): warranty status plus open requests and work on an asset, to avoid duplicate jobs.
@@ -606,6 +651,33 @@ public static class WorkOrderEndpoints
             return Results.Ok(new { l!.Id });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
+        // Hours for several people of the job's crew at once (0.41.0): each row at its person's own rates; a bad row saves nothing.
+        g.MapPost("/{id:guid}/labor/crew", async (Guid id, Qualifications.CrewHoursInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            await RequireOpenAsync(db, id, ct);
+            var v = await Qualifications.Crews.LogAsync(db, ctx, id, input, ct);
+            if (!v.IsValid) return v.Problem();
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { Logged = input.Rows!.Count });
+        }).RequirePermission(Permissions.WorkOrdersExecute);
+
+        // A team's members added to the work (0.41.0): the team goes on the work order, the members who work at its site and aren't on it join, and anyone
+        // a permit type's qualification blocks is left off and named.
+        g.MapPost("/{id:guid}/team-members", async (Guid id, Qualifications.TeamMembersInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
+        {
+            await RequireOpenAsync(db, id, ct);
+            var w = await db.WorkOrders.Include(x => x.Assignees).FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (w is null) return Results.NotFound();
+            var v = new Validator();
+            if (input.TeamId is null) v.Add("teamId", Qualifications.Crews.ChooseTeam);
+            else await TeamEndpoints.CheckForWorkAsync(db, v, input.TeamId, w.SiteId, w.TeamId, ct);
+            if (!v.IsValid) return v.Problem();
+            var (result, added) = await Qualifications.Crews.AddMembersAsync(db, w, input.TeamId!.Value, null, ct);
+            await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(result);
+        }).RequirePermission(Permissions.WorkOrdersEdit);
+
         g.MapPut("/{id:guid}/labor/{laborId:guid}", async (Guid id, Guid laborId, LaborInput input, CmmsDbContext db, CancellationToken ct) =>
         {
             await RequireOpenAsync(db, id, ct);
@@ -642,7 +714,10 @@ public static class WorkOrderEndpoints
         g.MapDelete("/{id:guid}/costs/{costId:guid}", async (Guid id, Guid costId, CmmsDbContext db, CancellationToken ct) =>
         {
             await RequireOpenAsync(db, id, ct);
-            db.WorkOrderCosts.RemoveRange(await db.WorkOrderCosts.Where(x => x.Id == costId && x.WorkOrderId == id).ToListAsync(ct)); // each line logged (0.25.0)
+            var lines = await db.WorkOrderCosts.Where(x => x.Id == costId && x.WorkOrderId == id).ToListAsync(ct);
+            // A tool's charge (0.41.0) follows its return: it changes on the tool, not here.
+            if (lines.Any(x => x.ToolCheckoutId is not null)) throw new DomainException(FourC.Cmms.Core.Inventory.ToolRules.CostLocked);
+            db.WorkOrderCosts.RemoveRange(lines); // each line logged (0.25.0)
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.WorkOrdersExecute);
@@ -1039,7 +1114,8 @@ public static class WorkOrderEndpoints
 
     public static async Task<WorkOrder> CreateAsync(CmmsDbContext db, ITenantContext ctx, WorkOrderInput input, Guid? requestId, CancellationToken ct,
         Action<WorkOrder>? configure = null, string? note = null, EmailOutbox? mail = null, bool applyTargets = true, DateTimeOffset? raisedAt = null,
-        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null)
+        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null, CheckMode check = CheckMode.Background,
+        Action<QualificationOutcome>? onQualifications = null)
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var (sequence, prefix) = Numbering.For(settings, await db.Sites.AllSites().AsNoTracking().FirstOrDefaultAsync(s => s.Id == input.SiteId, ct), NumberKind.WorkOrder);
@@ -1063,6 +1139,8 @@ public static class WorkOrderEndpoints
         {
             w.PmTaskId = template.Id;
             w.RecipientIds = [.. template.RecipientIds];
+            // Its qualification list (0.41.0), a copy: editing the template later doesn't change this work (C6).
+            w.QualificationIds = QualificationCheck.Union([template.QualificationIds]);
             // Both texts from the template (0.28.0) unless the form sent its own.
             if (input.TitleAr is null) w.TitleAr = template.TitleAr ?? template.NameAr;
             if (input.SafetyNotes is null && input.SafetyNotesAr is null) { w.SafetyNotes = template.SafetyNotes; w.SafetyNotesAr = template.SafetyNotesAr; }
@@ -1070,6 +1148,8 @@ public static class WorkOrderEndpoints
             typedSteps ??= input.Tasks is null ? template.Steps.OrderBy(x => x.Sequence).ToList() : StepCopy.Match(input.Tasks.Select(x => x.Clean()).OfType<string>(), template.Steps);
             foreach (var tp in template.Parts)
                 db.WorkOrderParts.Add(new WorkOrderPart { WorkOrderId = w.Id, PartId = tp.PartId, Quantity = tp.Quantity, StoreId = await Planning.DefaultStoreAsync(db, tp.PartId, w.SiteId, ct) });
+            // Its tools (0.41.0), stores picked for the site; no query beyond one a context when no template has tools.
+            foreach (var tool in await ToolPlan.FromTemplatesAsync(db, [template.Id], w.SiteId, ct)) { tool.WorkOrderId = w.Id; db.WorkOrderTools.Add(tool); }
         }
         // A duplicate (0.28.0): the page sends the steps as texts; each one equal to a step of the source keeps that step's Arabic text.
         if (template is null && typedSteps is null && input.CopyPlanFromId is { } copyFrom && input.Tasks is { Count: > 0 })
@@ -1080,7 +1160,6 @@ public static class WorkOrderEndpoints
         }
         configure?.Invoke(w);
         db.WorkOrders.Add(w);
-        if (mail is not null) { await mail.WorkOrderCreatedAsync(db, ctx, w, ct); await mail.TeamGivenAsync(db, ctx, w, ct); }
         var seq = db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity.Sequence).DefaultIfEmpty(0).Max();
         foreach (var st in typedSteps ?? (input.Tasks ?? []).Select(x => x.Clean()).OfType<string>().Select(x => new PmTaskStep { Description = x }).ToList())
             db.WorkOrderTasks.Add(StepCopy.ToWorkOrder(st, w.Id, ++seq, null));
@@ -1092,6 +1171,16 @@ public static class WorkOrderEndpoints
         var created = note ?? (requestId is null ? null : "Created from work request");
         if (onSafetyCopy is null && safety.SkippedOffSite > 0)
             created = created is null ? string.Format(PermitGate.Skipped, safety.SkippedOffSite) : string.Format(PermitGate.SkippedAfterNote, created, safety.SkippedOffSite);
+        // The qualifications its permit types need (0.41.0, B1), judged on the job day for the assignees, after the safety copy (whose permit types
+        // are passed on, so no change tracker is read). Made in person: someone without one refuses the whole create (nothing saved or queued; the
+        // caller answers 400). In the background: they are left off, the creation note says why, and the messages below don't reach them.
+        var day = QualificationRules.JobDay(w.PlannedStart, w.DueDate, OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone));
+        var qualified = await QualificationCheck.AtCreationAsync(db, w, safety.TypeIds, day, check, onQualifications is not null, ct);
+        foreach (var off in w.Assignees.Where(a => qualified.LeftOff.Contains(a.EmployeeId)).ToList()) { w.Assignees.Remove(off); db.Remove(off); }
+        created = QualificationCheck.CreationNote(created, qualified.NoteItems);
+        onQualifications?.Invoke(qualified.Outcome);
+        // The "New job" and "team given" messages, after the check: to the people on the work, never to someone it left off.
+        if (mail is not null) { await mail.WorkOrderCreatedAsync(db, ctx, w, ct); await mail.TeamGivenAsync(db, ctx, w, ct, qualified.LeftOff); }
         // Checklists on the asset or its category (0.12.0), after the work order's own steps.
         await AssetChecklists.AppendAsync(db, w, w.Assets.Count > 0 ? w.Assets.OrderBy(a => a.Sequence).Select(a => a.AssetId).ToList() : w.AssetId is { } onAsset ? [onAsset] : [], ct);
         await Checklists.ResolveMetersAsync(db, w, ct);
@@ -1126,6 +1215,23 @@ public static class WorkOrderEndpoints
         if (i.ManagesCostCentre == true) w.CostCentreId = i.CostCentreId; // likewise before cost centres (0.20.0)
     }
 
+    /// <summary>
+    /// The check of an edit (0.41.0), before anything changes: the people it adds, on the job day the edit gives the work (its new planned start,
+    /// else the due day <see cref="Deadlines.OnUpdate"/> will set, else today); every assignee when that day isn't the one the work has now. People
+    /// already on the work are never checked again by other edits. Nobody to check or nothing set up: one question at most, and nothing else.
+    /// </summary>
+    private static async Task<CheckResult> EditCheckAsync(CmmsDbContext db, WorkOrder w, WorkOrderInput input, TenantSettings settings, DateTimeOffset raisedAt,
+        CancellationToken ct)
+    {
+        var after = (input.AssigneeIds ?? []).Distinct().ToList();
+        if (after.Count == 0 || !await QualificationCheck.AnySetUpAsync(db, ct)) return CheckResult.None;
+        var today = OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
+        var dayNow = QualificationRules.JobDay(w.PlannedStart, w.DueDate, today);
+        var day = QualificationRules.JobDay(input.PlannedStart, Deadlines.DueDayAfter(w, input.DueAt, input.DueDate, input.Priority, settings, raisedAt), today);
+        var current = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
+        return await QualificationCheck.ForWorkOrderAsync(db, w, day == dayNow ? after.Where(e => !current.Contains(e)).ToList() : after, day, ct);
+    }
+
     private static void SyncAssignees(WorkOrder w, List<Guid>? ids)
     {
         var want = (ids ?? []).Distinct().ToHashSet();
@@ -1142,9 +1248,18 @@ public static class WorkOrderEndpoints
         var l = new WorkOrderLabor { WorkOrderId = workOrderId, EmployeeId = emp!.Id, WorkDate = input.WorkDate, Hours = input.Hours, OvertimeHours = input.OvertimeHours,
             Rate = emp.HourlyRate ?? 0, OvertimeRate = emp.OvertimeRate ?? emp.HourlyRate ?? 0, Notes = input.Notes.Clean() };
         db.WorkOrderLabor.Add(l);
+        await LaborLoggedAsync(db, ctx, workOrderId, ct, at);
+        return (v, l);
+    }
+
+    /// <summary>
+    /// Hours were logged on the work order: open work starts automatically and it counts as the response. Run for every labour entry (crew hours run it
+    /// once a row); only the first changes the work order, as the start and the response are each set once.
+    /// </summary>
+    internal static async Task LaborLoggedAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, CancellationToken ct, DateTimeOffset? at = null)
+    {
         await AutoStartAsync(db, ctx, workOrderId, "Started automatically: labour logged", ct, at);
         await MarkRespondedAsync(db, workOrderId, at, ct);
-        return (v, l);
     }
 
     internal static Validator AddComment(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, string? body, DateTimeOffset at)
@@ -1172,7 +1287,7 @@ public static class WorkOrderEndpoints
         if (status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) throw new DomainException("This work order is closed. Reopen it to make changes.");
     }
 
-    private static async Task<(Validator, FourC.Cmms.Core.People.Employee?)> ValidateLaborAsync(LaborInput i, CmmsDbContext db, CancellationToken ct)
+    internal static async Task<(Validator, FourC.Cmms.Core.People.Employee?)> ValidateLaborAsync(LaborInput i, CmmsDbContext db, CancellationToken ct)
     {
         var v = new Validator().When(i.Hours < 0 || i.OvertimeHours < 0, "hours", "Hours cannot be negative.")
             .When(i.Hours + i.OvertimeHours <= 0, "hours", "Enter the hours worked.").When(i.Hours + i.OvertimeHours > 24, "hours", "More than 24 hours in one entry.")

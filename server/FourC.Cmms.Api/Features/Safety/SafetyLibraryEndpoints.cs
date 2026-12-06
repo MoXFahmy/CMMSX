@@ -1,7 +1,9 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -13,12 +15,15 @@ public sealed record HazardInput(string Code, string Name, string? NameAr, strin
 
 public sealed record HazardView(Guid Id, string Code, string Name, string? NameAr, string? Precautions, string? PrecautionsAr, bool IsActive, string RowVersion);
 
-/// <summary>A permit type to save: its gas readings, questions and extra signatures replace what it had. A new type with no <c>Sequence</c> goes last.</summary>
+/// <summary>
+/// A permit type to save: its gas readings, questions and extra signatures replace what it had. A new type with no <c>Sequence</c> goes last.
+/// <c>QualificationIds</c> (0.41.0): what everyone on work that requires the type must hold; left out = kept, at most 10.
+/// </summary>
 public sealed record PermitTypeInput(string Code, string Name, string? NameAr, bool GasTestRequired, List<GasReading> GasReadings, int MaxValidityHours, bool NeedsApproval,
-    List<PermitQuestion> Questions, List<PermitRole> ExtraSignatures, bool IsActive = true, int Sequence = 0, string? RowVersion = null);
+    List<PermitQuestion> Questions, List<PermitRole> ExtraSignatures, bool IsActive = true, int Sequence = 0, string? RowVersion = null, List<Guid>? QualificationIds = null);
 
 public sealed record PermitTypeView(Guid Id, string Code, string Name, string? NameAr, bool GasTestRequired, List<GasReading> GasReadings, int MaxValidityHours, bool NeedsApproval,
-    List<PermitQuestion> Questions, List<PermitRole> ExtraSignatures, bool IsActive, int Sequence, string RowVersion);
+    List<PermitQuestion> Questions, List<PermitRole> ExtraSignatures, bool IsActive, int Sequence, string RowVersion, List<Guid>? QualificationIds = null);
 
 /// <summary>An isolation point to save; its asset and location, when given, are on <c>SiteId</c>. <c>FromAi</c> marks a point an AI suggestion proposed and a person ticked.</summary>
 public sealed record IsolationPointInput(Guid SiteId, Guid? AssetId, Guid? LocationId, string Code, string Where, string? WhereAr, EnergyType EnergyType, LockType LockType,
@@ -240,6 +245,10 @@ public static class SafetyLibraryEndpoints
         if (roles.Count > MaxExtraSignatures) v.Add("extraSignatures", TooManyExtraSignatures);
         for (var n = 0; n < roles.Count; n++)
             v.Required($"extraSignatures[{n}].name", roles[n].Name, "Extra signature", MaxRole).MaxLength($"extraSignatures[{n}].nameAr", roles[n].NameAr.Clean(), "Arabic extra signature", MaxRole);
+
+        var needed = (i.QualificationIds ?? []).Distinct().ToList();
+        if (needed.Count > QualificationEndpoints.MaxListed) v.Add("qualificationIds", QualificationRules.TooManyListed);
+        else if (needed.Count > 0 && await db.Qualifications.CountAsync(q => needed.Contains(q.Id), ct) != needed.Count) v.Add("qualificationIds", QualificationEndpoints.UnknownQualification);
         return v;
     }
 
@@ -253,10 +262,11 @@ public static class SafetyLibraryEndpoints
         t.ExtraSignatures = [.. (i.ExtraSignatures ?? []).Select(r => new PermitRole(r.Name.Trim(), r.NameAr.Clean()))];
         t.IsActive = i.IsActive;
         if (i.Sequence > 0) t.Sequence = i.Sequence;
+        if (i.QualificationIds is not null) t.QualificationIds = QualificationCheck.Union([i.QualificationIds]); // an empty list is kept as none
     }
 
     private static PermitTypeView View(PermitType t) => new(t.Id, t.Code, t.Name, t.NameAr, t.GasTestRequired, t.GasReadings, t.MaxValidityHours, t.NeedsApproval, t.Questions,
-        t.ExtraSignatures, t.IsActive, t.Sequence, Convert.ToBase64String(t.RowVersion));
+        t.ExtraSignatures, t.IsActive, t.Sequence, Convert.ToBase64String(t.RowVersion), t.QualificationIds ?? []);
 
     // ---------------- Isolation points ----------------
 

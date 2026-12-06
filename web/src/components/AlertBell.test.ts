@@ -23,3 +23,31 @@ describe('the bell (0.40.0)', () => {
     expect(keys).toEqual(['overdue', 'triage', 'stock', 'approvals', 'contracts', 'units']);
   });
 });
+
+describe('the bell, qualifications and tools (0.41.0)', () => {
+  it('links qualifications ending to the Expiring qualifications report', () => {
+    const line = alertLines({ ...none, qualificationsEnding: 4 }, tEn).find((l) => l.key === 'qualifications');
+    expect(line?.to).toBe('/reports/expiring-qualifications');
+    expect(line?.text).toContain('4');
+  });
+  it('links overdue tools to the Tools page filtered to overdue', () => {
+    const line = alertLines({ ...none, toolsOverdue: 2 }, tEn).find((l) => l.key === 'tools');
+    expect(line?.to).toBe('/inventory/tools?state=overdue');
+    expect(line?.text).toContain('2');
+  });
+  it('says nothing for null or zero', () => {
+    for (const key of ['qualifications', 'tools']) {
+      expect(alertLines({ ...none, qualificationsEnding: null, toolsOverdue: null }, tEn).some((l) => l.key === key)).toBe(false);
+      expect(alertLines({ ...none, qualificationsEnding: 0, toolsOverdue: 0 }, tEn).some((l) => l.key === key)).toBe(false);
+      expect(alertLines({ ...none }, tEn).some((l) => l.key === key)).toBe(false);
+    }
+  });
+  it('reads in Arabic', () => {
+    const tAr = i18n.getFixedT('ar');
+    expect(alertLines({ ...none, toolsOverdue: 1 }, tAr).find((l) => l.key === 'tools')?.text).toContain('متأخرة');
+  });
+  it('keeps the order of the older lines, then adds these two', () => {
+    const keys = alertLines({ ...none, overdueWorkOrders: 2, myOverdueWorkOrders: 1, permitsWaitingForMe: 1, qualificationsEnding: 1, toolsOverdue: 1 }, tEn).map((l) => l.key);
+    expect(keys).toEqual(['overdue', 'permits', 'qualifications', 'tools']);
+  });
+});

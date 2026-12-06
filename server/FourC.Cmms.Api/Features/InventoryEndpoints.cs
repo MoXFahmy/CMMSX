@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
@@ -24,7 +25,9 @@ public static class InventoryEndpoints
         // Serial tracking (0.24.0), on a new part only: an existing part is switched on its units (it needs a serial for each piece in stock).
         bool? IsSerialTracked = null, int? UnitLifeMonths = null,
         // 0.28.0: the name in Arabic; left out = kept, blank = cleared.
-        string? NameAr = null);
+        string? NameAr = null,
+        // 0.41.0: a tool (lent out by the hour) and its hourly charge; left out = kept. The import never sends them.
+        bool? IsTool = null, decimal? ToolRate = null);
     public sealed record LevelInput(Guid StoreId, string? Bin, decimal MinLevel, decimal ReorderLevel, decimal MaxLevel, decimal ReorderQuantity);
     /// <param name="Serials">A serial-tracked part's serial numbers, one per piece (0.24.0).</param>
     public sealed record ReceiveInput(Guid? PartId, Guid? StoreId, decimal Quantity, decimal UnitCost, DateOnly? Date, Guid? SupplierId, string? Reference, string? BatchNumber, DateOnly? ExpiryDate, string? Notes,
@@ -69,7 +72,7 @@ public static class InventoryEndpoints
     }
 
     public sealed record PartListItem(Guid Id, string PartNumber, string Name, string? Manufacturer, string UnitOfMeasure, string? GroupName, decimal AverageCost,
-        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false, string? AbcClass = null);
+        bool IsCritical, bool IsShelfItem, bool IsActive, decimal OnHand, decimal Reserved, decimal Available, decimal OnOrder, bool Low, decimal Value, bool IsSerialTracked = false, string? AbcClass = null, bool IsTool = false);
 
     /// <summary>One page of the part list (the list screen and its export share it).</summary>
     internal static async Task<PagedResult<PartListItem>> ListAsync(CmmsDbContext db, PartFilter f, int page, int pageSize, CancellationToken ct, int maxPageSize = 500)
@@ -88,7 +91,7 @@ public static class InventoryEndpoints
         var ar = Bilingual.Arabic;
         var paged = await q.SortBy(f.Sort, f.Dir, ar ? SortMapAr : SortMap, "partNumber").Select(p => new
         {
-            p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name, p.Manufacturer, p.UnitOfMeasure, GroupName = p.Group!.Name, p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.IsSerialTracked,
+            p.Id, p.PartNumber, Name = ar && p.NameAr != null ? p.NameAr : p.Name, p.Manufacturer, p.UnitOfMeasure, GroupName = p.Group!.Name, p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.IsSerialTracked, p.IsTool,
             Abc = storeId == null ? null : db.StockLevels.Where(l => l.PartId == p.Id && l.StoreId == storeId).Select(l => l.AbcClass).FirstOrDefault(),
             OnHand = db.StockLevels.Where(l => l.PartId == p.Id && (storeId == null || l.StoreId == storeId)).Sum(l => (decimal?)l.QuantityOnHand) ?? 0,
             Reserved = db.StockReservations.Where(r => r.PartId == p.Id && (storeId == null || r.StoreId == storeId)).Sum(r => (decimal?)r.Reserved) ?? 0,
@@ -103,7 +106,7 @@ public static class InventoryEndpoints
             values = (await db.StockLevels.AsNoTracking().Where(l => serialIds.Contains(l.PartId) && (storeId == null || l.StoreId == storeId)).Select(l => new { l.PartId, l.StoreId, l.QuantityOnHand }).ToListAsync(ct))
                 .GroupBy(l => l.PartId).ToDictionary(g => g.Key, g => g.Sum(l => SerialUnits.LineValue(unitValues, l.StoreId, l.PartId, true, l.QuantityOnHand, paged.Items.First(p => p.Id == l.PartId).AverageCost)));
         return new PagedResult<PartListItem>(paged.Items.Select(p => new PartListItem(p.Id, p.PartNumber, p.Name, p.Manufacturer, p.UnitOfMeasure, p.GroupName,
-            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(values.TryGetValue(p.Id, out var v) ? v : p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString())).ToList(),
+            p.AverageCost, p.IsCritical, p.IsShelfItem, p.IsActive, p.OnHand, p.Reserved, p.OnHand - p.Reserved, p.OnOrder, p.Low, Math.Round(values.TryGetValue(p.Id, out var v) ? v : p.OnHand * p.AverageCost, 2), p.IsSerialTracked, p.Abc?.ToString(), p.IsTool)).ToList(),
             paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -194,9 +197,10 @@ public static class InventoryEndpoints
         }).RequirePermission(Permissions.InventoryManage);
 
         // With an asset (planning or issuing parts for its work): the asset's spare parts first, with the quantity from its list.
-        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? storeId, Guid? assetId, CancellationToken ct) =>
+        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? storeId, Guid? assetId, bool? tool, CancellationToken ct) =>
         {
             var q = db.Parts.AsNoTracking().Where(p => p.IsActive);
+            if (tool == true) q = q.Where(p => p.IsTool); // 0.41.0: tool parts only, with or without units
             if (search.Clean() is { } s) q = q.Where(p => p.PartNumber.Contains(s) || p.Name.Contains(s) || p.NameAr!.Contains(s) || p.Barcode == s);
             var ar = Bilingual.Arabic;
             var onAsset = assetId is { } aid ? await db.AssetParts.AsNoTracking().Where(x => x.AssetId == aid).ToDictionaryAsync(x => x.PartId, x => x.Quantity, ct) : [];
@@ -257,7 +261,7 @@ public static class InventoryEndpoints
             {
                 p.Id, p.PartNumber, p.Name, p.NameAr, p.Specification, p.Manufacturer, p.ManufacturerPartNumber, p.UnitOfMeasure, p.GroupId, GroupName = p.Group?.Name, p.StandardPrice,
                 p.AverageCost, p.LastPurchasePrice, p.LeadTimeDays, p.IsCritical, p.IsShelfItem, p.AllowNegativeStock, p.PreferredSupplierId, PreferredSupplier = supplier,
-                p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths,
+                p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths, p.IsTool, p.ToolRate,
                 Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     l.Reserved, Available = l.QuantityOnHand - l.Reserved }),
                 Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn, InTransit = inTransit,
@@ -274,6 +278,7 @@ public static class InventoryEndpoints
             var p = CreatePart(db, i);
             p.IsSerialTracked = i.IsSerialTracked ?? false;
             p.UnitLifeMonths = i.UnitLifeMonths;
+            await ApplyToolAsync(db, p, i, isNew: true, ct);
             foreach (var l in i.Levels ?? []) db.StockLevels.Add(new StockLevel { PartId = p.Id, StoreId = l.StoreId, Bin = l.Bin.Clean(), MinLevel = l.MinLevel, ReorderLevel = l.ReorderLevel, MaxLevel = l.MaxLevel, ReorderQuantity = l.ReorderQuantity });
             // The preferred supplier always has a catalogue row (0.18.0).
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
@@ -292,6 +297,7 @@ public static class InventoryEndpoints
             await KitEndpoints.CheckSwitchAsync(db, p, serial: false, i.IsShelfItem, ct); // a kit, or a part inside one, can't become a shelf-life item (0.34.0)
             var becomesShelf = AbcService.Switching(p, false, i.IsShelfItem);
             UpdatePart(p, i);
+            await ApplyToolAsync(db, p, i, isNew: false, ct);
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
             if (i.Levels is not null)
             {
@@ -324,7 +330,10 @@ public static class InventoryEndpoints
             if (await db.Assets.AllSites().AnyAsync(a => a.PartId == id, ct)) throw new DomainException("This part has units. Mark it inactive instead.");
             // Only work orders and PM tasks still in use count (deleted ones keep their rows but are filtered out of WorkOrders/PmTasks).
             if (await db.WorkOrderParts.AllSites().AnyAsync(l => l.PartId == id && db.WorkOrders.Any(w => w.Id == l.WorkOrderId), ct)
-                || await db.PmTaskParts.AnyAsync(l => l.PartId == id && db.PmTasks.Any(x => x.Id == l.PmTaskId), ct))
+                || await db.PmTaskParts.AnyAsync(l => l.PartId == id && db.PmTasks.Any(x => x.Id == l.PmTaskId), ct)
+                // Planned as a tool (0.41.0), likewise.
+                || await db.WorkOrderTools.AllSites().AnyAsync(l => l.PartId == id && db.WorkOrders.Any(w => w.Id == l.WorkOrderId), ct)
+                || await db.PmTaskTools.AnyAsync(l => l.PartId == id && db.PmTasks.Any(x => x.Id == l.PmTaskId), ct))
                 throw new DomainException("This part is planned on work orders or PM tasks. Remove it from them, or mark it inactive instead.");
             if (await db.AssetParts.AllSites().AnyAsync(x => x.PartId == id, ct))
                 throw new DomainException("This part is on assets' spare-parts lists. Remove it from them, or mark it inactive instead.");
@@ -754,7 +763,32 @@ public static class InventoryEndpoints
     /// <summary>The checks that need no database (shared with the import). Stock levels have their own, <see cref="LevelRules"/>.</summary>
     internal static Validator PartRules(PartInput i) => new Validator().Required("partNumber", i.PartNumber, "Part no.", 100).Required("name", i.Name, "Description", 300).MaxLength("nameAr", i.NameAr, "Description (Arabic)", 300).Required("unitOfMeasure", i.UnitOfMeasure, "Unit", 30)
         .MaxLength("manufacturer", i.Manufacturer, "Manufacturer", 200).When(i.StandardPrice < 0, "standardPrice", "Price cannot be negative.")
-        .When(i.LeadTimeDays < 0, "leadTimeDays", "Lead time cannot be negative.");
+        .When(i.LeadTimeDays < 0, "leadTimeDays", "Lead time cannot be negative.")
+        .When(i.ToolRate is < 0 or > 100_000, "toolRate", ToolRules.RateRange);
+
+    /// <summary>
+    /// The tool flag and hourly charge of a part (0.41.0), each kept when left out. Only a serial-tracked part that is not a kit or a shelf-life item, and none of
+    /// whose units is fitted to an asset, can become a tool; it stops being one only when none of its units is checked out.
+    /// </summary>
+    private static async Task ApplyToolAsync(CmmsDbContext db, Part p, PartInput i, bool isNew, CancellationToken ct)
+    {
+        if (i.IsTool is { } tool && tool != p.IsTool)
+        {
+            if (tool)
+            {
+                if (p.IsKit || p.IsShelfItem) throw new DomainException(ToolRules.KitOrShelf);
+                if (!p.IsSerialTracked) throw new DomainException(ToolRules.NotSerial);
+                // Units in every site count: a part is shared by all of them.
+                if (!isNew && await db.Assets.AllSites().AnyAsync(a => a.PartId == p.Id && a.ParentAssetId != null
+                        && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair, ct))
+                    throw new DomainException(ToolRules.UnitsFitted);
+            }
+            else if (await db.ToolCheckouts.AllSites().AnyAsync(c => c.PartId == p.Id && c.ReturnedAt == null && c.LostAt == null, ct))
+                throw new DomainException(ToolRules.StillOut);
+            p.IsTool = tool;
+        }
+        if (i.ToolRate is { } rate) p.ToolRate = Math.Round(rate, 2, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Stock levels: none negative, minimum and re-order level within the maximum (shared with the import).</summary>
     internal static void LevelRules(Validator v, IReadOnlyCollection<LevelInput> levels)

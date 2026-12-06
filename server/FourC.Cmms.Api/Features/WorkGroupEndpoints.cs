@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -107,18 +108,36 @@ public static partial class WorkGroups
             if (await db.Employees.CountAsync(e => add.Contains(e.Id), ct) != add.Count) throw new DomainException("A chosen technician wasn't found.");
             var rows = await ChildrenAsync(db, id, input.ChildIds, ct, assignees: true);
             var worked = (await db.WorkOrderLabor.Where(l => rows.Select(r => r.Id).Contains(l.WorkOrderId)).Select(l => l.WorkOrderId).Distinct().ToListAsync(ct)).ToHashSet();
+            // Qualifications (0.41.0): the people each work order gains, checked for all of them together (one question when nothing is set up). A work
+            // order a permit type blocks someone on is skipped with the sentences; the others are assigned, their warnings listed.
+            var open = rows.Where(w => !Finished.Contains(w.Status) && !worked.Contains(w.Id)).ToList();
+            var qualifications = await QualificationCheck.ForManyAsync(db,
+                open.Select(w => new CheckJob(w, add.Where(e => w.Assignees.All(a => a.EmployeeId != e)).ToList())).ToList(), DateTimeOffset.UtcNow, ct);
             var left = new List<string>();
+            var skipped = new List<BulkSkip>();
+            var warnings = new List<BulkSkip>();
             var assigned = 0;
             foreach (var w in rows)
             {
                 if (Finished.Contains(w.Status) || worked.Contains(w.Id)) { left.Add(w.Number); continue; }
+                var found = qualifications.GetValueOrDefault(w.Id);
+                if (found is not null && found.Blocks.Any())
+                {
+                    skipped.Add(new BulkSkip(w.Id, w.Number, string.Join(" ", found.Blocks.Select(p => Translator.T(p.BlockText())))));
+                    continue;
+                }
                 var before = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
                 foreach (var e in add.Where(e => !before.Contains(e))) w.Assignees.Add(new WorkOrderAssignee { WorkOrderId = w.Id, EmployeeId = e });
                 await mail.AssigneesAddedAsync(db, ctx, w, add.Where(e => !before.Contains(e)).ToList(), ct);
+                if (found is not null && found.Warns.Any()) warnings.Add(new BulkSkip(w.Id, w.Number, string.Join(" ", found.Warns.Select(p => Translator.T(p.WarnText())))));
                 assigned++;
             }
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { Assigned = assigned, LeftAlone = left, Message = left.Count == 0 ? null : Translator.T(string.Format(LeftAlone, string.Join(", ", left))) });
+            return Results.Ok(new
+            {
+                Assigned = assigned, LeftAlone = left, Message = left.Count == 0 ? null : Translator.T(string.Format(LeftAlone, string.Join(", ", left))),
+                Skipped = skipped, Warnings = warnings,
+            });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         // One report written to every unfinished work order; what a work order already has is kept.

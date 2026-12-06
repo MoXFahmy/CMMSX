@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FourC.Cmms.Api.Features.Specifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
@@ -122,11 +123,11 @@ public static partial class TechEndpoints
             // Each job's crew: the people on it and the members of its team (a crew leader logs their hours, 0.11.0).
             var assignees = await db.WorkOrderAssignees.AsNoTracking().Where(a => ids.Contains(a.WorkOrderId)).Select(a => new { a.WorkOrderId, a.EmployeeId }).ToListAsync(ct);
             var teamIds = await db.WorkOrders.AsNoTracking().Where(w => ids.Contains(w.Id) && w.TeamId != null).Select(w => new { w.Id, TeamId = w.TeamId!.Value }).ToListAsync(ct);
-            var teamMembers = teamIds.Count == 0 ? [] : await db.Teams.AllSites().AsNoTracking().Where(t => teamIds.Select(x => x.TeamId).Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.MemberIds, ct);
-            var crewIds = assignees.Select(a => a.EmployeeId).Concat(teamMembers.Values.SelectMany(m => m)).Distinct().ToList();
+            var teamMembers = teamIds.Count == 0 ? [] : await db.Teams.AllSites().AsNoTracking().Where(t => teamIds.Select(x => x.TeamId).Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => new { t.MemberIds, t.LeadEmployeeId, t.IsActive }, ct);
+            var crewIds = assignees.Select(a => a.EmployeeId).Concat(teamMembers.Values.SelectMany(m => m.MemberIds)).Distinct().ToList();
             var crewNames = await db.Employees.AsNoTracking().Where(e => crewIds.Contains(e.Id) && e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
             var crew = ids.ToDictionary(id => id, id => assignees.Where(a => a.WorkOrderId == id).Select(a => a.EmployeeId)
-                .Concat(teamIds.Where(x => x.Id == id).SelectMany(x => teamMembers.GetValueOrDefault(x.TeamId) ?? [])).Distinct().Where(crewNames.ContainsKey)
+                .Concat(teamIds.Where(x => x.Id == id).SelectMany(x => teamMembers.GetValueOrDefault(x.TeamId)?.MemberIds ?? [])).Distinct().Where(crewNames.ContainsKey)
                 .Select(e => new { EmployeeId = e, Name = crewNames[e] }).OrderBy(x => x.Name).ToList());
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
             // Permits and locks (0.40.0): each job's permits, the permit types it requires (named even when since deleted), and its isolation rows with the
@@ -159,6 +160,12 @@ public static partial class TechEndpoints
             // Code suggestions offline (0.31.0): each job's key, and the history under those keys once, from the work I may see.
             var historyKeys = jobs.ToDictionary(j => j.Id, j => new CodeQuality.HistoryKey(j.AssetId, j.HistoryCategoryId, j.HistoryMaker, j.HistoryModel));
             var codeHistory = await CodeQuality.CodeHistory.BundleAsync(CodeQuality.CodeHistory.Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow), [.. historyKeys.Values], ct);
+            // My qualifications (0.41.0): the record that matters today for each of my active qualifications, with my state for it.
+            var myQualifications = await FourC.Cmms.Api.Features.Qualifications.QualificationEndpoints.MineAsync(db, me.EmployeeId, ct);
+            // Tools (0.41.0): those out to me, and each job's tools out, kept for offline use.
+            var myTools = await ToolDesk.MineAsync(db, me.EmployeeId, ct);
+            var jobTools = await ToolDesk.OutOnJobsAsync(db, ids, ct);
+            var plannedTools = await ToolPlan.JobLinesAsync(db, ids, ct);
             var body = new
             {
                 MyDay = new
@@ -171,6 +178,8 @@ public static partial class TechEndpoints
                     }),
                 },
                 me.EmployeeId, ctx.UserId,
+                MyQualifications = myQualifications,
+                MyTools = myTools,
                 Jobs = jobs.Select(j => new
                 {
                     j.Id, j.Number, j.Title, j.SafetyNotes, j.Description, j.Type, j.Priority, j.Status, j.HoldReason, j.DueDate, j.DueAt, j.PlannedStart, j.SiteId, j.TeamName, j.Asset, j.Downtime,
@@ -199,6 +208,16 @@ public static partial class TechEndpoints
                     DefaultStoreId = defaultStores.GetValueOrDefault(j.SiteId),
                     Units = fittedUnits.Where(u => u.FittedToId == j.Asset?.Id || round[j.Id].Any(a => a.Id == u.FittedToId)),
                     Crew = crew[j.Id],
+                    // Tools (0.41.0): the job's planned tool lines; those out on it now.
+                    Tools = new
+                    {
+                        Planned = plannedTools[j.Id].Select(t => new { t.PartId, t.PartName, t.Quantity, t.PlannedHours, t.StoreId }),
+                        Out = jobTools[j.Id].Select(t => new { t.CheckoutId, t.UnitId, t.UnitNumber, t.PartName, t.EmployeeName, t.OutAt, t.DueBackAt }),
+                    },
+                    // Who leads the job's team (0.41.0): the lead logs the crew's hours. Only an active team's lead who is still one of its members, as the
+                    // server checks on sync (Crews.LeadMayLogAsync), so the phone never offers what the server refuses.
+                    CrewLeadId = teamIds.Where(x => x.Id == j.Id).Select(x => teamMembers.GetValueOrDefault(x.TeamId))
+                        .Select(t => t is { IsActive: true, LeadEmployeeId: { } lead } && t.MemberIds.Contains(lead) ? lead : (Guid?)null).FirstOrDefault(),
                     // Its group (0.12.0): the number and the group's comments.
                     Group = j.GroupId is { } gid && groups.TryGetValue(gid, out var grp) ? new { grp.Number, Comments = groupComments[gid] } : null,
                     // Permits (read-only on the phone) and locks (0.40.0).
@@ -218,9 +237,13 @@ public static partial class TechEndpoints
                 // What this person may do on the phone (0.11.0).
                 Can = new
                 {
-                    LogForOthers = allowed.Contains(Permissions.WorkOrdersLogForOthers), Cancel = allowed.Contains(Permissions.WorkOrdersClose),
+                    LogForOthers = allowed.Contains(Permissions.WorkOrdersLogForOthers),
+                    // Hours for the crew (0.41.0): with that right, or as the lead of a job's team.
+                    LogCrew = allowed.Contains(Permissions.WorkOrdersLogForOthers) || teamMembers.Values.Any(t => t.IsActive && t.LeadEmployeeId == me.EmployeeId && t.MemberIds.Contains(me.EmployeeId)),
+                    Cancel = allowed.Contains(Permissions.WorkOrdersClose),
                     CreateWorkOrders = allowed.Contains(Permissions.WorkOrdersCreate), IssueStock = allowed.Contains(Permissions.InventoryTransact),
                     Lockout = allowed.Contains(Permissions.WorkOrdersExecute), // apply, check, remove and sign off locks (0.40.0)
+                    Tools = allowed.Contains(Permissions.InventoryTransact), // check out and return tools (0.41.0)
                 },
                 // The AI assistant (0.15.0): "Fill with AI" shows when the server has a key, the organization switched it on and the person may report work.
                 Ai = new { Enabled = ai.Configured && settings.AiEnabled && allowed.Contains(Permissions.WorkOrdersExecute) },
@@ -291,6 +314,10 @@ public static partial class TechEndpoints
                 .Where(a => a.PartId != null && a.StoreId != null && storeIds.Contains(a.StoreId.Value) && a.ParentAssetId == null
                             && a.Status != FourC.Cmms.Core.Assets.AssetStatus.Disposed && a.Status != FourC.Cmms.Core.Assets.AssetStatus.UnderRepair)
                 .OrderByDescending(a => a.CreatedAt).Take(MaxSpareUnits).Select(a => new { a.Id, a.AssetNumber, a.SerialNumber, a.PartId, a.StoreId, Condition = a.Condition ?? FourC.Cmms.Core.Inventory.UnitCondition.New }).ToListAsync(ct);
+            // Tools among them (0.41.0): which units are tools, and who has each one out now.
+            var spareParts = spareUnits.Select(u => u.PartId!.Value).Distinct().ToList();
+            var toolParts = (await db.Parts.AsNoTracking().Where(p => p.IsTool && spareParts.Contains(p.Id)).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
+            var outTo = await ToolDesk.HoldersAsync(db, spareUnits.Where(u => toolParts.Contains(u.PartId!.Value)).Select(u => u.Id).ToList(), ct);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
             var body = new
             {
@@ -301,7 +328,10 @@ public static partial class TechEndpoints
                     PhotoId = photos.TryGetValue(p.Id, out var ph) ? ph : (Guid?)null,
                     Levels = levels[p.Id].Select(l => new { l.StoreId, OnHand = l.QuantityOnHand, Reserved = reserved.GetValueOrDefault((p.Id, l.StoreId)), l.Bin }),
                 }),
-                Units = spareUnits,
+                Units = spareUnits.Select(u => new
+                {
+                    u.Id, u.AssetNumber, u.SerialNumber, u.PartId, u.StoreId, u.Condition, IsTool = toolParts.Contains(u.PartId!.Value), OutTo = outTo.GetValueOrDefault(u.Id),
+                }),
                 // The phone does not read settings: whether a unit's condition is shown beside its serial (0.34.0).
                 TrackUnitCondition = (await SlaQueries.SettingsAsync(db, ct)).Inventory.TrackUnitCondition,
                 CancelReasons = await db.CancelReasons.AsNoTracking().Where(r => r.IsActive).OrderBy(r => r.Name).Select(r => new { r.Id, Name = ar && r.NameAr != null ? r.NameAr : r.Name }).ToListAsync(ct),

@@ -173,6 +173,9 @@ services.AddHostedService(sp => sp.GetRequiredService<ContractNotifier>());
 // Permits to work (0.40.0): every 60 s an Issued permit past its end is suspended and its running work held; a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.Safety.PermitSweep>();
 services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Safety.PermitSweep>());
+// Qualification reminders and overdue tool notices (0.41.0): every 15 minutes; a singleton so tests can run it.
+services.AddSingleton<FourC.Cmms.Api.Features.Qualifications.ReminderNotifier>();
+services.AddHostedService(sp => sp.GetRequiredService<FourC.Cmms.Api.Features.Qualifications.ReminderNotifier>());
 // Scheduled report e-mails (0.36.0): every 5 minutes, off where e-mail isn't sent automatically (and under tests, which call RunDueAsync);
 // a singleton so tests can run it.
 services.AddSingleton<FourC.Cmms.Api.Features.Dashboards.AsPerson>();
@@ -307,6 +310,7 @@ FourC.Cmms.Api.Features.CodeQuality.CodeCheckEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.FmeaEndpoints.Map(api);
 FourC.Cmms.Api.Features.Fmea.PmReview.Map(api);
 FourC.Cmms.Api.Features.Safety.SafetyLibraryEndpoints.Map(api); // hazards, permit types and isolation points (0.40.0)
+FourC.Cmms.Api.Features.Qualifications.QualificationEndpoints.Map(api); // qualifications, people's records and crew types (0.41.0)
 FourC.Cmms.Api.Features.Safety.SafetyPlanEndpoints.Map(api); // safety plans of templates and assets, and a work order's own (0.40.0)
 FourC.Cmms.Api.Features.Safety.PermitEndpoints.Map(api); // permits to work: request, approve, issue, suspend, close, cancel and gas tests (0.40.0)
 FourC.Cmms.Api.Features.Safety.PermitBoard.Map(api); // the permit board: live permits by site and area, with conflicts (0.40.0)
@@ -350,6 +354,7 @@ api.MapPickListEndpoints();
 api.MapShipmentEndpoints();
 api.MapPurchasingEndpoints();
 api.MapSerialUnitEndpoints();
+FourC.Cmms.Api.Features.Tools.ToolEndpoints.Map(api); // tool checkout, return, lost and the tool list (0.41.0)
 api.MapPurchaseRequestEndpoints();
 api.MapContractorEndpoints();
 api.MapContractEndpoints();

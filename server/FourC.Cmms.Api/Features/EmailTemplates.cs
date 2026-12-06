@@ -309,6 +309,12 @@ public static class EmailTemplates
          ("Valid until", p.ValidTo is { } v ? When(v, p.TimeZone) : null)],
         "Issue the permit again before it ends, or finish the work.", link, "Open the work order");
 
+    /// <summary>A qualification ends soon or ended (0.41.0): one sentence, already in the reader's language, as subject and heading.</summary>
+    public static EmailContent QualificationNotice(string org, string sentence) => Layout(org, sentence, sentence, [], null, null, "");
+
+    /// <summary>A tool is past its due-back time (0.41.0): one sentence, already in the reader's language, as subject and heading.</summary>
+    public static EmailContent ToolOverdue(string org, string sentence) => Layout(org, sentence, sentence, [], null, null, "");
+
     /// <summary>A moment in the organization's time zone, in the reader's language (digits 0-9, the zone named).</summary>
     internal static string When(DateTimeOffset at, string? timeZone)
     {

@@ -114,6 +114,7 @@ public static class SerialUnitEndpoints
                 if (await db.Assets.AllSites().AnyAsync(a => a.PartId == id && a.Status != AssetStatus.Disposed, ct))
                     throw new DomainException("This part still has units that aren't scrapped.");
                 part.IsSerialTracked = false;
+                part.IsTool = false; // a tool needs serial numbers (0.41.0)
                 part.UnitLifeMonths = i.UnitLifeMonths;
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new { part.Id, part.IsSerialTracked });
@@ -249,7 +250,7 @@ public static class SerialUnitEndpoints
             return await OnUnitAsync(db, id, (u, tk) => SerialUnits.BackFromRepairAsync(db, ctx, u, store, i.Cost, i.Note, DateTimeOffset.UtcNow, tk), ct);
         }).RequirePermission(Permissions.InventoryTransact);
         api.MapPost("/serial-units/{id:guid}/scrap", (Guid id, NoteInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
-            OnUnitAsync(db, id, (u, tk) => SerialUnits.ScrapAsync(db, ctx, u, i.Note, DateTimeOffset.UtcNow, tk), ct)).RequirePermission(Permissions.InventoryTransact);
+            OnUnitAsync(db, id, (u, tk) => SerialUnits.ScrapAsync(db, ctx, u, i.Note, DateTimeOffset.UtcNow, forLostTool: false, tk), ct)).RequirePermission(Permissions.InventoryTransact);
 
         // A unit's condition by hand (0.34.0): recorded on its history, no stock posted; the unit's value follows the new condition from now on.
         api.MapPut("/serial-units/{id:guid}/condition", async (Guid id, ConditionInput i, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
@@ -346,7 +347,9 @@ public static class SerialUnitEndpoints
         // Pickers open to whoever may do the action, without View inventory (0.26.1): in-store units to fit on a job...
         api.MapGet("/serial-units/to-fit", async (CmmsDbContext db, Guid? partId, Guid? siteId, CancellationToken ct) =>
         {
-            var q = db.Assets.AsNoTracking().Where(a => a.PartId != null && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null);
+            // A tool's units are lent out, never fitted (0.41.0).
+            var q = db.Assets.AsNoTracking().Where(a => a.PartId != null && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null
+                && !db.Parts.Any(p => p.Id == a.PartId && p.IsTool));
             if (partId is not null) q = q.Where(a => a.PartId == partId);
             if (siteId is not null) q = q.Where(a => a.SiteId == siteId);
             return await RowsAsync(db, q.OrderBy(a => a.SerialNumber).Take(UnitListCap), ct);
@@ -360,6 +363,7 @@ public static class SerialUnitEndpoints
         {
             var r = (await RowsAsync(db, db.Assets.AsNoTracking().Where(a => a.Id == id && a.PartId != null), ct)).FirstOrDefault();
             if (r is null) return Results.NotFound();
+            var isTool = await db.Parts.AsNoTracking().AnyAsync(p => p.Id == r.PartId && p.IsTool, ct); // 0.41.0
             var movements = await db.UnitMovements.AsNoTracking().Where(m => m.UnitId == id).OrderByDescending(m => m.At).Select(m => new
             {
                 m.Kind, m.At, m.StoreId, StoreName = db.Stores.AllSites().Where(x => x.Id == m.StoreId).Select(x => x.Name).FirstOrDefault(),
@@ -367,12 +371,12 @@ public static class SerialUnitEndpoints
                 AssetName = db.Assets.AllSites().Where(x => x.Id == m.AssetId).Select(x => Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name).FirstOrDefault(),
                 m.WorkOrderId, WorkOrderNumber = db.WorkOrders.AllSites().Where(x => x.Id == m.WorkOrderId).Select(x => x.Number).FirstOrDefault(),
                 m.PurchaseOrderId, PurchaseOrderNumber = db.PurchaseOrders.AllSites().Where(x => x.Id == m.PurchaseOrderId).Select(x => x.Number).FirstOrDefault(),
-                m.Outcome, m.Note, m.Cost, m.ByName,
+                m.Outcome, Note = StoredText.Show(m.Note), m.Cost, m.ByName, // CMX's own notes ("Lost while checked out to …", 0.41.0) in the reader's language
             }).ToListAsync(ct);
             return Results.Ok(new
             {
                 r.Id, r.AssetNumber, r.SerialNumber, r.PartId, r.PartNumber, r.PartName, r.State, r.StoreId, r.StoreName, r.FittedToId, r.FittedToNumber, r.FittedToName,
-                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, r.Condition, Movements = movements,
+                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, r.Condition, IsTool = isTool, Movements = movements,
             });
         }).RequirePermission(Permissions.InventoryView);
 

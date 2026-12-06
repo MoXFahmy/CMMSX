@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { WorkOrderUnits } from './WorkOrderUnits';
 import { SlaText } from '@/components/SlaBadge';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconEdit, IconPrinter, IconInfoCircle, IconMessage, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconTrash, IconX, IconLock, IconShieldCheck, IconArrowBackUp, IconSparkles, IconCoin, IconListCheck } from '@tabler/icons-react';
+import { IconAlertTriangle, IconCheck, IconCopy, IconDots, IconEdit, IconPrinter, IconInfoCircle, IconMessage, IconPlayerPause, IconPlayerPlay, IconPlus, IconRefresh, IconTrash, IconX, IconLock, IconShieldCheck, IconArrowBackUp, IconSparkles, IconCoin, IconListCheck, IconTool } from '@tabler/icons-react';
 import { del, get, post } from '@/api/client';
 import { HOLD_REASONS, type ActivityItem, type Lookup, type WorkOrderDetail, type WorkOrderStatus } from '@/api/types';
 import { SuggestedCodeFields, useCodeHistory, type AiCodePicks } from '@/components/CodeSuggestions';
@@ -31,7 +31,10 @@ import { FeedbackLine, RequestComments } from './RequestLoop';
 import { noteRequired } from './statusRules';
 import { TxTypeBadge } from '@/components/InventoryBadges';
 import { fmtDate, fmtDateTime, fmtMoney, fmtPrice, fmtQty, handleFormError, hoursText, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
-import { PlannedHoursCard, PlannedPartsCard, PlanVsActualCard } from './WorkOrderPlanning';
+import { AssigneeList, PlannedHoursCard, PlannedPartsCard, PlanVsActualCard, QualificationBanner, RequirementsCard } from './WorkOrderPlanning';
+import { WorkOrderTools } from './WorkOrderTools';
+import { CrewHoursDialog } from './CrewHoursDialog';
+import { isToolCost, showToolsTab } from './tools';
 import { GroupCard, TemplateCard } from './WorkOrderGroupBits';
 import { ChecklistPanel } from './ChecklistPanel';
 import { SourceBanner } from './SourceBanner';
@@ -144,6 +147,7 @@ export function WorkOrderDetailPage() {
           <Group justify="space-between" gap="xs"><Text fz="sm">{t('downtime.backRunningHint')}</Text>{can(P.woExecute) && <BackRunningButton assetId={w.assetId} size="xs" />}</Group>
         </Alert>
       )}
+      <QualificationBanner q={w.qualifications} />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="details">{t('wo.details')}</Tabs.Tab>
@@ -151,6 +155,7 @@ export function WorkOrderDetailPage() {
           <Tabs.Tab value="labor" rightSection={w.labor.length ? <Badge size="xs" variant="default">{hoursText(w.totals.laborHours)}</Badge> : null}>{t('wo.labor')}</Tabs.Tab>
           <Tabs.Tab value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
           {can(P.inventoryView) && <Tabs.Tab value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
+          {showToolsTab(w) && <Tabs.Tab value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
           <Tabs.Tab value="costs">{t('wo.costs')}</Tabs.Tab>
           <Tabs.Tab value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
           <Tabs.Tab value="activity">{t('wo.activity')}</Tabs.Tab>
@@ -234,7 +239,7 @@ export function WorkOrderDetailPage() {
             <Grid.Col span={{ base: 12, md: 4 }}>
               <Stack gap="lg">
                 <Card><SimpleGrid cols={2} spacing="sm">
-                  <Field label={t('wo.assignees')}>{w.assignees.map((a) => a.fullName).join(', ') || t('wo.noAssignees')}</Field>
+                  <Field label={t('wo.assignees')}><AssigneeList w={w} /></Field>
                   {(w.recipients?.length ?? 0) > 0 && <Field label={t('pm12.recipients')}>{w.recipients!.map((r) => r.fullName).join(', ')}</Field>}
                   <Field label={t('wo.trade')}>{w.tradeName}</Field>
                   {w.contract && <Field label={t('contracts.contract')}>{can(P.contractsView)
@@ -269,6 +274,7 @@ export function WorkOrderDetailPage() {
                   {w.closedAt && <Field label={t('wo.closed')}>{fmtDateTime(w.closedAt)}</Field>}
                 </SimpleGrid></Card>
                 {w.template && <TemplateCard template={w.template} />}
+                <RequirementsCard w={w} canEdit={canPlanHours} onChange={refresh} />
                 <Card>
                   <Text component="h3" className="cmx-label" mb="sm">{t('wo.totals')}</Text>
                   <Table verticalSpacing={4}><Table.Tbody>
@@ -288,6 +294,7 @@ export function WorkOrderDetailPage() {
           <WoPartsPanel w={w} canPlan={canPlan} canIssue={can(P.inventoryTransact) && !locked} canOrder={can(P.purchasingCreate) && !locked} onChange={refresh} currency={currency} />
           <WorkOrderUnits w={w} canAct={can(P.woExecute) && can(P.inventoryTransact) && !locked} />
         </Stack></Tabs.Panel>
+        {showToolsTab(w) && <Tabs.Panel value="tools"><WorkOrderTools w={w} onChange={refresh} currency={currency} /></Tabs.Panel>}
         <Tabs.Panel value="costs"><Stack><PlanVsActualCard w={w} currency={currency} /><CostsPanel w={w} canExec={canExec} onChange={refresh} currency={currency} /></Stack></Tabs.Panel>
         <Tabs.Panel value="safety"><SafetyTab w={w} canExec={canExec} canEdit={can(P.woEdit) && isOpen} canManage={can(P.permitsManage)} onChange={refresh} onShowSteps={() => setTab('tasks')} /></Tabs.Panel>
         <Tabs.Panel value="activity"><ActivityPanel id={w.id} /></Tabs.Panel>
@@ -308,6 +315,7 @@ function LaborPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
   const { t } = useTranslation();
   const { data: people } = useEmployees(w.siteId);
   const [opened, m] = useDisclosure();
+  const [crewOpen, crew] = useDisclosure();
   const form = useForm({ initialValues: { employeeId: null as string | null, workDate: new Date() as Date | null, hours: 1 as number | '', overtimeHours: 0 as number | '', notes: '' } });
   const open = () => { form.setValues({ employeeId: w.assignees[0]?.employeeId ?? null, workDate: new Date(), hours: 1, overtimeHours: 0, notes: '' }); form.clearErrors(); m.open(); };
   const submit = form.onSubmit(async (v) => {
@@ -317,7 +325,11 @@ function LaborPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
   return (
     <Card p={0}>
       <Group justify="space-between" p="md"><Group gap="sm" align="baseline"><Text component="h3" className="cmx-label">{t('wo.labor')}</Text><Text fz="sm" fw={600}><CodeText>{w.totals.laborHours}</CodeText> h · <CodeText>{fmtMoney(w.totals.laborCost, currency)}</CodeText></Text></Group>
-        {canExec && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>{t('wo.logLabor')}</Button>}</Group>
+        {canExec && <Group gap="xs">
+          {w.assignees.length > 0 || w.teamId ? <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={crew.open}>{t('qual.crewHours.button')}</Button> : null}
+          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open}>{t('wo.logLabor')}</Button>
+        </Group>}</Group>
+      {crewOpen && <CrewHoursDialog w={w} onClose={crew.close} onDone={onChange} />}
       <Table.ScrollContainer minWidth={640}>
         <Table verticalSpacing="sm" highlightOnHover>
           <Table.Thead><Table.Tr><Table.Th>{t('wo.date')}</Table.Th><Table.Th>{t('wo.who')}</Table.Th><Table.Th ta="end">{t('wo.hours')}</Table.Th><Table.Th ta="end">{t('wo.overtime')}</Table.Th><Table.Th ta="end">{t('wo.cost')}</Table.Th><Table.Th>{t('common.notes')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -420,8 +432,10 @@ function CostsPanel({ w, canExec, onChange, currency }: { w: WorkOrderDetail; ca
           <Table.Thead><Table.Tr><Table.Th>{t('common.description')}</Table.Th><Table.Th>{t('wo.vendor')}</Table.Th><Table.Th>{t('wo.reference')}</Table.Th><Table.Th ta="end">{t('wo.qty')}</Table.Th><Table.Th ta="end">{t('wo.unitCost')}</Table.Th><Table.Th ta="end">{t('wo.total')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {w.costs.map((c) => (
-              <Table.Tr key={c.id}><Table.Td>{c.description}</Table.Td><Table.Td>{c.vendor}</Table.Td><Table.Td>{c.reference}</Table.Td><Table.Td ta="end">{c.quantity}</Table.Td><Table.Td ta="end">{fmtMoney(c.unitCost, currency)}</Table.Td><Table.Td ta="end">{fmtMoney(c.total, currency)}</Table.Td>
-                <Table.Td>{canExec && <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('common.delete')} onClick={async () => { try { await del(`/work-orders/${w.id}/costs/${c.id}`); await onChange(); } catch (e) { notifyError(e); } }}><IconTrash size={14} /></ActionIcon>}</Table.Td></Table.Tr>
+              <Table.Tr key={c.id}><Table.Td>{isToolCost(c) && <Tooltip label={t('qual.tools.fromTool')}><IconTool size={14} style={{ verticalAlign: 'middle', marginInlineEnd: 6 }} aria-label={t('qual.tools.fromTool')} /></Tooltip>}{c.description}</Table.Td><Table.Td>{c.vendor}</Table.Td><Table.Td>{c.reference}</Table.Td><Table.Td ta="end">{c.quantity}</Table.Td><Table.Td ta="end">{fmtMoney(c.unitCost, currency)}</Table.Td><Table.Td ta="end">{fmtMoney(c.total, currency)}</Table.Td>
+                <Table.Td>{canExec && (isToolCost(c)
+                  ? <Tooltip label={t('qual.tools.costLocked')} multiline maw={280} events={{ hover: true, focus: true, touch: true }}><Text span fz="xs" c="dimmed" tabIndex={0}>{t('qual.tools.fromTool')}</Text></Tooltip>
+                  : <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('common.delete')} onClick={async () => { try { await del(`/work-orders/${w.id}/costs/${c.id}`); await onChange(); } catch (e) { notifyError(e); } }}><IconTrash size={14} /></ActionIcon>)}</Table.Td></Table.Tr>
             ))}
           </Table.Tbody>
         </Table>

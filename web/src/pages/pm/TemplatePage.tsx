@@ -18,6 +18,9 @@ import { fmtMoney, handleFormError, notifyError, notifySuccess } from '@/compone
 import { listItems } from '@/components/listLabels';
 import { formKey } from '@/components/formInit';
 import { ActiveChip } from '@/components/ActiveChip';
+import { QualificationSelect, useQualifications } from '@/components/QualificationSelect';
+import { toolsBody, type ToolLine } from '@/pages/people/qualifications';
+import { TemplateTools } from './TemplateTools';
 
 type PartRow = { partId: string; label: string; unit: string; quantity: number | ''; unitCost: number };
 type F = {
@@ -25,10 +28,13 @@ type F = {
   description: string; safetyNotes: string; steps: StepDetail[]; parts: PartRow[]; recipientIds: string[]; isActive: boolean;
   /** 0.28.0: the Arabic texts, as stored (blank clears). */
   nameAr: string; titleAr: string; safetyNotesAr: string;
+  /** 0.41.0: the qualifications the work asks for and the tools it needs. */
+  qualificationIds: string[]; tools: ToolLine[];
 };
 const blank: F = {
   code: '', name: '', title: '', workType: 'Preventive', priority: null, tradeId: null, estimatedHours: '', expectedStopHours: '', description: '', safetyNotes: '', steps: [],
   parts: [], recipientIds: [], isActive: true, nameAr: '', titleAr: '', safetyNotesAr: '',
+  qualificationIds: [], tools: [],
 };
 const num = (x: number | '') => (x === '' ? null : x);
 
@@ -45,6 +51,7 @@ export function TemplatePage() {
   const { data: x, isLoading } = useQuery({ queryKey: ['pm-task', id], queryFn: () => get<PmTaskDetail>(`/pm-tasks/${id}`), enabled: editing });
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
   const { data: people } = useQuery({ queryKey: ['users-lookup'], queryFn: () => get<{ id: string; fullName: string }[]>('/users/lookup'), retry: false });
+  const quals = useQualifications();
   const form = useForm<F>({ initialValues: blank });
 
   useEffect(() => {
@@ -54,7 +61,8 @@ export function TemplatePage() {
       estimatedHours: x.estimatedHours ?? '', expectedStopHours: x.expectedStopHours ?? '', description: x.description ?? '', safetyNotes: x.safetyNotes ?? '',
       steps: x.stepDetails ?? x.steps.map((d) => ({ description: d, type: 'Check', photoRequired: false, beforeStart: false, followUp: 'Default' })),
       parts: x.parts.map((p) => ({ partId: p.partId, label: `${p.partNumber} · ${p.partName}`, unit: p.unitOfMeasure, quantity: p.quantity, unitCost: p.unitCost })),
-      recipientIds: x.recipientIds ?? [], isActive: x.isActive,
+      recipientIds: x.recipientIds ?? [], isActive: x.isActive, qualificationIds: x.qualificationIds ?? [],
+      tools: (x.tools ?? []).map((tl) => ({ partId: tl.partId, label: `${tl.partNumber} · ${tl.partName}`, quantity: tl.quantity, plannedHours: tl.plannedHours ?? '', rate: tl.rate })),
     };
     form.setValues(saved); form.resetDirty(saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -62,10 +70,13 @@ export function TemplatePage() {
 
   const v = form.values;
   const submit = form.onSubmit(async (vals) => {
+    const { qualificationIds, tools, ...rest } = vals;
     const body = {
-      ...vals, title: vals.title || null, estimatedHours: num(vals.estimatedHours), expectedStopHours: num(vals.expectedStopHours), rowVersion: x?.rowVersion,
+      ...rest, title: vals.title || null, estimatedHours: num(vals.estimatedHours), expectedStopHours: num(vals.expectedStopHours), rowVersion: x?.rowVersion,
       parts: vals.parts.map((p) => ({ partId: p.partId, quantity: p.quantity || 0 })),
-      steps: vals.steps.map((s) => s.description), stepDetails: vals.steps,
+      steps: vals.steps.map((s) => s.description), stepDetails: vals.steps, tools: toolsBody(tools),
+      // Left out when the catalogue could not be read (no people.view): the server then keeps the template's qualifications.
+      ...(quals.data ? { qualificationIds } : {}),
     };
     try {
       if (editing) await put(`/pm-tasks/${id}`, body);
@@ -111,6 +122,8 @@ export function TemplatePage() {
               <Textarea label={t('bilingual.safetyAr')} dir="rtl" autosize minRows={2} {...form.getInputProps('safetyNotesAr')} />
               <MultiSelect label={t('pm12.recipients')} description={t('pm12.templateRecipientsHint')} searchable clearable maxValues={20}
                 data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} value={v.recipientIds} onChange={(r) => form.setFieldValue('recipientIds', r)} error={form.errors.recipientIds} />
+              <QualificationSelect label={t('qual.tpl.required')} description={t('qual.tpl.requiredHint')} value={v.qualificationIds}
+                onChange={(ids) => form.setFieldValue('qualificationIds', ids)} error={form.errors.qualificationIds} />
               <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
             </Stack></Card>
             <TemplateSteps value={v.steps} onChange={(x) => form.setFieldValue('steps', x)} editable={editable} error={form.errors.steps} selfId={editing ? id : undefined} />
@@ -130,6 +143,7 @@ export function TemplatePage() {
               }} />}
               {form.errors.parts && <Text fz="xs" c="red">{form.errors.parts}</Text>}
             </Stack></Card>
+            <TemplateTools value={v.tools} onChange={(lines) => form.setFieldValue('tools', lines)} editable={editable} currency={currency} error={form.errors.tools as string | undefined} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 4 }}>

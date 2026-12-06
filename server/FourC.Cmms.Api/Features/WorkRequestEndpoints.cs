@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -172,9 +173,15 @@ public static class WorkRequestEndpoints
             var r = await db.WorkRequests.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (r is null) return Results.NotFound();
             if (r.Status != WorkRequestStatus.New) throw new DomainException("Only new requests can be approved.");
-            var (v, wo) = await AtomicallyAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token), ct);
+            var qualifications = QualificationOutcome.None; // the warnings of the qualifications check (0.41.0), shown after saving as the form's are
+            (Validator V, WorkOrder? Wo) approved;
+            // Someone without a qualification a permit type of the job needs refuses the approval (0.41.0, B1). The catch sits outside the transaction,
+            // which has rolled back and dropped what it had tracked: no work order, no work order number used up, and the request keeps waiting.
+            try { approved = await Atomic.RunAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token, o => qualifications = o), ct); }
+            catch (QualificationBlockedException blocked) { return blocked.ToValidator().Problem(); }
+            var (v, wo) = approved;
             if (!v.IsValid) return v.Problem();
-            return Results.Ok(new { workOrderId = wo!.Id, wo.Number });
+            return Results.Ok(new { workOrderId = wo!.Id, wo.Number, qualificationWarnings = qualifications.Warnings.Select(m => Translator.T(m)).ToList() });
         }).RequirePermission(Permissions.RequestsManage);
 
         g.MapPost("/{id:guid}/reject", async (Guid id, DecisionInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -247,9 +254,12 @@ public static class WorkRequestEndpoints
     /// <summary>
     /// Approves a new request into a work order (the caller holds the transaction). The work order takes the request's place, deadline,
     /// stop, access windows and "only while stopped". <paramref name="autoNote"/>: approved automatically by its type (decided by nobody).
+    /// Approved by a person, a qualifications refusal (0.41.0) throws <see cref="QualificationBlockedException"/> out of the caller's transaction, which
+    /// rolls back (the work order number included); the caller answers it outside (<see cref="Atomic.RunAsync{T}"/>). Approved automatically, the check
+    /// never refuses. <paramref name="onQualifications"/>: the check's warnings, for the approver's answer.
     /// </summary>
     internal static async Task<(Validator V, WorkOrder? Wo)> ApproveCoreAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, WorkRequest r, ApproveInput input,
-        string? autoNote, CancellationToken ct)
+        string? autoNote, CancellationToken ct, Action<QualificationOutcome>? onQualifications = null)
     {
         var priority = input.Priority ?? r.Priority;
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
@@ -261,11 +271,13 @@ public static class WorkRequestEndpoints
         var v = await WorkOrderEndpoints.ValidateAsync(woInput, db, ct, before: new Places.Place(r.SiteId, r.LocationId, r.AssetId));
         if (!v.IsValid) return (v, null);
         // The request's stop (if it said the asset is down) carries over: completing the work order ends it.
+        // Approved by a person, the qualifications check refuses someone without one a permit type of the job needs (0.41.0, B1): the refusal is thrown
+        // before anything is queued, and the caller's transaction rolls back (F14). Approved automatically, nobody is there to ask, so they would be left off.
         var created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
         {
             w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
             w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
-        }, mail: mail, raisedAt: r.CreatedAt);
+        }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background, onQualifications: onQualifications);
         r.Status = WorkRequestStatus.Approved; r.WorkOrderId = created.Id; r.DecidedAt = DateTimeOffset.UtcNow;
         r.DecisionNote = autoNote ?? input.Note.Clean(); r.DecidedById = autoNote is null ? ctx.UserId : null;
         // Approved automatically: nobody decided, so the requester (who raised it) still hears it was approved.

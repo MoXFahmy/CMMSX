@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capacityOn, cellsByAsset, canAssignToMe, cellsByContractor, cellsByPerson, dayOf, days, NO_ASSET, plannedOn, planMove, planVisitMove, recordVisitBody, TRAY, UNASSIGNED, type Board, type BoardJob, type Visit } from './board';
+import { capacityOn, cellsByAsset, canAssignToMe, cellsByContractor, cellsByPerson, dayOf, days, groupByTeam, markFor, NO_ASSET, parseTeamDrop, plannedOn, planMove, planVisitMove, recordVisitBody, teamDropBody, teamDropId, teamDropNotice, TRAY, UNASSIGNED, type Board, type BoardJob, type BoardTeam, type Visit } from './board';
 
 const sla = { response: 'None', completion: 'OnTrack' } as const;
 const job = (id: string, day: string | null, assignees: { employeeId: string; hours?: number | null }[], assetId?: string): BoardJob => ({
@@ -164,5 +164,75 @@ describe('recording a contractor visit (0.19.0)', () => {
       supplierId: 'c', categoryId: 'k', contactId: null, personName: 'Sami', plannedHours: 4, rate: null, hoursDone: 3, doneOn: '2026-11-23',
       notes: 'Bring the hoist', plannedOn: '2026-11-26',
     });
+  });
+});
+
+describe('group by team (0.41.0)', () => {
+  const people = [{ id: 'cy', name: 'Cy' }, { id: 'ann', name: 'Ann' }, { id: 'bob', name: 'Bob' }, { id: 'dee', name: 'Dee' }];
+  const teams: BoardTeam[] = [
+    { id: 't2', name: 'Night crew', leadEmployeeId: null, memberIds: ['bob', 'cy'] },
+    { id: 't1', name: 'Day crew', leadEmployeeId: 'cy', memberIds: ['ann', 'cy', 'bob'] },
+  ];
+  it('puts the lead first, then the rest by name, and the teams by name', () => {
+    const groups = groupByTeam(people, teams);
+    expect(groups.map((g) => g.team?.id ?? null)).toEqual(['t1', 't2', null]);
+    expect(groups[0].people.map((p) => p.id)).toEqual(['cy', 'ann', 'bob']);
+    expect(groups[1].people.map((p) => p.id)).toEqual(['bob', 'cy']);
+  });
+  it('puts people in no team last, under no team', () => {
+    const groups = groupByTeam(people, teams);
+    expect(groups[groups.length - 1]).toEqual({ team: null, people: [{ id: 'dee', name: 'Dee' }] });
+  });
+  it('shows a person in two teams under each', () => {
+    const groups = groupByTeam(people, teams);
+    expect(groups.filter((g) => g.people.some((p) => p.id === 'cy')).map((g) => g.team?.id)).toEqual(['t1', 't2']);
+  });
+  it('has no last group when everyone is in a team, and skips a team none of whose members are shown', () => {
+    const all = groupByTeam(people.filter((p) => p.id !== 'dee'), teams);
+    expect(all.map((g) => g.team?.id)).toEqual(['t1', 't2']);
+    expect(groupByTeam([{ id: 'dee', name: 'Dee' }], teams)).toEqual([{ team: null, people: [{ id: 'dee', name: 'Dee' }] }]);
+    expect(groupByTeam([], teams)).toEqual([]);
+  });
+  it('is one group of everyone when there are no teams', () => {
+    expect(groupByTeam(people, [])).toEqual([{ team: null, people: [people[1], people[2], people[0], people[3]] }]);
+  });
+});
+
+describe('the marks on a card (0.41.0)', () => {
+  const base = job('a', '2026-12-07', []);
+  it('gives red for a block, then a tool mark in amber', () => {
+    expect(markFor({ ...base, qualificationMark: 'block', qualificationText: 'Ali has no valid Electrical licence', toolText: 'Short of Drill on 7 Dec' })).toEqual([
+      { color: 'red', text: 'Ali has no valid Electrical licence' }, { color: 'yellow', text: 'Short of Drill on 7 Dec' }]);
+  });
+  it('gives amber for a warn', () => {
+    expect(markFor({ ...base, qualificationMark: 'warn', qualificationText: 'Ali has no valid First aid' })).toEqual([{ color: 'yellow', text: 'Ali has no valid First aid' }]);
+  });
+  it('gives only the tool mark when there is no qualification mark', () => {
+    expect(markFor({ ...base, qualificationMark: null, toolText: 'Short of Drill on 7 Dec' })).toEqual([{ color: 'yellow', text: 'Short of Drill on 7 Dec' }]);
+  });
+  it('gives none when the fields are null or missing (an older server, or nothing set up)', () => {
+    expect(markFor({ ...base, qualificationMark: null, qualificationText: null, toolText: null })).toEqual([]);
+    expect(markFor(base)).toEqual([]);
+  });
+});
+
+describe('dropping a card on a team header (0.41.0)', () => {
+  it('names a header\'s droppable by team and day, and reads it back', () => {
+    expect(teamDropId('t1', '2026-12-07')).toBe('team:t1|2026-12-07');
+    expect(parseTeamDrop('team:t1|2026-12-07')).toEqual({ teamId: 't1', day: '2026-12-07' });
+    expect(parseTeamDrop(teamDropId('t1', null))).toEqual({ teamId: 't1', day: null });
+  });
+  it('is not a team drop for a person or asset row', () => {
+    expect(parseTeamDrop('ann|2026-12-07')).toBeNull();
+    expect(parseTeamDrop('unassigned|2026-12-07')).toBeNull();
+  });
+  it('sends the work order, the team and the day (none for the label)', () => {
+    expect(teamDropBody('w1', { teamId: 't1', day: '2026-12-07' })).toEqual({ workOrderId: 'w1', teamId: 't1', day: '2026-12-07' });
+    expect(teamDropBody('w1', { teamId: 't1', day: null })).toEqual({ workOrderId: 'w1', teamId: 't1' });
+  });
+  it('shows the server\'s sentences as they come, amber when there is one, else a plain "added"', () => {
+    expect(teamDropNotice({ message: 'Added 2 of 3 team members. Left off: Ali.', warning: 'Planned after its due date.' }, 'Day crew added to WO-1.'))
+      .toEqual({ color: 'orange', lines: ['Added 2 of 3 team members. Left off: Ali.', 'Planned after its due date.'] });
+    expect(teamDropNotice({ message: null, warning: null }, 'Day crew added to WO-1.')).toEqual({ color: 'teal', lines: ['Day crew added to WO-1.'] });
   });
 });

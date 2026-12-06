@@ -188,7 +188,7 @@ public static class AssetEndpoints
             var userIds = new[] { a.CreatedById, a.UpdatedById }.Where(x => x is not null).ToList();
             var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
             // A unit (0.24.0): its part, its store and where it is.
-            var unitPart = a.PartId is { } pid ? await db.Parts.AsNoTracking().Where(p => p.Id == pid).Select(p => new { p.PartNumber, p.Name, p.NameAr }).FirstOrDefaultAsync(ct) : null;
+            var unitPart = a.PartId is { } pid ? await db.Parts.AsNoTracking().Where(p => p.Id == pid).Select(p => new { p.PartNumber, p.Name, p.NameAr, p.IsTool }).FirstOrDefaultAsync(ct) : null;
             var storeName = a.StoreId is { } sid ? await db.Stores.AllSites().AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefaultAsync(ct) : null;
             // A waiting nameplate reading's photos aren't the asset's photo (0.32.0).
             var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/") && (x.NameplateReadingId == null || x.IsNameplate))
@@ -208,6 +208,7 @@ public static class AssetEndpoints
                 a.ReplacementCost, a.AgeAdjustYears,
                 a.RunsHoursPerDay, a.RunsOn, a.PartId, PartNumber = unitPart?.PartNumber, PartName = unitPart is null ? null : Bilingual.Pick(unitPart.Name, unitPart.NameAr), a.StoreId, StoreName = storeName, a.EndOfLifeOn,
                 UnitState = a.PartId is null ? null : UnitRules.StateOf(a).ToString(),
+                IsTool = unitPart?.IsTool ?? false, // a unit of a tool part (0.41.0): checked out, never fitted
                 DownSince = await db.DowntimeEvents.Where(e => e.AssetId == id && e.EndedAt == null).Select(e => (DateTimeOffset?)e.StartedAt).FirstOrDefaultAsync(ct),
                 ChildCount = await db.Assets.CountAsync(x => x.ParentAssetId == id, ct),
                 PrimaryImageId = image,

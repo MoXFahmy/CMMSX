@@ -68,6 +68,8 @@ public class PermitType : TenantEntity
     public bool NeedsApproval { get; set; }
     public List<PermitQuestion> Questions { get; set; } = [];
     public List<PermitRole> ExtraSignatures { get; set; } = [];
+    /// <summary>0.41.0: qualifications everyone on a job that requires this permit must hold (blocks the assignment); null = none.</summary>
+    public List<Guid>? QualificationIds { get; set; }
     public bool IsActive { get; set; } = true;
     public int Sequence { get; set; }
 }

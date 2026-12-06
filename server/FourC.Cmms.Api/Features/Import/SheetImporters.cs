@@ -795,6 +795,7 @@ internal sealed class PartImporter : RecordImporter<Part>
         if (existing is not null && AbcService.Switching(existing, serial, input.IsShelfItem)) await AbcService.ClearAsync(c.Db, existing.Id, ct); // 0.34.0
         if (existing is not null) InventoryEndpoints.UpdatePart(existing, input);
         part.IsSerialTracked = serial;
+        if (!serial) part.IsTool = false; // a tool needs serial numbers (0.41.0)
         part.UnitLifeMonths = life;
         return WithCatalogue(c, part, existing is null ? part : null);
     }

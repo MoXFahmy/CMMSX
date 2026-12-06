@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ActionIcon, Box, Button, Card, Chip, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Box, Button, Card, Chip, Group, Loader, Paper, ScrollArea, SegmentedControl, Select, Stack, Switch, Text, Tooltip } from '@mantine/core';
 import { isOutside } from '@/components/accessWindows';
 import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { IconChevronLeft, IconChevronRight, IconClockExclamation, IconHandStop, IconPlayerPlay, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconChevronLeft, IconChevronRight, IconClockExclamation, IconHandStop, IconPlayerPlay, IconPlus, IconTool, IconUsersGroup } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
 import type { Lookup } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
@@ -18,11 +18,15 @@ import { SlaText } from '@/components/SlaBadge';
 import { notifyError } from '@/components/utils';
 import { generateNow } from '@/pages/pm/generateNow';
 import { useTeams, teamOptions } from '@/components/teams';
-import { canAssignToMe, capacityOn, cellsByAsset, cellsByPerson, dayOf, days as dayList, isPm, NO_ASSET, plannedOn, planMove, TRAY, UNASSIGNED, type Board, type BoardDay, type BoardJob, type ForecastRow, type Move } from './board';
+import { useQualifications } from '@/components/QualificationSelect';
+import { qualificationOptions, showPicker } from '@/pages/people/qualifications';
+import { canAssignToMe, capacityOn, cellsByAsset, cellsByPerson, dayOf, days as dayList, groupByTeam, isPm, markFor, NO_ASSET, parseTeamDrop, plannedOn, planMove, teamDropBody, teamDropId, teamDropNotice, TRAY, UNASSIGNED, type Board, type BoardDay, type BoardJob, type BoardTeam, type ForecastRow, type Move } from './board';
 import { ContractorBoard } from './ContractorBoard';
 
 /** When the last drag ended: the click that ends a drag must not also open the work order. */
 let lastDragEnd = 0;
+/** A line of the grid: a person, asset or Nobody-yet row, or (grouped by team) the header of a team or of the people in none. */
+type BoardLine = { kind: 'row'; key: string; label: string; scope: string; lead?: boolean } | { kind: 'team'; team: BoardTeam } | { kind: 'noTeam' };
 /** What a card being dragged carries: the job and the row it was dragged from (a person, UNASSIGNED, or a tray). */
 type Dragged = { job: BoardJob; row: string };
 
@@ -42,6 +46,11 @@ export function PlanningPage() {
   const teamId = params.get('teamId');
   const locationId = params.get('locationId');
   const stoppedOnly = params.get('stopped') === '1';
+  const qualificationId = params.get('qualificationId');
+  // The people filter only exists in the people view: the other views neither show nor send it.
+  const personQualificationId = view === 'person' ? qualificationId : null;
+  // 0.41.0: group the people under their teams (kept in the address like the other view choices).
+  const groupTeams = params.get('group') === 'team';
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
@@ -55,9 +64,10 @@ export function PlanningPage() {
   });
   const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades') });
   const { data: teams } = useTeams(siteId);
+  const { data: qualifications } = useQualifications();
   const { data, refetch, isFetching } = useQuery({
-    queryKey: ['planning-board', fromIso, toIso, siteId, locationId, tradeId, teamId, stoppedOnly], placeholderData: (prev) => prev,
-    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, locationId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined }),
+    queryKey: ['planning-board', fromIso, toIso, siteId, locationId, tradeId, teamId, stoppedOnly, personQualificationId], placeholderData: (prev) => prev,
+    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, locationId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined, qualificationId: personQualificationId ?? undefined }),
     enabled: view !== 'contractor',
   });
   const canEdit = can(P.woEdit);
@@ -80,10 +90,23 @@ export function PlanningPage() {
     } catch (e) { notifyError(e); await refetch(); }
   };
 
+  // A card dropped on a team's header (0.41.0): the team's members who work at the site join the work; the server's sentences (who was left off, warnings) are shown as they come.
+  const sendTeam = async (job: BoardJob, drop: { teamId: string; day: string | null }) => {
+    try {
+      const r = await post<{ message?: string | null; warning?: string | null }>('/planning/team', teamDropBody(job.id, drop));
+      await refetch();
+      const team = data?.teams?.find((x) => x.id === drop.teamId)?.name ?? '';
+      const notice = teamDropNotice(r, t('planning.teamAdded', { team, number: job.number }));
+      notifications.show({ color: notice.color, message: <Stack gap={2}>{notice.lines.map((x, i) => <Text key={i} fz="sm">{x}</Text>)}</Stack>, autoClose: 10000 });
+    } catch (err) { notifyError(err); await refetch(); }
+  };
+
   const onDragEnd = (e: DragEndEvent) => {
     lastDragEnd = Date.now();
     const dragged = e.active.data.current as Dragged | undefined;
-    const target = e.over?.id ? String(e.over.id).split('|') : null; // "row|day"
+    const teamDrop = e.over?.id ? parseTeamDrop(String(e.over.id)) : null;
+    if (dragged && teamDrop) { void sendTeam(dragged.job, teamDrop); return; }
+    const target = e.over?.id ? String(e.over.id).split('|') : null; // "row|day" (a person in two teams has a third part: the team)
     if (!dragged || !target) return;
     const [row, day] = target;
     const plan = planMove(dragged.job, dragged.row, row, day, view === 'asset' ? 'asset' : 'person');
@@ -103,6 +126,14 @@ export function PlanningPage() {
     ? [{ key: UNASSIGNED, label: t('planning.unassigned') }, ...(data?.people ?? []).map((p) => ({ key: p.id, label: p.name }))]
     : assetRows(data, t('planning.noAsset'));
   const cells = view === 'person' ? byPerson : byAsset;
+  // The switch is for boards that have teams; one that has none shows the people as before.
+  const grouped = view === 'person' && groupTeams && (data?.teams?.length ?? 0) > 0 ? groupByTeam(data?.people ?? [], data?.teams ?? []) : null;
+  // The board's lines: Nobody yet first, then (grouped) each team's header over its people. A person in two teams has a row under each, told apart by `scope`.
+  const lines: BoardLine[] = grouped
+    ? [{ kind: 'row', key: UNASSIGNED, label: t('planning.unassigned'), scope: '' },
+      ...grouped.flatMap((g): BoardLine[] => [g.team ? { kind: 'team', team: g.team } : { kind: 'noTeam' },
+        ...g.people.map((p): BoardLine => ({ kind: 'row', key: p.id, label: p.name, scope: g.team?.id ?? 'none', lead: !!g.team && g.team.leadEmployeeId === p.id }))])]
+    : rows.map((r): BoardLine => ({ kind: 'row', key: r.key, label: r.label, scope: '' }));
   const colWidth = span === 'week' ? 150 : 110;
   const shift = (n: number) => set({ from: (span === 'month' ? from.add(n, 'month') : from.add(n * 7, 'day')).format('YYYY-MM-DD') });
 
@@ -129,6 +160,13 @@ export function PlanningPage() {
           {(teams?.length ?? 0) > 0 && (
             <Select size="xs" w={160} placeholder={t('teams.team')} clearable data={teamOptions(teams, teamId)} value={teamId} onChange={(v) => set({ teamId: v })} />
           )}
+          {view === 'person' && qualifications && showPicker(qualificationOptions(qualifications, qualificationId ? [qualificationId] : []), !!qualificationId) && (
+            <Select size="xs" w={180} placeholder={t('planning.peopleWith')} aria-label={t('planning.peopleWith')} clearable searchable data={qualificationOptions(qualifications, qualificationId ? [qualificationId] : [])}
+              value={qualificationId} onChange={(v) => set({ qualificationId: v })} />
+          )}
+          {view === 'person' && (data?.teams?.length ?? 0) > 0 && (
+            <Switch size="xs" label={t('planning.groupByTeam')} checked={groupTeams} onChange={(e) => set({ group: e.currentTarget.checked ? 'team' : null })} />
+          )}
           <Chip size="xs" checked={stoppedOnly} onChange={(v) => set({ stopped: v ? '1' : null })}>{t('accessWindows.onlyWhenStopped')}</Chip></>}
           {isFetching && <Loader size="xs" />}
         </Group>
@@ -146,13 +184,17 @@ export function PlanningPage() {
                   <Text key={d} fz="xs" fw={600} ta="center" py={4} c={d === dayjs().format('YYYY-MM-DD') ? 'action' : 'dimmed'}
                     style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>{dayjs(d).format('ddd D MMM')}</Text>
                 ))}
-                {rows.map((r) => (
-                  <Row key={r.key} label={r.label} rowKey={r.key} days={days} cells={cells.get(r.key)} capacity={view === 'person' && r.key !== UNASSIGNED ? (d: string) => capacityOn(data, r.key, d) : undefined}
-                    hours={view === 'person' && r.key !== UNASSIGNED ? (d: string) => plannedOn(data, r.key, d) : undefined}
-                    day={view === 'person' && r.key !== UNASSIGNED ? (d: string) => dayOf(data, r.key, d) : undefined}
-                    addAway={view === 'person' && r.key !== UNASSIGNED && canAddAway ? `/planning/availability?employeeId=${r.key}&add=1` : undefined}
-                    canEdit={canEdit} takeAs={takeAs} onChanged={() => void refetch()} onGenerated={() => void refetch()} canGenerate={can(P.pmGenerate)} showStop={view === 'asset'} />
-                ))}
+                {lines.map((l) => {
+                  if (l.kind === 'team') return <TeamHeader key={`team-${l.team.id}`} team={l.team} days={days} canEdit={canEdit} />;
+                  if (l.kind === 'noTeam') return <TeamHeader key="no-team" team={null} days={days} canEdit={false} />;
+                  return (
+                    <Row key={`${l.scope}|${l.key}`} label={l.label} lead={l.lead} scope={l.scope} rowKey={l.key} days={days} cells={cells.get(l.key)} capacity={view === 'person' && l.key !== UNASSIGNED ? (d: string) => capacityOn(data, l.key, d) : undefined}
+                      hours={view === 'person' && l.key !== UNASSIGNED ? (d: string) => plannedOn(data, l.key, d) : undefined}
+                      day={view === 'person' && l.key !== UNASSIGNED ? (d: string) => dayOf(data, l.key, d) : undefined}
+                      addAway={view === 'person' && l.key !== UNASSIGNED && canAddAway ? `/planning/availability?employeeId=${l.key}&add=1` : undefined}
+                      canEdit={canEdit} takeAs={takeAs} onChanged={() => void refetch()} onGenerated={() => void refetch()} canGenerate={can(P.pmGenerate)} showStop={view === 'asset'} />
+                  );
+                })}
               </Box>
             </ScrollArea>
             <Stack w={260} gap="sm" style={{ flex: 'none' }}>
@@ -175,8 +217,27 @@ function assetRows(data: Board | undefined, noAsset: string) {
   return [...seen.entries()].map(([key, label]) => ({ key, label })).sort((a, b) => (a.key === NO_ASSET ? 1 : b.key === NO_ASSET ? -1 : a.label.localeCompare(b.label)));
 }
 
-function Row({ label, rowKey, days, cells, capacity, hours, day, addAway, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
-  label: string; rowKey: string; days: string[]; cells?: Map<string, (BoardJob | ForecastRow)[]>; capacity?: (day: string) => number; hours?: (day: string) => number;
+/** A team's header over its people (0.41.0): drop a card on it (on a day, or on the name) to add the team's members who work at the site to the work. */
+function TeamHeader({ team, days, canEdit }: { team: BoardTeam | null; days: string[]; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const style = { background: 'var(--mantine-color-default-hover)', borderBottom: '1px solid var(--mantine-color-default-border)' } as const;
+  return (
+    <>
+      <TeamHeaderCell id={team ? teamDropId(team.id, null) : null} slot="label" canEdit={canEdit} style={style} hint={t('planning.teamDropHint')}>
+        <Group gap={4} wrap="nowrap" py={3} pe="xs"><IconUsersGroup size={14} /><Text fz="xs" fw={700} lineClamp={1}>{team ? team.name : t('planning.noTeam')}</Text></Group>
+      </TeamHeaderCell>
+      {days.map((d) => <TeamHeaderCell key={d} id={team ? teamDropId(team.id, d) : null} slot={d} canEdit={canEdit} style={{ ...style, borderInlineStart: '1px solid var(--mantine-color-default-border)' }} />)}
+    </>
+  );
+}
+
+function TeamHeaderCell({ id, slot, canEdit, style, hint, children }: { id: string | null; slot: string; canEdit: boolean; style: React.CSSProperties; hint?: string; children?: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: id ?? `no-team|${slot}`, disabled: !canEdit || !id });
+  return <Box ref={setNodeRef} title={hint} style={{ ...style, background: isOver ? 'var(--cmx-selected)' : style.background, minHeight: 24 }}>{children}</Box>;
+}
+
+function Row({ label, lead, scope = '', rowKey, days, cells, capacity, hours, day, addAway, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
+  label: string; lead?: boolean; scope?: string; rowKey: string; days: string[]; cells?: Map<string, (BoardJob | ForecastRow)[]>; capacity?: (day: string) => number; hours?: (day: string) => number;
   day?: (day: string) => BoardDay | undefined; addAway?: string; canEdit: boolean; takeAs: string | null; onChanged: () => void; canGenerate: boolean; onGenerated: () => void;
   showStop: boolean;
 }) {
@@ -185,19 +246,19 @@ function Row({ label, rowKey, days, cells, capacity, hours, day, addAway, canEdi
   return (
     <>
       <Group gap={4} wrap="nowrap" justify="space-between" py={6} pe="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-        <Text fz="sm" fw={500} lineClamp={2}>{label}</Text>
+        <Text fz="sm" fw={500} lineClamp={2}>{label}{lead && <Text span fz="xs" c="dimmed"> · {t('qual.team.leadCol')}</Text>}</Text>
         {addAway && <Tooltip label={t('availability.addAway')}><ActionIcon size="xs" variant="subtle" aria-label={t('availability.addAway')} onClick={() => navigate(addAway)}><IconPlus size={12} /></ActionIcon></Tooltip>}
       </Group>
       {days.map((d) => (
-        <Cell key={d} id={`${rowKey}|${d}`} items={cells?.get(d) ?? []} rowKey={rowKey} capacity={capacity?.(d)} hours={hours?.(d)} day={day?.(d)}
+        <Cell key={d} id={`${rowKey}|${d}|${scope}`} scope={scope} items={cells?.get(d) ?? []} rowKey={rowKey} capacity={capacity?.(d)} hours={hours?.(d)} day={day?.(d)}
           canEdit={canEdit} takeAs={takeAs} onChanged={onChanged} canGenerate={canGenerate} onGenerated={onGenerated} showStop={showStop} />
       ))}
     </>
   );
 }
 
-function Cell({ id, items, rowKey, capacity, hours, day, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
-  id: string; items: (BoardJob | ForecastRow)[]; rowKey: string; capacity?: number; hours?: number; day?: BoardDay; canEdit: boolean; takeAs: string | null;
+function Cell({ id, scope, items, rowKey, capacity, hours, day, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
+  id: string; scope: string; items: (BoardJob | ForecastRow)[]; rowKey: string; capacity?: number; hours?: number; day?: BoardDay; canEdit: boolean; takeAs: string | null;
   onChanged: () => void; canGenerate: boolean; onGenerated: () => void; showStop: boolean;
 }) {
   const { t } = useTranslation();
@@ -218,15 +279,15 @@ function Cell({ id, items, rowKey, capacity, hours, day, canEdit, takeAs, onChan
       )}
       {items.map((x) => (isPm(x)
         ? <PmCard key={`pm-${x.id}-${x.date}`} pm={x} canGenerate={canGenerate} onGenerated={onGenerated} />
-        : <JobCard key={x.id} job={x} row={rowKey} canEdit={canEdit} canTake={canAssignToMe(x, rowKey, !!takeAs, takeAs)} onChanged={onChanged} showStop={showStop} />))}
+        : <JobCard key={x.id} job={x} row={rowKey} scope={scope} canEdit={canEdit} canTake={canAssignToMe(x, rowKey, !!takeAs, takeAs)} onChanged={onChanged} showStop={showStop} />))}
     </Stack>
   );
 }
 
-function JobCard({ job, row, canEdit, canTake = false, onChanged, showStop = false }: { job: BoardJob; row: string; canEdit: boolean; canTake?: boolean; onChanged?: () => void; showStop?: boolean }) {
+function JobCard({ job, row, scope = '', canEdit, canTake = false, onChanged, showStop = false }: { job: BoardJob; row: string; scope?: string; canEdit: boolean; canTake?: boolean; onChanged?: () => void; showStop?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `${job.id}|${row}`, data: { job, row } satisfies Dragged, disabled: !canEdit });
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `${job.id}|${row}|${scope}`, data: { job, row } satisfies Dragged, disabled: !canEdit });
   const late = job.sla.completion === 'Late' || job.sla.response === 'Late';
   return (
     <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'xs' : undefined}
@@ -246,6 +307,7 @@ function JobCard({ job, row, canEdit, canTake = false, onChanged, showStop = fal
           {job.outsideWindows && <Tooltip label={t('accessWindows.outside')}><IconClockExclamation size={12} color="var(--mantine-color-orange-6)" /></Tooltip>}
         </Group>
       )}
+      <Marks job={job} />
       {(job.sla.completion === 'Late' || job.sla.completion === 'DueSoon') && <SlaText fz="10px" deadline={job.dueAt} state={job.sla.completion} />}
       {showStop && job.expectedStopHours != null && <Text fz={10} c="red">{t('planning.expectedStop', { hours: job.expectedStopHours })}</Text>}
       {canTake && (
@@ -260,6 +322,27 @@ function JobCard({ job, row, canEdit, canTake = false, onChanged, showStop = fal
           }}>{t('planning.assignToMe')}</Button>
       )}
     </Paper>
+  );
+}
+
+/** The marks on a card (0.41.0): red when someone on it lacks a qualification a permit needs, amber for a warning and for a tool short on its day. Hover for the server's sentence. */
+function Marks({ job }: { job: BoardJob }) {
+  const marks = markFor(job);
+  if (marks.length === 0) return null;
+  const hasQualification = !!(job.qualificationMark && job.qualificationText);
+  return (
+    <Group gap={4}>
+      {marks.map((m, i) => {
+        const Icon = i === 0 && hasQualification ? IconAlertTriangleFilled : IconTool;
+        return (
+          <Tooltip key={i} label={m.text} multiline w={260} withArrow events={{ hover: true, focus: true, touch: true }}>
+            <Box component="span" tabIndex={0} role="img" aria-label={m.text} style={{ display: 'inline-flex' }}>
+              <Icon size={13} color={m.color === 'red' ? 'var(--mantine-color-red-6)' : 'var(--mantine-color-yellow-7)'} />
+            </Box>
+          </Tooltip>
+        );
+      })}
+    </Group>
   );
 }
 

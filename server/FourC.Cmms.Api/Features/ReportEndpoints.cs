@@ -30,7 +30,7 @@ public static class ReportEndpoints
     public sealed record ReportDef(string Key, string Category, string Title, string Description, string Permission, List<Param> Params);
     /// <summary>A report's choices. 0.14.0: one asset (with its components), and a year.</summary>
     public sealed record ReportArgs(DateOnly From, DateOnly To, Guid? SiteId, string? GroupBy, int Days, Guid? AssetId = null, int Year = 0, bool Components = false,
-        Guid? CostCentreId = null, FourC.Cmms.Core.Tenancy.TenantSettings? Settings = null, Guid? AssetGroupId = null, Guid? CategoryId = null);
+        Guid? CostCentreId = null, FourC.Cmms.Core.Tenancy.TenantSettings? Settings = null, Guid? AssetGroupId = null, Guid? CategoryId = null, Guid? TradeId = null, bool? ShowEnded = null);
     /// <summary>A month of the PM annual plan (0.14.0): column type "plan".</summary>
     public sealed record PlanCell(int Done, int Late, int Missed, int Cancelled, int Planned);
     public const string ChooseAsset = "Choose an asset.";
@@ -48,6 +48,9 @@ public static class ReportEndpoints
     private static readonly Param AssetGroupP = new("assetGroupId", "assetGroup");
     // 0.39.0: an asset category (the FMEA report's).
     private static readonly Param CategoryP = new("categoryId", "category");
+    // 0.41.0: a trade (the Expiring qualifications report's), and its "Ends within" choice: 30, 60 or 90 days, sent as text.
+    private static readonly Param TradeP = new("tradeId", "trade");
+    private static readonly Param EndsWithinP = new("days", "select", [new("30", "30 days"), new("60", "60 days"), new("90", "90 days")], "60");
     private static Param GroupBy(object def, params (string, string)[] o) => new("groupBy", "select", o.Select(x => new Option(x.Item1, x.Item2)).ToList(), def);
 
     public static readonly List<ReportDef> Catalog =
@@ -92,6 +95,9 @@ public static class ReportEndpoints
             [SiteP, new Param("days", "number", null, 180)]),
         new("stock-recommendations", "Inventory", "Stock level recommendations", "Each store level's minimum, re-order level, maximum and re-order quantity now and as recommended, with the stock value and excess.", Permissions.InventoryView, [SiteP]),
         new("critical-spares", "Inventory", "Critical spares", "Every critical spare on each site it protects: what is held against the minimum, why it is critical, and the assets it protects.", Permissions.InventoryView, [SiteP]),
+        new("tool-use", "Inventory", "Tool use", "Every tool checkout in the period: who held it, for which job, hours charged and the charge.", Permissions.InventoryView, [Range, SiteP]),
+        new("expiring-qualifications", "People", "Expiring qualifications", "Each person's latest record of every qualification that ends soon or has ended, with days left.", Permissions.PeopleView,
+            [EndsWithinP, new Param("showEnded", "bool", null, true), SiteP, TradeP]),
         new("permit-register", "Safety", "Permit register", "Every permit requested in the period: its work, holder, who approved and issued it, how long it was valid, how often it was suspended and when it was closed.", Permissions.WorkOrdersView, [Range, SiteP]),
         new("lockout-log", "Safety", "Lock-out log", "Every lock put on in the period: the point, who locked, checked, removed and signed it off, with the hours it was on.", Permissions.WorkOrdersView, [Range, SiteP]),
         new("spend-by-supplier", "Purchasing", "Spend by supplier", "Goods and services received per supplier, with on-time delivery.", Permissions.PurchasingView, [Range, SiteP]),
@@ -110,10 +116,10 @@ public static class ReportEndpoints
         // 0.36.0: the checks and the switch over the reports live in ReportRunner (saved reports, dashboards and e-mails run the same code);
         // this endpoint only maps the query to the choices and the outcome to 200/404/403. A preset, when given, wins over from/to.
         g.MapGet("/{key}", async (string key, HttpContext http, ReportRunner runner, string? preset, DateOnly? from, DateOnly? to, Guid? siteId, string? groupBy, int? days,
-            Guid? assetId, int? year, bool? components, Guid? costCentreId, Guid? assetGroupId, Guid? categoryId, CancellationToken ct) =>
+            Guid? assetId, int? year, bool? components, Guid? costCentreId, Guid? assetGroupId, Guid? categoryId, Guid? tradeId, bool? showEnded, CancellationToken ct) =>
         {
             var userId = Guid.Parse(http.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var choices = new ReportChoices(preset, from, to, siteId, groupBy, days, assetId, year, components, costCentreId, assetGroupId, categoryId);
+            var choices = new ReportChoices(preset, from, to, siteId, groupBy, days, assetId, year, components, costCentreId, assetGroupId, categoryId, tradeId, showEnded);
             return await runner.RunAsync(userId, key, choices, ct) switch
             {
                 ReportOutcome.Ok ok => Results.Ok(ok.Result),

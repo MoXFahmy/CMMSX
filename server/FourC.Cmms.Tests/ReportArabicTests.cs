@@ -39,6 +39,9 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
         // 0.40.0: names, numbers and the people who signed; the status, the energy and the times' words are CMX's.
         ["permit-register"] = ["type", "workOrder", "site", "area", "asset", "holder", "company", "issuedBy", "closedBy"],
         ["lockout-log"] = ["point", "lockNumber", "appliedBy", "checkedBy", "removedBy", "signedOffBy"],
+        // 0.41.0: names, codes and numbers; the kind, the status and the yes are CMX's words.
+        ["expiring-qualifications"] = ["person", "code", "trades", "qualification", "number"],
+        ["tool-use"] = ["tool", "unit", "store", "heldBy", "workOrder"],
     };
 
     /// <summary>Fixed words CMX writes into a report's data columns (a missing trade, a stop entered by hand…): never left in English for an Arabic reader.</summary>
@@ -108,6 +111,25 @@ public class ReportArabicTests(ApiFixture fx) : IClassFixture<ApiFixture>
                 Readings = [new Core.Safety.GasValue("O₂", "%vol", 19.5m, 23.5m, 20.9m)],
             });
             return await db.SaveChangesAsync();
+        });
+        // 0.41.0: a licence that ended last week and a tool lent out and past due, for the two reports the sample data doesn't fill yet.
+        await DbAsync(fx, async db =>
+        {
+            var emp = await db.Employees.IgnoreQueryFilters().Where(x => x.TenantId == o.Tenant && x.IsActive).OrderBy(x => x.Code).FirstAsync();
+            var qualification = new Core.People.Qualification { TenantId = o.Tenant, Code = "ELEC", Name = "Electrical licence", Kind = Core.People.QualificationKind.Licence };
+            db.Qualifications.Add(qualification);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            db.EmployeeQualifications.Add(new Core.People.EmployeeQualification { TenantId = o.Tenant, EmployeeId = emp.Id, QualificationId = qualification.Id, IssuedOn = today.AddYears(-3), ExpiresOn = today.AddDays(-7) });
+            var level = await db.StockLevels.IgnoreQueryFilters().Where(l => l.TenantId == o.Tenant).OrderBy(l => l.Id).FirstAsync();
+            var store = await db.Stores.IgnoreQueryFilters().FirstAsync(x => x.Id == level.StoreId);
+            var unit = await db.Assets.IgnoreQueryFilters().FirstAsync(x => x.Id == asset);
+            db.ToolCheckouts.Add(new Core.Inventory.ToolCheckout
+            {
+                TenantId = o.Tenant, UnitId = unit.Id, PartId = level.PartId, StoreId = store.Id, SiteId = store.SiteId, EmployeeId = emp.Id, OutAt = DateTimeOffset.UtcNow.AddHours(-30),
+                OutByName = "Admin", DueBackAt = DateTimeOffset.UtcNow.AddHours(-6), Rate = 12,
+            });
+            await db.SaveChangesAsync();
+            return 0;
         });
         var problems = new List<string>();
         var cells = 0;

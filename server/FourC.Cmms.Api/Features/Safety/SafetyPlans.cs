@@ -6,9 +6,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Safety;
 
-/// <summary>What a copy of a safety plan added to a work order, and how many isolation points it left out for being on another site (B6).</summary>
-public sealed record SafetyCopyResult(int Hazards, int Requirements, int Isolations, int SkippedOffSite)
+/// <summary>
+/// What a copy of a safety plan added to a work order, and how many isolation points it left out for being on another site (B6). <c>TypeIds</c>
+/// (0.41.0) are the permit types it required, in order: a work order being made passes them to the qualification check, which reads no change tracker.
+/// </summary>
+public sealed record SafetyCopyResult(int Hazards, int Requirements, int Isolations, int SkippedOffSite, IReadOnlyList<Guid> TypeIds)
 {
+    public static SafetyCopyResult Nothing { get; } = new(0, 0, 0, 0, []);
     public int Added => Hazards + Requirements + Isolations;
 }
 
@@ -55,14 +59,15 @@ public static class SafetyPlans
         // The plans first (at most two small reads): with none, as in an organization that has set up nothing, there is nothing to copy and
         // nothing else is read. Every creation comes here, the PM generator's too, whose one context tracks everything its run has made.
         var sources = await SourcesAsync(db, w, ct);
-        if (sources.Count == 0) return new SafetyCopyResult(0, 0, 0, 0);
+        if (sources.Count == 0) return SafetyCopyResult.Nothing;
         var present = await PresentAsync(db, w, saved: onlyMissing, ct);
         var missing = await MissingAsync(db, w, sources, present, ct);
         var (step, row) = (present.NextStep, present.NextRow);
         foreach (var h in missing.Hazards) db.WorkOrderTasks.Add(HazardStep(h, w.Id, step++));
         foreach (var (typeId, source) in missing.Types) db.WorkOrderPermitRequirements.Add(new WorkOrderPermitRequirement { WorkOrderId = w.Id, PermitTypeId = typeId, Source = source });
         foreach (var (point, source) in missing.Points) db.WorkOrderIsolations.Add(Row(point, w.Id, source, row++));
-        return new SafetyCopyResult(missing.Hazards.Count, missing.Types.Count, missing.Points.Count, missing.SkippedOffSite);
+        return new SafetyCopyResult(missing.Hazards.Count, missing.Types.Count, missing.Points.Count, missing.SkippedOffSite,
+            missing.Types.Select(t => t.TypeId).ToList());
     }
 
     /// <summary>"The template's or asset's plan has items this work order doesn't": "Add from the plan" would add something.</summary>
@@ -76,16 +81,74 @@ public static class SafetyPlans
     /// The plans' items in copy order: the template plan of <c>w.PmTaskId</c>, then, when the work order lists no round assets, the asset plan of
     /// <c>w.AssetId</c>. One read for each it has, none for a work order with neither.
     /// </summary>
-    internal static async Task<List<Source>> SourcesAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct)
+    internal static Task<List<Source>> SourcesAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct) =>
+        SourcesAsync(db, w.PmTaskId, w.Assets.Count == 0 ? w.AssetId : null, ct);
+
+    /// <summary>The template plan of <paramref name="pmTaskId"/>, then the asset plan of <paramref name="assetId"/> (the caller leaves it out for a round).</summary>
+    internal static async Task<List<Source>> SourcesAsync(CmmsDbContext db, Guid? pmTaskId, Guid? assetId, CancellationToken ct)
     {
         var sources = new List<Source>();
-        if (w.PmTaskId is { } templateId)
+        if (pmTaskId is { } templateId)
             sources.AddRange(await db.PmTaskSafetyItems.AsNoTracking().Where(x => x.PmTaskId == templateId && db.PmTasks.Any(t => t.Id == templateId)).OrderBy(x => x.Sequence)
                 .Select(x => new Source(x.HazardId, x.PermitTypeId, null, SafetySource.Template)).ToListAsync(ct));
-        if (w.Assets.Count == 0 && w.AssetId is { } assetId)
-            sources.AddRange(await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => x.AssetId == assetId).OrderBy(x => x.Sequence)
+        if (assetId is { } onAsset)
+            sources.AddRange(await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => x.AssetId == onAsset).OrderBy(x => x.Sequence)
                 .Select(x => new Source(x.HazardId, x.PermitTypeId, x.IsolationPointId, SafetySource.Asset)).ToListAsync(ct));
         return sources;
+    }
+
+    /// <summary>
+    /// 0.41.0 (F17): the permit types a new work order's copy would require, for the qualification check before it is saved. The same decision as
+    /// <see cref="MissingAsync"/> on a new work order (<see cref="NewTypes"/>): the same sources (<see cref="SourcesAsync(CmmsDbContext, Guid?, Guid?, CancellationToken)"/>;
+    /// the caller leaves <paramref name="assetId"/> out for a round), active types only, in plan order, at most <see cref="MaxPermitTypes"/>.
+    /// Reads nothing more than the plans and their types; the change tracker isn't touched.
+    /// </summary>
+    internal static async Task<List<Guid>> PlannedTypeIdsAsync(CmmsDbContext db, Guid? pmTaskId, Guid? assetId, CancellationToken ct)
+    {
+        var sources = await SourcesAsync(db, pmTaskId, assetId, ct);
+        var typeIds = sources.Where(s => s.HazardId is null).Select(s => s.PermitTypeId).OfType<Guid>().Distinct().ToList();
+        if (typeIds.Count == 0) return [];
+        var active = (await db.PermitTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id) && t.IsActive).Select(t => t.Id).ToListAsync(ct)).ToHashSet();
+        return NewTypes(sources, active, []).Select(x => x.TypeId).ToList();
+    }
+
+    /// <summary>The planned types of a work order as it stands (its template, and its asset unless it lists round assets).</summary>
+    internal static Task<List<Guid>> PlannedTypeIdsAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct) =>
+        PlannedTypeIdsAsync(db, w.PmTaskId, w.Assets.Count == 0 ? w.AssetId : null, ct);
+
+    /// <summary>
+    /// 0.41.0 (F12): the permit types the copies of several new single-asset work orders would require between them (a group PM's children, each its
+    /// template and its asset), each decided as <see cref="PlannedTypeIdsAsync(CmmsDbContext, Guid?, Guid?, CancellationToken)"/> decides one. Three
+    /// queries whatever the number of work orders: the templates' plans, the assets' plans (whatever the reader's limits) and the types' state.
+    /// </summary>
+    internal static async Task<List<Guid>> PlannedTypeIdsOfManyAsync(CmmsDbContext db, IReadOnlyCollection<(Guid PmTaskId, Guid AssetId)> plans, CancellationToken ct)
+    {
+        if (plans.Count == 0) return [];
+        var templateIds = plans.Select(p => p.PmTaskId).Distinct().ToList();
+        var assetIds = plans.Select(p => p.AssetId).Distinct().ToList();
+        var templates = (await db.PmTaskSafetyItems.AsNoTracking().Where(x => templateIds.Contains(x.PmTaskId) && db.PmTasks.Any(t => t.Id == x.PmTaskId))
+            .OrderBy(x => x.Sequence).Select(x => new { x.PmTaskId, x.HazardId, x.PermitTypeId }).ToListAsync(ct))
+            .ToLookup(x => x.PmTaskId, x => new Source(x.HazardId, x.PermitTypeId, null, SafetySource.Template));
+        var assets = (await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => assetIds.Contains(x.AssetId))
+            .OrderBy(x => x.Sequence).Select(x => new { x.AssetId, x.HazardId, x.PermitTypeId, x.IsolationPointId }).ToListAsync(ct))
+            .ToLookup(x => x.AssetId, x => new Source(x.HazardId, x.PermitTypeId, x.IsolationPointId, SafetySource.Asset));
+        var typeIds = templates.SelectMany(g => g).Concat(assets.SelectMany(g => g)).Where(s => s.HazardId is null).Select(s => s.PermitTypeId).OfType<Guid>()
+            .Distinct().ToList();
+        if (typeIds.Count == 0) return [];
+        var active = (await db.PermitTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id) && t.IsActive).Select(t => t.Id).ToListAsync(ct)).ToHashSet();
+        return plans.SelectMany(p => NewTypes(templates[p.PmTaskId].Concat(assets[p.AssetId]), active, [])).Select(x => x.TypeId).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// The permit types of <paramref name="sources"/> a copy adds, in order: an item that names no hazard, of an active type, not yet in
+    /// <paramref name="seen"/> (which it fills), while <paramref name="seen"/> holds fewer than <see cref="MaxPermitTypes"/>.
+    /// </summary>
+    private static List<(Guid TypeId, SafetySource Source)> NewTypes(IEnumerable<Source> sources, IReadOnlySet<Guid> active, HashSet<Guid> seen)
+    {
+        var types = new List<(Guid TypeId, SafetySource Source)>();
+        foreach (var s in sources)
+            if (s.HazardId is null && s.PermitTypeId is { } t && active.Contains(t) && seen.Count < MaxPermitTypes && seen.Add(t)) types.Add((t, s.From));
+        return types;
     }
 
     /// <summary>
@@ -131,7 +194,7 @@ public static class SafetyPlans
         return new Present(hazards, types, points, lastStep + 1, lastRow + 1);
     }
 
-    /// <summary>What of <paramref name="sources"/> (from <see cref="SourcesAsync"/>) the work order doesn't hold yet, within the limits.</summary>
+    /// <summary>What of <paramref name="sources"/> (from <see cref="SourcesAsync(CmmsDbContext, WorkOrder, CancellationToken)"/>) the work order doesn't hold yet, within the limits.</summary>
     internal static async Task<Missing> MissingAsync(CmmsDbContext db, WorkOrder w, IReadOnlyList<Source> sources, Present present, CancellationToken ct)
     {
         if (sources.Count == 0) return new Missing([], [], [], 0);
@@ -146,19 +209,16 @@ public static class SafetyPlans
         var points = pointIds.Count == 0 ? new Dictionary<Guid, IsolationPoint>()
             : await db.IsolationPoints.AllSites().AsNoTracking().Where(p => pointIds.Contains(p.Id) && p.IsActive).ToDictionaryAsync(p => p.Id, ct);
 
-        var (seenHazards, seenTypes, seenPoints, offSite) = (new HashSet<Guid>(present.Hazards), new HashSet<Guid>(present.Types), new HashSet<Guid>(present.Points), new HashSet<Guid>());
-        var missing = new Missing([], [], [], 0);
+        var (seenHazards, seenPoints, offSite) = (new HashSet<Guid>(present.Hazards), new HashSet<Guid>(present.Points), new HashSet<Guid>());
+        // The types on their own: PlannedTypeIdsAsync makes the same decision before a work order exists (F17).
+        var missing = new Missing([], NewTypes(sources, types, new HashSet<Guid>(present.Types)), [], 0);
         foreach (var s in sources)
         {
             if (s.HazardId is { } h)
             {
                 if (hazards.TryGetValue(h, out var hazard) && seenHazards.Count < MaxHazards && seenHazards.Add(h)) missing.Hazards.Add(hazard);
             }
-            else if (s.PermitTypeId is { } t)
-            {
-                if (types.Contains(t) && seenTypes.Count < MaxPermitTypes && seenTypes.Add(t)) missing.Types.Add((t, s.From));
-            }
-            else if (s.IsolationPointId is { } p && points.TryGetValue(p, out var point) && !seenPoints.Contains(p))
+            else if (s.PermitTypeId is null && s.IsolationPointId is { } p && points.TryGetValue(p, out var point) && !seenPoints.Contains(p))
             {
                 if (point.SiteId != w.SiteId) offSite.Add(p);
                 else if (seenPoints.Count < MaxIsolationPoints && seenPoints.Add(p)) missing.Points.Add((point, s.From));

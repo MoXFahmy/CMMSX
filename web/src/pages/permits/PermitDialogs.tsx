@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, Group, Modal, NumberInput, Stack, Text, TextInput, Textarea } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { useTranslation } from 'react-i18next';
-import { api, post } from '@/api/client';
+import { api, ApiError, post } from '@/api/client';
 import type { PermitAnswer, PermitDetail, PermitTypeRow } from '@/api/types';
 import { PERMIT_ANSWERS } from '@/api/types';
 import { pick } from '@/components/bilingual';
@@ -28,7 +28,11 @@ function useMove({ onClose, onDone }: Done) {
       notifySuccess(done);
       onClose();
       await onDone();
-    } catch (e) { notifyError(e); await onDone(); } finally { setBusy(false); }
+    } catch (e) {
+      // A refusal of one field (a holder named only by name, 0.41.0) says its own sentence, not the problem's general title.
+      notifyError(e instanceof ApiError && Object.keys(e.fieldErrors).length ? new Error(Object.values(e.fieldErrors).join(' ')) : e);
+      await onDone();
+    } finally { setBusy(false); }
   };
   return { busy, run };
 }
@@ -244,6 +248,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
   }, t(reissue ? 'permits.reissued' : 'permits.issued', { number: permit.number }));
   return (
     <Stack gap="md">
+      {permit.contractorNote && <Alert color="yellow" variant="light">{permit.contractorNote}</Alert>}
       {type.questions.length > 0 && (
         <Stack gap="xs">
           <Text fw={600}>{t('permits.questions')}</Text>

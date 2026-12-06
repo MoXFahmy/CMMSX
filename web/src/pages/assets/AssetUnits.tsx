@@ -8,7 +8,9 @@ import type { AssetDetail, FittedUnits, Paged, PartListItem, UnitDetail } from '
 import { P, useAuth } from '@/auth/AuthContext';
 import { fmtDate, fmtDateTime, fmtPrice, notifyError, notifySuccess } from '@/components/utils';
 import { SetConditionModal, UnitActionModal, UnitStateBadge, actionsFor, refreshUnits, useConditionLabel, useTrackCondition, type UnitAction } from '@/pages/inventory/PartUnits';
+import { makeUnitParts, showCheckouts } from '@/pages/inventory/toolsPage';
 import { conditionNote, type UnitCondition } from '@/pages/inventory/units';
+import { UnitCheckouts } from '@/components/tools/UnitCheckouts';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <Stack gap={0}><Text fz="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text><Text fz="sm" component="div">{children ?? '—'}</Text></Stack>;
@@ -66,6 +68,8 @@ export function UnitCard({ a }: { a: AssetDetail }) {
           </Table.Tbody>
         </Table>
       </Table.ScrollContainer>
+      {/* A tool unit (0.41.0): who had it, for which job, and what each checkout charged. */}
+      {showCheckouts(u) && <UnitCheckouts unitId={u.id} unitNumber={u.assetNumber} currency={currency} />}
       {settingCondition && <SetConditionModal unit={u} onClose={() => setSettingCondition(false)} />}
       {acting && <UnitActionModal unit={{ id: u.id, serialNumber: u.serialNumber, storeId: u.storeId }} action={acting} onClose={() => setActing(null)} />}
     </Card>
@@ -114,7 +118,7 @@ export function MakeUnitModal({ a, onClose }: { a: AssetDetail; onClose: () => v
       <Stack>
         <Text fz="sm" c="dimmed">{t('units.makeUnitHint', { serial: a.serialNumber ?? '' })}</Text>
         <Select label={t('inv.part')} required searchable value={partId} onChange={setPartId}
-          data={(parts?.items ?? []).filter((p) => p.isSerialTracked).map((p) => ({ value: p.id, label: `${p.partNumber} · ${p.name}` }))} />
+          data={makeUnitParts((parts?.items ?? []).filter((p) => p.isSerialTracked)).map((p) => ({ value: p.id, label: `${p.partNumber} · ${p.name}` }))} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
           <Button loading={busy} onClick={submit} disabled={!partId}>{t('units.makeUnit')}</Button>

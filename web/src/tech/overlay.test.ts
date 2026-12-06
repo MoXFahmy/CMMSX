@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { stillShown, unitsWithQueued, withQueued } from './overlay';
+import { myToolsWithQueued, queuedHolder, stillShown, unitsWithQueued, withQueued } from './overlay';
 import { signOffChange } from './safety';
 import type { QueuedChange } from './outbox';
-import type { StockUnit, TechJob } from './types';
+import type { MyTool, StockUnit, TechJob } from './types';
 
 const job: TechJob = {
   id: 'w1', number: 'WO-1', title: 'Pump', type: 'Corrective', priority: 'High', status: 'Open', siteId: 's', roundAssets: [], plannedParts: [], files: [],
@@ -212,5 +212,96 @@ describe('locks on the phone (0.40.0)', () => {
   it('ignores a lock change that failed', () => {
     const j = withQueued(locked, [{ ...apply(1, 'i1', 'L-7', '2026-11-20T08:00:00Z'), state: 'failed' }]);
     expect(j.isolations![0].appliedAt).toBeUndefined();
+  });
+});
+
+describe('tools (0.41.0)', () => {
+  const tester = { id: 'u1', assetNumber: 'IT-1', serialNumber: 'SN-1', partId: 'tester', storeId: 's1', isTool: true } as StockUnit;
+  const checkout = (seq: number, extra: Record<string, unknown> = {}, over: Partial<QueuedChange> = {}) =>
+    q(seq, 'tool.checkout', { unitId: 'u1', workOrderId: 'w1', unitNumber: 'IT-1', partName: 'Insulation tester', ...extra }, { at: '2026-12-06T08:00:00Z', ...over });
+  const back = (seq: number, payload: Record<string, unknown> = { unitId: 'u1' }) => q(seq, 'tool.return', payload, { at: '2026-12-06T10:00:00Z' });
+  const mine = (extra: Partial<MyTool> = {}): MyTool => ({ checkoutId: 'k1', unitId: 'u1', unitNumber: 'IT-1', partName: 'Insulation tester', workOrderId: 'w1', workOrderNumber: 'WO-1',
+    outAt: '2026-12-06T07:00:00Z', dueBackAt: '2026-12-06T21:59:00Z', overdue: false, ...extra });
+
+  it('shows a queued checkout as out on the job before it syncs, to me', () => {
+    const j = withQueued({ ...job, tools: { planned: [], out: [] } }, [checkout(1)], { myName: 'Sam' });
+    expect(j.tools!.out).toEqual([expect.objectContaining({ checkoutId: 'queued-c1', unitId: 'u1', unitNumber: 'IT-1', partName: 'Insulation tester', employeeName: 'Sam', outAt: '2026-12-06T08:00:00Z' })]);
+    expect(job.tools).toBeUndefined();
+  });
+
+  it('shows a job with no tools field yet, when the first checkout is queued', () => {
+    expect(withQueued(job, [checkout(1)]).tools!.out).toHaveLength(1);
+  });
+
+  it('takes a queued checkout off again when its return is queued, with or without the checkout id', () => {
+    const open = { ...job, tools: { planned: [], out: [{ checkoutId: 'k1', unitId: 'u1', unitNumber: 'IT-1', partName: 'T', employeeName: 'Ali', outAt: '2026-12-06T07:00:00Z', dueBackAt: '2026-12-06T21:59:00Z' }] } };
+    expect(withQueued(open, [back(1, { checkoutId: 'k1', unitId: 'u1', hours: 1 })]).tools!.out).toEqual([]);
+    expect(withQueued({ ...job, tools: { planned: [], out: [] } }, [checkout(1), back(2)]).tools!.out).toEqual([]);
+  });
+
+  it('never shows a unit twice: a copy fetched after the send already has it', () => {
+    const had = { ...job, tools: { planned: [], out: [{ checkoutId: 'k9', unitId: 'u1', unitNumber: 'IT-1', partName: 'T', employeeName: 'Sam', outAt: '2026-12-06T08:00:00Z', dueBackAt: '2026-12-06T21:59:00Z' }] } };
+    const j = withQueued(had, [checkout(1)]);
+    expect(j.tools!.out).toHaveLength(1);
+    expect(j.tools!.out[0].checkoutId).toBe('k9');
+  });
+
+  it('leaves the job as it was when the checkout was refused (failed), and for another job', () => {
+    expect(withQueued(job, [{ ...checkout(1), state: 'failed', message: 'Already checked out to Ali at 6 Dec 2026, 07:00.' }]).tools?.out ?? []).toEqual([]);
+    expect(withQueued(job, [checkout(1, {}, { workOrderId: 'other' })]).tools?.out ?? []).toEqual([]);
+  });
+
+  it('puts a checkout back when its return was refused', () => {
+    const open = { ...job, tools: { planned: [], out: [{ checkoutId: 'k1', unitId: 'u1', unitNumber: 'IT-1', partName: 'T', employeeName: 'Ali', outAt: '2026-12-06T07:00:00Z', dueBackAt: '2026-12-06T21:59:00Z' }] } };
+    expect(withQueued(open, [{ ...back(1, { checkoutId: 'k1', unitId: 'u1' }), state: 'failed' }]).tools!.out).toHaveLength(1);
+  });
+
+  it('shows a queued checkout in my tools, with its job, and a return takes it off', () => {
+    const jobs = [{ ...job, number: 'WO-7' }] as TechJob[];
+    const list = myToolsWithQueued([], [checkout(1, { dueBackAt: '2026-12-08T21:59:00Z' })], jobs, 'u');
+    expect(list).toEqual([expect.objectContaining({ checkoutId: 'queued-c1', unitId: 'u1', unitNumber: 'IT-1', partName: 'Insulation tester', workOrderId: 'w1', workOrderNumber: 'WO-7', dueBackAt: '2026-12-08T21:59:00Z' })]);
+    expect(myToolsWithQueued(list, [back(2)], jobs, 'u')).toEqual([]);
+    expect(myToolsWithQueued([mine()], [back(1, { checkoutId: 'k1', unitId: 'u1' })], jobs, 'u')).toEqual([]);
+    expect(myToolsWithQueued([mine()], [], jobs, 'u')).toEqual([mine()]);
+  });
+
+  it('keeps my tools as they were for a refused checkout or return, and ignores another person\'s queue', () => {
+    const jobs = [job];
+    expect(myToolsWithQueued([], [{ ...checkout(1), state: 'failed' }], jobs, 'u')).toEqual([]);
+    expect(myToolsWithQueued([mine()], [{ ...back(1, { checkoutId: 'k1', unitId: 'u1' }), state: 'failed' }], jobs, 'u')).toHaveLength(1);
+    expect(myToolsWithQueued([], [checkout(1, {}, { userId: 'someone-else' })], jobs, 'u')).toEqual([]);
+  });
+
+  it('does not list a unit twice in my tools when the copy already has it', () => {
+    expect(myToolsWithQueued([mine()], [checkout(1)], [job], 'u')).toHaveLength(1);
+  });
+
+  it('shows a queued checkout on the stock unit as out to me, and a return clears it', () => {
+    const units = [{ ...tester }, { ...tester, id: 'u2', assetNumber: 'IT-2' }];
+    const out = unitsWithQueued(units, [checkout(1)], [job], 'Sam');
+    expect(out.find((u) => u.id === 'u1')!.outTo).toBe('Sam');
+    expect(out.find((u) => u.id === 'u2')!.outTo ?? null).toBeNull();
+    expect(unitsWithQueued(out, [back(2)], [job], 'Sam').find((u) => u.id === 'u1')!.outTo ?? null).toBeNull();
+    expect(units[0].outTo).toBeUndefined();
+  });
+
+  it('keeps a unit out to someone else as it is, and ignores a refused checkout', () => {
+    const other = [{ ...tester, outTo: 'Ali' }];
+    expect(unitsWithQueued(other, [{ ...checkout(1), state: 'failed' }], [job], 'Sam')[0].outTo).toBe('Ali');
+  });
+
+  it('shows my crew hours for another person as theirs, not mine', () => {
+    const j = withQueued(job, [q(1, 'labor.add', { workDate: '2026-12-06', hours: 6, overtimeHours: 0 }), q(2, 'labor.add', { workDate: '2026-12-06', hours: 6, overtimeHours: 0, employeeId: 'e3' })], { me: 'e1' });
+    expect(j.myLabor).toHaveLength(1);
+    const own = withQueued(job, [q(1, 'labor.add', { workDate: '2026-12-06', hours: 2, overtimeHours: 0, employeeId: 'e1' })], { me: 'e1' });
+    expect(own.myLabor).toHaveLength(1);
+  });
+});
+
+describe('the holder a queued checkout shows (R4-M6)', () => {
+  it('is my name, else the translated "Me" the screen passes, never English by default', () => {
+    expect(queuedHolder(' Sam ', 'أنا')).toBe('Sam');
+    expect(queuedHolder('', 'أنا')).toBe('أنا');
+    expect(queuedHolder(null, 'أنا')).toBe('أنا');
   });
 });

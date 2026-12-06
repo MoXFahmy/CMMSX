@@ -31,6 +31,7 @@ shows the open work orders that employee is assigned to (up to 300, earliest due
 | Log hours for the crew, cancel the job, create a work order | Yes, with the permission (see below) |
 | Take nameplate photos, then check and save a reading | Photos, checking and saving: yes. The reading itself needs a connection (0.32.0) |
 | Request parts for a job, cancel a request, count a cycle-count list (0.34.0) | Yes (see *Part requests, parts ready and count lists*) |
+| Check a tool out or return it, log hours for the whole crew (0.41.0) | Yes (see *Qualifications, tools and the crew (0.41.0)*) |
 
 Changes wait on the phone (also when the app is closed) and are sent in order as soon as it is online again: the app
 tries every 30 seconds, at once when the signal returns, and when you tap *Refresh now* on the **Sync** page. The copy of
@@ -95,6 +96,7 @@ The phone keeps a copy of the parts and stock of the stores at your sites, refre
   aside on the Sync page (*Retry* on Wi-Fi, or *Discard*), so the changes after it still go.
 - **Hours for the crew:** with *Log hours for others* (Maintenance Managers have it), *Log hours* asks whose hours;
   pick anyone on the job's crew.
+  Since 0.41.0 a team lead can do it too, and the sheet has **Whole crew** (see below).
 - **Cancel the job:** with permission to close work orders; pick the reason when the organization uses cancel reasons.
 - **Smart checklists (0.13.0):** each step asks for what it needs — OK / Not OK / N/A, a number (with its level shown as you type),
   a meter reading (pick the meter if the step doesn't name one) or text — all offline. Safety steps come first: the other steps and
@@ -274,6 +276,26 @@ with the time it really happened; on the next sync the office sees those times.
   next sync; step answers, hours and photos made meanwhile are still accepted, but a queued resume is refused at sync with the reasons; it stays in the
   Sync list as not saved, to retry once the permit is issued and the locks are on and checked, or to discard.
 - Permits are requested, approved, issued and signed on the web (a phone browser works); the phone app shows them but doesn't change them.
+
+## Qualifications, tools and the crew (0.41.0)
+
+Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). The home screen's **My qualifications** shows once you have a qualification recorded,
+and **My tools** once you hold a tool or one of your jobs has tools planned or out. A job's **Tools** shows once it has tools planned or out. Until then these
+screens look as they did before.
+
+- **My qualifications.** Your own licences, certificates and training: the number, the issue date, **Valid until** and your files. The list is kept for
+  offline use. Names are shown in your language and sorted by it, offline too. The files open when you have signal. You can't change a record on the phone; ask the office.
+- **My tools.** The tools out to you, with the job each is for and when it is due back.
+- **Parts.** A tool part's page in Stock shows each unit *In the crib* or *Out to {name}*.
+- **Tools on a job.** A job shows its **planned tools** and the tools **out** on it now. *Check out* offers the units of a planned tool that are in the crib at the job's
+  site; *Return* asks for the hours used, in steps of 0.25. This needs the permission *Transact inventory*. The phone has no notes field on tool actions. A tool returned without a job is not charged: "Hours are not charged: this tool was not out for a job."
+- **Whole crew.** In the hours sheet, **Whole crew** logs the same hours for each person you tick, at their own rate. Team leads and people with *Log hours for others* see it.
+- Check-outs, returns and crew hours work **offline**. They wait in the queue and go when the phone is online.
+- **Times.** Until the phone has been online once, a tool's times are shown in the phone's own time zone, not the organization's.
+- **Due back.** The phone's picker allows up to 29 days ahead. The server allows 30.
+- **Qualification warnings.** A job you make on the phone is checked when it syncs. If a permit type needs a qualification you don't hold, you are left off the job, and
+  a note on the work order says so. A qualification the job only asks for gives a warning in the note.
+- **Reminders.** When one of your qualifications is about to end, or has ended, you get a message on the phone and an e-mail.
 
 ## QR labels
 

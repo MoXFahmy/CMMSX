@@ -68,6 +68,9 @@ public static class NameColumns
         (typeof(PermitSignature), nameof(PermitSignature.SignedByName), nameof(PermitSignature.SignedById)),
         (typeof(PmTaskSafetyItem), nameof(PmTaskSafetyItem.AddedByName), nameof(PmTaskSafetyItem.AddedById)),
         (typeof(AssetSafetyItem), nameof(AssetSafetyItem.AddedByName), nameof(AssetSafetyItem.AddedById)),
+        // 0.41.0: who lent a tool out and who took it back.
+        (typeof(ToolCheckout), nameof(ToolCheckout.OutByName), nameof(ToolCheckout.OutById)),
+        (typeof(ToolCheckout), nameof(ToolCheckout.ReturnedByName), nameof(ToolCheckout.ReturnedById)),
         (typeof(UnitMovement), nameof(UnitMovement.ByName), nameof(UnitMovement.ByUserId)),
         (typeof(Attachment), nameof(Attachment.SignedBy), null),
         (typeof(AiCall), nameof(AiCall.UserName), nameof(AiCall.UserId)),
@@ -92,6 +95,9 @@ public static class NameColumns
         (typeof(AppUser), nameof(AppUser.UserName)),
         (typeof(AppUser), nameof(AppUser.NormalizedUserName)),
         (typeof(WorkOrderContractor), nameof(WorkOrderContractor.PersonName)),
+        // 0.41.0: the body that issued a qualification (a ministry, a training company), not a person of the organization; the anonymise run clears it
+        // from the person's own records.
+        (typeof(EmployeeQualification), nameof(EmployeeQualification.IssuedBy)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.DeletedBy)),
         (typeof(FourC.Cmms.Core.Platform.ClientDeletion), nameof(FourC.Cmms.Core.Platform.ClientDeletion.IrelandPurgedBy)),
         // 0.29.7: CWorks operators' names on the console's 4CSQL backups and jobs, not the client's people.

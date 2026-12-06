@@ -8,7 +8,7 @@ import { NewWorkOrderPage } from './JobExtras';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import { notifications } from '@mantine/notifications';
-import { IconClock, IconCloudOff, IconCloudCheck, IconFingerprint, IconList, IconLogout, IconMoon, IconPackage, IconRefresh, IconScan, IconSearch, IconSun, IconTransferVertical } from '@tabler/icons-react';
+import { IconClock, IconCloudOff, IconCloudCheck, IconFingerprint, IconList, IconLogout, IconMoon, IconCertificate, IconPackage, IconRefresh, IconTool, IconScan, IconSearch, IconSun, IconTransferVertical } from '@tabler/icons-react';
 import { BIOMETRIC_KEY, biometricAvailable, registerPush, shouldLock, verifyBiometric } from './native';
 import { sendPushToken } from './api';
 import { PriorityBadge, WoStatusBadge } from '@/components/WorkBadges';
@@ -19,6 +19,10 @@ import { TECH_NAV_HEIGHT, syncStrip } from './jobLayout';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
 import { JobPage } from './JobPage';
+import { MyQualificationsPage } from './MyQualificationsPage';
+import { MyToolsPage } from './MyToolsPage';
+import { showMyQualifications } from './myQualifications';
+import { showMyTools } from './tools';
 import { PausedNotice } from './PausedNotice';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
 import { SupportBanner } from '@/components/SupportBanner';
@@ -137,6 +141,8 @@ function TechShell() {
           <Route path="/tech/jobs/:id" element={<JobPage />} />
           <Route path="/tech/sync" element={<SyncPage />} />
           <Route path="/tech/day" element={<DayPage />} />
+          <Route path="/tech/qualifications" element={<MyQualificationsPage />} />
+          <Route path="/tech/tools" element={<MyToolsPage />} />
           <Route path="/tech/scan" element={<ScanPage />} />
           <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
           <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
@@ -286,6 +292,13 @@ function MyJobsPage() {
         <Button variant="light" leftSection={<IconClock size={16} />} onClick={() => navigate('/tech/day')}>{t('techDay.title')}</Button>
         <Button variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/stock')}>{t('techStock.stock')}</Button>
       </Group>
+      {/* 0.41.0: shown only once something is set up (a qualification recorded, a tool held or planned), at the size of the buttons above. */}
+      {(showMyQualifications(bundle) || showMyTools(bundle)) && (
+        <Group gap="xs">
+          {showMyQualifications(bundle) && <Button variant="light" leftSection={<IconCertificate size={16} />} onClick={() => navigate('/tech/qualifications')}>{t('tech.qualifications.title')}</Button>}
+          {showMyTools(bundle) && <Button variant="light" leftSection={<IconTool size={16} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
+        </Group>
+      )}
       {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
       {groups.map(({ g, items }) => (
         <Stack key={g} gap={6}>

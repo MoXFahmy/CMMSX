@@ -1,4 +1,6 @@
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Pm;
@@ -56,6 +58,10 @@ public static partial class TechEndpoints
     private sealed record PmTasksPayload(Guid PmTaskId);
     /// <summary>A lock going on, being checked or coming off an isolation row of the job (0.40.0); the lock number only when it goes on.</summary>
     private sealed record LockPayload(Guid IsolationId, string? LockNumber = null);
+    /// <summary>A tool checked out to me (0.41.0), for a job when one is given (else the change's job); due back left out = 23:59 of the day.</summary>
+    private sealed record ToolCheckoutPayload(Guid UnitId, Guid? WorkOrderId = null, DateTimeOffset? DueBackAt = null);
+    /// <summary>A tool returned (0.41.0); a return queued before its checkout synced knows only the unit (F2). Hours left out = the default.</summary>
+    private sealed record ToolReturnPayload(Guid? CheckoutId, Guid UnitId, decimal? Hours = null);
     /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false.</summary>
     private sealed record WorkOrderPayload(string? Title, string? Description, WorkPriority? Priority, WorkType? Type, Guid? SiteId, Guid? LocationId, Guid? AssetId,
         bool? AssignToMe = null, Guid? SymptomId = null);
@@ -170,7 +176,8 @@ public static partial class TechEndpoints
 
     /// <summary>
     /// Runs a change once (see <see cref="RunOnceAsync"/>); the answer is said in the phone's language. Most answers are kept in English; a rejection
-    /// from the checks (<see cref="Ensure"/>) is kept already translated, in the language of the request that made it.
+    /// from the checks (<see cref="Ensure"/>) and a <c>workorder.create</c> answer that carries the qualifications check's sentences (0.41.0) are kept
+    /// already translated, sentence by sentence, in the language of the request that made them.
     /// </summary>
     private static async Task<Answer> RunAsync(CmmsDbContext db, ITenantContext ctx, Guid clientId, string type, DateTimeOffset at, Func<Task<Answer>> apply, CancellationToken ct)
     {
@@ -297,8 +304,9 @@ public static partial class TechEndpoints
                 var who = me.EmployeeId;
                 if (p.EmployeeId is { } other && other != me.EmployeeId)
                 {
-                    // A crew leader logs another technician's hours (0.11.0).
-                    Require(allowed, Permissions.WorkOrdersLogForOthers);
+                    // A crew leader logs another technician's hours (0.11.0): with the right, or as the lead of the job's team for its crew (0.41.0).
+                    if (!allowed.Contains(Permissions.WorkOrdersLogForOthers) && !await Qualifications.Crews.LeadMayLogAsync(db, w.Id, me.EmployeeId, other, ct))
+                        throw new Rejected("You don't have permission to do this.");
                     if (!await db.Employees.AnyAsync(e => e.Id == other && e.IsActive, ct)) throw new Rejected("Choose an active person.");
                     who = other;
                 }
@@ -487,9 +495,15 @@ public static partial class TechEndpoints
                 Ensure(await WorkOrderEndpoints.ValidateAsync(woInput, db, ct));
                 // Isolation points of the asset's safety plan left out for being on another site are said in the answer (0.40.0, B6).
                 var skipped = 0;
+                // Made in the background (0.41.0, B1): "me" without a qualification a permit type of the job needs is left off, and the answer says so.
+                var qualifications = QualificationOutcome.None;
                 await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone",
-                    onSafetyCopy: r => skipped = r.SkippedOffSite);
-                return new Answer("done", skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null);
+                    onSafetyCopy: r => skipped = r.SkippedOffSite, check: CheckMode.Background, onQualifications: o => qualifications = o);
+                var skippedText = skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null;
+                if (qualifications.LeftOff.Count == 0 && qualifications.Warnings.Count == 0) return new Answer("done", skippedText);
+                // Several sentences: each in the phone's language on its own, then joined (as Ensure does), so none is split or translated twice.
+                return new Answer("done", string.Join(" ", new[] { skippedText }.OfType<string>().Concat(qualifications.LeftOff).Concat(qualifications.Warnings)
+                    .Select(m => Translator.T(m))));
             }
             case "request.create":
             {
@@ -530,6 +544,32 @@ public static partial class TechEndpoints
                 if (input.Type == "lockout.verify") await Safety.Lockout.VerifyAsync(db, ctx, w.Id, p.IsolationId, at, ct);
                 else await Safety.Lockout.RemoveAsync(db, ctx, w.Id, p.IsolationId, at, ct);
                 return new Answer("done");
+            }
+            // Tools (0.41.0) at the time it really happened: out to me, and back. ToolDesk saves; a return that someone else's beat is done all the same.
+            case "tool.checkout":
+            {
+                Require(allowed, Permissions.InventoryTransact);
+                var p = Read<ToolCheckoutPayload>(input.Payload, options);
+                var me = await EmployeeAsync(db, ctx, ct) ?? throw new Rejected("Your account isn't linked to an employee.");
+                await ToolDesk.CheckOutAsync(db, ctx, p.UnitId,
+                    new CheckoutInput(me.EmployeeId, p.WorkOrderId ?? input.WorkOrderId, p.DueBackAt, null), at, ct);
+                return new Answer("done");
+            }
+            case "tool.return":
+            {
+                Require(allowed, Permissions.InventoryTransact);
+                var p = Read<ToolReturnPayload>(input.Payload, options);
+                try
+                {
+                    var outcome = p.CheckoutId is { } checkoutId
+                        ? await ToolDesk.ReturnAsync(db, ctx, checkoutId, new ReturnInput(p.Hours, null, null), at, ct)
+                        : await ToolDesk.ReturnWithoutIdAsync(db, ctx, p.UnitId, p.Hours, at, ct);
+                    return new Answer("done", outcome.Note);
+                }
+                catch (ToolReturnedException e)
+                {
+                    return new Answer("done", string.Format(ToolRules.AlreadyReturned, e.By, e.At));
+                }
             }
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");

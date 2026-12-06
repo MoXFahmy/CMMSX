@@ -3429,6 +3429,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsShelfItem")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsTool")
+                        .HasColumnType("bit");
+
                     b.Property<decimal?>("LastPurchasePrice")
                         .HasPrecision(18, 4)
                         .HasColumnType("decimal(18,4)");
@@ -3483,6 +3486,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("ToolRate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<int?>("UnitLifeMonths")
                         .HasColumnType("int");
@@ -3574,6 +3581,46 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasFilter("[LegacyRef] IS NOT NULL");
 
                     b.ToTable("PartGroups");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.PmTaskTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PartId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PlannedHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("PmTaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.HasIndex("PmTaskId", "PartId")
+                        .IsUnique();
+
+                    b.ToTable("PmTaskTools", t =>
+                        {
+                            t.HasCheckConstraint("CK_PmTaskTools_PlannedHours", "[PlannedHours] IS NULL OR [PlannedHours] BETWEEN 0 AND 1000");
+
+                            t.HasCheckConstraint("CK_PmTaskTools_Quantity", "[Quantity] BETWEEN 1 AND 10");
+                        });
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Inventory.Shipment", b =>
@@ -4505,6 +4552,126 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.ToTable("Stores");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.ToolCheckout", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("DueBackAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Hours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("LostAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTimeOffset>("OutAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("OutById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OutByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("OverdueNotifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PartId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Rate")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTimeOffset?>("ReturnedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReturnedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReturnedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UnitId");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "WorkOrderId");
+
+                    b.HasIndex("TenantId", "EmployeeId", "ReturnedAt");
+
+                    b.HasIndex("TenantId", "SiteId", "DueBackAt");
+
+                    b.HasIndex(new[] { "TenantId", "UnitId" }, "UX_ToolCheckouts_OpenPerUnit")
+                        .IsUnique()
+                        .HasFilter("[ReturnedAt] IS NULL AND [LostAt] IS NULL AND [IsDeleted] = 0");
+
+                    b.ToTable("ToolCheckouts", t =>
+                        {
+                            t.HasCheckConstraint("CK_ToolCheckouts_Target", "[EmployeeId] IS NOT NULL OR [WorkOrderId] IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.Inventory.Unit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4630,6 +4797,66 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("UnitId", "At");
 
                     b.ToTable("UnitMovements");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.WorkOrderTool", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<Guid>("PartId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PlannedHours")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.HasIndex("WorkOrderId");
+
+                    b.HasIndex("TenantId", "WorkOrderId");
+
+                    b.ToTable("WorkOrderTools", t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkOrderTools_PlannedHours", "[PlannedHours] IS NULL OR [PlannedHours] BETWEEN 0 AND 1000");
+
+                            t.HasCheckConstraint("CK_WorkOrderTools_Quantity", "[Quantity] BETWEEN 1 AND 10");
+                        });
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Locations.Location", b =>
@@ -5021,6 +5248,78 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.ToTable("PushMessages");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.People.CrewType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.PrimitiveCollection<string>("QualificationIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.ToTable("CrewTypes");
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.People.Employee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5137,6 +5436,172 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.ToTable("Employees");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.People.EmployeeQualification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("EndedNotifiedFor")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("IssuedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly>("IssuedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("QualificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("RemindedFor")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("QualificationId");
+
+                    b.HasIndex("TenantId", "ExpiresOn");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "EmployeeId", "QualificationId");
+
+                    b.ToTable("EmployeeQualifications", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmployeeQualifications_Dates", "[ExpiresOn] IS NULL OR [ExpiresOn] >= [IssuedOn]");
+                        });
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.People.Qualification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LegacyRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("RemindDays")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ValidityMonths")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Code")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("TenantId", "LegacyRef")
+                        .HasFilter("[LegacyRef] IS NOT NULL");
+
+                    b.ToTable("Qualifications", t =>
+                        {
+                            t.HasCheckConstraint("CK_Qualifications_RemindDays", "[RemindDays] BETWEEN 0 AND 180");
+
+                            t.HasCheckConstraint("CK_Qualifications_ValidityMonths", "[ValidityMonths] IS NULL OR [ValidityMonths] BETWEEN 1 AND 120");
+                        });
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.People.Team", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5158,6 +5623,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("CreatedById")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CrewTypeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -5166,6 +5634,9 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
+
+                    b.Property<Guid?>("LeadEmployeeId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("LegacyRef")
                         .HasMaxLength(200)
@@ -5199,6 +5670,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CrewTypeId");
+
+                    b.HasIndex("LeadEmployeeId");
 
                     b.HasIndex("SiteId");
 
@@ -6179,6 +6654,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AddTeamMembers")
+                        .HasColumnType("bit");
+
                     b.Property<Guid?>("AssetGroupId")
                         .HasColumnType("uniqueidentifier");
 
@@ -6543,6 +7021,9 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<int?>("Priority")
                         .HasColumnType("int");
+
+                    b.PrimitiveCollection<string>("QualificationIds")
+                        .HasColumnType("nvarchar(max)");
 
                     b.PrimitiveCollection<string>("RecipientIds")
                         .IsRequired()
@@ -8395,6 +8876,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("NeedsApproval")
                         .HasColumnType("bit");
 
+                    b.PrimitiveCollection<string>("QualificationIds")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("Questions")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -9716,6 +10200,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<int>("Priority")
                         .HasColumnType("int");
 
+                    b.PrimitiveCollection<string>("QualificationIds")
+                        .HasColumnType("nvarchar(max)");
+
                     b.PrimitiveCollection<string>("RecipientIds")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -10121,6 +10608,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ToolCheckoutId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("UnitCost")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -10139,6 +10629,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ToolCheckoutId")
+                        .IsUnique()
+                        .HasFilter("[ToolCheckoutId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "WorkOrderId");
 
@@ -11255,6 +11749,21 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Navigation("Group");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.PmTaskTool", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Inventory.Part", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FourC.Cmms.Core.Pm.PmTask", null)
+                        .WithMany("Tools")
+                        .HasForeignKey("PmTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.Inventory.Shipment", b =>
                 {
                     b.HasOne("FourC.Cmms.Core.Locations.Site", null)
@@ -11430,12 +11939,36 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Navigation("Site");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.ToolCheckout", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("UnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.Inventory.UnitMovement", b =>
                 {
                     b.HasOne("FourC.Cmms.Core.Assets.Asset", null)
                         .WithMany()
                         .HasForeignKey("UnitId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Inventory.WorkOrderTool", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Inventory.Part", null)
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FourC.Cmms.Core.Work.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -11481,8 +12014,33 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Navigation("CompanyRecord");
                 });
 
+            modelBuilder.Entity("FourC.Cmms.Core.People.EmployeeQualification", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.People.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("FourC.Cmms.Core.People.Qualification", null)
+                        .WithMany()
+                        .HasForeignKey("QualificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("FourC.Cmms.Core.People.Team", b =>
                 {
+                    b.HasOne("FourC.Cmms.Core.People.CrewType", null)
+                        .WithMany()
+                        .HasForeignKey("CrewTypeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("FourC.Cmms.Core.People.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("LeadEmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("FourC.Cmms.Core.Locations.Site", "Site")
                         .WithMany()
                         .HasForeignKey("SiteId")
@@ -12512,6 +13070,8 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Navigation("Parts");
 
                     b.Navigation("Steps");
+
+                    b.Navigation("Tools");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Purchasing.PurchaseOrder", b =>

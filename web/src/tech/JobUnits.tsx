@@ -5,6 +5,7 @@ import { IconPlus, IconScan } from '@tabler/icons-react';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { unitLabel } from '@/pages/inventory/units';
 import { unitsWithQueued } from './overlay';
+import { fitCandidates } from './tools';
 import { parseCode } from './scan';
 import { useTech } from './useTech';
 import type { StockUnit, TechJob, TechUnit } from './types';
@@ -22,11 +23,12 @@ export function findUnit(units: StockUnit[], text: string): StockUnit | undefine
 /** The job's serial units (0.24.0): those fitted to its asset(s), with Remove, and Fit a unit from a store at the job's site — offline too. */
 export function JobUnits({ job }: { job: TechJob }) {
   const { t } = useTranslation();
-  const { stock, bundle, queue, sent, add } = useTech();
+  const { stock, bundle, queue, sent, add, fullName } = useTech();
   const canAct = bundle?.can?.issueStock ?? true;
   const assets = useMemo(() => [...(job.asset ? [job.asset] : []), ...job.roundAssets.filter((a) => a.id !== job.asset?.id)], [job.asset, job.roundAssets]);
   const siteStores = new Set((stock?.stores ?? []).filter((s) => s.siteId === job.siteId).map((s) => s.id));
-  const spares = unitsWithQueued(stock?.units ?? [], [...sent, ...queue], bundle?.jobs ?? []).filter((u) => siteStores.has(u.storeId));
+  // A tool is checked out, never fitted (the server refuses it), so the picker leaves tool units out (F7).
+  const spares = fitCandidates(unitsWithQueued(stock?.units ?? [], [...sent, ...queue], bundle?.jobs ?? [], fullName)).filter((u) => siteStores.has(u.storeId));
   const partName = (id: string) => stock?.parts.find((p) => p.id === id)?.name ?? '';
   const storeCode = (id: string) => stock?.stores.find((s) => s.id === id)?.code ?? '';
   // The condition shows beside the serial only while the organization tracks it (0.34.0).
@@ -58,7 +60,7 @@ export function JobUnits({ job }: { job: TechJob }) {
   return (
     <Card><Stack gap="xs">
       <Group justify="space-between"><Title order={6}>{t('units.tab')}</Title>
-        {canAct && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFitting(true)} disabled={!stock}>{t('units.fit')}</Button>}</Group>
+        {canAct && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFitting(true)} disabled={!stock} data-spares={spares.length}>{t('units.fit')}</Button>}</Group>
       {(job.units ?? []).length === 0 && <Text fz="sm" c="dimmed">{t('units.noneFitted')}</Text>}
       {(job.units ?? []).map((u) => (
         <Group key={u.id} justify="space-between" wrap="nowrap">

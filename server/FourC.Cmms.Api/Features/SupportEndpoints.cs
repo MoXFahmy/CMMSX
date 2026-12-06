@@ -229,6 +229,8 @@ public static class AttachmentEndpoints
         ["AssetCategory"] = (Permissions.AssetsView, Permissions.FmeaManage),
         // A permit's drawn signatures (0.40.0): anyone who sees work orders sees them; the people who issue permits add them.
         ["Permit"] = (Permissions.WorkOrdersView, Permissions.PermitsIssue),
+        // A person's qualification record's files (0.41.0): the people who see people see them; the people who manage people add and remove them.
+        ["EmployeeQualification"] = (Permissions.PeopleView, Permissions.PeopleManage),
     };
 
     // Files are served from the app's own origin, so a file the browser runs as a page (SVG, HTML, any XML) would run
@@ -311,6 +313,8 @@ public static class AttachmentEndpoints
                 "PurchaseRequest" => await db.PurchaseRequests.AnyAsync(a => a.Id == entityId, ct),
                 "Contract" => await db.Contracts.AnyAsync(a => a.Id == entityId, ct),
                 "AssetCategory" => await db.AssetCategories.AnyAsync(a => a.Id == entityId, ct),
+                // A person's qualification record (0.41.0): files for the licence or certificate.
+                "EmployeeQualification" => await db.EmployeeQualifications.AnyAsync(a => a.Id == entityId, ct),
                 _ => false,
             };
             if (!exists) return Results.NotFound();
@@ -460,6 +464,11 @@ public static class SiteAccess
             "DowntimeEvent" => await db.DowntimeEvents.AnyAsync(x => x.Id == id, ct),
             // 0.40.0: a permit follows its work order.
             "Permit" => await db.Permits.AnyAsync(x => x.Id == id, ct),
+            // 0.41.0: a person's qualification record is organization-wide (employees have no site filter); a checkout and a work order's planned
+            // tool follow their site and work order.
+            "EmployeeQualification" => await db.EmployeeQualifications.AnyAsync(x => x.Id == id, ct),
+            "ToolCheckout" => await db.ToolCheckouts.AnyAsync(x => x.Id == id, ct),
+            "WorkOrderTool" => await db.WorkOrderTools.AnyAsync(x => x.Id == id, ct),
             // Rows of a site's records: visible when their record is (their own site filters say so).
             "WorkOrderLabor" => await db.WorkOrderLabor.AnyAsync(x => x.Id == id, ct),
             "WorkOrderPart" => await db.WorkOrderParts.AnyAsync(x => x.Id == id, ct),

@@ -105,6 +105,8 @@ export type Me = {
   supportVisits?: string[];
   /** 0.30.0: whether this person uses two-step, must, and should see the weekly reminder to administrators. */
   twoStep?: { enabled: boolean; required: boolean; nudge: boolean };
+  /** 0.41.0: the organization has a tool part, so Inventory shows its Tools page. */
+  toolParts?: boolean;
 };
 
 export type Site = {
@@ -350,6 +352,8 @@ export type User = {
 /** A named group of technicians that work can be given to (0.9.0). */
 export type Team = {
   id: string; code: string; name: string; siteId?: string | null; siteName?: string | null; color?: string | null; memberIds: string[]; isActive: boolean; rowVersion: string;
+  /** 0.41.0: the team's lead (one of its active members) and its crew type. */
+  leadEmployeeId?: string | null; leadName?: string | null; crewTypeId?: string | null;
 };
 export type Role = {
   id: string; name: string; description?: string; isSystem: boolean; permissions: string[]; userCount: number;
@@ -442,14 +446,15 @@ export type WorkOrderDetail = {
   /** Smart checklists (0.13.0): the points its steps use, and the work order and step a follow-up came from. */
   points?: PointView[]; source?: StepSource | null;
   labor: { id: string; employeeId: string; employeeName: string; workDate: string; createdAt: string; hours: number; overtimeHours: number; rate: number; overtimeRate: number; notes?: string; cost: number; companyName?: string | null }[];
-  costs: { id: string; description: string; quantity: number; unitCost: number; vendor?: string; reference?: string; total: number; createdAt: string }[];
+  /** 0.41.0: `toolCheckoutId` is set on a charge that came from returning a tool (it can't be edited or deleted here). */
+  costs: { id: string; description: string; quantity: number; unitCost: number; vendor?: string; reference?: string; total: number; createdAt: string; toolCheckoutId?: string | null }[];
   parts: WoPartItem[];
   plannedParts: PlannedPart[];
   /** Signatures captured on completion (attachments): shown on the page and printed on the job card. */
   signatures: { id: string; signedBy?: string | null; createdAt: string }[];
   /** Contractor (0.17.0): lines plus labour of company-linked employees (moved out of laborCost). */
   totals: { laborHours: number; laborCost: number; partsCost: number; otherCost: number; contractorHours: number; contractorCost: number; totalCost: number };
-  planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; totalCost: number };
+  planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; toolHours?: number; toolCost?: number; totalCost: number };
   contractors: ContractorLine[]; contractId?: string | null; contract?: { id: string; number: string; title: string; companyName: string } | null; coveredBy?: CoveredBy | null;
   dueAt?: string | null; dueFromTarget: boolean; startBy?: string | null; respondedAt?: string | null; sla: SlaView;
   /** 0.34.0: when the store keeper said the parts are set aside for it. */
@@ -463,6 +468,10 @@ export type WorkOrderDetail = {
   codeCheck?: CodeCheck | null;
   /** 0.40.0: the permit and lock gate as it stands now, and what is still open on its safety plan. */
   safety?: WorkOrderSafetySummary;
+  /** 0.41.0: what the work needs (with where it comes from), who lacks it and the banner; empty when the organization has set nothing up. */
+  qualifications?: import('@/lib/qualificationCheck').WorkOrderQualifications;
+  /** 0.41.0: the tools planned for the job, out on it and back from it; null (no Tools tab) when the organization has no tool part and the job no tool line. */
+  tools?: import('@/pages/work/tools').WorkOrderTools | null;
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
@@ -564,9 +573,13 @@ export type StepSource = { workOrderId: string; number: string; title: string; s
   answer?: import('@/components/measure').StepAnswer | null; value?: number | null; unit?: string | null; level?: import('@/components/measure').MeasureLevel | null;
   textValue?: string | null; remarks?: string | null; photos: { id: string; fileName: string; contentType: string }[] };
 
+/** A tool a template needs (0.41.0): its planned hours, and the charge and cost the server worked out. */
+export type PmTaskTool = { partId: string; partNumber: string; partName: string; quantity: number; plannedHours: number | null; rate: number; plannedCost: number };
 export type PmTaskDetail = { id: string; code: string; name: string; /** 0.28.0 */ nameAr?: string | null; titleAr?: string | null; safetyNotesAr?: string | null; description?: string; tradeId?: string; estimatedHours?: number; safetyNotes?: string; isActive: boolean; steps: string[];
   stepDetails: StepDetail[];
   parts: PmTaskPart[]; partsCost: number; rowVersion: string;
+  /** 0.41.0: the qualifications the work asks for, and the tools it needs with their planned cost. */
+  qualificationIds?: string[]; tools?: PmTaskTool[]; toolsCost?: number;
   /** Work template fields (0.12.0). */
   title?: string | null; workType: WorkType; priority?: WorkPriority | null; recipientIds: string[]; expectedStopHours?: number | null;
   usedBy: { schedules: { id: string; code: string; name: string; role: 'routine' | 'everyNth' | 'lower' | 'upper' | 'asset' }[];
@@ -582,6 +595,8 @@ export type PmScheduleListItem = {
   onlyWhenStopped?: boolean;
 };
 export type PmScheduleDetail = {
+  /** 0.41.0: give each work order the team's members as its technicians. */
+  addTeamMembers?: boolean;
   /** 0.28.0: the Arabic name, raw as stored. */ nameAr?: string | null;
   onlyWhenStopped?: boolean; costCentreId?: string | null;
   /** 0.21.0: aimed at an asset group, and the members it would cover today. */
@@ -646,6 +661,8 @@ export type PartListItem = {
   isActive: boolean; onHand: number; reserved: number; available: number; onOrder: number; low: boolean; value: number;
   /** 0.24.0: its stock is serial units. */
   isSerialTracked?: boolean;
+  /** 0.41.0: a serial part that is a tool (checked out and returned, never fitted). */
+  isTool?: boolean;
   /** 0.34.0: its ABC class in the chosen store (only when a store is chosen). */
   abcClass?: AbcClass | null;
 };
@@ -680,6 +697,8 @@ export type PartDetail = {
   legacyRef?: string; rowVersion: string;
   /** 0.24.0: each piece is a unit with a serial number; its life in months gives each unit's end of life. */
   isSerialTracked?: boolean; unitLifeMonths?: number | null;
+  /** 0.41.0: a serial part that is a tool (checked out and returned), and its hourly charge. */
+  isTool?: boolean; toolRate?: number | null;
   /** 0.34.0: stock on a shipment still on the road, per receiving store. */
   inTransit?: { toStoreId: string; code?: string | null; quantity: number }[];
 };
@@ -736,7 +755,7 @@ export type PoDetail = {
 };
 
 // ---------------- Reports ----------------
-export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category'; options?: { value: string; label: string }[]; default?: string | number };
+export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category' | 'trade'; options?: { value: string; label: string }[]; default?: string | number };
 export type ReportDef = { key: string; category: string; title: string; description: string; permission: string; params: ReportParam[] };
 export type ReportColumnType = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'hours' | 'plan';
 export type ReportResult = {
@@ -837,7 +856,8 @@ export type UnitMovement = {
   workOrderId?: string | null; workOrderNumber?: string | null; purchaseOrderId?: string | null; purchaseOrderNumber?: string | null;
   outcome?: UnitOutcome | null; note?: string | null; cost?: number | null; byName?: string | null;
 };
-export type UnitDetail = UnitRow & { movements: UnitMovement[] };
+/** 0.41.0: isTool is true for a unit of a tool part: its card shows its checkouts. */
+export type UnitDetail = UnitRow & { movements: UnitMovement[]; isTool?: boolean };
 /** A work order's units: fitted to its asset(s). */
 export type WoUnit = { id: string; assetNumber: string; serialNumber?: string | null; partId: string; partNumber?: string | null; partName?: string | null; fittedToId: string; since?: string | null };
 /** An asset's units now and before. */
@@ -933,6 +953,7 @@ export type Hazard = {
 export type PermitTypeRow = {
   id: string; code: string; name: string; nameAr: string | null; gasTestRequired: boolean; gasReadings: GasReading[]; maxValidityHours: number; needsApproval: boolean;
   questions: PermitQuestion[]; extraSignatures: PermitRole[]; isActive: boolean; sequence: number; rowVersion: string;
+  /** 0.41.0 */ qualificationIds?: string[];
 };
 export type IsolationPointRow = {
   id: string; siteId: string; siteName: string | null; assetId: string | null; assetName: string | null; locationId: string | null; locationName: string | null; code: string;
@@ -995,6 +1016,8 @@ export type PermitDetail = {
   holder: { employeeId: string | null; companyId: string | null; companyName: string | null; name: string; phone: string | null }; history: PermitHistory;
   gasTests: PermitGasTest[]; signatures: PermitSignature[]; answers: PermitAnswerItem[];
   canApprove: boolean; canIssue: boolean; canSuspend: boolean; canClose: boolean; canCancel: boolean;
+  /** 0.41.0: the type lists qualifications, and the holder is a contractor company whose own are not kept in CMX (the server says so in `contractorNote`). */
+  needsQualifications?: boolean; contractorNote?: string | null;
 };
 
 /** GET /permits/board: the live permits by site and area. `endsInMinutes` is negative once an Issued permit is past its end: read `expired` first. */

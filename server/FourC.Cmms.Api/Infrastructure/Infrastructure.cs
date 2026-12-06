@@ -326,7 +326,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> log) : IExc
         if (status == 500) log.LogError(ex, "Unhandled error on {Path}", ctx.Request.Path);
         else if (ex is BadHttpRequestException) log.LogWarning("Bad request on {Path}: {Message}", ctx.Request.Path, ex.Message);
         ctx.Response.StatusCode = status;
-        await ctx.Response.WriteAsJsonAsync(new { status, title = Translator.T(title) }, ct);
+        // A qualifications refusal's message is already in the reader's language, each sentence translated on its own (0.41.0, F13): not again.
+        if (ex is not FourC.Cmms.Api.Features.Qualifications.QualificationBlockedException) title = Translator.T(title);
+        await ctx.Response.WriteAsJsonAsync(new { status, title }, ct);
         return true;
     }
 }
@@ -369,6 +371,18 @@ public sealed class Validator
     {
         foreach (var (field, messages) in other._errors)
             foreach (var m in messages) Add(field, m);
+        return this;
+    }
+
+    /// <summary>Adds the other validator's errors under the field names <paramref name="field"/> gives them, each message once a field.</summary>
+    public Validator Merge(Validator other, Func<string, string> field)
+    {
+        foreach (var (name, messages) in other._errors)
+        {
+            var to = field(name);
+            foreach (var m in messages)
+                if (!_errors.TryGetValue(to, out var known) || !known.Contains(m)) Add(to, m);
+        }
         return this;
     }
 

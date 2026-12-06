@@ -47,6 +47,10 @@ public class PmTask : TenantEntity
     public List<PmTaskStep> Steps { get; set; } = [];
     /// <summary>Parts every work order generated from this task needs (planned and reserved on generation).</summary>
     public List<PmTaskPart> Parts { get; set; } = [];
+    /// <summary>0.41.0: qualifications the people on work made from it should hold (copied to the work order); null = none.</summary>
+    public List<Guid>? QualificationIds { get; set; }
+    /// <summary>0.41.0: tools every work order generated from this task plans.</summary>
+    public List<Inventory.PmTaskTool> Tools { get; set; } = [];
 }
 
 public class PmTaskPart : Entity
@@ -103,6 +107,8 @@ public class PmSchedule : TenantEntity
     public Guid? TeamId { get; set; }
     /// <summary>A cost centre for the work it generates (0.20.0); none = each work order takes its asset's or location's.</summary>
     public Guid? CostCentreId { get; set; }
+    /// <summary>0.41.0: generated work also gets its team's active members at the work's site, as well as the assignees.</summary>
+    public bool AddTeamMembers { get; set; }
     public WorkPriority Priority { get; set; } = WorkPriority.Medium;
     public List<Guid> AssigneeIds { get; set; } = [];
     public Guid PmTaskId { get; set; }

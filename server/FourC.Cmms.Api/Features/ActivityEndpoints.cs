@@ -231,6 +231,26 @@ public static class ActivityLabels
                                      where m.TenantId == tenant && k.TenantId == tenant && pe.Contains(m.Id)
                                      select new { m.Id, m.Number, Name = Bilingual.Arabic && k.NameAr != null ? k.NameAr : k.Name }).ToListAsync(ct))
                 labels[("Permit", x.Id)] = $"{x.Number} · {x.Name}";
+        // 0.41.0: qualifications and crew types by code and name; a person's record by the person's and the qualification's codes; a tool checkout by
+        // its unit's number and the part's name (lifted, the organization matched on every table).
+        if (byType.TryGetValue("Qualification", out var ql))
+            foreach (var x in await db.Qualifications.IgnoreQueryFilters().Where(x => x.TenantId == tenant && ql.Contains(x.Id)).Select(x => new { x.Id, x.Code, Name = Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name }).ToListAsync(ct)) labels[("Qualification", x.Id)] = $"{x.Code} · {x.Name}";
+        if (byType.TryGetValue("CrewType", out var cr))
+            foreach (var x in await db.CrewTypes.IgnoreQueryFilters().Where(x => x.TenantId == tenant && cr.Contains(x.Id)).Select(x => new { x.Id, x.Code, Name = Bilingual.Arabic && x.NameAr != null ? x.NameAr : x.Name }).ToListAsync(ct)) labels[("CrewType", x.Id)] = $"{x.Code} · {x.Name}";
+        if (byType.TryGetValue("EmployeeQualification", out var eq))
+            foreach (var x in await (from m in db.EmployeeQualifications.IgnoreQueryFilters()
+                                     join emp in db.Employees.IgnoreQueryFilters() on m.EmployeeId equals emp.Id
+                                     join k in db.Qualifications.IgnoreQueryFilters() on m.QualificationId equals k.Id
+                                     where m.TenantId == tenant && emp.TenantId == tenant && k.TenantId == tenant && eq.Contains(m.Id)
+                                     select new { m.Id, Employee = emp.Code, Qualification = k.Code }).ToListAsync(ct))
+                labels[("EmployeeQualification", x.Id)] = $"{x.Employee} · {x.Qualification}";
+        if (byType.TryGetValue("ToolCheckout", out var tc))
+            foreach (var x in await (from m in db.ToolCheckouts.IgnoreQueryFilters()
+                                     join un in db.Assets.IgnoreQueryFilters() on m.UnitId equals un.Id
+                                     join pt in db.Parts.IgnoreQueryFilters() on m.PartId equals pt.Id
+                                     where m.TenantId == tenant && un.TenantId == tenant && pt.TenantId == tenant && tc.Contains(m.Id)
+                                     select new { m.Id, un.AssetNumber, Name = Bilingual.Arabic && pt.NameAr != null ? pt.NameAr : pt.Name }).ToListAsync(ct))
+                labels[("ToolCheckout", x.Id)] = $"{x.AssetNumber} · {x.Name}";
         // 0.39.0: a category's entries (its attachments, such as manuals) show the type's name, not the raw type.
         if (byType.TryGetValue("AssetCategory", out var ac)) foreach (var id in ac) labels[("AssetCategory", id)] = Translator.T("Category");
         if (byType.ContainsKey("Tenant")) foreach (var id in byType["Tenant"]) labels[("Tenant", id)] = Translator.T("Organization settings");
@@ -260,7 +280,9 @@ public static class ActivitySites
          // 0.38.0: a change to stock levels is visible when any of its lines' stores is (the same rule as its site filter).
          "StockLevelChange",
          // 0.40.0: an isolation point belongs to one site.
-         "IsolationPoint"];
+         "IsolationPoint",
+         // 0.41.0: a tool checkout belongs to its store's site.
+         "ToolCheckout"];
 
     public static bool Checks(string type, string? parentType) => (parentType is not null && Parents.Contains(parentType)) || Own.Contains(type);
 
