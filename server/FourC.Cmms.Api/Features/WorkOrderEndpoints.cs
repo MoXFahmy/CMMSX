@@ -220,12 +220,18 @@ public static class WorkOrderEndpoints
             var labour = Planning.Labour(w.Assignees.Select(a => (a.PlannedHours, a.Employee?.HourlyRate)).ToList(), w.EstimatedHours);
             var plannedParts = planned.Sum(p => p.PlannedCost);
             // Tools (0.41.0): the planned lines (with the shortage warning on the job day), those out on the job now and those back from it with their charge.
-            var toolLines = await ToolPlan.LinesAsync(db, w, ct);
+            // Read only when the organization has a tool part or some work has a tool line (each asked once a context), so an organization with nothing set
+            // up pays no read per work order; it gets tools: null (no Tools tab), as does a job with no line while no part is a tool.
+            var toolParts = await ToolPlan.AnyToolPartsAsync(db, ct);
+            var toolsRead = toolParts || await ToolPlan.AnyToolLinesAsync(db, ct);
+            List<PlannedToolView> toolLines = toolsRead ? await ToolPlan.LinesAsync(db, w, ct) : [];
             var toolHours = toolLines.Sum(l => (l.PlannedHours ?? 0) * l.Quantity);
             var toolCost = toolLines.Sum(l => l.PlannedCost);
-            var toolsOut = (await ToolDesk.OutOnJobsAsync(db, [id], ct))[id].ToList();
+            List<JobTool> toolsOut = toolsRead ? (await ToolDesk.OutOnJobsAsync(db, [id], ct))[id].ToList() : [];
             var toolCharges = costs.Where(c => c.ToolCheckoutId != null).GroupBy(c => c.ToolCheckoutId!.Value).ToDictionary(g => g.Key, g => g.Sum(c => c.Total));
-            var toolsBack = await ToolDesk.BackFromJobAsync(db, id, toolCharges, ct);
+            List<ReturnedTool> toolsBack = toolsRead ? await ToolDesk.BackFromJobAsync(db, id, toolCharges, ct) : [];
+            var tools = toolParts || toolLines.Count > 0 || toolsOut.Count > 0 || toolsBack.Count > 0
+                ? new { Planned = toolLines, Out = toolsOut, Returned = toolsBack } : null;
             var pm = w.PmScheduleId is { } pmId ? await db.PmSchedules.AsNoTracking().Where(p => p.Id == pmId).Select(p => new { p.Id, p.Code, Name = Bilingual.Arabic && p.NameAr != null ? p.NameAr : p.Name }).FirstOrDefaultAsync(ct) : null;
             // The work template it was made from (0.12.0): its documents are shown, not copied, so they follow changes.
             var template = w.PmTaskId is { } tplId ? await db.PmTasks.AsNoTracking().Where(t => t.Id == tplId)
@@ -296,7 +302,7 @@ public static class WorkOrderEndpoints
                 }),
                 Source = await Checklists.SourceAsync(db, w.SourceWorkOrderId, w.SourceTaskId, ct), Points = stepPoints,
                 Labor = labor, Costs = costs, Parts = parts, PlannedParts = planned, Signatures = signatures, Contractors = contractors,
-                Tools = new { Planned = toolLines, Out = toolsOut, Returned = toolsBack },
+                Tools = tools,
                 w.ContractId, Contract = contract, CoveredBy = coveredBy,
                 CodeCheck = settings.CodeCheckEnabled ? CodeQuality.CodeCheckDto.From(await db.WorkOrderCodeChecks.AsNoTracking().FirstOrDefaultAsync(c => c.WorkOrderId == id, ct)) : null,
                 w.CostCentreId, CostCentrePath = w.CostCentreId is { } cc ? (await CostCentreEndpoints.PathsAsync(db, ct)).GetValueOrDefault(cc) : null,
@@ -1246,7 +1252,10 @@ public static class WorkOrderEndpoints
         return (v, l);
     }
 
-    /// <summary>Hours were logged on the work order: open work starts automatically and it counts as the response (once, whatever the number of rows).</summary>
+    /// <summary>
+    /// Hours were logged on the work order: open work starts automatically and it counts as the response. Run for every labour entry (crew hours run it
+    /// once a row); only the first changes the work order, as the start and the response are each set once.
+    /// </summary>
     internal static async Task LaborLoggedAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, CancellationToken ct, DateTimeOffset? at = null)
     {
         await AutoStartAsync(db, ctx, workOrderId, "Started automatically: labour logged", ct, at);

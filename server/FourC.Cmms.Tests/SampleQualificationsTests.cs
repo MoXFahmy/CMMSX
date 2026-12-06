@@ -154,5 +154,26 @@ public class SampleQualificationsTests(ApiFixture fx) : IClassFixture<ApiFixture
         Assert.Equal(3, first[1]);
         await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
         Assert.Equal(first, await CountsAsync());
+
+        // The sample's qualifications deleted: a third load still makes nothing (no second crew type, team or tool over the live ones).
+        await DbAsync(fx, db => db.Qualifications.IgnoreQueryFilters().Where(x => x.TenantId == o.Tenant).ExecuteUpdateAsync(x => x.SetProperty(q => q.IsDeleted, true)));
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+        Assert.Equal(first, await CountsAsync());
+    }
+
+    /// <summary>The sample charge reads as a real tool return writes it: "Tool: {part} ({unit's asset number})", with the asset number as reference.</summary>
+    [SkippableFact]
+    public async Task The_sample_charge_is_written_as_a_real_return()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+        var (cost, unitNumber) = await DbAsync(fx, async db =>
+        {
+            var back = await db.ToolCheckouts.IgnoreQueryFilters().SingleAsync(c => c.TenantId == o.Tenant && c.ReturnedAt != null);
+            var charge = await db.WorkOrderCosts.IgnoreQueryFilters().SingleAsync(c => c.ToolCheckoutId == back.Id);
+            return (charge, await db.Assets.IgnoreQueryFilters().Where(a => a.Id == back.UnitId).Select(a => a.AssetNumber).SingleAsync());
+        });
+        Assert.Equal(($"Tool: Insulation tester ({unitNumber})", unitNumber), (cost.Description, cost.Reference));
     }
 }

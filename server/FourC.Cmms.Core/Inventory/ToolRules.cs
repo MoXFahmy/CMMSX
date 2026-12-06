@@ -35,6 +35,7 @@ public static class ToolRules
     public const string NotInCrib = "This tool isn't in the crib.";
     public const string NeedTarget = "Check the tool out to a person, a job or both.";
     public const string WrongSite = "The job must be at the tool's site.";
+    public const string StoreSite = "Choose a store at the job's site.";
     public const string JobClosed = "Tools can't be checked out to closed or cancelled work.";
     public const string NotCheckedOut = "This tool isn't checked out.";
     public const string NotBackYet = "This tool hasn't been returned yet.";

@@ -40,6 +40,8 @@ internal static class ToolReports
         var rows = found.Select(c =>
         {
             var line = charges.GetValueOrDefault(c.Id);
+            // These one-word states are translated by exact key ("Lost", "Returned", "Checked out" in ar.json take the feminine form of "أداة"), so the
+            // same bare word anywhere else in the server gets that form too. Give a new state word its own specific key (e.g. "Tool lost") instead.
             var state = c.LostAt is not null ? "Lost" : c.ReturnedAt is not null ? "Returned" : c.DueBackAt < now ? "Overdue" : "Checked out";
             return (Charged: line is null ? 0m : line.Quantity, Charge: line is null ? (decimal?)null : ToolRules.Charge(line.Quantity, line.UnitCost), Overdue: state == "Overdue",
                 Cells: Row(("tool", parts.GetValueOrDefault(c.PartId) ?? ""), ("unit", units.GetValueOrDefault(c.UnitId)), ("store", stores.GetValueOrDefault(c.StoreId)),

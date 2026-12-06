@@ -160,7 +160,9 @@ public static class Crews
 
     /// <summary>
     /// Logs the hours of several people of the job's crew: each row at its person's own rates (<see cref="WorkOrderEndpoints.AddLaborAsync"/>'s rule).
-    /// Every row is checked first; a bad one means nothing is saved for anyone. Logging hours starts open work, once. Nothing is saved here.
+    /// Every row is checked first; a bad one means nothing is saved for anyone. A row with hours of its own answers under its own key
+    /// (<c>rows[i].hours</c>); the shared values answer once under theirs. Each row is then added as one labour entry is, which checks it again and
+    /// starts open work and marks the response (only the first row changes the work order). Nothing is saved here.
     /// </summary>
     internal static async Task<Validator> LogAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, CrewHoursInput input, CancellationToken ct)
     {
@@ -172,7 +174,12 @@ public static class Crews
         if (rows.Any(r => !crew.Contains(r.EmployeeId))) { v.Add("rows", ChooseCrew); return v; }
         // Every row is checked first; then each goes through the work order's own labour logic (rates, auto-start, response), so nothing differs from one entry.
         var lines = rows.Select(r => new WorkOrderEndpoints.LaborInput(r.EmployeeId, input.WorkDate, r.Hours ?? input.Hours, r.OvertimeHours ?? input.OvertimeHours, input.Notes)).ToList();
-        foreach (var line in lines) v.Merge((await WorkOrderEndpoints.ValidateLaborAsync(line, db, ct)).Item1);
+        for (var k = 0; k < lines.Count; k++)
+        {
+            var own = rows[k].Hours is not null || rows[k].OvertimeHours is not null;
+            var key = $"rows[{k}].hours";
+            v.Merge((await WorkOrderEndpoints.ValidateLaborAsync(lines[k], db, ct)).Item1, field => own && field == "hours" ? key : field);
+        }
         if (!v.IsValid) return v;
         foreach (var line in lines) await WorkOrderEndpoints.AddLaborAsync(db, ctx, workOrderId, line, ct);
         return v;

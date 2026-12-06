@@ -214,8 +214,10 @@ public static partial class TechEndpoints
                         Planned = plannedTools[j.Id].Select(t => new { t.PartId, t.PartName, t.Quantity, t.PlannedHours, t.StoreId }),
                         Out = jobTools[j.Id].Select(t => new { t.CheckoutId, t.UnitId, t.UnitNumber, t.PartName, t.EmployeeName, t.OutAt, t.DueBackAt }),
                     },
-                    // Who leads the job's team (0.41.0): the lead logs the crew's hours.
-                    CrewLeadId = teamIds.Where(x => x.Id == j.Id).Select(x => teamMembers.GetValueOrDefault(x.TeamId)?.LeadEmployeeId).FirstOrDefault(),
+                    // Who leads the job's team (0.41.0): the lead logs the crew's hours. Only an active team's lead who is still one of its members, as the
+                    // server checks on sync (Crews.LeadMayLogAsync), so the phone never offers what the server refuses.
+                    CrewLeadId = teamIds.Where(x => x.Id == j.Id).Select(x => teamMembers.GetValueOrDefault(x.TeamId))
+                        .Select(t => t is { IsActive: true, LeadEmployeeId: { } lead } && t.MemberIds.Contains(lead) ? lead : (Guid?)null).FirstOrDefault(),
                     // Its group (0.12.0): the number and the group's comments.
                     Group = j.GroupId is { } gid && groups.TryGetValue(gid, out var grp) ? new { grp.Number, Comments = groupComments[gid] } : null,
                     // Permits (read-only on the phone) and locks (0.40.0).

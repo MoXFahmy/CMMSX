@@ -235,7 +235,8 @@ public static class QualificationEndpoints
 
     /// <summary>
     /// The phone bundle's "my qualifications": for each active qualification the person has records of, the record that matters today (the valid one ending
-    /// last, else the one starting next, else the one that ended last) with the person's state for it.
+    /// last, else the one starting next, else the one that ended last) with the person's state for it. Both names are sent (the main one and the Arabic),
+    /// so the phone picks and sorts in its own language, offline too.
     /// </summary>
     internal static async Task<List<object>> MineAsync(CmmsDbContext db, Guid employeeId, CancellationToken ct)
     {
@@ -257,7 +258,7 @@ public static class QualificationEndpoints
                 ?? of.OrderBy(r => r.ExpiresOn ?? DateOnly.MaxValue).Last();
             mine.Add(new
             {
-                QualificationId = q.Id, Name = Bilingual.Pick(q.Name, q.NameAr), q.Kind, shown.Number, shown.IssuedOn, shown.ExpiresOn,
+                QualificationId = q.Id, q.Name, q.NameAr, q.Kind, shown.Number, shown.IssuedOn, shown.ExpiresOn,
                 State = state.Status, state.DaysLeft, FileIds = files[shown.Id].ToList(),
             });
         }

@@ -11,18 +11,22 @@ namespace FourC.Cmms.Core.Services;
 /// 0.41.0: the sample qualifications of the demo organization: a small catalogue, three electricians in three states (valid, ending soon,
 /// ended), an electrical crew and team, an insulation tester (a tool at 15 an hour, two units in the sample store) with one checkout returned
 /// from a closed job and one overdue, and the PM that adds the team. Rows are written directly, as history is, and saved once: nothing
-/// here scans work orders one by one. Nothing more is made when the organization already has a qualification.
+/// here scans work orders one by one. Nothing more is made when the organization already has a qualification, or when a row with one of the
+/// sample's codes exists, deleted or not (the sample was loaded once already).
 /// </summary>
 public static class SampleQualifications
 {
     private const string Crib = "Crib attendant";
 
-    /// <summary>Makes the sample catalogue, records, crew and tool; returns the records made (0 when there already are qualifications).</summary>
+    private static readonly string[] QualificationCodes = ["ELIC", "FORK", "CSE-T", "FA"];
+    private const string CrewTypeCode = "ELEC", TeamCode = "ELEC-CREW", ToolNumber = "TOOL-IT-01";
+
+    /// <summary>Makes the sample catalogue, records, crew and tool; returns the records made (0 when there already are qualifications or sample rows).</summary>
     public static async Task<int> SeedAsync(CmmsDbContext db, CancellationToken ct = default)
     {
         db.ChangeTracker.Clear(); // may run again after a dropped connection: everything is made afresh
         var tenantId = db.CurrentTenantId!.Value;
-        if (await db.Qualifications.AnyAsync(ct)) return 0;
+        if (await db.Qualifications.AnyAsync(ct) || await LoadedBeforeAsync(db, tenantId, ct)) return 0;
 
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == tenantId, ct)).Settings;
         var now = DateTimeOffset.UtcNow;
@@ -76,9 +80,9 @@ public static class SampleQualifications
         }
 
         // The electrical crew type and a team of the three, led by the one whose licence is valid.
-        var crewType = new CrewType { Code = "ELEC", Name = "Electrical crew", NameAr = "طاقم كهربائي", QualificationIds = [elic.Id] };
+        var crewType = new CrewType { Code = CrewTypeCode, Name = "Electrical crew", NameAr = "طاقم كهربائي", QualificationIds = [elic.Id] };
         db.CrewTypes.Add(crewType);
-        var team = new Team { Code = "ELEC-CREW", Name = "Electrical crew", CrewTypeId = crewType.Id, MemberIds = people.Select(p => p.Id).ToList(), LeadEmployeeId = people.FirstOrDefault()?.Id };
+        var team = new Team { Code = TeamCode, Name = "Electrical crew", CrewTypeId = crewType.Id, MemberIds = people.Select(p => p.Id).ToList(), LeadEmployeeId = people.FirstOrDefault()?.Id };
         db.Teams.Add(team);
         made += 2;
 
@@ -99,13 +103,23 @@ public static class SampleQualifications
         return made;
     }
 
+    /// <summary>
+    /// A row with one of the sample's codes, deleted ones included: a second load after the sample's qualifications were deleted would otherwise make
+    /// the crew type, team and tool again over their live copies.
+    /// </summary>
+    private static async Task<bool> LoadedBeforeAsync(CmmsDbContext db, Guid tenantId, CancellationToken ct) =>
+        await db.Qualifications.IgnoreQueryFilters().AnyAsync(q => q.TenantId == tenantId && QualificationCodes.Contains(q.Code), ct)
+        || await db.CrewTypes.IgnoreQueryFilters().AnyAsync(c => c.TenantId == tenantId && c.Code == CrewTypeCode, ct)
+        || await db.Teams.IgnoreQueryFilters().AnyAsync(t => t.TenantId == tenantId && t.Code == TeamCode, ct)
+        || await db.Parts.IgnoreQueryFilters().AnyAsync(p => p.TenantId == tenantId && p.PartNumber == ToolNumber, ct);
+
     private static async Task<int> AddToolAsync(CmmsDbContext db, Guid tenantId, Tenancy.TenantSettings settings, Store store, List<Employee> people, DateOnly today, DateTimeOffset now,
         CancellationToken ct)
     {
         const decimal rate = 15m, price = 900m;
         var part = new Part
         {
-            PartNumber = "TOOL-IT-01", Name = "Insulation tester", NameAr = "جهاز قياس العزل", UnitOfMeasure = "Each", IsSerialTracked = true, IsTool = true, ToolRate = rate,
+            PartNumber = ToolNumber, Name = "Insulation tester", NameAr = "جهاز قياس العزل", UnitOfMeasure = "Each", IsSerialTracked = true, IsTool = true, ToolRate = rate,
             StandardPrice = price, AverageCost = price, Manufacturer = "Fluke", ManufacturerPartNumber = "1507", Specification = "1000 V insulation resistance tester",
         };
         db.Parts.Add(part);
@@ -152,7 +166,8 @@ public static class SampleQualifications
             db.ToolCheckouts.Add(done);
             db.WorkOrderCosts.Add(new WorkOrderCost
             {
-                WorkOrderId = closed.Id, Description = $"Tool: {part.Name} ({units[0].SerialNumber})", Quantity = 2.5m, UnitCost = rate, Reference = units[0].SerialNumber,
+                WorkOrderId = closed.Id, Description = string.Format(ToolRules.CostDescription, part.Name, units[0].AssetNumber), Quantity = 2.5m, UnitCost = rate,
+                Reference = units[0].AssetNumber, // as a real return writes it (ToolDesk)
                 ToolCheckoutId = done.Id, CreatedAt = back,
             });
             made++;
@@ -164,9 +179,12 @@ public static class SampleQualifications
         var zone = Sla.Zone(settings.TimeZone);
         var yesterdayLocal = DateTime.SpecifyKind(today.AddDays(-1).ToDateTime(new TimeOnly(16, 0)), DateTimeKind.Unspecified);
         var late = new DateTimeOffset(yesterdayLocal, zone.GetUtcOffset(yesterdayLocal));
+        // A checkout is to a person, a job or both: with neither (no electrician and no open job at the store's site) the unit stays in the crib.
+        var lateHolder = (people.Count > 1 ? people[1] : holder)?.Id;
+        if (lateHolder is null && running is null) return made;
         db.ToolCheckouts.Add(new ToolCheckout
         {
-            UnitId = units[1].Id, PartId = part.Id, StoreId = store.Id, SiteId = store.SiteId, EmployeeId = (people.Count > 1 ? people[1] : holder)?.Id, WorkOrderId = running?.Id,
+            UnitId = units[1].Id, PartId = part.Id, StoreId = store.Id, SiteId = store.SiteId, EmployeeId = lateHolder, WorkOrderId = running?.Id,
             OutAt = late.AddHours(-6), OutByName = Crib, DueBackAt = late, Rate = rate,
         });
         return made + 1; // the overdue checkout

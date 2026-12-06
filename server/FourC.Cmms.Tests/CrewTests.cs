@@ -403,11 +403,16 @@ public class CrewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((2.5m, 1m), (saved.Single(l => l.EmployeeId == a.Id).Hours, saved.Single(l => l.EmployeeId == a.Id).OvertimeHours));
         Assert.Equal((6m, 0m), (saved.Single(l => l.EmployeeId == b.Id).Hours, saved.Single(l => l.EmployeeId == b.Id).OvertimeHours));
 
-        // One row with more than 24 hours: nothing is saved for anyone.
+        // One row with more than 24 hours of its own: its error is under its row (rows[1].hours), and nothing is saved for anyone.
         var wo2 = await WorkAsync(org, assignees: [a.Id, b.Id]);
         var tooMuch = await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo2}/labor/crew",
             new { workDate = Iso(Today), hours = 6, overtimeHours = 0, rows = new object[] { new { employeeId = a.Id }, new { employeeId = b.Id, hours = 30 } } });
-        Assert.Equal(["More than 24 hours in one entry."], await ErrorsAsync(tooMuch, "hours"));
+        Assert.Equal(["More than 24 hours in one entry."], await ErrorsAsync(tooMuch, "rows[1].hours"));
+        Assert.Empty(await LaborAsync(wo2));
+        // Shared hours that are wrong answer once under "hours", however many rows use them.
+        var shared = await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo2}/labor/crew",
+            new { workDate = Iso(Today), hours = 30, overtimeHours = 0, rows = new object[] { new { employeeId = a.Id }, new { employeeId = b.Id } } });
+        Assert.Equal(["More than 24 hours in one entry."], await ErrorsAsync(shared, "hours"));
         Assert.Empty(await LaborAsync(wo2));
         // No rows at all.
         Assert.Equal(["Choose people from this job's crew."], await ErrorsAsync(await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo2}/labor/crew",
@@ -553,6 +558,33 @@ public class CrewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await DbAsync(fx, db => db.Teams.IgnoreQueryFilters().Where(t => t.Id == team).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
         await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == lead.Id).ExecuteUpdateAsync(s => s.SetProperty(e => e.IsActive, false)));
         Assert.Equal("rejected", Status(await ActAsync(lead.User.Client, "labor.add", Hours(), wo)));
+    }
+
+    /// <summary>
+    /// The bundle names a job's lead only while the server would let them log the crew's hours on sync: the team is active and the lead is one of its
+    /// members (R2-I1). The lead is on the job too, so it stays in their bundle whatever the team.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_bundle_names_no_lead_for_an_inactive_team_or_a_lead_no_longer_in_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var lead = await PersonAsync(org, "LEAD", "Lena Lead", login: true);
+        var m1 = await PersonAsync(org, "M1", "Ann", rate: 120);
+        var team = await TeamAsync(org.Admin, "CRW", [lead.Id, m1.Id], lead: lead.Id);
+        var wo = await WorkAsync(org, team, assignees: [lead.Id]);
+        async Task<JsonElement> LeadAsync() => (await Ok(await lead.User!.Client.GetAsync("/api/tech/bundle"))).GetProperty("jobs").EnumerateArray()
+            .Single(j => j.GetProperty("id").GetGuid() == wo).GetProperty("crewLeadId");
+        Assert.Equal(lead.Id, (await LeadAsync()).GetGuid());
+
+        await DbAsync(fx, db => db.Teams.IgnoreQueryFilters().Where(t => t.Id == team).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Equal(JsonValueKind.Null, (await LeadAsync()).ValueKind);
+
+        // Active again, but the lead is no longer a member (the team form refuses this; old data can hold it).
+        var membersJson = $"[\"{m1.Id}\"]";
+        await DbAsync(fx, db => db.Database.ExecuteSqlAsync($"UPDATE Teams SET IsActive = 1, MemberIds = {membersJson} WHERE Id = {team}"));
+        Assert.Equal(JsonValueKind.Null, (await LeadAsync()).ValueKind);
+        Assert.False((await Ok(await lead.User!.Client.GetAsync("/api/tech/bundle"))).GetProperty("can").GetProperty("logCrew").GetBoolean());
     }
 
     [SkippableFact]

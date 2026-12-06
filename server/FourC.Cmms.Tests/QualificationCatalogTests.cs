@@ -420,6 +420,8 @@ public class QualificationCatalogTests(ApiFixture fx) : IClassFixture<ApiFixture
         Assert.Equal((elic, "Electrical licence", "Licence", "NEW-2", Iso(Today.AddDays(-100)), Iso(Today.AddDays(10)), "Ending", 10),
             (mine.GetProperty("qualificationId").GetGuid(), mine.GetProperty("name").GetString(), mine.GetProperty("kind").GetString(), mine.GetProperty("number").GetString(),
                 mine.GetProperty("issuedOn").GetString(), mine.GetProperty("expiresOn").GetString(), mine.GetProperty("state").GetString(), mine.GetProperty("daysLeft").GetInt32()));
+        // Both names go to the phone, which picks one in its own language (no Arabic name here).
+        Assert.Equal(JsonValueKind.Null, mine.GetProperty("nameAr").ValueKind);
         var fileIds = mine.GetProperty("fileIds").EnumerateArray().Select(x => x.GetGuid()).ToList();
         Assert.Single(fileIds);
         Assert.Equal(fileIds, (await Ok(await tech.Client.GetAsync($"/api/attachments?entityType=EmployeeQualification&entityId={current}"))).EnumerateArray().Select(Id));

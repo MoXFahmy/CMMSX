@@ -79,9 +79,10 @@ public static class AnonymiseEndpoints
                 await tx.CommitAsync(ct);
             });
             // Their qualification records' files are deleted only now, after the commit (0.41.0): a run that rolled back keeps rows and files together.
+            // Not on the request's token: the rows are gone, so a browser that leaves now must not leave the files behind with nothing to retry them.
             foreach (var key in files)
             {
-                try { await storage.DeleteAsync(key, ct); }
+                try { await storage.DeleteAsync(key, CancellationToken.None); }
                 catch (Exception ex) { log.LogWarning(ex, "A stored file of an anonymised person could not be deleted: {Key}", key); }
             }
             return Results.Ok(new { p.Placeholder, records });

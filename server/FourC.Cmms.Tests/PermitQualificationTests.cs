@@ -130,6 +130,14 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
         return JsonDocument.Parse(body).RootElement.GetProperty("title").GetString()!;
     }
 
+    /// <summary>The refusal on the holder field (B2 as a field error, R2-M3): its one message.</summary>
+    private static async Task<string> HolderErrorAsync(HttpResponseMessage r)
+    {
+        var body = await r.Content.ReadAsStringAsync();
+        Assert.True(r.StatusCode == System.Net.HttpStatusCode.BadRequest, $"expected 400, got {(int)r.StatusCode}: {body}");
+        return Assert.Single(JsonDocument.Parse(body).RootElement.GetProperty("errors").GetProperty("holderEmployeeId").EnumerateArray()).GetString()!;
+    }
+
     private Task<PermitStatus> StatusAsync(Guid permit) => DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.Id == permit).Select(p => p.Status).SingleAsync());
 
     private sealed record Rig(Loop.Org Org, HttpClient Asker, Guid Elec, Guid Elic, Guid Ali, Guid Sara, Guid Omar);
@@ -260,7 +268,7 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         // At the request.
         var work = await WorkAsync(org);
-        Assert.Equal(NameOnly, await TitleAsync(await RequestAsync(rig.Asker, work, rig.Elec)));
+        Assert.Equal(NameOnly, await HolderErrorAsync(await RequestAsync(rig.Asker, work, rig.Elec)));
         Assert.Empty(await DbAsync(fx, db => db.Permits.IgnoreQueryFilters().Where(p => p.WorkOrderId == work).ToListAsync()));
         Assert.Empty(await DbAsync(fx, db => db.WorkOrderPermitRequirements.IgnoreQueryFilters().Where(r => r.WorkOrderId == work).ToListAsync()));
 
@@ -274,9 +282,9 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await Ok(await other.Org.Admin.PostAsJsonAsync($"/api/permits/{running}/suspend", new { reason = "Smoke seen", rowVersion = await VersionAsync(other.Org.Admin, running) }));
         await SaveTypeAsync(other.Org.Admin, other.Elec, [other.Elic]);
 
-        Assert.Equal(NameOnly, await TitleAsync(await IssueElecAsync(other.Org.Admin, waiting)));
+        Assert.Equal(NameOnly, await HolderErrorAsync(await IssueElecAsync(other.Org.Admin, waiting)));
         Assert.Equal(PermitStatus.Approved, await StatusAsync(waiting));
-        Assert.Equal(NameOnly, await TitleAsync(await IssueElecAsync(other.Org.Admin, running)));
+        Assert.Equal(NameOnly, await HolderErrorAsync(await IssueElecAsync(other.Org.Admin, running)));
         Assert.Equal(PermitStatus.Suspended, await StatusAsync(running));
     }
 
@@ -301,7 +309,7 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         // B2 in Arabic.
         Assert.Equal("اختر الحامل من العاملين لديك أو من شركة مقاولات.",
-            await TitleAsync(await RequestWithLanguageAsync(asker, await WorkAsync(org), elec, "ar")));
+            await HolderErrorAsync(await RequestWithLanguageAsync(asker, await WorkAsync(org), elec, "ar")));
     }
 
     private static async Task<HttpResponseMessage> RequestWithLanguageAsync(HttpClient c, Guid wo, Guid type, string language)

@@ -448,7 +448,10 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         }
     }
 
-    /// <summary>F14: a refused approval by a person commits nothing of the work order; the request waits and can still be approved.</summary>
+    /// <summary>
+    /// F14: a refused approval by a person commits nothing of the work order, not even its number (the transaction rolls back); the request waits and
+    /// can still be approved.
+    /// </summary>
     [SkippableFact]
     public async Task A_refused_approval_leaves_no_work_order()
     {
@@ -456,6 +459,10 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var r = await RigAsync();
         var request = await RequestAsync(r);
         var before = await QueuedAsync(r.Org);
+        // Every number sequence of the organization, summed: a number taken and kept by the refusal would show here.
+        Task<long> NumbersAsync() => DbAsync(fx, db => db.Database
+            .SqlQuery<long>($"SELECT ISNULL(SUM(NextValue), 0) AS Value FROM NumberSequences WHERE TenantId = {r.Org.Tenant}").SingleAsync());
+        var numbers = await NumbersAsync();
 
         Assert.Equal([AliBlocked], await ErrorsAsync(
             await r.Org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve", new { assigneeIds = new[] { r.Ali.Id, r.Sara.Id }, teamId = r.Team }), "assigneeIds"));
@@ -463,6 +470,7 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal((WorkRequestStatus.New, null, null, null), (waiting.Status, waiting.WorkOrderId, waiting.DecidedAt, waiting.DecisionNote));
         Assert.False(await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().AnyAsync(w => w.WorkRequestId == request)));
         Assert.Equal(before, await QueuedAsync(r.Org));
+        Assert.Equal(numbers, await NumbersAsync());
 
         // Approved without him: made, Sara and the team's members other than her told.
         var approval = await Ok(await r.Org.Admin.PostAsJsonAsync($"/api/work-requests/{request}/approve", new { assigneeIds = new[] { r.Sara.Id }, teamId = r.Team }));
@@ -472,9 +480,11 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
         await MadeAsync(approved, "Created from work request", [r.Sara], [r.Sara, r.Ali, r.Omar]);
         Assert.Equal(1, await WorkOrderCountAsync(r.Org));
 
-        // A refused form leaves no work order row either.
+        // A refused form leaves no work order row either, and no number used up.
+        numbers = await NumbersAsync();
         Assert.Equal([AliBlocked], await ErrorsAsync(await r.Org.Admin.PostAsJsonAsync("/api/work-orders", Work(r, [r.Ali.Id], asset: r.Asset)), "assigneeIds"));
         Assert.Equal(1, await WorkOrderCountAsync(r.Org));
+        Assert.Equal(numbers, await NumbersAsync());
     }
 
     /// <summary>8.4: a template's qualifications only warn: the work is made with the person on it, the form's answer and the PM's note name the gap.</summary>

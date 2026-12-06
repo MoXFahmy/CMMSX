@@ -227,12 +227,12 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     /// <summary>
-    /// A tool line's store passes the planned parts' check (<c>ActiveStoreAsync</c>), with its text: a store at a site the person isn't given, or an
-    /// inactive store, is refused on adding and on changing a line. Someone who sees both sites may plan from either, as for planned parts (spec §5
-    /// counts a store's demand from every site).
+    /// A tool line's store passes the planned parts' check, with its text: a store at a site the person isn't given, or an inactive store, is refused on
+    /// adding and on changing a line. Unlike a planned part, a tool line's store must also be at the job's site, as checking a unit out to the job needs
+    /// (R2-M4): someone who sees both sites is refused another site's store on the store field, while a planned part may still come from it.
     /// </summary>
     [SkippableFact]
-    public async Task Planned_tools_refuse_a_store_of_another_site_as_planned_parts_do()
+    public async Task Planned_tools_take_a_store_at_the_jobs_site_only()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         const string NoStore = "Choose an active store.";
@@ -260,12 +260,19 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(NoStore, await TitleAsync(await AddToolAsync(c, wo, r.Megger, store: awayStore)));
         Assert.Equal(NoStore, await TitleAsync(await PutStore(c, awayStore)));
 
-        // Active again, for someone who sees both sites: accepted for a part and for a tool, as before 0.41.0 for parts.
+        // Active again, for someone who sees both sites: accepted for a part, as before 0.41.0; refused for a tool, added or changed, on the store field.
         await DbAsync(fx, db => db.Stores.IgnoreQueryFilters().Where(s => s.Id == awayStore).ExecuteUpdateAsync(s => s.SetProperty(x => x.IsActive, true)));
         await Ok(await c.PostAsJsonAsync($"/api/work-orders/{wo}/planned-parts", new { partId = bearing, storeId = awayStore, quantity = 1m }));
-        await Ok(await PutStore(c, awayStore));
-        Assert.Equal((Guid?)awayStore, Assert.Single(await LinesAsync(wo)).StoreId);
+        const string StoreSite = "Choose a store at the job's site.";
+        Assert.Equal([StoreSite], await FieldErrorsAsync(await PutStore(c, awayStore), "storeId"));
+        Assert.Equal([StoreSite], await FieldErrorsAsync(await AddToolAsync(c, wo, r.Megger, store: awayStore), "storeId"));
+        Assert.Equal((Guid?)r.Store, Assert.Single(await LinesAsync(wo)).StoreId);
+        // The line's own store, sent back unchanged, is accepted.
+        await Ok(await PutStore(c, r.Store));
     }
+
+    private static async Task<string[]> FieldErrorsAsync(HttpResponseMessage response, string field) =>
+        JsonDocument.Parse(await Bad(response)).RootElement.GetProperty("errors").GetProperty(field).EnumerateArray().Select(m => m.GetString()!).ToArray();
 
     /// <summary>8.9, C29: two jobs on one day planning the store's only megger are both warned; moved apart, neither is. It never blocks.</summary>
     [SkippableFact]
@@ -329,7 +336,10 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
             title = "Test motor away", siteId = away, locationId = awayHall, type = "Corrective", priority = "Medium", plannedStart = Iso(day), assigneeIds = Array.Empty<Guid>(),
         })));
         await Ok(await AddToolAsync(c, here, r.Megger, 1, 1m));
-        await Ok(await AddToolAsync(c, there, r.Megger, 1, 1m, store: r.Store));
+        // The away site has no store: its line takes the default store, the one holding the tool, though at the first site (a store picked by hand
+        // must be at the job's site; the default may not be).
+        await Ok(await AddToolAsync(c, there, r.Megger, 1, 1m));
+        Assert.Equal((Guid?)r.Store, Assert.Single(await LinesAsync(there)).StoreId);
         var local = await UserAsync(fx, c, "Maintenance Manager", siteIds: [r.Org.Site]);
 
         // The away work order stays hidden from them, on its own and on the board.
@@ -388,6 +398,36 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var back = Assert.Single(tools.GetProperty("returned").EnumerateArray());
         Assert.Equal((checkout, 2.5m, 15m, 37.5m, "Fitter"), (back.GetProperty("checkoutId").GetGuid(), Num(back, "hours"), Num(back, "rate"), Num(back, "charge"),
             Str(back, "employeeName")));
+    }
+
+    /// <summary>
+    /// With no tool part the work order says tools: null (no Tools tab) and /auth/me says toolParts false. One tool part brings the tab (empty lists) to
+    /// every work order. When no part is a tool any more, a job with a line keeps its tab and a job without one goes back to none.
+    /// </summary>
+    [SkippableFact]
+    public async Task The_tools_tab_shows_only_once_something_is_set_up()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var c = org.Admin;
+        async Task<bool> ToolPartsAsync() => (await Ok(await c.GetAsync("/api/auth/me"))).GetProperty("toolParts").GetBoolean();
+        var store = Id(await Ok(await c.PostAsJsonAsync("/api/stores", new { code = "MAIN", name = "Main store", siteId = org.Site })));
+        var wo = await WorkAsync(org, "Nothing set up");
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(c, wo)).GetProperty("tools").ValueKind);
+        Assert.False(await ToolPartsAsync());
+
+        var megger = await ToolPartAsync(c, store, "IT-1", "Insulation tester", 15, "IT-1");
+        var tools = (await DetailAsync(c, wo)).GetProperty("tools");
+        Assert.Equal(["planned", "out", "returned"], tools.EnumerateObject().Select(p => p.Name));
+        Assert.All(tools.EnumerateObject(), p => Assert.Empty(p.Value.EnumerateArray()));
+        Assert.True(await ToolPartsAsync());
+
+        var planned = await WorkAsync(org, "Planned");
+        await Ok(await AddToolAsync(c, planned, megger, store: store));
+        await DbAsync(fx, db => db.Parts.IgnoreQueryFilters().Where(p => p.Id == megger).ExecuteUpdateAsync(x => x.SetProperty(p => p.IsTool, false)));
+        Assert.Single((await DetailAsync(c, planned)).GetProperty("tools").GetProperty("planned").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, (await DetailAsync(c, wo)).GetProperty("tools").ValueKind);
+        Assert.False(await ToolPartsAsync());
     }
 
     /// <summary>The board: red and amber qualification marks, the tool mark, the teams with their leads, and "people with" a qualification all week.</summary>

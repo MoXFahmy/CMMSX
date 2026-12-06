@@ -254,9 +254,9 @@ public static class PermitEndpoints
             if (company is not { IsContractor: true }) throw new DomainException(ContractorCompany);
             companyName = company.Name;
         }
-        // B2: a type that needs qualifications is held by a person from the list or a contractor company, never by a typed name.
+        // B2: a type that needs qualifications is held by a person from the list or a contractor company, never by a typed name (an error on the holder field).
         if (input.HolderEmployeeId is null && input.HolderCompanyId is null && await NeedsQualificationsAsync(db, type, ct))
-            throw new DomainException(PermitRules.NameOnlyHolder);
+            return NameOnly();
         var holder = input.HolderName.Clean() ?? employee?.FullName ?? companyName;
         var phone = input.HolderPhone.Clean() ?? employee?.Phone.Clean();
         var description = input.Description.Clean();
@@ -356,7 +356,7 @@ public static class PermitEndpoints
 
             var (validTo, validityProblem) = PermitRules.Validity(now, ReadValidTo(form["validTo"]), type.MaxValidityHours);
             if (validityProblem is not null) throw new DomainException(validityProblem);
-            await CheckQualificationsAsync(db, p, type, now, validTo, tk);
+            if (await CheckQualificationsAsync(db, p, type, now, validTo, tk) is { } nameOnly) return nameOnly;
 
             var wanted = new List<Wanted>
             {
@@ -390,20 +390,21 @@ public static class PermitEndpoints
     /// <summary>
     /// 0.41.0: a permit type that needs qualifications is issued (and re-issued) to a holder from the list or a contractor company (B2), and only while
     /// the holder employee and everyone assigned to the work hold each of them, on the organization's day of the issue and on the day the permit's
-    /// validity ends. A contractor company is not checked. Refuses with every gap named (no person twice for one qualification).
+    /// validity ends. A contractor company is not checked. Refuses with every gap named (no person twice for one qualification). A typed-name holder is
+    /// answered, not thrown: the refusal on the holder field (<see cref="NameOnly"/>), for the caller to return.
     /// </summary>
-    private static async Task CheckQualificationsAsync(CmmsDbContext db, Permit p, PermitType type, DateTimeOffset now, DateTimeOffset validTo, CancellationToken ct)
+    private static async Task<IResult?> CheckQualificationsAsync(CmmsDbContext db, Permit p, PermitType type, DateTimeOffset now, DateTimeOffset validTo, CancellationToken ct)
     {
-        if (!await NeedsQualificationsAsync(db, type, ct)) return;
-        if (p.HolderEmployeeId is null && p.HolderCompanyId is null) throw new DomainException(PermitRules.NameOnlyHolder);
+        if (!await NeedsQualificationsAsync(db, type, ct)) return null;
+        if (p.HolderEmployeeId is null && p.HolderCompanyId is null) return NameOnly();
 
         var people = new List<Guid>();
         if (p.HolderEmployeeId is { } holder) people.Add(holder);
         people.AddRange(await db.WorkOrderAssignees.AsNoTracking().Where(a => a.WorkOrderId == p.WorkOrderId).Select(a => a.EmployeeId).ToListAsync(ct));
-        if (people.Count == 0) return;
+        if (people.Count == 0) return null;
 
         var needs = await QualificationCheck.MergeAsync(db, [], [new PermitTypeNeed(type.Id, type.Name, type.NameAr, type.QualificationIds ?? [])], ct);
-        if (needs.Count == 0) return;
+        if (needs.Count == 0) return null;
         var zone = await OrganizationTime.ZoneOfAsync(db, ct);
         var problems = new List<QualificationProblem>();
         foreach (var day in new[] { OrganizationTime.Today(now, zone), OrganizationTime.Today(validTo, zone) }.Distinct())
@@ -411,7 +412,11 @@ public static class PermitEndpoints
                 if (!problems.Any(x => x.EmployeeId == problem.EmployeeId && x.QualificationId == problem.QualificationId)) problems.Add(problem);
         if (problems.Count > 0)
             throw new DomainException(string.Format(QualificationRules.PermitIssue, string.Join("; ", problems.Select(x => x.IssueItem()))));
+        return null;
     }
+
+    /// <summary>B2's refusal (0.41.0) as an error on the holder field, in the reader's language: a type that needs qualifications has a typed-name holder.</summary>
+    private static IResult NameOnly() => new Validator().When(true, "holderEmployeeId", PermitRules.NameOnlyHolder).Problem();
 
     private static bool Issuable(Permit p, PermitType type) =>
         p.Status is PermitStatus.Approved or PermitStatus.Suspended || (p.Status == PermitStatus.Requested && !type.NeedsApproval);

@@ -167,7 +167,8 @@ public class QualificationModelTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var template = new PmTask { TenantId = o.Tenant, Code = "TPL", Name = "Template" };
             var team = new Team { TenantId = o.Tenant, Code = "TM", Name = "Team" };
             var part = new Part { TenantId = o.Tenant, PartNumber = "P-1", Name = "Part", UnitOfMeasure = "ea" };
-            db.AddRange(type, template, team, part);
+            var schedule = new PmSchedule { TenantId = o.Tenant, Code = "PM-Q", Name = "Schedule", SiteId = o.Site, PmTaskId = template.Id, StartDate = Today };
+            db.AddRange(type, template, team, part, schedule);
             await db.SaveChangesAsync();
             return 0;
         });
@@ -182,6 +183,7 @@ public class QualificationModelTests(ApiFixture fx) : IClassFixture<ApiFixture>
             var part = await db.Parts.AsNoTracking().SingleAsync(p => p.PartNumber == "P-1");
             Assert.False(part.IsTool);
             Assert.Null(part.ToolRate);
+            Assert.False((await db.PmSchedules.AsNoTracking().SingleAsync(x => x.Code == "PM-Q")).AddTeamMembers); // saved and read back
             return 0;
         });
     }

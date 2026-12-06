@@ -374,6 +374,18 @@ public sealed class Validator
         return this;
     }
 
+    /// <summary>Adds the other validator's errors under the field names <paramref name="field"/> gives them, each message once a field.</summary>
+    public Validator Merge(Validator other, Func<string, string> field)
+    {
+        foreach (var (name, messages) in other._errors)
+        {
+            var to = field(name);
+            foreach (var m in messages)
+                if (!_errors.TryGetValue(to, out var known) || !known.Contains(m)) Add(to, m);
+        }
+        return this;
+    }
+
     public IResult Problem() => Results.ValidationProblem(_errors.ToDictionary(k => k.Key, v => v.Value.Select(m => Translator.T(m)).ToArray()),
         title: Translator.T("One or more validation errors occurred."));
 }

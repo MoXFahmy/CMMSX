@@ -92,13 +92,14 @@ public static class PlanningEndpoints
             var v = ToolPlan.CheckLine(i);
             if (!v.IsValid) return v.Problem();
             if (await ToolPartProblemAsync(db, i.PartId, ct) is { } notTool) return notTool.Problem();
+            if (i.StoreId is { } chosen && await ToolStoreProblemAsync(db, chosen, w.SiteId, ct) is { } away) return away.Problem();
             var sequences = await db.WorkOrderTools.Where(x => x.WorkOrderId == id).Select(x => x.Sequence).ToListAsync(ct);
             if (sequences.Count >= ToolPlan.MaxLines) throw new DomainException(ToolRules.TooManyTools);
             var line = new WorkOrderTool
             {
                 WorkOrderId = id, PartId = i.PartId, Quantity = i.Quantity, PlannedHours = i.PlannedHours is { } h ? Math.Round(h, 2) : null, Notes = Notes(i.Notes),
                 Sequence = sequences.DefaultIfEmpty(0).Max() + 1,
-                StoreId = i.StoreId is { } sid ? await ActiveStoreAsync(db, sid, ct) : await Planning.DefaultStoreAsync(db, i.PartId, w.SiteId, ct),
+                StoreId = i.StoreId ?? await Planning.DefaultStoreAsync(db, i.PartId, w.SiteId, ct),
             };
             db.WorkOrderTools.Add(line);
             await db.SaveChangesAsync(ct);
@@ -108,17 +109,19 @@ public static class PlanningEndpoints
         // A null store keeps the line's current store.
         g.MapPut("/tools/{lineId:guid}", async (Guid id, Guid lineId, WorkOrderToolInput i, CmmsDbContext db, CancellationToken ct) =>
         {
-            if (await PlannableAsync(db, id, ct) is null) return Results.NotFound();
+            var w = await PlannableAsync(db, id, ct);
+            if (w is null) return Results.NotFound();
             var line = await db.WorkOrderTools.FirstOrDefaultAsync(x => x.Id == lineId && x.WorkOrderId == id, ct);
             if (line is null) return Results.NotFound();
             var v = ToolPlan.CheckLine(i);
             if (!v.IsValid) return v.Problem();
             if (i.PartId != line.PartId && await ToolPartProblemAsync(db, i.PartId, ct) is { } notTool) return notTool.Problem();
+            if (i.StoreId is { } chosen && chosen != line.StoreId && await ToolStoreProblemAsync(db, chosen, w.SiteId, ct) is { } away) return away.Problem();
             line.PartId = i.PartId;
             line.Quantity = i.Quantity;
             line.PlannedHours = i.PlannedHours is { } h ? Math.Round(h, 2) : null;
             line.Notes = Notes(i.Notes);
-            if (i.StoreId is { } sid) line.StoreId = await ActiveStoreAsync(db, sid, ct);
+            if (i.StoreId is { } sid) line.StoreId = sid;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { line.Id });
         });
@@ -194,6 +197,17 @@ public static class PlanningEndpoints
     {
         var isTool = await db.Parts.AsNoTracking().Where(p => p.Id == partId).Select(p => (bool?)p.IsTool).FirstOrDefaultAsync(ct) ?? throw new DomainException("Part not found.");
         return isTool ? null : new Validator().When(true, "partId", ToolRules.NotATool);
+    }
+
+    /// <summary>
+    /// A tool line's chosen store (0.41.0): active and visible to the person (else the planned parts' error), and at the job's site, as checking a unit
+    /// out to the job will need (<see cref="ToolRules.WrongSite"/>); another site's store is a problem on the store field.
+    /// </summary>
+    private static async Task<Validator?> ToolStoreProblemAsync(CmmsDbContext db, Guid storeId, Guid siteId, CancellationToken ct)
+    {
+        var site = await db.Stores.AsNoTracking().Where(s => s.Id == storeId && s.IsActive).Select(s => (Guid?)s.SiteId).FirstOrDefaultAsync(ct)
+                   ?? throw new DomainException("Choose an active store.");
+        return site == siteId ? null : new Validator().When(true, "storeId", ToolRules.StoreSite);
     }
 
     private static Validator Validate(PlannedPartInput i) => new Validator()

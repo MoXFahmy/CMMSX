@@ -288,11 +288,15 @@ public static class ToolPlan
         if (mine.Count == 0) return [];
         var partIds = mine.Select(l => l.PartId).Distinct().ToList();
         var storeIds = mine.Select(l => l.StoreId).Distinct().ToList();
-        // The other active work planning these tools at these stores, on whatever day and at whatever site (spec §5; one lift for the whole query, so the
-        // joined work orders are read at every site too); their job day is worked out below. Only their counts reach the text.
+        var (today, asked) = (await TodayAsync(db, ct), days.Values.Distinct().Select(d => (DateOnly?)d).ToList());
+        var withToday = asked.Contains(today);
+        // The other active work planning these tools at these stores at whatever site (spec §5; one lift for the whole query, so the joined work orders are
+        // read at every site too), on the days asked: a job day is its planned start or due day when later than today, else today (QualificationRules.JobDay).
         var others = await (from l in db.WorkOrderTools.AllSites().AsNoTracking()
                             where partIds.Contains(l.PartId) && l.StoreId != null && storeIds.Contains(l.StoreId.Value) && !ids.Contains(l.WorkOrderId)
                             join w in db.WorkOrders.AsNoTracking().Where(w => Active.Contains(w.Status)) on l.WorkOrderId equals w.Id
+                            where (withToday && ((w.PlannedStart ?? w.DueDate) == null || (w.PlannedStart ?? w.DueDate) <= today))
+                                  || ((w.PlannedStart ?? w.DueDate) > today && asked.Contains(w.PlannedStart ?? w.DueDate))
                             select new { l.WorkOrderId, l.PartId, StoreId = l.StoreId!.Value, l.Quantity, w.PlannedStart, w.DueDate }).ToListAsync(ct);
         // The store's units in store, whatever their site (spec §5): counted only.
         var supply = (await db.Assets.AllSites().AsNoTracking()
@@ -300,7 +304,6 @@ public static class ToolPlan
                             && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null)
                 .GroupBy(a => new { PartId = a.PartId!.Value, StoreId = a.StoreId!.Value }).Select(g => new { g.Key.PartId, g.Key.StoreId, Units = g.Count() }).ToListAsync(ct))
             .ToDictionary(x => (x.PartId, x.StoreId), x => x.Units);
-        var today = others.Count == 0 ? default : await TodayAsync(db, ct);
         var demand = mine.Select(l => new ToolDemand(l.WorkOrderId, l.PartId, l.StoreId, days[l.WorkOrderId], l.Quantity))
             .Concat(others.Select(l => new ToolDemand(l.WorkOrderId, l.PartId, l.StoreId, QualificationRules.JobDay(l.PlannedStart, l.DueDate, today), l.Quantity)));
         var shortages = ToolRules.Shortages(demand, supply).ToDictionary(s => (s.PartId, s.StoreId, s.Day));
@@ -331,4 +334,60 @@ public static class ToolPlan
 
     private static async Task<DateOnly> TodayAsync(CmmsDbContext db, CancellationToken ct) =>
         OrganizationTime.Today(DateTimeOffset.UtcNow, await OrganizationTime.ZoneOfAsync(db, ct));
+
+    // ---------------- Set up ----------------
+
+    /// <summary>
+    /// "The organization has a tool part": the gate of the work order's Tools tab and the web's Tools button. One query, asked once for the life of a
+    /// context and remembered as <see cref="FourC.Cmms.Api.Features.Qualifications.QualificationCheck.AnySetUpAsync"/> is, so a request that shows many
+    /// work orders pays one query in all; a part this context adds or changes is seen (the answer is asked again).
+    /// </summary>
+    public static async Task<bool> AnyToolPartsAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        var memo = SetUpOf(db);
+        return memo.Parts ??= await db.Parts.AnyAsync(p => p.IsTool, ct);
+    }
+
+    /// <summary>
+    /// "Some work has a tool line or a checkout" (planned, out or returned), in the reader's sites: asked only when no part is a tool any more, so a job
+    /// planned before its part stopped being a tool keeps its tab. Remembered for the context like <see cref="AnyToolPartsAsync"/>.
+    /// </summary>
+    public static async Task<bool> AnyToolLinesAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        var memo = SetUpOf(db);
+        return memo.Lines ??= await db.WorkOrderTools.AnyAsync(ct) || await db.ToolCheckouts.AnyAsync(c => c.WorkOrderId != null, ct);
+    }
+
+    private static SetUpMemo SetUpOf(CmmsDbContext db)
+    {
+        var memo = SetUp.GetValue(db, SetUpMemo.Watching);
+        if (memo.Tenant != db.CurrentTenantId) (memo.Tenant, memo.Parts, memo.Lines) = (db.CurrentTenantId, null, null);
+        return memo;
+    }
+
+    private static readonly ConditionalWeakTable<CmmsDbContext, SetUpMemo> SetUp = new();
+
+    /// <summary>
+    /// The remembered answers for one context, each forgotten whenever the context tracks an entity of its kind or one changes state (a part; a tool line
+    /// or a checkout). The change tracker is never read. The context is scoped, so an answer lives no longer than one request.
+    /// </summary>
+    private sealed class SetUpMemo
+    {
+        public Guid? Tenant;
+        public bool? Parts;
+        public bool? Lines;
+
+        public static SetUpMemo Watching(CmmsDbContext db)
+        {
+            var memo = new SetUpMemo();
+            void Seen(object entity)
+            {
+                if (entity is Part) memo.Parts = null;
+                else if (entity is WorkOrderTool or ToolCheckout) memo.Lines = null;
+            }
+            db.ChangeTracker.Tracked += (_, e) => Seen(e.Entry.Entity);
+            db.ChangeTracker.StateChanged += (_, e) => Seen(e.Entry.Entity);
+            return memo;
+        }
+    }
 }

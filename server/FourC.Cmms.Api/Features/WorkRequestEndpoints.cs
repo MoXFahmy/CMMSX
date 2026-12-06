@@ -174,7 +174,12 @@ public static class WorkRequestEndpoints
             if (r is null) return Results.NotFound();
             if (r.Status != WorkRequestStatus.New) throw new DomainException("Only new requests can be approved.");
             var qualifications = QualificationOutcome.None; // the warnings of the qualifications check (0.41.0), shown after saving as the form's are
-            var (v, wo) = await AtomicallyAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token, o => qualifications = o), ct);
+            (Validator V, WorkOrder? Wo) approved;
+            // Someone without a qualification a permit type of the job needs refuses the approval (0.41.0, B1). The catch sits outside the transaction,
+            // which has rolled back and dropped what it had tracked: no work order, no work order number used up, and the request keeps waiting.
+            try { approved = await Atomic.RunAsync(db, token => ApproveCoreAsync(db, ctx, mail, r, input, null, token, o => qualifications = o), ct); }
+            catch (QualificationBlockedException blocked) { return blocked.ToValidator().Problem(); }
+            var (v, wo) = approved;
             if (!v.IsValid) return v.Problem();
             return Results.Ok(new { workOrderId = wo!.Id, wo.Number, qualificationWarnings = qualifications.Warnings.Select(m => Translator.T(m)).ToList() });
         }).RequirePermission(Permissions.RequestsManage);
@@ -249,9 +254,9 @@ public static class WorkRequestEndpoints
     /// <summary>
     /// Approves a new request into a work order (the caller holds the transaction). The work order takes the request's place, deadline,
     /// stop, access windows and "only while stopped". <paramref name="autoNote"/>: approved automatically by its type (decided by nobody).
-    /// Approved by a person, a qualifications refusal (0.41.0) answers the validator and no work order: the caller must not save afterwards, since
-    /// only the work order leaves the context (its steps and safety copy stay tracked, unsaved). <paramref name="onQualifications"/>: the check's
-    /// warnings, for the approver's answer.
+    /// Approved by a person, a qualifications refusal (0.41.0) throws <see cref="QualificationBlockedException"/> out of the caller's transaction, which
+    /// rolls back (the work order number included); the caller answers it outside (<see cref="Atomic.RunAsync{T}"/>). Approved automatically, the check
+    /// never refuses. <paramref name="onQualifications"/>: the check's warnings, for the approver's answer.
     /// </summary>
     internal static async Task<(Validator V, WorkOrder? Wo)> ApproveCoreAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, WorkRequest r, ApproveInput input,
         string? autoNote, CancellationToken ct, Action<QualificationOutcome>? onQualifications = null)
@@ -266,25 +271,13 @@ public static class WorkRequestEndpoints
         var v = await WorkOrderEndpoints.ValidateAsync(woInput, db, ct, before: new Places.Place(r.SiteId, r.LocationId, r.AssetId));
         if (!v.IsValid) return (v, null);
         // The request's stop (if it said the asset is down) carries over: completing the work order ends it.
-        // Approved by a person, the qualifications check refuses someone without one a permit type of the job needs (0.41.0, B1); approved
-        // automatically, nobody is there to ask, so they would be left off. A refusal happens before anything is saved or queued: the work order
-        // leaves the context and the request keeps waiting, so the caller's transaction commits nothing of it (F14).
-        WorkOrder? made = null;
-        WorkOrder created;
-        try
+        // Approved by a person, the qualifications check refuses someone without one a permit type of the job needs (0.41.0, B1): the refusal is thrown
+        // before anything is queued, and the caller's transaction rolls back (F14). Approved automatically, nobody is there to ask, so they would be left off.
+        var created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
         {
-            created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
-            {
-                made = w;
-                w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
-                w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
-            }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background, onQualifications: onQualifications);
-        }
-        catch (QualificationBlockedException blocked)
-        {
-            if (made is not null) db.WorkOrders.Remove(made);
-            return (blocked.ToValidator(), null);
-        }
+            w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
+            w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
+        }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background, onQualifications: onQualifications);
         r.Status = WorkRequestStatus.Approved; r.WorkOrderId = created.Id; r.DecidedAt = DateTimeOffset.UtcNow;
         r.DecisionNote = autoNote ?? input.Note.Clean(); r.DecidedById = autoNote is null ? ctx.UserId : null;
         // Approved automatically: nobody decided, so the requester (who raised it) still hears it was approved.
