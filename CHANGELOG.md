@@ -19,14 +19,14 @@ permissions, no new stack parameters and no new secrets. Guide: [docs/QUALIFICAT
   before the end a person is reminded. Each person has **records** with an issue date, an expiry (the last valid day), a number, who issued it and **files**. A renewal
   is a new record. **People › Crew types** lists the kinds of crew and the qualifications their members should hold. At most 300 qualifications and 100 crew types.
 - **A permit type, a work template and a work order can list the qualifications they need** (up to 10). A permit type's list is **required**; the others warn. Someone
-  without a required qualification **can't be put on the job**: the work order is not made, **and no work order number is used up**. People left off by a PM run or the phone
+  without a required qualification **can't be put on the job**: the work order is not made (or the request is not approved), **and no work order number is used up**. People left off by a PM run or the phone
   are named in a note on the work order. There is no override.
 - **Permits.** A permit of a type that needs qualifications is issued only when its holder and everyone on the job hold each one on the day of issue and on the day the
   permit ends. The holder must be picked from your people or a contractor company; contractors are not checked.
 - **Teams** have a **lead** and a **crew type**. A work order's **Add the team's members** and the planning board's team drop put the team's active members who work at
   the job's site on the job. A PM schedule can do the same for every work order it makes.
 - **Tools.** Mark a serial part as a tool, set its hourly charge, and use **Inventory › Tools** to check units out, return them, mark them lost and change the hours of a
-  return. A work template and a work order can **plan tools**; CMX warns when a day plans more units at a store than it has.
+  return. A work template and a work order can **plan tools**; a store chosen on a work order must be at the job's site. CMX warns when a day plans more units at a store than it has.
 - **Reminder settings (optional).** A background job sends the qualification and overdue-tool messages. It is on by default and can be changed in the app's
   configuration: `Reminders:AutoRun` (default `true`; `false` turns it off) and `Reminders:IntervalMinutes` (default `15`, at least 1). It starts two minutes
   after the app starts (`Reminders:StartDelaySeconds`, default 120). These are app settings, not stack parameters.
@@ -37,13 +37,14 @@ permissions, no new stack parameters and no new secrets. Guide: [docs/QUALIFICAT
 
 ### For everyone
 - People get an e-mail and a phone message before a qualification ends and after it ended, and the holder of a tool is told when it is overdue.
-- On a work order, **Qualifications needed** shows what the job needs and who lacks it. **Crew hours** logs the same hours for several people at once.
+- On a work order, **Qualifications needed** shows what the job needs and who lacks it. **Crew hours** logs the same hours for several people at once, with a person's own hours in their row when they differ.
 - On the phone: **My qualifications**, **My tools**, a job's **Tools**, and **Whole crew** in the hours sheet. Check-outs and returns work offline.
 
 ### Things to know
 - The Expiring qualifications report and the bell count active people only. Anonymised people are left out.
 - Shortage warnings count the work of every site, so they are not limited by your site filter.
-- The server ignores notes on tool actions.
+- Notes typed on the web when a tool is checked out, returned or marked lost are kept on the checkout (up to 300 characters). The phone has no notes field on tool actions.
+- The phone's **My qualifications** and **My tools** buttons, and the web's **Tools** tab and Inventory **Tools** button, appear only once qualifications or tools are set up.
 - A lost tool that is found is registered as a new unit with a serial number that differs from the old one, because scrapped serial numbers still count.
 - The phone shows tool times in its own time zone until it has been online once. Its due-back picker allows up to 29 days; the server allows 30.
 

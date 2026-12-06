@@ -279,13 +279,16 @@ with the time it really happened; on the next sync the office sees those times.
 
 ## Qualifications, tools and the crew (0.41.0)
 
-Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). Nothing here shows until your organization sets up qualifications or tool parts.
+Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). The home screen's **My qualifications** shows once you have a qualification recorded,
+and **My tools** once you hold a tool or one of your jobs has tools planned or out. A job's **Tools** shows once it has tools planned or out. Until then these
+screens look as they did before.
 
 - **My qualifications.** Your own licences, certificates and training: the number, the issue date, **Valid until** and your files. The list is kept for
-  offline use. The files open when you have signal. You can't change a record on the phone; ask the office.
-- **My tools.** The tools out to you, with the job each is for and when it is due back. *Out to {name}* shows who has a tool when it isn't you.
+  offline use. Names are shown in your language and sorted by it, offline too. The files open when you have signal. You can't change a record on the phone; ask the office.
+- **My tools.** The tools out to you, with the job each is for and when it is due back.
+- **Parts.** A tool part's page in Stock shows each unit *In the crib* or *Out to {name}*.
 - **Tools on a job.** A job shows its **planned tools** and the tools **out** on it now. *Check out* offers the units of a planned tool that are in the crib at the job's
-  site; *Return* asks for the hours used. This needs the permission *Transact inventory*. A tool returned without a job is not charged: "Hours are not charged: this tool was not out for a job."
+  site; *Return* asks for the hours used, in steps of 0.25. This needs the permission *Transact inventory*. The phone has no notes field on tool actions. A tool returned without a job is not charged: "Hours are not charged: this tool was not out for a job."
 - **Whole crew.** In the hours sheet, **Whole crew** logs the same hours for each person you tick, at their own rate. Team leads and people with *Log hours for others* see it.
 - Check-outs, returns and crew hours work **offline**. They wait in the queue and go when the phone is online.
 - **Times.** Until the phone has been online once, a tool's times are shown in the phone's own time zone, not the organization's.

@@ -93,14 +93,14 @@ When a qualification is in both, the required one wins. Only active qualificatio
 
 | Where someone is put on a job | A required qualification (permit type) | A warning qualification (job's own list) |
 |---|---|---|
-| A person creates a work order, changes its people or drops a card on the planning board | Refused | Allowed, with a warning |
+| A person creates a work order, approves a request by hand, changes a job's people (one job, bulk or a work group) or drops a card on the planning board | Refused | Allowed, with a warning |
 | Add the team's members to a job | Left off, and named | Kept, with a warning |
 | A PM run or a job made on the phone (a background create) | Left off, and named in a note on the work order | Kept, with a warning in the note |
 | Editing a PM schedule | A warning that the person will be left off generated work | A warning |
 | A crew type's list, on a team | A warning on the team: members who lack it | A warning on the team |
 
-A refused create makes **nothing**: no work order, no e-mail, no phone message. **A refused create also does not use up a work order number**: the number is
-given back, so there is no gap in your numbers. A job nobody is assigned to is never checked.
+A refused create makes **nothing**: no work order, no e-mail, no phone message. **A refused create also does not use up a work order number**, whether it is a
+new work order or a request approved by hand: the number is given back, so there is no gap in your numbers. A job nobody is assigned to is never checked.
 
 ### The messages in full
 
@@ -123,6 +123,7 @@ A permit type that needs qualifications is checked again when its permit is **is
 - The holder and everyone assigned to the job must hold each qualification **on the day of issue and on the day the permit's validity ends**.
 - If anyone does not, the issue is refused and the message names every person and qualification. Nobody is named twice for one qualification.
 - The holder must be **picked from your people or from a contractor company**. A holder typed as a name only is refused with "Choose the holder from your people or a contractor company."
+  The message shows on the holder's person field, both when the permit is requested and when it is issued.
 - A **contractor company** is not checked, because CMX does not keep a contractor's qualifications. The permit page says so: "A contractor's qualifications aren't kept in CMX. Check them before you sign."
 
 A permit type with no qualifications is issued as before. The rest of the permit is in [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
@@ -151,7 +152,8 @@ A **PM schedule** can do it for every work order it makes. Choose a team on the 
 ### Hours for the whole crew
 
 On a work order, press **Crew hours**. Tick the people, enter the date, the hours and the overtime hours, and press **Log hours**. Each person gets their own
-entry at their own rate. You can change one person's hours in their row. Only people on the job's crew can be ticked. At most 100 people at once.
+entry at their own rate. You can give one person their own hours or overtime in their row; leave it blank to use the hours above. If a person's own hours
+are refused, the message shows on their row. Only people on the job's crew can be ticked. At most 100 people at once.
 
 On the phone, the team lead (or anyone with *Log hours for others*) sees **Whole crew** in the hours sheet.
 
@@ -187,7 +189,8 @@ Press **Return**. CMX suggests the **hours used**: the time the tool was out, ro
 - In steps of 0.25.
 - No more than the time the tool was out.
 
-When the tool is returned from a job, CMX adds a **cost line to the work order**: "Tool: {tool} ({unit})", the hours, and the part's hourly charge as it was when the tool went out. **The server ignores notes on tool actions**; there is no note field to fill in.
+When the tool is returned from a job, CMX adds a **cost line to the work order**: "Tool: {tool} ({unit})", the hours, and the part's hourly charge as it was when the tool went out.
+**Notes** typed on the web when a tool is checked out, returned or marked lost (up to 300 characters) are kept on the checkout and shown in the unit's checkouts. The phone has no notes field.
 
 - A tool returned without a job is not charged. The screen says "Hours are not charged: this tool was not out for a job."
 - If the work order is closed, nothing is charged: "Not charged: the work order is closed."
@@ -210,6 +213,9 @@ and a phone message. The bell shows **N tools are overdue** to people who can se
 
 A **work template** and a **work order** can plan tools: a tool, 1 to 10 units, and 0 to 1,000 planned hours for each unit, with the store it would come from.
 At most 30 tools. A work order made from a template gets a copy of its tool lines.
+
+On a work order, a store you choose must be **at the job's site**: "Choose a store at the job's site." With no store chosen, CMX picks one: the site's default
+store, else the store with the most units of the tool, the job's own site first. A line keeps its store when you change only its quantity, hours or notes.
 
 Planning tools shows the **planned tool cost** in the work order's plan. It does not take any unit out of the crib.
 
@@ -271,5 +277,5 @@ These are left for 0.41.x and later:
 - **No contractor qualifications.** A contractor company's licences are not kept. The permit page tells the issuer to check them.
 - **No editing of records on the phone.** The phone shows your own records. People with *Manage people* change them on the web.
 - **No reservation of a particular unit.** Planning a tool reserves no unit. The crib chooses the unit at check-out.
-- **No notes on tool actions.** The server ignores them.
+- **No notes on the phone's tool actions.** The phone has no notes field; notes are typed on the web.
 - **No charge by the minute.** Hours are in quarter hours.

@@ -413,7 +413,9 @@ A record's files are attachments with `entityType` = `EmployeeQualification` and
 **Teams and schedules.** `POST /api/teams` and `PUT /api/teams/{id}` take `leadEmployeeId` and `crewTypeId` and answer them (with `leadName`). Send
 `managesCrew: true` for the two to be saved; a page that doesn't send it leaves them as they are, and a lead who is no longer a member is cleared. The lead must be an
 active member ("The lead must be a member of the team."). The crew type must be active ("Choose an active crew type."). `POST` and `PUT /api/pm-schedules`
-take `addTeamMembers` (needs a `teamId`: "Choose a team to add its members.") and answer it. Work templates (`/api/pm-tasks`) and work orders take
+take `addTeamMembers` (needs a `teamId`: "Choose a team to add its members.") and answer it. The answers of `POST`/`PUT /api/teams` have `warnings: [text]`
+(the lead or members who lack a qualification of the crew type; never a refusal), and the `warnings` of `POST`/`PUT /api/pm-schedules` now also say who
+would be left off the work it makes for a missing qualification. Work templates (`/api/pm-tasks`) and work orders take
 `qualificationIds`, up to 10, an empty list meaning none. Permit types take `qualificationIds` too. Parts take `isTool` and `toolRate` (0 to 100,000).
 
 **The check.** `POST /api/qualifications/check` takes `{ workOrderId, pmTaskId, assetId, siteId, qualificationIds, employeeIds, day }` and answers what
@@ -427,8 +429,11 @@ today. At most 100 people per call. The screens use it before you press Save. `w
 |---|---|
 | `POST /api/work-orders` and `PUT /api/work-orders/{id}` | A person who sets `assigneeIds` is checked. If a permit type the job needs blocks anyone, the call is **refused with 400**, nothing is saved, and **no work order number is used**. The answer to a create has `qualificationWarnings: [text]`. |
 | `POST /api/work-orders/{id}/team-members` | `{ teamId, day }`: adds the team's active members who work at the job's site, then checks them. Answers `{ added, eligible, leftOff: [text], warnings: [text], message }`. `workorders.edit`. Not on closed work. |
-| `POST /api/work-orders/{id}/labor/crew` | Hours for several people at once: `{ workDate, hours, overtimeHours, rows: [{ employeeId, hours, overtimeHours }], notes }`; a row's missing figure is the entry's own. Up to 100 rows ("Choose at most 100 people."), all from the job's crew ("Choose people from this job's crew."). `workorders.execute`. |
-
+| `POST /api/work-orders/{id}/labor/crew` | Hours for several people at once: `{ workDate, hours, overtimeHours, rows: [{ employeeId, hours, overtimeHours }], notes }`; a row's missing figure is the entry's own. Up to 100 rows ("Choose at most 100 people."), all from the job's crew ("Choose people from this job's crew."). Every row is checked before anything is saved: a refusal of a row that sent its own hours is keyed `rows[i].hours` (`i` in the order sent), a refusal of the shared hours is keyed `hours`, once. `workorders.execute`. |
+| `POST /api/work-requests/{id}/approve` | A request approved by hand is checked like a create: a block is **refused with 400**, no work order is made and **no work order number is used**. The answer gains `qualificationWarnings: [text]`. Approval in the background never refuses: the blocked are left off, with a note. |
+| `POST /api/work-orders/bulk` | Adding technicians checks each job: a job where someone is blocked is listed in `skipped` with the reason, and the answer gains `warnings: [{ id, number, reason }]`, the jobs updated with someone who lacks a qualification that only warns. |
+| `POST /api/work-groups/{id}/assign` | Each job is checked: the answer gains `skipped: [{ number, reason }]` (a job a person was refused on) and `warnings: [{ number, reason }]`, besides `assigned` and `message`. |
+| `POST /api/planning/move` and `POST /api/planning/take` | Moving a card to another person or day, or taking a job, is checked on the job day first: a block is **refused with 400** and nothing changes; a warning joins the answer's `warning`. |
 | `PUT /api/work-orders/{id}/qualifications` | The qualifications the work needs besides its permit types' (the work order's own list): `{ qualificationIds, rowVersion }`. The list is saved as sent (an empty list means none). At most 10 ("At most 10 qualifications."), but the limit and the "unknown qualification" check apply **only to ids the edit adds**, so a longer saved list, or one with a since-deleted id, can always be cut down. It never refuses on people: the answer `{ id, qualificationIds, rowVersion, qualificationWarnings: [text] }` warns about people **already on the job** who lack a qualification just added, on the job day; what was there before is not checked again, and a qualification a required permit type also needs stays a required need. A stale `rowVersion` is 409. Not on closed or cancelled work. `workorders.edit`. |
 | `POST /api/planning/team` | The planning board's team drop: `{ workOrderId, teamId, day }`. The same as `team-members`, after checking the people already on the work for the new `day` (a block refuses first, with nothing changed). Answers `{ added, eligible, leftOff, warnings, message, warning }`. `workorders.edit`. |
 
@@ -437,24 +442,26 @@ PM generation, the phone and other background creates never refuse: the blocked 
 **Permits.** `POST /api/work-orders/{id}/permits` takes `holderEmployeeId` or `holderCompanyId` (as before, plus `holderName` and `holderPhone`). Issuing or re-issuing a permit of a
 type that has qualifications is refused unless the holder is one of the two and the holder and everyone assigned hold each qualification on the issue day and on
 the day the validity ends ("This permit can't be issued while people on the job lack a qualification it needs: ..."). A permit's answer has
-`needsQualifications` and `contractorNote`.
+`needsQualifications` and `contractorNote`. On a type with qualifications, a holder typed as a name only is refused with 400 and the field error
+`holderEmployeeId` ("Choose the holder from your people or a contractor company."), when the permit is requested and when it is issued.
 
 **Tools**
 
 | Call | What it does |
 |---|---|
 | `GET /api/tools?storeId=&state=&partId=` | One row per tool unit, in the crib, out, overdue, at repair or lost: `{ unitId, partId, partNumber, partName, unitNumber, serialNumber, storeId, storeCode, storeName, state, holder, employeeId, workOrderId, workOrderNumber, outAt, dueBackAt, lostAt, checkoutId }`. `state` is `inCrib`, `out`, `overdue`, `atRepair` or `lost`. `inventory.view`. |
-| `GET /api/tools/units/{unitId}/checkouts` | A unit's checkouts, newest first, with `hours`, `rate`, `charge`, `state` and `rowVersion`. `inventory.view`. |
-| `POST /api/tools/{unitId}/checkout` | `{ employeeId, workOrderId, dueBackAt, notes }`: a person, a job or both ("Check the tool out to a person, a job or both."). The job must be open and at the tool's site. Without `dueBackAt` it is due at 23:59 on the day it went out (the organization's time zone), or the next day when that has passed. At most 30 days ahead, not in the past. Answers `{ id, outAt, dueBackAt, rowVersion }`. `inventory.transact`. |
-| `POST /api/tools/checkouts/{id}/return` | `{ hours, notes, rowVersion }`. Without `hours` it is the time out in quarter hours, at most 12 a day. Hours are in steps of 0.25 and not more than the time out. Writes the work order's cost line "Tool: {tool} ({unit})" (quantity = hours, unit cost = the rate at check-out), unless the work order is closed or there is no job. Answers `{ id, hours, charge, note, rowVersion }`. `notes` is ignored. `inventory.transact`. |
+| `GET /api/tools/units/{unitId}/checkouts` | A unit's checkouts, newest first, with `hours`, `rate`, `charge`, `state`, `notes` and `rowVersion`. `inventory.view`. |
+| `POST /api/tools/{unitId}/checkout` | `{ employeeId, workOrderId, dueBackAt, notes }`: a person, a job or both ("Check the tool out to a person, a job or both."). The job must be open and at the tool's site. Without `dueBackAt` it is due at 23:59 on the day it went out (the organization's time zone), or the next day when that has passed. At most 30 days ahead, not in the past. `notes`, up to 300 characters, are kept on the checkout. Answers `{ id, outAt, dueBackAt, rowVersion }`. `inventory.transact`. |
+| `POST /api/tools/checkouts/{id}/return` | `{ hours, notes, rowVersion }`. Without `hours` it is the time out in quarter hours, at most 12 a day. Hours are in steps of 0.25 and not more than the time out. Writes the work order's cost line "Tool: {tool} ({unit})" (quantity = hours, unit cost = the rate at check-out), unless the work order is closed or there is no job. Answers `{ id, hours, charge, note, rowVersion }`. `notes` are added to the checkout's notes (300 characters in all). `inventory.transact`. |
 | `POST /api/tools/checkouts/{id}/lost` | The same body. Scraps the unit and charges the hours so far. `inventory.transact`. |
 | `PUT /api/tools/checkouts/{id}` | `{ hours, rowVersion }`: changes the hours of a return, and its cost line, until the work order closes. `inventory.transact`. |
 
 Cost lines from a return carry `toolCheckoutId` and can't be edited or deleted through the cost calls ("This cost comes from returning a tool. Change the return on the tool instead."). A lost tool that is found is registered as a **new** unit with a serial number that differs from the old one.
 
 **The bell and the phone.** `GET /api/alerts` has `qualificationsEnding` (`people.manage`: records ending within 30 days ahead or 30 days back, active people and active qualifications only) and `toolsOverdue` (`inventory.view`). The phone bundle has
-`myQualifications` (the record that matters today for each of my active qualifications, with my state), `myTools` (tools out to me) and, on each job, `tools.out`,
-`crewLeadId`, and a `logCrew` flag in the person's rights; `tools` among the rights is *Transact inventory*.
+`myQualifications` (the record that matters today for each of my active qualifications, with my state, and both `name` and `nameAr` so the phone picks and sorts
+in its own language), `myTools` (tools out to me) and, on each job, `tools.out`, `crewLeadId` (only when the job's team is active and its lead is still a member),
+and a `logCrew` flag in the person's rights; `tools` among the rights is *Transact inventory*. The phone sends no notes on tool actions.
 
 **Messages.** The sentences of the check are in [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md#the-messages-in-full), all in the reader's language.
 
@@ -467,8 +474,8 @@ no unit. Its **planned cost** is hours × quantity × the part's hourly rate.
 | Call | What it does |
 |---|---|
 | `POST /api/pm-tasks`, `PUT /api/pm-tasks/{id}` | Take `tools: [{ partId, quantity, plannedHours }]`, one line per part; left out on a change = kept. `GET /api/pm-tasks/{id}` answers `tools` (with `rate` and `plannedCost`) and `toolsCost`. `pm.manage`. |
-| `POST /api/work-orders/{id}/tools` | Adds a line: `{ partId, storeId, quantity, plannedHours, notes }`; no `storeId` = the site's default store. Answers `{ id }`. `workorders.edit` and `inventory.view`. |
-| `PUT /api/work-orders/{id}/tools/{lineId}` | Changes a line (same body; no `storeId` keeps the line's store). |
+| `POST /api/work-orders/{id}/tools` | Adds a line: `{ partId, storeId, quantity, plannedHours, notes }`. A `storeId` must be an active store you can see at the job's site (400 on `storeId`: "Choose a store at the job's site."); no `storeId` = a default store: the site's default store, else the store with the most units of the tool, the job's site first. Answers `{ id }`. `workorders.edit` and `inventory.view`. |
+| `PUT /api/work-orders/{id}/tools/{lineId}` | Changes a line (same body; no `storeId` keeps the line's store). A changed `storeId` is checked as on a new line; the line's own store is accepted as it is. |
 | `DELETE /api/work-orders/{id}/tools/{lineId}` | Removes a line. |
 
 The three work-order calls are refused on work that is no longer open ("This work order is no longer open, so its plan can't change. Reopen it first."),
@@ -476,7 +483,8 @@ as planned parts are. A work order made from a template, by PM generation (a rou
 split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) gets the lines.
 
 **Changes to existing calls (0.41.0).** Without planned tools, qualifications or teams every figure and card is as before.
-- `GET /api/work-orders/{id}` has `tools { planned, out, returned }`:
+- `GET /api/work-orders/{id}` has `tools { planned, out, returned }`, or `tools: null` while the organization has no tool part and the job has no tool
+  planned, out or returned (the screens then show no Tools tab):
   - `planned` lines: `{ id, partId, partNumber, partName, storeId, storeCode, quantity, plannedHours, rate, plannedCost, shortage, notes }`. `shortage` is
     "Short of {0} on {1}: {2} planned, {3} in {4}." on the job day, in the reader's language, or null; never a refusal. The store's demand counts every
     active work order planning that tool from it that day, at any site; its supply is the tool's units in that store, checked out or not.
@@ -485,6 +493,7 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
     rowVersion }`; `rowVersion` is for changing the return (`PUT /api/tools/checkouts/{id}`).
   - The work order's `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
 - `GET /api/work-orders/{id}` has `qualifications { needed, gaps, banner, ownIds }`. `ownIds` is the work order's own qualification list exactly as stored, inactive ids and ids a required permit type also needs included. `needed` is the merged view and can show an own id under another source or not at all, so a client that changes the own list (`PUT /api/work-orders/{id}/qualifications`, which replaces it with the ids sent) must start from `ownIds`, never from `needed`.
+- `GET /api/auth/me` has `toolParts`: true once any part is a tool (the Inventory page shows its Tools button only then).
 - `GET /api/parts/lookup` takes `tool=true` (0.41.0): only tool parts (`isTool`), whether or not they have units yet. Without it every active part is listed.
 - `GET /api/qualifications` and `GET /api/crew-types`, their single answers and their save answers return `name` (as stored, English) and `nameAr` for editing, whatever the reader's language; a crew type's nested `qualifications[].name` is in the reader's language.
 - `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day; an inactive or deleted qualification matches no one) and answers `teams: [{ id, name, leadEmployeeId,
