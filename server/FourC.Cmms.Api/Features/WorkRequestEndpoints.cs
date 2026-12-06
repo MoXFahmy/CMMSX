@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -261,11 +262,25 @@ public static class WorkRequestEndpoints
         var v = await WorkOrderEndpoints.ValidateAsync(woInput, db, ct, before: new Places.Place(r.SiteId, r.LocationId, r.AssetId));
         if (!v.IsValid) return (v, null);
         // The request's stop (if it said the asset is down) carries over: completing the work order ends it.
-        var created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
+        // Approved by a person, the qualifications check refuses someone without one a permit type of the job needs (0.41.0, B1); approved
+        // automatically, nobody is there to ask, so they would be left off. A refusal happens before anything is saved or queued: the work order
+        // leaves the context and the request keeps waiting, so the caller's transaction commits nothing of it (F14).
+        WorkOrder? made = null;
+        WorkOrder created;
+        try
         {
-            w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
-            w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
-        }, mail: mail, raisedAt: r.CreatedAt);
+            created = await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, r.Id, ct, w =>
+            {
+                made = w;
+                w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
+                w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
+            }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background);
+        }
+        catch (QualificationBlockedException blocked)
+        {
+            if (made is not null) db.WorkOrders.Remove(made);
+            return (blocked.ToValidator(), null);
+        }
         r.Status = WorkRequestStatus.Approved; r.WorkOrderId = created.Id; r.DecidedAt = DateTimeOffset.UtcNow;
         r.DecisionNote = autoNote ?? input.Note.Clean(); r.DecidedById = autoNote is null ? ctx.UserId : null;
         // Approved automatically: nobody decided, so the requester (who raised it) still hears it was approved.

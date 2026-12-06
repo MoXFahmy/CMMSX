@@ -4,6 +4,7 @@ using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Safety;
@@ -314,24 +315,36 @@ public static class WorkOrderEndpoints
             if (!v.IsValid) return v.Problem();
             // The work order, its stop and its copied plan are saved together, or none (0.29.1).
             var skipped = 0; // isolation points of the safety plans left out for being on another site (0.40.0, B6)
-            var w = await Atomic.RunAsync(db, async tk =>
+            var qualifications = QualificationOutcome.None; // the warnings of the qualifications check (0.41.0)
+            WorkOrder w;
+            // Made in person: someone without a qualification a permit type of the job needs refuses the create (B1). The catch sits outside the
+            // transaction, which has rolled back and dropped what the create had tracked: no work order, no e-mail, no phone message.
+            try
             {
-                var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite);
-                if (input.AssetIsDown == true && made.AssetId is { } downAsset)
+                w = await Atomic.RunAsync(db, async tk =>
                 {
-                    // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
-                    made.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, made.CreatedAt, made.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, made.Number, tk)).Id;
-                    await db.SaveChangesAsync(tk);
-                }
-                if (input.CopyPlanFromId is { } source)
-                {
-                    // Duplicate: the plan comes along (planned parts with stores re-picked, planned hours of technicians on both).
-                    await Planning.CopyPlanAsync(db, source, made, tk);
-                    await db.SaveChangesAsync(tk);
-                }
-                return made;
-            }, ct);
-            return Results.Created($"/api/work-orders/{w.Id}", new { w.Id, w.Number, SkippedIsolationPoints = skipped });
+                    var made = await CreateAsync(db, ctx, input, requestId: null, tk, mail: mail, onSafetyCopy: r => skipped = r.SkippedOffSite,
+                        check: CheckMode.Person, onQualifications: o => qualifications = o);
+                    if (input.AssetIsDown == true && made.AssetId is { } downAsset)
+                    {
+                        // "The asset is down": a stop from when the work order was raised, or the asset's open stop.
+                        made.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, made.CreatedAt, made.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, made.Number, tk)).Id;
+                        await db.SaveChangesAsync(tk);
+                    }
+                    if (input.CopyPlanFromId is { } source)
+                    {
+                        // Duplicate: the plan comes along (planned parts with stores re-picked, planned hours of technicians on both).
+                        await Planning.CopyPlanAsync(db, source, made, tk);
+                        await db.SaveChangesAsync(tk);
+                    }
+                    return made;
+                }, ct);
+            }
+            catch (QualificationBlockedException blocked) { return blocked.ToValidator().Problem(); }
+            return Results.Created($"/api/work-orders/{w.Id}", new
+            {
+                w.Id, w.Number, SkippedIsolationPoints = skipped, QualificationWarnings = qualifications.Warnings.Select(m => Translator.T(m)).ToList(),
+            });
         }).RequirePermission(Permissions.WorkOrdersCreate);
 
         g.MapPut("/{id:guid}", async (Guid id, WorkOrderInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
@@ -1041,7 +1054,8 @@ public static class WorkOrderEndpoints
 
     public static async Task<WorkOrder> CreateAsync(CmmsDbContext db, ITenantContext ctx, WorkOrderInput input, Guid? requestId, CancellationToken ct,
         Action<WorkOrder>? configure = null, string? note = null, EmailOutbox? mail = null, bool applyTargets = true, DateTimeOffset? raisedAt = null,
-        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null)
+        IReadOnlyList<PmTaskStep>? typedSteps = null, Action<SafetyCopyResult>? onSafetyCopy = null, CheckMode check = CheckMode.Background,
+        Action<QualificationOutcome>? onQualifications = null)
     {
         var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var (sequence, prefix) = Numbering.For(settings, await db.Sites.AllSites().AsNoTracking().FirstOrDefaultAsync(s => s.Id == input.SiteId, ct), NumberKind.WorkOrder);
@@ -1084,7 +1098,6 @@ public static class WorkOrderEndpoints
         }
         configure?.Invoke(w);
         db.WorkOrders.Add(w);
-        if (mail is not null) { await mail.WorkOrderCreatedAsync(db, ctx, w, ct); await mail.TeamGivenAsync(db, ctx, w, ct); }
         var seq = db.ChangeTracker.Entries<WorkOrderTask>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == w.Id).Select(e => e.Entity.Sequence).DefaultIfEmpty(0).Max();
         foreach (var st in typedSteps ?? (input.Tasks ?? []).Select(x => x.Clean()).OfType<string>().Select(x => new PmTaskStep { Description = x }).ToList())
             db.WorkOrderTasks.Add(StepCopy.ToWorkOrder(st, w.Id, ++seq, null));
@@ -1096,6 +1109,16 @@ public static class WorkOrderEndpoints
         var created = note ?? (requestId is null ? null : "Created from work request");
         if (onSafetyCopy is null && safety.SkippedOffSite > 0)
             created = created is null ? string.Format(PermitGate.Skipped, safety.SkippedOffSite) : string.Format(PermitGate.SkippedAfterNote, created, safety.SkippedOffSite);
+        // The qualifications its permit types need (0.41.0, B1), judged on the job day for the assignees, after the safety copy (whose permit types
+        // are passed on, so no change tracker is read). Made in person: someone without one refuses the whole create (nothing saved or queued; the
+        // caller answers 400). In the background: they are left off, the creation note says why, and the messages below don't reach them.
+        var day = QualificationRules.JobDay(w.PlannedStart, w.DueDate, OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone));
+        var qualified = await QualificationCheck.AtCreationAsync(db, w, safety.TypeIds, day, check, onQualifications is not null, ct);
+        foreach (var off in w.Assignees.Where(a => qualified.LeftOff.Contains(a.EmployeeId)).ToList()) { w.Assignees.Remove(off); db.Remove(off); }
+        created = QualificationCheck.CreationNote(created, qualified.NoteItems);
+        onQualifications?.Invoke(qualified.Outcome);
+        // The "New job" and "team given" messages, after the check: to the people on the work, never to someone it left off.
+        if (mail is not null) { await mail.WorkOrderCreatedAsync(db, ctx, w, ct); await mail.TeamGivenAsync(db, ctx, w, ct, qualified.LeftOff); }
         // Checklists on the asset or its category (0.12.0), after the work order's own steps.
         await AssetChecklists.AppendAsync(db, w, w.Assets.Count > 0 ? w.Assets.OrderBy(a => a.Sequence).Select(a => a.AssetId).ToList() : w.AssetId is { } onAsset ? [onAsset] : [], ct);
         await Checklists.ResolveMetersAsync(db, w, ct);

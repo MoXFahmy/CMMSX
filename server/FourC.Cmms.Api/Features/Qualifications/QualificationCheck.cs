@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -29,6 +30,12 @@ public sealed record QualificationProblem(Guid EmployeeId, string EmployeeName, 
     public string LeftOffText() => string.Format(QualificationRules.LeftOff, EmployeeName, PermitTypeName ?? "", QualificationName, StateText());
     public string BannerText() => string.Format(QualificationRules.Banner, EmployeeName, QualificationName, PermitTypeName ?? "");
 
+    /// <summary>The left-off sentence as an item of a creation note (<see cref="QualificationRules.LeftOffItem"/>: no full stop of its own).</summary>
+    public string LeftOffItemText() => string.Format(QualificationRules.LeftOffItem, EmployeeName, PermitTypeName ?? "", QualificationName, StateText());
+
+    /// <summary>The warning as an item of a creation note (<see cref="QualificationRules.WarnItem"/>: no full stop of its own).</summary>
+    public string WarnItemText() => string.Format(QualificationRules.WarnItem, EmployeeName, QualificationName, StateText());
+
     /// <summary>"Ali Hassan: Electrical licence ended on 3 Dec 2026", already in the reader's language (the item shape has no ar.json template).</summary>
     public string IssueItem() => string.Format(QualificationRules.PermitIssueItem, EmployeeName, QualificationName, Translator.T(StateText()));
 
@@ -47,18 +54,62 @@ public sealed record CheckResult(IReadOnlyList<QualificationProblem> Problems)
     public IEnumerable<QualificationProblem> Warns => Problems.Where(p => p.Level == QualificationLevel.Warn);
 }
 
+/// <summary>
+/// What the check at creation decided (<see cref="QualificationCheck.AtCreationAsync"/>): the people left off (background), the creation note's
+/// items in English, and what to tell whoever made the work.
+/// </summary>
+internal sealed record CreationCheck(IReadOnlySet<Guid> LeftOff, IReadOnlyList<string> NoteItems, QualificationOutcome Outcome)
+{
+    public static CreationCheck None { get; } = new(new HashSet<Guid>(), [], QualificationOutcome.None);
+}
+
 /// <summary>The check's question about a job before (or without) saving it: the work order, or the plan of new work.</summary>
 public sealed record QualificationCheckInput(Guid? WorkOrderId, Guid? PmTaskId, Guid? AssetId, Guid? SiteId, List<Guid>? QualificationIds, List<Guid> EmployeeIds, DateOnly? Day);
 
 /// <summary>
 /// 0.41.0: who on a job lacks a qualification it needs. A job needs the qualifications of the permit types it requires (Block) and those of its own
 /// list (Warn); Block wins; only active qualifications count. Validity is judged on the job day in the organization's time. An organization with no
-/// active qualification is answered with one query and nothing else, and nothing here scans the change tracker for it.
+/// active qualification is answered with one query, asked once a context (<see cref="AnySetUpAsync"/>), and nothing else, and nothing here scans the
+/// change tracker for it.
 /// </summary>
 public static class QualificationCheck
 {
-    /// <summary>"The organization has set qualifications up": one query, the gate before every other read.</summary>
-    public static Task<bool> AnySetUpAsync(CmmsDbContext db, CancellationToken ct) => db.Qualifications.AnyAsync(q => q.IsActive, ct);
+    /// <summary>
+    /// "The organization has set qualifications up": the gate before every other read. Asked once for the life of a context and remembered
+    /// (<see cref="SetUpMemo"/>), so a PM run or a request that makes many work orders in an organization without qualifications pays one query
+    /// in all, not one per work order (controller ruling 2). A qualification this context adds, changes or saves is seen: the answer is asked again.
+    /// </summary>
+    public static async Task<bool> AnySetUpAsync(CmmsDbContext db, CancellationToken ct)
+    {
+        var memo = SetUp.GetValue(db, SetUpMemo.Watching);
+        var tenant = db.CurrentTenantId;
+        if (memo.Answer is { } known && memo.Tenant == tenant) return known;
+        var any = await db.Qualifications.AnyAsync(q => q.IsActive, ct);
+        (memo.Tenant, memo.Answer) = (tenant, any);
+        return any;
+    }
+
+    private static readonly ConditionalWeakTable<CmmsDbContext, SetUpMemo> SetUp = new();
+
+    /// <summary>
+    /// The remembered answer of <see cref="AnySetUpAsync"/> for one context, forgotten whenever the context tracks a <see cref="Qualification"/> or
+    /// one changes state (added, modified, saved, deleted): a qualification made in the same request is seen on the next work order. The context is
+    /// scoped (AddDbContext, not pooled), so the answer lives no longer than one request or one organization's PM run; a qualification made through
+    /// another context meanwhile is seen from the next one. A bulk ExecuteUpdate/ExecuteDelete on qualifications bypasses the tracker; none exists.
+    /// </summary>
+    private sealed class SetUpMemo
+    {
+        public Guid? Tenant;
+        public bool? Answer;
+
+        public static SetUpMemo Watching(CmmsDbContext db)
+        {
+            var memo = new SetUpMemo();
+            db.ChangeTracker.Tracked += (_, e) => { if (e.Entry.Entity is Qualification) memo.Answer = null; };
+            db.ChangeTracker.StateChanged += (_, e) => { if (e.Entry.Entity is Qualification) memo.Answer = null; };
+            return memo;
+        }
+    }
 
     /// <summary>The organization's date at <paramref name="now"/>.</summary>
     public static async Task<DateOnly> TodayAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct) =>
@@ -146,6 +197,66 @@ public static class QualificationCheck
     public static async Task<CheckResult> ForWorkOrderAsync(CmmsDbContext db, WorkOrder w, IReadOnlyCollection<Guid> employeeIds, DateOnly day, CancellationToken ct,
         IReadOnlyCollection<Guid>? unsavedTypeIds = null) =>
         employeeIds.Count == 0 ? CheckResult.None : await CheckAsync(db, await NeedsAsync(db, w, ct, unsavedTypeIds), employeeIds, day, ct);
+
+    /// <summary>
+    /// The check of a work order being made (B1, <c>WorkOrderEndpoints.CreateAsync</c>), after its safety copy: its own list and the permit types the
+    /// copy required (<paramref name="typeIds"/>, <see cref="SafetyCopyResult.TypeIds"/>; the change tracker is never read), on <paramref name="day"/>,
+    /// for its assignees only (team members who aren't assigned aren't checked). Nobody assigned, nothing set up or nothing needed: <see cref="CreationCheck.None"/>.
+    /// <list type="bullet">
+    /// <item><see cref="CheckMode.Person"/>: anyone a permit type blocks refuses the whole create (<see cref="QualificationBlockedException"/>, the
+    /// sentences in the reader's language); otherwise the warnings for the answer. No note.</item>
+    /// <item><see cref="CheckMode.Background"/>: the blocked are left off and the note's items say why, in English with English names
+    /// (<see cref="QualificationRules.LeftOffItem"/>, then <see cref="QualificationRules.WarnItem"/> for the people kept); with <paramref name="answer"/>,
+    /// also the full sentences in the reader's language for whoever answers someone (the phone).</item>
+    /// </list>
+    /// </summary>
+    internal static async Task<CreationCheck> AtCreationAsync(CmmsDbContext db, WorkOrder w, IReadOnlyCollection<Guid> typeIds, DateOnly day, CheckMode mode,
+        bool answer, CancellationToken ct)
+    {
+        var people = w.Assignees.Select(a => a.EmployeeId).Distinct().ToList();
+        if (people.Count == 0) return CreationCheck.None;
+        var needs = await NeedsAsync(db, w, ct, typeIds);
+        if (needs.Count == 0) return CreationCheck.None;
+
+        if (mode == CheckMode.Person)
+        {
+            var mine = await CheckAsync(db, needs, people, day, ct);
+            if (mine.Blocks.Any()) throw new QualificationBlockedException(mine.Blocks.Select(p => p.BlockText()).ToList());
+            return mine.Problems.Count == 0 ? CreationCheck.None
+                : new CreationCheck(new HashSet<Guid>(), [], new QualificationOutcome(mine.Warns.Select(p => p.WarnText()).ToList(), []));
+        }
+
+        CheckResult english;
+        using (Translator.Use(Languages.English)) english = await CheckAsync(db, needs, people, day, ct);
+        if (english.Problems.Count == 0) return CreationCheck.None;
+        var leftOff = english.Blocked;
+        var items = english.Blocks.Select(p => p.LeftOffItemText())
+            .Concat(english.Warns.Where(p => !leftOff.Contains(p.EmployeeId)).Select(p => p.WarnItemText())).ToList();
+        var outcome = QualificationOutcome.None;
+        if (answer)
+        {
+            var read = Translator.CurrentLanguage == Languages.English ? english : await CheckAsync(db, needs, people, day, ct);
+            outcome = new QualificationOutcome(read.Warns.Where(p => !leftOff.Contains(p.EmployeeId)).Select(p => p.WarnText()).ToList(),
+                read.Blocks.Select(p => p.LeftOffText()).ToList());
+        }
+        return new CreationCheck(leftOff, items, outcome);
+    }
+
+    /// <summary>
+    /// A creation note with the check's items: <see cref="QualificationRules.CheckedNote"/> alone, or <see cref="QualificationRules.CheckedAfterNote"/>
+    /// after the note the work was made with. Whole items are dropped from the end until it fits <paramref name="max"/> (the note column's 2,000
+    /// characters); the note as it was when none fits, or when there is none.
+    /// </summary>
+    internal static string? CreationNote(string? note, IReadOnlyList<string> items, int max = 2000)
+    {
+        for (var count = items.Count; count > 0; count--)
+        {
+            var joined = string.Join("; ", items.Take(count));
+            var full = note is null ? string.Format(QualificationRules.CheckedNote, joined) : string.Format(QualificationRules.CheckedAfterNote, note, joined);
+            if (full.Length <= max) return full;
+        }
+        return note;
+    }
 
     /// <summary>A list as a work order keeps it: each id once, in order, and null for none.</summary>
     internal static List<Guid>? Union(IEnumerable<IEnumerable<Guid>?> lists)

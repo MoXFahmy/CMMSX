@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Text.Unicode;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Safety;
 
 namespace FourC.Cmms.Api.Infrastructure;
@@ -40,6 +41,10 @@ public static partial class StoredText
         "Cost centre set on {0} work orders and {1} issue", "Cost centre set on {0} work orders and {1} issues",
         "No longer the preferred supplier of {0} part", "No longer the preferred supplier of {0} parts",
         "{0} request unlinked", "{0} requests unlinked",
+        // A work order made in the background with people left off or warned by the qualifications check (0.41.0, B1): the items alone, or after
+        // the note the work order was made with. Before the history notes: "{0} Qualifications: {1}." has as much fixed text as "Generated from PM
+        // {0}", and equal fixed-text lengths keep list order, so it is tried first and the PM note doesn't take its lines (F1).
+        QualificationRules.CheckedNote, QualificationRules.CheckedAfterNote,
         // Work order history notes (status changes).
         "Created from work request", "Created on the phone", "Started automatically: labour logged", "Started automatically: checklist step done",
         "Generated from PM {0}", "Generated from PM {0} (group {1})", "Follow-up of a reading", "Follow-up of {0}", "Refused by {0}", "Refused by {0}: {1}",
@@ -89,6 +94,7 @@ public static partial class StoredText
         ["Skipped: {0}"] = [Value.Translated], ["Waiting: {0}"] = [Value.Translated], ["the asset is {0}"] = [Value.Translated],
         [PermitGate.ReopenHeld] = [Value.Items], [PermitGate.ReopenHeldAfterNote] = [Value.Note, Value.Items],
         [PermitGate.SkippedAfterNote] = [Value.Note, Value.Count],
+        [QualificationRules.CheckedNote] = [Value.Items], [QualificationRules.CheckedAfterNote] = [Value.Note, Value.Items],
         // The suspend reason: CMX's own ("Validity ended", "Gas test out of limits: …") in the reader's language, a person's as written (0.40.0).
         [PermitGate.SuspendedHeld] = [Value.Written, Value.Translated],
     };

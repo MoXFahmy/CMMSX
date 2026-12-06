@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Pm;
@@ -487,9 +488,15 @@ public static partial class TechEndpoints
                 Ensure(await WorkOrderEndpoints.ValidateAsync(woInput, db, ct));
                 // Isolation points of the asset's safety plan left out for being on another site are said in the answer (0.40.0, B6).
                 var skipped = 0;
+                // Made in the background (0.41.0, B1): "me" without a qualification a permit type of the job needs is left off, and the answer says so.
+                var qualifications = QualificationOutcome.None;
                 await WorkOrderEndpoints.CreateAsync(db, ctx, woInput, null, ct, mail: mail, raisedAt: at, note: "Created on the phone",
-                    onSafetyCopy: r => skipped = r.SkippedOffSite);
-                return new Answer("done", skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null);
+                    onSafetyCopy: r => skipped = r.SkippedOffSite, check: CheckMode.Background, onQualifications: o => qualifications = o);
+                var skippedText = skipped > 0 ? string.Format(FourC.Cmms.Core.Safety.PermitGate.Skipped, skipped) : null;
+                if (qualifications.LeftOff.Count == 0 && qualifications.Warnings.Count == 0) return new Answer("done", skippedText);
+                // Several sentences: each in the phone's language on its own, then joined (as Ensure does), so none is split or translated twice.
+                return new Answer("done", string.Join(" ", new[] { skippedText }.OfType<string>().Concat(qualifications.LeftOff).Concat(qualifications.Warnings)
+                    .Select(m => Translator.T(m))));
             }
             case "request.create":
             {

@@ -51,12 +51,16 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
             siteId: w.SiteId, locationId: w.LocationId);
     }
 
-    /// <summary>Given to a team: its members hear, as when assigned (those already assigned heard that already).</summary>
-    public async Task TeamGivenAsync(CmmsDbContext db, ITenantContext ctx, WorkOrder w, CancellationToken ct)
+    /// <summary>
+    /// Given to a team: its members hear, as when assigned (those already assigned heard that already). <paramref name="leftOff"/>: members the
+    /// qualifications check left off the work as it was made (0.41.0), who hear nothing about it.
+    /// </summary>
+    public async Task TeamGivenAsync(CmmsDbContext db, ITenantContext ctx, WorkOrder w, CancellationToken ct, IReadOnlyCollection<Guid>? leftOff = null)
     {
         if (!Available || w.TeamId is not { } teamId) return;
         var members = await db.Teams.AllSites().Where(t => t.Id == teamId).Select(t => t.MemberIds).FirstOrDefaultAsync(ct) ?? [];
         var assigned = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
+        if (leftOff is not null) assigned.UnionWith(leftOff);
         var active = await db.Employees.Where(e => members.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct);
         await AssigneesAddedAsync(db, ctx, w, active.Where(m => !assigned.Contains(m)).ToList(), ct);
     }
