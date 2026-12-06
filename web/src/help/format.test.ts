@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import schema from './guide.schema.json';
 import {
-  ACTIONS, ANCHOR_RE, GUIDE_ID_RE, GUIDE_REQUIRED, LIMITS, MUTATING,
+  ACTIONS, ANCHOR_RE, GUIDE_ID_RE, GUIDE_REQUIRED, LIMITS, MUTATING, SHOT_ID_RE,
   validateAllowlist, validateGuide, validateManifest, validateModules, validatePaths, validateWhatsNew,
 } from './format';
 
@@ -174,6 +174,10 @@ describe('guide validation', () => {
     it('refuses an unknown capture user', () => {
       expect(edit((g) => { g.capture.user = 'owner'; })).toEqual([`${PATH}: capture.user 'owner' is not one of admin, engineer, technician, storekeeper, requester, none`]);
     });
+    it('refuses a shot id that is not lower-case words', () => {
+      expect(edit((g) => { g.capture.shots[0].id = 'Job_1'; g.steps[0].shot = 'Job_1'; })).toEqual([`${PATH}: capture.shots[0].id 'Job_1' does not match ${SHOT_ID_RE}`]);
+      expect(edit((g) => { g.capture.shots[0].id = 'job-1'; g.steps[0].shot = 'job-1'; })).toEqual([]);
+    });
     it('refuses repeated shot ids', () => {
       expect(edit((g) => { g.capture.shots[1].id = 'job'; g.steps[1].shot = 'job'; })).toEqual([`${PATH}: capture.shots[1].id 'job' is used twice`]);
     });
@@ -270,6 +274,8 @@ describe("What's new validation", () => {
     expect(validateWhatsNew(file(), '0.44.0.json')).toEqual(["0.44.0.json: version '0.43.0' is not the file name's version 0.44.0"]);
   });
   it('needs a date like YYYY-MM-DD', () => {
+    expect(w((f) => { f.date = '2026-02-31'; })).toEqual(["0.43.0.json: date '2026-02-31' is not YYYY-MM-DD"]);
+    expect(w((f) => { f.date = '2028-02-29'; })).toEqual([]);
     expect(w((f) => { f.date = '7 Dec 2026'; })).toEqual(["0.43.0.json: date '7 Dec 2026' is not YYYY-MM-DD"]);
   });
   it('needs 1 to 8 items', () => {
@@ -317,6 +323,7 @@ describe('modules, paths, allowlist and manifest validation', () => {
     expect(validateAllowlist([{ screen: '/login', reason: 'A redirect with nothing to explain.' }])).toEqual([]);
     expect(validateAllowlist([{ screen: '/login', reason: 'too short' }])).toEqual(["allowlist.json: [0].reason 'too short' is shorter than 15 characters"]);
     expect(validateAllowlist([{ screen: '/login', reason: 'nospacesinthisreasonatall' }])).toEqual(['allowlist.json: [0].reason has no space; write a sentence']);
+    expect(validateAllowlist([{ screen: '*', reason: 'A fallback with nothing to explain.' }])).toEqual(["allowlist.json: [0].screen '*' does not start with /"]);
     expect(validateAllowlist([{ screen: 'login', reason: 'A redirect with nothing to explain.' }])).toEqual(["allowlist.json: [0].screen 'login' does not start with /"]);
     expect(validateAllowlist([{ screen: '/a', reason: 'A reason that is long enough.' }, { screen: '/a', reason: 'A reason that is long enough.' }])).toEqual(["allowlist.json: [1].screen '/a' is listed twice"]);
   });

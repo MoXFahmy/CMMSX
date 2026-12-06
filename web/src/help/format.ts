@@ -9,10 +9,13 @@ const SCRIPT_PATTERN = '^scenarios/[a-z0-9-]+\\.mjs$';
 const SCRIPT_RE = new RegExp(SCRIPT_PATTERN);
 const REGION_RE = new RegExp(`^region:${ANCHOR_RE.source.slice(1)}`);
 
+/** A shot id inside a guide; the manifest keys are `<guideId>/<shotId>`. */
+export const SHOT_ID_RE = /^[a-z][a-z0-9-]*$/;
+
 export const LIMITS = {
   steps: 7, titleEn: 60, titleAr: 70, summary: 180, step: 220, keywords: 12, related: 5,
   whatsNewItems: 8, whatsNewTitle: 70, whatsNewText: 240, whatsNewShown: 6,
-};
+} as const;
 
 /** The arity of each capture action (arguments after the name). */
 export const ACTIONS: Record<Action[0], number> = {
@@ -21,7 +24,7 @@ export const ACTIONS: Record<Action[0], number> = {
 /** Actions whose first argument is an anchor. */
 const ANCHOR_ACTIONS: ReadonlySet<string> = new Set(['click', 'fill', 'select', 'check', 'wait', 'scroll', 'sign', 'open']);
 /** Actions that can change data, so the guide must use fixtures of its own (D21). */
-export const MUTATING = ['click', 'fill', 'select', 'check', 'sign', 'scan', 'press'];
+export const MUTATING: readonly Action[0][] = ['click', 'fill', 'select', 'check', 'sign', 'scan', 'press'];
 
 export const ROLES: readonly Role[] = ['technician', 'engineer', 'storekeeper', 'admin', 'requester'];
 export const PATH_ROLES = ['technician', 'engineer', 'storekeeper', 'admin'] as const;
@@ -89,6 +92,9 @@ const checkRoles = (c: Ctx, field: string, v: unknown) => {
   v.forEach((r, i) => { if (!(ROLES as readonly unknown[]).includes(r)) c.add(`${field}[${i}]`, `'${String(r)}' is not a role`); });
 };
 
+/** `2026-02-31` is not a date: it must survive a round trip. */
+const isRealDate = (s: string): boolean => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+
 const fileStem = (path: string) => (path.split(/[\\/]/).pop() ?? '').replace(/\.json$/, '');
 
 /** The text of a fill or select (E41): a string, or `{ en, ar }`, either with `[[key]]` labels and `{name}` fixture values. */
@@ -138,8 +144,11 @@ const checkCapture = (c: Ctx, cap: unknown): Set<string> | null => {
     const f = `capture.shots[${i}]`;
     if (!isObj(shot)) { c.add(f, 'is not an object'); return; }
     if (!isText(shot.id)) c.add(`${f}.id`, 'is empty');
-    else if (ids.has(shot.id)) c.add(`${f}.id`, `'${shot.id}' is used twice`);
-    else ids.add(shot.id);
+    else {
+      if (!SHOT_ID_RE.test(shot.id)) c.add(`${f}.id`, `'${shot.id}' does not match ${SHOT_ID_RE}`);
+      else if (ids.has(shot.id)) c.add(`${f}.id`, `'${shot.id}' is used twice`);
+      ids.add(shot.id);
+    }
     if (shot.crop !== undefined && !(typeof shot.crop === 'string' && (['main', 'page', 'drawer', 'modal'].includes(shot.crop) || REGION_RE.test(shot.crop)))) {
       c.add(`${f}.crop`, `'${String(shot.crop)}' is not main, page, drawer, modal or region:<anchor>`);
     }
@@ -238,7 +247,7 @@ export const validateWhatsNew = (json: unknown, fileName: string): string[] => {
   const m = /^(\d+\.\d+\.\d+)\.json$/.exec(fileName.split(/[\\/]/).pop() ?? '');
   if (!m) c.add('file name', 'is not <version>.json with a version like 0.43.0');
   else if (json.version !== m[1]) c.add('version', `'${String(json.version)}' is not the file name's version ${m[1]}`);
-  if (typeof json.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(json.date) || Number.isNaN(Date.parse(json.date))) c.add('date', `'${String(json.date)}' is not YYYY-MM-DD`);
+  if (typeof json.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(json.date) || !isRealDate(json.date)) c.add('date', `'${String(json.date)}' is not YYYY-MM-DD`);
   if (!Array.isArray(json.items) || json.items.length === 0) c.add('items', 'is empty');
   else {
     if (json.items.length > LIMITS.whatsNewItems) c.add('items', `has ${json.items.length} entries; the limit is ${LIMITS.whatsNewItems}`);
@@ -299,7 +308,7 @@ export const validateAllowlist = (json: unknown): string[] => {
     if (!isObj(e)) { c.add(f, 'is not an object'); return; }
     if (!isText(e.screen)) c.add(`${f}.screen`, 'is empty');
     else {
-      if (e.screen !== '*' && !e.screen.startsWith('/')) c.add(`${f}.screen`, `'${e.screen}' does not start with /`);
+      if (!e.screen.startsWith('/')) c.add(`${f}.screen`, `'${e.screen}' does not start with /`);
       if (seen.has(e.screen)) c.add(`${f}.screen`, `'${e.screen}' is listed twice`);
       seen.add(e.screen);
     }
@@ -310,7 +319,7 @@ export const validateAllowlist = (json: unknown): string[] => {
   return c.errs;
 };
 
-const SHOT_KEY_RE = /^([a-z]+(?:-[a-z0-9]+){1,5})\/([a-z][a-z0-9-]*)$/;
+const SHOT_KEY_RE = new RegExp(`^${GUIDE_ID_RE.source.slice(1, -1)}/${SHOT_ID_RE.source.slice(1)}`);
 const positive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
 /** `shots/<lang>.json` (D23). A `0.0.0` manifest with no shots is valid; `release.sh` is what refuses it. */
