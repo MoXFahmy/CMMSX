@@ -13,8 +13,9 @@ writes the switch **off** for every existing organization, and changes no screen
 endpoints: [docs/API.md](docs/API.md).
 
 ### For administrators
-- **No new permission** and no new report. The migration `Maps0420` is additive (new nullable columns on assets, work orders and work requests, a table for check-ins, and the phone's
-  version and sync columns) and is applied when the new version starts; existing organizations are written off.
+- **No new permission** and no new report. The migration `Maps0420` is additive (new nullable columns on assets, work orders and work requests; on locations the position's source,
+  accuracy and time (`PositionSource`, `PositionAccuracyM`, `PositionSetAt`); a table for check-ins; and the phone's version and sync columns) and is applied when the new version
+  starts; existing organizations are written off.
 - **Two server options**, set in `infra/aws/cmms.yml`: `Maps__StyleUrl` and `Maps__Hosts` (OpenFreeMap by default; no account or key). A value that breaks the rules stops the app from starting.
   The hosts join the content security policy; with the style blank the policy is unchanged. A CloudFront behaviour `/tech/maplibre-gl-worker-*` caches the map's worker.
 - **Organizations that start with maps on:** new self sign-ups, and organizations that load the sample data (which also gets positions on its assets and a sample water main with a leak and a

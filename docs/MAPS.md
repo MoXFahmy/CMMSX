@@ -57,16 +57,20 @@ Every screen uses the same order, and says when the point is not the asset's own
 2. **A job**: its own **spot**; its **chainage** placed on its asset's line; then as for its asset (a round uses its first asset); its location's; its site's.
 3. **A permit** is where its job is.
 
-Someone who can't see a parent asset, a place above their branch or a site skips it, so their map never shows what they may not see.
+For someone who can't see a parent asset, the climb through parent assets ends there (the chain goes on with the asset's location); a place above their
+branch or a site they can't see is skipped. Their map never shows what they may not see.
 
 ## GPS
 
-- A phone's position is only used when it is good enough: **up to 100 m** is accepted, and over that is refused ("Your phone's position is only good to
-  {n} m. Try outside, or pick on the map."). Accuracy is kept in whole metres.
-- The Android app asks for location permission the first time you use it. If you chose approximate location, it says "Allow precise location for CMX in
-  your phone's settings, or pick on the map."; if the fix fails it says why (permission refused, no signal, timed out).
+- **To save a position on an asset or place**, a GPS fix must be good enough: **up to 100 m** is accepted, and over that is refused. In the web app it says
+  "Your phone's position is only good to {n} m. Try outside, or pick on the map."; in the phone app "Your position is too rough ({n} m). Try outside.".
+  Accuracy is kept in whole metres. **Check in**, **Nearest first** and the walking order accept any fix, rough or approximate: they only measure a distance
+  (a check-in keeps the accuracy with it).
+- The Android app asks for location permission the first time you use it. If you chose approximate location, saving a position says "Allow precise location
+  for CMX in your phone's settings." (the web app adds "or pick on the map"); if the fix fails it says why (permission refused, no signal, timed out).
 - **The app needs updating for GPS only.** The new Android app (0.42.0) adds the two location permissions to its manifest. An older app keeps working in
-  every other way; where it would use GPS it says "Update the app to use your position. You can still pick on the map." and **Pick on map** still works.
+  every other way; where it would use GPS it says "Update the app to use your position.". **Pick on map** is in the web app (asset and place forms), not in
+  the phone app.
 - CMX never records where a person is. A GPS fix is used once, when a person presses a button: to save a position on an asset or place, to show the nearest
   job, or to check in. The fix for **Nearest first** and the walking order stays on the phone.
 
@@ -176,7 +180,7 @@ is a problem row with its reason.
 **device**, the **app version** and **view version**, when it was signed in, **last used** and **last sync**, **waiting to send** (changes still on the
 phone), whether it gets notifications and its country. Filter by **App only**, by "Not synced for more than {n} days", or search by person or device.
 
-A phone not synced for over a day is amber, over 3 days red, and "Waiting to send: {n}" is amber while above 0. An app older than 0.42.0 shows "Can't use GPS
+A phone's last sync is amber at 1 to 3 days, red at 4 days or more, and red when it never synced; "Waiting to send: {n}" is amber while above 0. An app older than 0.42.0 shows "Can't use GPS
 (update the app)". **Sign out** ends a device: the phone signs out at its next connection, and what it hasn't sent stays on it until the person signs in
 again. The list shows only people the signed-in person may manage. The phone reports its versions and waiting count when it syncs; nothing about where it is.
 
@@ -212,9 +216,23 @@ Each host must be an `https://` origin with no path and no wildcard, and the sty
 server from starting**, with "Maps:StyleUrl must be served from one of Maps:Hosts." in its log, so a mistake is found at the deploy, not by users. Any MapLibre
 style works (MapTiler, a self-hosted one): change the two options. OpenFreeMap is offered as is and may change its terms, so the choice is a setting, not code.
 
-**If the background can't load** (the host is down, blocked by a firewall, or a wrong option): after 8 seconds without the style, or a few failed tiles,
-the map switches to a plain background and shows "The map background couldn't load. Points and the list still work." with **Try again**. Points,
-the list, selecting an area and giving jobs all keep working, and the cluster counts are drawn.
+**If the background can't load** (the host is down, blocked by a firewall, or a wrong option): before the style loads, after 8 seconds without it or 3 failed
+style or tile requests; after it loaded, after 10 tile errors in a row. The map then switches to a plain background and shows "The map background couldn't
+load. Points and the list still work." with **Try again**. Points, the list, selecting an area and giving jobs all keep working, and the cluster counts are
+drawn (the plain background's one glyph file is served by CMX and kept on the phone with each release, so they draw offline too).
+
+**Changing `Maps:Hosts`.** The map's worker file (`/tech/maplibre-gl-worker-*`) carries the security policy of the day it was fetched, and is cached by
+CloudFront, browsers and the phone's service worker. A changed host list (same release) therefore isn't seen by map workers already cached:
+
+1. After deploying the change, invalidate `/tech/maplibre-gl-worker-*` in CloudFront. The worker is only ever built under `/tech/` (the build refuses one
+   under `/assets/`), so that is the one path.
+2. Phones keep their copy of the worker until the map cache's name changes: ship a host change with a release that bumps `MAP_CACHE` in
+   `web/public/tech-sw.js` (for example `cmx-map-v1` to `cmx-map-v2`, and delete old `cmx-map-*` caches in `activate`, as the comment there says).
+
+**Recovery.** The recovery stack `cmms-dr` (Ireland) holds the backups, not a running app. A [rebuild in Ireland](SECURITY_AND_BACKUPS.md#5-rebuild-in-ireland)
+deploys `infra/aws/cmms.yml` again, with the same two options, so maps come back as they were. If the app ever runs without `Maps__StyleUrl` (for example a
+hand-made recovery task), maps are simply hidden: positions, lines, chainage and check-ins stay in the database, untouched, and show again once the
+options are set.
 
 ## What it does not do
 

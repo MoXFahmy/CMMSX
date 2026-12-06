@@ -543,7 +543,8 @@ nothing, and a value is checked only when it changes, so a record with an old ou
 came from: 1 a job's own spot, 2 a job's chainage on its line, 3 the asset's own position (or a linear asset's first line point), 4 its parent asset's
 (up to 10 levels up), 5 a location's (its own location or the nearest place above it with a position), 6 its site's. `from` names what an inherited
 point came from (the parent asset's number, the location's or the site's name); it is null for an asset's own point. The chain reads only what the
-caller can see: a parent asset, a place above their branch or a site they can't see is skipped.
+caller can see: the climb through parent assets ends at a parent asset they can't see (the chain goes on with the asset's location), and a place
+above their branch or a site they can't see is skipped.
 
 ## Map answers (0.42.0)
 
@@ -589,7 +590,8 @@ and phone). The answer is the usual `{ updated, skipped, held, warnings }`.
 The phone says what it runs and what waits on it each time it syncs; the session keeps it for the devices list.
 
 - **Headers.** `GET /api/tech/bundle` and `POST /api/tech/actions` take `X-App-Version` (the web view's version, `0.42.0` form) and `X-Pending` (changes
-  waiting to be sent, a whole number 0 to 9,999). The app's own version is read from its user agent (`… 4CCMMS-Android/0.42.0`). A value that isn't
+  waiting to be sent, a whole number 0 to 9,999). The phone sends `X-App-Version` on every call; only these two read it.
+  The app's own version is read from its user agent (`… 4CCMMS-Android/0.42.0`). A value that isn't
   of that form is ignored and the stored one stays; the headers are optional and an older app without them changes nothing.
 - **What is kept**, on the caller's own session: `LastSyncAt`, `AppVersion`, `ViewVersion` and `PendingActions`. It is written at most once every 5
   minutes, or at once when a version or the waiting count changed. A request without a session (an API key) keeps nothing, and a failure to note it
