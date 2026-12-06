@@ -1001,6 +1001,9 @@ Resources:
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
             - { Name: Ai__NameplateCeiling, Value: !Ref AiNameplateCeiling }
+            # Maps (0.42.0): the background style, and the hosts the pages may load it from (the content security policy names exactly these).
+            - { Name: Maps__StyleUrl, Value: https://tiles.openfreemap.org/styles/liberty }
+            - { Name: Maps__Hosts, Value: https://tiles.openfreemap.org }
             # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.
             - { Name: Import__Runner, Value: Ecs }
             - { Name: Import__Bucket, Value: !Ref ImportsBucket }

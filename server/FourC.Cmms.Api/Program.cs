@@ -147,6 +147,17 @@ services.AddHostedService(sp => sp.GetRequiredService<ClientDeletionWorker>());
 // E-mail: queued in the database (outbox) and sent by a background job through SES or SMTP. Without a provider and a
 // From address, e-mail is unavailable: nothing is queued and Settings says so.
 services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+// Maps (0.42.0): the background style and the hosts the pages may load it from; blank means maps are not set up on this server.
+services.Configure<MapOptions>(builder.Configuration.GetSection("Maps"));
+// Map answers are large and repetitive, so they alone are compressed (MapSwitch.Compressed picks them): Brotli, gzip as the fallback, fastest level.
+services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+});
+services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 // The AI assistant (0.15.0): one CMX key (Ai:ApiKey), a monthly ceiling for every organization, and the price table.
 services.Configure<FourC.Cmms.Api.Features.Ai.AiOptions>(builder.Configuration.GetSection("Ai"));
 services.AddSingleton<FourC.Cmms.Api.Features.Ai.IAiClient, FourC.Cmms.Api.Features.Ai.AnthropicAiClient>();
@@ -207,6 +218,10 @@ services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 
 var app = builder.Build();
 
+// A map style the page's policy would not let load is a mistake in the deployment: the server refuses to start, with the reason (0.42.0).
+if (MapOptions.Problem(app.Configuration["Maps:StyleUrl"], app.Configuration["Maps:Hosts"]) is { } mapsProblem)
+    throw new InvalidOperationException(mapsProblem);
+
 // No master key outside development: recovery codes are still keyed, but with a public constant, so the operator hears about it (0.30.0).
 if (!app.Services.GetRequiredService<SecurityKeys>().Configured && !app.Environment.IsDevelopment())
     app.Logger.LogWarning("{Setting} is not set, so recovery codes are protected with a fixed key. Set it in production.", SecurityKeys.Setting);
@@ -251,9 +266,10 @@ app.UseRequestLocalization(o =>
 });
 app.UseExceptionHandler();
 app.UseSecurityHeaders();
+app.UseWhen(FourC.Cmms.Api.Features.Maps.MapSwitch.Compressed, b => b.UseResponseCompression());
 app.UseOperatorNetworkAllowList(); // before sign-in: outside the allowed networks, /api/operator isn't there (0.29.4)
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = StaticFileTypes.Provider() });
 app.UseAuthentication();
 FourC.Cmms.Api.Features.Support.SupportVisitGuard.UseSupportVisitGuard(app); // a tab of another sign-in is refused before anything runs (0.30.1)
 app.UseSiteAccess();

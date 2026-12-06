@@ -351,7 +351,7 @@ public static class AuthEndpoints
             return Results.Ok(new { ok = true });
         }).AllowAnonymous();
 
-        g.MapGet("/me", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, HttpContext http) =>
+        g.MapGet("/me", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, HttpContext http, Microsoft.Extensions.Options.IOptions<MapOptions> mapOptions) =>
         {
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId);
             var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ctx.TenantId);
@@ -386,6 +386,9 @@ public static class AuthEndpoints
                 supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),
                 // 0.41.0: the organization has a tool part, so the web shows Inventory's Tools page (one query; an older web ignores it).
                 toolParts = await Tools.ToolPlan.AnyToolPartsAsync(db, default),
+                // 0.42.0: the map background this server uses, whatever the organization's switch; null when maps are not set up here. The web and
+                // the phone show maps when this has a style and tenant.settings.maps.on is true.
+                maps = mapOptions.Value.Available ? new { styleUrl = mapOptions.Value.StyleUrl!.Trim() } : null,
             });
         }).RequireAuthorization();
 
