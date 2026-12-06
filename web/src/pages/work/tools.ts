@@ -1,3 +1,5 @@
+import { toolLineCost, toolPartChoices } from '@/pages/people/qualifications';
+
 /**
  * Tools on the work order (0.41.0): planned tool cost, which cost lines come from a tool, and the hours a return starts with: the server's rule
  * (ToolRules.DefaultHours) in the organization's time zone, so what the dialog proposes is what the server would work out.
@@ -16,14 +18,11 @@ export type WorkOrderTools = { planned: PlannedToolLine[]; out: ToolOut[]; retur
 
 /** Planned hours × quantity × the part's hourly rate, added up (to two places, as the server does). */
 export function plannedToolCost(lines: { plannedHours?: number | null; quantity: number; rate: number }[]): number {
-  return Math.round(lines.reduce((a, l) => a + (l.plannedHours ?? 0) * l.quantity * l.rate, 0) * 100) / 100;
+  return Math.round(lines.reduce((a, l) => a + (toolLineCost({ quantity: l.quantity, plannedHours: l.plannedHours ?? 0, rate: l.rate }) ?? 0), 0) * 100) / 100;
 }
 
 /** A cost line that comes from returning a tool: it can't be edited or deleted from the costs list. */
 export const isToolCost = (cost: { toolCheckoutId?: string | null }): boolean => !!cost.toolCheckoutId;
-
-/** The shortage sentences of planned lines (already in the reader's language), shown in amber and never blocking. */
-export const shortageTexts = (lines: { shortage?: string | null }[]): string[] => lines.map((l) => l.shortage).filter((s): s is string => !!s);
 
 const QUARTER_MS = 15 * 60 * 1000;
 const MAX_HOURS_PER_DAY = 12;
@@ -36,7 +35,11 @@ export function timeOutHours(outAt: string, backAt: string): number {
 
 /** The calendar day of a moment in a zone, as a day number (so two moments can be counted in days). */
 function dayNumber(iso: string, zone: string): number {
-  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)).split('-').map(Number);
+  let text: string;
+  // An unknown zone name falls back to the reader's own, as zoned.ts does, instead of throwing while the dialog draws.
+  try { text = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }
+  catch { text = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); }
+  const [y, m, d] = text.split('-').map(Number);
   return Math.round(Date.UTC(y, m - 1, d) / 86_400_000);
 }
 
@@ -48,8 +51,20 @@ export function defaultReturnHours(outAt: string, now: string, zone: string): nu
   return Math.min(out, MAX_HOURS_PER_DAY * days);
 }
 
-/** The most hours a return may record: the time the tool was out. */
-export const hoursAllowed = (hours: number, outAt: string, now: string): boolean => hours >= 0 && Number.isInteger(hours * 4) && hours <= timeOutHours(outAt, now);
+/** The hours box of a return: required (the server reads a blank as no hours and refuses it), so a blank is a field message rather than a rejected save. */
+export const hoursRequired = (hours: number | ''): boolean => hours === '';
+
+/** The call that changes the hours of a return: the row's own version goes with it (a change made on a stale row is refused by the server). */
+export const changeHoursRequest = (line: { checkoutId: string; rowVersion: string }, hours: number) => ({ url: `/tools/checkouts/${line.checkoutId}`, body: { hours, rowVersion: line.rowVersion } });
+
+/** The most notes the server keeps on a checkout, a return or a planned tool. */
+export const MAX_TOOL_NOTES = 300;
+
+/** The options of the planned-tool Select: what the search found, minus tools already planned, with the chosen tool always kept so it still shows after the search text becomes its label. */
+export function planToolChoices(parts: { id: string; partNumber: string; name: string }[] | undefined, chosen: { value: string; label: string } | null, taken: string[]): { value: string; label: string }[] {
+  const list = toolPartChoices(parts, taken.filter((id) => id !== chosen?.value));
+  return chosen && !list.some((c) => c.value === chosen.value) ? [chosen, ...list] : list;
+}
 
 // ---------------- Bodies ----------------
 
@@ -62,5 +77,5 @@ export const returnBody = (v: { hours: number | ''; notes: string }, rowVersion?
 
 /** The tool units in the crib a job's checkout can pick from. */
 export type ToolUnitRow = { unitId: string; partId: string; partNumber: string; partName: string; unitNumber: string; serialNumber?: string | null; state: string; storeCode?: string | null };
-export const unitOptions = (units: ToolUnitRow[] | undefined) =>
-  (units ?? []).filter((u) => u.state === 'inCrib').map((u) => ({ value: u.unitId, label: `${u.partNumber} · ${u.partName} · ${u.unitNumber}${u.storeCode ? ` (${u.storeCode})` : ''}` }));
+export const unitOptions = (units: ToolUnitRow[] | undefined, storeCodes?: string[]) =>
+  (units ?? []).filter((u) => u.state === 'inCrib' && (!storeCodes || (!!u.storeCode && storeCodes.includes(u.storeCode)))).map((u) => ({ value: u.unitId, label: `${u.partNumber} · ${u.partName} · ${u.unitNumber}${u.storeCode ? ` (${u.storeCode})` : ''}` }));

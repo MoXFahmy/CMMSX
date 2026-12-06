@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { ActionIcon, Badge, Button, Card, Group, Modal, NumberInput, Select, Stack, Table, Text, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
@@ -12,10 +12,10 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
 import { useStores } from '@/components/PartPicker';
 import { useEmployees } from '@/components/EmployeePicker';
-import { fmtDateTime, fmtMoney, fmtQty, handleFormError, hoursText, notifyError, notifySuccess } from '@/components/utils';
+import { fmtMoney, fmtQty, handleFormError, hoursText, notifyError, notifySuccess } from '@/components/utils';
 import { useOrgTime, zonedPickerToIso } from '@/components/zoned';
-import { MAX_PLANNED_HOURS, MAX_TOOL_QUANTITY, toolLookupParams, toolPartChoices } from '@/pages/people/qualifications';
-import { checkoutBody, defaultReturnHours, plannedToolCost, returnBody, timeOutHours, unitOptions, type PlannedToolLine, type ToolBack, type ToolOut, type ToolUnitRow } from './tools';
+import { MAX_PLANNED_HOURS, MAX_TOOL_QUANTITY, toolLookupParams } from '@/pages/people/qualifications';
+import { changeHoursRequest, checkoutBody, defaultReturnHours, hoursRequired, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, timeOutHours, unitOptions, type PlannedToolLine, type ToolBack, type ToolOut, type ToolUnitRow } from './tools';
 
 type Props = { w: WorkOrderDetail; onChange: () => Promise<void>; currency: string };
 type ToolPart = { id: string; partNumber: string; name: string };
@@ -29,6 +29,7 @@ type Move = { kind: 'return' | 'lost' | 'change'; line: ToolOut | ToolBack };
 export function WorkOrderTools({ w, onChange, currency }: Props) {
   const { t } = useTranslation();
   const { can } = useAuth();
+  const { at: fmtDateTime } = useOrgTime();
   const tools = w.tools ?? { planned: [], out: [], returned: [] };
   const locked = w.status === 'Closed' || w.status === 'Cancelled';
   const canPlan = can(P.woEdit) && can(P.inventoryView) && (w.status === 'Open' || w.status === 'InProgress' || w.status === 'OnHold');
@@ -133,10 +134,9 @@ function PlanToolDialog({ w, line, onClose, onDone }: { w: WorkOrderDetail; line
   const [debounced] = useDebouncedValue(search, 250);
   const { data: parts } = useQuery({ queryKey: ['parts', 'lookup', 'tool', debounced], queryFn: () => get<ToolPart[]>('/parts/lookup', toolLookupParams(debounced)) });
   const form = useForm({ initialValues: { partId: line?.partId ?? null as string | null, storeId: line?.storeId ?? null as string | null, quantity: line?.quantity ?? 1 as number | '', plannedHours: line?.plannedHours ?? '' as number | '', notes: line?.notes ?? '' } });
-  const choices = useMemo(() => {
-    const list = toolPartChoices(parts, w.tools?.planned.filter((p) => p.id !== line?.id).map((p) => p.partId) ?? []);
-    return line && !list.some((c) => c.value === line.partId) ? [{ value: line.partId, label: `${line.partNumber} · ${line.partName}` }, ...list] : list;
-  }, [parts, w.tools, line]);
+  // The chosen tool stays in the options whatever the search text becomes (picking a tool makes its label the next search, which finds nothing).
+  const [picked, setPicked] = useState<{ value: string; label: string } | null>(line ? { value: line.partId, label: `${line.partNumber} · ${line.partName}` } : null);
+  const choices = useMemo(() => planToolChoices(parts, picked, (w.tools?.planned ?? []).filter((p) => p.id !== line?.id).map((p) => p.partId)), [parts, picked, w.tools, line]);
   const storeOpts = useMemo(() => (stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })), [stores]);
   const submit = form.onSubmit(async (v) => {
     const body = { partId: v.partId, storeId: v.storeId, quantity: v.quantity || 0, plannedHours: v.plannedHours === '' ? null : v.plannedHours, notes: v.notes.trim() || null };
@@ -149,13 +149,14 @@ function PlanToolDialog({ w, line, onClose, onDone }: { w: WorkOrderDetail; line
   return (
     <Modal opened onClose={onClose} title={t(line ? 'qual.tools.editPlanned' : 'qual.tools.plan')}>
       <form onSubmit={submit}><Stack gap="sm">
-        <Select label={t('qual.tools.tool')} required searchable disabled={!!line} data={choices} searchValue={search} onSearchChange={setSearch} nothingFoundMessage={t('common.noRecords')} {...form.getInputProps('partId')} />
+        <Select label={t('qual.tools.tool')} required searchable disabled={!!line} data={choices} searchValue={search} onSearchChange={setSearch} filter={({ options }) => options} nothingFoundMessage={t('common.noRecords')}
+          {...form.getInputProps('partId')} onChange={(id) => { form.setFieldValue('partId', id); setPicked(choices.find((c) => c.value === id) ?? null); }} />
         <Select label={t('qual.tools.store')} placeholder={t('qual.tools.defaultStore')} clearable searchable data={storeOpts} {...form.getInputProps('storeId')} />
         <Group grow align="flex-start">
           <NumberInput label={t('qual.tools.quantity')} min={1} max={MAX_TOOL_QUANTITY} allowDecimal={false} {...form.getInputProps('quantity')} />
           <NumberInput label={t('qual.tools.plannedHours')} min={0} max={MAX_PLANNED_HOURS} step={0.25} decimalScale={2} {...form.getInputProps('plannedHours')} />
         </Group>
-        <TextInput label={t('qual.tools.notes')} maxLength={500} {...form.getInputProps('notes')} />
+        <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('common.save')}</Button></Group>
       </Stack></form>
     </Modal>
@@ -168,6 +169,9 @@ function CheckoutDialog({ w, onClose, onDone }: { w: WorkOrderDetail; onClose: (
   const { zone } = useOrgTime();
   const { data: units } = useQuery({ queryKey: ['tools', 'inCrib'], queryFn: () => get<ToolUnitRow[]>('/tools', { state: 'inCrib' }) });
   const { data: people } = useEmployees(w.siteId);
+  const { data: stores } = useStores();
+  // The server refuses a job at another site than the tool's, so only the tools in this site's stores are offered.
+  const siteStoreCodes = useMemo(() => (stores ?? []).filter((x) => x.siteId === w.siteId).map((x) => x.code), [stores, w.siteId]);
   const form = useForm({ initialValues: { unitId: null as string | null, employeeId: (w.assignees[0]?.employeeId ?? null) as string | null, dueBackAt: null as string | null, notes: '' } });
   const submit = form.onSubmit(async (v) => {
     try {
@@ -180,10 +184,10 @@ function CheckoutDialog({ w, onClose, onDone }: { w: WorkOrderDetail; onClose: (
     <Modal opened onClose={onClose} title={t('qual.tools.checkout')}>
       <form onSubmit={submit}><Stack gap="sm">
         <Text fz="sm" c="dimmed">{t('qual.tools.checkoutHint')}</Text>
-        <Select label={t('qual.tools.checkoutUnit')} required searchable data={unitOptions(units)} nothingFoundMessage={t('common.noRecords')} {...form.getInputProps('unitId')} />
+        <Select label={t('qual.tools.checkoutUnit')} required searchable data={unitOptions(units, siteStoreCodes)} nothingFoundMessage={t('common.noRecords')} {...form.getInputProps('unitId')} />
         <Select label={t('qual.tools.checkoutPerson')} clearable searchable data={(people ?? []).map((e) => ({ value: e.id, label: e.fullName }))} {...form.getInputProps('employeeId')} />
         <DateTimePicker label={t('qual.tools.dueBack')} description={t('qual.tools.dueBackHint')} clearable {...form.getInputProps('dueBackAt')} />
-        <TextInput label={t('qual.tools.notes')} maxLength={500} {...form.getInputProps('notes')} />
+        <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('qual.tools.checkout')}</Button></Group>
       </Stack></form>
     </Modal>
@@ -201,10 +205,11 @@ function MoveDialog({ move, onClose, onDone }: { move: Move; onClose: () => void
   const max = timeOutHours(line.outAt, backAt);
   const start = move.kind === 'change' ? (line as ToolBack).hours ?? 0 : defaultReturnHours(line.outAt, now, zoneName);
   const form = useForm({ initialValues: { hours: start as number | '', notes: '' } });
-  useEffect(() => { form.clearErrors(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [move]);
   const submit = form.onSubmit(async (v) => {
+    // A change needs the hours (the server has no "no hours" for it): say so on the field.
+    if (move.kind === 'change' && hoursRequired(v.hours)) { form.setFieldError('hours', t('common.required')); return; }
     try {
-      if (move.kind === 'change') await put(`/tools/checkouts/${line.checkoutId}`, { hours: v.hours === '' ? null : v.hours, rowVersion: (line as ToolBack).rowVersion });
+      if (move.kind === 'change') { const req = changeHoursRequest(line as ToolBack, Number(v.hours)); await put(req.url, req.body); }
       else await post(`/tools/checkouts/${line.checkoutId}/${move.kind === 'lost' ? 'lost' : 'return'}`, returnBody(v));
       notifySuccess(t(move.kind === 'change' ? 'qual.tools.changed' : move.kind === 'lost' ? 'qual.tools.markedLost' : 'qual.tools.returned'));
       await onDone();
@@ -216,7 +221,7 @@ function MoveDialog({ move, onClose, onDone }: { move: Move; onClose: () => void
       <form onSubmit={submit}><Stack gap="sm">
         {move.kind === 'lost' && <Text fz="sm" c="dimmed">{t('qual.tools.lostHint')}</Text>}
         <NumberInput label={t('qual.tools.hours')} description={t('qual.tools.hoursHint', { max })} min={0} max={max} step={0.25} decimalScale={2} {...form.getInputProps('hours')} />
-        {move.kind !== 'change' && <TextInput label={t('qual.tools.notes')} maxLength={500} {...form.getInputProps('notes')} />}
+        {move.kind !== 'change' && <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />}
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" color={move.kind === 'lost' ? 'red' : undefined}>{t(move.kind === 'change' ? 'common.save' : move.kind === 'lost' ? 'qual.tools.lost' : 'qual.tools.return')}</Button></Group>
       </Stack></form>

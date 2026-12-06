@@ -6066,8 +6066,7 @@
       "addTeamHint": "Puts the team's members who can work on this job in the list of people.",
       "addTeamChoose": "Choose a team first.",
       "teamAdded": "Added {{added}} of {{eligible}} team members.",
-      "teamLeftOff": "Left off: {{names}}.",
-      "teamNone": "No team members to add."
+      "teamLeftOff": "Left off: {{names}}."
     },
     "crewHours": {
       "button": "Crew hours",
@@ -6110,7 +6109,6 @@
       "heldBy": "Held by",
       "outAt": "Out",
       "returnedAt": "Back",
-      "lostAt": "Lost",
       "hours": "Hours used",
       "charge": "Charge",
       "return": "Return",
@@ -6128,8 +6126,7 @@
       "wasLost": "Lost",
       "notCharged": "Not charged",
       "fromTool": "Charged for a tool",
-      "costLocked": "This cost comes from returning a tool. Change the return on the Tools tab instead.",
-      "shortage": "Shortage"
+      "costLocked": "This cost comes from returning a tool. Change the return on the Tools tab instead."
     },
     "holder": {
       "choose": "Choose the holder from your people or a contractor company.",

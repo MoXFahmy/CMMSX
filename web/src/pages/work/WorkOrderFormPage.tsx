@@ -17,7 +17,8 @@ import { PlacePicker } from '@/components/place/PlacePicker';
 import { ContractSelect } from '@/components/ContractSelect';
 import { CodeSelect } from '@/components/CodeSelect';
 import { EmployeePicker, useAssigneeOptions } from '@/components/EmployeePicker';
-import { savedQualificationWarnings, teamMembersToAdd } from './qualificationsPanel';
+import { teamMembersToAdd } from './qualificationsPanel';
+import { savedWarnings } from '@/pages/people/qualifications';
 import { AssetCheck } from '@/components/AssetCheck';
 import { teamOptions, useTeams } from '@/components/teams';
 import { dateTimeFormat, handleFormError, notifyError, notifySuccess, notifyWarning, toIsoDate } from '@/components/utils';
@@ -79,7 +80,7 @@ export function WorkOrderFormPage() {
     workOrderId: editing ? id : null, pmTaskId: editing ? null : form.values.templateId, assetId: form.values.assetId, siteId: form.values.siteId,
     day: form.values.plannedStart ? toIsoDate(form.values.plannedStart) : null,
   }), [editing, id, form.values.templateId, form.values.assetId, form.values.siteId, form.values.plannedStart]);
-  const assigneeOptions = useAssigneeOptions({ siteId: form.values.siteId, tradeId: form.values.tradeId, check, chosen: form.values.assigneeIds });
+  const { options: assigneeOptions, checking } = useAssigneeOptions({ siteId: form.values.siteId, tradeId: form.values.tradeId, check, chosen: form.values.assigneeIds });
   // "Add the team's members": fills the list here (nothing is saved until Save), leaving off those the check blocks.
   const addTeamMembers = () => {
     const team = (teams ?? []).find((x) => x.id === form.values.teamId);
@@ -160,7 +161,7 @@ export function WorkOrderFormPage() {
       const skipped = (r as { skippedIsolationPoints?: number }).skippedIsolationPoints ?? 0;
       if (skipped > 0) notifyWarning(t('safety.gate.skipped', { count: skipped }));
       // People who lack a qualification the job asks for, which only warns here (0.41.0).
-      for (const x of savedQualificationWarnings(r)) notifyWarning(x);
+      for (const x of savedWarnings(r, 'qualificationWarnings')) notifyWarning(x);
       await qc.invalidateQueries({ queryKey: ['work-orders'] });
       await qc.invalidateQueries({ queryKey: ['work-order'] });
       await qc.invalidateQueries({ queryKey: ['dashboard'] });
@@ -243,7 +244,7 @@ export function WorkOrderFormPage() {
             <EmployeePicker label={t('wo.assignees')} value={form.values.assigneeIds} onChange={(v) => form.setFieldValue('assigneeIds', v)}
               siteId={form.values.siteId} tradeId={form.values.tradeId} error={err('assigneeIds')} check={check} />
             {(teams?.length ?? 0) > 0 && (
-              <Button variant="subtle" size="compact-sm" w="fit-content" disabled={!form.values.teamId} title={t('qual.wo.addTeamHint')} onClick={addTeamMembers}>{t('qual.wo.addTeam')}</Button>
+              <Button variant="subtle" size="compact-sm" w="fit-content" disabled={!form.values.teamId || checking} title={t('qual.wo.addTeamHint')} onClick={addTeamMembers}>{t('qual.wo.addTeam')}</Button>
             )}
             <SimpleGrid cols={2}>
               <DateInput label={t('wo.plannedStart')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('plannedStart')} />

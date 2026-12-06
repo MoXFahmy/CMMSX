@@ -134,8 +134,8 @@ export function teamBody(v: { code: string; name: string; siteId: string | null;
 }
 
 /** What a save answers with warnings: each one is shown as a yellow notice, after the save has worked. */
-export function savedWarnings(answer: unknown): string[] {
-  const w = (answer as { warnings?: unknown } | null | undefined)?.warnings;
+export function savedWarnings(answer: unknown, key = 'warnings'): string[] {
+  const w = (answer as Record<string, unknown> | null | undefined)?.[key];
   return Array.isArray(w) ? w.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
 }
 

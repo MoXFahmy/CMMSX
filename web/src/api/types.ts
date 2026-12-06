@@ -467,7 +467,7 @@ export type WorkOrderDetail = {
   /** 0.40.0: the permit and lock gate as it stands now, and what is still open on its safety plan. */
   safety?: WorkOrderSafetySummary;
   /** 0.41.0: what the work needs (with where it comes from), who lacks it and the banner; empty when the organization has set nothing up. */
-  qualifications?: import('@/pages/work/qualificationsPanel').WorkOrderQualifications;
+  qualifications?: import('@/lib/qualificationCheck').WorkOrderQualifications;
   /** 0.41.0: the tools planned for the job, out on it and back from it. */
   tools?: import('@/pages/work/tools').WorkOrderTools;
 };

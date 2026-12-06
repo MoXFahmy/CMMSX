@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  chipFor, gapLines, holderBlocked, holderMustBePicked, listAfterAdd, listAfterRemove, pickerOptions, savedQualificationWarnings, teamMembersToAdd,
-  type Gap,
-} from './qualificationsPanel';
+import { chipFor, gapLines, pickerOptions, type Gap } from '@/lib/qualificationCheck';
+import { savedWarnings } from '@/pages/people/qualifications';
+import { holderBlocked, holderMustBePicked, listAfterAdd, listAfterRemove, teamMembersToAdd } from './qualificationsPanel';
 
 const gap = (employeeId: string, level: 'block' | 'warn', text: string): Gap => ({ employeeId, qualificationId: 'q1', level, text });
 
@@ -94,8 +93,8 @@ describe("adding a team's members to the form", () => {
 
 describe('what a save answers', () => {
   it('reads the qualification warnings, and nothing else', () => {
-    expect(savedQualificationWarnings({ id: 'x', qualificationWarnings: ['A.', '', 'B.'] })).toEqual(['A.', 'B.']);
-    expect(savedQualificationWarnings({ id: 'x' })).toEqual([]);
-    expect(savedQualificationWarnings(null)).toEqual([]);
+    expect(savedWarnings({ id: 'x', qualificationWarnings: ['A.', '', 'B.'] }, 'qualificationWarnings')).toEqual(['A.', 'B.']);
+    expect(savedWarnings({ id: 'x' }, 'qualificationWarnings')).toEqual([]);
+    expect(savedWarnings(null, 'qualificationWarnings')).toEqual([]);
   });
 });

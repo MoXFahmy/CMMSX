@@ -11,8 +11,9 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { PartPicker, useStores } from '@/components/PartPicker';
 import { fmtMoney, fmtPrice, fmtQty, handleFormError, hoursText, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { useQualifications } from '@/components/QualificationSelect';
-import { qualificationOptions } from '@/pages/people/qualifications';
-import { chipFor, gapLines, listAfterAdd, listAfterRemove, savedQualificationWarnings, type Gap, type Needed, type WorkOrderQualifications } from './qualificationsPanel';
+import { MAX_LISTED, qualificationOptions, savedWarnings } from '@/pages/people/qualifications';
+import { chipFor, gapLines, type Gap, type Needed, type WorkOrderQualifications } from '@/lib/qualificationCheck';
+import { listAfterAdd, listAfterRemove } from './qualificationsPanel';
 import { plannedToolLine, toolActual } from './woTotals';
 
 /** The parts a job needs, planned before anyone goes to the store; what is not yet issued is reserved for it. */
@@ -268,13 +269,13 @@ export function RequirementsCard({ w, canEdit, onChange }: { w: WorkOrderDetail;
   const { data: catalogue } = useQualifications();
   const needed = w.qualifications?.needed ?? [];
   const own = w.qualifications?.ownIds ?? [];
-  const canAdd = canEdit && !!catalogue;
+  const canAdd = canEdit && (catalogue?.length ?? 0) > 0 && own.length < MAX_LISTED;
   if (needed.length === 0 && !canAdd) return null;
   const save = async (ids: string[]) => {
     try {
       const r = await put<unknown>(`/work-orders/${w.id}/qualifications`, { qualificationIds: ids, rowVersion: w.rowVersion });
       notifySuccess(t('common.saved'));
-      for (const x of savedQualificationWarnings(r)) notifyWarning(x);
+      for (const x of savedWarnings(r, 'qualificationWarnings')) notifyWarning(x);
       await onChange();
     } catch (e) { notifyError(e); await onChange(); }
   };
@@ -293,7 +294,7 @@ export function RequirementsCard({ w, canEdit, onChange }: { w: WorkOrderDetail;
           </div>
           <Group gap={6} wrap="nowrap">
             <Badge size="xs" variant="light" color={n.level === 'block' ? 'red' : 'yellow'}>{t(n.level === 'block' ? 'qual.wo.required' : 'qual.wo.warnOnly')}</Badge>
-            {canEdit && own.includes(n.id) && (
+            {canEdit && n.source !== 'permitType' && own.includes(n.id) && (
               <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('qual.wo.remove')} onClick={() => void save(listAfterRemove(own, n.id))}><IconX size={14} /></ActionIcon>
             )}
           </Group>

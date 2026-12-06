@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultReturnHours, isToolCost, plannedToolCost, shortageTexts, timeOutHours } from './tools';
+import { changeHoursRequest, checkoutBody, defaultReturnHours, hoursRequired, isToolCost, MAX_TOOL_NOTES, plannedToolCost, planToolChoices, returnBody, timeOutHours, unitOptions } from './tools';
 
 describe('planned tool cost', () => {
   it('is planned hours × quantity × the part rate, added up', () => {
@@ -45,8 +45,55 @@ describe('the hours a return starts with (the server rule)', () => {
   });
 });
 
-describe('planned tool shortages', () => {
-  it('lists the lines that carry one, as the server worded them', () => {
-    expect(shortageTexts([{ shortage: 'Short of 1 on 10 Dec 2026: 2 planned, 1 in Main.' }, { shortage: null }, {}])).toEqual(['Short of 1 on 10 Dec 2026: 2 planned, 1 in Main.']);
+describe('a bad zone', () => {
+  it('does not throw: the reader\'s own zone stands in', () => {
+    expect(() => defaultReturnHours('2026-12-06T08:00:00Z', '2026-12-06T09:00:00Z', 'Not/AZone')).not.toThrow();
+    expect(defaultReturnHours('2026-12-06T08:00:00Z', '2026-12-06T09:00:00Z', 'Not/AZone')).toBe(1);
+  });
+});
+
+describe('the bodies the tool dialogs send', () => {
+  it('checks out to the job, trimming notes and leaving a blank due-back to the server', () => {
+    expect(checkoutBody({ employeeId: 'e1', workOrderId: 'w1', dueBackAt: null, notes: '  ' })).toEqual({ employeeId: 'e1', workOrderId: 'w1', dueBackAt: null, notes: null });
+    expect(checkoutBody({ employeeId: null, workOrderId: 'w1', dueBackAt: '2026-12-07T10:00:00Z', notes: ' back soon ' }).notes).toBe('back soon');
+  });
+  it('returns with the hours and notes; a blank hours box is sent as none (the server then works it out)', () => {
+    expect(returnBody({ hours: 2.5, notes: ' ok ' })).toEqual({ hours: 2.5, notes: 'ok', rowVersion: undefined });
+    expect(returnBody({ hours: '', notes: '' }).hours).toBeNull();
+  });
+  it('changes the hours of a return with the row version of that return', () => {
+    expect(changeHoursRequest({ checkoutId: 'c9', rowVersion: 'AAAB' }, 1.75)).toEqual({ url: '/tools/checkouts/c9', body: { hours: 1.75, rowVersion: 'AAAB' } });
+  });
+  it('needs hours for a change', () => {
+    expect(hoursRequired('')).toBe(true);
+    expect(hoursRequired(0)).toBe(false);
+  });
+  it('keeps notes within what the server keeps', () => { expect(MAX_TOOL_NOTES).toBe(300); });
+});
+
+describe('the tools a job can check out', () => {
+  const units = [
+    { unitId: 'u1', partId: 'p', partNumber: 'T1', partName: 'Drill', unitNumber: '001', state: 'inCrib', storeCode: 'MAIN' },
+    { unitId: 'u2', partId: 'p', partNumber: 'T1', partName: 'Drill', unitNumber: '002', state: 'inCrib', storeCode: 'OTHER' },
+    { unitId: 'u3', partId: 'p', partNumber: 'T1', partName: 'Drill', unitNumber: '003', state: 'out', storeCode: 'MAIN' },
+  ];
+  it('lists crib units only, in the job\'s site stores when they are given', () => {
+    expect(unitOptions(units).map((o) => o.value)).toEqual(['u1', 'u2']);
+    expect(unitOptions(units, ['MAIN']).map((o) => o.value)).toEqual(['u1']);
+    expect(unitOptions(units, [])).toEqual([]);
+  });
+});
+
+describe('the planned-tool picker options', () => {
+  const found = [{ id: 'a', partNumber: 'T1', name: 'Drill' }, { id: 'b', partNumber: 'T2', name: 'Saw' }];
+  it('keeps the chosen tool when the search for its label finds nothing', () => {
+    expect(planToolChoices([], { value: 'a', label: 'T1 · Drill' }, [])).toEqual([{ value: 'a', label: 'T1 · Drill' }]);
+  });
+  it('lists the chosen tool once, and leaves out the ones already planned', () => {
+    expect(planToolChoices(found, { value: 'a', label: 'T1 · Drill' }, ['b']).map((o) => o.value)).toEqual(['a']);
+    expect(planToolChoices(found, null, ['b']).map((o) => o.value)).toEqual(['a']);
+  });
+  it('does not drop the chosen tool because it is among the planned ones (editing that line)', () => {
+    expect(planToolChoices(found, { value: 'a', label: 'T1 · Drill' }, ['a']).map((o) => o.value)).toEqual(['a', 'b']);
   });
 });
