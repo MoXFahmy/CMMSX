@@ -9,7 +9,7 @@ import type { ReportDef } from '@/api/types';
 import { choicesFromView, paramsFromChoices, type ViewChoices } from '@/pages/reports/savedReports';
 import { printFilters } from '@/pages/reports/printFilters';
 import {
-  choiceSelect, crewTypeBody, defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, savedWarnings, showEndedArg, showEndedTicked, stateChip, stateColor, stateLabel,
+  choiceSelect, crewTypeBody, crewTypeValues, qualificationValues, defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, savedWarnings, showEndedArg, showEndedTicked, stateChip, stateColor, stateLabel,
   teamBody, toolFields, toolLineCost, toolPartChoices, toolsBody, type Qualification,
 } from './qualifications';
 import { QualificationsTab } from './QualificationsTab';
@@ -107,7 +107,7 @@ describe('template tools and the part form', () => {
       .toEqual([{ partId: 'p1', quantity: 2, plannedHours: 1.5 }, { partId: 'p2', quantity: 1, plannedHours: null }]);
   });
   it('offers each tool part once, minus those already listed', () => {
-    const units = [{ partId: 'p2', partNumber: 'B', partName: 'Crimper' }, { partId: 'p1', partNumber: 'A', partName: 'Drill' }, { partId: 'p1', partNumber: 'A', partName: 'Drill' }];
+    const units = [{ id: 'p2', partNumber: 'B', name: 'Crimper' }, { id: 'p1', partNumber: 'A', name: 'Drill' }, { id: 'p1', partNumber: 'A', name: 'Drill' }];
     expect(toolPartChoices(units)).toEqual([{ value: 'p1', label: 'A · Drill' }, { value: 'p2', label: 'B · Crimper' }]);
     expect(toolPartChoices(units, ['p1'])).toEqual([{ value: 'p2', label: 'B · Crimper' }]);
   });
@@ -115,6 +115,15 @@ describe('template tools and the part form', () => {
     expect(toolFields(false, { isTool: true, toolRate: 5 })).toEqual({});
     expect(toolFields(true, { isTool: true, toolRate: 5 })).toEqual({ isTool: true, toolRate: 5 });
     expect(toolFields(true, { isTool: true, toolRate: '' })).toEqual({ isTool: true, toolRate: 0 });
+  });
+});
+
+describe('editing a catalogue row', () => {
+  it('is prefilled from the raw names, not the reader\'s language', () => {
+    const q: Qualification = { id: 'q1', code: 'EL1', name: 'Electrical licence', nameAr: 'رخصة كهربائية', kind: 'Licence', validityMonths: 36, remindDays: 30, isActive: true, rowVersion: 'rv' };
+    expect(qualificationValues(q)).toMatchObject({ name: 'Electrical licence', nameAr: 'رخصة كهربائية' });
+    expect(crewTypeValues({ id: 'c1', code: 'E', name: 'Electrical crew', nameAr: 'طاقم كهرباء', qualificationIds: [], qualifications: [], isActive: true, teams: 0, missing: [], rowVersion: 'rv' }))
+      .toMatchObject({ name: 'Electrical crew', nameAr: 'طاقم كهرباء' });
   });
 });
 

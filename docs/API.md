@@ -401,6 +401,8 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
   - `returned`: the tools back from the job, `{ checkoutId, unitId, unitNumber, partName, employeeName, outAt, returnedAt, lostAt, hours, rate, charge,
     rowVersion }`; `rowVersion` is for changing the return (`PUT /api/tools/checkouts/{id}`).
   - The work order's `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
+- `GET /api/parts/lookup` takes `tool=true` (0.41.0): only tool parts (`isTool`), whether or not they have units yet. Without it every active part is listed.
+- `GET /api/qualifications` and `GET /api/crew-types`, their single answers and their save answers return `name` (as stored, English) and `nameAr` for editing, whatever the reader's language; a crew type's nested `qualifications[].name` is in the reader's language.
 - `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day; an inactive or deleted qualification matches no one) and answers `teams: [{ id, name, leadEmployeeId,
   memberIds }]` (active teams with members among the people shown). Each card gains `qualificationMark` (`"block"` or `"warn"`), `qualificationText`
   and `toolText`, null when nothing is wrong.

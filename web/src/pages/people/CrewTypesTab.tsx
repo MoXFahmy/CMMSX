@@ -12,7 +12,7 @@ import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
 import { QualificationSelect } from '@/components/QualificationSelect';
 import { fmtDate, handleFormError, notifyError, notifySuccess } from '@/components/utils';
-import { crewTypeBody, stateLabel, type CrewType, type CrewTypeValues } from './qualifications';
+import { crewTypeBody, crewTypeValues, qualificationName, stateLabel, type CrewType, type CrewTypeValues } from './qualifications';
 
 const blank: CrewTypeValues = { code: '', name: '', nameAr: '', qualificationIds: [], isActive: true };
 
@@ -29,7 +29,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
   const form = useForm({ initialValues: blank });
   const open = (x: CrewType | null) => {
     setEditing(x);
-    form.setValues(x ? { code: x.code, name: x.name, nameAr: x.nameAr ?? '', qualificationIds: x.qualificationIds, isActive: x.isActive } : blank);
+    form.setValues(x ? crewTypeValues(x) : blank);
     form.clearErrors(); m.open();
   };
   const refresh = async () => { await qc.invalidateQueries({ queryKey: ['crew-types'] }); await qc.invalidateQueries({ queryKey: ['teams'] }); };
@@ -50,7 +50,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
         columns={[
-          { accessor: 'name', title: t('common.name'), render: (x) => <Stack gap={0}><Text fz="sm" fw={500}>{x.name}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
+          { accessor: 'name', title: t('common.name'), render: (x) => <Stack gap={0}><Text fz="sm" fw={500}>{qualificationName(x)}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
           { accessor: 'qualifications', title: t('qual.crew.qualifications'), render: (x) => (x.qualifications.length
             ? <Group gap={4}>{x.qualifications.map((q) => <Badge key={q.id} variant="default">{q.name}</Badge>)}</Group>
             : <Text fz="sm" c="dimmed">{t('qual.crew.none')}</Text>) },
@@ -73,7 +73,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
             : editing.teams > 0 && <Text c="dimmed" fz="sm">{t('qual.crew.allCovered')}</Text>)}
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">
-            {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.name, async () => {
+            {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(qualificationName(editing), async () => {
               try { await del(`/crew-types/${editing.id}`); await refresh(); m.close(); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
             <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>

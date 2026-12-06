@@ -197,9 +197,10 @@ public static class InventoryEndpoints
         }).RequirePermission(Permissions.InventoryManage);
 
         // With an asset (planning or issuing parts for its work): the asset's spare parts first, with the quantity from its list.
-        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? storeId, Guid? assetId, CancellationToken ct) =>
+        g.MapGet("/lookup", async (CmmsDbContext db, string? search, Guid? storeId, Guid? assetId, bool? tool, CancellationToken ct) =>
         {
             var q = db.Parts.AsNoTracking().Where(p => p.IsActive);
+            if (tool == true) q = q.Where(p => p.IsTool); // 0.41.0: tool parts only, with or without units
             if (search.Clean() is { } s) q = q.Where(p => p.PartNumber.Contains(s) || p.Name.Contains(s) || p.NameAr!.Contains(s) || p.Barcode == s);
             var ar = Bilingual.Arabic;
             var onAsset = assetId is { } aid ? await db.AssetParts.AsNoTracking().Where(x => x.AssetId == aid).ToDictionaryAsync(x => x.PartId, x => x.Quantity, ct) : [];

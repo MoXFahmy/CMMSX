@@ -93,7 +93,8 @@ public class QualificationCatalogTests(ApiFixture fx) : IClassFixture<ApiFixture
         Assert.Equal((0, 0, 0), (english.GetProperty("usedBy").GetProperty("templates").GetInt32(), english.GetProperty("usedBy").GetProperty("permitTypes").GetInt32(), english.GetProperty("usedBy").GetProperty("people").GetInt32()));
 
         var arabic = (await Ok(await org.Admin.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/qualifications") { Headers = { { "Accept-Language", "ar" } } }))).EnumerateArray().Single();
-        Assert.Equal("رخصة كهربائية", arabic.GetProperty("name").GetString());
+        // Editing needs both texts as stored, whatever the reader's language.
+        Assert.Equal(("Electrical licence", "رخصة كهربائية"), (arabic.GetProperty("name").GetString(), arabic.GetProperty("nameAr").GetString()));
 
         // Changing it keeps both names; the active filter works.
         var id = Id(created);
@@ -431,5 +432,36 @@ public class QualificationCatalogTests(ApiFixture fx) : IClassFixture<ApiFixture
         var org = await OrgAsync(fx, emailOn: false);
         Assert.Empty((await Ok(await org.Admin.GetAsync("/api/qualifications"))).EnumerateArray());
         Assert.Empty((await Ok(await org.Admin.GetAsync("/api/crew-types"))).EnumerateArray());
+    }
+
+    [SkippableFact]
+    public async Task An_Arabic_reader_gets_the_raw_names_of_crew_types_for_editing()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var q = await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications", QBody("ELIC")));
+        var crew = await Ok(await org.Admin.PostAsJsonAsync("/api/crew-types", new { code = "ELEC", name = "Electrical crew", nameAr = "طاقم كهرباء", qualificationIds = new[] { Id(q) } }));
+        Assert.Equal(("Electrical crew", "طاقم كهرباء"), (crew.GetProperty("name").GetString(), crew.GetProperty("nameAr").GetString()));
+        var row = (await Ok(await org.Admin.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/crew-types") { Headers = { { "Accept-Language", "ar" } } }))).EnumerateArray().Single();
+        Assert.Equal(("Electrical crew", "طاقم كهرباء"), (row.GetProperty("name").GetString(), row.GetProperty("nameAr").GetString()));
+    }
+
+    [SkippableFact]
+    public async Task The_part_lookup_can_list_tool_parts_only()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var store = await Phone.StoreAsync(org.Admin, org.Site);
+        object Body(string n, bool serial, bool? tool) => new
+        {
+            partNumber = n, name = n, unitOfMeasure = "EA", standardPrice = 10, isCritical = false, isShelfItem = false, allowNegativeStock = false, isSerialTracked = serial, isTool = tool,
+            levels = new[] { new { storeId = store, bin = "B", minLevel = 0, reorderLevel = 0, maxLevel = 0, reorderQuantity = 0 } },
+        };
+        var drill = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/parts", Body("DRILL", true, true))));
+        await Ok(await org.Admin.PostAsJsonAsync("/api/parts", Body("BOLT", false, null)));
+        var all = (await Ok(await org.Admin.GetAsync("/api/parts/lookup"))).EnumerateArray().Select(Id).ToList();
+        Assert.Equal(2, all.Count);
+        // A tool with no units yet is still offered; ordinary parts are left out.
+        Assert.Equal([drill], (await Ok(await org.Admin.GetAsync("/api/parts/lookup?tool=true"))).EnumerateArray().Select(Id).ToList());
     }
 }

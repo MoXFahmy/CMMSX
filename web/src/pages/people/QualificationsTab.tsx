@@ -11,7 +11,7 @@ import { confirmDelete } from '@/components/confirm';
 import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
-import { QUALIFICATION_KINDS, kindLabel, qualificationBody, type Qualification, type QualificationKind, type QualificationValues } from './qualifications';
+import { QUALIFICATION_KINDS, kindLabel, qualificationBody, qualificationName, qualificationValues, type Qualification, type QualificationKind, type QualificationValues } from './qualifications';
 
 const blank: QualificationValues = { code: '', name: '', nameAr: '', kind: 'Licence', validityMonths: '', remindDays: 30, isActive: true };
 
@@ -28,7 +28,7 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
   const form = useForm({ initialValues: blank });
   const open = (x: Qualification | null) => {
     setEditing(x);
-    form.setValues(x ? { code: x.code, name: x.name, nameAr: x.nameAr ?? '', kind: x.kind, validityMonths: x.validityMonths ?? '', remindDays: x.remindDays, isActive: x.isActive } : blank);
+    form.setValues(x ? qualificationValues(x) : blank);
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
@@ -48,7 +48,7 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
         columns={[
-          { accessor: 'name', title: t('common.name'), render: (x) => <Stack gap={0}><Text fz="sm" fw={500}>{x.name}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
+          { accessor: 'name', title: t('common.name'), render: (x) => <Stack gap={0}><Text fz="sm" fw={500}>{qualificationName(x)}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack> },
           { accessor: 'kind', title: t('qual.kindLabel'), render: (x) => kindLabel(x.kind, t) },
           { accessor: 'validityMonths', title: t('qual.validity'), textAlign: 'right', render: (x) => (x.validityMonths ? x.validityMonths : <Text fz="sm" c="dimmed">{t('qual.noExpiry')}</Text>) },
           { accessor: 'usedBy', title: t('qual.usedBy'), render: (x) => (x.usedBy ? <Text fz="xs" c="dimmed">{t('qual.usedByLine', x.usedBy)}</Text> : null) },
@@ -69,7 +69,7 @@ export function QualificationsTab({ editable }: { editable: boolean }) {
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">
-            {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.name, async () => {
+            {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(qualificationName(editing), async () => {
               try { await del(`/qualifications/${editing.id}`); await qc.invalidateQueries({ queryKey: ['qualifications'] }); m.close(); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
             <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>

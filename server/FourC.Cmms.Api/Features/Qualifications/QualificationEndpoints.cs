@@ -67,7 +67,7 @@ public static class QualificationEndpoints
                 .Select(x => new { Id = x.Key, N = x.Select(r => r.EmployeeId).Distinct().Count() }).ToDictionaryAsync(x => x.Id, x => x.N, ct);
             return rows.Select(x => new
             {
-                x.Id, x.Code, Name = Bilingual.Pick(x.Name, x.NameAr), x.NameAr, x.Kind, x.ValidityMonths, x.RemindDays, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
+                x.Id, x.Code, x.Name, x.NameAr, x.Kind, x.ValidityMonths, x.RemindDays, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
                 UsedBy = new { Templates = templates.GetValueOrDefault(x.Id), PermitTypes = types.GetValueOrDefault(x.Id), People = people.GetValueOrDefault(x.Id) },
             });
         }).RequirePermission(Permissions.PeopleView);
@@ -131,7 +131,7 @@ public static class QualificationEndpoints
 
     private static object View(Qualification x) => new
     {
-        x.Id, x.Code, Name = Bilingual.Pick(x.Name, x.NameAr), x.NameAr, x.Kind, x.ValidityMonths, x.RemindDays, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
+        x.Id, x.Code, x.Name, x.NameAr, x.Kind, x.ValidityMonths, x.RemindDays, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
     };
 
     // ---------------- A person's records ----------------
@@ -280,7 +280,7 @@ public static class QualificationEndpoints
             var missing = await MissingAsync(db, rows, teams.Where(t => t.IsActive).Select(t => (t.Name, t.CrewTypeId, t.MemberIds)).ToList(), quals, ct);
             return rows.Select(x => new
             {
-                x.Id, x.Code, Name = Bilingual.Pick(x.Name, x.NameAr), x.NameAr, x.QualificationIds,
+                x.Id, x.Code, x.Name, x.NameAr, x.QualificationIds,
                 Qualifications = x.QualificationIds.Where(quals.ContainsKey).Select(i => new { Id = i, Name = Bilingual.Pick(quals[i].Name, quals[i].NameAr) }),
                 x.IsActive, Teams = teams.Count(t => t.CrewTypeId == x.Id), Missing = missing.GetValueOrDefault(x.Id) ?? [], RowVersion = Convert.ToBase64String(x.RowVersion),
             });
@@ -371,6 +371,6 @@ public static class QualificationEndpoints
 
     private static object CrewView(CrewType x) => new
     {
-        x.Id, x.Code, Name = Bilingual.Pick(x.Name, x.NameAr), x.NameAr, x.QualificationIds, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
+        x.Id, x.Code, x.Name, x.NameAr, x.QualificationIds, x.IsActive, RowVersion = Convert.ToBase64String(x.RowVersion),
     };
 }

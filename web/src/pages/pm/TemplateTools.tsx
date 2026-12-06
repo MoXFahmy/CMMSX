@@ -7,17 +7,17 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { fmtMoney } from '@/components/utils';
 import { MAX_PLANNED_HOURS, MAX_TOOL_LINES, MAX_TOOL_QUANTITY, toolLineCost, toolPartChoices, type ToolLine } from '@/pages/people/qualifications';
 
-type ToolUnit = { partId: string; partNumber: string; partName: string };
+type ToolPart = { id: string; partNumber: string; name: string };
 
 /**
  * A template's tools (0.41.0): the tool parts the job needs, how many, and the hours each is planned to be used. The planned cost is the hours
  * at the part's hourly charge; a line just added shows it once the template has been saved (the server works it out). Tool parts to pick from
- * are those the Tools list shows, so choosing needs inventory.view; lines already on the template stay editable without it.
+ * are those marked as tools (with or without units), so choosing needs inventory.view; lines already on the template stay editable without it.
  */
 export function TemplateTools({ value, onChange, editable, currency, error }: { value: ToolLine[]; onChange: (lines: ToolLine[]) => void; editable: boolean; currency: string; error?: string }) {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const { data: units } = useQuery({ queryKey: ['tools', 'units'], queryFn: () => get<ToolUnit[]>('/tools'), enabled: editable && can(P.inventoryView) });
+  const { data: units } = useQuery({ queryKey: ['parts', 'lookup', 'tool'], queryFn: () => get<ToolPart[]>('/parts/lookup', { tool: 'true' }), enabled: editable && can(P.inventoryView) });
   const patch = (i: number, p: Partial<ToolLine>) => onChange(value.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const total = value.reduce((a, l) => a + (toolLineCost(l) ?? 0), 0);
   const choices = toolPartChoices(units, value.map((l) => l.partId));

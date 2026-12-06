@@ -1,4 +1,5 @@
 import dayjs from 'dayjs';
+import { pick } from '@/components/bilingual';
 
 /**
  * Qualifications, crews and tools (0.41.0): the plain functions behind the screens: how a state reads, its colour, a record's default expiry,
@@ -85,12 +86,19 @@ export function defaultExpiry(issuedOn: string, months?: number | null): string 
 
 export type QualificationValues = { code: string; name: string; nameAr: string; kind: QualificationKind; validityMonths: number | ''; remindDays: number | ''; isActive: boolean };
 
+/** The edit form's values from a catalogue row: the names as stored (the server answers both texts raw), whatever the reader's language. */
+export const qualificationValues = (x: Qualification): QualificationValues => ({ code: x.code, name: x.name, nameAr: x.nameAr ?? '', kind: x.kind, validityMonths: x.validityMonths ?? '', remindDays: x.remindDays, isActive: x.isActive });
+/** A catalogue row's name in the reader's language. */
+export const qualificationName = (x: { name: string; nameAr?: string | null }) => pick(x.name, x.nameAr);
+
 export function qualificationBody(v: QualificationValues, rowVersion?: string) {
   return { code: v.code.trim(), name: v.name.trim(), nameAr: v.nameAr.trim() || null, kind: v.kind, validityMonths: v.validityMonths === '' ? null : v.validityMonths,
     remindDays: v.remindDays === '' ? 0 : v.remindDays, isActive: v.isActive, rowVersion };
 }
 
 export type CrewTypeValues = { code: string; name: string; nameAr: string; qualificationIds: string[]; isActive: boolean };
+
+export const crewTypeValues = (x: CrewType): CrewTypeValues => ({ code: x.code, name: x.name, nameAr: x.nameAr ?? '', qualificationIds: x.qualificationIds, isActive: x.isActive });
 
 export function crewTypeBody(v: CrewTypeValues, rowVersion?: string) {
   return { code: v.code.trim(), name: v.name.trim(), nameAr: v.nameAr.trim() || null, qualificationIds: v.qualificationIds, isActive: v.isActive, rowVersion };
@@ -115,8 +123,8 @@ export function renewValues(r: Pick<QualificationRecord, 'qualificationId' | 'nu
 }
 
 /** Select options of qualifications to pick from: the active ones and any already chosen (kept even when made inactive since). */
-export function qualificationOptions(list: Pick<Qualification, 'id' | 'code' | 'name' | 'isActive'>[] | undefined, chosen: string[] = []) {
-  return (list ?? []).filter((q) => q.isActive || chosen.includes(q.id)).map((q) => ({ value: q.id, label: `${q.code} · ${q.name}` }));
+export function qualificationOptions(list: Pick<Qualification, 'id' | 'code' | 'name' | 'nameAr' | 'isActive'>[] | undefined, chosen: string[] = []) {
+  return (list ?? []).filter((q) => q.isActive || chosen.includes(q.id)).map((q) => ({ value: q.id, label: `${q.code} · ${pick(q.name, q.nameAr)}` }));
 }
 
 /** The team body: the crew's lead and type are always sent, because this form shows them (pages from before 0.41.0 leave them alone). */
@@ -148,10 +156,10 @@ export function toolsBody(lines: ToolLine[]) {
   return lines.map((l) => ({ partId: l.partId, quantity: Number(l.quantity || 1), plannedHours: l.plannedHours === '' ? null : l.plannedHours }));
 }
 
-/** The tool parts to choose from, one each, from the tool units the Tools page lists. */
-export function toolPartChoices(units: { partId: string; partNumber: string; partName: string }[] | undefined, taken: string[] = []) {
+/** The tool parts to choose from (`GET /parts/lookup?tool=true`), minus those already listed. */
+export function toolPartChoices(parts: { id: string; partNumber: string; name: string }[] | undefined, taken: string[] = []) {
   const seen = new Map<string, string>();
-  for (const u of units ?? []) if (!seen.has(u.partId) && !taken.includes(u.partId)) seen.set(u.partId, `${u.partNumber} · ${u.partName}`);
+  for (const u of parts ?? []) if (!seen.has(u.id) && !taken.includes(u.id)) seen.set(u.id, `${u.partNumber} · ${u.name}`);
   return [...seen].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
