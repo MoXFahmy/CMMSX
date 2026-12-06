@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Security.Claims;
 using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Safety;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.People;
@@ -218,6 +219,13 @@ public static class WorkOrderEndpoints
             var planned = await Planning.LinesAsync(db, w, ct);
             var labour = Planning.Labour(w.Assignees.Select(a => (a.PlannedHours, a.Employee?.HourlyRate)).ToList(), w.EstimatedHours);
             var plannedParts = planned.Sum(p => p.PlannedCost);
+            // Tools (0.41.0): the planned lines (with the shortage warning on the job day), those out on the job now and those back from it with their charge.
+            var toolLines = await ToolPlan.LinesAsync(db, w, ct);
+            var toolHours = toolLines.Sum(l => (l.PlannedHours ?? 0) * l.Quantity);
+            var toolCost = toolLines.Sum(l => l.PlannedCost);
+            var toolsOut = (await ToolDesk.OutOnJobsAsync(db, [id], ct))[id].ToList();
+            var toolCharges = costs.Where(c => c.ToolCheckoutId != null).GroupBy(c => c.ToolCheckoutId!.Value).ToDictionary(g => g.Key, g => g.Sum(c => c.Total));
+            var toolsBack = await ToolDesk.BackFromJobAsync(db, id, toolCharges, ct);
             var pm = w.PmScheduleId is { } pmId ? await db.PmSchedules.AsNoTracking().Where(p => p.Id == pmId).Select(p => new { p.Id, p.Code, Name = Bilingual.Arabic && p.NameAr != null ? p.NameAr : p.Name }).FirstOrDefaultAsync(ct) : null;
             // The work template it was made from (0.12.0): its documents are shown, not copied, so they follow changes.
             var template = w.PmTaskId is { } tplId ? await db.PmTasks.AsNoTracking().Where(t => t.Id == tplId)
@@ -288,13 +296,15 @@ public static class WorkOrderEndpoints
                 }),
                 Source = await Checklists.SourceAsync(db, w.SourceWorkOrderId, w.SourceTaskId, ct), Points = stepPoints,
                 Labor = labor, Costs = costs, Parts = parts, PlannedParts = planned, Signatures = signatures, Contractors = contractors,
+                Tools = new { Planned = toolLines, Out = toolsOut, Returned = toolsBack },
                 w.ContractId, Contract = contract, CoveredBy = coveredBy,
                 CodeCheck = settings.CodeCheckEnabled ? CodeQuality.CodeCheckDto.From(await db.WorkOrderCodeChecks.AsNoTracking().FirstOrDefaultAsync(c => c.WorkOrderId == id, ct)) : null,
                 w.CostCentreId, CostCentrePath = w.CostCentreId is { } cc ? (await CostCentreEndpoints.PathsAsync(db, ct)).GetValueOrDefault(cc) : null,
                 Planned = new
                 {
                     LaborHours = labour.Hours, LaborCost = labour.Cost, PartsCost = plannedParts, ContractorHours = contractors.Sum(l => l.PlannedHours),
-                    ContractorCost = contractors.Sum(l => l.PlannedCost), TotalCost = labour.Cost + plannedParts + contractors.Sum(l => l.PlannedCost),
+                    ContractorCost = contractors.Sum(l => l.PlannedCost), ToolHours = toolHours, ToolCost = toolCost,
+                    TotalCost = labour.Cost + plannedParts + contractors.Sum(l => l.PlannedCost) + toolCost,
                 },
                 Totals = new
                 {
@@ -1132,6 +1142,8 @@ public static class WorkOrderEndpoints
             typedSteps ??= input.Tasks is null ? template.Steps.OrderBy(x => x.Sequence).ToList() : StepCopy.Match(input.Tasks.Select(x => x.Clean()).OfType<string>(), template.Steps);
             foreach (var tp in template.Parts)
                 db.WorkOrderParts.Add(new WorkOrderPart { WorkOrderId = w.Id, PartId = tp.PartId, Quantity = tp.Quantity, StoreId = await Planning.DefaultStoreAsync(db, tp.PartId, w.SiteId, ct) });
+            // Its tools (0.41.0), stores picked for the site; no query beyond one a context when no template has tools.
+            foreach (var tool in await ToolPlan.FromTemplatesAsync(db, [template.Id], w.SiteId, ct)) { tool.WorkOrderId = w.Id; db.WorkOrderTools.Add(tool); }
         }
         // A duplicate (0.28.0): the page sends the steps as texts; each one equal to a step of the source keeps that step's Arabic text.
         if (template is null && typedSteps is null && input.CopyPlanFromId is { } copyFrom && input.Tasks is { Count: > 0 })

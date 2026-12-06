@@ -2,6 +2,7 @@ using System.Text.Json;
 using FourC.Cmms.Core.Auditing;
 using System.Linq.Expressions;
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -23,7 +24,9 @@ public static class PmEndpoints
         // 0.28.0: Arabic texts; left out = kept, blank = cleared.
         string? NameAr = null, string? TitleAr = null, string? SafetyNotesAr = null,
         // 0.41.0: the qualifications its work needs (a warning when someone on the job lacks one); left out = kept, at most 10.
-        List<Guid>? QualificationIds = null);
+        List<Guid>? QualificationIds = null,
+        // 0.41.0: the tools each work order plans (tool parts only); left out = kept, at most 30.
+        List<TaskToolInput>? Tools = null);
     /// <summary>A typed template step (0.13.0); <c>TaskInput.StepDetails</c> wins over the plain <c>Steps</c> texts.</summary>
     public sealed record StepInput(string Description, StepType Type = StepType.Check, string? Unit = null, int? Decimals = null, Guid? MeasurementPointId = null,
         bool PhotoRequired = false, bool BeforeStart = false, FollowUpKind FollowUp = FollowUpKind.Default, Guid? FollowUpTemplateId = null,
@@ -146,6 +149,7 @@ public static class PmEndpoints
             if (x is null) return Results.NotFound();
             var parts = await db.PmTaskParts.AsNoTracking().Where(p => p.PmTaskId == id).OrderBy(p => p.Part!.PartNumber)
                 .Select(p => new { p.PartId, p.Part!.PartNumber, PartName = Bilingual.Arabic && p.Part.NameAr != null ? p.Part.NameAr : p.Part.Name, p.Part.UnitOfMeasure, p.Quantity, UnitCost = p.Part.AverageCost }).ToListAsync(ct);
+            var tools = await ToolPlan.TemplateViewAsync(db, id, ct);
             return Results.Ok(new
             {
                 x.Id, x.Code, x.Name, x.NameAr, x.Description, x.TradeId, x.EstimatedHours, x.SafetyNotes, x.SafetyNotesAr, x.IsActive, Steps = x.Steps.OrderBy(s => s.Sequence).Select(s => s.Description),
@@ -154,6 +158,8 @@ public static class PmEndpoints
                 Parts = parts, PartsCost = Math.Round(parts.Sum(p => p.Quantity * p.UnitCost), 2), RowVersion = Convert.ToBase64String(x.RowVersion),
                 x.Title, x.TitleAr, x.WorkType, x.Priority, x.RecipientIds, x.ExpectedStopHours, UsedBy = await UsedByAsync(db, id, ct),
                 QualificationIds = x.QualificationIds ?? [],
+                // Planned tools (0.41.0) with the part's rate and the planned cost (hours × quantity × rate).
+                Tools = tools.Select(l => new { l.PartId, l.PartNumber, l.PartName, l.Quantity, l.PlannedHours, l.Rate, l.PlannedCost }), ToolsCost = tools.Sum(l => l.PlannedCost),
             });
         }).RequirePermission(Permissions.PmView);
         t.MapPost("/", async (TaskInput input, CmmsDbContext db, CancellationToken ct) =>
@@ -166,7 +172,7 @@ public static class PmEndpoints
         }).RequirePermission(Permissions.PmManage);
         t.MapPut("/{id:guid}", async (Guid id, TaskInput input, CmmsDbContext db, CancellationToken ct) =>
         {
-            var x = await db.PmTasks.Include(y => y.Steps).Include(y => y.Parts).FirstOrDefaultAsync(y => y.Id == id, ct);
+            var x = await db.PmTasks.Include(y => y.Steps).Include(y => y.Parts).Include(y => y.Tools).AsSplitQuery().FirstOrDefaultAsync(y => y.Id == id, ct);
             if (x is null) return Results.NotFound();
             var v = await ValidateTaskAsync(input with { Code = x.Code }, id, db, ct); // task numbers are permanent (as in 4CSQL)
             if (!v.IsValid) return v.Problem();
@@ -403,7 +409,7 @@ public static class PmEndpoints
         {
             var sch = await db.PmSchedules.FirstOrDefaultAsync(x => x.Id == id, ct);
             if (sch is null) return Results.NotFound();
-            var src = await db.PmTasks.AsNoTracking().Include(x => x.Steps).Include(x => x.Parts).FirstAsync(x => x.Id == sch.PmTaskId, ct);
+            var src = await db.PmTasks.AsNoTracking().Include(x => x.Steps).Include(x => x.Parts).Include(x => x.Tools).AsSplitQuery().FirstAsync(x => x.Id == sch.PmTaskId, ct);
             var stem = $"{src.Code}-{sch.Code}";
             stem = stem.Length > 46 ? stem[..46] : stem;
             var code = stem;
@@ -420,6 +426,7 @@ public static class PmEndpoints
             };
             foreach (var st in src.Steps.OrderBy(x => x.Sequence)) copy.Steps.Add(StepCopy.Copy(st, copy.Id));
             foreach (var pt in src.Parts) copy.Parts.Add(new PmTaskPart { PmTaskId = copy.Id, PartId = pt.PartId, Quantity = pt.Quantity });
+            ToolPlan.SetTemplateTools(copy, src.Tools.OrderBy(l => l.Sequence).Select(l => new TaskToolInput(l.PartId, l.Quantity, l.PlannedHours)).ToList());
             db.PmTasks.Add(copy);
             sch.PmTaskId = copy.Id;
             await db.SaveChangesAsync(ct);
@@ -557,7 +564,7 @@ public static class PmEndpoints
     internal static Validator PmTaskRules(TaskInput i)
     {
         var parts = i.Parts ?? [];
-        return new Validator().Required("code", i.Code, "Task no.", 50).Required("name", i.Name, "Name", 300).MaxLength("safetyNotes", i.SafetyNotes, "Safety notes", 4000)
+        return ToolPlan.CheckTemplateTools(new Validator().Required("code", i.Code, "Task no.", 50).Required("name", i.Name, "Name", 300).MaxLength("safetyNotes", i.SafetyNotes, "Safety notes", 4000)
             .MaxLength("title", i.Title, "Title", 300).MaxLength("nameAr", i.NameAr, "Name (Arabic)", 300).MaxLength("titleAr", i.TitleAr, "Title (Arabic)", 300)
             .MaxLength("safetyNotesAr", i.SafetyNotesAr, "Safety notes (Arabic)", 4000)
             .When(i.WorkType is { } wt && !Enum.IsDefined(wt), "workType", "Choose a work type.").When(i.Priority is { } pr && !Enum.IsDefined(pr), "priority", "Choose a priority.")
@@ -573,7 +580,7 @@ public static class PmEndpoints
             .When((i.StepDetails ?? []).Any(st => st.Unit is { Length: > 20 }), "steps", "Unit can be at most 20 characters.")
             .When((i.StepDetails ?? []).Any(st => st.Decimals is < 0 or > 4), "steps", "Decimals can be 0 to 4.")
             .When((i.StepDetails ?? []).Any(st => st.MeasurementPointId is not null && st.Type != StepType.Number), "steps", "Only number steps can use a measurement point.")
-            .When((i.StepDetails ?? []).Any(st => st.FollowUp == FollowUpKind.WorkOrder && st.FollowUpTemplateId is null), "steps", NeedsTemplate);
+            .When((i.StepDetails ?? []).Any(st => st.FollowUp == FollowUpKind.WorkOrder && st.FollowUpTemplateId is null), "steps", NeedsTemplate), i.Tools);
     }
 
     internal static PmTask CreateTask(CmmsDbContext db, TaskInput i)
@@ -581,6 +588,7 @@ public static class PmEndpoints
         var x = new PmTask { Code = i.Code.Trim(), Name = i.Name.Trim() };
         ApplyTask(x, i);
         SetParts(x, i.Parts);
+        ToolPlan.SetTemplateTools(x, i.Tools);
         db.PmTasks.Add(x);
         return x;
     }
@@ -596,6 +604,7 @@ public static class PmEndpoints
         // The new steps already have ids, so EF would take them for existing rows and update nothing (a 409): they are new.
         foreach (var st in x.Steps) db.Entry(st).State = EntityState.Added;
         if (i.Parts is not null) UpdateParts(db, x, i.Parts);
+        if (i.Tools is not null) ToolPlan.UpdateTemplateTools(db, x, i.Tools); // loaded with the task; left out = kept
     }
 
     internal static async Task<Validator> ValidateTaskAsync(TaskInput i, Guid? id, CmmsDbContext db, CancellationToken ct)
@@ -606,6 +615,7 @@ public static class PmEndpoints
         var parts = i.Parts ?? [];
         var ids = parts.Select(p => p.PartId).Distinct().ToList();
         if (ids.Count > 0 && await db.Parts.CountAsync(p => ids.Contains(p.Id), ct) != ids.Count) v.Add("parts", "Unknown part.");
+        await ToolPlan.CheckTemplatePartsAsync(db, v, i.Tools, ct);
         await CheckRecipientsAsync(db, v, i.RecipientIds, ct);
         var needed = (i.QualificationIds ?? []).Distinct().ToList();
         if (needed.Count is > 0 and <= QualificationEndpoints.MaxListed && await db.Qualifications.CountAsync(q => needed.Contains(q.Id), ct) != needed.Count)

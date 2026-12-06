@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -305,6 +306,10 @@ public static class PmGenerator
         var planned = new List<WorkOrderPart>();
         foreach (var (partId, qty) in needs)
             planned.Add(new WorkOrderPart { PartId = partId, Quantity = qty, StoreId = await Planning.DefaultStoreAsync(db, partId, s.SiteId, ct) });
+        // Its tools (0.41.0): the lines of the templates it uses (on a round, the covered assets' own ones too), summed per part, in the site's default store.
+        // Without any template tool line in the organization, one question a context and nothing per work order.
+        var toolTemplates = (round?.Select(r => own.TryGetValue(r.Id, out var tid) && ownTemplates.ContainsKey(tid) ? tid : task.Id) ?? [task.Id]).Distinct().ToList();
+        var tools = await ToolPlan.FromTemplatesAsync(db, toolTemplates, s.SiteId, ct);
         // The qualifications the work needs (0.41.0), a copy: the template's list, then on a round those of the covered assets' own templates
         // (already loaded above, so nothing more is read).
         var qualifications = QualificationCheck.Union(new[] { task.QualificationIds }
@@ -314,6 +319,7 @@ public static class PmGenerator
             w.PmScheduleId = s.Id; w.PmTaskId = task.Id; w.PmDueDate = due; w.OnlyWhenStopped = s.OnlyWhenStopped; w.RecipientIds = recipients; w.ContractId = s.ContractId;
             w.QualificationIds = qualifications;
             foreach (var p in planned) { p.WorkOrderId = w.Id; db.WorkOrderParts.Add(p); }
+            foreach (var t in tools) { t.WorkOrderId = w.Id; db.WorkOrderTools.Add(t); }
             if (round is null) return;
             for (var n = 0; n < round.Count; n++) w.Assets.Add(new WorkOrderAsset { WorkOrderId = w.Id, AssetId = round[n].Id, Sequence = n + 1 });
             foreach (var st in PmRound.TypedSteps(round, StepsFor)) db.WorkOrderTasks.Add(StepCopy.ToWorkOrder(st.Step, w.Id, st.Sequence, st.AssetId));

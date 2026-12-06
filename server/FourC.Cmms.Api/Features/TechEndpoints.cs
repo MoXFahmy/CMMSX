@@ -165,6 +165,7 @@ public static partial class TechEndpoints
             // Tools (0.41.0): those out to me, and each job's tools out, kept for offline use.
             var myTools = await ToolDesk.MineAsync(db, me.EmployeeId, ct);
             var jobTools = await ToolDesk.OutOnJobsAsync(db, ids, ct);
+            var plannedTools = await ToolPlan.JobLinesAsync(db, ids, ct);
             var body = new
             {
                 MyDay = new
@@ -207,10 +208,10 @@ public static partial class TechEndpoints
                     DefaultStoreId = defaultStores.GetValueOrDefault(j.SiteId),
                     Units = fittedUnits.Where(u => u.FittedToId == j.Asset?.Id || round[j.Id].Any(a => a.Id == u.FittedToId)),
                     Crew = crew[j.Id],
-                    // Tools (0.41.0): planned ones come with the job's tool lines (Task 11); those out on it now.
+                    // Tools (0.41.0): the job's planned tool lines; those out on it now.
                     Tools = new
                     {
-                        Planned = Array.Empty<object>(),
+                        Planned = plannedTools[j.Id].Select(t => new { t.PartId, t.PartName, t.Quantity, t.PlannedHours, t.StoreId }),
                         Out = jobTools[j.Id].Select(t => new { t.CheckoutId, t.UnitId, t.UnitNumber, t.PartName, t.EmployeeName, t.OutAt, t.DueBackAt }),
                     },
                     // Who leads the job's team (0.41.0): the lead logs the crew's hours.

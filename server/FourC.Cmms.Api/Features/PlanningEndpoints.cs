@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
 
-/// <summary>Planned parts and planned hours on a work order. Changing the plan needs Edit work orders and View inventory.</summary>
+/// <summary>Planned parts, tools and hours on a work order. Changing the plan needs Edit work orders and View inventory.</summary>
 public static class PlanningEndpoints
 {
     public sealed record PlannedPartInput(Guid? PartId, Guid? StoreId, decimal Quantity, string? Notes);
@@ -82,6 +83,56 @@ public static class PlanningEndpoints
             return Results.NoContent();
         });
 
+        // Planned tools (0.41.0): a tool part, a store, 1–10 units and planned hours; at most 30 lines; a part may be on several lines. Planning
+        // reserves no unit: a shortage on the job day is a warning on the line and the board's card, never a refusal.
+        g.MapPost("/tools", async (Guid id, WorkOrderToolInput i, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var w = await PlannableAsync(db, id, ct);
+            if (w is null) return Results.NotFound();
+            var v = ToolPlan.CheckLine(i);
+            if (!v.IsValid) return v.Problem();
+            if (await ToolPartProblemAsync(db, i.PartId, ct) is { } notTool) return notTool.Problem();
+            var sequences = await db.WorkOrderTools.Where(x => x.WorkOrderId == id).Select(x => x.Sequence).ToListAsync(ct);
+            if (sequences.Count >= ToolPlan.MaxLines) throw new DomainException(ToolRules.TooManyTools);
+            var line = new WorkOrderTool
+            {
+                WorkOrderId = id, PartId = i.PartId, Quantity = i.Quantity, PlannedHours = i.PlannedHours is { } h ? Math.Round(h, 2) : null, Notes = Notes(i.Notes),
+                Sequence = sequences.DefaultIfEmpty(0).Max() + 1,
+                StoreId = i.StoreId is { } sid ? await ActiveStoreAsync(db, sid, ct) : await Planning.DefaultStoreAsync(db, i.PartId, w.SiteId, ct),
+            };
+            db.WorkOrderTools.Add(line);
+            await db.SaveChangesAsync(ct);
+            return Results.Created($"/api/work-orders/{id}/tools/{line.Id}", new { line.Id });
+        });
+
+        // A null store keeps the line's current store.
+        g.MapPut("/tools/{lineId:guid}", async (Guid id, Guid lineId, WorkOrderToolInput i, CmmsDbContext db, CancellationToken ct) =>
+        {
+            if (await PlannableAsync(db, id, ct) is null) return Results.NotFound();
+            var line = await db.WorkOrderTools.FirstOrDefaultAsync(x => x.Id == lineId && x.WorkOrderId == id, ct);
+            if (line is null) return Results.NotFound();
+            var v = ToolPlan.CheckLine(i);
+            if (!v.IsValid) return v.Problem();
+            if (i.PartId != line.PartId && await ToolPartProblemAsync(db, i.PartId, ct) is { } notTool) return notTool.Problem();
+            line.PartId = i.PartId;
+            line.Quantity = i.Quantity;
+            line.PlannedHours = i.PlannedHours is { } h ? Math.Round(h, 2) : null;
+            line.Notes = Notes(i.Notes);
+            if (i.StoreId is { } sid) line.StoreId = await ActiveStoreAsync(db, sid, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { line.Id });
+        });
+
+        g.MapDelete("/tools/{lineId:guid}", async (Guid id, Guid lineId, CmmsDbContext db, CancellationToken ct) =>
+        {
+            if (await PlannableAsync(db, id, ct) is null) return Results.NotFound();
+            var line = await db.WorkOrderTools.FirstOrDefaultAsync(x => x.Id == lineId && x.WorkOrderId == id, ct);
+            if (line is null) return Results.NotFound();
+            db.WorkOrderTools.Remove(line);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         hoursGroup.MapPut("/planned-hours", async (Guid id, PlannedHoursInput input, CmmsDbContext db, CancellationToken ct) =>
         {
             var w = await PlannableAsync(db, id, ct);
@@ -136,6 +187,13 @@ public static class PlanningEndpoints
         if (w is not null && !WorkOrderWorkflow.IsActive(w.Status))
             throw new DomainException("This work order is no longer open, so its plan can't change. Reopen it first.");
         return w;
+    }
+
+    /// <summary>Why the part can't be a planned tool: unknown (an error, as for planned parts) or not a tool (a field problem); null when it can.</summary>
+    private static async Task<Validator?> ToolPartProblemAsync(CmmsDbContext db, Guid partId, CancellationToken ct)
+    {
+        var isTool = await db.Parts.AsNoTracking().Where(p => p.Id == partId).Select(p => (bool?)p.IsTool).FirstOrDefaultAsync(ct) ?? throw new DomainException("Part not found.");
+        return isTool ? null : new Validator().When(true, "partId", ToolRules.NotATool);
     }
 
     private static Validator Validate(PlannedPartInput i) => new Validator()

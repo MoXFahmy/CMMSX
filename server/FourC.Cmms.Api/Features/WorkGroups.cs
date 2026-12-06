@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -49,6 +50,10 @@ public static partial class WorkGroups
         var ids = own.Values.Append(task.Id).Distinct().ToList();
         var templates = await db.PmTasks.AsNoTracking().Include(t => t.Steps).Include(t => t.Parts).Where(t => ids.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
         var shared = covered.Count(a => !own.ContainsKey(a.Id));
+        // Tools (0.41.0): each template's lines read once for the group, each part's store picked once (none read beyond one question a context
+        // when no template has tools).
+        var toolLines = await ToolPlan.TemplateLinesAsync(db, ids, ct);
+        var toolStores = new Dictionary<Guid, Guid?>();
         var numbers = await db.Assets.AllSites().AsNoTracking().Where(a => covered.Select(c => c.Id).Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.AssetNumber, ct);
         var assignees = s.AssigneeIds.Count == 0 ? [] : await db.Employees.Where(e => s.AssigneeIds.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct);
         // The team's members too when the schedule asks for them (0.41.0), once for the whole group.
@@ -71,12 +76,15 @@ public static partial class WorkGroups
             var planned = new List<WorkOrderPart>();
             foreach (var p in t.Parts)
                 planned.Add(new WorkOrderPart { PartId = p.PartId, Quantity = Math.Round(p.Quantity / share, 3), StoreId = await Planning.DefaultStoreAsync(db, p.PartId, s.SiteId, ct) });
+            // A split shares the tools' hours, not the tools: each work order needs the whole quantity.
+            var tools = toolLines.TryGetValue(t.Id, out var lines) && lines.Count > 0 ? await ToolPlan.ToWorkAsync(db, lines, s.SiteId, ct, share, toolStores) : [];
             await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, w =>
             {
                 w.PmScheduleId = s.Id; w.PmTaskId = t.Id; w.PmDueDate = due; w.GroupId = group.Id; w.OnlyWhenStopped = s.OnlyWhenStopped; w.RecipientIds = [.. recipients];
                 w.ContractId = s.ContractId;
                 w.QualificationIds = QualificationCheck.Union([t.QualificationIds]); // the child's template's list, a copy (0.41.0)
                 foreach (var p in planned.Where(p => p.Quantity > 0)) { p.WorkOrderId = w.Id; db.WorkOrderParts.Add(p); }
+                foreach (var tool in tools) { tool.WorkOrderId = w.Id; db.WorkOrderTools.Add(tool); }
             }, $"Generated from PM {s.Code} (group {group.Number})", mail, applyTargets: false, typedSteps: t.Steps.OrderBy(x => x.Sequence).ToList());
         }
         return group;

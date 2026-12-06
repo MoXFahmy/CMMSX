@@ -1,4 +1,5 @@
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -20,7 +21,12 @@ public static class PlanningBoardEndpoints
     public sealed record BoardAssignee(Guid EmployeeId, decimal? Hours, decimal? PlannedHours);
     public sealed record BoardJob(Guid Id, string Number, string Title, WorkPriority Priority, WorkOrderStatus Status, Guid SiteId, Guid? AssetId, string? AssetNumber,
         string? AssetName, DateOnly? Day, DateOnly? PlannedStart, DateTimeOffset? DueAt, SlaView Sla, decimal? EstimatedHours, List<BoardAssignee> Assignees,
-        List<AccessWindow>? AccessWindows = null, bool OutsideWindows = false, bool OnlyWhenStopped = false, decimal? ExpectedStopHours = null);
+        List<AccessWindow>? AccessWindows = null, bool OutsideWindows = false, bool OnlyWhenStopped = false, decimal? ExpectedStopHours = null,
+        // 0.41.0: "block" (red: someone lacks a qualification a required permit type needs) or "warn" (amber: one the work lists), with the sentences;
+        // and the tools short on the job day. Null when nothing is set up or nothing is wrong.
+        string? QualificationMark = null, string? QualificationText = null, string? ToolText = null);
+    /// <summary>A team on the board (0.41.0): an active team with members among the people shown (<c>MemberIds</c>: those members), for grouping rows.</summary>
+    public sealed record BoardTeam(Guid Id, string Name, Guid? LeadEmployeeId, List<Guid> MemberIds);
     /// <param name="Hours">Working hours on each day of the week (index = day, Sunday first), from their working pattern.</param>
     /// <param name="Days">Each day of the board's range (0.19.0): hours available after time away and extra time, and hours planned.</param>
     public sealed record BoardPerson(Guid Id, string Name, List<Guid> TradeIds, decimal[] Hours, List<BoardDay>? Days = null);
@@ -79,12 +85,56 @@ public static class PlanningBoardEndpoints
         ExpectedStopHours = tasks.Where(t => t.Id == w.PmTaskId).Select(t => t.ExpectedStopHours).FirstOrDefault(),
     });
 
+    /// <summary>The people holding <paramref name="qualificationId"/> on every day from <paramref name="from"/> to <paramref name="to"/> (one query).</summary>
+    private static async Task<List<BoardPerson>> HoldersAsync(CmmsDbContext db, List<BoardPerson> people, Guid qualificationId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var ids = people.Select(p => p.Id).ToList();
+        var records = await db.EmployeeQualifications.AsNoTracking().Where(r => r.QualificationId == qualificationId && ids.Contains(r.EmployeeId))
+            .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToListAsync(ct);
+        var days = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).ToList();
+        return people.Where(p => days.All(d => QualificationRules.Holds(records, p.Id, qualificationId, d))).ToList();
+    }
+
+    /// <summary>The active teams with a member among the people shown, each with those members (one query).</summary>
+    private static async Task<List<BoardTeam>> TeamsAsync(CmmsDbContext db, List<BoardPerson> people, CancellationToken ct)
+    {
+        if (people.Count == 0) return [];
+        var shown = people.Select(p => p.Id).ToHashSet();
+        var teams = await db.Teams.AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name, t.LeadEmployeeId, t.MemberIds }).ToListAsync(ct);
+        return teams.Select(t => new BoardTeam(t.Id, t.Name, t.LeadEmployeeId, t.MemberIds.Where(shown.Contains).Distinct().ToList()))
+            .Where(t => t.MemberIds.Count > 0).ToList();
+    }
+
+    /// <summary>
+    /// The cards' marks (0.41.0), each behind its gate and then read once for every card shown: the qualification gaps on the job day (only when the
+    /// organization has qualifications set up, <see cref="QualificationCheck.AnySetUpAsync"/>) and the tools short on it (only when any work plans a tool).
+    /// </summary>
+    private static async Task<Dictionary<Guid, (string? Mark, string? Text, string? Tools)>> MarksAsync(CmmsDbContext db, List<BoardJob> shown, DateOnly today,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var marks = new Dictionary<Guid, (string? Mark, string? Text, string? Tools)>();
+        if (shown.Count == 0) return marks;
+        if (await QualificationCheck.AnySetUpAsync(db, ct))
+        {
+            var tenant = db.CurrentTenantId!.Value;
+            var jobs = shown.Select(j => new CheckJob(new WorkOrder { Id = j.Id, TenantId = tenant, Number = j.Number, Title = j.Title, SiteId = j.SiteId, PlannedStart = j.PlannedStart, DueDate = j.Day },
+                j.Assignees.Select(a => a.EmployeeId).ToList())).ToList();
+            foreach (var (id, check) in await QualificationCheck.ForManyAsync(db, jobs, now, ct))
+                marks[id] = (check.Blocks.Any() ? "block" : "warn",
+                    string.Join(" ", check.Blocks.Select(p => Translator.T(p.BlockText())).Concat(check.Warns.Select(p => Translator.T(p.WarnText())))), null);
+        }
+        if (await db.WorkOrderTools.AnyAsync(ct))
+            foreach (var job in await ToolPlan.ShortagesAsync(db, shown.Select(j => (j.Id, QualificationRules.JobDay(j.Day, null, today))).ToList(), ct))
+                marks[job.Key] = marks.GetValueOrDefault(job.Key) with { Tools = string.Join(" ", job) };
+        return marks;
+    }
+
     public static void MapPlanningBoardEndpoints(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/planning").WithTags("Planning board");
 
-        g.MapGet("/board", async (DateOnly from, DateOnly to, Guid? siteId, Guid? locationId, Guid? tradeId, Guid? teamId, bool? onlyWhenStopped, CmmsDbContext db, ITenantContext ctx,
-            PermissionService perms, CancellationToken ct) =>
+        g.MapGet("/board", async (DateOnly from, DateOnly to, Guid? siteId, Guid? locationId, Guid? tradeId, Guid? teamId, bool? onlyWhenStopped, Guid? qualificationId,
+            CmmsDbContext db, ITenantContext ctx, PermissionService perms, CancellationToken ct) =>
         {
             if (to < from || to.DayNumber - from.DayNumber >= MaxDays) throw new DomainException("Choose a range of up to six weeks.");
             var settings = await SlaQueries.SettingsAsync(db, ct);
@@ -105,6 +155,8 @@ public static class PlanningBoardEndpoints
                     var week = FourC.Cmms.Core.People.WorkingHours.ForEmployee(e.WorkingHours, e.SiteIds, siteHours, settings);
                     return new BoardPerson(e.Id, e.FullName, e.TradeIds, Enum.GetValues<DayOfWeek>().Select(d => FourC.Cmms.Core.People.WorkingHours.HoursOn(week, d)).ToArray());
                 }).ToList();
+            // "People with" a qualification (0.41.0): those holding it on every shown day (one query, only when asked).
+            if (qualificationId is { } qualification && people.Count > 0) people = await HoldersAsync(db, people, qualification, from, to, ct);
 
             var q = db.WorkOrders.AsNoTracking().Where(w => w.Status == WorkOrderStatus.Open || w.Status == WorkOrderStatus.InProgress || w.Status == WorkOrderStatus.OnHold);
             if (siteId is { } site) q = q.Where(w => w.SiteId == site);
@@ -155,15 +207,22 @@ public static class PlanningBoardEndpoints
             var pms = (await perms.GetAsync(ctx.UserId!.Value)).Contains(Permissions.PmView)
                 ? (await PmEndpoints.ForecastAsync(db, from, to, siteId, ct, locationId: locationId)).Where(x => x.Date >= from && x.Date <= to).ToList()
                 : [];
+            var inRange = jobs.Where(j => j.Day >= from && j.Day <= to).ToList();
+            // Not done on its day, before today and before the board's range: to be planned again.
+            var earlier = jobs.Where(j => j.Day < from && j.Day < today).OrderByDescending(j => j.Day).Take(MaxTray).ToList();
+            var unscheduled = jobs.Where(j => j.Day is null).OrderByDescending(j => j.Priority).Take(MaxTray).ToList();
+            var marks = await MarksAsync(db, [.. inRange, .. earlier, .. unscheduled], today, now, ct);
+            List<BoardJob> Marked(List<BoardJob> list) => marks.Count == 0 ? list
+                : list.Select(j => marks.TryGetValue(j.Id, out var m) ? j with { QualificationMark = m.Mark, QualificationText = m.Text, ToolText = m.Tools } : j).ToList();
             return Results.Ok(new
             {
                 CapacityHours = settings.DailyCapacityHours,
                 People = people,
-                Jobs = jobs.Where(j => j.Day >= from && j.Day <= to).ToList(),
-                // Not done on its day, before today and before the board's range: to be planned again.
-                Earlier = jobs.Where(j => j.Day < from && j.Day < today).OrderByDescending(j => j.Day).Take(MaxTray).ToList(),
-                Unscheduled = jobs.Where(j => j.Day is null).OrderByDescending(j => j.Priority).Take(MaxTray).ToList(),
+                Jobs = Marked(inRange),
+                Earlier = Marked(earlier),
+                Unscheduled = Marked(unscheduled),
                 Pms = pms,
+                Teams = await TeamsAsync(db, people, ct),
             });
         }).RequirePermission(Permissions.WorkOrdersView);
 

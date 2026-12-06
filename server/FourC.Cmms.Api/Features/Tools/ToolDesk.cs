@@ -7,6 +7,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features.Tools;
 
+/// <summary>
+/// A tool back from a job (0.41.0), returned or lost: the hours charged at the checkout's rate and the charge it wrote on the job (none when the work was
+/// closed, or 0 hours). <c>RowVersion</c> is for changing the return.
+/// </summary>
+public sealed record ReturnedTool(Guid CheckoutId, Guid UnitId, string UnitNumber, string PartName, string? EmployeeName, DateTimeOffset OutAt, DateTimeOffset? ReturnedAt,
+    DateTimeOffset? LostAt, decimal? Hours, decimal Rate, decimal? Charge, string RowVersion);
+
 /// <summary>A tool going out: to a person, a job or both; due back left out = 23:59 of the day it goes out (organization zone).</summary>
 public sealed record CheckoutInput(Guid? EmployeeId, Guid? WorkOrderId, DateTimeOffset? DueBackAt, string? Notes);
 
@@ -299,6 +306,22 @@ public static class ToolDesk
         var (people, _) = await NamesAsync(db, open.Select(c => c.EmployeeId), [], ct);
         return open.Select(c => new JobTool(c.WorkOrderId!.Value, c.Id, c.UnitId, units.GetValueOrDefault(c.UnitId, ""), parts.GetValueOrDefault(c.PartId, ""),
             c.EmployeeId is { } e ? people.GetValueOrDefault(e) : null, c.OutAt, c.DueBackAt)).ToLookup(t => t.WorkOrderId);
+    }
+
+    /// <summary>
+    /// The tools back from a job (returned or lost), latest first, with the charge each wrote on it (<paramref name="charges"/>, by checkout, from the job's
+    /// costs the caller already read). One query, and the names' when there are any.
+    /// </summary>
+    public static async Task<List<ReturnedTool>> BackFromJobAsync(CmmsDbContext db, Guid workOrderId, IReadOnlyDictionary<Guid, decimal> charges, CancellationToken ct)
+    {
+        var back = await db.ToolCheckouts.AsNoTracking().Where(c => c.WorkOrderId == workOrderId && (c.ReturnedAt != null || c.LostAt != null))
+            .OrderByDescending(c => c.ReturnedAt ?? c.LostAt).ToListAsync(ct);
+        if (back.Count == 0) return [];
+        var (units, parts) = await UnitsAndPartsAsync(db, back, ct);
+        var (people, _) = await NamesAsync(db, back.Select(c => c.EmployeeId), [], ct);
+        return back.Select(c => new ReturnedTool(c.Id, c.UnitId, units.GetValueOrDefault(c.UnitId, ""), parts.GetValueOrDefault(c.PartId, ""),
+            c.EmployeeId is { } e ? people.GetValueOrDefault(e) : null, c.OutAt, c.ReturnedAt, c.LostAt, c.Hours, c.Rate,
+            charges.TryGetValue(c.Id, out var charge) ? charge : null, Convert.ToBase64String(c.RowVersion))).ToList();
     }
 
     /// <summary>The units' numbers and the parts' names (in the reader's language) of these checkouts.</summary>

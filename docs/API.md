@@ -375,6 +375,32 @@ for a person to tick (it changes nothing; any signed-in person with the permissi
 - Attachments and the phone bundle's `files` carry `safetyRecord` (`"lock-sign-off"`, `"permit-signature"` or null); a file with one can't be
   deleted ("This signature is part of a safety record and can't be deleted.").
 
+## Planned tools and the board (0.41.0)
+
+A planned tool line is a tool part (a serial part marked as a tool), 1 to 10 units and 0 to 1,000 planned hours per unit; at most 30 lines on a template
+or a work order ("At most 30 tools.", "A tool's quantity is 1 to 10 units.", "Planned hours are 0 to 1,000.", "This part isn't a tool."). Planning reserves
+no unit. Its **planned cost** is hours × quantity × the part's hourly rate.
+
+| Call | What it does |
+|---|---|
+| `POST /api/pm-tasks`, `PUT /api/pm-tasks/{id}` | Take `tools: [{ partId, quantity, plannedHours }]`, one line per part; left out on a change = kept. `GET /api/pm-tasks/{id}` answers `tools` (with `rate` and `plannedCost`) and `toolsCost`. `pm.manage`. |
+| `POST /api/work-orders/{id}/tools` | Adds a line: `{ partId, storeId, quantity, plannedHours, notes }`; no `storeId` = the site's default store. Answers `{ id }`. `workorders.edit` and `inventory.view`. |
+| `PUT /api/work-orders/{id}/tools/{lineId}` | Changes a line (same body; no `storeId` keeps the line's store). |
+| `DELETE /api/work-orders/{id}/tools/{lineId}` | Removes a line. |
+
+The three work-order calls are refused on work that is no longer open ("This work order is no longer open, so its plan can't change. Reopen it first."),
+as planned parts are. A work order made from a template, by PM generation (a round adds its assets' own templates' lines, summed per part; a group's
+split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) gets the lines.
+
+**Changes to existing calls (0.41.0).** Without planned tools, qualifications or teams every figure and card is as before.
+- `GET /api/work-orders/{id}` has `tools { planned, out, returned }`: `planned` lines carry `rate`, `plannedCost` and `shortage` ("Short of {0} on {1}: {2}
+  planned, {3} in {4}.", on the job day, in the reader's language; never a refusal); `returned` lists tools back from the job with `hours`, `rate`
+  and `charge`. `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
+- `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day) and answers `teams: [{ id, name, leadEmployeeId,
+  memberIds }]` (active teams with members among the people shown). Each card gains `qualificationMark` (`"block"` or `"warn"`), `qualificationText`
+  and `toolText`, null when nothing is wrong.
+- The phone bundle's jobs have `tools.planned: [{ partId, partName, quantity, plannedHours, storeId }]`.
+
 ## Examples
 
 Open work orders:
