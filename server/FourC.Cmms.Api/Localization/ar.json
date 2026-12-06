@@ -2276,5 +2276,6 @@
  "This job has no position, so a check-in can't show where you were. Ask your planner to add the asset's position.": "ليس لهذا العمل موقع على الخريطة، لذا لا يمكن لتسجيل الحضور أن يبيّن أين كنت. اطلب من المخطِّط إضافة موقع الأصل.",
  "Maps are off.": "الخرائط متوقفة.",
  "Maps aren't set up on this server.": "الخرائط غير مُعدّة على هذا الخادم.",
- "No team member works at this site.": "لا يعمل أي عضو من الفريق في هذا الموقع."
+ "No team member works at this site.": "لا يعمل أي عضو من الفريق في هذا الموقع.",
+ "A newer position was saved; this one was not used.": "حُفظ موقع أحدث؛ لم يُستخدم هذا الموقع."
 }

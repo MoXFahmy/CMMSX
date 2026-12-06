@@ -669,9 +669,9 @@ public static class AssetEndpoints
         // the line kept only on a linear asset. Without the flags nothing of either changes.
         if (i.ManagesPosition == true)
         {
-            var stored = new LocationEndpoints.PositionFields(a.PositionSource, a.PositionAccuracyM, a.PositionSetAt);
+            var stored = new PositionFields(a.PositionSource, a.PositionAccuracyM, a.PositionSetAt);
             (a.PositionSource, a.PositionAccuracyM, a.PositionSetAt) =
-                LocationEndpoints.ManagedPosition(stored, a.Latitude, a.Longitude, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM);
+                PositionRules.ManagedPosition(stored, a.Latitude, a.Longitude, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM);
             a.Latitude = i.Latitude; a.Longitude = i.Longitude;
         }
         if (i.ManagesLinear == true)

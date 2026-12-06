@@ -28,14 +28,20 @@ public static partial class TechEndpoints
     private const int MaxSpareUnits = 500;
     private const int CommentsPerJob = 20;
 
-    private sealed record Me(Guid EmployeeId, List<Guid> SiteIds);
+    internal sealed record Me(Guid EmployeeId, List<Guid> SiteIds);
     public sealed record PushTokenInput(string? Token);
 
-    private static async Task<Me?> EmployeeAsync(CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+    internal static async Task<Me?> EmployeeAsync(CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
         await db.Employees.AsNoTracking().Where(e => e.UserId == ctx.UserId && e.IsActive).Select(e => new Me(e.Id, e.SiteIds)).FirstOrDefaultAsync(ct);
 
-    private static IResult NotLinked() =>
+    internal static IResult NotLinked() =>
         Results.Problem(title: Translator.T("Your account isn't linked to an employee. Ask an administrator to link it under People."), statusCode: 404);
+
+    /// <summary>My open jobs as the phone keeps them: assigned to me or given to a team I'm in (0.9.0), the earliest due first, at most 300.</summary>
+    internal static IQueryable<WorkOrder> MyJobs(CmmsDbContext db, Guid employeeId, IReadOnlyCollection<Guid> teamIds) =>
+        db.WorkOrders.AsNoTracking().Where(w => Open.Contains(w.Status)
+                && (w.Assignees.Any(a => a.EmployeeId == employeeId) || (w.TeamId != null && teamIds.Contains(w.TeamId.Value))))
+            .OrderBy(w => w.DueDate == null).ThenBy(w => w.DueDate).ThenBy(w => w.Number).Take(MaxJobs);
 
     public static void MapTechEndpoints(this RouteGroupBuilder api)
     {
@@ -49,9 +55,7 @@ public static partial class TechEndpoints
             if (me is null) return NotLinked();
             // Mine: assigned to me, or given to a team I'm in (0.9.0).
             var myTeams = await TeamEndpoints.TeamsOfAsync(db, me.EmployeeId, ct);
-            var jobs = await db.WorkOrders.AsNoTracking().Where(w => Open.Contains(w.Status)
-                    && (w.Assignees.Any(a => a.EmployeeId == me.EmployeeId) || (w.TeamId != null && myTeams.Contains(w.TeamId.Value))))
-                .OrderBy(w => w.DueDate == null).ThenBy(w => w.DueDate).ThenBy(w => w.Number).Take(MaxJobs)
+            var jobs = await MyJobs(db, me.EmployeeId, myTeams)
                 .Select(w => new
                 {
                     w.Id, w.Number, Title = ar && w.TitleAr != null ? w.TitleAr : w.Title, w.Description,

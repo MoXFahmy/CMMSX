@@ -305,6 +305,8 @@ api.MapLocationEndpoints();
 api.MapAssetEndpoints();
 FourC.Cmms.Api.Features.Maps.LinearEndpoints.MapLinearEndpoints(api); // the defects strip of a linear asset (0.42.0)
 FourC.Cmms.Api.Features.Maps.MapEndpoints.MapMapEndpoints(api); // the map page's answers: assets, work, permits, nearby (0.42.0)
+FourC.Cmms.Api.Features.Maps.TechMapEndpoints.MapTechMapEndpoints(api); // the phone's map answer (0.42.0)
+FourC.Cmms.Api.Features.Maps.CheckIns.MapCheckInEndpoints(api); // a work order's check-ins, never a position (0.42.0)
 api.MapAssetPartEndpoints();
 api.MapAssetCategoryEndpoints();
 api.MapCustomFieldEndpoints();

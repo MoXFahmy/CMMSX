@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FourC.Cmms.Api.Features.Maps;
 using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Tools;
 using FourC.Cmms.Api.Infrastructure;
@@ -8,6 +9,7 @@ using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Inventory;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Work;
 using Microsoft.AspNetCore.Http.Json;
@@ -58,6 +60,11 @@ public static partial class TechEndpoints
     private sealed record PmTasksPayload(Guid PmTaskId);
     /// <summary>A lock going on, being checked or coming off an isolation row of the job (0.40.0); the lock number only when it goes on.</summary>
     private sealed record LockPayload(Guid IsolationId, string? LockNumber = null);
+    /// <summary>"Set to my position" on an asset's or a location's place page (0.42.0): Kind "asset" or "location", the phone's fix and its accuracy.</summary>
+    private sealed record PositionPayload(string Kind, Guid Id, double Latitude, double Longitude, int? AccuracyM);
+    /// <summary>A check-in at the change's job (0.42.0): the phone's fix, used once for a distance and never kept.</summary>
+    private sealed record CheckInPayload(double Latitude, double Longitude, int AccuracyM);
+    private const string NewerPosition = "A newer position was saved; this one was not used.";
     /// <summary>A tool checked out to me (0.41.0), for a job when one is given (else the change's job); due back left out = 23:59 of the day.</summary>
     private sealed record ToolCheckoutPayload(Guid UnitId, Guid? WorkOrderId = null, DateTimeOffset? DueBackAt = null);
     /// <summary>A tool returned (0.41.0); a return queued before its checkout synced knows only the unit (F2). Hours left out = the default.</summary>
@@ -101,13 +108,13 @@ public static partial class TechEndpoints
         var g = api.MapGroup("/tech").WithTags("Technician app").RequireAuthorization();
 
         g.MapPost("/actions", async (ActionInput input, CmmsDbContext db, ITenantContext ctx, PermissionService perms, EmailOutbox mail, AccessService access,
-            IOptions<JsonOptions> json, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs, CancellationToken ct) =>
+            IOptions<JsonOptions> json, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs, IOptions<MapOptions> maps, CancellationToken ct) =>
         {
             if (input.ClientId == Guid.Empty || string.IsNullOrWhiteSpace(input.Type)) return Results.Problem(title: Translator.T("A change needs an id and a type."), statusCode: 400);
             if (OtherUser(input.UserId, ctx) is { } other) return other;
             var at = Clamp(input.At, DateTimeOffset.UtcNow);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
-            return Results.Ok(await RunAsync(db, ctx, input.ClientId, input.Type!, at, () => ApplyAsync(db, ctx, mail, access, ai, storage, logs, allowed, json.Value.SerializerOptions, input, at, ct), ct));
+            return Results.Ok(await RunAsync(db, ctx, input.ClientId, input.Type!, at, () => ApplyAsync(db, ctx, mail, access, ai, storage, logs, maps.Value, allowed, json.Value.SerializerOptions, input, at, ct), ct));
         });
 
         g.MapPost("/files", async (HttpRequest req, CmmsDbContext db, ITenantContext ctx, PermissionService perms, IFileStorage storage, CancellationToken ct) =>
@@ -276,7 +283,7 @@ public static partial class TechEndpoints
     }
 
     private static async Task<Answer> ApplyAsync(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, AccessService access, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs,
-        HashSet<string> allowed, JsonSerializerOptions options, ActionInput input, DateTimeOffset at, CancellationToken ct)
+        MapOptions maps, HashSet<string> allowed, JsonSerializerOptions options, ActionInput input, DateTimeOffset at, CancellationToken ct)
     {
         switch (input.Type)
         {
@@ -578,6 +585,45 @@ public static partial class TechEndpoints
                 {
                     return new Answer("done", string.Format(ToolRules.AlreadyReturned, e.By, e.At));
                 }
+            }
+            case "position.set":
+            {
+                // 0.42.0 (D14): accepted whatever the maps switch says. A fix older than the saved position is answered "done" and not used.
+                var p = Read<PositionPayload>(input.Payload, options);
+                var isAsset = p.Kind == "asset";
+                if (!isAsset && p.Kind != "location") throw new Rejected("Not found.");
+                Require(allowed, isAsset ? Permissions.AssetsEdit : Permissions.LocationsManage);
+                var asset = isAsset ? await db.Assets.FirstOrDefaultAsync(x => x.Id == p.Id, ct) : null;
+                var place = isAsset ? null : await db.Locations.FirstOrDefaultAsync(x => x.Id == p.Id, ct);
+                if (asset is null && place is null) throw new Rejected("Not found.");
+                if (p.AccuracyM is not { } accuracy || accuracy < 0) throw new Rejected("This change couldn't be read.");
+                if (Geo.GpsProblem(accuracy) is { } rough) throw new Rejected(rough);
+                if (Geo.Problems(p.Latitude, p.Longitude).FirstOrDefault() is { Message: { } problem }) throw new Rejected(problem);
+                var stored = asset is not null
+                    ? new PositionFields(asset.PositionSource, asset.PositionAccuracyM, asset.PositionSetAt)
+                    : new PositionFields(place!.PositionSource, place.PositionAccuracyM, place.PositionSetAt);
+                if (stored.SetAt > at) return new Answer("done", NewerPosition);
+                var (oldLat, oldLng) = asset is not null ? (asset.Latitude, asset.Longitude) : (place!.Latitude, place.Longitude);
+                var set = PositionRules.ManagedPosition(stored, oldLat, oldLng, p.Latitude, p.Longitude, PositionSource.Gps, (short)accuracy) with { SetAt = at };
+                if (asset is not null)
+                {
+                    (asset.Latitude, asset.Longitude) = (p.Latitude, p.Longitude);
+                    (asset.PositionSource, asset.PositionAccuracyM, asset.PositionSetAt) = set;
+                }
+                else
+                {
+                    (place!.Latitude, place.Longitude) = (p.Latitude, p.Longitude);
+                    (place.PositionSource, place.PositionAccuracyM, place.PositionSetAt) = set;
+                }
+                await db.SaveChangesAsync(ct);
+                return new Answer("done");
+            }
+            case "checkin.add":
+            {
+                // 0.42.0 (D14): the fix gives one distance and is then dropped; CheckIns keeps no position and nothing here logs the payload.
+                Require(allowed, Permissions.WorkOrdersExecute);
+                var p = Read<CheckInPayload>(input.Payload, options);
+                return await CheckIns.AddAsync(db, ctx, maps, input.WorkOrderId, p.Latitude, p.Longitude, p.AccuracyM, at, ct);
             }
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");
