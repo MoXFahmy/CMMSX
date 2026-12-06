@@ -107,12 +107,12 @@ public static class QualificationRules
         return needs;
     }
 
-    /// <summary>Everyone who doesn't hold a need on the day: people in input order, then needs in input order. Nothing at all when there is no need or no one (the records are not read).</summary>
+    /// <summary>Everyone who doesn't hold a need on the day: people in input order of first appearance (each once), then needs in input order. Nothing at all when there is no need or no one (the records are not read).</summary>
     public static IReadOnlyList<QualificationGap> Gaps(IReadOnlyList<QualificationNeed> needs, IReadOnlyList<QualificationRecord> records, IReadOnlyCollection<Guid> employeeIds, DateOnly day)
     {
         if (needs.Count == 0 || employeeIds.Count == 0) return [];
         var gaps = new List<QualificationGap>();
-        foreach (var employee in employeeIds)
+        foreach (var employee in employeeIds.Distinct())
             foreach (var need in needs)
             {
                 var state = StateOf(records, employee, need.QualificationId, day, 0);

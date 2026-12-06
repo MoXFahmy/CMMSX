@@ -127,6 +127,14 @@ public class QualificationRulesTests
     }
 
     [Fact]
+    public void Gaps_list_a_repeated_employee_once()
+    {
+        var needs = new List<QualificationNeed> { new(Elic, QualificationLevel.Block, null), new(Fork, QualificationLevel.Warn, null) };
+        var gaps = QualificationRules.Gaps(needs, [], [Ali, Omar, Ali], D(2026, 12, 10));
+        Assert.Equal([(Ali, Elic), (Ali, Fork), (Omar, Elic), (Omar, Fork)], gaps.Select(g => (g.EmployeeId, g.QualificationId)).ToArray());
+    }
+
+    [Fact]
     public void Gaps_without_needs_or_people_do_not_read_the_records()
     {
         var needs = new List<QualificationNeed> { new(Elic, QualificationLevel.Block, null) };
