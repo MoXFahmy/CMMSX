@@ -231,8 +231,10 @@ export function TechProvider({ children }: { children: ReactNode }) {
       const st = await fetchStock(savedStock?.etag, background);
       if (st) { await saveStock(id, st.data, st.etag); setStock(st.data); } else if (savedStock) setStock(savedStock.data);
       // A renewal (or a suspension) shows without reopening the app. Best effort: the calls above already decided what a failure means.
-      let on = mapsOnRef.current;
-      try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); on = m.mapsOn; rememberMaps(on); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
+      // Without an answer from /me the phone goes on what it knew: on keeps the map coming, otherwise "not known" (undefined) keeps the stored
+      // map without asking; only /me answering off forgets it (final review M-f).
+      let on: boolean | undefined = mapsOnRef.current || undefined;
+      try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); on = m.mapsOn; rememberMaps(m.mapsOn); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
       // The map (0.42.0), only while maps are on; best effort, so a failure keeps the phone's copy and never fails the refresh.
       const kept = await syncMap(id, on, background, { loadMap, saveMap, clearMap, fetchMap });
       setMap(kept.map); setMapFailed(kept.failed);

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { syncMap, type MapSyncDeps } from './mapSync';
 import type { TechMapData } from './types';
@@ -44,5 +46,22 @@ describe('the phone\'s map after a refresh', () => {
     expect(await syncMap('u1', false, false, d)).toEqual({ map: undefined, failed: false });
     expect(d.fetchMap).not.toHaveBeenCalled();
     expect(d.clearMap).toHaveBeenCalledWith('u1');
+  });
+
+  // Final review M-f: a refresh where /me didn't answer (or an older stored user read as off) must not delete a kept map.
+  it('when maps are not known to be on or off, asks for nothing and keeps the copy on the phone', async () => {
+    const d = deps();
+    expect(await syncMap('u1', undefined, true, d)).toEqual({ map: undefined, failed: false });
+    expect(d.fetchMap).not.toHaveBeenCalled();
+    expect(d.clearMap).not.toHaveBeenCalled();
+    expect(d.saveMap).not.toHaveBeenCalled();
+  });
+
+  it('the refresh clears the map only when /me answered maps off', () => {
+    const src = readFileSync(fileURLToPath(new URL('./useTech.tsx', import.meta.url)), 'utf8');
+    // The fallback when /me fails is "on" or "not known", never a plain false that would clear the stored map.
+    expect(src).toContain('let on: boolean | undefined = mapsOnRef.current || undefined;');
+    expect(src).not.toMatch(/let on = mapsOnRef\.current;/);
+    expect(src).toMatch(/on = m\.mapsOn;/);
   });
 });

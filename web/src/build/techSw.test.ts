@@ -100,6 +100,16 @@ describe('phone service worker: the map cache', () => {
     expect((await sw.get('/map-glyphs/Noto%20Sans%20Regular/0-255.pbf'))!.ok).toBe(true);
   });
 
+  // Final review M-m: the fallback glyph file comes with the release, so a phone that never loaded it still draws cluster counts offline.
+  it('answers the fallback glyphs from the release copy offline, never having loaded them', async () => {
+    const sw = serviceWorker();
+    await sw.store('cmms-tech-v2').put('/map-glyphs/Noto%20Sans%20Regular/0-255.pbf', new Response('glyphs'));
+    sw.offline();
+    const res = await sw.get('/map-glyphs/Noto%20Sans%20Regular/0-255.pbf');
+    expect(await res!.text()).toBe('glyphs');
+    expect(sw.fetched).toEqual([]);
+  });
+
   it('keeps nothing that did not load', async () => {
     const sw = serviceWorker();
     sw.answer(async () => new Response('gone', { status: 404 }));

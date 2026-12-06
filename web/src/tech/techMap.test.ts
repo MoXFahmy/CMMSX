@@ -193,9 +193,26 @@ describe('why there is no position', () => {
     expect(fixReason({ ok: false, reason: 'timeout' }, browser, ar)).toBe('الموقع غير متاح: انتهت المهلة');
   });
 
-  it('asks an app older than 0.42.0 to update', () => {
-    expect(fixReason({ ok: false, reason: 'denied' }, shell('0.41.0'), en)).toBe('Update the app to use your position. You can still pick on the map.');
-    expect(fixReason({ ok: false, reason: 'oldApp' }, shell('0.41.0'), ar)).toBe('حدّث التطبيق لاستخدام موقعك. ما زال بإمكانك الاختيار على الخريطة.');
+  it('asks an app older than 0.42.0 to update, without the map step the phone lacks', () => {
+    expect(fixReason({ ok: false, reason: 'denied' }, shell('0.41.0'), en)).toBe('Update the app to use your position.');
+    expect(fixReason({ ok: false, reason: 'oldApp' }, shell('0.41.0'), ar)).toBe('حدّث التطبيق لاستخدام موقعك.');
+    expect(fixReason({ ok: false, reason: 'oldApp' }, browser, en)).toBe('Update the app to use your position.');
+  });
+
+  it('never tells the phone to pick on the map (final review F3)', () => {
+    expect(fixReason({ ok: false, reason: 'tooRough', accuracyM: 140 }, shell('0.42.0'), en)).toBe('Your position is too rough (140 m). Try outside.');
+    expect(fixReason({ ok: false, reason: 'tooRough', accuracyM: 140 }, shell('0.42.0'), ar)).toBe('دقة موقعك 140 م فقط. جرّب في مكان مفتوح.');
+    expect(fixReason({ ok: false, reason: 'approximate', accuracyM: 2000 }, shell('0.42.0'), en)).toBe("Allow precise location for CMX in your phone's settings.");
+    expect(fixReason({ ok: false, reason: 'approximate', accuracyM: 2000 }, shell('0.42.0'), ar)).toBe('اسمح لـ CMX بالموقع الدقيق من إعدادات الهاتف.');
+    for (const reason of ['tooRough', 'approximate', 'oldApp', 'denied'] as const)
+      expect(fixReason({ ok: false, reason, accuracyM: 500 }, shell('0.42.0'), en)).not.toMatch(/map/i);
+  });
+
+  it('no phone file uses the web words that end with "pick on the map"', () => {
+    const files = import.meta.glob('./**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const phone = Object.entries(files).filter(([f]) => !/\.test\.tsx?$/.test(f));
+    expect(phone.length).toBeGreaterThan(10);
+    for (const [file, text] of phone) expect([file, /map\.(gpsTooRough|preciseLocation|updateApp)\b/.test(text)]).toEqual([file, false]);
   });
 
   it('has nothing to say about a good fix', () => {
@@ -267,7 +284,7 @@ describe('the buttons and hints', () => {
       'map.report', 'map.newRequest', 'map.nothingNear'];
     expect(keys.map((k) => en(k))).toEqual(['Nearest first', 'Open the nearest', 'Press and hold on the map to report a problem there.', 'Walking order',
       'Directions', 'Check in', 'Report a problem here', 'New request', 'Nothing on record near this spot. Pick the place on the form.']);
-    expect(keys.map((k) => ar(k))).toEqual(['الأقرب أولاً', 'افتح الأقرب', 'اضغط مطولاً على الخريطة للإبلاغ عن مشكلة هناك.', 'ترتيب السير',
+    expect(keys.map((k) => ar(k))).toEqual(['الأقرب أولاً', 'افتح الأقرب', 'اضغط مطولاً على الخريطة للإبلاغ عن مشكلة هناك.', 'ترتيب المرور',
       'الاتجاهات', 'تسجيل الحضور', 'أبلغ عن مشكلة هنا', 'طلب جديد', 'لا يوجد شيء مسجّل قرب هذا الموضع. اختر المكان في النموذج.']);
   });
 });
@@ -301,7 +318,7 @@ describe('a fix that only measures distances (Check in, Nearest first, Walking o
     expect(await measureFix({ getFix: refused('unavailable'), userAgent: CHROME, t: ar })).toEqual({ why: 'الموقع غير متاح: لا توجد إشارة' });
     expect(await measureFix({ getFix: refused('timeout'), userAgent: CHROME, t: en })).toEqual({ why: 'Position unavailable: timed out' });
     expect(await measureFix({ getFix: refused('oldApp'), userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) 4CCMMS-Android/0.41.0', t: en }))
-      .toEqual({ why: 'Update the app to use your position. You can still pick on the map.' });
+      .toEqual({ why: 'Update the app to use your position.' });
   });
 });
 
@@ -352,7 +369,8 @@ describe('the map view before it has a map', () => {
     expect(mapViewShows({ map: undefined, online: true, failed: false, busy: true })).toBe('loading');
     expect(mapViewShows({ map: undefined, online: true, failed: true, busy: false })).toBe('failed');
     expect(mapViewShows({ map: undefined, online: true, failed: true, busy: true })).toBe('loading');
-    expect([en('map.loadFailed'), en('map.tryAgain')]).toEqual(["The map couldn't load. Check your connection, then reload the page.", 'Try again']);
-    expect([ar('map.loadFailed'), ar('map.tryAgain')]).toEqual(['تعذّر تحميل الخريطة. تحقّق من اتصالك ثم أعد تحميل الصفحة.', 'حاول مرة أخرى']);
+    // Final review F8: beside Try again (the phone has no reload), the text no longer sends anyone to reload the page.
+    expect([en('map.loadFailed'), en('map.tryAgain')]).toEqual(["The map couldn't load. Check your connection.", 'Try again']);
+    expect([ar('map.loadFailed'), ar('map.tryAgain')]).toEqual(['تعذّر تحميل الخريطة. تحقّق من اتصالك.', 'حاول مرة أخرى']);
   });
 });

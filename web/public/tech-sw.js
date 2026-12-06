@@ -4,8 +4,9 @@
 const PREFIX = 'cmms-tech-';
 const META = 'cmms-tech-meta';
 const NAVIGATION_TIMEOUT_MS = 4000;
-// 0.42.0 (D20): the map's code, styles and worker and the fallback glyphs are left out of the release copy (only map users need them):
-// they are kept here the first time they load, and a release never wipes this cache (its name doesn't start with PREFIX).
+// 0.42.0 (D20): the map's code, styles and worker and the other glyphs are left out of the release copy (only map users need them):
+// they are kept here the first time they load, and a release never wipes this cache (its name doesn't start with PREFIX). The fallback
+// background's one glyph file also comes with the release (final review M-m), so offline its cluster counts draw on any phone.
 // Bump the name if the glyph file ever changes (it has no hash, so a kept copy is never replaced). `activate` deletes only `cmms-tech-*`
 // caches, so an old `cmx-map-*` cache is left behind when the name is bumped: delete old `cmx-map-*` names in `activate` at the same time.
 const MAP_CACHE = 'cmx-map-v1';
@@ -44,12 +45,13 @@ const baseName = (path) => {
 };
 
 /**
- * The map cache: the kept copy first (also offline). Otherwise the network, keeping a good answer; a newer release's copy of a hashed file
- * replaces the older one. The glyphs have no hash, so nothing is replaced for them.
+ * The map cache: the kept copy first (also offline); for glyphs, also the release's copy (the fallback glyph file is precached). Otherwise
+ * the network, keeping a good answer; a newer release's copy of a hashed file replaces the older one. The glyphs have no hash, so nothing is
+ * replaced for them.
  */
 const mapFile = async (req, path) => {
   const cache = await caches.open(MAP_CACHE);
-  const hit = await cache.match(req);
+  const hit = (await cache.match(req)) ?? (path.startsWith('/map-glyphs/') ? await caches.match(req) : undefined);
   if (hit) return hit;
   const res = await fetch(req);
   if (!res.ok) return res;

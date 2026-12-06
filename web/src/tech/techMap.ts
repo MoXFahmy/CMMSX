@@ -129,11 +129,19 @@ export function reportPlace(s: { asset?: { id: string; siteId: string } | null; 
   return null;
 }
 
-/** Why there is no position: an app older than 0.42.0 can't ask for one; otherwise the fix's reason. Null for a good fix. */
+/**
+ * Why there is no position: an app older than 0.42.0 can't ask for one; otherwise the fix's reason. Null for a good fix. The phone has no
+ * Pick on map, so its own words (techMap.*) never send the technician there; refused permission, no signal and a timeout read as on the web.
+ */
 export function fixReason(fix: Fix, userAgent: string, t: TFunction): string | null {
   if (fix.ok) return null;
-  if (oldShell(userAgent)) return t('map.updateApp');
-  return fixMessage(fix, t);
+  if (oldShell(userAgent)) return t('techMap.updateApp');
+  switch (fix.reason) {
+    case 'tooRough': return t('techMap.gpsTooRough', { n: fix.accuracyM ?? 0 });
+    case 'approximate': return t('techMap.preciseLocation');
+    case 'oldApp': return t('techMap.updateApp');
+    default: return fixMessage(fix, t);
+  }
 }
 
 type Point = { lat: number; lng: number; accuracyM: number };
