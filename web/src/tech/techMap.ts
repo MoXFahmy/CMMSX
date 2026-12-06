@@ -208,7 +208,7 @@ export function shownPosition(kind: 'asset' | 'location', id: string, map: TechM
  * The position card's words: "Exact" for its own position; for one set from this phone, how and when ("Exact · from the phone, ±9 m,
  * 6 Dec 2026") with the rough note at 50 m or worse. Null without a position.
  */
-export function positionWords(shown: { at?: string; accuracyM?: number } | null, t: TFunction, formatDate: (iso: string) => string): { line: string; rough: string | null } | null {
+export function positionWords(shown: ReturnType<typeof shownPosition>, t: TFunction, formatDate: (iso: string) => string): { line: string; rough: string | null } | null {
   if (!shown) return null;
   if (!shown.at) return { line: t('map.exact'), rough: null };
   const mine = { positionSource: 'Gps' as const, positionAccuracyM: shown.accuracyM ?? null, positionSetAt: shown.at };
