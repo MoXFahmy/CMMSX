@@ -55,7 +55,7 @@ public static class AnonymiseEndpoints
             return Results.Ok(new { p.Placeholder, p.ConfirmWith, records, sameNameAs = same, blocked = Blocked(p) is { } b ? Translator.T(b) : null });
         });
 
-        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, ILoggerFactory logs, CancellationToken ct) =>
+        g.MapPost("/", async (AnonymiseInput input, HttpContext http, CmmsDbContext db, IMemoryCache cache, IFileStorage storage, ILoggerFactory logs, CancellationToken ct) =>
         {
             if (await FindAsync(db, input.EmployeeId, input.UserId, ct) is not { } p) return Results.NotFound();
             await InsideAsync(http, db, p, ct);
@@ -66,15 +66,24 @@ public static class AnonymiseEndpoints
             var clash = (await SameNameAsync(db, p, ct)).Count > 0;
             var strategy = db.Database.CreateExecutionStrategy();
             var records = 0;
+            var log = logs.CreateLogger(nameof(AnonymiseEndpoints));
+            var files = new List<string>();
             await strategy.ExecuteAsync(async () =>
             {
                 db.ChangeTracker.Clear();
+                files.Clear(); // a run again after a dropped connection collects them afresh
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
-                records = await RunAsync(db, p, clash, apply: true, logs.CreateLogger(nameof(AnonymiseEndpoints)), ct);
+                records = await RunAsync(db, p, clash, apply: true, log, ct, files);
                 await CloseAsync(db, cache, p, ct);
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
             });
+            // Their qualification records' files are deleted only now, after the commit (0.41.0): a run that rolled back keeps rows and files together.
+            foreach (var key in files)
+            {
+                try { await storage.DeleteAsync(key, ct); }
+                catch (Exception ex) { log.LogWarning(ex, "A stored file of an anonymised person could not be deleted: {Key}", key); }
+            }
             return Results.Ok(new { p.Placeholder, records });
         });
     }
@@ -136,7 +145,7 @@ public static class AnonymiseEndpoints
     /// Replaces the name everywhere it was copied, and inside the activity log; with <paramref name="apply"/> false only counts
     /// the rows that would change. Names kept only as text are left when someone else has the same name.
     /// </summary>
-    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, ILogger log, CancellationToken ct)
+    private static async Task<int> RunAsync(CmmsDbContext db, Person p, bool clash, bool apply, ILogger log, CancellationToken ct, List<string>? files = null)
     {
         var total = 0;
         var linked = new HashSet<(string Type, Guid Id)>();
@@ -161,6 +170,7 @@ public static class AnonymiseEndpoints
             }
         }
         total += await PermitHoldersAsync(db, p, clash, apply, ct);
+        total += await QualificationRecordsAsync(db, p, apply, files, ct);
         // A request typed by the person with their own e-mail address.
         if (p.Emails.Count > 0)
         {
@@ -197,6 +207,24 @@ public static class AnonymiseEndpoints
         return await permits.Where(x => ((employeeId != null && x.HolderEmployeeId == employeeId) || typed.Contains(x.HolderName.Trim()))
                 && (x.HolderPhone != null || (x.HolderName != placeholder && !typed.Contains(x.HolderName.Trim()))))
             .CountAsync(ct);
+    }
+
+    /// <summary>
+    /// A person's qualification records (0.41.0): the dates stay, the number, the issuing body and the notes go, and their files (attachment rows) are deleted.
+    /// The stored files are only named in <paramref name="files"/>: they are deleted after the transaction commits.
+    /// </summary>
+    private static async Task<int> QualificationRecordsAsync(CmmsDbContext db, Person p, bool apply, List<string>? files, CancellationToken ct)
+    {
+        if (p.Employee is not { } employee) return 0;
+        var records = db.EmployeeQualifications.IgnoreQueryFilters().Where(r => r.TenantId == p.TenantId && r.EmployeeId == employee.Id);
+        var ids = await records.Select(r => r.Id).ToListAsync(ct); // two statements: a lifted query must not hold another set (GuardFilterLiftTests)
+        if (ids.Count == 0) return 0;
+        var attachments = db.Attachments.IgnoreQueryFilters().Where(a => a.TenantId == p.TenantId && a.EntityType == "EmployeeQualification" && ids.Contains(a.EntityId));
+        var personal = records.Where(r => r.Number != null || r.IssuedBy != null || r.Notes != null);
+        if (!apply) return await personal.CountAsync(ct) + await attachments.CountAsync(ct);
+        files?.AddRange(await attachments.Select(a => a.StorageKey).ToListAsync(ct));
+        var cleared = await personal.ExecuteUpdateAsync(s => s.SetProperty(r => r.Number, (string?)null).SetProperty(r => r.IssuedBy, (string?)null).SetProperty(r => r.Notes, (string?)null), ct);
+        return cleared + await attachments.ExecuteDeleteAsync(ct);
     }
 
     private static async Task<int> MailAsync(CmmsDbContext db, Person p, bool clash, bool apply, CancellationToken ct)

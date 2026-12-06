@@ -313,6 +313,8 @@ public static class AttachmentEndpoints
                 "PurchaseRequest" => await db.PurchaseRequests.AnyAsync(a => a.Id == entityId, ct),
                 "Contract" => await db.Contracts.AnyAsync(a => a.Id == entityId, ct),
                 "AssetCategory" => await db.AssetCategories.AnyAsync(a => a.Id == entityId, ct),
+                // A person's qualification record (0.41.0): files for the licence or certificate.
+                "EmployeeQualification" => await db.EmployeeQualifications.AnyAsync(a => a.Id == entityId, ct),
                 _ => false,
             };
             if (!exists) return Results.NotFound();

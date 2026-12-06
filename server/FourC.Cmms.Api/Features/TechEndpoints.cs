@@ -159,6 +159,8 @@ public static partial class TechEndpoints
             // Code suggestions offline (0.31.0): each job's key, and the history under those keys once, from the work I may see.
             var historyKeys = jobs.ToDictionary(j => j.Id, j => new CodeQuality.HistoryKey(j.AssetId, j.HistoryCategoryId, j.HistoryMaker, j.HistoryModel));
             var codeHistory = await CodeQuality.CodeHistory.BundleAsync(CodeQuality.CodeHistory.Done(db.WorkOrders.AsNoTracking(), DateTimeOffset.UtcNow), [.. historyKeys.Values], ct);
+            // My qualifications (0.41.0): the record that matters today for each of my active qualifications, with my state for it.
+            var myQualifications = await FourC.Cmms.Api.Features.Qualifications.QualificationEndpoints.MineAsync(db, me.EmployeeId, ct);
             var body = new
             {
                 MyDay = new
@@ -171,6 +173,7 @@ public static partial class TechEndpoints
                     }),
                 },
                 me.EmployeeId, ctx.UserId,
+                MyQualifications = myQualifications,
                 Jobs = jobs.Select(j => new
                 {
                     j.Id, j.Number, j.Title, j.SafetyNotes, j.Description, j.Type, j.Priority, j.Status, j.HoldReason, j.DueDate, j.DueAt, j.PlannedStart, j.SiteId, j.TeamName, j.Asset, j.Downtime,

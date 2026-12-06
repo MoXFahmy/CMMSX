@@ -2211,5 +2211,12 @@
  "A tool's quantity is 1 to 10 units.": "كمية الأداة من 1 إلى 10 وحدات.",
  "Planned hours are 0 to 1,000.": "الساعات المخططة من 0 إلى 1,000.",
  "The hourly charge is 0 to 100,000.": "الرسوم بالساعة من 0 إلى 100,000.",
- "At most 30 tools.": "30 أداة على الأكثر."
+ "At most 30 tools.": "30 أداة على الأكثر.",
+ "Validity must be between 1 and 120 months.": "يجب أن تكون مدة الصلاحية بين 1 و120 شهرًا.",
+ "Remind days must be between 0 and 180.": "يجب أن تكون أيام التذكير بين 0 و180.",
+ "Choose a qualification.": "اختر مؤهلًا.",
+ "Unknown qualification.": "مؤهل غير معروف.",
+ "This crew type is used by {0} teams. Mark it inactive instead.": "نوع الطاقم هذا مستخدم في {0} من الفرق. اجعله غير نشط بدلًا من ذلك.",
+ "Issue date is required.": "تاريخ الإصدار مطلوب.",
+ "Issuing body": "الجهة المانحة"
 }
