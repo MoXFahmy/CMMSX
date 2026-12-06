@@ -5,7 +5,7 @@ import { distanceM, type LatLng } from '@/map/geo';
 import type { TechJob, TechMapData, TechMapJob, TechPlaces } from './types';
 import {
   checkInShown, directionsUrl, distanceLabel, fixReason, jobChainage, jobsForChip, loadFailedKey, located, nearestFirst, notOnMapText,
-  openDirections, openTheNearest, reportPlace, roundOrder, roundStops, shownPosition, spotFields, suggestionsAt,
+  openDirections, openTheNearest, positionWords, reportPlace, roundOrder, roundStops, shownPosition, spotFields, suggestionsAt,
 } from './techMap';
 
 /**
@@ -240,8 +240,31 @@ describe('an asset\'s or location\'s position', () => {
   });
 
   it('asks before replacing one, in English and Arabic', () => {
-    expect([en('techMap.setMyPosition'), en('techMap.replacePosition')]).toEqual(['Set to my position', 'Replace the saved position?']);
-    expect([ar('techMap.setMyPosition'), ar('techMap.replacePosition')]).toEqual(['اضبط على موقعي', 'استبدال الموقع المحفوظ؟']);
+    expect([en('techMap.setMyPosition'), en('techMap.replacePosition'), en('techMap.replace')]).toEqual(['Set to my position', 'Replace the saved position?', 'Replace']);
+    expect([ar('techMap.setMyPosition'), ar('techMap.replacePosition'), ar('techMap.replace')]).toEqual(['اضبط على موقعي', 'استبدال الموقع المحفوظ؟', 'استبدال']);
+  });
+
+  it('says how it was set: its own is Exact; the phone\'s gives its accuracy and day, with the rough note at 50 m or worse', () => {
+    const day = (iso: string) => iso.slice(0, 10);
+    expect(positionWords(null, en, day)).toBeNull();
+    expect(positionWords({ lat: 30, lng: 31 }, en, day)).toEqual({ line: 'Exact', rough: null });
+    expect(positionWords({ lat: 30, lng: 31 }, ar, day)).toEqual({ line: 'دقيق', rough: null });
+    const phone = { lat: 30, lng: 31, at: '2026-12-06T08:00:00Z', accuracyM: 9 };
+    expect(positionWords(phone, en, day)).toEqual({ line: 'Exact · from the phone, ±9 m, 2026-12-06', rough: null });
+    expect(positionWords(phone, ar, day)).toEqual({ line: 'دقيق · من الهاتف، ±9 م، 2026-12-06', rough: null });
+    expect(positionWords({ ...phone, accuracyM: 60 }, en, day)?.rough).toBe('Rough position (±60 m)');
+    expect(positionWords({ ...phone, accuracyM: 60 }, ar, day)?.rough).toBe('موقع تقريبي (±60 م)');
+  });
+});
+
+describe('the buttons and hints', () => {
+  it('read the same in English and Arabic as the design says', () => {
+    const keys = ['techMap.nearestFirst', 'techMap.openNearest', 'techMap.holdToReport', 'techMap.walkingOrder', 'techMap.directions', 'techMap.checkIn',
+      'map.report', 'map.newRequest', 'map.nothingNear'];
+    expect(keys.map((k) => en(k))).toEqual(['Nearest first', 'Open the nearest', 'Press and hold on the map to report a problem there.', 'Walking order',
+      'Directions', 'Check in', 'Report a problem here', 'New request', 'Nothing on record near this spot. Pick the place on the form.']);
+    expect(keys.map((k) => ar(k))).toEqual(['الأقرب أولاً', 'افتح الأقرب', 'اضغط مطولاً على الخريطة للإبلاغ عن مشكلة هناك.', 'ترتيب السير',
+      'الاتجاهات', 'تسجيل الحضور', 'أبلغ عن مشكلة هنا', 'طلب جديد', 'لا يوجد شيء مسجّل قرب هذا الموضع. اختر المكان في النموذج.']);
   });
 });
 

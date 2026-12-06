@@ -13,9 +13,8 @@ import { placeText } from '@/components/place/placeText';
 import { requestPlace } from './requestPlace';
 import type { LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
-import { positionLine, roughNote } from '@/map/position';
 import { SpotFields } from '@/pages/work/SpotFields';
-import { fixReason, linearAsset, positionSetChange, shownPosition, spotFields, type SpotPayload } from './techMap';
+import { fixReason, linearAsset, positionSetChange, positionWords, shownPosition, spotFields, type SpotPayload } from './techMap';
 
 const PRIORITIES: WorkPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -156,8 +155,7 @@ function PositionCard({ kind, id, may, changes }: { kind: 'asset' | 'location'; 
   const { map, add } = useTech();
   const [busy, setBusy] = useState(false);
   const shown = shownPosition(kind, id, map, changes);
-  const mine = shown?.at ? { positionSource: 'Gps' as const, positionAccuracyM: shown.accuracyM ?? null, positionSetAt: shown.at } : null;
-  const rough = mine ? roughNote(mine, t) : null;
+  const words = positionWords(shown, t, fmtDate);
   if (!shown && !may) return null;
   const setHere = async () => {
     setBusy(true);
@@ -176,8 +174,8 @@ function PositionCard({ kind, id, may, changes }: { kind: 'asset' | 'location'; 
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <div style={{ minWidth: 0 }}>
           <Text fw={600}>{t('map.position')}</Text>
-          {shown && <Text fz="xs" c="dimmed">{mine ? positionLine(mine, t, fmtDate) : t('map.exact')}</Text>}
-          {rough && <Text fz="xs" c="orange">{rough}</Text>}
+          {words && <Text fz="xs" c="dimmed">{words.line}</Text>}
+          {words?.rough && <Text fz="xs" c="orange">{words.rough}</Text>}
         </div>
         {may && <Button size="xs" variant="light" leftSection={<IconCurrentLocation size={14} />} loading={busy} onClick={press}>{t('techMap.setMyPosition')}</Button>}
       </Group>

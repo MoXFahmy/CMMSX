@@ -3,7 +3,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { distanceM, roundDistance, type LatLng } from '@/map/geo';
 import { oldShell, type Fix } from '@/map/gps';
 import { byDistance, walkingOrder } from '@/map/nearest';
-import { fixMessage } from '@/map/position';
+import { fixMessage, positionLine, roughNote } from '@/map/position';
 import { chainageText } from '@/pages/work/workSpot';
 import { inChip, type Chip } from './groups';
 import type { TechJob, TechMapData, TechPlaces } from './types';
@@ -202,6 +202,17 @@ export function shownPosition(kind: 'asset' | 'location', id: string, map: TechM
   if (mine) return mine;
   const own = kind === 'asset' ? map?.assets.find((a) => a[0] === id) : map?.locations.find((l) => l[0] === id);
   return own ? { lat: own[1], lng: own[2] } : null;
+}
+
+/**
+ * The position card's words: "Exact" for its own position; for one set from this phone, how and when ("Exact · from the phone, ±9 m,
+ * 6 Dec 2026") with the rough note at 50 m or worse. Null without a position.
+ */
+export function positionWords(shown: { at?: string; accuracyM?: number } | null, t: TFunction, formatDate: (iso: string) => string): { line: string; rough: string | null } | null {
+  if (!shown) return null;
+  if (!shown.at) return { line: t('map.exact'), rough: null };
+  const mine = { positionSource: 'Gps' as const, positionAccuracyM: shown.accuracyM ?? null, positionSetAt: shown.at };
+  return { line: positionLine(mine, t, formatDate), rough: roughNote(mine, t) };
 }
 
 /** What the map says when MapLibre can't load: offline, that it needs a connection once (its files are kept from the first open). */
