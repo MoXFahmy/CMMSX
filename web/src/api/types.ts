@@ -113,6 +113,12 @@ export type Me = {
   maps: { styleUrl: string } | null;
 };
 
+/** 0.42.0: one signed-in device of the organization (Settings > Phones and devices). `push` says it can be sent notifications. */
+export type DeviceRow = {
+  id: string; userId: string; personName: string; email: string | null; deviceName: string; appVersion: string | null; viewVersion: string | null;
+  createdAt: string; lastSeenAt: string; lastSyncAt: string | null; pendingActions: number; push: boolean; country: string | null;
+};
+
 export type Site = {
   id: string; code: string; name: string; address?: string; city?: string; country?: string; timeZone?: string;
   latitude?: number; longitude?: number; notes?: string; isActive: boolean; locationCount: number; assetCount: number; rowVersion: string;
@@ -431,6 +437,8 @@ export type WorkOrderListItem = {
   symptomName?: string | null; causeName?: string | null; remedyName?: string | null;
   /** Its code check (0.31.0); a reviewed row keeps the reasons it was flagged for. */
   codeCheckStatus?: CodeCheckStatus | null; codeCheckReasons?: CodeCheckReason[] | null;
+  /** 0.42.0: where along a linear asset the job is, "7.250" or "3.100–3.400" (km, no unit), or null. */
+  chainage?: string | null;
 };
 /** A work order's checklist step (0.13.0 adds its type, answer, photos and follow-up). */
 export type WorkOrderStep = { id: string; sequence: number; description: string; /** 0.28.0 */ descriptionAr?: string | null; isDone: boolean; doneAt?: string; doneBy?: string; assetId?: string; reading?: string;
@@ -468,6 +476,8 @@ export type WorkOrderDetail = {
   /** 0.41.0: `toolCheckoutId` is set on a charge that came from returning a tool (it can't be edited or deleted here). */
   costs: { id: string; description: string; quantity: number; unitCost: number; vendor?: string; reference?: string; total: number; createdAt: string; toolCheckoutId?: string | null }[];
   parts: WoPartItem[];
+  /** 0.42.0: the spot tapped on the map, and where along a linear asset the job is (km). */
+  latitude?: number | null; longitude?: number | null; chainageFromKm?: number | null; chainageToKm?: number | null;
   plannedParts: PlannedPart[];
   /** Signatures captured on completion (attachments): shown on the page and printed on the job card. */
   signatures: { id: string; signedBy?: string | null; createdAt: string }[];
@@ -540,6 +550,8 @@ export type WorkRequestDetail = {
   accessWindows: AccessWindow[]; onlyWhenStopped: boolean; awaitingFeedback: boolean; canAnswer: boolean; feedback: RequestFeedback[];
   /** The active service contract covering its asset (0.17.0). */
   coveredBy?: CoveredBy | null;
+  /** 0.42.0: the spot tapped on the map, and where along a linear asset the problem is (km). */
+  latitude?: number | null; longitude?: number | null; chainageFromKm?: number | null; chainageToKm?: number | null;
 };
 export type WorkDashboard = {
   open: number; overdue: number; completedLast30: number; /** The organization's date the last 30 days start from (0.29.1). */ completedFrom?: string; requestsAwaiting: number; late: number; dueSoon: number; responseLate: number;

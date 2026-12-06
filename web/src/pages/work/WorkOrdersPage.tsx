@@ -12,6 +12,7 @@ import { IconAdjustmentsHorizontal, IconFilterOff, IconFlag, IconPlus, IconSearc
 import { get, post } from '@/api/client';
 import { HOLD_REASONS, type AssetDetail, type HoldReason, type Lookup, type Paged, type WorkOrderListItem, type WorkOrderStatus, type WorkPriority } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
+import { mapsOn } from '@/map/mapsOn';
 import { PageHeader } from '@/components/PageHeader';
 import { teamOptions, useTeams } from '@/components/teams';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -122,6 +123,8 @@ export function WorkOrdersPage() {
       render: (w) => w.groupId ? <Anchor component={Link} to={`/work-groups/${w.groupId}`} fz="sm" onClick={(e) => e.stopPropagation()}>{w.groupNumber}</Anchor> : '—' },
     { accessor: 'site', title: terms.site, sortable: true, noWrap: true, export: [{ key: 'siteName' }], render: (w) => w.siteName },
     { accessor: 'location', title: terms.location, width: 220, ellipsis: true, export: [{ key: 'locationPath' }], render: (w) => <span title={w.locationPath}>{w.locationPath ?? '—'}</span> },
+    ...(mapsOn(me) ? [{ accessor: 'chainage', title: t('map.chainageKm'), noWrap: true, export: [{ key: 'chainage', title: t('map.chainageKm') }],
+      render: (w: WorkOrderListItem) => w.chainage ?? '—' }] : []),
     { accessor: 'assignees', title: t('wo.assignees'), width: 180, render: (w) => <Text fz="sm" lineClamp={1} c={w.assignees.length ? undefined : 'dimmed'}>{w.assignees.join(', ') || t('wo.noAssignees')}</Text> },
     { accessor: 'dueDate', title: t('wo.due'), sortable: true, noWrap: true, export: [{ key: 'dueDate', title: t('wo.dueDate') }, { key: 'dueAt', title: t('wo.dueAt') }, { key: 'completionState', title: t('sla.completionState') }, { key: 'responseState', title: t('sla.responseState') }],
       render: (w) => (
@@ -133,7 +136,7 @@ export function WorkOrdersPage() {
     { accessor: 'createdAt', title: t('wo.createdOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.createdAt) },
     { accessor: 'completedAt', title: t('wo.completedOn'), sortable: true, noWrap: true, render: (w) => fmtDate(w.completedAt) },
   ];
-  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'asset', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy'],
+  const cols = useListColumns('work-orders', allColumns, { defaultHidden: ['type', 'trade', 'team', 'asset', 'group', 'site', 'location', 'completedAt', 'symptom', 'cause', 'remedy', 'chainage'],
     // The code check column shows by itself while the list is filtered on it.
     hiddenByDefault: (acc) => acc === 'codeCheck' && !p('codeCheck') });
 

@@ -2471,6 +2471,37 @@
     "count_other": "{{count}} labels",
     "print": "Print"
   },
+  "mapsSettings": {
+    "title": "Maps",
+    "show": "Show maps",
+    "showHint": "Shows the map, positions on assets and locations, and linear assets. Switched off, none of it shows.",
+    "checkIn": "Check-in at jobs",
+    "checkInHint": "Records only the distance from the job when a technician presses Check in. CMX never tracks people.",
+    "radius": "Check-in distance (m)",
+    "radiusRange": "Check-in distance must be between 50 and 2,000 m."
+  },
+  "phones": {
+    "title": "Phones and devices",
+    "appOnly": "App only",
+    "notSynced": "Not synced for more than {{n}} days",
+    "search": "Search by person or device",
+    "person": "Person",
+    "device": "Device",
+    "appVersion": "App version",
+    "viewVersion": "View version",
+    "signedIn": "Signed in",
+    "lastSeen": "Last seen",
+    "lastSync": "Last sync",
+    "waiting": "Waiting to send",
+    "waitingChip": "Waiting to send: {{n}}",
+    "notifications": "Notifications",
+    "country": "Country",
+    "notSyncedDays": "Not synced for {{n}} days",
+    "noGps": "Can't use GPS (update the app)",
+    "signOutConfirm": "The phone will sign out at its next connection. Changes it hasn't sent stay on it until this person signs in again.",
+    "ruleOn": "One session per person is on.",
+    "ruleOff": "One session per person is off."
+  },
   "devices": {
     "title": "Signed-in devices",
     "titleFor": "Signed-in devices · {{name}}",
@@ -6290,6 +6321,14 @@
     "closedLast12": "Closed in the last 12 months",
     "openDefect": "Open",
     "noDefects": "Nothing open along this line.",
-    "showOnMap": "Show on map"
+    "showOnMap": "Show on map",
+    "chainage": "Chainage",
+    "chainageKm": "Chainage (km)",
+    "chainageFrom": "From",
+    "chainageTo": "To",
+    "markedOnMap": "Marked on the map",
+    "remove": "Remove",
+    "checkIns": "Check-ins",
+    "checkedIn": "Checked in {{time}} · {{n}} m from the job"
   }
 }

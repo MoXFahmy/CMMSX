@@ -37,6 +37,10 @@ import { CrewHoursDialog } from './CrewHoursDialog';
 import { isToolCost, showToolsTab } from './tools';
 import { GroupCard, TemplateCard } from './WorkOrderGroupBits';
 import { ChecklistPanel } from './ChecklistPanel';
+import { mapsOn } from '@/map/mapsOn';
+import { isPosition } from '@/map/geo';
+import { chainageText } from './workSpot';
+import { CheckIns } from './CheckIns';
 import { SourceBanner } from './SourceBanner';
 import { ContractorsPanel } from './ContractorsPanel';
 import { ChangeCostCentreModal } from './ChangeCostCentre';
@@ -207,9 +211,17 @@ export function WorkOrderDetailPage() {
                     <Group gap="xs" mb="md" align="flex-start" wrap="nowrap"><Text fz="sm" c="dimmed">{t('wo.assets')}:</Text>
                       <Group gap={8}>{w.assets.map((a) => <Anchor key={a.id} component={Link} to={`/assets/${a.id}`} fz="sm" fw={500} title={a.name}>{a.assetNumber}</Anchor>)}</Group></Group>
                   )}
+                  {mapsOn(me) && (chainageText(w.chainageFromKm, w.chainageToKm, t) || isPosition(w.latitude, w.longitude)) && (
+                    <Stack gap={4} mb="md">
+                      {chainageText(w.chainageFromKm, w.chainageToKm, t) && <Group gap="xs"><Text fz="sm" c="dimmed">{t('map.chainage')}:</Text><Text fz="sm" fw={500}>{chainageText(w.chainageFromKm, w.chainageToKm, t)}</Text></Group>}
+                      {isPosition(w.latitude, w.longitude) && <Text fz="sm" c="dimmed">{t('map.markedOnMap')}</Text>}
+                      <Group><Button component={Link} to={`/map?workOrderId=${w.id}`} variant="default" size="xs">{t('map.showOnMap')}</Button></Group>
+                    </Stack>
+                  )}
                   <Field label={t('wo.description')}>{w.description}</Field>
                   {safety && <Field label={t('wo.safety')}>{safety}</Field>}
                 </Card>
+                {mapsOn(me) && <CheckIns workOrderId={w.id} />}
                 {(w.completedAt || w.completionNotes || w.signatures.length > 0) && (
                   <Card>
                     <Text component="h3" className="cmx-label" mb="sm">{t('wo.completed')}</Text>

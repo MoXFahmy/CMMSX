@@ -26,6 +26,10 @@ import { useAuth } from '@/auth/AuthContext';
 import { duplicateSteps } from './safetyTab';
 import { listDefault, listItems } from '@/components/listLabels';
 import { formKey } from '@/components/formInit';
+import { mapsOn } from '@/map/mapsOn';
+import { isPosition } from '@/map/geo';
+import { SpotFields } from './SpotFields';
+import { chainageVisible, spotBody } from './workSpot';
 
 type Values = {
   title: string; description: string; type: string; priority: string; siteId: string | null; locationId: string | null; assetId: string | null;
@@ -48,12 +52,20 @@ type Values = {
   costCentreId: string | null;
   /** 0.28.0: the Arabic title and the safety notes in both languages (from a template; blank clears). */
   titleAr: string; safetyNotes: string; safetyNotesAr: string;
+  /** 0.42.0: the spot tapped on the map and where along a linear asset the job is; sent through `spotBody` only while maps are on. */
+  spotLat: number | null; spotLng: number | null; chainageFrom: number | ''; chainageTo: number | '';
 };
 const empty: Values = { title: '', description: '', type: 'Corrective', priority: 'Medium', siteId: null, locationId: null, assetId: null, tradeId: null, teamId: null,
   assigneeIds: [], plannedStart: null, dueAt: null, estimatedHours: '', tasks: [], requestedBy: '', assetIsDown: false, accessWindows: [], onlyWhenStopped: null, templateId: null,
-  symptomId: null, contractId: null, costCentreId: null, titleAr: '', safetyNotes: '', safetyNotesAr: '' };
+  symptomId: null, contractId: null, costCentreId: null, titleAr: '', safetyNotes: '', safetyNotesAr: '',
+  spotLat: null, spotLng: null, chainageFrom: '', chainageTo: '' };
 const local = (v?: string | null) => (v ? dayjs(v).format('YYYY-MM-DD HH:mm:ss') : null);
 const d = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
+/** The spot a link from the map carries (`?lat=&lng=`); nothing when it isn't a position. */
+const spotOf = (lat: string | null, lng: string | null): Pick<Values, 'spotLat' | 'spotLng'> => {
+  const la = lat === null ? NaN : Number(lat), ln = lng === null ? NaN : Number(lng);
+  return isPosition(la, ln) ? { spotLat: la, spotLng: ln } : { spotLat: null, spotLng: null };
+};
 
 export function WorkOrderFormPage() {
   const { t } = useTranslation();
@@ -62,7 +74,8 @@ export function WorkOrderFormPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const editing = !!id;
-  const { terms } = useAuth();
+  const { terms, me } = useAuth();
+  const on = mapsOn(me);
   const { data: wo, isLoading } = useQuery({ queryKey: ['work-order', id], queryFn: () => get<WorkOrderDetail>(`/work-orders/${id}`), enabled: editing });
   const copyFrom = params.get('copyFrom');
   const { data: source } = useQuery({ queryKey: ['work-order', copyFrom], queryFn: () => get<WorkOrderDetail>(`/work-orders/${copyFrom}`), enabled: !!copyFrom && !editing });
@@ -74,6 +87,9 @@ export function WorkOrderFormPage() {
   // A new work order's type and priority, unless the organization hid them (0.21.0).
   const start = useMemo<Values>(() => ({ ...empty, type: listDefault('workType', empty.type), priority: listDefault('priority', empty.priority) }), []);
   const form = useForm<Values>({ initialValues: start });
+  // 0.42.0: chainage shows only when the chosen asset is linear.
+  const { data: chosen, isLoading: chosenLoading } = useQuery({ queryKey: ['asset', form.values.assetId], queryFn: () => get<AssetDetail>(`/assets/${form.values.assetId}`), enabled: on && !!form.values.assetId });
+  const linear = chainageVisible(chosen, on);
   const { data: teams } = useTeams(form.values.siteId);
   // Who can be put on the job (0.41.0): a saved work order is checked by its own plan, new work by its template, asset and site, on the planned day.
   const check = useMemo(() => ({
@@ -119,6 +135,8 @@ export function WorkOrderFormPage() {
         dueAt: local(wo.dueAt), estimatedHours: wo.estimatedHours ?? '', tasks: [], requestedBy: wo.requestedBy ?? '', assetIsDown: !!wo.downtime,
         accessWindows: wo.accessWindows ?? [], onlyWhenStopped: wo.onlyWhenStopped ?? false, symptomId: wo.symptomId ?? null, contractId: wo.contractId ?? null,
         costCentreId: wo.costCentreId ?? null, titleAr: wo.titleAr ?? '', safetyNotes: wo.safetyNotes ?? '', safetyNotesAr: wo.safetyNotesAr ?? '',
+        ...spotOf(wo.latitude == null ? null : String(wo.latitude), wo.longitude == null ? null : String(wo.longitude)),
+        chainageFrom: wo.chainageFromKm ?? '', chainageTo: wo.chainageToKm ?? '',
       });
       form.resetDirty();
     } else if (source) {
@@ -134,16 +152,19 @@ export function WorkOrderFormPage() {
         titleAr: source.titleAr ?? '', safetyNotes: source.safetyNotes ?? '', safetyNotesAr: source.safetyNotesAr ?? '',
       });
     } else if (asset) {
-      form.setValues({ ...start, siteId: asset.siteId, locationId: asset.locationId ?? null, assetId: asset.id, priority: asset.criticality === 'Critical' ? 'High' : 'Medium' });
-    } else if (!editing && params.get('siteId')) {
-      form.setValues({ ...start, siteId: params.get('siteId'), locationId: params.get('locationId') });
+      form.setValues({ ...start, siteId: asset.siteId, locationId: asset.locationId ?? null, assetId: asset.id, priority: asset.criticality === 'Critical' ? 'High' : 'Medium',
+        ...spotOf(params.get('lat'), params.get('lng')) });
+    } else if (!editing && (params.get('siteId') || params.get('lat'))) {
+      // From the map's "New work order": the site, location and the tapped spot (the asset, when there is one, is read above).
+      form.setValues({ ...start, siteId: params.get('siteId'), locationId: params.get('locationId'), ...spotOf(params.get('lat'), params.get('lng')) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formKey(wo, asset, source)]);
 
   const submit = form.onSubmit(async (v) => {
+    const { spotLat, spotLng, chainageFrom, chainageTo, ...fields } = v;
     const body = {
-      ...v, plannedStart: toIsoDate(v.plannedStart), dueAt: v.dueAt ? dayjs(v.dueAt).toISOString() : null, dueDate: null,
+      ...fields, plannedStart: toIsoDate(v.plannedStart), dueAt: v.dueAt ? dayjs(v.dueAt).toISOString() : null, dueDate: null,
       estimatedHours: v.estimatedHours === '' ? null : v.estimatedHours,
       tasks: v.tasks.filter((x) => x.trim()), rowVersion: wo?.rowVersion, assetIsDown: v.assetId ? v.assetIsDown : null,
       // Duplicate: the source's planned parts and hours come along (server side).
@@ -153,6 +174,8 @@ export function WorkOrderFormPage() {
       managesSymptom: true, // and the symptom (0.14.0)
       managesContract: true, // and the contract (0.17.0)
       managesCostCentre: true, // and the cost centre (0.20.0); empty on a new one takes the asset's or location's
+      // 0.42.0: the spot and chainage, while maps are on (otherwise a saved spot stays as it is).
+      ...spotBody({ spot: spotLat !== null && spotLng !== null ? { lat: spotLat, lng: spotLng } : null, from: chainageFrom, to: chainageTo, linear }, on),
     };
     try {
       const r = editing ? await put<{ id: string; qualificationWarnings?: string[] }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string; skippedIsolationPoints?: number }>('/work-orders', body);
@@ -176,7 +199,7 @@ export function WorkOrderFormPage() {
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${t('wo.edit')} · ${wo?.number}` : source ? t('wo.duplicateTitle', { number: source.number }) : t('wo.new')}
         crumbs={[{ label: t('wo.title'), to: '/work-orders' }, ...(editing ? [{ label: wo?.number ?? '', to: `/work-orders/${id}` }] : [])]}
-        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
+        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting} disabled={chosenLoading}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
@@ -203,6 +226,10 @@ export function WorkOrderFormPage() {
                 onChange={(pv) => form.setValues(pv)} errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('assetId') }}
                 assetLabel={t('wo.asset')} initialAsset={wo?.asset ?? source?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
               <AssetCheck assetId={form.values.assetId} excludeWorkOrderId={id} />
+              {on && <SpotFields linear={linear} from={form.values.chainageFrom} to={form.values.chainageTo} onFrom={(x) => form.setFieldValue('chainageFrom', x)} onTo={(x) => form.setFieldValue('chainageTo', x)}
+                spot={form.values.spotLat !== null && form.values.spotLng !== null ? { lat: form.values.spotLat, lng: form.values.spotLng } : null}
+                onRemoveSpot={() => form.setValues({ spotLat: null, spotLng: null })}
+                errors={{ from: err('chainageFromKm'), to: err('chainageToKm'), spot: err('latitude') ?? err('longitude') }} />}
               <CodeSelect path="/symptoms" label={t('codes.symptom')} value={form.values.symptomId} onChange={(v) => form.setFieldValue('symptomId', v)}
                 current={wo?.symptom ?? source?.symptom ?? null} error={err('symptomId')} />
               <ContractSelect siteId={form.values.siteId} assetId={form.values.assetId} value={form.values.contractId} onChange={(v) => form.setFieldValue('contractId', v)}
