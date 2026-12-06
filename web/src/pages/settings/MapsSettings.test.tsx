@@ -74,7 +74,7 @@ describe('the Organization form keeps the Maps card (F7)', () => {
   it('saves what it loaded plus the e-mail keys and maps as they are now', () => {
     const loaded = { name: 'Org', settings: { currency: 'EGP', emailEnabled: false, disabledEmails: [], emailRecipients: {}, maps: { on: false, checkIn: false, checkInRadiusM: 200 } } };
     const now = { settings: { emailEnabled: true, disabledEmails: ['a'], emailRecipients: { x: ['y'] }, maps: { on: true, checkIn: true, checkInRadiusM: 300 } } };
-    const body = organizationBody(loaded as never, now as never);
+    const body = organizationBody(loaded, now);
     expect(body.settings).toMatchObject({ currency: 'EGP', emailEnabled: true, disabledEmails: ['a'], emailRecipients: { x: ['y'] }, maps: { on: true, checkIn: true, checkInRadiusM: 300 } });
     expect(body.name).toBe('Org');
   });

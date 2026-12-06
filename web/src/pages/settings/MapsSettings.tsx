@@ -23,7 +23,7 @@ export function radiusProblem(v: number | ''): true | null {
 const fromSettings = (s: TenantSettings | undefined): MapsDraft => ({ ...DEFAULT, ...(s?.maps ?? {}) });
 
 /** The body to save: the settings just read with only `maps` replaced. */
-export function mapsBody(fresh: { name: string; settings: TenantSettings }, draft: { on: boolean; checkIn: boolean; checkInRadiusM: number }) {
+export function mapsBody(fresh: { name: string; settings: Partial<TenantSettings> }, draft: { on: boolean; checkIn: boolean; checkInRadiusM: number }) {
   return { name: fresh.name, settings: { ...fresh.settings, maps: { on: draft.on, checkIn: draft.checkIn, checkInRadiusM: draft.checkInRadiusM } } };
 }
 
