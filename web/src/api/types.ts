@@ -55,6 +55,8 @@ export type TenantSettings = {
   requiredCodes?: RequiredCodes | null;
   /** 0.34.0: cycle counting, ABC classes and unit condition, and the prefix of transfer shipments. */
   inventory?: InventorySettingsValues; shipmentNumberPrefix?: string;
+  /** 0.42.0: maps for the organization (shown only when the server also has a map style), the phone's check-in, and its radius in metres. */
+  maps?: { on: boolean; checkIn: boolean; checkInRadiusM: number };
 };
 /** 0.34.0: cycle counting and unit condition. dailyLines is store id → lines a day (a store not listed keeps up with the intervals). */
 export type InventorySettingsValues = {
@@ -107,6 +109,8 @@ export type Me = {
   twoStep?: { enabled: boolean; required: boolean; nudge: boolean };
   /** 0.41.0: the organization has a tool part, so Inventory shows its Tools page. */
   toolParts?: boolean;
+  /** 0.42.0: the server's map style, or null when the server has none (maps are then off everywhere). */
+  maps: { styleUrl: string } | null;
 };
 
 export type Site = {
@@ -133,7 +137,17 @@ export type LocationDetail = {
   type: LocationType; criticality: Criticality; description?: string; notesToTechnician?: string; latitude?: number; longitude?: number;
   isActive: boolean; depth: number; createdAt: string; updatedAt?: string; ancestors: { id: string; code: string; name: string }[];
   childCount: number; assetCount: number; subtreeAssetCount: number; rowVersion: string; costCentreId?: string | null;
+  /** 0.42.0: how the stored position was set, how good a phone's fix was, when; and the point the map uses (own or inherited). */
+  positionSource?: PositionSource | null; positionAccuracyM?: number | null; positionSetAt?: string | null; position?: MapPosition | null;
 };
+
+/** 0.42.0: how a stored position was set. */
+export type PositionSource = 'Typed' | 'Map' | 'Gps' | 'Import';
+/**
+ * 0.42.0: the point a record shows on the map, resolved by the server: `src` is where it came from (1 spot, 2 chainage, 3 asset, 4 parent
+ * asset, 5 location, 6 site) and `from` names the parent, location or site it was inherited from (null for its own).
+ */
+export type MapPosition = { lat: number; lng: number; src: number; from: string | null };
 
 export type AssetListItem = {
   id: string; assetNumber: string; name: string; categoryId?: string; categoryName?: string; categoryColor?: string;
@@ -168,6 +182,11 @@ export type AssetDetail = {
   /** 0.37.0: the criticality assessment (four consequence ratings and the likelihood, 1 to 5 or null), and the health inputs. */
   assessed?: boolean; safetyConsequence?: number | null; productionConsequence?: number | null; costConsequence?: number | null; environmentConsequence?: number | null;
   failureLikelihood?: number | null; replacementCost?: number | null; ageAdjustYears?: number | null;
+  /** 0.42.0: the asset's own position and how it was set; a linear asset's chainage range (km) and line ([lat, lng] pairs); the map's point. */
+  latitude?: number | null; longitude?: number | null;
+  positionSource?: PositionSource | null; positionAccuracyM?: number | null; positionSetAt?: string | null;
+  startChainageKm?: number | null; endChainageKm?: number | null; linePoints?: [number, number][] | null;
+  position?: MapPosition | null;
 };
 
 /** 0.37.0: asset health, criticality and risk. */

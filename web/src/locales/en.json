@@ -6205,5 +6205,14 @@
       "choose": "Choose the holder from your people or a contractor company.",
       "contractorNote": "A contractor's qualifications aren't kept in CMX. Check them before you sign."
     }
+  },
+  "map": {
+    "title": "Map",
+    "backgroundFailed": "The map background couldn't load. Points and the list still work.",
+    "tryAgain": "Try again",
+    "loadFailed": "The map couldn't load. Check your connection, then reload the page.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "credits": "Map credits"
   }
 }

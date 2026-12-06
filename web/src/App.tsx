@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { Center, Loader } from '@mantine/core';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from './auth/AuthContext';
@@ -69,6 +69,10 @@ import { isNetworkRefused, subscribeNetworkRefused } from './pages/settings/netw
 import { RequestFeedbackPage } from './pages/work/RequestFeedbackPage';
 import { TrustPage } from './pages/trust/TrustPage';
 import { VerifyPage } from './pages/trust/VerifyPage';
+
+// 0.42.0 (D19): the map page loads on demand, so its code (and MapLibre behind it) never weighs on the first page.
+const MapPage = lazy(() => import('./pages/map/MapPage'));
+
 export function App() {
   const { me, loading } = useAuth();
   const location = useLocation();
@@ -132,6 +136,7 @@ export function App() {
         <Route path="permits" element={<PermitsListPage />} />
         <Route path="permits/board" element={<PermitBoardPage />} />
         <Route path="permits/:id" element={<PermitPage />} />
+        <Route path="map" element={<Suspense fallback={<Loader />}><MapPage /></Suspense>} />
         <Route path="work-requests" element={<WorkRequestsPage />} />
         <Route path="people" element={<PeoplePage />} />
         <Route path="pm" element={<PmPage />} />
