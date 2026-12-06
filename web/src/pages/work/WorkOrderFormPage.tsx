@@ -67,6 +67,9 @@ const spotOf = (lat: string | null, lng: string | null): Pick<Values, 'spotLat' 
   return isPosition(la, ln) ? { spotLat: la, spotLng: ln } : { spotLat: null, spotLng: null };
 };
 
+/** A form error as plain text for the spot fields (a node is shown by the other fields, never here). */
+const errText = (e: unknown): string | undefined => (typeof e === 'string' ? e : undefined);
+
 export function WorkOrderFormPage() {
   const { t } = useTranslation();
   const { id } = useParams();
@@ -229,7 +232,7 @@ export function WorkOrderFormPage() {
               {on && <SpotFields linear={linear} from={form.values.chainageFrom} to={form.values.chainageTo} onFrom={(x) => form.setFieldValue('chainageFrom', x)} onTo={(x) => form.setFieldValue('chainageTo', x)}
                 spot={form.values.spotLat !== null && form.values.spotLng !== null ? { lat: form.values.spotLat, lng: form.values.spotLng } : null}
                 onRemoveSpot={() => form.setValues({ spotLat: null, spotLng: null })}
-                errors={{ from: err('chainageFromKm'), to: err('chainageToKm'), spot: err('latitude') ?? err('longitude') }} />}
+                errors={{ from: errText(err('chainageFromKm')), to: errText(err('chainageToKm')), spot: errText(err('latitude') ?? err('longitude')) }} />}
               <CodeSelect path="/symptoms" label={t('codes.symptom')} value={form.values.symptomId} onChange={(v) => form.setFieldValue('symptomId', v)}
                 current={wo?.symptom ?? source?.symptom ?? null} error={err('symptomId')} />
               <ContractSelect siteId={form.values.siteId} assetId={form.values.assetId} value={form.values.contractId} onChange={(v) => form.setFieldValue('contractId', v)}
