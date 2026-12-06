@@ -215,11 +215,16 @@ public static class PlanningBoardEndpoints
             if (input.TeamId is null) v.Add("teamId", Crews.ChooseTeam);
             else await TeamEndpoints.CheckForWorkAsync(db, v, input.TeamId, w.SiteId, w.TeamId, ct);
             if (!v.IsValid) return v.Problem();
+            // A new day: the people already on the work are checked for it first, as a move does; a block refuses before anything changes.
+            var moved = input.Day is null ? CheckResult.None : await MoveCheckAsync(db, w, new MoveInput(w.Id, input.Day, null, null), ct);
+            if (moved.Blocks.Any()) return Blocked(moved);
+            string? late = null;
+            if (input.Day is { } day && w.DueDate is { } due && day > due) late = Translator.T($"Planned after its due date ({Translator.Date(due)}).");
             var (result, added) = await Crews.AddMembersAsync(db, w, input.TeamId!.Value, input.Day, ct);
             await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { result.Added, result.Eligible, result.LeftOff, result.Warnings, result.Message,
-                Warning = Join([.. result.Warnings, await PeopleWarningAsync(db, w, ct)]) });
+                Warning = Join([late, .. Warnings(moved), .. result.Warnings, await PeopleWarningAsync(db, w, ct)]) });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         // Contractor visits by company (0.19.0).

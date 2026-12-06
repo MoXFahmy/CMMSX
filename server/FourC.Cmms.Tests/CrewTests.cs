@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FourC.Cmms.Api.Features;
@@ -485,5 +486,94 @@ public class CrewTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var admin = await PersonAsync(org, "ADM", "Admin Person");
         await Ok(await org.Admin.PutAsJsonAsync($"/api/employees/{admin.Id}", new { code = "ADM", fullName = "Admin Person", userId = org.AdminId, isActive = true, isContractor = false }));
         Assert.True((await Ok(await org.Admin.GetAsync("/api/tech/bundle"))).GetProperty("can").GetProperty("logCrew").GetBoolean());
+    }
+
+    // ---------------- Fix round 1 ----------------
+
+    [SkippableFact]
+    public async Task An_executor_without_log_for_others_logs_crew_hours_on_the_web()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var tech = await PersonAsync(org, "TECH", "Tia Tech", rate: 60, login: true);
+        var mate = await PersonAsync(org, "MATE", "Mo Mate", rate: 70);
+        var team = await TeamAsync(org.Admin, "CRW", [tech.Id, mate.Id]);
+        var wo = await WorkAsync(org, team, [tech.Id]);
+
+        await Ok(await tech.User!.Client.PostAsJsonAsync($"/api/work-orders/{wo}/labor/crew",
+            new { workDate = Iso(Today), hours = 2, overtimeHours = 0, rows = new[] { new { employeeId = tech.Id }, new { employeeId = mate.Id } } }));
+        Assert.Equal(2, (await LaborAsync(wo)).Count);
+
+        // The same person twice, and too many rows, are refused.
+        var twice = new { workDate = Iso(Today), hours = 1, overtimeHours = 0, rows = new[] { new { employeeId = tech.Id }, new { employeeId = tech.Id } } };
+        Assert.Equal(["Choose people from this job's crew."], await ErrorsAsync(await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo}/labor/crew", twice), "rows"));
+        var many = new { workDate = Iso(Today), hours = 1, overtimeHours = 0, rows = Enumerable.Range(0, 101).Select(_ => new { employeeId = Guid.NewGuid() }).ToArray() };
+        Assert.Equal(["Choose at most 100 people."], await ErrorsAsync(await org.Admin.PostAsJsonAsync($"/api/work-orders/{wo}/labor/crew", many), "rows"));
+        Assert.Equal(2, (await LaborAsync(wo)).Count);
+    }
+
+    [SkippableFact]
+    public async Task A_team_dropped_with_a_day_rechecks_the_people_already_on_the_work()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var r = await RigAsync();
+        var org = r.Org;
+        var team = await TeamAsync(org.Admin, "ELT", [r.Sara.Id]);
+        var wo = await WorkAsync(org, null, [r.Ali.Id]);
+        await SafetyRig.RequireAsync(fx, wo, "ELEC");
+
+        var refused = await org.Admin.PostAsJsonAsync("/api/planning/team", new { workOrderId = wo, teamId = team, day = Iso(Today.AddDays(3)) });
+        Assert.Contains("Ali Hassan", await TitleAsync(refused));
+        Assert.Null(await TeamOfAsync(wo)); // nothing changed
+        Assert.Equal([r.Ali.Id], await AssigneesAsync(wo));
+
+        // Planned after its due date: allowed, with the board's warning.
+        var late = await WorkAsync(org, null, [r.Omar.Id]);
+        await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == late).ExecuteUpdateAsync(s => s.SetProperty(w => w.DueDate, (DateOnly?)Today.AddDays(1))));
+        var answered = await Ok(await org.Admin.PostAsJsonAsync("/api/planning/team", new { workOrderId = late, teamId = team, day = Iso(Today.AddDays(5)) }));
+        Assert.Contains("Planned after its due date", answered.GetProperty("warning").GetString());
+    }
+
+    [SkippableFact]
+    public async Task A_lead_loses_the_phone_right_with_an_inactive_team_or_an_inactive_lead()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var lead = await PersonAsync(org, "LEAD", "Lena Lead", login: true);
+        var m1 = await PersonAsync(org, "M1", "Ann", rate: 120);
+        var team = await TeamAsync(org.Admin, "CRW", [lead.Id, m1.Id], lead: lead.Id);
+        var wo = await WorkAsync(org, team);
+        object Hours() => new { hours = 1, overtimeHours = 0, employeeId = m1.Id };
+
+        Assert.Equal("done", Status(await ActAsync(lead.User!.Client, "labor.add", Hours(), wo)));
+        await DbAsync(fx, db => db.Teams.IgnoreQueryFilters().Where(t => t.Id == team).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, false)));
+        Assert.Equal("rejected", Status(await ActAsync(lead.User.Client, "labor.add", Hours(), wo)));
+        Assert.False((await Ok(await lead.User.Client.GetAsync("/api/tech/bundle"))).GetProperty("can").GetProperty("logCrew").GetBoolean());
+
+        await DbAsync(fx, db => db.Teams.IgnoreQueryFilters().Where(t => t.Id == team).ExecuteUpdateAsync(s => s.SetProperty(t => t.IsActive, true)));
+        await DbAsync(fx, db => db.Employees.IgnoreQueryFilters().Where(e => e.Id == lead.Id).ExecuteUpdateAsync(s => s.SetProperty(e => e.IsActive, false)));
+        Assert.Equal("rejected", Status(await ActAsync(lead.User.Client, "labor.add", Hours(), wo)));
+    }
+
+    [SkippableFact]
+    public async Task The_board_team_drop_refuses_closed_work_and_other_organizations_work_is_not_found()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var r = await RigAsync();
+        var org = r.Org;
+        var team = await TeamAsync(org.Admin, "ELT", [r.Sara.Id]);
+        var wo = await WorkAsync(org, null);
+        var other = await OrgAsync(fx, emailOn: false);
+        var theirs = await WorkAsync(other);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsJsonAsync($"/api/work-orders/{theirs}/team-members", new { teamId = team })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsJsonAsync("/api/planning/team", new { workOrderId = theirs, teamId = team })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await org.Admin.PostAsJsonAsync($"/api/work-orders/{theirs}/labor/crew",
+            new { workDate = Iso(Today), hours = 1, overtimeHours = 0, rows = new[] { new { employeeId = r.Sara.Id } } })).StatusCode);
+
+        await DbAsync(fx, db => db.WorkOrders.IgnoreQueryFilters().Where(w => w.Id == wo).ExecuteUpdateAsync(s => s.SetProperty(w => w.Status, WorkOrderStatus.Closed)));
+        var refused = await org.Admin.PostAsJsonAsync("/api/planning/team", new { workOrderId = wo, teamId = team });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Empty(await AssigneesAsync(wo));
     }
 }

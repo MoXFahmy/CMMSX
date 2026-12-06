@@ -641,7 +641,7 @@ public static class WorkOrderEndpoints
             if (!v.IsValid) return v.Problem();
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { Logged = input.Rows!.Count });
-        }).RequirePermission(Permissions.WorkOrdersLogForOthers);
+        }).RequirePermission(Permissions.WorkOrdersExecute);
 
         // A team's members added to the work (0.41.0): the team goes on the work order, the members who work at its site and aren't on it join, and anyone
         // a permit type's qualification blocks is left off and named.

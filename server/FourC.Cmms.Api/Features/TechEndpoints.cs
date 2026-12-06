@@ -122,7 +122,7 @@ public static partial class TechEndpoints
             // Each job's crew: the people on it and the members of its team (a crew leader logs their hours, 0.11.0).
             var assignees = await db.WorkOrderAssignees.AsNoTracking().Where(a => ids.Contains(a.WorkOrderId)).Select(a => new { a.WorkOrderId, a.EmployeeId }).ToListAsync(ct);
             var teamIds = await db.WorkOrders.AsNoTracking().Where(w => ids.Contains(w.Id) && w.TeamId != null).Select(w => new { w.Id, TeamId = w.TeamId!.Value }).ToListAsync(ct);
-            var teamMembers = teamIds.Count == 0 ? [] : await db.Teams.AllSites().AsNoTracking().Where(t => teamIds.Select(x => x.TeamId).Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => new { t.MemberIds, t.LeadEmployeeId }, ct);
+            var teamMembers = teamIds.Count == 0 ? [] : await db.Teams.AllSites().AsNoTracking().Where(t => teamIds.Select(x => x.TeamId).Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => new { t.MemberIds, t.LeadEmployeeId, t.IsActive }, ct);
             var crewIds = assignees.Select(a => a.EmployeeId).Concat(teamMembers.Values.SelectMany(m => m.MemberIds)).Distinct().ToList();
             var crewNames = await db.Employees.AsNoTracking().Where(e => crewIds.Contains(e.Id) && e.IsActive).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
             var crew = ids.ToDictionary(id => id, id => assignees.Where(a => a.WorkOrderId == id).Select(a => a.EmployeeId)
@@ -225,7 +225,7 @@ public static partial class TechEndpoints
                 {
                     LogForOthers = allowed.Contains(Permissions.WorkOrdersLogForOthers),
                     // Hours for the crew (0.41.0): with that right, or as the lead of a job's team.
-                    LogCrew = allowed.Contains(Permissions.WorkOrdersLogForOthers) || teamMembers.Values.Any(t => t.LeadEmployeeId == me.EmployeeId),
+                    LogCrew = allowed.Contains(Permissions.WorkOrdersLogForOthers) || teamMembers.Values.Any(t => t.IsActive && t.LeadEmployeeId == me.EmployeeId && t.MemberIds.Contains(me.EmployeeId)),
                     Cancel = allowed.Contains(Permissions.WorkOrdersClose),
                     CreateWorkOrders = allowed.Contains(Permissions.WorkOrdersCreate), IssueStock = allowed.Contains(Permissions.InventoryTransact),
                     Lockout = allowed.Contains(Permissions.WorkOrdersExecute), // apply, check, remove and sign off locks (0.40.0)

@@ -34,6 +34,8 @@ public static class Crews
     public const string ChooseTeam = "Choose a team to add its members.";
     public const string ChooseCrew = "Choose people from this job's crew.";
     public const string ChooseCrewType = "Choose an active crew type.";
+    public const string TooManyRows = "Choose at most {0} people.";
+    internal const int MaxRows = 100;
 
     // ---------------- Who is in a team ----------------
 
@@ -150,7 +152,9 @@ public static class Crews
     {
         var teamId = await db.WorkOrders.AsNoTracking().Where(w => w.Id == workOrderId).Select(w => w.TeamId).FirstOrDefaultAsync(ct);
         if (teamId is not { } team) return false;
-        if (await db.Teams.AsNoTracking().Where(t => t.Id == team).Select(t => t.LeadEmployeeId).FirstOrDefaultAsync(ct) != actor) return false;
+        // The team is active and the lead is an active member of it.
+        var lead = await db.Teams.AsNoTracking().Where(t => t.Id == team && t.IsActive).Select(t => new { t.LeadEmployeeId, t.MemberIds }).FirstOrDefaultAsync(ct);
+        if (lead is null || lead.LeadEmployeeId != actor || !lead.MemberIds.Contains(actor) || !await db.Employees.AnyAsync(e => e.Id == actor && e.IsActive, ct)) return false;
         return (await CrewOfAsync(db, workOrderId, ct)).Contains(target) && await db.Employees.AnyAsync(e => e.Id == target && e.IsActive, ct);
     }
 
@@ -162,22 +166,15 @@ public static class Crews
     {
         var v = new Validator();
         var rows = input.Rows ?? [];
-        if (rows.Count == 0) { v.Add("rows", ChooseCrew); return v; }
+        if (rows.Count == 0 || rows.Select(r => r.EmployeeId).Distinct().Count() != rows.Count) { v.Add("rows", ChooseCrew); return v; }
+        if (rows.Count > MaxRows) { v.Add("rows", string.Format(TooManyRows, MaxRows)); return v; }
         var crew = await CrewOfAsync(db, workOrderId, ct);
         if (rows.Any(r => !crew.Contains(r.EmployeeId))) { v.Add("rows", ChooseCrew); return v; }
-        var made = new List<WorkOrderLabor>();
-        foreach (var row in rows)
-        {
-            var line = new WorkOrderEndpoints.LaborInput(row.EmployeeId, input.WorkDate, row.Hours ?? input.Hours, row.OvertimeHours ?? input.OvertimeHours, input.Notes);
-            var (rowCheck, emp) = await WorkOrderEndpoints.ValidateLaborAsync(line, db, ct);
-            v.Merge(rowCheck);
-            if (rowCheck.IsValid)
-                made.Add(new WorkOrderLabor { WorkOrderId = workOrderId, EmployeeId = emp!.Id, WorkDate = line.WorkDate, Hours = line.Hours, OvertimeHours = line.OvertimeHours,
-                    Rate = emp.HourlyRate ?? 0, OvertimeRate = emp.OvertimeRate ?? emp.HourlyRate ?? 0, Notes = line.Notes.Clean() });
-        }
+        // Every row is checked first; then each goes through the work order's own labour logic (rates, auto-start, response), so nothing differs from one entry.
+        var lines = rows.Select(r => new WorkOrderEndpoints.LaborInput(r.EmployeeId, input.WorkDate, r.Hours ?? input.Hours, r.OvertimeHours ?? input.OvertimeHours, input.Notes)).ToList();
+        foreach (var line in lines) v.Merge((await WorkOrderEndpoints.ValidateLaborAsync(line, db, ct)).Item1);
         if (!v.IsValid) return v;
-        db.WorkOrderLabor.AddRange(made);
-        await WorkOrderEndpoints.LaborLoggedAsync(db, ctx, workOrderId, ct);
+        foreach (var line in lines) await WorkOrderEndpoints.AddLaborAsync(db, ctx, workOrderId, line, ct);
         return v;
     }
 }
