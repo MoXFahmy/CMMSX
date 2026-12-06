@@ -299,8 +299,9 @@ public static partial class TechEndpoints
                 var who = me.EmployeeId;
                 if (p.EmployeeId is { } other && other != me.EmployeeId)
                 {
-                    // A crew leader logs another technician's hours (0.11.0).
-                    Require(allowed, Permissions.WorkOrdersLogForOthers);
+                    // A crew leader logs another technician's hours (0.11.0): with the right, or as the lead of the job's team for its crew (0.41.0).
+                    if (!allowed.Contains(Permissions.WorkOrdersLogForOthers) && !await Qualifications.Crews.LeadMayLogAsync(db, w.Id, me.EmployeeId, other, ct))
+                        throw new Rejected("You don't have permission to do this.");
                     if (!await db.Employees.AnyAsync(e => e.Id == other && e.IsActive, ct)) throw new Rejected("Choose an active person.");
                     who = other;
                 }

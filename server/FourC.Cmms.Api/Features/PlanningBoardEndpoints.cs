@@ -34,6 +34,8 @@ public static class PlanningBoardEndpoints
     public sealed record VisitInput(Guid LineId, DateOnly? Day);
     /// <summary>Day: the new planned start. From → To: move that person's assignment; To alone adds a person; From alone removes one.</summary>
     /// <param name="PlannedHours">With To alone: the person's planned hours on the job (Undo puts back what they had).</param>
+    /// <summary>A team dropped on a card (0.41.0): its members join the work, and with <paramref name="Day"/> the card is planned for that day first.</summary>
+    public sealed record TeamDropInput(Guid WorkOrderId, Guid? TeamId, DateOnly? Day = null);
     public sealed record MoveInput(Guid WorkOrderId, DateOnly? Day, Guid? FromEmployeeId, Guid? ToEmployeeId, decimal? PlannedHours = null);
 
     /// <summary>The trays show at most this many cards (newest first).</summary>
@@ -199,6 +201,25 @@ public static class PlanningBoardEndpoints
             await mail.AssigneesAddedAsync(db, ctx, w, w.Assignees.Select(a => a.EmployeeId).Where(e => !before.Contains(e)).ToList(), ct);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { warning = Join([warning, .. Warnings(qualifications), await PeopleWarningAsync(db, w, ct)]) });
+        }).RequirePermission(Permissions.WorkOrdersEdit);
+
+        // A team dropped on a card (0.41.0): the team goes on the work and its members who work at the site join it, those a permit type's qualification
+        // blocks on the job day left off and named; with a day, the card moves to that day first (the check is for that day).
+        g.MapPost("/team", async (TeamDropInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
+        {
+            var w = await db.WorkOrders.Include(x => x.Assignees).FirstOrDefaultAsync(x => x.Id == input.WorkOrderId, ct);
+            if (w is null) return Results.NotFound();
+            if (!WorkOrderWorkflow.IsActive(w.Status))
+                return Results.Problem(title: Translator.T($"This work order is {w.Status.ToString().ToLowerInvariant()}, so it isn't planned any more."), statusCode: 400);
+            var v = new Validator();
+            if (input.TeamId is null) v.Add("teamId", Crews.ChooseTeam);
+            else await TeamEndpoints.CheckForWorkAsync(db, v, input.TeamId, w.SiteId, w.TeamId, ct);
+            if (!v.IsValid) return v.Problem();
+            var (result, added) = await Crews.AddMembersAsync(db, w, input.TeamId!.Value, input.Day, ct);
+            await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { result.Added, result.Eligible, result.LeftOff, result.Warnings, result.Message,
+                Warning = Join([.. result.Warnings, await PeopleWarningAsync(db, w, ct)]) });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         // Contractor visits by company (0.19.0).

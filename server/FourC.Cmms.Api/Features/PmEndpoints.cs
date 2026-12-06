@@ -43,7 +43,7 @@ public static class PmEndpoints
         List<AssetTemplateInput>? AssetTemplates = null, List<Guid>? CalendarIds = null, List<ExtraMeterInput>? ExtraMeters = null,
         MultiAssetMode? MultiAssetMode = null, GroupPlan? GroupPlan = null, int? SpreadParts = null, Guid? ContractId = null, bool? ManagesContract = null,
         Guid? CostCentreId = null, bool? ManagesCostCentre = null, Guid? AssetGroupId = null, bool? ManagesAssetGroup = null,
-        string? NameAr = null);
+        string? NameAr = null, bool? AddTeamMembers = null);
     /// <summary>A meter trigger on top of the PM's own (0.12.0), whichever comes first.</summary>
     public sealed record ExtraMeterInput(Guid MeterId, decimal Interval, decimal? NextDueReading = null);
     /// <summary>A multi-asset PM's asset with its own template (empty = the PM's).</summary>
@@ -238,7 +238,7 @@ public static class PmEndpoints
                 s.Id, s.Code, s.Name, s.NameAr, s.Description, s.SiteId, s.LocationId, s.AssetId, Asset = s.Asset is null ? null : new { s.Asset.Id, s.Asset.AssetNumber, Name = Bilingual.Pick(s.Asset.Name, s.Asset.NameAr) },
                 Assets = s.Assets.Where(a => a.Asset is not null).OrderBy(a => a.Sequence).Select(a => new { a.Asset!.Id, a.Asset.AssetNumber, Name = Bilingual.Pick(a.Asset.Name, a.Asset.NameAr), a.PmTaskId }),
                 s.SkipStatusesOverride, s.NonWorkingDaysOverride, s.NoStackingOverride, s.MultiAssetMode, s.GroupPlan, s.SpreadParts, s.SpreadIndex, s.CycleStart,
-                s.TradeId, s.TeamId, s.Priority, s.AssigneeIds, s.RecipientIds, s.PmTaskId, Task = new { s.PmTask!.Id, s.PmTask.Code, Name = Bilingual.Pick(s.PmTask.Name, s.PmTask.NameAr) }, s.OnlyWhenStopped, s.ContractId, s.CostCentreId, s.AssetGroupId,
+                s.TradeId, s.TeamId, s.Priority, s.AssigneeIds, s.RecipientIds, s.PmTaskId, Task = new { s.PmTask!.Id, s.PmTask.Code, Name = Bilingual.Pick(s.PmTask.Name, s.PmTask.NameAr) }, s.OnlyWhenStopped, s.ContractId, s.CostCentreId, s.AssetGroupId, s.AddTeamMembers,
                 GroupAssets = await GroupAssetsAsync(db, s, ct),
                 ExtraTasks = s.ExtraTasks.Select(e => new { e.PmTaskId, e.EveryNth }), s.Type, s.Basis, s.Frequency, s.Unit, s.WeekOfMonth, s.DayOfWeek, s.DayOfMonth,
                 s.WorkPeriodDays, s.WholeMonth, s.LeadDays, s.StartDate, s.NextDueDate, s.LastDueDate, s.LastGeneratedAt, s.GenerationCount,
@@ -819,6 +819,8 @@ public static class PmEndpoints
         Access.RequireLocation(db, v, i.LocationId);
         var currentTeam = id is { } sid ? await db.PmSchedules.Where(x => x.Id == sid).Select(x => x.TeamId).FirstOrDefaultAsync(ct) : null;
         await TeamEndpoints.CheckForWorkAsync(db, v, i.TeamId, i.SiteId, currentTeam, ct);
+        // Adding the team's members to generated work (0.41.0) needs a team.
+        if (i.AddTeamMembers == true && i.TeamId is null) v.Add("addTeamMembers", Qualifications.Crews.ChooseTeam);
         // A cost centre chosen now (0.20.0; checked 0.29.1): pages from before leave it alone, and one already on the PM may stay.
         if (i.ManagesCostCentre == true || id is null)
             await CostCentreQueries.CheckAsync(db, v, i.CostCentreId, id is { } cid ? await db.PmSchedules.Where(x => x.Id == cid).Select(x => x.CostCentreId).FirstOrDefaultAsync(ct) : null, ct);
@@ -1014,6 +1016,8 @@ public static class PmEndpoints
         if (i.NameAr is not null) s.NameAr = i.NameAr.Clean();
         s.Description = i.Description.Clean(); s.SiteId = i.SiteId; s.LocationId = i.LocationId; s.AssetId = i.AssetId; s.TradeId = i.TradeId; s.TeamId = i.TeamId; s.Priority = i.Priority;
         if (i.OnlyWhenStopped is { } stopped) s.OnlyWhenStopped = stopped; // left out (older pages, the import): unchanged
+        // Add the team's members to generated work (0.41.0): left out = as it was, but never without a team.
+        s.AddTeamMembers = (i.AddTeamMembers ?? s.AddTeamMembers) && i.TeamId is not null;
         if (i.ManagesContract == true) s.ContractId = i.ContractId; // the contract (0.17.0), passed to the work it creates
         // A cost centre for its work (0.20.0); none = each work order's asset's or location's. Pages from before leave it as it is.
         if (i.ManagesCostCentre == true || s.CreatedAt == default) s.CostCentreId = i.CostCentreId;

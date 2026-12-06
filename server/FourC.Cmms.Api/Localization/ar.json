@@ -2218,5 +2218,9 @@
  "Unknown qualification.": "مؤهل غير معروف.",
  "This crew type is used by {0} teams. Mark it inactive instead.": "نوع الطاقم هذا مستخدم في {0} من الفرق. اجعله غير نشط بدلًا من ذلك.",
  "Issue date is required.": "تاريخ الإصدار مطلوب.",
- "Issuing body": "الجهة المانحة"
+ "Issuing body": "الجهة المانحة",
+ "The lead must be a member of the team.": "يجب أن يكون القائد عضوًا في الفريق.",
+ "Choose a team to add its members.": "اختر فريقًا لإضافة أعضائه.",
+ "Choose people from this job's crew.": "اختر أشخاصًا من طاقم هذه المهمة.",
+ "Choose an active crew type.": "اختر نوع طاقم نشطًا."
 }

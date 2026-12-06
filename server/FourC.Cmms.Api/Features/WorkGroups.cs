@@ -51,6 +51,8 @@ public static partial class WorkGroups
         var shared = covered.Count(a => !own.ContainsKey(a.Id));
         var numbers = await db.Assets.AllSites().AsNoTracking().Where(a => covered.Select(c => c.Id).Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.AssetNumber, ct);
         var assignees = s.AssigneeIds.Count == 0 ? [] : await db.Employees.Where(e => s.AssigneeIds.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct);
+        // The team's members too when the schedule asks for them (0.41.0), once for the whole group.
+        if (s.AddTeamMembers) assignees = Qualifications.Crews.Union(assignees, await Qualifications.Crews.ForScheduleAsync(db, s, ct));
         var wanted = task.RecipientIds.Concat(s.RecipientIds).Distinct().ToList();
         var recipients = wanted.Count == 0 ? [] : await db.Users.Where(u => wanted.Contains(u.Id) && u.IsActive && u.TenantId == db.CurrentTenantId).Select(u => u.Id).ToListAsync(ct);
 

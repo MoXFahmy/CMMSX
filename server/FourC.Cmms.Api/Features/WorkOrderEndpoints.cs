@@ -633,6 +633,33 @@ public static class WorkOrderEndpoints
             return Results.Ok(new { l!.Id });
         }).RequirePermission(Permissions.WorkOrdersExecute);
 
+        // Hours for several people of the job's crew at once (0.41.0): each row at its person's own rates; a bad row saves nothing.
+        g.MapPost("/{id:guid}/labor/crew", async (Guid id, Qualifications.CrewHoursInput input, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
+        {
+            await RequireOpenAsync(db, id, ct);
+            var v = await Qualifications.Crews.LogAsync(db, ctx, id, input, ct);
+            if (!v.IsValid) return v.Problem();
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { Logged = input.Rows!.Count });
+        }).RequirePermission(Permissions.WorkOrdersLogForOthers);
+
+        // A team's members added to the work (0.41.0): the team goes on the work order, the members who work at its site and aren't on it join, and anyone
+        // a permit type's qualification blocks is left off and named.
+        g.MapPost("/{id:guid}/team-members", async (Guid id, Qualifications.TeamMembersInput input, CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, CancellationToken ct) =>
+        {
+            await RequireOpenAsync(db, id, ct);
+            var w = await db.WorkOrders.Include(x => x.Assignees).FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (w is null) return Results.NotFound();
+            var v = new Validator();
+            if (input.TeamId is null) v.Add("teamId", Qualifications.Crews.ChooseTeam);
+            else await TeamEndpoints.CheckForWorkAsync(db, v, input.TeamId, w.SiteId, w.TeamId, ct);
+            if (!v.IsValid) return v.Problem();
+            var (result, added) = await Qualifications.Crews.AddMembersAsync(db, w, input.TeamId!.Value, null, ct);
+            await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(result);
+        }).RequirePermission(Permissions.WorkOrdersEdit);
+
         g.MapPut("/{id:guid}/labor/{laborId:guid}", async (Guid id, Guid laborId, LaborInput input, CmmsDbContext db, CancellationToken ct) =>
         {
             await RequireOpenAsync(db, id, ct);
@@ -1198,9 +1225,15 @@ public static class WorkOrderEndpoints
         var l = new WorkOrderLabor { WorkOrderId = workOrderId, EmployeeId = emp!.Id, WorkDate = input.WorkDate, Hours = input.Hours, OvertimeHours = input.OvertimeHours,
             Rate = emp.HourlyRate ?? 0, OvertimeRate = emp.OvertimeRate ?? emp.HourlyRate ?? 0, Notes = input.Notes.Clean() };
         db.WorkOrderLabor.Add(l);
+        await LaborLoggedAsync(db, ctx, workOrderId, ct, at);
+        return (v, l);
+    }
+
+    /// <summary>Hours were logged on the work order: open work starts automatically and it counts as the response (once, whatever the number of rows).</summary>
+    internal static async Task LaborLoggedAsync(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, CancellationToken ct, DateTimeOffset? at = null)
+    {
         await AutoStartAsync(db, ctx, workOrderId, "Started automatically: labour logged", ct, at);
         await MarkRespondedAsync(db, workOrderId, at, ct);
-        return (v, l);
     }
 
     internal static Validator AddComment(CmmsDbContext db, ITenantContext ctx, Guid workOrderId, string? body, DateTimeOffset at)
@@ -1228,7 +1261,7 @@ public static class WorkOrderEndpoints
         if (status is WorkOrderStatus.Closed or WorkOrderStatus.Cancelled) throw new DomainException("This work order is closed. Reopen it to make changes.");
     }
 
-    private static async Task<(Validator, FourC.Cmms.Core.People.Employee?)> ValidateLaborAsync(LaborInput i, CmmsDbContext db, CancellationToken ct)
+    internal static async Task<(Validator, FourC.Cmms.Core.People.Employee?)> ValidateLaborAsync(LaborInput i, CmmsDbContext db, CancellationToken ct)
     {
         var v = new Validator().When(i.Hours < 0 || i.OvertimeHours < 0, "hours", "Hours cannot be negative.")
             .When(i.Hours + i.OvertimeHours <= 0, "hours", "Enter the hours worked.").When(i.Hours + i.OvertimeHours > 24, "hours", "More than 24 hours in one entry.")

@@ -264,6 +264,8 @@ public static class PmGenerator
         if (PmRound.IsRound(s)) round ??= await RoundAssetsAsync(db, s, ct);
         else round = null;
         var assignees = s.AssigneeIds.Count == 0 ? [] : await db.Employees.Where(e => s.AssigneeIds.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct);
+        // The team's members too when the schedule asks for them (0.41.0): the team is read once for a run, none when it doesn't ask.
+        if (s.AddTeamMembers) assignees = Qualifications.Crews.Union(assignees, await Qualifications.Crews.ForScheduleAsync(db, s, ct));
         // Told about the work (0.12.0): the template's and the PM's recipients who are still active users.
         var wanted = task.RecipientIds.Concat(s.RecipientIds).Distinct().ToList();
         var recipients = wanted.Count == 0 ? [] : await db.Users.Where(u => wanted.Contains(u.Id) && u.IsActive && u.TenantId == db.CurrentTenantId).Select(u => u.Id).ToListAsync(ct);
