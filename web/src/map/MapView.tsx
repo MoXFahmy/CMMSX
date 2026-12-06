@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Center, DEFAULT_THEME, Group, Paper, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
-import type { ErrorEvent, ExpressionSpecification, GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import type { ControlPosition, ErrorEvent, ExpressionSpecification, GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import { blankStyle, MAP_FONT } from './blankStyle';
 import { createFallback, STYLE_WAIT_MS } from './fallback';
 import { clusterProperties, rankColour } from './layers';
@@ -31,9 +31,14 @@ export type MapViewProps = {
   h?: number | string;
   /** The map once created (null when it goes), for fitting, events and drawing. */
   onMap?: (map: MapLibreMap | null) => void;
-  /** Told when the map switches to the blank style (true) and back on Try again (false). */
-  onFallback?: (blank: boolean) => void;
+  /** Told when the map switches to the blank style (true, with Try again) and back on Try again (false). */
+  onFallback?: (blank: boolean, retry: () => void) => void;
+  /** Shows the fallback banner over the map (default); false when the page shows it itself (from `onFallback`). */
+  banner?: boolean;
 };
+
+/** Where the zoom buttons go: the inline end of the text, the far side from a panel at its start (top left in Arabic; review of Task 12). */
+export const controlCorner = (dir: 'ltr' | 'rtl'): ControlPosition => (dir === 'rtl' ? 'top-left' : 'top-right');
 
 const CLUSTER = { cluster: true, clusterRadius: 50, clusterMaxZoom: 16, clusterProperties } as const;
 const NO_SOURCES: MapSource[] = [];
@@ -77,7 +82,7 @@ export function pointLayers(id: string, rankColours?: string[]): LayerSpecificat
   return layers;
 }
 
-/** The map background couldn't load: the banner over the blank style, with Try again (C24). */
+/** The map background couldn't load: the banner over the blank style, with Try again (C24). Its inline end leaves room for the zoom buttons. */
 export function FallbackBanner({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
   return (
@@ -90,14 +95,14 @@ export function FallbackBanner({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '100%', onMap, onFallback }: MapViewProps) {
-  const { t } = useTranslation();
+export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '100%', onMap, onFallback, banner = true }: MapViewProps) {
+  const { t, i18n } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   /** True between a style's load and the next style change: sources can be added. */
   const readyRef = useRef(false);
-  /** The sources on the map now, with their layer ids, so a source left out of `sources` is taken off. */
-  const addedRef = useRef(new Map<string, string[]>());
+  /** The sources on the map now, with their layer ids (so a source left out of `sources` is taken off) and the data last set. */
+  const addedRef = useRef(new Map<string, { layers: string[]; data: MapSource['data'] }>());
   const sourcesRef = useRef(sources);
   const onMapRef = useRef(onMap);
   const onFallbackRef = useRef(onFallback);
@@ -107,21 +112,29 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
 
   useEffect(() => { onMapRef.current = onMap; onFallbackRef.current = onFallback; }, [onMap, onFallback]);
 
-  /** Puts `list` on the map: new sources with their layers, new data for the ones there, and takes off the ones no longer listed. */
+  /**
+   * Puts `list` on the map: new sources with their layers, new data for the ones there (only when it is another object: a page keeps a
+   * source's data the same object while it has not changed, so drawing an area does not re-send thousands of points), and takes off the
+   * ones no longer listed.
+   */
   const sync = (map: MapLibreMap, list: MapSource[]) => {
     const added = addedRef.current;
-    for (const [id, layerIds] of added) {
+    for (const [id, { layers: layerIds }] of added) {
       if (list.some((s) => s.id === id)) continue;
       for (const layerId of layerIds) if (map.getLayer(layerId)) map.removeLayer(layerId);
       if (map.getSource(id)) map.removeSource(id);
       added.delete(id);
     }
     for (const s of list) {
-      if (added.has(s.id)) { map.getSource<GeoJSONSource>(s.id)?.setData(s.data); continue; }
+      const on = added.get(s.id);
+      if (on) {
+        if (on.data !== s.data) { map.getSource<GeoJSONSource>(s.id)?.setData(s.data); on.data = s.data; }
+        continue;
+      }
       map.addSource(s.id, { type: 'geojson', data: s.data, ...(s.cluster ? CLUSTER : {}) });
       const layers = s.layers ?? pointLayers(s.id, s.cluster?.rankColours);
       for (const layer of layers) map.addLayer(layer);
-      added.set(s.id, layers.map((l) => l.id));
+      added.set(s.id, { layers: layers.map((l) => l.id), data: s.data });
     }
   };
 
@@ -151,7 +164,7 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
       clearTimeout(timer);
       setStyle(blankStyle());
       setBlank(true);
-      onFallbackRef.current?.(true);
+      onFallbackRef.current?.(true, () => retryRef.current());
     };
     const wait = () => {
       clearTimeout(timer);
@@ -162,7 +175,7 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
       fallback.retry();
       shownBlank = false;
       setBlank(false);
-      onFallbackRef.current?.(false);
+      onFallbackRef.current?.(false, () => retryRef.current());
       setStyle(styleUrl);
       wait();
     };
@@ -181,7 +194,7 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
           'AttributionControl.ToggleAttribution': t('map.credits'),
         },
       });
-      map.addControl(new lib.NavigationControl({ showCompass: false }), 'top-right');
+      map.addControl(new lib.NavigationControl({ showCompass: false }), controlCorner(i18n.dir()));
       map.on('style.load', () => {
         fallback.styleLoaded();
         readyRef.current = true;
@@ -216,13 +229,13 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
       setBlank(false);
       setFailed(false);
     };
-  }, [styleUrl, compact, t]);
+  }, [styleUrl, compact, t, i18n]);
 
   return (
     <div data-map-view="" style={{ position: 'relative', width: '100%', height: h }}>
       <div ref={box} style={{ width: '100%', height: '100%' }} />
       {failed && <Center pos="absolute" inset={0}><Text c="dimmed" fz="sm">{t('map.loadFailed')}</Text></Center>}
-      {blank && styleUrl && <FallbackBanner onRetry={() => retryRef.current()} />}
+      {banner && blank && styleUrl && <FallbackBanner onRetry={() => retryRef.current()} />}
     </div>
   );
 }

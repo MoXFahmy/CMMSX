@@ -33,6 +33,15 @@ describe('bundle guard', () => {
     expect(problems[0]).toContain('assets/MapPage-D3.js');
   });
 
+  it('refuses a static import of the maplibre chunk from any chunk: it is reached only through a dynamic import (review of Task 12)', () => {
+    const problems = checkBundle([entry(), mantine, mapPage({ imports: ['assets/mantine-M1.js', 'assets/maplibre-B1.js'], dynamicImports: [] }), mapChunk()]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('assets/maplibre-B1.js');
+    expect(problems[0]).toContain('assets/MapPage-D3.js');
+    const lazy = chunk('assets/LocationsPage-L1.js', { imports: ['assets/maplibre-B1.js'] });
+    expect(checkBundle([entry({ dynamicImports: ['assets/MapPage-D3.js', 'assets/LocationsPage-L1.js'] }), mantine, mapPage(), lazy, mapChunk()])[0]).toContain('assets/LocationsPage-L1.js');
+  });
+
   it('refuses a map chunk over 1,500 kB', () => {
     expect(checkBundle([entry(), mantine, mapPage(), mapChunk({ size: 1_500_000 })])).toEqual([]);
     const problems = checkBundle([entry(), mantine, mapPage(), mapChunk({ size: 1_600_000 })]);

@@ -1,8 +1,9 @@
 import type { Plugin } from 'vite';
 
 /**
- * 0.42.0 (D19, F1): the production build fails when MapLibre would load with the first page or with the map page itself, when the map
- * chunk grows past 1,500 kB, or when the map worker is not under tech/ (where the phone's service worker, scoped to /tech, can keep it).
+ * 0.42.0 (D19, F1): the production build fails when MapLibre would load with the first page or with the map page itself, when any chunk
+ * imports a chunk holding it statically (it is reached only through a dynamic import: loadMapLibre), when the map chunk grows past
+ * 1,500 kB, or when the map worker is not under tech/ (where the phone's service worker, scoped to /tech, can keep it).
  */
 export type GuardChunk = { fileName: string; isEntry: boolean; imports: string[]; dynamicImports: string[]; modules: string[]; size: number };
 
@@ -40,6 +41,14 @@ export function checkBundle(chunks: GuardChunk[]): string[] {
     if (first.has(c.fileName)) problems.push(`${c.fileName} loads with the first page but holds maplibre-gl.`);
     else if (isMapPage(c)) problems.push(`${c.fileName} (the map page) holds maplibre-gl; load it through loadMapLibre.`);
   }
+  // A static edge to a chunk holding maplibre-gl loads it with the importer (review of Task 12); one the first page loads is named above.
+  const byName = new Map(chunks.map((c) => [c.fileName, c]));
+  for (const c of chunks)
+    for (const name of c.imports) {
+      const target = byName.get(name);
+      if (target && holdsLibrary(target) && !first.has(name))
+        problems.push(`${c.fileName} imports ${name} statically, which holds maplibre-gl; reach it only through a dynamic import (loadMapLibre).`);
+    }
   const maps = chunks.filter(isMapChunk);
   if (maps.length === 0) problems.push('The map chunk is missing.');
   for (const c of maps)

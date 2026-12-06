@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderHtml, withoutStyles } from '@/test/render';
 import '@/i18n';
 import i18n from '@/i18n';
-import { FallbackBanner, MapView } from './MapView';
+import { controlCorner, FallbackBanner, MapView } from './MapView';
 
 // The map itself needs WebGL: these tests render on the server, where effects (and so MapLibre) never run.
 vi.mock('./load', () => ({ loadMapLibre: () => { throw new Error('MapLibre must not load while rendering'); } }));
@@ -27,5 +27,15 @@ describe('map view', () => {
       expect(html).toContain('تعذّر تحميل خلفية الخريطة. النقاط والقائمة ما زالت تعمل.');
       expect(html).toContain('حاول مرة أخرى');
     } finally { await i18n.changeLanguage('en'); }
+  });
+
+  it('puts the zoom buttons on the far side from the text: top right in English, top left in Arabic (review of Task 12)', () => {
+    expect(controlCorner('ltr')).toBe('top-right');
+    expect(controlCorner('rtl')).toBe('top-left');
+  });
+
+  it('can leave the banner to the page that listens for the fallback', () => {
+    const html = withoutStyles(renderHtml(<MapView styleUrl="https://tiles.openfreemap.org/styles/liberty" banner={false} onFallback={() => {}} />));
+    expect(html).toContain('data-map-view');
   });
 });

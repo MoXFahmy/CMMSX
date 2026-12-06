@@ -131,8 +131,13 @@ export function WorkRequestsPage() {
   );
 }
 
-/** The new-request form. `place` starts it at a site or location (the home page's location card, 0.22.0). */
-export function RequestFormModal({ opened, onClose, assetId, place }: { opened: boolean; onClose: () => void; assetId?: string; place?: { siteId: string; locationId?: string | null } }) {
+/**
+ * The new-request form. `place` starts it at a site or location (the home page's location card, 0.22.0); `spot` is the point tapped on the map
+ * (0.42.0), kept on the request.
+ */
+export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
+  opened: boolean; onClose: () => void; assetId?: string; place?: { siteId: string; locationId?: string | null }; spot?: { lat: number; lng: number } | null;
+}) {
   const { t } = useTranslation();
   const { me } = useAuth();
   const qc = useQueryClient();
@@ -163,7 +168,8 @@ export function RequestFormModal({ opened, onClose, assetId, place }: { opened: 
   }, [opened, asset, place?.siteId, place?.locationId]);
   const submit = form.onSubmit(async (v) => {
     try {
-      const r = await post<{ id: string; number: string }>('/work-requests', { ...v, requiredBy: toIsoDate(v.requiredBy), assetIsDown: !!v.assetId && v.assetIsDown });
+      const r = await post<{ id: string; number: string }>('/work-requests', { ...v, requiredBy: toIsoDate(v.requiredBy), assetIsDown: !!v.assetId && v.assetIsDown,
+        ...(spot ? { managesSpot: true, latitude: Number(spot.lat.toFixed(6)), longitude: Number(spot.lng.toFixed(6)) } : {}) });
       notifySuccess(t('wr.submitted', { number: r.number }));
       await qc.invalidateQueries({ queryKey: ['work-requests'] }); await qc.invalidateQueries({ queryKey: ['dashboard'] });
       if (v.assetId && v.assetIsDown) { await qc.invalidateQueries({ queryKey: ['asset', v.assetId] }); await qc.invalidateQueries({ queryKey: ['assets'] }); }
