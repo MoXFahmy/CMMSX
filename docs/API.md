@@ -552,6 +552,16 @@ and are compressed (Brotli or gzip, as the caller accepts). An answer over its c
 | `GET /api/map/permits?siteId=` | `workorders.view`. `{ points, notOnMap, truncated }` for live permits (Requested, Approved, Issued, Suspended) the caller can see (as their work orders). `points`: `[permitId, number, workOrderId, lat, lng, status, validTo, src]` at their work order's point, by number, at most 2,000; permits whose work order has no point are counted in `notOnMap`. |
 | `GET /api/map/near?lat=&lng=` | `assets.view`. What a report from the map suggests for a tapped point: `{ assets, location, site }`. `assets`: up to 5 `{ id, number, name, distanceM }` with a position of their own within 100 m, nearest first (not Disposed). `location`: the nearest `{ id, name, distanceM }` with a position of its own within 500 m, or null. `site`: the nearest of the caller's sites with a position, else their only site, else null, as `{ id, name }`. A point without both halves, out of range or at 0, 0 is a 400 with the position text. |
 
+**Giving jobs to a crew (area give).** `POST /api/work-orders/bulk` takes `addTeamId`, a fourth choice beside `status`, `priority` and
+`addAssigneeIds` (exactly one per call: "Choose one change to make."), under `workorders.edit`; `ids` are 1 to 500 as before. Each job, in number
+order: closed or cancelled work is skipped ("Reopen it first."), a missing id is "Not found.", and a team that isn't active or belongs to another site is
+skipped ("Choose an active team of this site."). Otherwise the job gets the team, and its active members who work at the job's site and aren't on it
+yet join, checked as `POST /api/work-orders/{id}/team-members` checks them. People already on a job stay; nothing is replaced. A job where every member
+who would join is blocked keeps its team and is skipped with the 0.41.0 sentence ("Added 0 of 2 team members. Left off: …"). A job updated with someone
+left off has a `warnings` entry with that sentence ("Added 1 of 2 team members. Left off: …"), one given a team none of whose members works at its site
+has "No team member works at this site.", and each warning about a member who was added is an entry of its own. Only the people added are told (e-mail
+and phone). The answer is the usual `{ updated, skipped, held, warnings }`.
+
 ## Examples
 
 Open work orders:

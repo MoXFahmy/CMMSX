@@ -24,6 +24,8 @@ public static class WorkOrderEndpoints
 {
     /// <summary>Ticking "asset down" on a completed work order (0.29.1).</summary>
     public const string StopOnCompleted = "This work order is completed, so ticking \"The asset is down\" starts no stop. Report a stop in the asset's Downtime tab instead.";
+    /// <summary>Area give (0.42.0): a job given to a crew none of whose members works at its site (the job still gets the team).</summary>
+    public const string NoCrewMemberHere = "No team member works at this site.";
 
     public sealed record WorkOrderInput(string Title, string? Description, WorkType Type, WorkPriority Priority, Guid SiteId, Guid? LocationId, Guid? AssetId,
         Guid? TradeId, List<Guid>? AssigneeIds, DateOnly? PlannedStart, DateOnly? DueDate, decimal? EstimatedHours, List<string>? Tasks, string? RowVersion = null,
@@ -42,7 +44,57 @@ public static class WorkOrderEndpoints
         DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null,
         bool? ClearSymptom = null);
     public sealed record AllOkInput(Guid? AssetId = null);
-    public sealed record BulkInput(Guid[]? Ids, StatusInput? Status, WorkPriority? Priority, Guid[]? AddAssigneeIds);
+    /// <summary>
+    /// A bulk change: exactly one of <paramref name="Status"/>, <paramref name="Priority"/>, <paramref name="AddAssigneeIds"/> or (0.42.0, area give)
+    /// <paramref name="AddTeamId"/>, the crew each job is given, its members added under 0.41.0's rules.
+    /// </summary>
+    public sealed record BulkInput(Guid[]? Ids, StatusInput? Status, WorkPriority? Priority, Guid[]? AddAssigneeIds, Guid? AddTeamId = null);
+
+    /// <summary>
+    /// Area give (0.42.0): one bulk request giving its jobs to the crew <paramref name="teamId"/>. Whether the team may go on a job (by its site, and
+    /// whether it is the job's team already) and whether any of its members works at a site are read once per request, not per job.
+    /// </summary>
+    internal sealed class CrewGive(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, Guid teamId)
+    {
+        private readonly Dictionary<(Guid Site, bool Current), bool> fits = [];
+        private readonly Dictionary<Guid, bool> anyHere = [];
+
+        /// <summary>
+        /// Gives one open job (loaded with its assignees) the crew: its members who work at the job's site and aren't on it join under 0.41.0's
+        /// team-members rules, and only they are told; people already on it stay. Answers why the job was skipped (left as it was: a team of another
+        /// site, or every member blocked), or null when it was updated, with its warnings added to <paramref name="warnings"/>. Nothing is saved.
+        /// </summary>
+        public async Task<string?> RowAsync(WorkOrder w, List<BulkSkip> warnings, CancellationToken ct)
+        {
+            var key = (w.SiteId, w.TeamId == teamId);
+            if (!fits.TryGetValue(key, out var fit))
+            {
+                var check = new Validator();
+                await TeamEndpoints.CheckForWorkAsync(db, check, teamId, w.SiteId, w.TeamId, ct);
+                fits[key] = fit = check.IsValid;
+            }
+            if (!fit) return Translator.T("Choose an active team of this site.");
+            var teamBefore = w.TeamId;
+            var (crew, added) = await Qualifications.Crews.AddMembersAsync(db, w, teamId, null, ct);
+            if (crew.Added == 0 && crew.LeftOff.Count > 0)
+            {
+                w.TeamId = teamBefore;
+                return crew.Message!;
+            }
+            if (added.Count > 0) await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
+            // Nobody eligible also means everyone at the site is on the job already: only a team with nobody here is worth a word.
+            if (crew.Eligible == 0)
+            {
+                if (!anyHere.TryGetValue(w.SiteId, out var here))
+                    anyHere[w.SiteId] = here = (await Qualifications.Crews.MembersAtSiteAsync(db, teamId, w.SiteId, ct)).Count > 0;
+                if (!here) warnings.Add(new BulkSkip(w.Id, w.Number, Translator.T(NoCrewMemberHere)));
+            }
+            if (crew.Message is { } leftOff) warnings.Add(new BulkSkip(w.Id, w.Number, leftOff));
+            warnings.AddRange(crew.Warnings.Select(text => new BulkSkip(w.Id, w.Number, text)));
+            return null;
+        }
+    }
+
     /// <summary>A cost-centre correction (0.20.0) on one or many work orders, in any status.</summary>
     public sealed record CostCentreChangeInput(Guid[]? Ids, Guid? CostCentreId);
     public sealed record TaskInput(string? Description, bool? IsDone, string? Reading = null, string? Remarks = null, StepAnswer? Answer = null, decimal? Value = null,
@@ -498,14 +550,15 @@ public static class WorkOrderEndpoints
             return Results.Ok(new { Changed = changed });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
-        // Many work orders at once: one change (status, priority or more technicians), the same rules as one at a time.
+        // Many work orders at once: one change (status, priority, more technicians or, 0.42.0, a crew), the same rules as one at a time.
         // Rows that can't change are skipped with the reason; the rest are saved together.
         g.MapPost("/bulk", async (BulkInput input, CmmsDbContext db, ITenantContext ctx, HttpContext http, PermissionService perms, EmailOutbox mail,
             CancellationToken ct) =>
         {
             var ids = Bulk.Ids(input.Ids, "work orders");
             var add = (input.AddAssigneeIds ?? []).Distinct().ToList();
-            if ((input.Status is null ? 0 : 1) + (input.Priority is null ? 0 : 1) + (add.Count > 0 ? 1 : 0) != 1) throw new DomainException("Choose one change to make.");
+            if ((input.Status is null ? 0 : 1) + (input.Priority is null ? 0 : 1) + (add.Count > 0 ? 1 : 0) + (input.AddTeamId is null ? 0 : 1) != 1)
+                throw new DomainException("Choose one change to make.");
             var mine = await perms.GetAsync(UserId(http));
             if (!mine.Contains(input.Status is null ? Permissions.WorkOrdersEdit : Permissions.WorkOrdersExecute)) return Results.Forbid();
             if (input.Priority is { } wanted && !Enum.IsDefined(wanted)) throw new DomainException("Unknown priority.");
@@ -527,6 +580,7 @@ public static class WorkOrderEndpoints
             var held = new List<BulkSkip>();
             var warnings = new List<BulkSkip>();
             var updated = 0;
+            var give = input.AddTeamId is { } crewId ? new CrewGive(db, ctx, mail, crewId) : null;
             foreach (var w in rows)
             {
                 string? reason = null;
@@ -548,6 +602,7 @@ public static class WorkOrderEndpoints
                     Deadlines.OnUpdate(w, w.DueAt, w.DueDate, before, settings,
                         w.WorkRequestId is { } rid && raised.TryGetValue(rid, out var at) ? at : w.CreatedAt);
                 }
+                else if (give is not null) reason = await give.RowAsync(w, warnings, ct);
                 else if (qualifications.GetValueOrDefault(w.Id) is { } blocked && blocked.Blocks.Any())
                     reason = string.Join(" ", blocked.Blocks.Select(p => Translator.T(p.BlockText())));
                 else
