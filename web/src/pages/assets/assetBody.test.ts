@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assetBody, type AssetBodyValues } from './assetBody';
 
 /** 0.42.0 (D5): the asset form's body. The position and linear parts are managed (and sent) only with maps on; the loaded line goes back unchanged. */
-const values = (over: Partial<AssetBodyValues> = {}): AssetBodyValues => ({
+const values = (over: Partial<AssetBodyValues> = {}): AssetBodyValues & { name: string } => ({
   assetNumber: 'A-1', name: 'Pump', commissionedOn: null, disposedOn: null, warrantyExpiresOn: null, purchasePrice: '', currentValue: '', salvageValue: '',
   expectedLifeYears: '', downtimeCostPerHour: '', runsHoursPerDay: 24, endOfLifeOn: null,
   latitude: '', longitude: '', positionSource: null, positionAccuracyM: null, startChainageKm: '', endChainageKm: '', linePoints: null, ...over,
