@@ -67,9 +67,48 @@ describe('area give', () => {
   it('has the result in Arabic', async () => {
     await i18n.changeLanguage('ar');
     try {
-      const html = renderHtml(<GiveSummary result={{ updated: 2, skipped: [] }} name="طاقم أ" />);
-      expect(html).toContain('أُسند 2 عملاً إلى طاقم أ.');
+      expect(renderHtml(<GiveSummary result={{ updated: 2, skipped: [] }} name="طاقم أ" />)).toContain('أُسند عملان إلى طاقم أ.');
+      expect(renderHtml(<GiveSummary result={{ updated: 12, skipped: [] }} name="طاقم أ" />)).toContain('أُسند 12 عملاً إلى طاقم أ.');
     } finally { await i18n.changeLanguage('en'); }
+  });
+
+  // Final review F5: the counted texts read right for every count, in both languages (CLDR forms in Arabic; the word table's sentence is "many").
+  describe('counts', () => {
+    const en = i18n.getFixedT('en');
+    const ar = i18n.getFixedT('ar');
+    const at = (n: number) => ({ count: n, n: String(n), name: 'Crew A' });
+    it('gives jobs to a crew', () => {
+      expect([0, 1, 2, 3, 11, 100].map((n) => en('map.gave', at(n)))).toEqual([
+        'Gave 0 jobs to Crew A.', 'Gave 1 job to Crew A.', 'Gave 2 jobs to Crew A.', 'Gave 3 jobs to Crew A.', 'Gave 11 jobs to Crew A.', 'Gave 100 jobs to Crew A.',
+      ]);
+      expect([0, 1, 2, 3, 11, 100].map((n) => ar('map.gave', at(n)))).toEqual([
+        'لم يُسند أي عمل إلى Crew A.', 'أُسند عمل واحد إلى Crew A.', 'أُسند عملان إلى Crew A.', 'أُسند 3 أعمال إلى Crew A.', 'أُسند 11 عملاً إلى Crew A.',
+        'أُسند 100 عمل إلى Crew A.',
+      ]);
+    });
+    it('counts the jobs in the area', () => {
+      expect([0, 1, 2, 3, 11, 100].map((n) => en('map.inArea', at(n)))).toEqual([
+        '0 jobs in the area', '1 job in the area', '2 jobs in the area', '3 jobs in the area', '11 jobs in the area', '100 jobs in the area',
+      ]);
+      expect([0, 1, 2, 3, 11, 100].map((n) => ar('map.inArea', at(n)))).toEqual([
+        'لا توجد أعمال في المنطقة', 'عمل واحد في المنطقة', 'عملان في المنطقة', '3 أعمال في المنطقة', '11 عملاً في المنطقة', '100 عمل في المنطقة',
+      ]);
+    });
+    it('counts the assets of a square', () => {
+      expect([0, 1, 2, 3, 11, 100].map((n) => en('map.squareCount', at(n)))).toEqual([
+        '0 assets without a point of their own', '1 asset without a point of its own', '2 assets without a point of their own',
+        '3 assets without a point of their own', '11 assets without a point of their own', '100 assets without a point of their own',
+      ]);
+      expect([0, 1, 2, 3, 11, 100].map((n) => ar('map.squareCount', at(n)))).toEqual([
+        'لا توجد أصول بلا نقطة خاصة بها', 'أصل واحد بلا نقطة خاصة به', 'أصلان بلا نقطة خاصة بهما', '3 أصول بلا نقطة خاصة بها',
+        '11 أصلاً بلا نقطة خاصة بها', '100 أصل بلا نقطة خاصة بها',
+      ]);
+    });
+    it('shows the count in the area panel and the summary with the forms', () => {
+      const one = withoutStyles(renderHtml(<AreaGive jobs={[job(0)]} siteId={null} filters={filters} onGiven={() => {}} onClose={() => {}} />));
+      expect(one).toContain('1 job in the area');
+      expect(renderHtml(<GiveSummary result={{ updated: 1, skipped: [] }} name="Crew A" />)).toContain('Gave 1 job to Crew A.');
+    });
   });
 
   it('has the 500 limit in Arabic as the word table has it', async () => {

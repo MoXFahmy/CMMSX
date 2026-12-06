@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { LazyBoundary } from '@/components/LazyBoundary';
@@ -14,8 +14,11 @@ const Dialog = lazy(() => import('./PickOnMapDialog'));
 
 /** Opens the dialog (downloading it the first time); nothing while closed. */
 export function PickDialog(props: PickOnMapDialogProps) {
-  // Over a form someone is filling in: a file that can't load (a release replaced it) shows its message, and the page is never reloaded by itself.
-  return props.opened ? <LazyBoundary message="map.loadFailed" reload={false}><Suspense fallback={null}><Dialog {...props} /></Suspense></LazyBoundary> : null;
+  // Over a form someone is filling in: a file that can't load (a release replaced it) shows a small alert asking to save first, never a reload;
+  // its Close shuts the dialog (onClose), so the form's Escape works again (final review F8).
+  return props.opened
+    ? <LazyBoundary message="map.notInTab" reload={false} onClose={props.onClose}><Suspense fallback={null}><Dialog {...props} /></Suspense></LazyBoundary>
+    : null;
 }
 
 /** A position as a form takes it: how it was set, and a phone's accuracy in whole metres. */
@@ -33,6 +36,10 @@ export function PositionButtons({ start, siteId, hasPosition, gps = false, onPic
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
   const pick = (v: boolean) => { setPicking(v); onPicking?.(v); };
+  // Gone while picking (the form modal closed): the form is told the picker is shut, so its Escape can never stay held (final review F8).
+  const told = useRef(onPicking);
+  useEffect(() => { told.current = onPicking; });
+  useEffect(() => () => told.current?.(false), []);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 

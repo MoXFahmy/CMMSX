@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { P, useAuth } from '@/auth/AuthContext';
 import { useHierarchy } from '@/components/LocationPicker';
-import type { LatLng } from '@/map/geo';
+import { roundDistance, type LatLng } from '@/map/geo';
 import { useNear, type NearAnswer } from './mapData';
 import { reportLink } from './reportLink';
 
@@ -27,14 +27,17 @@ export function nearOptions(near: NearAnswer | undefined): Option[] {
   ];
 }
 
-/** Exact metres, or km with one decimal from 1 km. */
-export const distanceText = (m: number, t: TFunction) => (m < 1000 ? t('map.metres', { n: Math.round(m) }) : t('map.km', { n: (m / 1000).toFixed(1) }));
+/** Under 1 km in metres rounded to 10, else km with one decimal: the map's one rounding (`roundDistance`, as the phone's Nearest; final review M-k). */
+export function distanceText(m: number, t: TFunction): string {
+  const d = roundDistance(m);
+  return d.unit === 'm' ? t('map.metres', { n: d.value }) : t('map.km', { n: d.value });
+}
 
 export function ReportHere({ point, onRequest, onClose }: { point: LatLng; onRequest: (choice: ReportChoice) => void; onClose: () => void }) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const navigate = useNavigate();
-  const { data, isLoading } = useNear(point);
+  const { data, isLoading, isError } = useNear(point);
   const { data: hierarchy } = useHierarchy();
   const options = nearOptions(data);
   const [picked, setPicked] = useState<string | null>(null);
@@ -56,7 +59,9 @@ export function ReportHere({ point, onRequest, onClose }: { point: LatLng; onReq
           <Text fw={600} fz="sm">{t('map.report')}</Text>
           <CloseButton size="sm" onClick={onClose} aria-label={t('common.close')} />
         </Group>
-        {isLoading ? <Loader size="sm" /> : options.length === 0 ? <Text fz="sm" c="dimmed">{t('map.nothingNear')}</Text> : (
+        {/* A failed lookup is not "nothing near" (final review M-k): say it failed; the buttons still open the form without a suggestion. */}
+        {isLoading ? <Loader size="sm" /> : isError ? <Text fz="sm" c="red" role="alert">{t('map.nearFailed')}</Text>
+          : options.length === 0 ? <Text fz="sm" c="dimmed">{t('map.nothingNear')}</Text> : (
           <>
             <Text fz="sm" c="dimmed">{t('map.pickNear')}</Text>
             <Radio.Group value={value} onChange={setPicked}>

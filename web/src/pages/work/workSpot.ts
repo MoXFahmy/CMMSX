@@ -38,3 +38,13 @@ export function chainageText(from: number | null | undefined, to: number | null 
   const s = segment(from, to);
   return t('map.segmentKm', { from: s.from, to: s.to, m: s.metres });
 }
+
+/** The statuses the map's work layer shows (API.md: open work only). */
+export const OPEN_ON_MAP: readonly string[] = ['Open', 'InProgress', 'OnHold'];
+
+/**
+ * Final review F9: "Show on map" for a work order, with its site (the map's work layer is per site, so the link opens that site for the view);
+ * none for work the map doesn't show (completed, closed, cancelled).
+ */
+export const workOnMapLink = (w: { id: string; siteId: string; status: string }): string | null =>
+  OPEN_ON_MAP.includes(w.status) ? `/map?workOrderId=${encodeURIComponent(w.id)}&siteId=${encodeURIComponent(w.siteId)}` : null;

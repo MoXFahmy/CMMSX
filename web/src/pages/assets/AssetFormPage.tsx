@@ -13,13 +13,14 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { CriticalityBadge } from '@/components/Badges';
 import { PageHeader } from '@/components/PageHeader';
 import { PlacePicker } from '@/components/place/PlacePicker';
-import { fmtDate, handleFormError, notifySuccess, toIsoDate } from '@/components/utils';
+import { fmtDate, fmtNumber, handleFormError, notifySuccess, toIsoDate } from '@/components/utils';
 import { listDefault, listItems } from '@/components/listLabels';
 import { BrandModelPicker, useAssetGroups } from '@/components/ReferencePickers';
 import { pick } from '@/components/bilingual';
 import { formKey } from '@/components/formInit';
 import { isRating } from '@/components/specs';
 import { isPosition, type LatLng } from '@/map/geo';
+import { MAX_LINE_POINTS } from '@/map/linePoints';
 import { mapsOn } from '@/map/mapsOn';
 import { inheritedLine, positionLine, roughNote, samePair } from '@/map/position';
 import { PickDialog, PositionButtons } from '@/pages/map/PositionButtons';
@@ -232,7 +233,7 @@ export function AssetFormPage() {
               </SimpleGrid>
               <Group gap="sm">
                 <Button size="xs" variant="default" disabled={!bothEnds} onClick={() => setDrawing(true)}>{t('map.drawLine')}</Button>
-                {form.values.linePoints && <Text fz="xs" c="dimmed">{t('map.pointCount', { n: form.values.linePoints.length, max: '1,000' })}</Text>}
+                {form.values.linePoints && <Text fz="xs" c="dimmed">{t('map.pointCount', { n: form.values.linePoints.length, max: fmtNumber(MAX_LINE_POINTS) })}</Text>}
               </Group>
               <PickDialog opened={drawing} onClose={() => setDrawing(false)} mode="line" start={here} siteId={form.values.siteId} points={form.values.linePoints ?? []}
                 onPick={(r) => { if (Array.isArray(r)) form.setFieldValue('linePoints', r.length > 0 ? r : null); }} />

@@ -6,7 +6,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { useEmployees } from '@/components/EmployeePicker';
 import { bulkSections, type BulkResult } from '@/components/list';
 import { useTeams } from '@/components/teams';
-import { fmtDate, notifyError } from '@/components/utils';
+import { fmtDate, fmtNumber, notifyError } from '@/components/utils';
 import { MAX_SELECTED } from '@/map/select';
 import { useJobDetails } from './mapData';
 import type { WorkFilters } from './mapList';
@@ -37,7 +37,7 @@ export function GiveSummary({ result, name }: { result: BulkResult; name: string
   const color = result.updated === 0 ? 'red' : sections.length > 0 ? 'yellow' : 'teal';
   return (
     <Alert color={color} p="xs" role="status">
-      <Text fz="sm" fw={600}>{t('map.gave', { n: result.updated, name })}</Text>
+      <Text fz="sm" fw={600}>{t('map.gave', { count: result.updated, n: fmtNumber(result.updated), name })}</Text>
       {sections.map((s, i) => (
         <div key={i}>
           {s.title && <Text fz="xs" fw={600} mt={4}>{s.title}</Text>}
@@ -80,7 +80,7 @@ export function AreaGive({ jobs, siteId, filters, onGiven, onClose }: {
   return (
     <Stack gap="xs">
       <Group justify="space-between" wrap="nowrap">
-        <Text fw={600} fz="sm">{t('map.inArea', { n: jobs.length })}</Text>
+        <Text fw={600} fz="sm">{t('map.inArea', { count: jobs.length, n: fmtNumber(jobs.length) })}</Text>
         <CloseButton size="sm" onClick={onClose} aria-label={t('common.close')} />
       </Group>
       {given && <GiveSummary result={given.result} name={given.name} />}

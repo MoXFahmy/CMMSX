@@ -28,7 +28,7 @@ import { RequestFormModal } from '@/pages/work/WorkRequestsPage';
 import { AreaGive, type AreaJob } from './AreaGive';
 import { useMapAssets, useMapPermits, useMapWork } from './mapData';
 import {
-  assetRows, dayIn, focusFrom, inView, notOnMapLink, permitEndsIn, permitRows, truncatedCap, viewBounds, workRows,
+  assetRows, dayIn, focusFrom, focusJobMissing, inView, notOnMapLink, permitEndsIn, permitRows, truncatedCap, viewBounds, workRows,
   type AssetRow, type Bounds, type Due, type Layer, type PermitRow, type WorkFilters, type WorkRow,
 } from './mapList';
 import { assetSource, lineSource, permitSource, placeSource, roundSource, selectionSource, spotSource, SQUARE_IMAGE, squareImage, workSource } from './mapSources';
@@ -76,20 +76,31 @@ const positionOf = (p?: MapPosition | null): LatLng | null => (p ? { lat: p.lat,
 
 export default function MapPage() {
   const { me, can } = useAuth();
-  if (!mapsOn(me) || !me?.maps) return <MapsOff canSettings={can(P.settingsManage)} />;
+  if (!mapsOn(me) || !me?.maps) return <MapsOff canSettings={can(P.settingsManage)} setUp={!!me?.maps?.styleUrl} />;
+  // No layer this person may see (neither assets.view nor workorders.view): say so, and MapLibre never loads (final review M-j).
+  if (!can(P.assetsView) && !can(P.woView)) return <NoMap text="map.nothingToShow" />;
   return <MapScreen styleUrl={me.maps.styleUrl} />;
 }
 
-/** Maps are off (the organization's switch, or no map style on the server): no map, so MapLibre never loads (review of Task 12). */
-function MapsOff({ canSettings }: { canSettings: boolean }) {
+/**
+ * Maps are off (the organization's switch, or no map style on the server): no map, so MapLibre never loads (review of Task 12). With no
+ * style on the server there is nothing to turn on in Settings (the Maps card is hidden), so it says so without the link (final review M-i).
+ */
+function MapsOff({ canSettings, setUp }: { canSettings: boolean; setUp: boolean }) {
+  const { t } = useTranslation();
+  return <NoMap text={setUp ? 'map.off' : 'map.notSetUp'} link={setUp && canSettings ? <Anchor component={Link} to="/settings/organization" fz="sm">{t('map.offSettings')}</Anchor> : null} />;
+}
+
+/** The Map page without a map: the title and one plain sentence (and a link, when there is something to do about it). */
+function NoMap({ text, link }: { text: string; link?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <Stack gap="md">
       <PageHeader title={t('map.title')} />
       <Paper withBorder p="lg">
         <Stack gap="xs">
-          <Text>{t('map.off')}</Text>
-          {canSettings && <Anchor component={Link} to="/settings/organization" fz="sm">{t('map.offSettings')}</Anchor>}
+          <Text>{t(text)}</Text>
+          {link}
         </Stack>
       </Paper>
     </Stack>
@@ -126,7 +137,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
   const tabs = LAYERS.filter((x) => (x === 'assets' ? canAssets : canWork));
 
   const [tab, setTab] = useState<Layer>(() => (focus?.kind === 'workOrder' && canWork ? 'work' : tabs[0] ?? 'assets'));
-  const [siteId, setSiteId] = useState<string | null>(() => getSite());
+  const [siteId, setSiteId] = useState<string | null>(() => focus?.siteId ?? getSite()); // a focus link's site wins for this view (F9)
   const [colour, setColour] = useState<ColourBy>('status');
   const [work, setWork] = useState<WorkOptions>(ALL_WORK);
   const filters = useMemo<WorkFilters>(() => ({ ...work, siteId }), [work, siteId]);
@@ -429,6 +440,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
           <Anchor component={Link} to={notOnMapLink(tab, tab === 'work' ? filters : { siteId }, today)} fz="sm">{t('map.notOnMap', { n: fmtNumber(answer.notOnMap) })}</Anchor>
         )}
         {answer?.truncated && <Text fz="xs" c="orange">{t('map.truncated', { n: fmtNumber(truncatedCap(tab)) })}</Text>}
+        {focusJobMissing(focus, rows.work, !!workAnswer.data) && <Text fz="xs" c="orange" role="status">{t('map.jobNotOnMap')}</Text>}
         <Stack gap={2}>
           {loading && <Loader size="xs" />}
           {answer && listed.rows.length === 0 && <Text fz="xs" c="dimmed">{t('map.noneInView')}</Text>}
@@ -553,7 +565,7 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
     body = (
       <>
         <Text fw={600} truncate>{popup.name}</Text>
-        <Text fz="xs" c="dimmed">{t('map.squareCount', { n: fmtNumber(popup.count) })}</Text>
+        <Text fz="xs" c="dimmed">{t('map.squareCount', { count: popup.count, n: fmtNumber(popup.count) })}</Text>
         {placeAssets ? placeAssets.items.map((a) => (
           <Anchor key={a.id} component={Link} to={`/assets/${a.id}`} fz="sm" truncate>{a.assetNumber} · {a.name}</Anchor>
         )) : <Loader size="xs" />}

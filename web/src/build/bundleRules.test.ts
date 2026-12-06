@@ -65,7 +65,10 @@ describe('bundle rules', () => {
 
   it('opens the lazy picker dialog inside a boundary that keeps an open form (no automatic reload), and holds the outer form modal\'s Escape while it is open', () => {
     const buttons = read('src/pages/map/PositionButtons.tsx');
-    expect(buttons).toMatch(/<LazyBoundary message="map\.loadFailed" reload=\{false\}><Suspense fallback=\{null\}><Dialog \{\.\.\.props\} \/><\/Suspense><\/LazyBoundary>/);
+    expect(buttons).toMatch(/<LazyBoundary message="map\.notInTab" reload=\{false\} onClose=\{props\.onClose\}><Suspense fallback=\{null\}><Dialog \{\.\.\.props\} \/><\/Suspense><\/LazyBoundary>/);
+    // Final review F8: the dialog's Close is pick(false), and the buttons tell the form the picker is shut when they go (picking can't stick).
+    expect(buttons).toContain('onClose={() => pick(false)}');
+    expect(buttons).toContain('useEffect(() => () => told.current?.(false), []);');
     const forms = read('src/pages/locations/LocationForms.tsx');
     expect(forms.match(/closeOnEscape=\{!picking\}/g)).toHaveLength(2);
     expect(forms.match(/onPicking=\{setPicking\}/g)).toHaveLength(2);

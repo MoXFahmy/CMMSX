@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { assetRows, dayIn, focusFrom, inView, IN_VIEW_MAX, notOnMapLink, permitRows, truncatedCap, viewBounds, workRows } from './mapList';
+import { readFileSync } from 'node:fs';
+import { assetRows, dayIn, focusFrom, focusJobMissing, inView, IN_VIEW_MAX, notOnMapLink, permitRows, truncatedCap, viewBounds, workRows } from './mapList';
+import { workOnMapLink } from '@/pages/work/workSpot';
+import i18n from '@/i18n';
 
 /** 0.42.0: the Map page's list beside the map, the record a link focuses on, and where "{0} not on the map" leads. */
 const at = (i: number) => ({ id: `r${i}`, point: { lat: 30 + i / 10_000, lng: 31 + i / 10_000 } });
@@ -52,6 +55,30 @@ describe('focus from the address', () => {
   it('is null without one', () => {
     expect(focusFrom(new URLSearchParams(''))).toBeNull();
     expect(focusFrom(new URLSearchParams('assetId='))).toBeNull();
+  });
+});
+
+// Final review F9: "Show on map" on a work order used to land on nothing for closed work, work of another site than the switch, or a capped job.
+describe('a work order shown on the map', () => {
+  it('offers the button only for work the map shows, with the job\'s site in the link', () => {
+    expect(['Open', 'InProgress', 'OnHold', 'Completed', 'Closed', 'Cancelled'].map((status) => workOnMapLink({ id: 'w1', siteId: 's2', status }))).toEqual([
+      '/map?workOrderId=w1&siteId=s2', '/map?workOrderId=w1&siteId=s2', '/map?workOrderId=w1&siteId=s2', null, null, null,
+    ]);
+    expect(readFileSync(new URL('../work/WorkOrderDetailPage.tsx', import.meta.url), 'utf8')).toContain('to={workOnMapLink(w)!}');
+  });
+
+  it('opens the link\'s site for that view, whatever the site switch says', () => {
+    expect(focusFrom(new URLSearchParams('workOrderId=w1&siteId=s2'))).toEqual({ kind: 'workOrder', id: 'w1', siteId: 's2' });
+    expect(readFileSync(new URL('./MapPage.tsx', import.meta.url), 'utf8')).toContain('useState<string | null>(() => focus?.siteId ?? getSite())');
+  });
+
+  it('says so when the job still isn\'t in the answer, once the answer came', () => {
+    const focus = { kind: 'workOrder' as const, id: 'w9' };
+    expect(focusJobMissing(focus, [{ id: 'w1' }], true)).toBe(true);
+    expect(focusJobMissing(focus, [{ id: 'w1' }, { id: 'w9' }], true)).toBe(false);
+    expect(focusJobMissing(focus, [], false)).toBe(false); // still loading
+    expect(focusJobMissing({ kind: 'asset', id: 'a1' }, [], true)).toBe(false);
+    expect([i18n.getFixedT('en')('map.jobNotOnMap'), i18n.getFixedT('ar')('map.jobNotOnMap')]).toEqual(["This job isn't on the map.", 'هذا العمل غير ظاهر على الخريطة.']);
   });
 });
 

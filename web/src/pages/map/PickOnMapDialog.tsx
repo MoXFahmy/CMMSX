@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
 import type { Site } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
+import { fmtNumber } from '@/components/utils';
 import { isPosition, type LatLng } from '@/map/geo';
 import { addPoint, MAX_LINE_POINTS, movePoint, roundPosition, undoPoint, type LinePoint } from '@/map/linePoints';
 import { loadMapLibre } from '@/map/load';
@@ -51,6 +52,7 @@ function Picker({ onClose, start, mode, points, onPick, siteId }: PickOnMapDialo
   const [pin, setPin] = useState<LatLng | null>(start);
   const [pts, setPts] = useState<LinePoint[]>(points ?? []);
   const markers = useRef<Marker[]>([]);
+  const [libFailed, setLibFailed] = useState(false);
   const placed = useRef(false);
   const needSites = mode === 'point' ? !start : !(points && points.length > 0) && !start;
   const sites = useQuery({ queryKey: ['sites', 'map-start'], queryFn: () => get<Site[]>('/sites'), enabled: needSites, retry: false, staleTime: 60_000 });
@@ -110,6 +112,11 @@ function Picker({ onClose, start, mode, points, onPick, siteId }: PickOnMapDialo
           list.push(m);
         } else m.setLngLat([p.lng, p.lat]);
       });
+    }).catch((error: unknown) => {
+      // The markers' MapLibre didn't load (final review M-q): say so, the way the map itself does, instead of an unhandled rejection.
+      if (off) return;
+      console.error('MapLibre did not load:', error);
+      setLibFailed(true);
     });
     return () => { off = true; };
   }, [map, mode, pin, pts]);
@@ -130,12 +137,13 @@ function Picker({ onClose, start, mode, points, onPick, siteId }: PickOnMapDialo
     <Stack gap="sm">
       <Text fz="sm" c="dimmed">{mode === 'line' ? t('map.lineHint') : t('map.pinHint')}</Text>
       <MapView styleUrl={me?.maps?.styleUrl ?? null} sources={sources} onMap={setMap} h={HEIGHT} />
+      {libFailed && <Text fz="xs" c="red" role="alert">{t('map.loadFailed')}</Text>}
       <Group justify="space-between">
         {mode === 'line' ? (
           <Group gap="xs">
             <Button size="xs" variant="default" disabled={pts.length === 0} onClick={() => setPts(undoPoint)}>{t('map.undo')}</Button>
             <Button size="xs" variant="default" disabled={pts.length === 0} onClick={() => setPts([])}>{t('common.clear')}</Button>
-            <Text fz="xs" c="dimmed">{t('map.pointCount', { n: pts.length, max: MAX_LINE_POINTS.toLocaleString('en') })}</Text>
+            <Text fz="xs" c="dimmed">{t('map.pointCount', { n: pts.length, max: fmtNumber(MAX_LINE_POINTS) })}</Text>
           </Group>
         ) : <span />}
         <Group gap="xs">

@@ -26,7 +26,8 @@ export function itemTitle([, , number, title, fromKm, toKm]: DefectItem, t: TFun
   return `${number} · ${title} · ${where}`;
 }
 
-const hrefOf = ([kind, id]: DefectItem) => (kind === 'workOrder' ? `/work-orders/${id}` : '/work-requests');
+/** Where a defect opens: the work order's page, or the request opened in the requests list (final review F10, as AssetDowntime links it). */
+export const hrefOf = ([kind, id]: DefectItem) => (kind === 'workOrder' ? `/work-orders/${id}` : `/work-requests?open=${encodeURIComponent(id)}`);
 
 export function AlongTheLine({ assetId }: { assetId: string }) {
   const { t } = useTranslation();

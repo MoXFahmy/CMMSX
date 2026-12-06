@@ -3,7 +3,8 @@ import '@/i18n';
 import ar from '@/locales/ar.json';
 import { renderHtml, renderSeeded, withoutStyles } from '@/test/render';
 import { MapsSettings, MapsSettingsView, mapsBody, radiusProblem, reconcileDraft } from './MapsSettings';
-import { organizationBody } from './organizationBody';
+import { readFileSync } from 'node:fs';
+import { organizationBody, takeSaved } from './organizationBody';
 
 /** 0.42.0 (§9): Settings › Organization › Maps. */
 const auth = vi.hoisted(() => ({ me: null as unknown }));
@@ -77,6 +78,47 @@ describe('the Organization form keeps the Maps card (F7)', () => {
     const body = organizationBody(loaded, now);
     expect(body.settings).toMatchObject({ currency: 'EGP', emailEnabled: true, disabledEmails: ['a'], emailRecipients: { x: ['y'] }, maps: { on: true, checkIn: true, checkInRadiusM: 300 } });
     expect(body.name).toBe('Org');
+  });
+});
+
+// Final review F7: saving the Maps card (it refreshes the settings) used to put the Organization form back to what was saved, wiping edits.
+describe('saving another card keeps unsaved Organization edits', () => {
+  type Org = { name: string; settings: { currency?: string; maps?: { on: boolean; checkInEnabled: boolean; checkInRadiusM: number } } };
+  /** Mantine's form as far as the sync goes: values, and the clean copy dirtiness is judged against. */
+  const fakeForm = (start: Org) => {
+    let values = start; let clean = start;
+    return {
+      get values() { return values; },
+      type: (v: Org) => { values = v; },
+      isDirty: () => JSON.stringify(values) !== JSON.stringify(clean),
+      setValues: (v: Org) => { values = v; },
+      resetDirty: (v?: Org) => { clean = v ?? values; },
+    };
+  };
+  const off = { on: false, checkInEnabled: false, checkInRadiusM: 200 };
+  const on = { ...off, on: true };
+
+  it('keeps the edited name when the Maps card saves, and takes the fresh copy after its own save', () => {
+    const form = fakeForm({ name: '', settings: {} });
+    takeSaved(form, { name: 'Acme', settings: { currency: 'EGP', maps: off } });
+    expect(form.values.name).toBe('Acme');
+    form.type({ ...form.values, name: 'Acme Ltd' });
+
+    takeSaved(form, { name: 'Acme', settings: { currency: 'EGP', maps: on } }); // the Maps card saved and the settings came back
+    expect(form.values).toEqual({ name: 'Acme Ltd', settings: { currency: 'EGP', maps: off } });
+
+    form.resetDirty(form.values); // the Organization form's own save
+    takeSaved(form, { name: 'Acme Ltd', settings: { currency: 'EGP', maps: on } });
+    expect(form.values).toEqual({ name: 'Acme Ltd', settings: { currency: 'EGP', maps: on } });
+    expect(form.isDirty()).toBe(false);
+  });
+
+  it('is how the Organization form syncs, marking itself clean on its own save before the settings refresh', () => {
+    const page = readFileSync(new URL('./SettingsPage.tsx', import.meta.url), 'utf8');
+    expect(page).toContain('takeSaved(form, data && { name: data.name, settings: data.settings })');
+    const save = page.slice(page.indexOf("await put('/settings', organizationBody(v, now));"));
+    expect(save.indexOf('form.resetDirty(v)')).toBeGreaterThan(0);
+    expect(save.indexOf('form.resetDirty(v)')).toBeLessThan(save.indexOf("invalidateQueries({ queryKey: ['settings'] })"));
   });
 });
 

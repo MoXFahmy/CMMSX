@@ -48,17 +48,23 @@ export function inView<T extends { point: LatLng }>(rows: T[], bounds: Bounds | 
   return { rows: shown, more: false };
 }
 
-export type Focus = { kind: 'asset' | 'location' | 'workOrder'; id: string };
+/** The record to focus, and (final review F9) the site its link names: the map opens on that site for this view, whatever the site switch says. */
+export type Focus = { kind: 'asset' | 'location' | 'workOrder'; id: string; siteId?: string };
 
 /** The record "Show on map" asked for (`?assetId=`, `?locationId=`, `?workOrderId=`), or null. */
 export function focusFrom(params: URLSearchParams): Focus | null {
   const keys = [['assetId', 'asset'], ['locationId', 'location'], ['workOrderId', 'workOrder']] as const;
   for (const [key, kind] of keys) {
     const id = params.get(key);
-    if (id) return { kind, id };
+    const siteId = params.get('siteId');
+    if (id) return siteId ? { kind, id, siteId } : { kind, id };
   }
   return null;
 }
+
+/** Final review F9: the job a link asked for isn't in the work answer once it came (capped, or no longer open): say so rather than fit the layer. */
+export const focusJobMissing = (focus: Focus | null, work: { id: string }[], answered: boolean): boolean =>
+  focus?.kind === 'workOrder' && answered && !work.some((r) => r.id === focus.id);
 
 export type AssetRow = { id: string; number: string; point: LatLng; status: string; band: HealthBand | null; to: string };
 export type WorkRow = {

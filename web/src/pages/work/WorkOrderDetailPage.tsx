@@ -39,7 +39,7 @@ import { GroupCard, TemplateCard } from './WorkOrderGroupBits';
 import { ChecklistPanel } from './ChecklistPanel';
 import { mapsOn } from '@/map/mapsOn';
 import { isPosition } from '@/map/geo';
-import { chainageText } from './workSpot';
+import { chainageText, workOnMapLink } from './workSpot';
 import { CheckIns } from './CheckIns';
 import { SourceBanner } from './SourceBanner';
 import { ContractorsPanel } from './ContractorsPanel';
@@ -215,7 +215,7 @@ export function WorkOrderDetailPage() {
                     <Stack gap={4} mb="md">
                       {chainageText(w.chainageFromKm, w.chainageToKm, t) && <Group gap="xs"><Text fz="sm" c="dimmed">{t('map.chainage')}:</Text><Text fz="sm" fw={500}>{chainageText(w.chainageFromKm, w.chainageToKm, t)}</Text></Group>}
                       {isPosition(w.latitude, w.longitude) && <Text fz="sm" c="dimmed">{t('map.markedOnMap')}</Text>}
-                      <Group><Button component={Link} to={`/map?workOrderId=${w.id}`} variant="default" size="xs">{t('map.showOnMap')}</Button></Group>
+                      {workOnMapLink(w) && <Group><Button component={Link} to={workOnMapLink(w)!} variant="default" size="xs">{t('map.showOnMap')}</Button></Group>}
                     </Stack>
                   )}
                   <Field label={t('wo.description')}>{w.description}</Field>

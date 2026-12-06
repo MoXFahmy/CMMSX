@@ -11,7 +11,7 @@ import { StorageSettings } from './StorageSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
 import { DevicesSettings } from './DevicesSettings';
 import { MapsSettings } from './MapsSettings';
-import { organizationBody } from './organizationBody';
+import { organizationBody, takeSaved } from './organizationBody';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
 import { useEffect, useRef, useState } from 'react';
@@ -165,7 +165,7 @@ function OrganizationSettings() {
   const lastChanged = useLastChanged('Tenant', ORGANIZATION_KEYS, { enabled: editable });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const form = useForm<{ name: string; settings: TenantSettings }>({ initialValues: { name: '', settings: {} as TenantSettings } });
-  useEffect(() => { if (data) { form.setValues({ name: data.name, settings: data.settings }); form.resetDirty(); } /* eslint-disable-next-line */ }, [data]);
+  useEffect(() => { takeSaved(form, data && { name: data.name, settings: data.settings }); /* eslint-disable-next-line */ }, [data]);
   const sample = useMutation({
     mutationFn: () => post<{ created: number }>('/settings/sample-data'),
     onSuccess: (r) => { notifySuccess(t('dashboard.sampleLoaded', { count: r.created })); void qc.invalidateQueries(); },
@@ -178,6 +178,7 @@ function OrganizationSettings() {
       // E-mail settings belong to the Notifications tab and Maps to its own card: keep what is saved now, not what this form loaded.
       const now = await get<{ settings: TenantSettings }>('/settings');
       await put('/settings', organizationBody(v, now));
+      form.resetDirty(v); // saved: clean, so the fresh copy below is taken (takeSaved)
       notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
     } catch (e) { handleFormError(form, e); }
   });

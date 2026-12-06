@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { Button, Center, Stack, Text } from '@mantine/core';
+import { Alert, Button, Center, Group, Stack, Text } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { reloadOnceOnStaleChunk } from './staleChunk';
 
@@ -16,10 +16,31 @@ export function LazyFailed({ message }: { message: string }) {
   );
 }
 
+/**
+ * What a piece shown over a form shows when its file can't load (final review F8): a small alert with its message and, given `onClose`, Close.
+ * No Refresh: reloading would lose what is typed in the form under it.
+ */
+export function LazyFailedInline({ message, onClose }: { message: string; onClose?: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Alert color="orange" p="xs" role="alert">
+      <Group justify="space-between" wrap="nowrap" gap="xs">
+        <Text fz="sm">{t(message)}</Text>
+        {onClose && <Button size="xs" variant="default" onClick={onClose}>{t('common.close')}</Button>}
+      </Group>
+    </Alert>
+  );
+}
+
 type Props = {
   children: ReactNode; /** The translation key of the message shown when the page can't load. */ message: string;
-  /** False for a piece shown over a form someone is filling in: a stale file shows the message only, and never reloads the page by itself (default true). */
+  /**
+   * False for a piece shown over a form someone is filling in: a stale file shows the message in a small alert with no Refresh, and the page is
+   * never reloaded by itself (default true).
+   */
   reload?: boolean;
+  /** With `reload={false}`: Close on the alert clears the failure and calls this (a dialog's onClose, so whoever opened it knows it is shut). */
+  onClose?: () => void;
 };
 type State = { failed: boolean };
 
@@ -55,7 +76,16 @@ export class LazyBoundary extends Component<Props, State> {
     reloadOnceOnStaleChunk(event, storage, Date.now(), navigator.onLine, () => window.location.reload());
   };
 
+  /** Close on the small alert: the failure is cleared and the opener told (it closes the dialog, so the boundary goes with it). */
+  close = () => {
+    this.setState({ failed: false });
+    this.props.onClose?.();
+  };
+
   render() {
-    return this.state.failed ? <LazyFailed message={this.props.message} /> : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    return this.props.reload === false
+      ? <LazyFailedInline message={this.props.message} onClose={this.props.onClose ? this.close : undefined} />
+      : <LazyFailed message={this.props.message} />;
   }
 }

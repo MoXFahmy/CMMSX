@@ -51,6 +51,12 @@ describe('along the line', () => {
     expect(html).toContain('أُغلق خلال آخر 12 شهراً');
   });
 
+  it('opens a request defect itself, not the requests list (final review F10)', () => {
+    const inRange: Defects = { ...answer, items: [['request', 'r1', 'REQ-1', 'Wet ground', 4, null, 'New', false]] };
+    expect(strip(inRange)).toContain('href="/work-requests?open=r1"');
+    expect(strip(inRange)).not.toContain('href="/work-requests"');
+  });
+
   it('shows nothing for an asset that is not linear', () => {
     expect(strip({ startKm: null, endKm: null, items: [] })).toBe('');
   });

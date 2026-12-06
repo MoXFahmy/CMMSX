@@ -10,7 +10,7 @@ import { permitEndsIn } from './mapList';
  * 0.42.0 (§3): the Map page: the layer tabs the person may see, the "not on the map" link, the cap's text, the panel on the reading side,
  * the fallback banner, and a plain "Maps are off" while maps are off (MapLibre never loads then). MapView itself is a stub here.
  */
-const state = vi.hoisted(() => ({ perms: [] as string[], mapsOn: true, notOnMap: 3, truncated: false }));
+const state = vi.hoisted(() => ({ perms: [] as string[], mapsOn: true, setUp: true, notOnMap: 3, truncated: false }));
 
 vi.mock('@/map/MapView', async (orig) => ({ ...(await orig<typeof import('@/map/MapView')>()), MapView: () => <div data-map-stub="" /> }));
 vi.mock('@/auth/AuthContext', async (orig) => {
@@ -18,7 +18,7 @@ vi.mock('@/auth/AuthContext', async (orig) => {
   const me = () => ({
     user: { id: 'u1', fullName: 'Mona Adel', email: 'm@example.com', language: 'en' },
     tenant: { id: 't1', name: 'Demo', slug: 'demo', settings: { timeZone: 'Africa/Cairo', maps: { on: state.mapsOn, checkIn: false, checkInRadiusM: 200 } } },
-    permissions: state.perms, maps: { styleUrl: 'https://tiles.openfreemap.org/styles/liberty' },
+    permissions: state.perms, maps: state.setUp ? { styleUrl: 'https://tiles.openfreemap.org/styles/liberty' } : null,
     access: { limited: false, branches: false, sites: [{ id: 's1', code: 'CAI', name: 'Cairo Plant', isActive: true }] },
   }) as unknown as Me;
   return {
@@ -41,7 +41,7 @@ vi.mock('./mapData', async (orig) => {
 const page = () => withoutStyles(renderHtml(<MapPage />));
 
 describe('map page', () => {
-  afterEach(() => { state.perms = []; state.mapsOn = true; state.notOnMap = 3; state.truncated = false; });
+  afterEach(() => { state.perms = []; state.mapsOn = true; state.setUp = true; state.notOnMap = 3; state.truncated = false; });
 
   it('shows only the Assets tab without workorders.view', () => {
     state.perms = ['assets.view'];
@@ -121,5 +121,36 @@ describe('map page', () => {
     state.perms = ['assets.view', 'settings.manage'];
     html = page();
     expect(html).toContain('href="/settings/organization"');
+  });
+
+  // Final review M-i: with no map style on the server the Maps card is hidden, so there is no Settings link to follow.
+  it('says maps aren\'t set up on the server, without the Settings link, when the server has no map style', async () => {
+    state.setUp = false;
+    state.perms = ['assets.view', 'settings.manage'];
+    let html = page();
+    expect(html).toContain('Maps aren&#x27;t set up on this server.');
+    expect(html).not.toContain('Maps are off.');
+    expect(html).not.toContain('href="/settings');
+    expect(html).not.toContain('data-map-stub');
+    await i18n.changeLanguage('ar');
+    try {
+      html = page();
+      expect(html).toContain('الخرائط غير مُعدّة على هذا الخادم.');
+      expect(html).not.toContain('href="/settings');
+    } finally { await i18n.changeLanguage('en'); }
+  });
+
+  // Final review M-j: neither assets.view nor workorders.view: no tabs, so no map (MapLibre never loads), just a plain sentence.
+  it('shows a plain sentence and no map when the person can see no layer', async () => {
+    state.perms = ['settings.manage'];
+    let html = page();
+    expect(html).toContain('You don&#x27;t have access to anything on the map.');
+    expect(html).not.toContain('data-map-stub');
+    expect(html).not.toContain('role="tab"');
+    await i18n.changeLanguage('ar');
+    try {
+      html = page();
+      expect(html).toContain('لا تملك صلاحية لعرض أي شيء على الخريطة.');
+    } finally { await i18n.changeLanguage('en'); }
   });
 });
