@@ -9,8 +9,8 @@ import { fmtZoned, zonedPickerToIso } from '@/components/zoned';
 import { timeOutHours } from '@/lib/toolHours';
 import { unitLabel } from '@/pages/inventory/units';
 import { findUnit } from './JobUnits';
-import { unitsWithQueued } from './overlay';
-import { checkoutPayload, defaultHours, isOverdue, needsHours, pickUnits, returnPayload } from './tools';
+import { queuedHolder, unitsWithQueued } from './overlay';
+import { checkoutPayload, defaultHours, isOverdue, needsHours, pickUnits, returnHoursBad, returnPayload } from './tools';
 import { useTech } from './useTech';
 import { useOrgZone } from './zone';
 import type { StockUnit, TechJob } from './types';
@@ -40,7 +40,7 @@ function ReturnForm({ row, onClose }: { row: ReturnRow; onClose: () => void }) {
   const asks = needsHours(row);
   const [hours, setHours] = useState<number | string>(defaultHours(row.outAt, now, zone));
   const [saving, setSaving] = useState(false);
-  const bad = asks && (hours === '' || Number(hours) < 0 || Number(hours) > max);
+  const bad = returnHoursBad(asks, hours, max);
   const submit = async () => {
     setSaving(true);
     try {
@@ -77,10 +77,10 @@ export function ToolsSection({ job }: { job: TechJob }) {
   const tools = job.tools;
   const siteStores = useMemo(() => new Set((stock?.stores ?? []).filter((s) => s.siteId === job.siteId).map((s) => s.id)), [stock, job.siteId]);
   const crib = useMemo(() => {
-    const units = unitsWithQueued(stock?.units ?? [], [...sent, ...queue], bundle?.jobs ?? [], fullName).filter((u) => siteStores.has(u.storeId));
+    const units = unitsWithQueued(stock?.units ?? [], [...sent, ...queue], bundle?.jobs ?? [], queuedHolder(fullName, t('tech.me'))).filter((u) => siteStores.has(u.storeId));
     const seen = new Set<string>();
     return (tools?.planned ?? []).flatMap((p) => pickUnits(units, p.partId, p.storeId)).filter((u) => !seen.has(u.id) && !!seen.add(u.id));
-  }, [stock, sent, queue, bundle?.jobs, fullName, siteStores, tools?.planned]);
+  }, [stock, sent, queue, bundle?.jobs, fullName, t, siteStores, tools?.planned]);
   if (!tools || (tools.planned.length === 0 && tools.out.length === 0)) return null;
   const partName = (id: string) => stock?.parts.find((p) => p.id === id)?.name ?? tools.planned.find((p) => p.partId === id)?.partName ?? '';
   const storeCode = (id: string) => stock?.stores.find((s) => s.id === id)?.code ?? '';

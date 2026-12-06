@@ -21,6 +21,8 @@ import { StatusChip } from '@/components/StatusChip';
 import { JobPage } from './JobPage';
 import { MyQualificationsPage } from './MyQualificationsPage';
 import { MyToolsPage } from './MyToolsPage';
+import { showMyQualifications } from './myQualifications';
+import { showMyTools } from './tools';
 import { PausedNotice } from './PausedNotice';
 import { SubscriptionBanner } from '@/components/SubscriptionBanner';
 import { SupportBanner } from '@/components/SupportBanner';
@@ -290,10 +292,13 @@ function MyJobsPage() {
         <Button variant="light" leftSection={<IconClock size={16} />} onClick={() => navigate('/tech/day')}>{t('techDay.title')}</Button>
         <Button variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/stock')}>{t('techStock.stock')}</Button>
       </Group>
-      <Group gap="xs">
-        <Button size="xs" variant="subtle" leftSection={<IconCertificate size={14} />} onClick={() => navigate('/tech/qualifications')}>{t('tech.qualifications.title')}</Button>
-        {bundle?.can?.tools && <Button size="xs" variant="subtle" leftSection={<IconTool size={14} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
-      </Group>
+      {/* 0.41.0: shown only once something is set up (a qualification recorded, a tool held or planned), at the size of the buttons above. */}
+      {(showMyQualifications(bundle) || showMyTools(bundle)) && (
+        <Group gap="xs">
+          {showMyQualifications(bundle) && <Button variant="light" leftSection={<IconCertificate size={16} />} onClick={() => navigate('/tech/qualifications')}>{t('tech.qualifications.title')}</Button>}
+          {showMyTools(bundle) && <Button variant="light" leftSection={<IconTool size={16} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
+        </Group>
+      )}
       {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
       {groups.map(({ g, items }) => (
         <Stack key={g} gap={6}>

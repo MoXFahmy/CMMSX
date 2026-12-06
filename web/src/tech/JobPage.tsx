@@ -12,8 +12,8 @@ import { fmtDate, fmtDateTime, hoursText, notifyError } from '@/components/utils
 import { downFor } from '@/components/downtime';
 import { JobUnits } from './JobUnits';
 import { ToolsSection } from './ToolsSection';
-import { crewChanges, crewRowOk, crewRows, mayLogCrew, type LaborPayload } from './crew';
-import { withQueued } from './overlay';
+import { crewChanges, mayLogCrew, wholeCrew, type CrewEdit, type LaborPayload } from './crew';
+import { queuedHolder, withQueued } from './overlay';
 import { shrink } from '@/components/photos';
 import { dueLabel } from './due';
 import { dueTone, jobPageBottom } from './jobLayout';
@@ -51,7 +51,7 @@ export function JobPage() {
   const base = bundle?.jobs.find((j) => j.id === id);
   // Sent changes first (they are older), then those still waiting.
   const canIssue = bundle?.can?.issueStock ?? true;
-  const job = useMemo(() => (base ? withQueued(base, [...sent, ...queue], { canIssue, points: bundle?.points, myName: fullName, me: bundle?.employeeId }) : undefined), [base, sent, queue, canIssue, bundle?.points, fullName, bundle?.employeeId]);
+  const job = useMemo(() => (base ? withQueued(base, [...sent, ...queue], { canIssue, points: bundle?.points, myName: queuedHolder(fullName, t('tech.me')), me: bundle?.employeeId }) : undefined), [base, sent, queue, canIssue, bundle?.points, fullName, t, bundle?.employeeId]);
   const siteName = places?.sites?.find((s) => s.id === job?.siteId)?.name;
   const [hoursOpen, setHoursOpen] = useState(false);
   const [holdOpen, setHoldOpen] = useState(false);
@@ -239,17 +239,12 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job
   const [whole, setWhole] = useState(false);
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   // A row follows the hours above until it is edited by hand.
-  const [edits, setEdits] = useState<Record<string, { hours?: number | string; overtime?: number | string }>>({});
+  const [edits, setEdits] = useState<Record<string, CrewEdit>>({});
   const total = Number(hours || 0) + Number(ot || 0);
   const canWhole = !!job && !!onSaveAll;
-  const rows = canWhole ? crewRows(job!, Number(hours || 0), Number(ot || 0)).map((r) => {
-    const e = edits[r.employeeId];
-    return { ...r, hours: e?.hours !== undefined ? Number(e.hours || 0) : r.hours, overtimeHours: e?.overtime !== undefined ? Number(e.overtime || 0) : r.overtimeHours };
-  }) : [];
-  const ticked = new Set(rows.filter((r) => !unticked.has(r.employeeId)).map((r) => r.employeeId));
-  const wholeOk = ticked.size > 0 && rows.filter((r) => ticked.has(r.employeeId)).every(crewRowOk);
+  const { rows, ticked, ok: wholeOk } = canWhole ? wholeCrew(job!, Number(hours || 0), Number(ot || 0), edits, unticked) : { rows: [], ticked: new Set<string>(), ok: false };
   const reset = () => { setNotes(''); setEdits({}); setUnticked(new Set()); setWhole(false); };
-  const setEdit = (id: string, part: { hours?: number | string; overtime?: number | string }) => setEdits((x) => ({ ...x, [id]: { ...x[id], ...part } }));
+  const setEdit = (id: string, part: CrewEdit) => setEdits((x) => ({ ...x, [id]: { ...x[id], ...part } }));
   const day = date ? dayjs(date).format('YYYY-MM-DD') : '';
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.logHours')}>
@@ -279,7 +274,7 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job
         )}
         <Textarea label={t('common.notes')} autosize value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
         {whole
-          ? <Button disabled={!date || !wholeOk} onClick={() => { onSaveAll!(crewChanges(rows, ticked, { workDate: day, notes: notes.trim() || null }, me)); reset(); onClose(); }}>{t('tech.crew.save', { n: ticked.size })}</Button>
+          ? <Button disabled={!date || !wholeOk} onClick={() => { onSaveAll!(crewChanges(rows, ticked, { workDate: day, notes: notes.trim() || null }, me)); reset(); onClose(); }}>{t('tech.crew.save', { count: ticked.size })}</Button>
           : <Button disabled={!date || total <= 0 || total > 24} onClick={() => {
               onSave({ workDate: dayjs(date).format('YYYY-MM-DD'), hours: Number(hours || 0), overtimeHours: Number(ot || 0), notes: notes.trim() || null,
                 ...(who && who !== me ? { employeeId: who } : {}) });

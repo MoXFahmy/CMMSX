@@ -4,16 +4,15 @@ import { useTranslation } from 'react-i18next';
 import { IconChevronLeft } from '@tabler/icons-react';
 import { fmtDate } from '@/components/utils';
 import { kindLabel, stateChip, stateColor } from '@/pages/people/qualifications';
-import { pick } from '@/components/bilingual';
-import { qualificationLine } from './myQualifications';
+import { qualificationLine, sortedQualifications } from './myQualifications';
 import { useTech } from './useTech';
 
 /** My qualifications (0.41.0): read-only, from the phone's copy, so it reads offline. A file opens only with signal. */
 export function MyQualificationsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { bundle, online } = useTech();
-  const list = bundle?.myQualifications ?? [];
+  const list = sortedQualifications(bundle?.myQualifications ?? [], i18n.language);
   return (
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
@@ -23,7 +22,7 @@ export function MyQualificationsPage() {
         <Card key={q.qualificationId} withBorder p="sm"><Stack gap={4}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
-              <Text fz="sm" fw={600}>{pick(q.name, q.nameAr)}</Text>
+              <Text fz="sm" fw={600}>{q.shown}</Text>
               <Text fz="xs" c="dimmed">{kindLabel(q.kind, t)}{q.number ? ` · ${t('tech.qualifications.number', { number: q.number })}` : ''}</Text>
             </div>
             <Badge variant="light" color={stateColor(q.state)}>{stateChip(q.state, t)}</Badge>

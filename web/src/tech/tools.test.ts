@@ -4,7 +4,7 @@ import { defaultReturnHours } from '@/lib/toolHours';
 import { renderHtml } from '@/test/render';
 import { TechContext } from './useTech';
 import { JobUnits } from './JobUnits';
-import { checkoutPayload, defaultHours, fitCandidates, isOverdue, needsHours, pickUnits, resolveZone, returnPayload, toolNotes, TOOL_NOTES_MAX } from './tools';
+import { checkoutPayload, defaultHours, fitCandidates, isOverdue, needsHours, pickUnits, resolveZone, returnHoursBad, returnPayload, showMyTools } from './tools';
 import type { StockUnit, TechBundle, TechJob, TechStock } from './types';
 
 describe('the payloads the phone queues', () => {
@@ -26,13 +26,9 @@ describe('the payloads the phone queues', () => {
     expect('checkoutId' in returnPayload({ unitId: 'u1' })).toBe(false);
   });
 
-  it('keeps notes to the 300 characters the server keeps', () => {
-    expect(TOOL_NOTES_MAX).toBe(300);
-    expect(toolNotes('  ')).toBeNull();
-    expect(toolNotes(' ok ')).toBe('ok');
-    expect(toolNotes('x'.repeat(400))).toHaveLength(300);
-    expect(checkoutPayload('u1', undefined, undefined, 'y'.repeat(400)).notes).toHaveLength(300);
-    expect(returnPayload({ unitId: 'u1' }, undefined, 'y'.repeat(400)).notes).toHaveLength(300);
+  it('sends no notes: the phone has no notes field (R4-M9)', () => {
+    expect('notes' in checkoutPayload('u1', 'w1')).toBe(false);
+    expect('notes' in returnPayload({ unitId: 'u1' }, 1)).toBe(false);
   });
 });
 
@@ -100,5 +96,43 @@ describe('Fit a unit (F7)', () => {
     const bundle = { jobs: [job], can: { logForOthers: false, cancel: false, createWorkOrders: false } } as unknown as TechBundle;
     const html = renderHtml(createElement(TechContext.Provider, { value: { stock, bundle, queue: [], sent: [], online: true, add: async () => {} } as never }, createElement(JobUnits, { job })));
     expect(html).toContain('data-spares="1"');
+  });
+});
+
+describe('the return form\'s hours (R4-M1)', () => {
+  it('can\'t be sent off a quarter-hour step, so nothing queued is refused at sync for it', () => {
+    expect(returnHoursBad(true, 1.1, 8)).toBe(true);
+    expect(returnHoursBad(true, 1.33, 8)).toBe(true);
+    expect(returnHoursBad(true, 1.25, 8)).toBe(false);
+    expect(returnHoursBad(true, 0, 8)).toBe(false);
+  });
+  it('can\'t be blank, below nothing or above the time out', () => {
+    expect(returnHoursBad(true, '', 8)).toBe(true);
+    expect(returnHoursBad(true, -0.25, 8)).toBe(true);
+    expect(returnHoursBad(true, 8.25, 8)).toBe(true);
+    expect(returnHoursBad(true, 8, 8)).toBe(false);
+  });
+  it('asks nothing of a return with no job', () => {
+    expect(returnHoursBad(false, '', 0)).toBe(false);
+    expect(returnHoursBad(false, 1.1, 0)).toBe(false);
+  });
+});
+
+describe('the My tools button on the phone home screen (R4-I2)', () => {
+  const job = (tools?: TechJob['tools']) => ({ id: 'w1', tools }) as TechJob;
+  const planned = { planned: [{ partId: 'p1', partName: 'Drill', quantity: 1 }], out: [] };
+  it('is hidden in an organization with no tools set up, even for someone who may check tools out', () => {
+    expect(showMyTools({ can: { tools: true } as TechBundle['can'], myTools: [], jobs: [job(), job({ planned: [], out: [] })] })).toBe(false);
+    expect(showMyTools({ can: { tools: true } as TechBundle['can'] } as TechBundle)).toBe(false);
+  });
+  it('shows once the person holds a tool, or a job has tools planned or out', () => {
+    const can = { tools: true } as TechBundle['can'];
+    expect(showMyTools({ can, myTools: [{ checkoutId: 'k', unitId: 'u', unitNumber: 'T-1', partName: 'Drill', outAt: '2026-12-06T08:00:00Z' }], jobs: [] })).toBe(true);
+    expect(showMyTools({ can, myTools: [], jobs: [job(planned)] })).toBe(true);
+    expect(showMyTools({ can, myTools: [], jobs: [job({ planned: [], out: [{ checkoutId: 'k', unitId: 'u', unitNumber: 'T-1', partName: 'Drill', outAt: '2026-12-06T08:00:00Z' }] })] })).toBe(true);
+  });
+  it('is hidden without the right to check tools out, and without a bundle', () => {
+    expect(showMyTools({ can: { tools: false } as TechBundle['can'], myTools: [], jobs: [job(planned)] })).toBe(false);
+    expect(showMyTools(undefined)).toBe(false);
   });
 });

@@ -158,10 +158,13 @@ export function stillShown(sent: SentChange[], fetchedAt: number | undefined): S
   return sent.filter((c) => (c.type !== 'photo.add' || (c.payload as { purpose?: string } | null)?.purpose === SIGN_OFF_PURPOSE) && (fetchedAt === undefined || c.sentAt > fetchedAt));
 }
 
+/** The name a queued checkout shows as its holder: my name, or the translated "Me" the caller passes when my profile has none. */
+export const queuedHolder = (fullName: string | null | undefined, me: string): string => fullName?.trim() || me;
+
 /**
  * The units in store as the technician sees them right now (0.24.0): a queued fit takes the unit out; a queued removal back to a
- * store puts it in the job's default store (where the server will return it). A queued tool checkout shows the tool out to me (`myName`), a queued return
- * puts it back in the crib (0.41.0).
+ * store puts it in the job's default store (where the server will return it). A queued tool checkout shows the tool out to me (`myName`, which the
+ * screens build with {@link queuedHolder} so it is never blank), a queued return puts it back in the crib (0.41.0).
  */
 export function unitsWithQueued(units: StockUnit[], queue: QueuedChange[], jobs: TechJob[], myName?: string | null): StockUnit[] {
   let list = units.map((u) => ({ ...u }));
@@ -176,7 +179,7 @@ export function unitsWithQueued(units: StockUnit[], queue: QueuedChange[], jobs:
       const u = list.find((x) => x.id === p.unitId);
       if (!u) continue;
       if (c.type === 'tool.return') u.outTo = null;
-      else if (!u.outTo) u.outTo = myName?.trim() || 'Me';
+      else if (!u.outTo) u.outTo = myName?.trim() || '—';
     } else if (c.type === 'unit.remove' && p.outcome === 'Store') {
       const job = jobs.find((x) => x.id === c.workOrderId);
       const onJob = job?.units?.find((u) => u.id === p.unitId);

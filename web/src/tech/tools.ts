@@ -1,4 +1,5 @@
 import { defaultReturnHours } from '@/lib/toolHours';
+import type { TechBundle } from './types';
 
 /**
  * Tools on the phone (0.41.0): what a checkout and a return send, when a return asks for hours, which units a job can check out, and which a technician
@@ -9,25 +10,17 @@ import { defaultReturnHours } from '@/lib/toolHours';
 export const QUEUED_PREFIX = 'queued-';
 export const isQueuedId = (id?: string | null): boolean => !!id && id.startsWith(QUEUED_PREFIX);
 
-/** The most characters of notes the server keeps on a checkout or a return. */
-export const TOOL_NOTES_MAX = 300;
-/** Notes as sent: trimmed, cut to the server's limit, and nothing when blank. */
-export const toolNotes = (text?: string | null): string | null => text?.trim().slice(0, TOOL_NOTES_MAX).trimEnd() || null;
-
-/** A checkout: the unit, the job it is for and when it is due back (left out = the end of today, the server's default). */
-export function checkoutPayload(unitId: string, workOrderId?: string, dueBackAt?: string, notes?: string | null) {
-  const n = toolNotes(notes);
-  return { unitId, ...(workOrderId ? { workOrderId } : {}), ...(dueBackAt ? { dueBackAt } : {}), ...(n ? { notes: n } : {}) };
+/** A checkout: the unit, the job it is for and when it is due back (left out = the end of today, the server's default). The phone has no notes field. */
+export function checkoutPayload(unitId: string, workOrderId?: string, dueBackAt?: string) {
+  return { unitId, ...(workOrderId ? { workOrderId } : {}), ...(dueBackAt ? { dueBackAt } : {}) };
 }
 
 /**
  * A return. A checkout made on this phone that has not synced has no id the server knows, so it goes by its unit (the server then takes only an open
  * checkout this person made); one the server knows goes by its id. Hours are sent only when there are some to send.
  */
-export function returnPayload(row: { checkoutId?: string | null; unitId: string }, hours?: number, notes?: string | null) {
-  const n = toolNotes(notes);
-  return { ...(row.checkoutId && !isQueuedId(row.checkoutId) ? { checkoutId: row.checkoutId } : {}), unitId: row.unitId,
-    ...(hours !== undefined ? { hours } : {}), ...(n ? { notes: n } : {}) };
+export function returnPayload(row: { checkoutId?: string | null; unitId: string }, hours?: number) {
+  return { ...(row.checkoutId && !isQueuedId(row.checkoutId) ? { checkoutId: row.checkoutId } : {}), unitId: row.unitId, ...(hours !== undefined ? { hours } : {}) };
 }
 
 /** Hours are asked only for a checkout to a job: that is what is charged. A tool held by a person alone comes back with none. */
@@ -35,6 +28,21 @@ export const needsHours = (row: { workOrderId?: string | null }): boolean => !!r
 
 /** The hours a return starts with: the server's rule, in the organization's zone. The web's return dialog uses the same function. */
 export const defaultHours = defaultReturnHours;
+
+/**
+ * Whether the return form's hours can't be sent: on a job checkout they must be given, from 0 to the time out (`max`), in quarter hours (the server's
+ * step), so nothing queued offline is refused at sync for its hours. A return with no job asks for none.
+ */
+export function returnHoursBad(asks: boolean, hours: number | string, max: number): boolean {
+  if (!asks) return false;
+  if (hours === '' || !Number.isFinite(Number(hours))) return true;
+  const h = Number(hours);
+  return h < 0 || h > max || Math.abs(h * 4 - Math.round(h * 4)) > 1e-9;
+}
+
+/** The phone home screen's My tools button: for someone who may check tools out, once they hold one or a job of theirs has tools planned or out. */
+export const showMyTools = (bundle: Pick<TechBundle, 'can' | 'myTools' | 'jobs'> | null | undefined): boolean =>
+  !!bundle?.can?.tools && ((bundle.myTools?.length ?? 0) > 0 || (bundle.jobs ?? []).some((j) => (j.tools?.planned.length ?? 0) > 0 || (j.tools?.out.length ?? 0) > 0));
 
 /** Past its due back time. A tool with no due back time (a checkout still waiting on the phone) is not yet. */
 export function isOverdue(row: { dueBackAt?: string | null }, now: Date | string): boolean {

@@ -7,7 +7,7 @@ import { fmtQty, notifyError, notifySuccess } from '@/components/utils';
 import { PartSearch } from './PartSearch';
 import { RequestParts } from './RequestParts';
 import { available, canCancelRequest, canUseByQuantity, canUseStock, queuedCount, shortBy, stillReserved } from './stock';
-import { unitsWithQueued } from './overlay';
+import { queuedHolder, unitsWithQueued } from './overlay';
 import { useTech } from './useTech';
 import type { PlannedLine, StockPart, TechJob } from './types';
 
@@ -157,7 +157,7 @@ export function PartPage() {
   if (!part) return <Stack><Back to="/tech/stock" label={t('techStock.stock')} /><Text c="dimmed">{t('techStock.partGone')}</Text></Stack>;
   const jobs = bundle?.jobs ?? [];
   // Tool units (0.41.0): each is in the crib or out to someone, with my own waiting checkouts and returns counted.
-  const toolUnits = unitsWithQueued(stock?.units ?? [], [...(sent ?? []), ...(queue ?? [])], jobs, fullName).filter((u) => u.isTool && u.partId === part.id);
+  const toolUnits = unitsWithQueued(stock?.units ?? [], [...(sent ?? []), ...(queue ?? [])], jobs, queuedHolder(fullName, t('tech.me'))).filter((u) => u.isTool && u.partId === part.id);
   return (
     <Stack>
       <Back to="/tech/stock" label={t('techStock.stock')} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { myToolsWithQueued, stillShown, unitsWithQueued, withQueued } from './overlay';
+import { myToolsWithQueued, queuedHolder, stillShown, unitsWithQueued, withQueued } from './overlay';
 import { signOffChange } from './safety';
 import type { QueuedChange } from './outbox';
 import type { MyTool, StockUnit, TechJob } from './types';
@@ -295,5 +295,13 @@ describe('tools (0.41.0)', () => {
     expect(j.myLabor).toHaveLength(1);
     const own = withQueued(job, [q(1, 'labor.add', { workDate: '2026-12-06', hours: 2, overtimeHours: 0, employeeId: 'e1' })], { me: 'e1' });
     expect(own.myLabor).toHaveLength(1);
+  });
+});
+
+describe('the holder a queued checkout shows (R4-M6)', () => {
+  it('is my name, else the translated "Me" the screen passes, never English by default', () => {
+    expect(queuedHolder(' Sam ', 'أنا')).toBe('Sam');
+    expect(queuedHolder('', 'أنا')).toBe('أنا');
+    expect(queuedHolder(null, 'أنا')).toBe('أنا');
   });
 });

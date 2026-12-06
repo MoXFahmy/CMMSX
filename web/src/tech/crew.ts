@@ -36,3 +36,19 @@ export const crewRowOk = (r: Pick<CrewRow, 'hours' | 'overtimeHours'>): boolean 
   const total = r.hours + r.overtimeHours;
   return r.hours >= 0 && r.overtimeHours >= 0 && total > 0 && total <= 24;
 };
+
+/** A row edited by hand on the whole-crew screen: its own hours or overtime, as typed (blank counts as nothing). */
+export type CrewEdit = { hours?: number | string; overtime?: number | string };
+
+/**
+ * The whole-crew screen's state as it will be sent: each crew row following the shared hours until edited by hand, who is ticked (everyone but those
+ * unticked), and whether it can be saved (someone ticked, every ticked row's hours fine).
+ */
+export function wholeCrew(job: TechJob, hours: number, overtime: number, edits: Record<string, CrewEdit>, unticked: ReadonlySet<string>) {
+  const rows = crewRows(job, hours, overtime).map((r) => {
+    const e = edits[r.employeeId];
+    return { ...r, hours: e?.hours !== undefined ? Number(e.hours || 0) : r.hours, overtimeHours: e?.overtime !== undefined ? Number(e.overtime || 0) : r.overtimeHours };
+  });
+  const ticked = new Set(rows.filter((r) => !unticked.has(r.employeeId)).map((r) => r.employeeId));
+  return { rows, ticked, ok: ticked.size > 0 && rows.filter((r) => ticked.has(r.employeeId)).every(crewRowOk) };
+}

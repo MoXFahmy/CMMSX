@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { crewChanges, crewRows, mayLogCrew } from './crew';
+import { crewChanges, crewRows, mayLogCrew, wholeCrew } from './crew';
 import type { TechBundle, TechJob } from './types';
 
 const job = (extra: Partial<TechJob> = {}): TechJob => ({ id: 'w1', number: 'WO-1', title: 'Pump', crew: [{ employeeId: 'e1', name: 'Ali' }, { employeeId: 'e2', name: 'Sara' }, { employeeId: 'e3', name: 'Omar' }],
@@ -59,5 +59,27 @@ describe('crewChanges: one labor.add for each person', () => {
   });
   it('sends nothing for a person nobody ticked', () => {
     expect(crewChanges(rows, new Set(), { workDate: '2026-12-06', notes: null }, 'e1')).toEqual([]);
+  });
+});
+
+describe('the whole-crew screen (R4-M12)', () => {
+  it('ticks everyone, follows the shared hours until a row is edited, and sends one labor.add per ticked person', () => {
+    const { rows, ticked, ok } = wholeCrew(job(), 6, 0, { e2: { hours: 3 } }, new Set(['e3']));
+    expect(rows.map((r) => [r.employeeId, r.hours, r.overtimeHours])).toEqual([['e1', 6, 0], ['e2', 3, 0], ['e3', 6, 0]]);
+    expect([...ticked]).toEqual(['e1', 'e2']);
+    expect(ok).toBe(true);
+    expect(crewChanges(rows, ticked, { workDate: '2026-12-06', notes: null }, 'e1')).toEqual([
+      { workDate: '2026-12-06', hours: 6, overtimeHours: 0, notes: null },
+      { workDate: '2026-12-06', hours: 3, overtimeHours: 0, notes: null, employeeId: 'e2' }]);
+  });
+  it('can\'t be saved with nobody ticked, or with a ticked row of no hours or more than a day', () => {
+    expect(wholeCrew(job(), 6, 0, {}, new Set(['e1', 'e2', 'e3'])).ok).toBe(false);
+    expect(wholeCrew(job(), 6, 0, { e2: { hours: '' } }, new Set()).ok).toBe(false);
+    expect(wholeCrew(job(), 6, 0, { e2: { hours: 20, overtime: 5 } }, new Set()).ok).toBe(false);
+    expect(wholeCrew(job(), 6, 0, { e2: { hours: 20, overtime: 5 } }, new Set(['e2'])).ok).toBe(true);
+  });
+  it('offers the whole crew to the lead without the log-for-others right, and not to a member', () => {
+    expect(mayLogCrew(bundle('e1'), job())).toBe(true);
+    expect(mayLogCrew(bundle('e2'), job())).toBe(false);
   });
 });
