@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chipFor, gapLines, holderBlocked, holderMustBePicked, listAfterAdd, listAfterRemove, pickerOptions, savedQualificationWarnings, teamMembersToAdd,
-  type Gap, type Needed,
+  type Gap,
 } from './qualificationsPanel';
 
 const gap = (employeeId: string, level: 'block' | 'warn', text: string): Gap => ({ employeeId, qualificationId: 'q1', level, text });
