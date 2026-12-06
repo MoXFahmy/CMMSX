@@ -111,7 +111,8 @@ public static partial class TechEndpoints
                 .Select(c => new { c.WorkOrderId, c.Body, c.UserName, c.CreatedAt }).ToListAsync(ct)).ToLookup(c => c.WorkOrderId);
             // Anyone's hours satisfy "log labour before completing" (as on the server); the phone lists only mine.
             var withLabor = (await db.WorkOrderLabor.AsNoTracking().Where(l => ids.Contains(l.WorkOrderId)).Select(l => l.WorkOrderId).Distinct().ToListAsync(ct)).ToHashSet();
-            var labor = (await db.WorkOrderLabor.AsNoTracking().Where(l => ids.Contains(l.WorkOrderId) && l.EmployeeId == me.EmployeeId).OrderByDescending(l => l.WorkDate)
+            // Same-day rows are ordered by id, so the order (and the bundle's ETag, a hash of the body) is stable between polls.
+            var labor = (await db.WorkOrderLabor.AsNoTracking().Where(l => ids.Contains(l.WorkOrderId) && l.EmployeeId == me.EmployeeId).OrderByDescending(l => l.WorkDate).ThenBy(l => l.Id)
                 .Select(l => new { l.WorkOrderId, l.WorkDate, l.Hours, l.OvertimeHours, l.Notes }).ToListAsync(ct)).ToLookup(l => l.WorkOrderId);
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             // Planned parts with what is already issued (net of returns) per part and store, and each site's default store (0.11.0).
@@ -157,7 +158,8 @@ public static partial class TechEndpoints
             // my available hours for those days and today.
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var myLabour = await db.WorkOrderLabor.AsNoTracking().Where(l => l.EmployeeId == me.EmployeeId && l.WorkDate >= today.AddDays(-30) && l.WorkDate <= today.AddDays(1))
-                .OrderByDescending(l => l.WorkDate)
+                // Same-day rows are ordered by id, so the order (and the bundle's ETag, a hash of the body) is stable between polls.
+                .OrderByDescending(l => l.WorkDate).ThenBy(l => l.Id)
                 .Select(l => new { l.WorkOrderId, Number = db.WorkOrders.Where(w => w.Id == l.WorkOrderId).Select(w => w.Number).FirstOrDefault(),
                     Title = db.WorkOrders.Where(w => w.Id == l.WorkOrderId).Select(w => ar && w.TitleAr != null ? w.TitleAr : w.Title).FirstOrDefault(), l.WorkDate, l.Hours, l.OvertimeHours })
                 .ToListAsync(ct);
