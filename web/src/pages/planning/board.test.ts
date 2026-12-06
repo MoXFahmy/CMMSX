@@ -231,8 +231,8 @@ describe('dropping a card on a team header (0.41.0)', () => {
     expect(teamDropBody('w1', { teamId: 't1', day: null })).toEqual({ workOrderId: 'w1', teamId: 't1' });
   });
   it('shows the server\'s sentences as they come, amber when there is one, else a plain "added"', () => {
-    expect(teamDropNotice({ added: 2, message: 'Added 2 of 3 team members. Left off: Ali.', warning: 'Planned after its due date.' }, 'Day crew added to WO-1.'))
+    expect(teamDropNotice({ message: 'Added 2 of 3 team members. Left off: Ali.', warning: 'Planned after its due date.' }, 'Day crew added to WO-1.'))
       .toEqual({ color: 'orange', lines: ['Added 2 of 3 team members. Left off: Ali.', 'Planned after its due date.'] });
-    expect(teamDropNotice({ added: 3, message: null, warning: null }, 'Day crew added to WO-1.')).toEqual({ color: 'teal', lines: ['Day crew added to WO-1.'] });
+    expect(teamDropNotice({ message: null, warning: null }, 'Day crew added to WO-1.')).toEqual({ color: 'teal', lines: ['Day crew added to WO-1.'] });
   });
 });
