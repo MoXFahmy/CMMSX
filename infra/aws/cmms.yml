@@ -1001,6 +1001,9 @@ Resources:
             # The AI assistant (0.15.0): the most AI actions a month any organization may use.
             - { Name: Ai__MonthlyCeiling, Value: !Ref AiMonthlyCeiling }
             - { Name: Ai__NameplateCeiling, Value: !Ref AiNameplateCeiling }
+            # Maps (0.42.0): the background style, and the hosts the pages may load it from (the content security policy names exactly these).
+            - { Name: Maps__StyleUrl, Value: https://tiles.openfreemap.org/styles/liberty }
+            - { Name: Maps__Hosts, Value: https://tiles.openfreemap.org }
             # The 4CSQL import (0.29.7): backups go to the imports bucket; each job runs on its own Fargate task.
             - { Name: Import__Runner, Value: Ecs }
             - { Name: Import__Bucket, Value: !Ref ImportsBucket }
@@ -1716,6 +1719,14 @@ Resources:
         CacheBehaviors:
           # Built web assets have content hashes in their names, so they can be cached and compressed at the edge.
           - PathPattern: /assets/*
+            TargetOriginId: app
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # managed: CachingOptimized
+          # The map's worker (0.42.0) is built with a content hash in its name, in /tech, not /assets: cached and compressed like the assets above.
+          - PathPattern: /tech/maplibre-gl-worker-*
             TargetOriginId: app
             ViewerProtocolPolicy: redirect-to-https
             AllowedMethods: [GET, HEAD]

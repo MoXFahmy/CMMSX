@@ -154,6 +154,30 @@ export type TechBundle = {
   };
 };
 
+/**
+ * The phone's map (GET /api/tech/map, 0.42.0), kept beside the bundle and places for offline use. Rows are the server's tuples (docs/API.md);
+ * `src` is where a point came from (`SRC` in map/layers.ts). Jobs list every job of the bundle, with null lat, lng and src when it has no point.
+ */
+export type TechMapJob = [workOrderId: string, lat: number | null, lng: number | null, src: number | null, fromKm: number | null, toKm: number | null, linear: boolean];
+/** A round's visible asset, by sequence; null lat, lng and src when it has no point. */
+export type TechMapRoundAsset = [workOrderId: string, assetId: string, lat: number | null, lng: number | null, src: number | null];
+/** An asset with a position of its own (a linear asset's first line point counts). */
+export type TechMapAsset = [assetId: string, lat: number, lng: number, linear: boolean];
+/** A location or site with a position of its own. */
+export type TechMapPlace = [id: string, lat: number, lng: number];
+export type TechMapLine = [assetId: string, startKm: number, endKm: number, points: [number, number][]];
+/** My latest check-in on a job: when, how far from the job's point, whether it was near. Never a position. */
+export type TechMapCheckIn = [workOrderId: string, at: string, distanceM: number, near: boolean];
+export type TechMapData = {
+  styleUrl: string;
+  checkIn: { on: boolean; radiusM: number };
+  /** What I may do from the map: set an asset's or a location's position, check in. */
+  can: { assetPosition: boolean; locationPosition: boolean; checkIn: boolean };
+  jobs: TechMapJob[]; roundAssets: TechMapRoundAsset[];
+  assets: TechMapAsset[]; locations: TechMapPlace[]; sites: TechMapPlace[]; lines: TechMapLine[];
+  checkIns: TechMapCheckIn[];
+};
+
 /** The assets, locations and meters of my sites (GET /api/tech/places), for scanning offline. */
 export type TechPlaces = {
   /** 0.29.5: the names of my sites (an older cached copy lacks it). */

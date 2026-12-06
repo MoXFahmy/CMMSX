@@ -9,6 +9,9 @@ import { SecuritySettings } from './SecuritySettings';
 import { ActivityLog } from './ActivityLog';
 import { StorageSettings } from './StorageSettings';
 import { ApiKeysSettings } from './ApiKeysSettings';
+import { DevicesSettings } from './DevicesSettings';
+import { MapsSettings } from './MapsSettings';
+import { organizationBody, takeSaved } from './organizationBody';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
 import { useEffect, useRef, useState } from 'react';
@@ -95,6 +98,7 @@ export function SettingsPage() {
     { value: 'contract-types', label: t('contracts.types'), show: can(P.contractsView) },
     { value: 'contracts', label: t('contracts.title'), show: can(P.settingsManage) },
     { value: 'users', label: t('settings.users'), show: can(P.usersManage) },
+    { value: 'devices', label: t('phones.title'), show: can(P.usersManage) },
     { value: 'roles', label: t('settings.roles'), show: can(P.usersManage) },
     { value: 'api-keys', label: t('apiKeys.title'), show: can(P.usersManage) },
     { value: 'security', label: t('security.title'), show: can(P.settingsManage) },
@@ -123,6 +127,7 @@ export function SettingsPage() {
           kinds={[{ value: 'Away', label: t('availability.away') }, { value: 'Extra', label: t('availability.extra') }]} /></Tabs.Panel>
         <Tabs.Panel value="cancel-reasons"><LookupTable path="/cancel-reasons" bilingual="cancel-reasons" title={t('settings.cancelReasons')} newLabel={t('settings.newCancelReason')} editable={can(P.settingsManage)} /></Tabs.Panel>
         <Tabs.Panel value="users"><UserSettings /></Tabs.Panel>
+        <Tabs.Panel value="devices"><DevicesSettings /></Tabs.Panel>
         <Tabs.Panel value="roles"><RoleSettings /></Tabs.Panel>
         <Tabs.Panel value="api-keys"><ApiKeysSettings account={new URLSearchParams(window.location.search).get('account')} /></Tabs.Panel>
         <Tabs.Panel value="security"><SecuritySettings editable={can(P.settingsManage)} /></Tabs.Panel>
@@ -160,7 +165,7 @@ function OrganizationSettings() {
   const lastChanged = useLastChanged('Tenant', ORGANIZATION_KEYS, { enabled: editable });
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<{ name: string; slug: string; settings: TenantSettings }>('/settings') });
   const form = useForm<{ name: string; settings: TenantSettings }>({ initialValues: { name: '', settings: {} as TenantSettings } });
-  useEffect(() => { if (data) { form.setValues({ name: data.name, settings: data.settings }); form.resetDirty(); } /* eslint-disable-next-line */ }, [data]);
+  useEffect(() => { takeSaved(form, data && { name: data.name, settings: data.settings }); /* eslint-disable-next-line */ }, [data]);
   const sample = useMutation({
     mutationFn: () => post<{ created: number }>('/settings/sample-data'),
     onSuccess: (r) => { notifySuccess(t('dashboard.sampleLoaded', { count: r.created })); void qc.invalidateQueries(); },
@@ -170,9 +175,10 @@ function OrganizationSettings() {
   const s = form.values.settings;
   const submit = form.onSubmit(async (v) => {
     try {
-      // E-mail settings belong to the Notifications tab: keep what is saved now, not what this form loaded.
+      // E-mail settings belong to the Notifications tab and Maps to its own card: keep what is saved now, not what this form loaded.
       const now = await get<{ settings: TenantSettings }>('/settings');
-      await put('/settings', { ...v, settings: { ...v.settings, emailEnabled: now.settings.emailEnabled, disabledEmails: now.settings.disabledEmails, emailRecipients: now.settings.emailRecipients } });
+      await put('/settings', organizationBody(v, now));
+      form.resetDirty(v); // saved: clean, so the fresh copy below is taken (takeSaved)
       notifySuccess(t('common.saved')); await refresh(); await qc.invalidateQueries({ queryKey: ['settings'] }); await qc.invalidateQueries({ queryKey: [LAST_CHANGED] });
     } catch (e) { handleFormError(form, e); }
   });
@@ -186,6 +192,7 @@ function OrganizationSettings() {
     </SimpleGrid>
   );
   return (
+    <>
     <form onSubmit={submit}>
       <Stack maw={760}>
         <Card><Stack>
@@ -280,6 +287,9 @@ function OrganizationSettings() {
         )}
       </Stack>
     </form>
+    {/* Outside the form: its own Save (and Enter in its box) must never submit the Organization form around it. */}
+    <Stack maw={760} mt="md"><MapsSettings /></Stack>
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Maps;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -11,12 +12,13 @@ public static class ImportWorkbook
     public const int MaxExportRows = ImportRun.MaxRowsPerSheet;
 
     /// <summary>Every sheet with its headings only (custom fields included), in the request's language, and a Help sheet.</summary>
-    public static async Task<byte[]> TemplateAsync(CmmsDbContext db, CancellationToken ct)
+    public static async Task<byte[]> TemplateAsync(CmmsDbContext db, MapOptions maps, CancellationToken ct)
     {
         ImportSheets.Organization = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
         var fields = await db.CustomFields.AsNoTracking().Where(f => f.EntityType == "Asset").OrderBy(f => f.SortOrder).ToListAsync(ct);
-        var sheets = Defs(fields).Select(d => new ExportSheet(d.Name, Columns(d), [])).ToList();
-        sheets.Add(Help(Defs(fields), []));
+        var defs = Defs(fields, MapSwitch.IsOn(maps, ImportSheets.Organization!));
+        var sheets = defs.Select(d => new ExportSheet(d.Name, Columns(d), [])).ToList();
+        sheets.Add(Help(defs, []));
         return TableExport.Xlsx(sheets);
     }
 
@@ -24,11 +26,11 @@ public static class ImportWorkbook
     /// Every sheet filled with the organization's records (not deleted ones; inactive ones too), with codes rather than
     /// names, so it imports back with no changes. At most 5,000 rows a sheet; the Help sheet names any sheet cut off.
     /// </summary>
-    public static async Task<byte[]> CurrentAsync(CmmsDbContext db, ITenantContext ctx, CancellationToken ct)
+    public static async Task<byte[]> CurrentAsync(CmmsDbContext db, ITenantContext ctx, MapOptions maps, CancellationToken ct)
     {
         var c = await ImportRun.ContextAsync(db, ctx, ct);
         ImportSheets.Organization = c.Settings;
-        var defs = Defs(c.AssetFields);
+        var defs = Defs(c.AssetFields, MapSwitch.IsOn(maps, c.Settings));
         var cut = new List<string>();
         var sheets = new List<ExportSheet>();
         foreach (var def in defs)
@@ -82,8 +84,10 @@ public static class ImportWorkbook
     public static (List<Dictionary<string, object?>> Rows, bool Cut) WholeTasks(List<Dictionary<string, object?>> rows, int max) => WholeLists(rows, max, "taskCode");
 
     /// <summary>The sheets of the full template and data download. The specification sheet is its own download, per category.</summary>
-    private static List<SheetDef> Defs(IReadOnlyList<Core.Assets.CustomFieldDefinition> fields) =>
-        ImportSheets.All.Where(d => d.Key != "Specifications").Select(d => d.Key == "Assets" ? SheetImporters.AssetSheet(fields) : d).ToList();
+    /// <remarks>0.42.0: without <paramref name="mapsOn"/> the position, chainage and line columns are left out (a file that has them is still read).</remarks>
+    private static List<SheetDef> Defs(IReadOnlyList<Core.Assets.CustomFieldDefinition> fields, bool mapsOn) =>
+        ImportSheets.All.Where(d => d.Key != "Specifications").Select(d => d.Key == "Assets" ? SheetImporters.AssetSheet(fields) : d)
+            .Select(d => mapsOn ? d : d with { Columns = d.Columns.Where(c => !ImportSheets.MapColumns.Contains(c.Key)).ToList() }).ToList();
 
     /// <summary>
     /// The specification sheet of one category (0.32.0): its assets, by asset number, with their brand, model, serial number, "Also on the plate"

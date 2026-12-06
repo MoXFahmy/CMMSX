@@ -411,6 +411,25 @@ While they run, check these, one at a time. Each is a way the first AWS run can 
 
 If a check or import fails, the job's error is on the client's page; the CloudWatch streams say which stage.
 
+## Maps (0.42.0)
+
+Maps need a map background, set by two options of the app in `infra/aws/cmms.yml` (not stack parameters, not secrets):
+
+| Option | Set to now | Meaning |
+|---|---|---|
+| `Maps__StyleUrl` | `https://tiles.openfreemap.org/styles/liberty` | The MapLibre style address. Blank = maps are not set up and every page keeps the earlier security policy. |
+| `Maps__Hosts` | `https://tiles.openfreemap.org` | The `https://` origins (space-separated, no path, no wildcard) the pages may load the style, tiles and fonts from. They join the content security policy. |
+
+- **A bad value stops startup.** If a host is not an `https://` origin, or the style address is not on one of the hosts, the app does not start and its log says so, so the deploy fails instead of users finding a broken map.
+- To use another provider (MapTiler, a self-hosted style), change both values and deploy. No code changes, but **a `Maps__Hosts` change needs two cache
+  steps**, because the map's worker is cached with the security policy it was first served with: after the deploy, invalidate
+  `/tech/maplibre-gl-worker-*` in CloudFront (`aws cloudfront create-invalidation --distribution-id <id> --paths '/tech/maplibre-gl-worker-*'`; the worker
+  is only built under `/tech/`), and ship the change with a release that bumps `MAP_CACHE` in `web/public/tech-sw.js`, since phones keep their copy of the
+  worker until that name changes ([MAPS.md](MAPS.md#the-map-background-and-its-options)).
+- **CloudFront.** The map's worker is built with a content hash in its name under `/tech/` (not `/assets/`). `cmms.yml` has a cache behaviour `/tech/maplibre-gl-worker-*` (CachingOptimized, compressed) so it is cached like the assets. The glyph files under `/map-glyphs/*` keep the default behaviour.
+- **Migration.** `Maps0420` is additive and runs on start; existing organizations get maps **off**. Turning them on is each organization's choice ([MAPS.md](MAPS.md)).
+- The Android app needs a new version for GPS only.
+
 ## Sending e-mail
 
 CMX e-mails requesters, technicians, approvers and suppliers through **Amazon SES**. The app's role is allowed to

@@ -27,6 +27,8 @@ public static class NameColumns
         (typeof(WorkOrderComment), nameof(WorkOrderComment.UserName), nameof(WorkOrderComment.UserId)),
         (typeof(WorkOrderStatusChange), nameof(WorkOrderStatusChange.ChangedByName), nameof(WorkOrderStatusChange.ChangedById)),
         (typeof(WorkOrderGroupComment), nameof(WorkOrderGroupComment.UserName), nameof(WorkOrderGroupComment.UserId)),
+        // 0.42.0: the technician's name on a check-in (the id beside it is an employee id, not a user id, so the text is replaced where it matches).
+        (typeof(WorkOrderCheckIn), nameof(WorkOrderCheckIn.EmployeeName), null),
         (typeof(WorkOrderCodeCheck), nameof(WorkOrderCodeCheck.ReviewedByName), nameof(WorkOrderCodeCheck.ReviewedById)),
         (typeof(CodeCheckRun), nameof(CodeCheckRun.RequestedByName), nameof(CodeCheckRun.RequestedById)),
         (typeof(WorkRequest), nameof(WorkRequest.RequesterName), null),

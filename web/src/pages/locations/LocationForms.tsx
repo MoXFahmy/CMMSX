@@ -3,15 +3,20 @@ import { useForm } from '@mantine/form';
 import { CostCentrePicker } from '@/components/CostCentrePicker';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { get, post, put } from '@/api/client';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
 import type { WorkingDay } from '@/components/workingHours';
 import { LOCATION_TYPES, type LocationDetail, type Site } from '@/api/types';
+import { isPosition, type LatLng } from '@/map/geo';
+import { mapsOn } from '@/map/mapsOn';
+import { positionLine, roughNote, samePair } from '@/map/position';
+import { PositionButtons } from '@/pages/map/PositionButtons';
+import { locationBody, type LocationValues } from './locationBody';
 import { P, useAuth } from '@/auth/AuthContext';
 import { LAST_CHANGED, useLastChanged } from '@/pages/settings/useLastChanged';
 import { locationOptions, useHierarchy } from '@/components/LocationPicker';
-import { handleFormError, notifySuccess } from '@/components/utils';
+import { fmtDate, handleFormError, notifySuccess } from '@/components/utils';
 import { listItems } from '@/components/listLabels';
 import { requestRecipientOptions } from '@/pages/settings/recipientOptions';
 
@@ -20,6 +25,8 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
   const { terms } = useAuth();
   const qc = useQueryClient();
   const { me, can } = useAuth();
+  const maps = mapsOn(me);
+  const [picking, setPicking] = useState(false);
   // "Last changed by" for this site's own settings, from the activity log (0.30.0); only for those who may read the log.
   const lastChanged = useLastChanged('Site', ['site.*'], { entityId: site?.id, enabled: opened && !!site && can(P.settingsManage) });
   const blankSettings = { assetNumberPrefix: '', workOrderNumberPrefix: '', workRequestNumberPrefix: '', purchaseOrderNumberPrefix: '', defaultStoreId: null as string | null,
@@ -63,7 +70,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
     } catch (e) { handleFormError(form, e); }
   });
   return (
-    <Modal opened={opened} onClose={onClose} title={site ? t('locations.editSite') : t('locations.newSite')} size="lg">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!picking} title={site ? t('locations.editSite') : t('locations.newSite')} size="lg">
       <form onSubmit={submit}>
         <Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -80,6 +87,10 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
             <NumberInput label={t('locations.latitude')} decimalScale={6} min={-90} max={90} {...form.getInputProps('latitude')} />
             <NumberInput label={t('locations.longitude')} decimalScale={6} min={-180} max={180} {...form.getInputProps('longitude')} />
           </SimpleGrid>
+          {maps && <PositionButtons hasPosition={false} siteId={site?.id} onPicking={setPicking}
+            start={isPosition(Number(form.values.latitude), Number(form.values.longitude)) && form.values.latitude !== '' && form.values.longitude !== ''
+              ? { lat: Number(form.values.latitude), lng: Number(form.values.longitude) } : null}
+            onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng })} />}
           <Textarea label={t('common.notes')} autosize minRows={2} {...form.getInputProps('notes')} />
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Accordion variant="contained" chevronPosition="left">
@@ -125,13 +136,16 @@ type LocInit = { siteId: string; parentId?: string | null };
 
 export function LocationFormModal({ opened, onClose, location, init, onSaved }: { opened: boolean; onClose: () => void; location?: LocationDetail | null; init?: LocInit; onSaved?: (id: string) => void }) {
   const { t } = useTranslation();
-  const { terms } = useAuth();
+  const { terms, me } = useAuth();
   const qc = useQueryClient();
   const { data: h } = useHierarchy();
-  const form = useForm({
+  const maps = mapsOn(me);
+  const [picking, setPicking] = useState(false);
+  const form = useForm<LocationValues>({
     initialValues: {
       siteId: '' as string | null, parentId: null as string | null, code: '', name: '', type: 'Space' as string | null, criticality: 'Medium' as string | null,
       description: '', notesToTechnician: '', nameAr: '', notesToTechnicianAr: '', latitude: '' as number | '', longitude: '' as number | '', isActive: true, costCentreId: null as string | null,
+      positionSource: null, positionAccuracyM: null,
     },
   });
   useEffect(() => {
@@ -139,15 +153,23 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
     form.setValues(location ? {
       siteId: location.siteId, parentId: location.parentId ?? null, code: location.code, name: location.name, type: location.type, criticality: location.criticality,
       description: location.description ?? '', notesToTechnician: location.notesToTechnician ?? '', nameAr: location.nameAr ?? '', notesToTechnicianAr: location.notesToTechnicianAr ?? '', latitude: location.latitude ?? '', longitude: location.longitude ?? '', isActive: location.isActive,
-      costCentreId: location.costCentreId ?? null,
-    } : { siteId: init?.siteId ?? null, parentId: init?.parentId ?? null, code: '', name: '', type: init?.parentId ? 'Room' : 'Building', criticality: 'Medium', description: '', notesToTechnician: '', nameAr: '', notesToTechnicianAr: '', latitude: '', longitude: '', isActive: true, costCentreId: null });
+      costCentreId: location.costCentreId ?? null, positionSource: location.positionSource ?? null, positionAccuracyM: location.positionAccuracyM ?? null,
+    } : { siteId: init?.siteId ?? null, parentId: init?.parentId ?? null, code: '', name: '', type: init?.parentId ? 'Room' : 'Building', criticality: 'Medium', description: '', notesToTechnician: '', nameAr: '', notesToTechnicianAr: '', latitude: '', longitude: '', isActive: true, costCentreId: null, positionSource: null, positionAccuracyM: null });
     form.resetDirty();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, location, init?.siteId, init?.parentId]);
   const siteId = form.values.siteId;
+  // 0.42.0: how the position was set, and where the map dialog starts (the own point, else the one the place uses now).
+  const own = form.values.latitude !== '' && form.values.longitude !== '' && isPosition(Number(form.values.latitude), Number(form.values.longitude));
+  const here: LatLng | null = own ? { lat: Number(form.values.latitude), lng: Number(form.values.longitude) } : location?.position ? { lat: location.position.lat, lng: location.position.lng } : null;
+  const untouched = samePair(form.values, location) && form.values.positionSource === (location?.positionSource ?? null);
+  const positionText = own ? positionLine({ positionSource: form.values.positionSource, positionAccuracyM: form.values.positionAccuracyM, positionSetAt: untouched ? location?.positionSetAt : null }, t, fmtDate) : null;
+  const rough = own ? roughNote(form.values, t) : null;
+  /** Typing in a box is a typed position (no accuracy). */
+  const typed = (field: 'latitude' | 'longitude', v: number | string) => form.setValues({ [field]: v, positionSource: 'Typed', positionAccuracyM: null } as Partial<LocationValues>);
   const parentOpts = useMemo(() => locationOptions(h?.locations ?? [], siteId, location?.id), [h, siteId, location?.id]);
   const submit = form.onSubmit(async (v) => {
-    const body = { ...v, latitude: v.latitude === '' ? null : v.latitude, longitude: v.longitude === '' ? null : v.longitude, managesCostCentre: true, rowVersion: location?.rowVersion };
+    const body = locationBody(v, { maps, loaded: location, rowVersion: location?.rowVersion });
     try {
       const r = location ? await put<{ id: string }>(`/locations/${location.id}`, body) : await post<{ id: string }>('/locations', body);
       notifySuccess(t('common.saved'));
@@ -158,7 +180,7 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
     } catch (e) { handleFormError(form, e); }
   });
   return (
-    <Modal opened={opened} onClose={onClose} title={location ? t('locations.editLocation') : t('locations.newLocation')} size="lg">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!picking} title={location ? t('locations.editLocation') : t('locations.newLocation')} size="lg">
       <form onSubmit={submit}>
         <Stack>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
@@ -182,9 +204,16 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
           <Textarea label={t('locations.notesToTechnician')} description={t('locations.notesToTechnicianHint')} autosize minRows={2} {...form.getInputProps('notesToTechnician')} />
           <Textarea label={t('bilingual.notesAr')} dir="rtl" autosize minRows={2} {...form.getInputProps('notesToTechnicianAr')} />
           <SimpleGrid cols={2}>
-            <NumberInput label={t('locations.latitude')} decimalScale={6} {...form.getInputProps('latitude')} />
-            <NumberInput label={t('locations.longitude')} decimalScale={6} {...form.getInputProps('longitude')} />
+            <NumberInput label={t('locations.latitude')} decimalScale={6} {...form.getInputProps('latitude')} onChange={(v) => typed('latitude', v)} />
+            <NumberInput label={t('locations.longitude')} decimalScale={6} {...form.getInputProps('longitude')} onChange={(v) => typed('longitude', v)} />
           </SimpleGrid>
+          {maps && <>
+            {positionText && <Text fz="sm" c="dimmed">{positionText}</Text>}
+            {rough && <Text fz="xs" c="dimmed">{rough}</Text>}
+            <PositionButtons gps start={here} onPicking={setPicking} siteId={siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
+              onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng, positionSource: p.source, positionAccuracyM: p.accuracyM })}
+              onClear={() => form.setValues({ latitude: '', longitude: '', positionSource: null, positionAccuracyM: null })} />
+          </>}
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack>

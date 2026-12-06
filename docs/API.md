@@ -83,6 +83,13 @@ Imports run in the background (see Settings › Import). `POST /api/import/check
 holds the counts and problems, `GET /api/import/jobs/{id}/problems` the problem rows. Up to 20,000 rows in one file,
 25 MB. Their changes show the source **Import**.
 
+**Position columns (0.42.0).** The Sites and Locations sheets have `latitude` and `longitude`; the Assets sheet has those and `startChainageKm`,
+`endChainageKm` and `line` (the points as `lat,lng; lat,lng`, 6 decimals, for example `30.044400,31.235700; 30.046000,31.250000`). The template
+(`GET /api/import/template`) and the download of current data (`GET /api/import/current`) carry these columns only while maps are on for the
+organization; a file that has them is read whatever the switch says. A blank cell keeps what is stored, and a pair that repeats the stored one (to 5
+decimals) is no change, so a downloaded file imports back untouched. A changed location or asset pair is saved with the source `Import`. The same
+rules as the forms apply (ranges, both halves, 0, 0, chainage, 2 to 1,000 line points); a row that breaks one is a problem row.
+
 ## Power BI and other BI tools (0.36.0)
 
 A read-only **feed** gives flat tables as JSON or CSV for Power BI, Excel Power Query and similar tools. It is the same API, read with a key, so
@@ -234,6 +241,7 @@ the settings need `settings.manage`. Keys follow the inventory endpoints' rules,
 | `POST /api/stock-level-changes/{id}/reject` | `{ reason }` (required, up to 500). Same rules as approving; the proposer is told to withdraw instead. |
 | `POST /api/stock-level-changes/{id}/withdraw` | The proposer withdraws their waiting change. |
 | `GET /api/settings/stock`, `PUT /api/settings/stock` | `{ serviceLevels, historyMonths (6 to 36), defaultLeadTimeDays (1 to 365), orderCoverDays (7 to 365), orderingCost (empty or 0 or more), holdingRatePercent (1 to 100), slowMovingDays (30 to 730, at most historyMonths × 30), obsoleteDays (more than slowMovingDays, up to 1825), criticalSpareMinimum (1 to 100), unlinkedClass, needsApproval }`. The PUT needs **all four** service levels (`Low`, `Medium`, `High`, `Critical`), each one of 90, 95, 97.5, 98, 99 or 99.5, and every other field except `orderingCost`, which may be left empty. It does not recalculate. |
+| `settings.maps` (in `GET /api/settings` and `PUT /api/settings`) | `{ on, checkIn, checkInRadiusM }` (0.42.0). `on` shows the map, positions and linear assets; it counts only when the server also has a map style (`/api/auth/me` `maps.styleUrl`). Turning `on` from off answers 400 "Maps aren't set up on this server." when the server has no style; turning it off is always allowed, and an organization already on can still save. `checkIn` lets a technician check in at a job; `checkInRadiusM` is 50 to 2,000 (400 "Check-in distance must be between 50 and 2,000 m."). Organizations made by self sign-up start with `on` true and `checkIn` false; every other way an organization is made starts with `on` false. A body without `maps` saves it as off. |
 
 **`status` of a change** is `Proposed`, `Applied`, `Rejected` or `Withdrawn`. **`result` of a line** is `Pending`, `Applied`, `SkippedChanged` (the level was
 edited after the proposal, so it was left alone) or `SkippedGone` (the level was removed).
@@ -494,6 +502,7 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
   - The work order's `planned` gains `toolHours` and `toolCost`, and `planned.totalCost` includes the tool cost.
 - `GET /api/work-orders/{id}` has `qualifications { needed, gaps, banner, ownIds }`. `ownIds` is the work order's own qualification list exactly as stored, inactive ids and ids a required permit type also needs included. `needed` is the merged view and can show an own id under another source or not at all, so a client that changes the own list (`PUT /api/work-orders/{id}/qualifications`, which replaces it with the ids sent) must start from `ownIds`, never from `needed`.
 - `GET /api/auth/me` has `toolParts`: true once any part is a tool (the Inventory page shows its Tools button only then).
+- `GET /api/auth/me` has `maps` (0.42.0): `{ styleUrl }`, the map background this server uses, or null when maps are not set up on it. Maps are on for an organization when `maps` has a style **and** `tenant.settings.maps.on` is true. The answers under `/api/map` and `/api/tech/map` are compressed (Brotli, or gzip); nothing else is.
 - `GET /api/parts/lookup` takes `tool=true` (0.41.0): only tool parts (`isTool`), whether or not they have units yet. Without it every active part is listed.
 - `GET /api/qualifications` and `GET /api/crew-types`, their single answers and their save answers return `name` (as stored, English) and `nameAr` for editing, whatever the reader's language; a crew type's nested `qualifications[].name` is in the reader's language.
 - `GET /api/planning/board` takes `qualificationId` (only the people holding it on every shown day; an inactive or deleted qualification matches no one) and answers `teams: [{ id, name, leadEmployeeId,
@@ -508,6 +517,90 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
   - `tool-use` (category Inventory, `inventory.view`; params `range`, `siteId`): the checkouts that went out in the period, on the reader's sites. Columns:
     `tool`, `unit`, `store`, `heldBy`, `workOrder`, `out`, `dueBack`, `back`, `hours`, `rate`, `charge`, `state` (Returned, Overdue, Lost or Checked out).
     `hours` is the checkout's own time used; `rate` and `charge` come from its cost line, so a return on closed work, which isn't charged, shows its hours but no rate or charge.
+
+## Positions and linear assets (0.42.0)
+
+Sites, locations and assets can carry a position: WGS 84 decimal degrees, latitude -90 to 90, longitude -180 to 180. **0, 0 is no position.** The API
+accepts positions, chainage and lines whether or not maps are on for the organization. All of it is additive: a body without the new fields changes
+nothing, and a value is checked only when it changes, so a record with an old out-of-range or 0, 0 value still saves.
+
+| Call | What changes |
+|---|---|
+| `POST /api/sites`, `PUT /api/sites/{id}` | `latitude` and `longitude` as before, with the same range checks. A changed pair is also refused with one half only ("Enter both latitude and longitude, or neither.") or at 0, 0 ("0, 0 is in the sea. Leave the position empty if you don't know it."). |
+| `POST /api/locations`, `PUT /api/locations/{id}` | Take `positionSource` (`Typed`, `Map`, `Gps` or `Import`), `positionAccuracyM` and `managesPosition`. `latitude` and `longitude` are assigned as before (send the stored pair back to keep it); a changed pair is checked (ranges, both halves, 0, 0). With `managesPosition: true` the source comes from the body: a source sent is kept; with none sent, a changed pair is `Typed`, and an unchanged pair keeps all three stored values (source, accuracy and time), so a position saved before 0.42.0, which has no source, round-trips without being relabelled or dated. The accuracy is kept only for `Gps`, in whole metres (over 100 m is refused on `positionAccuracyM`: "Your phone's position is only good to {0} m. Try outside, or pick on the map."), and `positionSetAt` moves when the pair or the source changes. A cleared pair clears all three. Without the flag, a changed pair is recorded as `Typed` with no accuracy, a cleared one has none of the three, and an unchanged one keeps them. |
+| `GET /api/locations/{id}` | Adds `positionSource`, `positionAccuracyM`, `positionSetAt` and `position`. |
+| `POST /api/assets`, `PUT /api/assets/{id}` | Take `latitude`, `longitude`, `positionSource` and `positionAccuracyM` (whole metres) with `managesPosition: true` (the source, accuracy and time follow exactly the rule of the location row above, including an unchanged pair keeping what is stored), and `startChainageKm`, `endChainageKm` and `linePoints` with `managesLinear: true`. Without a flag that part stays as it is. Chainage is in km, 0 to 99,999.999, kept to 3 decimals: both ends or neither ("Enter both the start and the end, or neither."), the end after the start ("The end must be after the start."); an asset with both is linear. `linePoints` is `[[lat, lng], …]`, 2 to 1,000 points ("A line needs 2 to 1,000 points.", "Each line point needs a valid latitude and longitude."), kept with 6 decimals and only while both ends are set: clearing the ends clears the line, and a body that manages the linear part sends the line every time (left out = no line). |
+| `GET /api/assets/{id}` | Adds `latitude`, `longitude`, `positionSource`, `positionAccuracyM`, `positionSetAt`, `startChainageKm`, `endChainageKm`, `linePoints` (an array of `[lat, lng]` pairs, or null) and `position`. |
+| `POST /api/work-orders`, `PUT /api/work-orders/{id}` | Take `latitude`, `longitude` (the spot tapped on the map), `chainageFromKm` and `chainageToKm` (where along a linear asset the work is) with `managesSpot: true`. Without the flag that part stays as it is, and a new job has none. Chainage is in km, kept to 3 decimals: To needs From ("Enter From when you enter To."), the end after the start ("The end must be after the start."), only on a linear asset ("Chainage is only for linear assets.") and within its ends ("Chainage must be between {start} and {end} km.", e.g. 0.000 and 12.500). The spot is checked as a position (ranges, both halves, 0, 0) when it changed; chainage when it or the job's asset changed, so a job with an old value outside the asset's ends still saves. |
+| `GET /api/work-orders/{id}`, `GET /api/work-requests/{id}` | Add `latitude`, `longitude`, `chainageFromKm` and `chainageToKm`. |
+| `GET /api/work-orders`, `GET /api/work-orders/export` | Each item adds `chainage`: `"7.250"`, `"3.100–3.400"` or null. The export has a `chainage` column; it is among the default columns (no `c`) only while maps are on for the organization. |
+| `POST /api/work-requests` | Takes the same four with `managesSpot: true`, under the same rules. Approving the request, by hand or through an auto-approving request type, copies the four to its work order. |
+| Checklist follow-ups | A follow-up work order or request raised from a job's checklist copies the job's spot and chainage when it is on the job's asset; one on another asset has none. |
+| `POST /api/tech/actions` | The `workorder.create` and `request.create` payloads take `latitude`, `longitude`, `chainageFromKm` and `chainageToKm` (no flag: sending any of them sets all four), under the same rules; a refused value rejects the change with its message. Without them the answers are as before. |
+| `GET /api/assets/{id}/defects` | `assets.view`. The defects strip of a linear asset: `{ startKm, endKm, items }`, each item `[kind, id, number, title, fromKm, toKm, status, closed]` with `kind` `workOrder` or `request` and `status` the status name, ordered by `fromKm`. Work (with `workorders.view`) that is Open, InProgress or OnHold, or Completed or Closed in the last 12 months (`closed: true`, shown grey), never Cancelled. Requests only while New, and only those the caller's requests list shows (their own, or all with `requests.view` or `requests.manage`). Only items with a chainage. A non-linear asset answers null ends and no items; an asset the caller can't see is 404. |
+
+**`position`** is where the record shows on the map, or null: `{ lat, lng, src, from }`, the point rounded to 5 decimals. `src` says where the point
+came from: 1 a job's own spot, 2 a job's chainage on its line, 3 the asset's own position (or a linear asset's first line point), 4 its parent asset's
+(up to 10 levels up), 5 a location's (its own location or the nearest place above it with a position), 6 its site's. `from` names what an inherited
+point came from (the parent asset's number, the location's or the site's name); it is null for an asset's own point. The chain reads only what the
+caller can see: the climb through parent assets ends at a parent asset they can't see (the chain goes on with the asset's location), and a place
+above their branch or a site they can't see is skipped.
+
+## Map answers (0.42.0)
+
+What the map page reads. While maps are off for the organization, or the server has no map style, each answers 404 "Maps are off.". Every answer
+keeps to the caller's sites and branches: what they can't see is neither a point, nor counted on a square, nor counted in `notOnMap`. Points are
+arrays (tuples) to keep answers small, coordinates are rounded to 5 decimals, answers carry an `ETag` (send it back in `If-None-Match` for a 304)
+and are compressed (Brotli or gzip, as the caller accepts). An answer over its cap holds the first rows by number and says `truncated: true`.
+
+| Call | Answer |
+|---|---|
+| `GET /api/map/assets?siteId=&colour=status\|health` | `assets.view`. `{ points, places, lines, notOnMap, truncated }` for the assets that are not Disposed (spare units in stock are left out, as in the site and location counts), optionally of one site. `points`: `[id, number, lat, lng, status, band]` for assets with a position of their own or (linear) a first line point, by number, at most 30,000; `status` is the status name, `band` the health band (`good`, `fair`, `poor`, `veryPoor`, `failing`) with `colour=health` and a score, else null. Every other asset is counted once in `places`, `[kind, id, name, lat, lng, count]` with `kind` `location` or `site`: on the nearest location up its location's path with a position (its own first), else on its site when the site has one; sites first, then by name, at most 10,000. The rest are counted in `notOnMap`, so points, square counts and `notOnMap` add up to the caller's assets. `lines`: `[id, number, startKm, endKm, points, defects]` for linear assets with a valid line, by number, at most 2,000 lines and 200,000 line points; `points` is the line as stored; `defects` is `[workOrderId, number, fromKm, toKm]` for open work (Open, InProgress, OnHold) with a chainage on that asset, by `fromKm`, and empty without `workorders.view`. |
+| `GET /api/map/work?siteId=&due=overdue\|today\|week\|all&type=&priority=&tradeId=&teamId=&employeeId=&unassigned=true` | `workorders.view`. `{ points, rounds, notOnMap, truncated }` for open work (Open, InProgress, OnHold). `due` counts against the organization's today: `overdue` due before today, `today` due today, `week` due today through 7 days from today, `all` (the default) everything. `type` and `priority` take comma lists of names; `employeeId` is among the assignees; `unassigned=true` has none. `points`: `[id, number, lat, lng, status, priority, dueDate, overdue, assigned, src]` by number, at most 5,000; `dueDate` is `yyyy-MM-dd` or null; `overdue` is due before today; `assigned` has an assignee; `src` as in `position` above (the job's spot, its chainage on its asset's line, its asset's chain or for a round its first round asset's, its location's, its site's). Jobs without a point are counted in `notOnMap`. `rounds`: `[workOrderId, assetId, sequence, lat, lng]` for each asset of a round in the answer that has a point, by sequence. |
+| `GET /api/map/permits?siteId=` | `workorders.view`. `{ points, notOnMap, truncated }` for live permits (Requested, Approved, Issued, Suspended) the caller can see (as their work orders). `points`: `[permitId, number, workOrderId, lat, lng, status, validTo, src]` at their work order's point, by number, at most 2,000; permits whose work order has no point are counted in `notOnMap`. |
+| `GET /api/map/near?lat=&lng=` | `assets.view`. What a report from the map suggests for a tapped point: `{ assets, location, site }`. `assets`: up to 5 `{ id, number, name, distanceM }` with a position of their own within 100 m, nearest first (not Disposed). `location`: the nearest `{ id, name, distanceM }` with a position of its own within 500 m, or null. `site`: the nearest of the caller's sites with a position, else their only site, else null, as `{ id, name }`. A point without both halves, out of range or at 0, 0 is a 400 with the position text. |
+| `GET /api/tech/map` | `workorders.view`. The phone's map, beside the bundle, places and stock (which don't change): `{ styleUrl, checkIn: { on, radiusM }, can: { assetPosition, locationPosition, checkIn }, jobs, roundAssets, assets, locations, sites, lines, checkIns }`. A person not linked to an employee gets the bundle's 404. `can` is what the person may do from the map (`assets.edit`, `locations.manage`, `workorders.execute`). `jobs`: `[workOrderId, lat, lng, src, fromKm, toKm, linear]` for every job of the bundle, in its order, with null `lat`, `lng` and `src` when the job has no point (`src` as in `position`). `roundAssets`: `[workOrderId, assetId, lat, lng, src]` for each visible asset of a round, by sequence. With `assets.view`, else empty: `assets` `[assetId, lat, lng, linear]` (own positions, not Disposed, no spare units in stock, by number, at most 30,000), `locations` `[locationId, lat, lng]` and `sites` `[siteId, lat, lng]` with a position of their own, and `lines` `[assetId, startKm, endKm, points]` (capped as on the map page), all of the employee's sites (every site when the employee has none). `checkIns`: `[workOrderId, at, distanceM, near]`, the person's latest check-in on each job. Versioned and compressed like the map answers. |
+| `GET /api/work-orders/{id}/check-ins` | `workorders.view`. A job's check-ins, newest first: `[{ id, at, employeeName, distanceM, accuracyM, near, pointSource }]`; `distanceM` and `accuracyM` are whole metres; `pointSource` is what the distance was measured to (`Spot`, `Chainage`, `Asset`, `ParentAsset`, `Location`, `Site`). A check-in never holds a position. A job the caller can't see is 404. Answers whether or not maps are on. |
+
+**The phone's map changes.** `POST /api/tech/actions` takes two more kinds, queued offline and answered once like the others:
+
+- `position.set`, payload `{ kind, id, latitude, longitude, accuracyM }`: the phone's GPS position for an asset (`kind` `asset`, needs `assets.edit`) or
+  a location (`location`, needs `locations.manage`); any other kind, or a record the person can't see, is rejected "Not found.". The accuracy is
+  required, in whole metres (0 to 100; clients round a fraction up; over 100 is rejected with the GPS text) and the point is checked as a position (ranges, both halves, 0, 0). The record gets the
+  point, source `Gps`, the accuracy and `positionSetAt` = the action's `at`; when a newer position was already saved the answer is `done` with "A newer
+  position was saved; this one was not used." and nothing changes. Accepted whether or not maps are on.
+- `checkin.add`, with `workOrderId` and payload `{ latitude, longitude, accuracyM }` (`accuracyM` in whole metres, rounded up by the client; needs `workorders.execute`): rejected "Check-in is off for your
+  organization." while check-in or maps are off when it arrives, at 0, 0 or out of range, and on a job without a point. Only the distance to the job's
+  point is kept (rounded to the metre, with the accuracy, whether it was near: within the organization's check-in distance plus the accuracy, and
+  which point it was measured to), never the position. A second check-in by the same person on the same job within 5 minutes either side is answered
+  `done` and adds nothing.
+
+**Giving jobs to a crew (area give).** `POST /api/work-orders/bulk` takes `addTeamId`, a fourth choice beside `status`, `priority` and
+`addAssigneeIds` (exactly one per call: "Choose one change to make."), under `workorders.edit`; `ids` are 1 to 500 as before. Each job, in number
+order: closed or cancelled work is skipped ("Reopen it first."), a missing id is "Not found.", and a team that isn't active or belongs to another site is
+skipped ("Choose an active team of this site."). Otherwise the job gets the team, and its active members who work at the job's site and aren't on it
+yet join, checked as `POST /api/work-orders/{id}/team-members` checks them. People already on a job stay; nothing is replaced. A job where every member
+who would join is blocked keeps its team and is skipped with the 0.41.0 sentence ("Added 0 of 2 team members. Left off: …"). A job updated with someone
+left off has a `warnings` entry with that sentence ("Added 1 of 2 team members. Left off: …"), one given a team none of whose members works at its site
+has "No team member works at this site.", and each warning about a member who was added is an entry of its own. Only the people added are told (e-mail
+and phone). The answer is the usual `{ updated, skipped, held, warnings }`.
+
+## Devices and sync health (0.42.0)
+
+The phone says what it runs and what waits on it each time it syncs; the session keeps it for the devices list.
+
+- **Headers.** `GET /api/tech/bundle` and `POST /api/tech/actions` take `X-App-Version` (the web view's version, `0.42.0` form) and `X-Pending` (changes
+  waiting to be sent, a whole number 0 to 9,999). The phone sends `X-App-Version` on every call; only these two read it.
+  The app's own version is read from its user agent (`… 4CCMMS-Android/0.42.0`). A value that isn't
+  of that form is ignored and the stored one stays; the headers are optional and an older app without them changes nothing.
+- **What is kept**, on the caller's own session: `LastSyncAt`, `AppVersion`, `ViewVersion` and `PendingActions`. It is written at most once every 5
+  minutes, or at once when a version or the waiting count changed. A request without a session (an API key) keeps nothing, and a failure to note it
+  never fails the call.
+
+| Call | What it answers |
+|---|---|
+| `GET /api/devices?appOnly=&notSyncedDays=&search=&page=&pageSize=` | `users.manage`. `{ items, total, page, pageSize }` of live sessions (not signed out, not past their expiry), by person (name), then newest use first, the support account left out. A caller limited to sites or places sees only people whose access is inside theirs, and `total` counts only those. `appOnly=true`: phone-app sessions only. `notSyncedDays=n`: never synced, or not for `n` days. `search`: the person's name or e-mail, or the device name. `pageSize` defaults to 50 and is at most 200. Each item: `{ id, userId, personName, email, deviceName, appVersion, viewVersion, createdAt, lastSeenAt, lastSyncAt, pendingActions, push, country }`; `push` says the device can be sent push notifications. |
+| `POST /api/users/{userId}/devices/{id}/sign-out` | As before; the phone's next call is answered 401 with `X-Session-Revoked: 1` and the phone signs out. |
 
 ## Examples
 

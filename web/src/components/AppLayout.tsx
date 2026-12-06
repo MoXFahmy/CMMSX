@@ -17,13 +17,14 @@ import { setLoaded } from '@/support';
 import { TwoStepNudge } from '@/components/TwoStepNudge';
 import {
   IconLayoutDashboard, IconLayoutGrid, IconMapPin, IconBox, IconClipboardText, IconTool, IconCalendarRepeat, IconPackage, IconShoppingCart,
-  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconHeartbeat, IconAlertTriangle, IconShieldLock } from '@tabler/icons-react';
+  IconChartBar, IconSettings, IconMoon, IconSun, IconChevronDown, IconUsers, IconCloudOff, IconCalendarWeek, IconStack2, IconSignature, IconFileCertificate, IconBeach, IconClockHour4, IconCoin, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconHeartbeat, IconAlertTriangle, IconShieldLock, IconMap } from '@tabler/icons-react';
 import { post } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
 import { menuModule } from './menuModules';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
 import { NameplateTracker } from '@/components/nameplate/NameplateTracker';
+import { mapsOn } from '@/map/mapsOn';
 
 type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; anyPerm?: string[]; soon?: boolean; module?: string; show?: boolean };
 
@@ -67,6 +68,8 @@ export function AppLayout() {
       { label: t('nav.assetHealth'), to: '/assets/health', icon: IconHeartbeat, ...menuModule('assets') },
       // 0.39.0: failure modes (FMEA), also part of the Assets module.
       { label: t('nav.failureModes'), to: '/failure-modes', icon: IconAlertTriangle, ...menuModule('assets') },
+      // 0.42.0: the map, while maps are on, for people who can see assets or work orders (the page shows only the layers they may see).
+      { label: t('nav.map'), to: '/map', icon: IconMap, show: mapsOn(me) && (can(P.assetsView) || can(P.woView)) },
     ] },
     { title: t('nav.maintenance'), items: [
       { label: t('nav.workRequests'), to: '/work-requests', icon: IconClipboardText, ...menuModule('work-requests') },

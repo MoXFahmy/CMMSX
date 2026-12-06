@@ -54,4 +54,29 @@ public class TechDayTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(["Holiday"], available[D(Today)].GetProperty("away").EnumerateArray().Select(x => x.GetString()));
         Assert.Equal(8m, available[D(Today.AddDays(-1))].GetProperty("hours").GetDecimal());
     }
+
+    [SkippableFact]
+    public async Task Same_day_labour_comes_out_in_id_order_so_the_bundle_is_stable()
+    {
+        Skip.IfNot(fx.Enabled);
+        var o = await OrgAsync(fx);
+        var me = await MeAsync(o);
+        var job = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/work-orders", new { title = "Pump", siteId = o.Site, type = "Corrective", priority = "Medium", assigneeIds = new[] { me } })));
+        var hoursById = new Dictionary<Guid, decimal>();
+        foreach (var h in new[] { 3m, 1m, 2m })
+            hoursById[Id(await Ok(await o.Admin.PostAsJsonAsync($"/api/work-orders/{job}/labor", new { employeeId = me, workDate = D(Today), hours = h, overtimeHours = 0m })))] = h;
+        var ids = hoursById.Keys.ToList();
+        // SQL Server orders uniqueidentifiers its own way (SqlGuid), which is what ThenBy(l => l.Id) follows.
+        var expected = ids.OrderBy(g => new System.Data.SqlTypes.SqlGuid(g)).ToList();
+
+        var first = await o.Admin.GetStringAsync("/api/tech/bundle");
+        var second = await o.Admin.GetStringAsync("/api/tech/bundle");
+        Assert.Equal(first, second);
+
+        var bundle = JsonDocument.Parse(first).RootElement;
+        var expectedHours = expected.Select(g => hoursById[g]).ToList();
+        Assert.Equal(expectedHours, bundle.GetProperty("myDay").GetProperty("labour").EnumerateArray().Select(x => x.GetProperty("hours").GetDecimal()));
+        var mine = bundle.GetProperty("jobs").EnumerateArray().Single(j => Id(j) == job).GetProperty("myLabor");
+        Assert.Equal(expectedHours, mine.EnumerateArray().Select(x => x.GetProperty("hours").GetDecimal()));
+    }
 }

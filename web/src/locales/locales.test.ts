@@ -36,6 +36,27 @@ describe('Arabic wording', () => {
   });
 });
 
+// Final review F5: a map, phone or area-give text that puts a count before a noun has its plural forms in both languages (English one and
+// other; Arabic zero, one, two, few, many and other, CLDR), so "Gave 1 jobs" can't come back. Units (m, km) don't take a plural.
+describe('counted map and phone texts', () => {
+  const COUNTED = /\{\{(n|count)\}\} (?!m\b|km\b|of\b|not\b)[A-Za-z]{2,}/;
+  const forms = (t: Tree, path: string) => {
+    const node = path.split('.').slice(0, -1).reduce<Tree>((d, k) => d[k] as Tree, t);
+    const base = path.split('.').at(-1)!;
+    return Object.keys(node).filter((k) => k.replace(PLURAL, '') === base && k !== base).map((k) => k.slice(base.length + 1)).sort();
+  };
+  const counted = [...flatten(en as Tree)].filter(([k, texts]) => /^(map|techMap|phones)\./.test(k) && texts.some((x) => COUNTED.test(x))).map(([k]) => k);
+
+  it('finds the counted texts', () => {
+    expect(counted).toEqual(expect.arrayContaining(['map.inArea', 'map.gave', 'map.squareCount', 'phones.notSyncedDays']));
+  });
+  it('gives each of them every plural form', () => {
+    expect(counted.map((k) => [k, forms(en as Tree, k)])).toEqual(counted.map((k) => [k, ['one', 'other']]));
+    const arabic = ['few', 'many', 'one', 'other', 'two'];
+    expect(counted.map((k) => [k, forms(ar as Tree, k).filter((f) => f !== 'zero')])).toEqual(counted.map((k) => [k, arabic]));
+  });
+});
+
 describe('cause labels (0.14.0)', () => {
   it('keeps the cause notes apart from the cause code, in both languages', () => {
     for (const l of [en, ar] as Record<string, Record<string, unknown>>[]) {

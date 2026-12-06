@@ -142,12 +142,12 @@ public static class AuthEndpoints
                 // so it is never usable before the link, even if queueing the e-mail fails (the owner can then ask for a new link).
                 var token = SignUpConfirmation.NewToken();
                 var (pending, owner) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct,
-                    signUpPendingSince: DateTimeOffset.UtcNow, signUpTokenHash: SignUpConfirmation.Hash(token), signUpTokenExpires: DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife);
+                    signUpPendingSince: DateTimeOffset.UtcNow, signUpTokenHash: SignUpConfirmation.Hash(token), signUpTokenExpires: DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife, mapsOn: true);
                 await mail.SignUpConfirmationAsync(db, pending, owner, token, ct);
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new { ok = true, confirm = true });
             }
-            var (_, admin) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct);
+            var (_, admin) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct, mapsOn: true);
             var user = await users.FindByIdAsync(admin.Id.ToString());
             // Through the gate like every sign-in (0.30.0): a brand-new organization requires nothing, so this is a session at once.
             return await SignInGate.AfterFirstStepAsync(http, user!, new SignInOptions(RememberMe: true, Technician: false, EndOtherSessions: false), FirstStep.Password, ct);
@@ -351,7 +351,7 @@ public static class AuthEndpoints
             return Results.Ok(new { ok = true });
         }).AllowAnonymous();
 
-        g.MapGet("/me", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, HttpContext http) =>
+        g.MapGet("/me", async (ITenantContext ctx, CmmsDbContext db, PermissionService perms, HttpContext http, Microsoft.Extensions.Options.IOptions<MapOptions> mapOptions) =>
         {
             var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == ctx.UserId);
             var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == ctx.TenantId);
@@ -386,6 +386,9 @@ public static class AuthEndpoints
                 supportVisits = await SupportVisits.ActiveNamesAsync(db, tenant.Id, DateTimeOffset.UtcNow, default),
                 // 0.41.0: the organization has a tool part, so the web shows Inventory's Tools page (one query; an older web ignores it).
                 toolParts = await Tools.ToolPlan.AnyToolPartsAsync(db, default),
+                // 0.42.0: the map background this server uses, whatever the organization's switch; null when maps are not set up here. The web and
+                // the phone show maps when this has a style and tenant.settings.maps.on is true.
+                maps = mapOptions.Value.Available ? new { styleUrl = mapOptions.Value.StyleUrl!.Trim() } : null,
             });
         }).RequireAuthorization();
 

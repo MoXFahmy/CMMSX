@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Offline } from './api';
-import { confirmUser, forgetUser, type IdentityDeps } from './identity';
+import { confirmUser, forgetUser, storedMapsOn, type IdentityDeps } from './identity';
 
-type Me = { userId: string; fullName: string; employeeId?: string | null };
+type Me = { userId: string; fullName: string; employeeId?: string | null; mapsOn?: boolean };
 
 function phone(stored?: string, me?: Me | Error) {
   const meta = new Map<string, unknown>(stored ? [['userId', stored], ['fullName', 'Ann Previous']] : []);
@@ -43,6 +43,32 @@ describe('confirmUser', () => {
     await expect(confirmUser(p.deps)).rejects.toBeInstanceOf(Offline);
     expect(p.wiped).toEqual([]);
     expect(p.meta.get('userId')).toBe('ann');
+  });
+});
+
+describe('the stored user and maps (0.42.0)', () => {
+  it('keeps whether maps are on with who is signed in, for an offline start', async () => {
+    const p = phone('ann', { userId: 'ann', fullName: 'Ann Previous', employeeId: 'e1', mapsOn: true });
+    await confirmUser(p.deps);
+    expect(p.meta.get('mapsOn')).toBe(true);
+    expect(await storedMapsOn(p.deps)).toBe(true);
+    const q = phone('ann', { userId: 'bob', fullName: 'Bob Next', employeeId: 'e2', mapsOn: false });
+    q.meta.set('mapsOn', true);
+    await confirmUser(q.deps);
+    expect(await storedMapsOn(q.deps)).toBe(false);
+  });
+
+  it('reads a user stored by an older app, without the flag, as maps off until the next sync', async () => {
+    const p = phone('ann');
+    expect(p.meta.has('mapsOn')).toBe(false);
+    expect(await storedMapsOn(p.deps)).toBe(false);
+  });
+
+  it('forgets the flag on sign-out', async () => {
+    const p = phone('ann');
+    p.meta.set('mapsOn', true);
+    await forgetUser(p.deps);
+    expect(p.meta.has('mapsOn')).toBe(false);
   });
 });
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Text;
+using FourC.Cmms.Api.Features.Maps;
 using FourC.Cmms.Api.Features.Specifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Assets;
@@ -10,6 +11,7 @@ using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Maps;
 using Microsoft.EntityFrameworkCore;
 
 namespace FourC.Cmms.Api.Features;
@@ -30,6 +32,10 @@ public static class AssetEndpoints
         string? NameAr = null, string? NotesToTechnicianAr = null,
         // 0.29.1: the screen's empty "Runs hours a day" box means all day (24); older screens and the import leave it out and keep what is stored.
         bool? ManagesRunsHoursPerDay = null,
+        // 0.42.0 maps: the asset's position and (a linear asset) its chainage and line. Only a page that manages them (ManagesPosition,
+        // ManagesLinear) sets them; left out (older screens and apps, the import, bulk edit, duplicate), they stay as they are.
+        double? Latitude = null, double? Longitude = null, bool? ManagesPosition = null, PositionSource? PositionSource = null, short? PositionAccuracyM = null,
+        decimal? StartChainageKm = null, decimal? EndChainageKm = null, List<double[]>? LinePoints = null, bool? ManagesLinear = null,
         // 0.32.0 "Also on the plate": left out (null) = kept, "" = cleared. Must stay last: the import, bulk edit, duplicate and the phone never send it.
         string? NameplateText = null);
 
@@ -171,7 +177,7 @@ public static class AssetEndpoints
                 Components = components == true });
         }).RequirePermission(Permissions.WorkOrdersView);
 
-        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, Microsoft.Extensions.Options.IOptions<MapOptions> mapOptions, CancellationToken ct) =>
         {
             var a = await db.Assets.AsNoTracking().Include(x => x.Category).Include(x => x.Site).Include(x => x.Location).Include(x => x.ParentAsset)
                 .FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -194,6 +200,9 @@ public static class AssetEndpoints
             var image = await db.Attachments.AsNoTracking().Where(x => x.EntityType == "Asset" && x.EntityId == id && x.ContentType.StartsWith("image/") && (x.NameplateReadingId == null || x.IsNameplate))
                 .OrderByDescending(x => x.IsPrimaryImage).ThenBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
             var nameplatePhotoId = await NameplatePhotoIdAsync(db, id, ct);
+            // 0.42.0: where it is on the map: its own position (or a linear asset's first line point), else its parent asset's, its location's or its site's.
+            // Only with maps on (final review M-b): with maps off nothing is worked out and the answer's position is null.
+            var position = await MapSwitch.IsOnAsync(db, mapOptions.Value, ct) ? (await MapPositions.ForAssetsAsync(db, [id], withParents: true, ct)).Asset(id) : null;
             return Results.Ok(new
             {
                 a.Id, a.AssetNumber, a.Name, a.Description, a.CategoryId, Category = a.Category is null ? null : new { a.Category.Id, a.Category.Code, Name = Bilingual.Pick(a.Category.Name, a.Category.NameAr), a.Category.Color, a.Category.DowntimeCostPerHour },
@@ -206,6 +215,8 @@ public static class AssetEndpoints
                 // 0.37.0: the criticality assessment and the two health inputs (the level itself is derived while assessed).
                 Assessed = Consequence.IsAssessed(a), a.SafetyConsequence, a.ProductionConsequence, a.CostConsequence, a.EnvironmentConsequence, a.FailureLikelihood,
                 a.ReplacementCost, a.AgeAdjustYears,
+                a.Latitude, a.Longitude, a.PositionSource, a.PositionAccuracyM, a.PositionSetAt, a.StartChainageKm, a.EndChainageKm,
+                LinePoints = Chainage.ParseLine(a.LinePoints), Position = MapPositions.Answer(position),
                 a.RunsHoursPerDay, a.RunsOn, a.PartId, PartNumber = unitPart?.PartNumber, PartName = unitPart is null ? null : Bilingual.Pick(unitPart.Name, unitPart.NameAr), a.StoreId, StoreName = storeName, a.EndOfLifeOn,
                 UnitState = a.PartId is null ? null : UnitRules.StateOf(a).ToString(),
                 IsTool = unitPart?.IsTool ?? false, // a unit of a tool part (0.41.0): checked out, never fitted
@@ -483,6 +494,39 @@ public static class AssetEndpoints
         return v;
     }
 
+    /// <summary>An asset's stored position, chainage and line, so that only what changes is checked (0.42.0).</summary>
+    internal sealed record AssetPlace(double? Latitude, double? Longitude, decimal? StartChainageKm, decimal? EndChainageKm, string? LinePoints);
+
+    /// <summary>
+    /// 0.42.0: the position and linear checks (shared with the import). Only what the sender manages (ManagesPosition, ManagesLinear) and what
+    /// differs from <paramref name="before"/> (null for a new asset) is checked; a line only when it will be kept, on a linear asset.
+    /// </summary>
+    internal static void PlaceRules(Validator v, AssetInput i, AssetPlace? before)
+    {
+        if (i.ManagesPosition == true)
+        {
+            if (Geo.Changed(before?.Latitude, before?.Longitude, i.Latitude, i.Longitude))
+                foreach (var (field, message) in Geo.Problems(i.Latitude, i.Longitude)) v.Add(field, message);
+            if (i is { PositionSource: PositionSource.Gps, PositionAccuracyM: { } accuracy } && Geo.GpsProblem(accuracy) is { } rough)
+                v.Add("positionAccuracyM", rough);
+            else if (Geo.GpsAccuracyMissing(before?.Latitude, before?.Longitude, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM))
+                v.Add("positionAccuracyM", Geo.GpsAccuracyNeeded);
+        }
+        if (i.ManagesLinear != true) return;
+        var (start, end) = (Chainage.Round3(i.StartChainageKm), Chainage.Round3(i.EndChainageKm));
+        if (start != before?.StartChainageKm || end != before?.EndChainageKm)
+            foreach (var (field, message) in Chainage.AssetProblems(i.StartChainageKm, i.EndChainageKm)) v.Add(field, message);
+        if (start is not null && end is not null && LineOf(i) is { } line && !SameLine(line, before?.LinePoints) && Chainage.LineProblem(line) is { } bad)
+            v.Add("linePoints", bad);
+    }
+
+    /// <summary>The line sent; an empty list is no line.</summary>
+    private static IReadOnlyList<double[]>? LineOf(AssetInput i) => i.LinePoints is { Count: > 0 } line ? line : null;
+
+    /// <summary>True when <paramref name="line"/> is the stored line, as it would be stored.</summary>
+    private static bool SameLine(IReadOnlyList<double[]> line, string? stored) =>
+        stored is not null && line.All(p => p is { Length: 2 }) && Chainage.FormatLine(line) == stored;
+
     /// <summary>The custom-field values to keep (defined keys only), with required and type rules added to <paramref name="v"/>.</summary>
     internal static Dictionary<string, string?> CustomFieldValues(Validator v, IReadOnlyList<CustomFieldDefinition> defs, AssetInput i) =>
         CustomFieldValues(v, defs, i.CategoryId, i.CustomFields, "customFields.");
@@ -541,6 +585,12 @@ public static class AssetEndpoints
     private static async Task<(Validator, Dictionary<string, string?>)> ValidateAsync(AssetInput i, Guid? id, CmmsDbContext db, bool requireNumber, CancellationToken ct)
     {
         var v = AssetRules(i, id, requireNumber);
+        if (i.ManagesPosition == true || i.ManagesLinear == true)
+        {
+            var before = id is null ? null : await db.Assets.AsNoTracking().Where(a => a.Id == id)
+                .Select(a => new AssetPlace(a.Latitude, a.Longitude, a.StartChainageKm, a.EndChainageKm, a.LinePoints)).FirstOrDefaultAsync(ct);
+            PlaceRules(v, i, before);
+        }
         if (!string.IsNullOrWhiteSpace(i.AssetNumber) && await Unique.ClashAsync(db.Assets, a => a.AssetNumber == i.AssetNumber.Trim() && a.Id != id,
                 "Another asset already uses this number.", "This asset number is already used in a site you can't see.", ct) is { } numberClash)
             v.Add("assetNumber", numberClash);
@@ -618,6 +668,20 @@ public static class AssetEndpoints
         if (i.ManagesEndOfLife == true) a.EndOfLifeOn = i.EndOfLifeOn;
         // Pages and sheets from before cost centres (0.20.0) leave it as it is; a new asset takes what was sent.
         if (i.ManagesCostCentre == true || a.CreatedAt == default) a.CostCentreId = i.CostCentreId;
+        // 0.42.0 (D5, D6): the position as on a location with the flag (source, GPS accuracy, the time it changed); chainage to 3 decimals, and
+        // the line kept only on a linear asset. Without the flags nothing of either changes.
+        if (i.ManagesPosition == true)
+        {
+            var stored = new PositionFields(a.PositionSource, a.PositionAccuracyM, a.PositionSetAt);
+            (a.PositionSource, a.PositionAccuracyM, a.PositionSetAt) =
+                PositionRules.ManagedPosition(stored, a.Latitude, a.Longitude, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM);
+            a.Latitude = i.Latitude; a.Longitude = i.Longitude;
+        }
+        if (i.ManagesLinear == true)
+        {
+            a.StartChainageKm = Chainage.Round3(i.StartChainageKm); a.EndChainageKm = Chainage.Round3(i.EndChainageKm);
+            a.LinePoints = a.StartChainageKm is not null && a.EndChainageKm is not null && LineOf(i) is { } line ? Chainage.FormatLine(line) : null;
+        }
         // Preserve values of fields that don't apply to the current category (e.g. imported legacy data).
         foreach (var kv in custom) a.CustomFields[kv.Key] = kv.Value;
         foreach (var k in a.CustomFields.Keys.Where(k => i.CustomFields?.ContainsKey(k) == true && !custom.ContainsKey(k)).ToList())

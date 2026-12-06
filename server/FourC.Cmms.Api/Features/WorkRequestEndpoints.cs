@@ -5,6 +5,7 @@ using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -16,7 +17,9 @@ public static class WorkRequestEndpoints
     public sealed record RequestInput(string Title, string? Description, Guid SiteId, Guid? LocationId, Guid? AssetId, WorkPriority Priority, WorkType Type,
         string? RequesterName, string? RequesterEmail, string? RequesterPhone, DateOnly? RequiredBy, bool AssetIsDown = false,
         Guid? RequestTypeId = null, List<Guid>? ExtraRecipientIds = null, List<AccessWindow>? AccessWindows = null, Guid? SymptomId = null,
-        Guid? CostCentreId = null);
+        Guid? CostCentreId = null,
+        // 0.42.0 maps: the tapped spot and, on a linear asset, the chainage (km); taken only with ManagesSpot (older pages and apps store none).
+        double? Latitude = null, double? Longitude = null, decimal? ChainageFromKm = null, decimal? ChainageToKm = null, bool? ManagesSpot = null);
     public sealed record ApproveInput(WorkType? Type, WorkPriority? Priority, Guid? TradeId, List<Guid>? AssigneeIds, DateOnly? DueDate, string? Note, DateTimeOffset? DueAt = null,
         Guid? TeamId = null);
 
@@ -135,6 +138,7 @@ public static class WorkRequestEndpoints
             {
                 r.Id, r.Number, r.Title, r.Description, r.Status, r.Priority, r.Type, r.SiteId, Site = new { r.Site!.Id, r.Site.Name }, r.LocationId, LocationName = r.Location is null ? null : Bilingual.Pick(r.Location.Name, r.Location.NameAr),
                 r.AssetId, Asset = r.Asset is null ? null : new { r.Asset.Id, r.Asset.AssetNumber, Name = Bilingual.Pick(r.Asset.Name, r.Asset.NameAr) }, r.RequesterName, r.RequesterEmail, r.RequesterPhone,
+                r.Latitude, r.Longitude, r.ChainageFromKm, r.ChainageToKm,
                 r.RequiredBy, r.RespondBy, DueAt = r.Status is WorkRequestStatus.Approved or WorkRequestStatus.Closed && work is not null ? work.DueAt : r.DueAt, r.DueFromTarget, Sla = sla,
                 DecisionNote = StoredText.Show(r.DecisionNote), r.DecidedAt, DecidedBy = r.DecidedById is { } d ? users.GetValueOrDefault(d) : null, WorkOrder = wo, r.DowntimeEventId,
                 r.CreatedAt, CreatedBy = r.CreatedById is { } c ? users.GetValueOrDefault(c) : null, CanCancel = r.Status == WorkRequestStatus.New && r.CreatedById == ctx.UserId,
@@ -277,6 +281,8 @@ public static class WorkRequestEndpoints
         {
             w.DueFromTarget = fromTarget; w.DowntimeEventId = r.DowntimeEventId; w.SymptomId = r.SymptomId;
             w.AccessWindows = [.. r.AccessWindows]; w.OnlyWhenStopped = r.OnlyWhenStopped;
+            // The spot and chainage (0.42.0), checked when the request was raised.
+            w.Latitude = r.Latitude; w.Longitude = r.Longitude; w.ChainageFromKm = r.ChainageFromKm; w.ChainageToKm = r.ChainageToKm;
         }, mail: mail, raisedAt: r.CreatedAt, check: autoNote is null ? CheckMode.Person : CheckMode.Background, onQualifications: onQualifications);
         r.Status = WorkRequestStatus.Approved; r.WorkOrderId = created.Id; r.DecidedAt = DateTimeOffset.UtcNow;
         r.DecisionNote = autoNote ?? input.Note.Clean(); r.DecidedById = autoNote is null ? ctx.UserId : null;
@@ -286,8 +292,8 @@ public static class WorkRequestEndpoints
         return (v, created);
     }
 
-    /// <summary>People with requests.view see every request; everyone else only sees requests they submitted.</summary>
-    private static async Task<IQueryable<WorkRequest>> VisibleAsync(CmmsDbContext db, HttpContext http, PermissionService perms, ITenantContext ctx)
+    /// <summary>People with requests.view see every request; everyone else only sees requests they submitted (also the defects strip's rule, 0.42.0).</summary>
+    internal static async Task<IQueryable<WorkRequest>> VisibleAsync(CmmsDbContext db, HttpContext http, PermissionService perms, ITenantContext ctx)
     {
         var p = await perms.GetAsync(UserId(http));
         var q = db.WorkRequests.AsNoTracking();
@@ -333,6 +339,11 @@ public static class WorkRequestEndpoints
             RequestTypeId = input.RequestTypeId, ExtraRecipientIds = (input.ExtraRecipientIds ?? []).Distinct().ToList(), AccessWindows = AccessWindows.Clean(input.AccessWindows),
             SymptomId = input.SymptomId, CostCentreId = input.CostCentreId,
         };
+        if (input.ManagesSpot == true) // 0.42.0: chainage kept to 3 decimals (D6)
+        {
+            r.Latitude = input.Latitude; r.Longitude = input.Longitude;
+            r.ChainageFromKm = Chainage.Round3(input.ChainageFromKm); r.ChainageToKm = Chainage.Round3(input.ChainageToKm);
+        }
         if (r.AssetId is { } assetId)
         {
             var asset = await db.Assets.Where(a => a.Id == assetId).Select(a => new { a.LocationId, a.OnlyWhenStopped }).FirstOrDefaultAsync(ct);
@@ -380,6 +391,8 @@ public static class WorkRequestEndpoints
         if (await Codes.CheckAsync(db.Symptoms, i.SymptomId, null, Codes.UnknownSymptom, ct, anyState: fromPhone) is { } symptom) v.Add("symptomId", symptom);
         if (AccessWindows.Problem(i.AccessWindows) is { } windows) v.Add("accessWindows", windows);
         await CostCentreQueries.CheckAsync(db, v, i.CostCentreId, null, ct);
+        if (i.ManagesSpot == true)
+            await WorkOrderEndpoints.SpotRulesAsync(db, v, new WorkOrderEndpoints.WorkSpot(i.Latitude, i.Longitude, i.ChainageFromKm, i.ChainageToKm, i.AssetId), null, ct);
         var extra = (i.ExtraRecipientIds ?? []).Distinct().ToList();
         if (extra.Count > MaxExtraRecipients) v.Add("extraRecipientIds", $"Choose at most {MaxExtraRecipients} people.");
         else if (extra.Count > 0)

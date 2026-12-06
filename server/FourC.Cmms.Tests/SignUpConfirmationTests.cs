@@ -105,6 +105,22 @@ public class SignUpConfirmationTests(ConfirmFixture fx) : IClassFixture<ConfirmF
     }
 
     [SkippableFact]
+    public async Task A_confirmed_sign_up_has_maps_on()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var c = fx.Client();
+        var email = Addr("owner");
+        await Ok(await Register(c, email));
+        // The switch is part of the organization from the moment it is created, pending or confirmed.
+        var pending = await DbAsync(fx, db => db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => db.Users.IgnoreQueryFilters().Any(u => u.TenantId == t.Id && u.Email == email)).Select(t => t.Settings).FirstAsync());
+        Assert.True(pending.Maps.On);
+        await Ok(await c.PostAsJsonAsync("/api/auth/confirm-email", new { token = await TokenAsync(fx, email) }));
+        var maps = JsonDocument.Parse(await c.GetStringAsync("/api/settings")).RootElement.GetProperty("settings").GetProperty("maps");
+        Assert.True(maps.GetProperty("on").GetBoolean());
+        Assert.False(maps.GetProperty("checkIn").GetBoolean());
+    }
+
+    [SkippableFact]
     public async Task Expired_link_is_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

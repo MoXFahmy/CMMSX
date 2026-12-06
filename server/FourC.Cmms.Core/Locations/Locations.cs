@@ -1,4 +1,5 @@
 using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Maps;
 
 namespace FourC.Cmms.Core.Locations;
 
@@ -62,6 +63,10 @@ public class Location : TenantEntity
     public string? NotesToTechnicianAr { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    /// <summary>0.42.0: how the position was set, its accuracy (GPS only, metres) and when.</summary>
+    public PositionSource? PositionSource { get; set; }
+    public short? PositionAccuracyM { get; set; }
+    public DateTimeOffset? PositionSetAt { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>Materialized path of ancestor ids including self: "/{id1}/{id2}/". Enables fast subtree queries.</summary>
     public string Path { get; set; } = "/";

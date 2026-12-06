@@ -4,6 +4,40 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.42.0] - 2026-12-06
+
+Maps and location-based work. CMX can now show **where things are**: assets, places and jobs have a position, a **Map** page shows everything on one screen, a planner can
+**give the jobs in an area to a person or a crew**, a defect on a pipeline or a road is placed at its **chainage**, and the phone shows today's jobs on a map with the
+nearest first. **Nothing changes for an organization until an administrator switches maps on** (Settings › Organization › Maps): the update adds columns and the switch,
+writes the switch **off** for every existing organization, and changes no screen, import file or phone answer while it is off. Guide: [docs/MAPS.md](docs/MAPS.md);
+endpoints: [docs/API.md](docs/API.md).
+
+### For administrators
+- **No new permission** and no new report. The migration `Maps0420` is additive (new nullable columns on assets, work orders and work requests; on locations the position's source,
+  accuracy and time (`PositionSource`, `PositionAccuracyM`, `PositionSetAt`); a table for check-ins; and the phone's version and sync columns) and is applied when the new version
+  starts; existing organizations are written off.
+- **Two server options**, set in `infra/aws/cmms.yml`: `Maps__StyleUrl` and `Maps__Hosts` (OpenFreeMap by default; no account or key). A value that breaks the rules stops the app from starting.
+  The hosts join the content security policy; with the style blank the policy is unchanged. A CloudFront behaviour `/tech/maplibre-gl-worker-*` caches the map's worker.
+- **Organizations that start with maps on:** new self sign-ups, and organizations that load the sample data (which also gets positions on its assets and a sample water main with a leak and a
+  coating defect). Everyone else switches it on in Settings. A Settings page left open from before the update turns maps off again when saved: reload it first.
+- **Settings › Phones and devices** lists every signed-in phone and browser with its app and view version, last sync and the changes still waiting to send.
+- **Check-in at jobs** is off until switched on; the distance counted as "there" is 50 to 2,000 m (200 to start).
+- **The new Android app is needed for GPS only.** An older app keeps working in every other way.
+
+### For everyone
+- **Positions** on sites, locations and assets: type them, pick on the map, or use your device's position. Something with no position of its own shows where its parent, place or site is, marked approximate.
+- **The Map page** has assets (by status or health), work (today, this week, overdue) and permits, with clusters and "not on the map" counts, and it only shows what you may see.
+- **Select an area** (rectangle or polygon) on the work layer and **give the jobs to a person or a crew**, up to 500 at a time; qualification rules apply. **Right-click the map** to report a problem at that spot.
+- **Linear assets** (pipelines, roads, cables) have a start and end in km and a line; jobs and requests carry a **chainage**, and an asset's page shows **Along the line** with every open job.
+- **On the phone:** a List | Map switch, **Nearest first**, **Directions**, a round's **Walking order**, **Set to my position**, and an optional **Check in** that records only how far you are from the job.
+- **Import files** carry the position columns (latitude, longitude, start and end km, line) while maps are on.
+
+### Things to know
+- Positions are never recorded as a trail. CMX keeps a position only when a person saves one, and a check-in keeps the distance, not the position. Accuracy is kept in whole metres, and a phone position worse than 100 m is refused.
+- The map background comes from OpenFreeMap; viewing a map sends the browser's address and the area looked at to that service. If it can't load, the list, the points and giving jobs still work on a plain background.
+- Offline: jobs and positions are kept on the phone; there are no offline map tiles, and the map program must be opened once online. A position that lost to a newer one is dropped with a message.
+- Left for 0.42.x: offline map areas, address search, chainage from GPS, named points along a line, check-in rules, a map on the work order page, blocking old app versions (see [docs/MAPS.md](docs/MAPS.md#what-it-does-not-do)).
+
 ## [0.41.0] - 2026-12-06
 
 Qualifications, crews and tools. CMX now keeps **who is licensed or trained to do what**, checks it when people are put on work and on permits, lets a manager add

@@ -1,5 +1,5 @@
 import { DiagnosisPanel } from '@/components/DiagnosisPanel';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Anchor, Badge, Box, Button, Card, Checkbox, Drawer, Group, Modal, MultiSelect, Select, SimpleGrid, Stack, Tabs, Text, TextInput, Textarea, Title } from '@mantine/core';
 import { DateInput, DateTimePicker } from '@mantine/dates';
 import dayjs from 'dayjs';
@@ -18,6 +18,9 @@ import { type AccessWindow, type AssetDetail, type Lookup, type Paged, type Requ
 import { AccessWindowsEditor, AccessWindowsList, StoppedBadge } from '@/components/AccessWindowsEditor';
 import { windowProblem } from '@/components/accessWindows';
 import { usableRecipients } from './requestForm';
+import { mapsOn } from '@/map/mapsOn';
+import { SpotFields } from './SpotFields';
+import { chainageVisible, spotBody } from './workSpot';
 import { CodeSelect } from '@/components/CodeSelect';
 import { CostCentrePicker } from '@/components/CostCentrePicker';
 import { FeedbackPanel, RequestComments } from './RequestLoop';
@@ -131,12 +134,22 @@ export function WorkRequestsPage() {
   );
 }
 
-/** The new-request form. `place` starts it at a site or location (the home page's location card, 0.22.0). */
-export function RequestFormModal({ opened, onClose, assetId, place }: { opened: boolean; onClose: () => void; assetId?: string; place?: { siteId: string; locationId?: string | null } }) {
+/**
+ * The new-request form. `place` starts it at a site or location (the home page's location card, 0.22.0); `spot` is the point tapped on the map
+ * (0.42.0), kept on the request.
+ */
+export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
+  opened: boolean; onClose: () => void; assetId?: string; place?: { siteId: string; locationId?: string | null }; spot?: { lat: number; lng: number } | null;
+}) {
   const { t } = useTranslation();
   const { me } = useAuth();
+  const on = mapsOn(me);
   const qc = useQueryClient();
   const { data: asset } = useQuery({ queryKey: ['asset', assetId], queryFn: () => get<AssetDetail>(`/assets/${assetId}`), enabled: !!assetId && opened });
+  // 0.42.0: the spot (taken off with Remove) and, for a linear asset, where along it.
+  const [spotNow, setSpotNow] = useState(spot ?? null);
+  const [from, setFrom] = useState<number | ''>('');
+  const [to, setTo] = useState<number | ''>('');
   const blank = { title: '', description: '', siteId: null as string | null, locationId: null as string | null, assetId: null as string | null, priority: listDefault('priority', 'Medium'), type: listDefault('workType', 'Corrective'),
     requesterName: me?.user.fullName ?? '', requesterPhone: '', requiredBy: null as Date | null, assetIsDown: false,
     requestTypeId: null as string | null, extraRecipientIds: [] as string[], accessWindows: [] as AccessWindow[], symptomId: null as string | null,
@@ -155,15 +168,20 @@ export function RequestFormModal({ opened, onClose, assetId, place }: { opened: 
     const type = (types ?? []).find((x) => x.id === id);
     form.setValues({ requestTypeId: id, ...(type?.defaultPriority ? { priority: type.defaultPriority } : {}) });
   };
+  const { data: chosen, isLoading: chosenLoading } = useQuery({ queryKey: ['asset', form.values.assetId], queryFn: () => get<AssetDetail>(`/assets/${form.values.assetId}`), enabled: opened && on && !!form.values.assetId });
+  const linear = chainageVisible(chosen, on);
+  const assetUnknown = !!form.values.assetId && !chosen; // loading, or the read failed: keep the chainage as it is
   useEffect(() => {
     if (!opened) return;
+    setSpotNow(spot ?? null); setFrom(''); setTo('');
     form.setValues(asset ? { ...blank, siteId: asset.siteId, locationId: asset.locationId ?? null, assetId: asset.id }
       : place ? { ...blank, siteId: place.siteId, locationId: place.locationId ?? null } : blank);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, asset, place?.siteId, place?.locationId]);
+  }, [opened, asset, place?.siteId, place?.locationId, spot?.lat, spot?.lng]);
   const submit = form.onSubmit(async (v) => {
     try {
-      const r = await post<{ id: string; number: string }>('/work-requests', { ...v, requiredBy: toIsoDate(v.requiredBy), assetIsDown: !!v.assetId && v.assetIsDown });
+      const r = await post<{ id: string; number: string }>('/work-requests', { ...v, requiredBy: toIsoDate(v.requiredBy), assetIsDown: !!v.assetId && v.assetIsDown,
+        ...spotBody({ spot: spotNow, from, to, linear, assetUnknown }, on) });
       notifySuccess(t('wr.submitted', { number: r.number }));
       await qc.invalidateQueries({ queryKey: ['work-requests'] }); await qc.invalidateQueries({ queryKey: ['dashboard'] });
       if (v.assetId && v.assetIsDown) { await qc.invalidateQueries({ queryKey: ['asset', v.assetId] }); await qc.invalidateQueries({ queryKey: ['assets'] }); }
@@ -183,6 +201,8 @@ export function RequestFormModal({ opened, onClose, assetId, place }: { opened: 
           onChange={(pv) => form.setValues(pv)} errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId, assetId: form.errors.assetId }}
           assetLabel={t('wo.asset')} initialAsset={asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null} />
         <AssetCheck assetId={form.values.assetId} />
+        {on && <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spotNow} onRemoveSpot={() => setSpotNow(null)}
+          errors={{ from: form.errors.chainageFromKm as string | undefined, to: form.errors.chainageToKm as string | undefined, spot: (form.errors.latitude ?? form.errors.longitude) as string | undefined }} />}
         <CostCentrePicker value={form.values.costCentreId} onChange={(v) => form.setFieldValue('costCentreId', v)} siteId={form.values.siteId}
           description={t('costCentres.overrideHint')} error={form.errors.costCentreId} />
         <CodeSelect path="/symptoms" label={t('codes.symptom')} description={t('codes.symptomHint')} value={form.values.symptomId}
@@ -201,7 +221,7 @@ export function RequestFormModal({ opened, onClose, assetId, place }: { opened: 
         <MultiSelect label={t('requestLoop.keepInformed')} description={t('requestLoop.keepInformedHint')} searchable clearable maxValues={10} disabled={!form.values.siteId}
           data={(people ?? []).map((p) => ({ value: p.id, label: p.name }))} {...form.getInputProps('extraRecipientIds')} />
         <AccessWindowsEditor value={form.values.accessWindows} onChange={(v) => form.setFieldValue('accessWindows', v)} error={form.errors.accessWindows} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('wr.new')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting} disabled={chosenLoading}>{t('wr.new')}</Button></Group>
       </Stack></form>
     </Modal>
   );

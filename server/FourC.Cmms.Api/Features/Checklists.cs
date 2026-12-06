@@ -156,6 +156,8 @@ public static class Checklists
         if (value is { } val && level != MeasureLevel.Normal) lines.Add(Translator.T(string.Format("Value: {0} {1} ({2})", Num(val), unit ?? "", Translator.T(LevelWord(level)))));
         lines.Add(remarks);
         var description = string.Join("\n", lines.Where(x => !string.IsNullOrWhiteSpace(x)));
+        // The source's spot and chainage go with a follow-up on the same asset (0.42.0, D8); one on another asset (a round's step) takes none.
+        var spot = source is not null && source.AssetId == assetId ? source : null;
         // The main title in the organization's language, whoever answered (0.28.0); the Arabic one is made below.
         string Title(string what) => Translator.T(source is not null && step is not null ? string.Format(FromStep, what, step.Sequence, source.Number)
             : string.Format(FromReading, what, reading ?? ""), settings.DefaultLanguage);
@@ -169,14 +171,22 @@ public static class Checklists
             var input = new WorkOrderEndpoints.WorkOrderInput(title.Length > 300 ? title[..300] : title, description, template.WorkType,
                 template.Priority ?? source?.Priority ?? WorkPriority.Medium, siteId, locationId, assetId, template.TradeId, null, null, null, template.EstimatedHours, null,
                 TemplateId: template.Id, TitleAr: titleAr is { Length: > 300 } ? titleAr[..300] : titleAr ?? "");
-            var wo = await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, x => { x.SourceWorkOrderId = source?.Id; x.SourceTaskId = step?.Id; },
+            var wo = await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, x =>
+                {
+                    x.SourceWorkOrderId = source?.Id; x.SourceTaskId = step?.Id;
+                    if (spot is not null) { x.Latitude = spot.Latitude; x.Longitude = spot.Longitude; x.ChainageFromKm = spot.ChainageFromKm; x.ChainageToKm = spot.ChainageToKm; }
+                },
                 source is null ? "Follow-up of a reading" : $"Follow-up of {source.Number}", mail);
             return (wo.Id, null, wo.Number);
         }
         var requestTitle = Title(step?.Description ?? point?.Name ?? "");
         var request = await WorkRequestEndpoints.CreateFollowUpAsync(db, ctx, mail, new WorkRequestEndpoints.RequestInput(requestTitle.Length > 300 ? requestTitle[..300] : requestTitle,
             description, siteId, locationId, assetId, source?.Priority ?? WorkPriority.Medium, WorkType.Corrective, null, null, null, null),
-            r => { r.SourceWorkOrderId = source?.Id; r.SourceTaskId = step?.Id; }, ct);
+            r =>
+            {
+                r.SourceWorkOrderId = source?.Id; r.SourceTaskId = step?.Id;
+                if (spot is not null) { r.Latitude = spot.Latitude; r.Longitude = spot.Longitude; r.ChainageFromKm = spot.ChainageFromKm; r.ChainageToKm = spot.ChainageToKm; }
+            }, ct);
         return (null, request.Id, request.Number);
     }
 

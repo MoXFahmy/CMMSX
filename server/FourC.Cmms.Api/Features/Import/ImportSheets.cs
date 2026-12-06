@@ -59,17 +59,21 @@ public static class ImportSheets
     private static ColumnDef NotesToTechnicianAr => T("notesToTechnicianAr", "Notes to technician (Arabic)", "ملاحظات للفني (عربي)");
     private static ColumnDef SiteCode => T("siteCode", "Site code", "رمز الموقع", true);
 
+    /// <summary>The columns only an organization with maps on is offered (still read from any file that has them).</summary>
+    public static readonly IReadOnlySet<string> MapColumns = new HashSet<string> { "latitude", "longitude", "startChainageKm", "endChainageKm", "line" };
+
     public static readonly IReadOnlyList<SheetDef> All =
     [
         new("Sites", "Sites", "المواقع", [Code, Name, T("address", "Address", "العنوان"), T("city", "City", "المدينة"), T("country", "Country", "الدولة"),
-            T("timeZone", "Time zone", "المنطقة الزمنية"), Active]),
+            T("timeZone", "Time zone", "المنطقة الزمنية"), Active, N("latitude", "Latitude", "خط العرض"), N("longitude", "Longitude", "خط الطول")]),
         // Cost centres and budgets (0.20.0): before the sheets that name them.
         new("CostCentres", "Cost centres", "مراكز التكلفة", [Code, Name, T("parentCode", "Parent code", "رمز المركز الأعلى"), T("siteCode", "Site code", "رمز الموقع"), Active]),
         new("Budgets", "Budgets", "الموازنات", [T("costCentreCode", "Cost centre code", "رمز مركز التكلفة", true), I("year", "Year", "السنة", true),
             I("month", "Month", "الشهر", true), N("amount", "Amount", "المبلغ")]),
         new("Locations", "Locations", "الأماكن", [SiteCode, Code, Name, NameAr, T("parentCode", "Parent code", "رمز المكان الأعلى"),
             C<LocationType>("type", "Type", "النوع"), C<Criticality>("criticality", "Criticality", "الأهمية"), Description,
-            T("notesToTechnician", "Notes to technician", "ملاحظات للفني"), NotesToTechnicianAr, T("costCentreCode", "Cost centre code", "رمز مركز التكلفة"), Active]),
+            T("notesToTechnician", "Notes to technician", "ملاحظات للفني"), NotesToTechnicianAr, T("costCentreCode", "Cost centre code", "رمز مركز التكلفة"), Active,
+            N("latitude", "Latitude", "خط العرض"), N("longitude", "Longitude", "خط الطول")]),
         new("Categories", "Categories", "الفئات", [Code, Name, NameAr, T("color", "Color", "اللون"), N("downtimeCostPerHour", "Downtime cost per hour", "تكلفة التوقف للساعة"), Active]),
         // 0.21.0: a brand row (no model) or a model row; Active applies to the model when there is one, else to the brand.
         new("BrandsAndModels", "Brands and models", "العلامات التجارية والطرازات", [T("brand", "Brand", "العلامة التجارية", true), T("model", "Model", "الطراز"), Active]),
@@ -93,7 +97,9 @@ public static class ImportSheets
             N("expectedLifeYears", "Expected life (years)", "العمر المتوقع (سنوات)"), N("downtimeCostPerHour", "Downtime cost per hour", "تكلفة التوقف للساعة"),
             C<WarrantyType>("warrantyType", "Warranty type", "نوع الضمان"), D("warrantyExpiresOn", "Warranty expires on", "انتهاء الضمان"),
             T("warrantyNotes", "Warranty notes", "ملاحظات الضمان"), Description, Notes, T("notesToTechnician", "Notes to technician", "ملاحظات للفني"), NotesToTechnicianAr,
-            N("runsHoursPerDay", "Runs hours a day", "ساعات التشغيل في اليوم"), CL<DayOfWeek>("runsOn", "Runs on", "يعمل في"), T("costCentreCode", "Cost centre code", "رمز مركز التكلفة")]),
+            N("runsHoursPerDay", "Runs hours a day", "ساعات التشغيل في اليوم"), CL<DayOfWeek>("runsOn", "Runs on", "يعمل في"), T("costCentreCode", "Cost centre code", "رمز مركز التكلفة"),
+            // 0.42.0 maps: position and linear columns; offered in the template and download only when the organization's maps are on.
+            N("latitude", "Latitude", "خط العرض"), N("longitude", "Longitude", "خط الطول"), N("startChainageKm", "Start (km)", "البداية (كم)"), N("endChainageKm", "End (km)", "النهاية (كم)"), T("line", "Line", "الخط")]),
         // 0.32.0: the specification sheet (one download per category; its columns are the category's specification fields, added by SheetImporters.SpecSheet).
         // Rows are matched by asset number and update assets; the sheet never creates one. It is not part of the full template or data download.
         new("Specifications", "Specifications", "المواصفات", [T("assetNumber", "Asset number", "رقم الأصل", true), T("assetName", "Asset name", "اسم الأصل"),

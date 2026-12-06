@@ -35,6 +35,8 @@ import { AssetHealth } from './AssetHealth';
 import { PlanPanel } from '@/pages/safety/PlanPanel';
 import { AssetContracts } from './AssetContracts';
 import { AssetSpecs } from './AssetSpecs';
+import { AssetPosition } from './AssetPosition';
+import { mapsOn } from '@/map/mapsOn';
 import { pick, pickNote } from '@/components/bilingual';
 import { CodeText } from '@/components/CodeText';
 import { StatusChip } from '@/components/StatusChip';
@@ -153,6 +155,7 @@ export function AssetDetailPage() {
                   </SimpleGrid>
                   {a.description && <Box mt="md"><Field label={t('common.description')}>{a.description}</Field></Box>}
                 </Card>
+                {mapsOn(me) && <AssetPosition a={a} />}
                 <AssetSpecs asset={a} fields={specFields} />
                 {isUnit && <UnitCard a={a} />}
                 <FittedUnitsCard assetId={a.id} />

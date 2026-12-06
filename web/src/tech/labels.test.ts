@@ -22,7 +22,7 @@ const has = (tree: any, key: string) => typeof find(tree, key) === 'string' || t
 
 describe('phone labels', () => {
   it('names every change the phone sends on the Sync page, in English and Arabic', () => {
-    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate', 'lockout', 'tool'];
+    const families = ['comment', 'labor', 'photo', 'reading', 'request', 'status', 'task', 'tasks', 'part', 'stock', 'po', 'count', 'downtime', 'workorder', 'nameplate', 'lockout', 'tool', 'position', 'checkin'];
     const sent = [...new Set([...code.matchAll(new RegExp(`(?<!\\bt\\()'((?:${families.join('|')})\\.[a-zA-Z]+)'`, 'g'))].map((m) => m[1]))];
     expect(sent.length).toBeGreaterThan(12);
     const missing = languages.flatMap(([lang, tree]) => [...sent, 'file'].filter((type) => !has(tree, `tech.change.${type}`)).map((type) => `${lang}: ${type}`));

@@ -16,6 +16,7 @@ import { useHierarchy } from '@/components/LocationPicker';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDateTime, notifyError, notifySuccess } from '@/components/utils';
 import { LocationFormModal, SiteFormModal } from './LocationForms';
+import { mapsOn } from '@/map/mapsOn';
 import { buildTree, LocationTree, subtreeCount, type TreeNode } from '@/components/LocationTree';
 import { TranslateButton } from '@/components/TranslateButton';
 import { pick, pickNote } from '@/components/bilingual';
@@ -155,7 +156,7 @@ function ChildrenCard({ nodes, onSelect }: { nodes: Node[]; onSelect: (id: strin
 
 function LocationPanel({ id, onSelect, onSelectSite, onEdit, onAddChild }: { id: string; onSelect: (id: string) => void; onSelectSite: (id: string) => void; onEdit: (l: LocationDetail) => void; onAddChild: (l: LocationDetail) => void }) {
   const { t } = useTranslation();
-  const { can } = useAuth();
+  const { can, me } = useAuth();
   const qc = useQueryClient();
   const [, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -184,6 +185,7 @@ function LocationPanel({ id, onSelect, onSelectSite, onEdit, onAddChild }: { id:
             <Stack gap={0}><Title order={3}>{pick(l.name, l.nameAr)}</Title><Text c="dimmed" fz="sm">{t(`locationType.${l.type}`)} · {l.code}{!l.isActive && ` · ${t('common.inactive')}`}</Text></Stack></Group>
           <Group gap="xs" wrap="nowrap">
             <Button variant="default" component={Link} to={`/assets?locationId=${l.id}`} leftSection={<IconBox size={16} />}>{t('locations.viewAssets')}</Button>
+            {mapsOn(me) && l.position && <Button variant="default" component={Link} to={`/map?locationId=${l.id}`} leftSection={<IconMapPin size={16} />}>{t('map.showOnMap')}</Button>}
             <Menu position="bottom-end">
               <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('labels.printLabels')}><IconQrcode size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>

@@ -13,15 +13,25 @@ public static class SecurityHeaders
     public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'";
 
     /// <summary>
-    /// The global policy, and when the imports bucket is set (<c>Import:Bucket</c>, 0.29.7) that bucket's address in <c>connect-src</c> too, so the
-    /// console can send a backup straight to it in parts. On every page, not only <c>/operator</c>: the console is reached by client-side
-    /// navigation in the same app, which keeps the first page's policy, and the bucket only accepts signed requests.
+    /// The global policy; when the server has a map style (<c>Maps:StyleUrl</c>, 0.42.0) the map hosts join <c>img-src</c> (tiles, sprites) and
+    /// <c>connect-src</c> (style, tiles, glyphs); and when the imports bucket is set (<c>Import:Bucket</c>, 0.29.7) that bucket's address follows
+    /// them in <c>connect-src</c>, so the console can send a backup straight to it in parts. On every page, not only <c>/operator</c>: the console
+    /// is reached by client-side navigation in the same app, which keeps the first page's policy, and the bucket only accepts signed requests.
+    /// With neither set the policy is the constant, exactly.
     /// </summary>
     public static string PolicyFor(IConfiguration config)
     {
-        if (config["Import:Bucket"] is not { Length: > 0 } bucket) return ContentSecurityPolicy;
-        var host = config["Storage:Region"] is { Length: > 0 } region ? $"{bucket}.s3.{region}.amazonaws.com" : $"{bucket}.s3.amazonaws.com";
-        return ContentSecurityPolicy.Replace("connect-src 'self';", $"connect-src 'self' https://{host};");
+        var policy = ContentSecurityPolicy;
+        var maps = MapOptions.From(config);
+        var hosts = maps.Available ? string.Join(' ', maps.HostList) : "";
+        if (hosts.Length > 0) policy = policy.Replace("img-src 'self' data: blob:;", $"img-src 'self' data: blob: {hosts};");
+        var connect = hosts;
+        if (config["Import:Bucket"] is { Length: > 0 } bucket)
+        {
+            var host = config["Storage:Region"] is { Length: > 0 } region ? $"{bucket}.s3.{region}.amazonaws.com" : $"{bucket}.s3.amazonaws.com";
+            connect = connect.Length > 0 ? $"{connect} https://{host}" : $"https://{host}";
+        }
+        return connect.Length > 0 ? policy.Replace("connect-src 'self';", $"connect-src 'self' {connect};") : policy;
     }
 
     /// <summary>

@@ -1,6 +1,7 @@
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Maps;
 
 namespace FourC.Cmms.Core.Assets;
 
@@ -97,6 +98,19 @@ public class Asset : TenantEntity
     public decimal RunsHoursPerDay { get; set; } = 24;
     /// <summary>The weekdays the asset is meant to run.</summary>
     public List<DayOfWeek> RunsOn { get; set; } = [.. Enum.GetValues<DayOfWeek>()];
+
+    // 0.42.0 maps: the asset's own position (WGS 84; both halves or neither), how it was set, and (linear assets) its chainage range and line.
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public PositionSource? PositionSource { get; set; }
+    /// <summary>Metres; kept only for a position taken from the phone's GPS.</summary>
+    public short? PositionAccuracyM { get; set; }
+    public DateTimeOffset? PositionSetAt { get; set; }
+    /// <summary>Kilometres along the line; both ends or neither. An asset with both is linear.</summary>
+    public decimal? StartChainageKm { get; set; }
+    public decimal? EndChainageKm { get; set; }
+    /// <summary>A linear asset's line as JSON <c>[[lat,lng],…]</c>, 2 to 1,000 points.</summary>
+    public string? LinePoints { get; set; }
 }
 
 /// <summary>A spare part an asset takes, with how many (its spare-parts list).</summary>

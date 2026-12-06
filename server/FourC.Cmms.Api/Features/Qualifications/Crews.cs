@@ -106,23 +106,45 @@ public static class Crews
     /// <paramref name="day"/> the planned start is set first and the check is made for that day. Nothing is saved.
     /// </summary>
     internal static async Task<(CrewAddResult Result, IReadOnlyList<Guid> Added)> AddMembersAsync(CmmsDbContext db, WorkOrder w, Guid teamId, DateOnly? day,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        await AddMembersAsync(db, w, teamId, day, await MembersAtSiteAsync(db, teamId, w.SiteId, ct), ct);
+
+    /// <summary>
+    /// The same with the team's members at the job's site already read (<see cref="MembersAtSiteAsync"/>), so a caller giving many jobs of one site
+    /// the same team reads them once (area give, 0.42.0).
+    /// </summary>
+    internal static async Task<(CrewAddResult Result, IReadOnlyList<Guid> Added)> AddMembersAsync(CmmsDbContext db, WorkOrder w, Guid teamId, DateOnly? day,
+        IReadOnlyList<Guid> members, CancellationToken ct)
     {
-        var current = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
-        var candidates = (await MembersAtSiteAsync(db, teamId, w.SiteId, ct)).Where(m => !current.Contains(m)).ToList();
+        var candidates = CandidatesOf(w, members);
         if (day is { } start) w.PlannedStart = start;
-        w.TeamId = teamId;
-        var leftOff = new List<string>();
-        var warnings = new List<string>();
-        var blocked = new HashSet<Guid>();
+        CheckResult check = CheckResult.None;
         if (candidates.Count > 0 && await QualificationCheck.AnySetUpAsync(db, ct))
         {
             var jobDay = QualificationRules.JobDay(w.PlannedStart, w.DueDate, await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct));
-            var check = await QualificationCheck.ForWorkOrderAsync(db, w, candidates, jobDay, ct);
-            blocked = check.Blocked.ToHashSet();
-            leftOff = check.Blocks.OrderBy(p => candidates.IndexOf(p.EmployeeId)).Select(p => p.TeamItem()).ToList();
-            warnings = check.Warns.Where(p => !blocked.Contains(p.EmployeeId)).OrderBy(p => candidates.IndexOf(p.EmployeeId)).Select(p => Translator.T(p.WarnText())).ToList();
+            check = await QualificationCheck.ForWorkOrderAsync(db, w, candidates, jobDay, ct);
         }
+        return AddChecked(w, teamId, candidates, check);
+    }
+
+    /// <summary>The members (already read, at the job's site) who aren't on the job yet, in the team's order: the people a crew would add.</summary>
+    internal static List<Guid> CandidatesOf(WorkOrder w, IReadOnlyList<Guid> members)
+    {
+        var current = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
+        return members.Where(m => !current.Contains(m)).ToList();
+    }
+
+    /// <summary>
+    /// Gives the job the team and adds <paramref name="candidates"/> (<see cref="CandidatesOf"/>) under <paramref name="check"/>, the qualification
+    /// check already made for exactly those people on this job (a batch's <see cref="QualificationCheck.ForManyAsync"/>; <see cref="CheckResult.None"/>
+    /// when nothing is set up or nobody lacks anything). Nothing is read and nothing is saved.
+    /// </summary>
+    internal static (CrewAddResult Result, IReadOnlyList<Guid> Added) AddChecked(WorkOrder w, Guid teamId, List<Guid> candidates, CheckResult check)
+    {
+        w.TeamId = teamId;
+        var blocked = check.Blocked.ToHashSet();
+        var leftOff = check.Blocks.OrderBy(p => candidates.IndexOf(p.EmployeeId)).Select(p => p.TeamItem()).ToList();
+        var warnings = check.Warns.Where(p => !blocked.Contains(p.EmployeeId)).OrderBy(p => candidates.IndexOf(p.EmployeeId)).Select(p => Translator.T(p.WarnText())).ToList();
         var added = candidates.Where(c => !blocked.Contains(c)).ToList();
         foreach (var id in added) w.Assignees.Add(new WorkOrderAssignee { WorkOrderId = w.Id, EmployeeId = id });
         var message = leftOff.Count == 0 ? null

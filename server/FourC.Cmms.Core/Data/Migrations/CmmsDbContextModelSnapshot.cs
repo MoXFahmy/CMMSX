@@ -264,6 +264,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("EndChainageKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
                     b.Property<DateOnly?>("EndOfLifeOn")
                         .HasColumnType("date");
 
@@ -280,12 +284,21 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
                     b.Property<string>("LegacyRef")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("LinePoints")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("LocationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("Manufacturer")
                         .HasMaxLength(200)
@@ -333,6 +346,15 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("PartId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<short?>("PositionAccuracyM")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("PositionSetAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("PositionSource")
+                        .HasColumnType("tinyint");
+
                     b.Property<byte?>("ProductionConsequence")
                         .HasColumnType("tinyint");
 
@@ -372,6 +394,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<Guid>("SiteId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("StartChainageKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -430,11 +456,22 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.HasIndex("TenantId", "ParentAssetId");
 
+                    b.HasIndex("TenantId", "Latitude", "Longitude")
+                        .HasDatabaseName("IX_Assets_Position")
+                        .HasFilter("[Latitude] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "Latitude", "Longitude"), new[] { "SiteId", "LocationId", "Status", "AssetNumber" });
+
                     b.HasIndex("TenantId", "PartId", "SerialNumber")
                         .IsUnique()
                         .HasFilter("[PartId] IS NOT NULL AND [IsDeleted] = 0");
 
-                    b.ToTable("Assets");
+                    b.ToTable("Assets", t =>
+                        {
+                            t.HasCheckConstraint("CK_Assets_Chainage", "([StartChainageKm] IS NULL AND [EndChainageKm] IS NULL) OR ([StartChainageKm] IS NOT NULL AND [EndChainageKm] IS NOT NULL AND [EndChainageKm] > [StartChainageKm])");
+
+                            t.HasCheckConstraint("CK_Assets_Position", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Assets.AssetCategory", b =>
@@ -3047,6 +3084,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("AppSession")
                         .HasColumnType("bit");
 
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<string>("Country")
                         .HasMaxLength(2)
                         .HasColumnType("nvarchar(2)");
@@ -3065,8 +3106,14 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("LastSyncAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("NotAfter")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<short?>("PendingActions")
+                        .HasColumnType("smallint");
 
                     b.Property<string>("PushToken")
                         .HasMaxLength(512)
@@ -3086,6 +3133,10 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ViewVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
 
@@ -4930,6 +4981,15 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasMaxLength(800)
                         .IsUnicode(false)
                         .HasColumnType("varchar(800)");
+
+                    b.Property<short?>("PositionAccuracyM")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset?>("PositionSetAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte?>("PositionSource")
+                        .HasColumnType("tinyint");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -10102,6 +10162,14 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<string>("CauseNotes")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<decimal?>("ChainageFromKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<decimal?>("ChainageToKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -10161,12 +10229,18 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
                     b.Property<string>("LegacyRef")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<Guid?>("LocationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("Number")
                         .IsRequired()
@@ -10366,6 +10440,53 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.HasIndex("EmployeeId");
 
                     b.ToTable("WorkOrderAssignees");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderCheckIn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<short>("AccuracyM")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("DistanceM")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EmployeeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("Near")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("PointSource")
+                        .HasColumnType("tinyint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkOrderId");
+
+                    b.HasIndex("TenantId", "WorkOrderId");
+
+                    b.ToTable("WorkOrderCheckIns");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderCodeCheck", b =>
@@ -11075,6 +11196,14 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<DateTimeOffset?>("AwaitingFeedbackSince")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<decimal?>("ChainageFromKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
+                    b.Property<decimal?>("ChainageToKm")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("decimal(9,3)");
+
                     b.Property<Guid?>("CostCentreId")
                         .HasColumnType("uniqueidentifier");
 
@@ -11125,12 +11254,18 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<double?>("Latitude")
+                        .HasColumnType("float");
+
                     b.Property<string>("LegacyRef")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
                     b.Property<Guid?>("LocationId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<double?>("Longitude")
+                        .HasColumnType("float");
 
                     b.Property<string>("Number")
                         .IsRequired()
@@ -12772,6 +12907,15 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Employee");
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderCheckIn", b =>
+                {
+                    b.HasOne("FourC.Cmms.Core.Work.WorkOrder", null)
+                        .WithMany()
+                        .HasForeignKey("WorkOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Work.WorkOrderContractor", b =>

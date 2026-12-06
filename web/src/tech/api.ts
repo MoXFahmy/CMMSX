@@ -3,7 +3,7 @@ import type { NameplateReadingView } from '@/api/types';
 import type { Subscription } from '@/subscription';
 import { EXPECTED_USER_HEADER, isVisitChanged, type Support } from '@/support';
 import type { QueuedChange, SendResult } from './outbox';
-import type { TechBundle, TechPlaces, TechStock } from './types';
+import type { TechBundle, TechMapData, TechPlaces, TechStock } from './types';
 import { isNetworkRefusal, markNetworkRefused } from '@/pages/settings/networks';
 import { backgroundHeaders, endedFrom, markSessionEnded } from '@/pages/settings/sessions';
 
@@ -42,7 +42,10 @@ export const uploadTimeoutMs = (bytes: number) => UPLOAD_MS + Math.ceil(bytes / 
 let techUser: string | undefined;
 export const setTechUser = (id: string | undefined) => { techUser = id; };
 
-/** `user`: the person to name (default: who this page loaded as; null names nobody). `reloadOnChanged: false`: hand the 409 visit-changed answer to the caller instead of reloading. */
+/**
+ * `user`: the person to name (default: who this page loaded as; null names nobody). `reloadOnChanged: false`: hand the 409 visit-changed answer to the caller instead of reloading.
+ * Every call says the web view's version (0.42.0, `X-App-Version`), for the devices list.
+ */
 async function call(path: string, init: RequestInit | undefined, timeoutMs: number, opts?: { user?: string | null; reloadOnChanged?: boolean }): Promise<Response> {
   // The phone says there is no network (airplane mode): don't wait for a request that can't go anywhere.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Offline();
@@ -51,7 +54,7 @@ async function call(path: string, init: RequestInit | undefined, timeoutMs: numb
   const abort = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; abort.abort(); }, timeoutMs);
-  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', ...(user ? { [EXPECTED_USER_HEADER]: user } : {}), ...(init?.headers ?? {}) } }); }
+  try { res = await fetch(`/api${path}`, { credentials: 'same-origin', ...init, signal: abort.signal, headers: { Accept: 'application/json', 'Accept-Language': i18n.language || 'en', 'X-App-Version': __APP_VERSION__, ...(user ? { [EXPECTED_USER_HEADER]: user } : {}), ...(init?.headers ?? {}) } }); }
   catch { throw timedOut ? new TimedOut() : new Offline(); }
   finally { clearTimeout(timer); }
   const ended = endedFrom(res.headers);
@@ -72,16 +75,22 @@ const title = async (res: Response) => { try { return ((await res.json()) as { t
 
 /** Who is signed in (throws Offline or SignedOut). */
 /** `background`: the call is made by a timer, not the person (R49), so the server doesn't count it as use. */
-export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription; support?: Support | null; supportVisits?: string[] }> {
+/** `mapsOn` (0.42.0): the server has a map style and the organization switched maps on (D4); false from an older server. */
+export async function fetchMe(background = false): Promise<{ userId: string; employeeId?: string | null; fullName: string; subscription?: Subscription; support?: Support | null; supportVisits?: string[]; mapsOn: boolean }> {
   const res = await call('/auth/me', { headers: backgroundHeaders(background) }, QUICK_MS, { user: null });
   if (!res.ok) throw new Error(await title(res));
-  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription; support?: Support | null; supportVisits?: string[] };
-  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription, support: me.support, supportVisits: me.supportVisits };
+  const me = (await res.json()) as { user: { id: string; fullName: string }; employeeId?: string | null; subscription?: Subscription; support?: Support | null; supportVisits?: string[];
+    maps?: { styleUrl: string } | null; tenant?: { settings?: { maps?: { on: boolean } } } };
+  return { userId: me.user.id, employeeId: me.employeeId, fullName: me.user.fullName, subscription: me.subscription, support: me.support, supportVisits: me.supportVisits,
+    mapsOn: !!me.maps?.styleUrl && !!me.tenant?.settings?.maps?.on };
 }
 
-/** My jobs, or null when the phone's copy (etag) is still current. */
-export async function fetchBundle(etag?: string, background = false): Promise<{ data: TechBundle; etag?: string } | null> {
-  const res = await call('/tech/bundle', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
+/**
+ * My jobs, or null when the phone's copy (etag) is still current. `pending` (0.42.0): how many changes wait on the phone, sent as
+ * `X-Pending` for the devices list (with the jobs only).
+ */
+export async function fetchBundle(etag?: string, background = false, pending?: number): Promise<{ data: TechBundle; etag?: string } | null> {
+  const res = await call('/tech/bundle', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...(pending !== undefined ? { 'X-Pending': String(pending) } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
   if (res.status === 304) return null;
   if (!res.ok) throw new Error(await title(res));
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };
@@ -90,6 +99,14 @@ export async function fetchBundle(etag?: string, background = false): Promise<{ 
 /** The places of my sites, or null when the phone's copy (etag) is still current. */
 export async function fetchPlaces(etag?: string, background = false): Promise<{ data: TechPlaces; etag?: string } | null> {
   const res = await call('/tech/places', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
+  if (res.status === 304) return null;
+  if (!res.ok) throw new Error(await title(res));
+  return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };
+}
+
+/** The phone's map (0.42.0), or null when the phone's copy (etag) is still current. Asked only while maps are on; 404 "Maps are off." otherwise. */
+export async function fetchMap(etag?: string, background = false): Promise<{ data: TechMapData; etag?: string } | null> {
+  const res = await call('/tech/map', { headers: { ...(etag ? { 'If-None-Match': etag } : {}), ...backgroundHeaders(background) } }, LOAD_MS);
   if (res.status === 304) return null;
   if (!res.ok) throw new Error(await title(res));
   return { data: await res.json(), etag: res.headers.get('ETag') ?? undefined };

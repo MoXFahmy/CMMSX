@@ -130,6 +130,12 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         await DbAsync(fx, db =>
         {
             db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "WorkOrder", EntityId = wo, FileName = "x.bin", ContentType = "application/octet-stream", StorageKey = foreignKey });
+            // 0.42.0: a technician's check-in (distance only) is a row of its own that the export and the deletion must carry.
+            db.WorkOrderCheckIns.Add(new FourC.Cmms.Core.Work.WorkOrderCheckIn
+            {
+                TenantId = org.Tenant, WorkOrderId = wo, EmployeeId = Guid.NewGuid(), EmployeeName = "Check In Tech", At = DateTimeOffset.UtcNow, DistanceM = 80, AccuracyM = 12,
+                Near = true, PointSource = FourC.Cmms.Core.Maps.MapPointSource.Asset, CreatedAt = DateTimeOffset.UtcNow,
+            });
             return db.SaveChangesAsync();
         });
         var admin = await DbAsync(fx, db => db.Users.AsNoTracking().SingleAsync(u => u.Id == org.AdminId));

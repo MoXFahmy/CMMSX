@@ -83,6 +83,7 @@ public static partial class TenantProvisioning
     /// invited and choose one from the e-mailed link; no password history row is written.
     /// </summary>
     /// <param name="slug">The organization's short name, already checked by the caller; null = one made from the name (with -2, -3… when taken).</param>
+    /// <param name="mapsOn">Self sign-up passes true (0.42.0); every other caller leaves maps off.</param>
     /// <param name="finish">
     /// Runs inside the creating transaction once the organization is saved (0.29.4: the console sets the plan and queues the invitation);
     /// it saves what it adds, and everything is committed together or not at all.
@@ -91,7 +92,7 @@ public static partial class TenantProvisioning
         CmmsDbContext db, IPasswordHasher<AppUser> hasher, Guid tenantId, string orgName, string adminName, string adminEmail, string? adminPassword,
         bool seedCategories = true, string? language = null, CancellationToken ct = default,
         DateTimeOffset? signUpPendingSince = null, string? signUpTokenHash = null, DateTimeOffset? signUpTokenExpires = null,
-        string? slug = null, Func<Tenant, AppUser, CancellationToken, Task>? finish = null)
+        string? slug = null, Func<Tenant, AppUser, CancellationToken, Task>? finish = null, bool mapsOn = false)
     {
         slug ??= await FreeSlugAsync(db, orgName, ct);
 
@@ -101,6 +102,8 @@ public static partial class TenantProvisioning
         var tenant = new Tenant { Id = tenantId, Name = orgName.Trim(), Slug = slug,
             SignUpPendingSince = signUpPendingSince, SignUpTokenHash = signUpTokenHash, SignUpTokenExpires = signUpTokenExpires };
         if (language is not null && Languages.IsSupported(language)) tenant.Settings.DefaultLanguage = language;
+        // Maps (0.42.0): on for self sign-up, off for everything else (the console, imports) until the organization switches it on.
+        tenant.Settings.Maps.On = mapsOn;
         db.Tenants.Add(tenant);
         var roles = DefaultRoles.Select(r => new Role { TenantId = tenantId, Name = r.Name, Description = r.Description, Permissions = [.. r.Permissions], IsSystem = r.Name == "Administrator" }).ToList();
         db.Roles.AddRange(roles);

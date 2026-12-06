@@ -298,7 +298,8 @@ public static class AdminEndpoints
             await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => new { t.Name, t.Slug, t.Settings }).FirstAsync(ct))
             .RequireAuthorization();
         settings.MapPut("/", async (SettingsInput input, CmmsDbContext db, FourC.Cmms.Api.Features.Ai.IAiClient ai,
-            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Features.Ai.AiOptions> aiOptions, CancellationToken ct) =>
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Features.Ai.AiOptions> aiOptions,
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Infrastructure.MapOptions> mapOptions, CancellationToken ct) =>
         {
             // A list sent as null means "none"; never store null where generation expects a list.
             input.Settings.PmNonWorkingDays ??= [];
@@ -351,6 +352,11 @@ public static class AdminEndpoints
              .When(input.Settings.AiManualLimit > manualCeiling, "settings.aiManualLimit", string.Format("The limit can be at most {0} a month.", manualCeiling));
             var t = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
             if (input.Settings.AiEnabled && !t.Settings.AiEnabled && !ai.Configured) v.Add("settings.aiEnabled", "AI isn't set up on this server.");
+            // Maps (0.42.0): a body without the block saves maps off; turning on needs the server's style, turning off is always allowed.
+            var maps = input.Settings.Maps ??= new();
+            v.When(maps.CheckInRadiusM is < FourC.Cmms.Core.Maps.CheckInRules.RadiusMin or > FourC.Cmms.Core.Maps.CheckInRules.RadiusMax,
+                "settings.maps.checkInRadiusM", FourC.Cmms.Core.Maps.CheckInRules.RadiusRange);
+            if (maps.On && !t.Settings.Maps.On && !mapOptions.Value.Available) v.Add("settings.maps.on", FourC.Cmms.Api.Features.Maps.MapSwitch.NotSetUp);
             // Inventory (0.34.0): shares, intervals, daily lines, condition rates and the shipment prefix.
             var inventory = input.Settings.Inventory ??= new();
             inventory.DailyLines ??= [];
@@ -464,11 +470,14 @@ public static class AdminEndpoints
             return Results.Stream(stream, s.LogoContentType ?? "image/png");
         }).RequireAuthorization();
 
-        settings.MapPost("/sample-data", async (CmmsDbContext db, ITenantContext ctx, IServiceProvider sp) =>
+        settings.MapPost("/sample-data", async (CmmsDbContext db, ITenantContext ctx, IServiceProvider sp,
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Infrastructure.MapOptions> mapOptions) =>
         {
             // Not tied to the request: if a proxy gives up waiting on a slow database, loading still completes
             // instead of rolling back, and the data is there on the next refresh.
             var ct = CancellationToken.None;
+            // The organization's sites before the load, at every site (an administrator limited to some sites still finds the ones this load makes).
+            var sitesBefore = (await db.Sites.AllSites().Select(s => s.Id).ToListAsync(ct)).ToHashSet();
             var created = await SampleData.SeedAsync(db, ct: ct);
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
             // 0.39.0: five failure modes with their tasks, so the FMEA has something to show. Nothing is made when the category already has some.
@@ -476,6 +485,20 @@ public static class AdminEndpoints
             // 0.40.0: the standard hazards and permit types, two locks on the sample pump and three permits. Nothing more is made when a permit exists.
             await db.InTransactionAsync(tk => SamplePermits.SeedAsync(db, tk), ct);
             await db.InTransactionAsync(tk => SampleQualifications.SeedAsync(db, tk), ct);
+            // 0.42.0: positions on the sample assets, the water main with its leak and coating defect, and maps switched on: an administrator who
+            // loads sample data is trying the product. Only on the sites this load made (never on a site the organization already had), and only
+            // when it made one; a second load leaves the switch where it was put. The switch is turned on only when the server has a map background.
+            var newSites = (await db.Sites.AllSites().Select(s => s.Id).ToListAsync(ct)).Where(id => !sitesBefore.Contains(id)).ToList();
+            if (newSites.Count > 0)
+            {
+                await db.InTransactionAsync(tk => SampleMaps.SeedAsync(db, newSites, tk), ct);
+                var tenant = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
+                if (!tenant.Settings.Maps.On && mapOptions.Value.Available)
+                {
+                    tenant.Settings.Maps.On = true;
+                    await db.SaveChangesAsync(ct);
+                }
+            }
             await DueBackfill.RunAsync(db, ct);
             // 0.37.0: one asset health calculation, so a new demo shows scores at once. It never fails the load: a run already going, or a failure,
             // is logged and the nightly run catches up.

@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { OutboxStore, QueuedChange } from './outbox';
-import type { TechBundle, TechPlaces, TechStock } from './types';
+import type { TechBundle, TechMapData, TechPlaces, TechStock } from './types';
 
 /**
  * What the phone keeps (IndexedDB "cmms-tech"): per user, the last bundle and places, the queue of changes and their
@@ -40,11 +40,18 @@ export async function wipeCopy(userId: string) {
   // Nameplate readings (0.32.0): the list and which ones were told about (nameplate.ts).
   await db.delete('meta', `nameplate:${userId}`);
   await db.delete('meta', `nameplateSeen:${userId}`);
+  await db.delete('meta', `map:${userId}`);
 }
 
 /** The phone's copy of parts and stock (0.11.0), kept with the other small things. */
 export async function saveStock(userId: string, data: TechStock, etag?: string) { await setMeta(`stock:${userId}`, { savedAt: Date.now(), etag, data }); }
 export async function loadStock(userId: string) { return getMeta<{ savedAt: number; etag?: string; data: TechStock }>(`stock:${userId}`); }
+
+/** The phone's map (0.42.0), per user like places and kept with the other small things (no new store, so no database upgrade on the phones). */
+export async function saveMap(userId: string, data: TechMapData, etag?: string) { await setMeta(`map:${userId}`, { savedAt: Date.now(), etag, data }); }
+export async function loadMap(userId: string) { return getMeta<{ savedAt: number; etag?: string; data: TechMapData }>(`map:${userId}`); }
+/** Forgets the phone's map (maps switched off). */
+export async function clearMap(userId: string) { await setMeta(`map:${userId}`, undefined); }
 
 export async function getMeta<T>(key: string): Promise<T | undefined> { return (await (await techDb()).get('meta', key)) as T | undefined; }
 export async function setMeta(key: string, value: unknown) {

@@ -297,6 +297,20 @@ screens look as they did before.
   a note on the work order says so. A qualification the job only asks for gives a warning in the note.
 - **Reminders.** When one of your qualifications is about to end, or has ended, you get a message on the phone and an e-mail.
 
+## Map, nearest job and check-in (0.42.0)
+
+Only when an administrator has switched maps on (**Settings › Organization › Maps**); otherwise nothing here shows. Full guide: [MAPS.md](MAPS.md).
+
+- **List | Map** on My jobs. The map shows today's jobs, this week's or all of them; jobs that can't be placed are named under it. Press and hold to report a problem at that spot.
+- **Nearest first** sorts the list by distance from one GPS fix, and **Open the nearest** opens the closest job. The distance is a straight line, not a road. The fix stays on the phone.
+- **Directions** on a job or a round's asset hands the destination to the phone's maps app (a Google Maps link, used only when you tap it). A round also has **Walking order**: nearest asset first, with each hop and the total. It is a display only; the round's own order is never changed.
+- **Chainage** shows on a job along a pipeline, road or cable ("At 7.250 km", "3.100–3.400 km (300 m)").
+- **Check in** (when **Check-in at jobs** is on): one press records **only how far you are from the job**, never the position. A second press within 5 minutes adds nothing. A job with no position can't be checked in to.
+- **Set to my position** on an asset or place page saves the phone's position (needs *Edit assets* or *Manage locations*).
+- **The GPS permission.** The app asks for location the first time. Accuracy is kept in **whole metres**; a position worse than **100 m** is refused, and about 50 m or worse is marked **Rough position**. If you chose approximate location, allow precise location in the phone's settings, or pick on the map.
+- **A new app (0.42.0) is needed for GPS only.** An older app keeps working and says "Update the app to use your position. You can still pick on the map."
+- **Offline.** Jobs, positions and lines are kept on the phone and refresh at each sync. The map program is stored the first time the map opens with a connection, so open it once online. There are no offline map tiles: offline, the plain background shows. Positions and check-ins queue and go at the next sync; a position that lost to a newer one is dropped with a message.
+
 ## QR labels
 
 *Print labels* on the asset list and the parts list (select rows first; selecting needs permission to edit assets or

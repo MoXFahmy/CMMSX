@@ -64,6 +64,9 @@ public static class DeviceEndpoints
             return Results.Ok(await ListAsync(db, userId, await Sessions.CurrentAsync(http), ct));
         });
 
+        // Every live phone and browser session of the organization (0.42.0), within the caller's reach.
+        api.MapGet("/devices", ListAllAsync).WithTags("Devices").RequirePermission(Permissions.UsersManage);
+
         api.MapPost("/users/{userId:guid}/sign-out-everywhere", ForceOutAsync).WithTags("Devices").RequirePermission(Permissions.UsersManage);
 
         users.MapPost("/{id:guid}/sign-out", async (Guid userId, Guid id, CmmsDbContext db, IMemoryCache cache, HttpContext http, CancellationToken ct) =>
@@ -78,6 +81,47 @@ public static class DeviceEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { ok = true });
         });
+    }
+
+    /// <summary>A signed-in device in the organization's list (0.42.0): who, which app and view versions, when it last synced and how many changes wait on it.</summary>
+    public sealed record DeviceRow(Guid Id, Guid UserId, string PersonName, string? Email, string DeviceName, string? AppVersion, string? ViewVersion, DateTimeOffset CreatedAt,
+        DateTimeOffset LastSeenAt, DateTimeOffset? LastSyncAt, short? PendingActions, bool Push, string? Country);
+
+    private const int MaxDevicesPage = 200;
+
+    /// <summary>
+    /// <c>GET /api/devices?appOnly&amp;notSyncedDays&amp;search&amp;page&amp;pageSize</c>: live sessions (not signed out, not past their expiry) of people the caller may manage,
+    /// the support account left out. A caller limited to places sees only people whose access is inside theirs, decided before the paging so the total counts
+    /// what they see.
+    /// </summary>
+    private static async Task<PagedResult<DeviceRow>> ListAllAsync(HttpContext http, CmmsDbContext db, bool? appOnly, int? notSyncedDays, string? search, int? page, int? pageSize,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = db.UserSessions.AsNoTracking().Where(s => s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now));
+        var people = db.Users.AsNoTracking().Where(u => u.TenantId == db.CurrentTenantId && !u.IsSupportAccount);
+        var access = Access.Of(http) ?? UserAccess.Everything;
+        if (access.Limited)
+        {
+            var withSessions = await live.Select(s => s.UserId).Distinct().ToListAsync(ct);
+            var kept = new List<Guid>();
+            foreach (var u in await people.Where(u => withSessions.Contains(u.Id)).ToListAsync(ct))
+                if (await UserAccessRules.OutsideAsync(db, access, u, ct) is null) kept.Add(u.Id);
+            people = people.Where(u => kept.Contains(u.Id));
+        }
+        var q = from s in live join u in people on s.UserId equals u.Id select new { s, u };
+        if (appOnly == true) q = q.Where(x => x.s.AppSession);
+        if (notSyncedDays is >= 0 and var days)
+        {
+            var cutoff = now.AddDays(-days);
+            q = q.Where(x => x.s.LastSyncAt == null || x.s.LastSyncAt < cutoff);
+        }
+        if (search.Clean() is { } term)
+            q = q.Where(x => x.u.FullName.Contains(term) || (x.u.Email != null && x.u.Email.Contains(term)) || x.s.DeviceName.Contains(term));
+        return await q.OrderBy(x => x.u.FullName).ThenBy(x => x.u.Id).ThenByDescending(x => x.s.LastSeenAt).ThenBy(x => x.s.Id)
+            .Select(x => new DeviceRow(x.s.Id, x.s.UserId, x.u.FullName, x.u.Email, x.s.DeviceName, x.s.AppVersion, x.s.ViewVersion, x.s.CreatedAt, x.s.LastSeenAt, x.s.LastSyncAt,
+                x.s.PendingActions, x.s.PushToken != null, x.s.Country))
+            .ToPagedAsync(page ?? 1, pageSize ?? 50, ct, MaxDevicesPage);
     }
 
     public sealed record ForceOutRequest(bool ResetTwoStep, bool MustChangePassword);

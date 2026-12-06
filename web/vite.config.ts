@@ -4,10 +4,14 @@ import { fileURLToPath, URL } from 'node:url';
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { Plugin } from 'vite';
+import { precacheFiles } from './src/build/precache';
+import { bundleGuard, MAP_WORKER_FILES } from './src/build/bundleGuard';
 
 // The release number lives in the repository's VERSION file (see docs/VERSIONING.md).
 const versionFile = fileURLToPath(new URL('../VERSION', import.meta.url));
 const appVersion = existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '0.0.0-dev';
+/** The one file that loads MapLibre at run time (src/map/maplibre.ts): it shares the library's chunk. */
+const mapLibrary = fileURLToPath(new URL('./src/map/maplibre.ts', import.meta.url));
 
 /** Every file of the build, for the technician view's service worker (public/tech-sw.js) to keep on the phone. */
 function techPrecache(): Plugin {
@@ -21,7 +25,7 @@ function techPrecache(): Plugin {
         const p = join(dir, f);
         return statSync(p).isDirectory() ? walk(p) : [relative(outDir, p).split('\\').join('/')];
       });
-      const files = walk(outDir).filter((f) => !f.endsWith('.map') && f !== 'tech-precache.json' && f !== 'tech-sw.js' && !f.startsWith('.'));
+      const files = precacheFiles(walk(outDir));
       // Every build gets its own version, so phones replace their copy with the new release.
       const version = `${appVersion}-${Date.now().toString(36)}`;
       writeFileSync(join(outDir, 'tech-precache.json'), JSON.stringify({ version, files }));
@@ -30,7 +34,7 @@ function techPrecache(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), techPrecache()],
+  plugins: [react(), techPrecache(), bundleGuard()],
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
@@ -40,6 +44,22 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 1500,
-    rollupOptions: { output: { manualChunks: { mantine: ['@mantine/core', '@mantine/hooks', '@mantine/dates', '@mantine/form'], charts: ['recharts', '@mantine/charts'] } } },
+    rollupOptions: {
+      output: {
+        // 0.42.0: hashes without dashes, so the phone's service worker can tell a file's older copies by the name before the last "-".
+        hashCharacters: 'base36',
+        manualChunks: {
+          mantine: ['@mantine/core', '@mantine/hooks', '@mantine/dates', '@mantine/form'],
+          charts: ['recharts', '@mantine/charts'],
+          // 0.42.0 (D19): MapLibre and its loader in one chunk named maplibre, loaded only when a map shows.
+          maplibre: ['maplibre-gl', mapLibrary],
+        },
+      },
+    },
+  },
+  // 0.42.0 (F1): the map's worker goes under tech/, inside the phone service worker's scope (/tech), so the phone can keep it.
+  worker: {
+    format: 'es',
+    rollupOptions: { output: { entryFileNames: MAP_WORKER_FILES, chunkFileNames: MAP_WORKER_FILES, assetFileNames: 'tech/[name]-[hash][extname]', hashCharacters: 'base36' } },
   },
 });

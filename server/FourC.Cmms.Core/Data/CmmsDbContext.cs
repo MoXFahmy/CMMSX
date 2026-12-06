@@ -8,6 +8,7 @@ using FourC.Cmms.Core.Dashboards;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.Notifications;
 using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Platform;
@@ -99,6 +100,8 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<WorkOrderCodeCheck> WorkOrderCodeChecks => Set<WorkOrderCodeCheck>();
     public DbSet<CodeCheckRun> CodeCheckRuns => Set<CodeCheckRun>();
     public DbSet<WorkOrderAssignee> WorkOrderAssignees => Set<WorkOrderAssignee>();
+    /// <summary>0.42.0: a technician's check-in at a job (distance only, never a position).</summary>
+    public DbSet<WorkOrderCheckIn> WorkOrderCheckIns => Set<WorkOrderCheckIn>();
     public DbSet<WorkOrderTask> WorkOrderTasks => Set<WorkOrderTask>();
     public DbSet<WorkOrderLabor> WorkOrderLabor => Set<WorkOrderLabor>();
     public DbSet<WorkOrderPart> WorkOrderParts => Set<WorkOrderPart>();
@@ -362,6 +365,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.SiteId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Path });
             e.HasIndex(x => new { x.TenantId, x.ParentId });
+            e.Property(x => x.PositionSource).HasConversion<byte>();
         });
 
         b.Entity<AssetCategory>(e =>
@@ -405,6 +409,16 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasIndex(x => new { x.TenantId, x.ParentAssetId });
             e.Property(x => x.RunsHoursPerDay).HasPrecision(4, 2);
             e.Property(x => x.RunsOn).HasMaxLength(200).HasConversion(JsonConverter<List<DayOfWeek>>()).Metadata.SetValueComparer(JsonComparer<List<DayOfWeek>>());
+            // 0.42.0 maps: a position is both halves or neither; chainage is both ends, the end after the start; the filtered index serves the map's asset layer.
+            e.Property(x => x.PositionSource).HasConversion<byte>();
+            e.Property(x => x.StartChainageKm).HasPrecision(9, 3); e.Property(x => x.EndChainageKm).HasPrecision(9, 3);
+            e.HasIndex(x => new { x.TenantId, x.Latitude, x.Longitude }).IncludeProperties(x => new { x.SiteId, x.LocationId, x.Status, x.AssetNumber })
+                .HasDatabaseName("IX_Assets_Position").HasFilter("[Latitude] IS NOT NULL");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Assets_Position", "([Latitude] IS NULL AND [Longitude] IS NULL) OR ([Latitude] IS NOT NULL AND [Longitude] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Assets_Chainage", "([StartChainageKm] IS NULL AND [EndChainageKm] IS NULL) OR ([StartChainageKm] IS NOT NULL AND [EndChainageKm] IS NOT NULL AND [EndChainageKm] > [StartChainageKm])");
+            });
         });
 
         b.Entity<AssetPart>(e =>
@@ -799,6 +813,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Symptom).WithMany().HasForeignKey(x => x.SymptomId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.ChainageFromKm).HasPrecision(9, 3); e.Property(x => x.ChainageToKm).HasPrecision(9, 3);
             e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique().HasFilter("[IsDeleted] = 0");
             e.HasIndex(x => new { x.TenantId, x.Status });
             e.HasOne<DowntimeEvent>().WithMany().HasForeignKey(x => x.DowntimeEventId).OnDelete(DeleteBehavior.Restrict);
@@ -813,6 +828,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             ConfigureTenantEntity(e);
             e.Property(x => x.Number).HasMaxLength(50); e.Property(x => x.Title).HasMaxLength(300); e.Property(x => x.TitleAr).HasMaxLength(300);
             e.Property(x => x.EstimatedHours).HasPrecision(9, 2); e.Property(x => x.DowntimeHours).HasPrecision(9, 2); e.Property(x => x.RequestedBy).HasMaxLength(200);
+            e.Property(x => x.ChainageFromKm).HasPrecision(9, 3); e.Property(x => x.ChainageToKm).HasPrecision(9, 3);
             e.HasOne(x => x.Site).WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
@@ -835,6 +851,13 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.HasKey(x => new { x.WorkOrderId, x.EmployeeId });
             e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.PlannedHours).HasPrecision(9, 2);
+        });
+        b.Entity<WorkOrderCheckIn>(e =>
+        {
+            e.Property(x => x.EmployeeName).HasMaxLength(200);
+            e.Property(x => x.PointSource).HasConversion<byte>();
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.TenantId, x.WorkOrderId });
         });
         b.Entity<WorkOrderPart>(e =>
         {
@@ -1711,6 +1734,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         {
             e.Property(x => x.DeviceName).HasMaxLength(120); e.Property(x => x.PushToken).HasMaxLength(512);
             e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.AppVersion).HasMaxLength(20); e.Property(x => x.ViewVersion).HasMaxLength(20);
             e.HasIndex(x => new { x.TenantId, x.UserId });
         });
         b.Entity<KnownDevice>(e =>
@@ -1866,6 +1890,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
         b.Entity<WorkOrderStatusChange>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<WorkOrderTask>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<WorkOrderAssignee>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
+        b.Entity<WorkOrderCheckIn>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<WorkOrderAsset>().HasQueryFilter(SiteFilter, x => WorkOrders.Any(w => w.Id == x.WorkOrderId));
         b.Entity<StockLevel>().HasQueryFilter(SiteFilter, x => Stores.Any(s => s.Id == x.StoreId));
         // 0.38.0: a recommendation and a change line follow their store; a change is seen when any of its lines is.
