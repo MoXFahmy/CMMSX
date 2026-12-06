@@ -3,7 +3,9 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Settings;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Notifications;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Purchasing;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -349,6 +351,42 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         if (!Available || to.Count == 0) return;
         await QueueAsync(db, ctx, EmailEvents.PermitEnding, to, org => EmailTemplates.PermitEnding(org, facts, Link($"/work-orders/{w.Id}")), "Permit", permitId, ct,
             siteId: w.SiteId, locationId: w.LocationId);
+    }
+
+    /// <summary>
+    /// A qualification ends soon or ended (0.41.0): the person's own user hears, by e-mail and on their phone, in their language ("Your {0} ends on {1}."
+    /// / "Your {0} ended on {1}."). Fixed recipient, so not in the notification grid. Queues on <paramref name="db"/>; the caller saves.
+    /// </summary>
+    public async Task QualificationNoticeAsync(CmmsDbContext db, ITenantContext ctx, EmployeeQualification r, bool ended, CancellationToken ct)
+    {
+        if (r.ExpiresOn is not { } end) return;
+        var userId = await db.Employees.AsNoTracking().Where(e => e.Id == r.EmployeeId).Select(e => e.UserId).FirstOrDefaultAsync(ct);
+        var q = await db.Qualifications.AsNoTracking().FirstOrDefaultAsync(x => x.Id == r.QualificationId, ct);
+        if (userId is not { } user || q is null) return;
+        string Sentence() => Translator.T(string.Format(ended ? QualificationRules.QualificationEndedMail : QualificationRules.QualificationEndingMail, Bilingual.Pick(q.Name, q.NameAr), Translator.Date(end)));
+        await push.QualificationNoticeAsync(db, ctx, user, q.Name, q.NameAr, Sentence, r.Id, ct);
+        if (!Available) return;
+        var to = await UsersAsync(db, [user], ct);
+        await QueueAsync(db, ctx, EmailEvents.QualificationEnding, to, org => EmailTemplates.QualificationNotice(org, Sentence()), "EmployeeQualification", r.Id, ct);
+    }
+
+    /// <summary>
+    /// A tool is past its due-back time (0.41.0): the holder's user hears, else the person who checked it out, by e-mail and on their phone, in their
+    /// language ("{0} was due back at {1}. Please return it."). Queues on <paramref name="db"/>; the caller saves.
+    /// </summary>
+    public async Task ToolOverdueAsync(CmmsDbContext db, ITenantContext ctx, ToolCheckout c, CancellationToken ct)
+    {
+        Guid? user = c.EmployeeId is { } holder ? await db.Employees.AsNoTracking().Where(e => e.Id == holder).Select(e => e.UserId).FirstOrDefaultAsync(ct) : null;
+        user ??= c.OutById;
+        if (user is not { } to) return;
+        var part = await db.Parts.AsNoTracking().Where(p => p.Id == c.PartId).Select(p => new { p.Name, p.NameAr }).FirstOrDefaultAsync(ct);
+        var unit = await db.Assets.AllSites().AsNoTracking().Where(a => a.Id == c.UnitId).Select(a => a.AssetNumber).FirstOrDefaultAsync(ct);
+        var zone = (await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstOrDefaultAsync(ct))?.TimeZone;
+        if (part is null) return;
+        string Sentence() => Translator.T(string.Format(ToolRules.Overdue, $"{Bilingual.Pick(part.Name, part.NameAr)} ({unit})", EmailTemplates.When(c.DueBackAt, zone)));
+        await push.ToolOverdueAsync(db, ctx, to, part.Name, part.NameAr, unit, Sentence, c.Id, ct);
+        if (!Available) return;
+        await QueueAsync(db, ctx, EmailEvents.ToolOverdue, await UsersAsync(db, [to], ct), org => EmailTemplates.ToolOverdue(org, Sentence()), "ToolCheckout", c.Id, ct);
     }
 
     /// <summary>Approved or returned: the requester hears.</summary>

@@ -186,7 +186,21 @@ public sealed class PushOutbox(IConfiguration config, AccessService access)
             $"/tech/jobs/{w.Id}", "Permit", permitId, ct);
     }
 
-    private async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, IReadOnlyCollection<Guid> userIds, Guid siteId, string? locationPath,
+    /// <summary>A qualification ends soon or ended (0.41.0): the person's own phone hears, in their language. Title is the qualification's name; <paramref name="sentence"/> builds the body in the reader's language.</summary>
+    internal async Task QualificationNoticeAsync(CmmsDbContext db, ITenantContext ctx, Guid userId, string name, string? nameAr, Func<string> sentence, Guid recordId, CancellationToken ct)
+    {
+        if (!Configured) return;
+        await QueueAsync(db, ctx, [userId], null, null, () => (Bilingual.Pick(name, nameAr), sentence()), "/tech", "EmployeeQualification", recordId, ct);
+    }
+
+    /// <summary>A tool is past its due-back time (0.41.0): the holder's (or the checking-out person's) phone hears, in their language.</summary>
+    internal async Task ToolOverdueAsync(CmmsDbContext db, ITenantContext ctx, Guid userId, string partName, string? partNameAr, string? unitNumber, Func<string> sentence, Guid checkoutId, CancellationToken ct)
+    {
+        if (!Configured) return;
+        await QueueAsync(db, ctx, [userId], null, null, () => ($"{Bilingual.Pick(partName, partNameAr)} ({unitNumber})", sentence()), "/tech", "ToolCheckout", checkoutId, ct);
+    }
+
+    private async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, IReadOnlyCollection<Guid> userIds, Guid? siteId, string? locationPath,
         Func<(string Title, string Body)> text, string link, string entityType, Guid entityId, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -197,7 +211,7 @@ public sealed class PushOutbox(IConfiguration config, AccessService access)
         foreach (var userId in withPhone.Where(u => u != ctx.UserId))
         {
             var user = await db.Users.AsNoTracking().Where(u => u.Id == userId && u.IsActive).Select(u => new { u.Language }).FirstOrDefaultAsync(ct);
-            if (user is null || !Access.Covers(await access.GetAsync(userId, ct), siteId, locationPath)) continue;
+            if (user is null || (siteId is { } site && !Access.Covers(await access.GetAsync(userId, ct), site, locationPath))) continue;
             (string Title, string Body) content;
             using (Translator.Use(Languages.Effective(user.Language, tenant.Settings.DefaultLanguage))) content = text();
             db.PushMessages.Add(new PushMessage

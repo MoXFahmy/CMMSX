@@ -37,6 +37,10 @@ public static class EmailEvents
     public const string PermitSuspended = "permit.suspended";
     /// <summary>A permit to work ends in 30 minutes (0.40.0).</summary>
     public const string PermitEnding = "permit.ending";
+    /// <summary>A person's qualification ends soon, or ended in the last week (0.41.0); to their own user only.</summary>
+    public const string QualificationEnding = "qualification.ending";
+    /// <summary>A checked-out tool is past its due-back time (0.41.0); to the holder's user, else the person who checked it out.</summary>
+    public const string ToolOverdue = "tool.overdue";
     /// <summary>A saved report or dashboard sent on its schedule (0.36.0).</summary>
     public const string ReportScheduled = "report.scheduled";
     /// <summary>"Send me a test e-mail" from Settings; not a notification anyone can switch off.</summary>
@@ -48,7 +52,7 @@ public static class EmailEvents
         RequestRefused, WorkOrderCancelled, WorkOrderOverdue, PartsReceived,
         PoSubmitted, PoApproved, PoRejected, PoSent,
         PrSubmitted, PrApproved, PrRejected, PrOrdered, PrReceived, PoApprovalWaiting,
-        ContractAlert, ReportScheduled, PermitSuspended, PermitEnding,
+        ContractAlert, ReportScheduled, PermitSuspended, PermitEnding, QualificationEnding, ToolOverdue,
     ];
 
     /// <summary>
