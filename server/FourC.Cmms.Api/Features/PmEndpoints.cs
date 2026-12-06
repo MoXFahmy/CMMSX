@@ -941,34 +941,44 @@ public static class PmEndpoints
     }
 
     /// <summary>
-    /// The assignees of a PM who lack, today, a qualification its generated work will need (0.41.0): the template's list and the permit types of its
-    /// safety plan with the asset's (a single-asset PM); for a round, the template's plan with every round asset's own template's list (the work copies
-    /// the PM template's plan only); for a group PM, each child's template and its plan. A permit type's need gets
+    /// The assignees of a PM who lack, today, a qualification its generated work will need (0.41.0), as generation's routine visit would make it:
+    /// <list type="bullet">
+    /// <item>a single-asset PM: the template's list and the permit types of the template's and the asset's safety plans;</item>
+    /// <item>a round: the template's list and plan with the lists of the covered assets' own templates (its one work order copies the PM template's
+    /// plan only);</item>
+    /// <item>a group PM: per covered asset, its own template (else the PM's): that template's list and the permit types of its plan and the asset's
+    /// (<see cref="QualificationCheck.NeedsForPlansAsync"/>, a fixed number of queries whatever the number of assets).</item>
+    /// </list>
+    /// Covered: the assets generation takes today, those in a status that skips PM work left out. A permit type's need gets
     /// <see cref="QualificationRules.ScheduleEdit"/> (generation leaves the person off); a list's need the warning (generation keeps them), only for
     /// people not already left off. One query when the organization has set nothing up; none when the PM has no assignee.
     /// </summary>
     private static async Task<List<string>> QualificationWarningsAsync(CmmsDbContext db, PmSchedule s, CancellationToken ct)
     {
         if (s.AssigneeIds.Count == 0 || !await QualificationCheck.AnySetUpAsync(db, ct)) return [];
-        var own = s.Assets.Where(a => a.PmTaskId is not null).Select(a => a.PmTaskId!.Value).Distinct().ToList();
-        var sets = new List<IReadOnlyList<QualificationNeed>>();
-        if (!PmRound.IsRound(s)) sets.Add(await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, s.AssetId, [], ct));
-        else if (s.MultiAssetMode != MultiAssetMode.Group)
-        {
-            var lists = own.Count == 0 ? new List<List<Guid>?>()
-                : await db.PmTasks.AsNoTracking().Where(t => own.Contains(t.Id)).Select(t => t.QualificationIds).ToListAsync(ct);
-            sets.Add(await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, null, lists.SelectMany(l => l ?? []).Distinct().ToList(), ct));
-        }
+        var settings = await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => t.Settings).FirstAsync(ct);
+        IReadOnlyList<QualificationNeed> needs;
+        if (!PmRound.IsRound(s)) needs = await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, s.AssetId, [], ct);
         else
-            foreach (var template in own.Prepend(s.PmTaskId).Distinct())
-                sets.Add(await QualificationCheck.NeedsForPlanAsync(db, template, null, [], ct));
-        // A qualification several templates need counts once, at its strictest level.
-        var needs = sets.SelectMany(n => n).GroupBy(n => n.QualificationId)
-            .Select(g => g.FirstOrDefault(n => n.Level == QualificationLevel.Block) ?? g.First()).ToList();
+        {
+            var covered = await PmGenerator.RoundAssetsAsync(db, s, ct, PmGenerator.Rules(s, settings).Skip);
+            var own = s.Assets.Where(a => a.PmTaskId is not null).ToDictionary(a => a.AssetId, a => a.PmTaskId!.Value);
+            if (s.MultiAssetMode != MultiAssetMode.Group)
+            {
+                var ownIds = covered.Where(a => own.ContainsKey(a.Id)).Select(a => own[a.Id]).Distinct().ToList();
+                var lists = ownIds.Count == 0 ? new List<List<Guid>?>()
+                    : await db.PmTasks.AsNoTracking().Where(t => ownIds.Contains(t.Id)).Select(t => t.QualificationIds).ToListAsync(ct);
+                needs = await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, null, lists.SelectMany(l => l ?? []).Distinct().ToList(), ct);
+            }
+            else
+                // The PM's template only where a covered asset has none of its own (as WorkGroups' "shared").
+                needs = await QualificationCheck.NeedsForPlansAsync(db,
+                    covered.Select(a => (own.TryGetValue(a.Id, out var template) ? template : s.PmTaskId, a.Id)).ToList(), ct);
+        }
         if (needs.Count == 0) return [];
         var order = s.AssigneeIds.Distinct().ToList();
         var active = (await db.Employees.AsNoTracking().Where(e => order.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct)).ToHashSet();
-        var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
+        var today = OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
         var check = await QualificationCheck.CheckAsync(db, needs, order.Where(active.Contains).ToList(), today, ct);
         var blocked = check.Blocked;
         return check.Problems.OrderBy(p => order.IndexOf(p.EmployeeId)).ThenBy(p => p.Level == QualificationLevel.Block ? 0 : 1)

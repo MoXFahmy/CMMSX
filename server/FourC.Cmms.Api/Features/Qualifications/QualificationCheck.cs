@@ -156,6 +156,21 @@ public static class QualificationCheck
         return await MergeAsync(db, (template ?? []).Concat(own).Distinct().ToList(), types, ct);
     }
 
+    /// <summary>
+    /// What several new single-asset work orders would need between them (a group PM's children, F12), each <c>(template, asset)</c>: the templates'
+    /// lists (Warn) and the permit types each copy would require from its template's and its asset's plans (Block,
+    /// <see cref="SafetyPlans.PlannedTypeIdsOfManyAsync"/>), merged as one. A fixed number of queries whatever the number of work orders.
+    /// </summary>
+    public static async Task<IReadOnlyList<QualificationNeed>> NeedsForPlansAsync(CmmsDbContext db, IReadOnlyCollection<(Guid PmTaskId, Guid AssetId)> plans,
+        CancellationToken ct)
+    {
+        if (plans.Count == 0 || !await AnySetUpAsync(db, ct)) return [];
+        var templateIds = plans.Select(p => p.PmTaskId).Distinct().ToList();
+        var lists = await db.PmTasks.AsNoTracking().Where(t => templateIds.Contains(t.Id)).Select(t => t.QualificationIds).ToListAsync(ct);
+        var types = await QualificationRows.TypesAsync(db, db.CurrentTenantId ?? Guid.Empty, await SafetyPlans.PlannedTypeIdsOfManyAsync(db, plans, ct), ct);
+        return await MergeAsync(db, lists.SelectMany(l => l ?? []).Distinct().ToList(), types, ct);
+    }
+
     /// <summary>The needs of a list and some permit types: <see cref="QualificationRules.Merge"/> over the qualifications among them that are active.</summary>
     internal static async Task<IReadOnlyList<QualificationNeed>> MergeAsync(CmmsDbContext db, IReadOnlyCollection<Guid> own, IReadOnlyList<PermitTypeNeed> types,
         CancellationToken ct)
@@ -194,8 +209,10 @@ public static class QualificationCheck
     {
         var none = new Dictionary<Guid, CheckResult>();
         var asked = jobs.Where(j => j.EmployeeIds.Count > 0).ToList();
-        if (asked.Count == 0 || !await AnySetUpAsync(db, ct)) return none;
-        var rows = await QualificationRows.LoadManyAsync(db, db.CurrentTenantId ?? Guid.Empty, asked.Select(j => j.WorkOrder.Id).ToList(), ct);
+        if (asked.Count == 0) return none;
+        var tenantId = TenantOf(asked);
+        if (!await AnySetUpAsync(db, ct)) return none;
+        var rows = await QualificationRows.LoadManyAsync(db, tenantId, asked.Select(j => j.WorkOrder.Id).ToList(), ct);
         var ids = rows.Values.SelectMany(r => r.Own.Concat(r.PermitTypes.SelectMany(t => t.QualificationIds))).Distinct().ToList();
         if (ids.Count == 0) return none;
         var active = (await db.Qualifications.AsNoTracking().Where(q => ids.Contains(q.Id) && q.IsActive).Select(q => q.Id).ToListAsync(ct)).ToHashSet();
@@ -222,6 +239,15 @@ public static class QualificationCheck
             if (gaps.Select(name).OfType<QualificationProblem>().ToList() is { Count: > 0 } problems) answer[job.WorkOrder.Id] = new CheckResult(problems);
         return answer;
     }
+
+    /// <summary>
+    /// The organization of a batch, from its saved work orders (as <see cref="NeedsAsync"/> takes a work order's own, not the context's): a batch spans
+    /// one organization, so work of several, or not saved to one, is a programming error rather than nothing to check.
+    /// </summary>
+    private static Guid TenantOf(IReadOnlyCollection<CheckJob> jobs) =>
+        jobs.Select(j => j.WorkOrder.TenantId).Distinct().ToList() is [var one] && one != Guid.Empty
+            ? one
+            : throw new InvalidOperationException("A batch qualification check needs saved work orders of one organization.");
 
     /// <summary>The records of <paramref name="people"/> for <paramref name="qualificationIds"/>, in one query.</summary>
     private static Task<List<QualificationRecord>> RecordsAsync(CmmsDbContext db, List<Guid> people, List<Guid> qualificationIds, CancellationToken ct) =>

@@ -117,6 +117,29 @@ public static class SafetyPlans
         PlannedTypeIdsAsync(db, w.PmTaskId, w.Assets.Count == 0 ? w.AssetId : null, ct);
 
     /// <summary>
+    /// 0.41.0 (F12): the permit types the copies of several new single-asset work orders would require between them (a group PM's children, each its
+    /// template and its asset), each decided as <see cref="PlannedTypeIdsAsync(CmmsDbContext, Guid?, Guid?, CancellationToken)"/> decides one. Three
+    /// queries whatever the number of work orders: the templates' plans, the assets' plans (whatever the reader's limits) and the types' state.
+    /// </summary>
+    internal static async Task<List<Guid>> PlannedTypeIdsOfManyAsync(CmmsDbContext db, IReadOnlyCollection<(Guid PmTaskId, Guid AssetId)> plans, CancellationToken ct)
+    {
+        if (plans.Count == 0) return [];
+        var templateIds = plans.Select(p => p.PmTaskId).Distinct().ToList();
+        var assetIds = plans.Select(p => p.AssetId).Distinct().ToList();
+        var templates = (await db.PmTaskSafetyItems.AsNoTracking().Where(x => templateIds.Contains(x.PmTaskId) && db.PmTasks.Any(t => t.Id == x.PmTaskId))
+            .OrderBy(x => x.Sequence).Select(x => new { x.PmTaskId, x.HazardId, x.PermitTypeId }).ToListAsync(ct))
+            .ToLookup(x => x.PmTaskId, x => new Source(x.HazardId, x.PermitTypeId, null, SafetySource.Template));
+        var assets = (await db.AssetSafetyItems.AllSites().AsNoTracking().Where(x => assetIds.Contains(x.AssetId))
+            .OrderBy(x => x.Sequence).Select(x => new { x.AssetId, x.HazardId, x.PermitTypeId, x.IsolationPointId }).ToListAsync(ct))
+            .ToLookup(x => x.AssetId, x => new Source(x.HazardId, x.PermitTypeId, x.IsolationPointId, SafetySource.Asset));
+        var typeIds = templates.SelectMany(g => g).Concat(assets.SelectMany(g => g)).Where(s => s.HazardId is null).Select(s => s.PermitTypeId).OfType<Guid>()
+            .Distinct().ToList();
+        if (typeIds.Count == 0) return [];
+        var active = (await db.PermitTypes.AsNoTracking().Where(t => typeIds.Contains(t.Id) && t.IsActive).Select(t => t.Id).ToListAsync(ct)).ToHashSet();
+        return plans.SelectMany(p => NewTypes(templates[p.PmTaskId].Concat(assets[p.AssetId]), active, [])).Select(x => x.TypeId).Distinct().ToList();
+    }
+
+    /// <summary>
     /// The permit types of <paramref name="sources"/> a copy adds, in order: an item that names no hazard, of an active type, not yet in
     /// <paramref name="seen"/> (which it fills), while <paramref name="seen"/> holds fewer than <see cref="MaxPermitTypes"/>.
     /// </summary>

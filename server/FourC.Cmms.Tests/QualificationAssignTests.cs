@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FourC.Cmms.Api.Features.Qualifications;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Work;
@@ -436,6 +437,15 @@ public class QualificationAssignTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(0, three.Detections);
         Assert.Equal(one.All, three.All);
         Assert.All(ids, id => Assert.Equal(new[] { omar }, three.Result[id].Blocked));
+
+        // A batch spans one organization's saved work: another organization's, or work not saved to one, is a programming error, not "nothing to check".
+        await using var context = new CmmsDbContext(baseOptions, new FixedTenantContext(org.Tenant, null, "Test"));
+        var saved = await context.WorkOrders.AsNoTracking().FirstAsync(w => w.Id == ids[0], ct);
+        var elsewhere = new WorkOrder { Number = "X-1", Title = "Elsewhere", TenantId = Guid.NewGuid() };
+        var unsaved = new WorkOrder { Number = "X-2", Title = "Not saved" };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            QualificationCheck.ForManyAsync(context, [new CheckJob(saved, [omar]), new CheckJob(elsewhere, [omar])], DateTimeOffset.UtcNow, ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => QualificationCheck.ForManyAsync(context, [new CheckJob(unsaved, [omar])], DateTimeOffset.UtcNow, ct));
     }
 
     /// <summary>
@@ -490,5 +500,35 @@ public class QualificationAssignTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var listed = await SaveScheduleAsync(org.Admin, Schedule(org.Site, panel, Today, assets: [a, b],
             extra: Extra("PM-0004", new() { ["assetTemplates"] = new[] { new { assetId = b, pmTaskId = (Guid?)lift } } })));
         Assert.Equal([AliLeftOffToday, SaraFork], listed.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
+
+        // Only the assets generation covers: an inactive asset's own Forklift template adds nothing.
+        var hoist = await AssetAsync(org.Admin, org.Site, "Hoist");
+        await DbAsync(fx, db => db.Assets.IgnoreQueryFilters().Where(x => x.Id == hoist).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, AssetStatus.Inactive)));
+        var uncovered = await SaveScheduleAsync(org.Admin, Schedule(org.Site, panel, Today, assets: [a, hoist],
+            extra: Extra("PM-0005", new() { ["assetTemplates"] = new[] { new { assetId = hoist, pmTaskId = (Guid?)lift } } })));
+        Assert.Equal([AliLeftOffToday], uncovered.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
+
+        // A group PM: each child copies its asset's plan, so a permit type only an asset's plan requires names Ali too.
+        var plain = await TemplateAsync(org.Admin, "PLAIN", ["Look"]);
+        var breaker = await AssetAsync(org.Admin, org.Site, "Breaker");
+        await Ok(await PlanAsync(org.Admin, $"/api/assets/{breaker}/safety-items", elec));
+        var group = await SaveScheduleAsync(org.Admin, Schedule(org.Site, plain, Today, assets: [breaker, b],
+            extra: Extra("PM-0006", new() { ["multiAssetMode"] = "Group" })));
+        Assert.Equal([AliLeftOffToday], group.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
+
+        // A group PM whose covered assets all have their own template: no child uses the PM template's plan, so nobody is named for it ...
+        var allOwn = await SaveScheduleAsync(org.Admin, Schedule(org.Site, panel, Today, assets: [a, b], extra: Extra("PM-0007", new()
+        {
+            ["multiAssetMode"] = "Group",
+            ["assetTemplates"] = new[] { new { assetId = a, pmTaskId = (Guid?)plain }, new { assetId = b, pmTaskId = (Guid?)plain } },
+        })));
+        Assert.Empty(allOwn.GetProperty("warnings").EnumerateArray());
+        // ... while one asset without its own template takes the PM template, plan and all.
+        var oneShared = await SaveScheduleAsync(org.Admin, Schedule(org.Site, panel, Today, assets: [a, b], extra: Extra("PM-0008", new()
+        {
+            ["multiAssetMode"] = "Group",
+            ["assetTemplates"] = new[] { new { assetId = a, pmTaskId = (Guid?)plain } },
+        })));
+        Assert.Equal([AliLeftOffToday], oneShared.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()));
     }
 }

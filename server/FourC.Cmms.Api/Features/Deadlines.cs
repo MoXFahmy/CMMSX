@@ -41,38 +41,45 @@ internal static class Deadlines
     internal static void OnUpdate(WorkOrder w, DateTimeOffset? dueAt, DateOnly? dueDate, WorkPriority priorityBefore, TenantSettings s, DateTimeOffset raisedAt)
     {
         var zone = Sla.Zone(s.TimeZone);
-        var (at, day) = HandSet(dueAt, dueDate, zone);
-        var changed = dueAt is { } a ? w.DueAt is not { } current || (a - current).Duration() >= SameMinute : day != w.DueDate;
-        var priorityChanged = w.Priority != priorityBefore;
-        if (changed)
-        {
-            // Cleared: back to the priority's target ("leave empty to use the target"), PM work excepted.
-            if (at is null && w.PmScheduleId is null && Sla.CompleteBy(s, w.Priority, raisedAt) is { } target) SetDue(w, target, true, zone);
-            else SetDue(w, at, false, zone);
-        }
-        else if (priorityChanged && w.DueFromTarget)
-        {
-            // The new priority has no target: keep the deadline the job already has, now as if set by hand.
-            if (Sla.CompleteBy(s, w.Priority, raisedAt) is { } due) SetDue(w, due, true, zone);
-            else w.DueFromTarget = false;
-        }
+        var due = EditedDue(w, dueAt, dueDate, priorityBefore, w.Priority, s, raisedAt, zone);
+        if (due.Sets) SetDue(w, due.At, due.FromTarget, zone);
+        else w.DueFromTarget = due.FromTarget;
         // The response deadline follows the priority, whether or not the due time was changed in the same edit.
-        if (priorityChanged && w.WorkRequestId is null && w.PmScheduleId is null && w.RespondedAt is null) w.StartBy = Sla.RespondBy(s, w.Priority, raisedAt);
+        if (w.Priority != priorityBefore && w.WorkRequestId is null && w.PmScheduleId is null && w.RespondedAt is null) w.StartBy = Sla.RespondBy(s, w.Priority, raisedAt);
     }
 
     /// <summary>
-    /// The due day <see cref="OnUpdate"/> will give <paramref name="w"/> when the edit sets <paramref name="priorityAfter"/>, worked out on a copy before
-    /// anything changes (0.41.0: the qualification check needs the new job day before the edit is applied). <paramref name="w"/> is left as it is.
+    /// The due day <see cref="OnUpdate"/> will give <paramref name="w"/> when the edit sets <paramref name="priorityAfter"/>, before anything changes
+    /// (0.41.0: the qualification check needs the new job day before the edit is applied). The same decision (<see cref="EditedDue"/>); <paramref name="w"/>
+    /// is left as it is.
     /// </summary>
     internal static DateOnly? DueDayAfter(WorkOrder w, DateTimeOffset? dueAt, DateOnly? dueDate, WorkPriority priorityAfter, TenantSettings s, DateTimeOffset raisedAt)
     {
-        var copy = new WorkOrder
-        {
-            Number = w.Number, Title = w.Title, Priority = priorityAfter, DueAt = w.DueAt, DueDate = w.DueDate, DueFromTarget = w.DueFromTarget, PmScheduleId = w.PmScheduleId,
-            WorkRequestId = w.WorkRequestId, RespondedAt = w.RespondedAt,
-        };
-        OnUpdate(copy, dueAt, dueDate, w.Priority, s, raisedAt);
-        return copy.DueDate;
+        var zone = Sla.Zone(s.TimeZone);
+        var due = EditedDue(w, dueAt, dueDate, w.Priority, priorityAfter, s, raisedAt, zone);
+        return !due.Sets ? w.DueDate : due.At is { } at ? Sla.LocalDay(at, zone) : null;
+    }
+
+    /// <summary>What an edit does to the completion deadline: <c>Sets</c> a new one (<c>At</c>, from the target or not), else keeps it, its target flag being <c>FromTarget</c>.</summary>
+    private readonly record struct DueEdit(bool Sets, DateTimeOffset? At, bool FromTarget);
+
+    /// <summary>
+    /// The completion deadline an edit gives <paramref name="w"/> (pure: <paramref name="w"/> is read as it stands before the change, with the edit's
+    /// <paramref name="priorityAfter"/>): a changed deadline becomes hand-set (cleared: the priority's target again, PM work excepted); otherwise a
+    /// priority change recomputes a deadline that came from the target. <see cref="OnUpdate"/> applies it; <see cref="DueDayAfter"/> reads its day.
+    /// </summary>
+    private static DueEdit EditedDue(WorkOrder w, DateTimeOffset? dueAt, DateOnly? dueDate, WorkPriority priorityBefore, WorkPriority priorityAfter, TenantSettings s,
+        DateTimeOffset raisedAt, TimeZoneInfo zone)
+    {
+        var (at, day) = HandSet(dueAt, dueDate, zone);
+        var changed = dueAt is { } a ? w.DueAt is not { } current || (a - current).Duration() >= SameMinute : day != w.DueDate;
+        if (changed)
+            // Cleared: back to the priority's target ("leave empty to use the target"), PM work excepted.
+            return at is null && w.PmScheduleId is null && Sla.CompleteBy(s, priorityAfter, raisedAt) is { } target ? new(true, target, true) : new(true, at, false);
+        if (priorityAfter != priorityBefore && w.DueFromTarget)
+            // The new priority has no target: keep the deadline the job already has, now as if set by hand.
+            return Sla.CompleteBy(s, priorityAfter, raisedAt) is { } due ? new(true, due, true) : new(false, w.DueAt, false);
+        return new(false, w.DueAt, w.DueFromTarget);
     }
 
     /// <summary>A new request: its response deadline, and its completion deadline (the target, else the end of the "Needed by" day).</summary>
