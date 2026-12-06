@@ -180,8 +180,10 @@ public static class WorkOrderEndpoints
             var contract = w.ContractId is { } kid ? await db.Contracts.AllSites().AsNoTracking().Where(k => k.Id == kid)
                 .Select(k => new { k.Id, k.Number, k.Title, CompanyName = k.Supplier!.Name }).FirstOrDefaultAsync(ct) : null;
             var coveredBy = await ContractEndpoints.CoveredByAsync(db, w.AssetId, w.ContractId, ct);
-            var costs = await db.WorkOrderCosts.AsNoTracking().Where(c => c.WorkOrderId == id).OrderBy(c => c.CreatedAt)
-                .Select(c => new { c.Id, c.Description, c.Quantity, c.UnitCost, c.Vendor, c.Reference, Total = c.Quantity * c.UnitCost, c.CreatedAt }).ToListAsync(ct);
+            var costs = (await db.WorkOrderCosts.AsNoTracking().Where(c => c.WorkOrderId == id).OrderBy(c => c.CreatedAt)
+                .Select(c => new { c.Id, c.Description, c.Quantity, c.UnitCost, c.Vendor, c.Reference, Total = c.Quantity * c.UnitCost, c.CreatedAt, c.ToolCheckoutId }).ToListAsync(ct))
+                // A tool's charge (0.41.0) is CMX's own line: said in the reader's language.
+                .Select(c => c.ToolCheckoutId is null ? c : c with { Description = Translator.T(c.Description) }).ToList();
             var parts = await db.StockTransactions.AsNoTracking().Where(t => t.WorkOrderId == id && (t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Issue || t.Type == FourC.Cmms.Core.Inventory.StockTransactionType.Return))
                 .OrderByDescending(t => t.Date).ThenByDescending(t => t.CreatedAt)
                 .Select(t => new { t.Id, t.Type, t.Date, t.PartId, t.Part!.PartNumber, PartName = Bilingual.Arabic && t.Part.NameAr != null ? t.Part.NameAr : t.Part.Name, t.Part.UnitOfMeasure, t.StoreId, StoreCode = t.Store!.Code,
@@ -696,7 +698,10 @@ public static class WorkOrderEndpoints
         g.MapDelete("/{id:guid}/costs/{costId:guid}", async (Guid id, Guid costId, CmmsDbContext db, CancellationToken ct) =>
         {
             await RequireOpenAsync(db, id, ct);
-            db.WorkOrderCosts.RemoveRange(await db.WorkOrderCosts.Where(x => x.Id == costId && x.WorkOrderId == id).ToListAsync(ct)); // each line logged (0.25.0)
+            var lines = await db.WorkOrderCosts.Where(x => x.Id == costId && x.WorkOrderId == id).ToListAsync(ct);
+            // A tool's charge (0.41.0) follows its return: it changes on the tool, not here.
+            if (lines.Any(x => x.ToolCheckoutId is not null)) throw new DomainException(FourC.Cmms.Core.Inventory.ToolRules.CostLocked);
+            db.WorkOrderCosts.RemoveRange(lines); // each line logged (0.25.0)
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         }).RequirePermission(Permissions.WorkOrdersExecute);

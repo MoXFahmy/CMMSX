@@ -154,6 +154,8 @@ public static class SerialUnits
     public static async Task FitAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, Asset target, WorkOrder? wo, bool countHours, Guid? hoursMeterId,
         DateTimeOffset at, CancellationToken ct)
     {
+        // A tool is lent out, never fitted (0.41.0), in the crib or out.
+        if (unit.PartId is { } toolPart && await db.Parts.AsNoTracking().AnyAsync(p => p.Id == toolPart && p.IsTool, ct)) throw new DomainException(ToolRules.NoFit);
         if (unit.PartId is not { } partId || UnitRules.StateOf(unit) != UnitState.InStore || unit.StoreId is not { } storeId)
             throw new DomainException("This unit isn't in a store.");
         var store = await db.Stores.AllSites().AsNoTracking().FirstAsync(s => s.Id == storeId, ct);
@@ -267,6 +269,7 @@ public static class SerialUnits
     /// <summary>A unit in a store moves to another store: stock out of one, into the other; its site follows the store.</summary>
     public static async Task TransferAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, Store to, string? note, DateTimeOffset at, CancellationToken ct)
     {
+        await RefuseWhileOutAsync(db, unit, ct);
         var from = StoreOf(unit);
         await StockLedger.TransferAsync(db, ctx, unit.PartId!.Value, from, to.Id, 1, DateOf(at), null, note.Clean() ?? $"Unit {unit.SerialNumber}", ct, unitMove: true, unitCost: await ValueAsync(db, unit, ct));
         unit.StoreId = to.Id;
@@ -277,6 +280,7 @@ public static class SerialUnits
     /// <summary>A unit in a store goes out for repair: out of stock, Under repair.</summary>
     public static async Task SendForRepairAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, string? note, DateTimeOffset at, CancellationToken ct)
     {
+        await RefuseWhileOutAsync(db, unit, ct);
         var from = StoreOf(unit);
         await Adjust(db, ctx, unit, from, -1, $"Unit {unit.SerialNumber} sent for repair", at, ct);
         unit.StoreId = null;
@@ -303,9 +307,13 @@ public static class SerialUnits
             cost: cost is { } c ? Math.Round(c, 2) : null);
     }
 
-    /// <summary>Scraps a unit in a store (stock −1) or under repair (no stock move); a fitted unit is removed first.</summary>
-    public static async Task ScrapAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, string? note, DateTimeOffset at, CancellationToken ct)
+    /// <summary>
+    /// Scraps a unit in a store (stock −1) or under repair (no stock move); a fitted unit is removed first. A checked-out tool is refused, except when it is
+    /// scrapped because it was lost while out (<paramref name="forLostTool"/>, 0.41.0): its checkout is closed in the same change.
+    /// </summary>
+    public static async Task ScrapAsync(CmmsDbContext db, ITenantContext ctx, Asset unit, string? note, DateTimeOffset at, CancellationToken ct, bool forLostTool = false)
     {
+        if (!forLostTool) await RefuseWhileOutAsync(db, unit, ct);
         var state = UnitRules.StateOf(unit);
         if (state == UnitState.Scrapped) throw new DomainException("This unit is already scrapped.");
         if (state == UnitState.Fitted) throw new DomainException("Remove the unit first.");
@@ -323,10 +331,17 @@ public static class SerialUnits
         Move(db, ctx, unit, UnitMovementKind.Scrapped, at, storeId: from, note: note);
     }
 
-    /// <summary>A unit already on a machine (at go-live): created fitted to <paramref name="target"/>, with no stock move.</summary>
+    /// <summary>A checked-out tool stays in its store and doesn't move until it is back (0.41.0).</summary>
+    private static async Task RefuseWhileOutAsync(CmmsDbContext db, Asset unit, CancellationToken ct)
+    {
+        if (await FourC.Cmms.Api.Features.Tools.ToolDesk.OpenCheckoutProblemAsync(db, unit.Id, ct) is { } why) throw new DomainException(why);
+    }
+
+    /// <summary>A unit already on a machine (at go-live): created fitted to <paramref name="target"/>, with no stock move. Never a tool's (0.41.0).</summary>
     public static async Task<Asset> RegisterFittedAsync(CmmsDbContext db, ITenantContext ctx, Part part, Asset target, string serial, string? note, DateTimeOffset at,
         CancellationToken ct)
     {
+        if (part.IsTool) throw new DomainException(ToolRules.NoFit);
         await CheckNewSerialsAsync(db, part, [serial], 1, ct);
         var settings = await SettingsAsync(db, ct);
         var unit = new Asset
@@ -348,6 +363,7 @@ public static class SerialUnits
             throw new DomainException("Only an asset fitted to another asset can be made a unit.");
         if (asset.SerialNumber.Clean() is not { } serial) throw new DomainException("Give the asset a serial number first.");
         if (part is not { IsSerialTracked: true }) throw new DomainException("Choose a serial-tracked part.");
+        if (part.IsTool) throw new DomainException(ToolRules.NoFit); // a fitted asset can't be a tool (0.41.0)
         await CheckNewSerialsAsync(db, part, [serial], 1, ct);
         asset.PartId = part.Id;
         asset.SerialNumber = serial;

@@ -57,6 +57,10 @@ public static partial class TechEndpoints
     private sealed record PmTasksPayload(Guid PmTaskId);
     /// <summary>A lock going on, being checked or coming off an isolation row of the job (0.40.0); the lock number only when it goes on.</summary>
     private sealed record LockPayload(Guid IsolationId, string? LockNumber = null);
+    /// <summary>A tool checked out to me (0.41.0), for a job when one is given (else the change's job); due back left out = 23:59 of the day.</summary>
+    private sealed record ToolCheckoutPayload(Guid UnitId, Guid? WorkOrderId = null, DateTimeOffset? DueBackAt = null);
+    /// <summary>A tool returned (0.41.0); a return queued before its checkout synced knows only the unit (F2). Hours left out = the default.</summary>
+    private sealed record ToolReturnPayload(Guid? CheckoutId, Guid UnitId, decimal? Hours = null);
     /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false.</summary>
     private sealed record WorkOrderPayload(string? Title, string? Description, WorkPriority? Priority, WorkType? Type, Guid? SiteId, Guid? LocationId, Guid? AssetId,
         bool? AssignToMe = null, Guid? SymptomId = null);
@@ -539,6 +543,32 @@ public static partial class TechEndpoints
                 if (input.Type == "lockout.verify") await Safety.Lockout.VerifyAsync(db, ctx, w.Id, p.IsolationId, at, ct);
                 else await Safety.Lockout.RemoveAsync(db, ctx, w.Id, p.IsolationId, at, ct);
                 return new Answer("done");
+            }
+            // Tools (0.41.0) at the time it really happened: out to me, and back. ToolDesk saves; a return that someone else's beat is done all the same.
+            case "tool.checkout":
+            {
+                Require(allowed, Permissions.InventoryTransact);
+                var p = Read<ToolCheckoutPayload>(input.Payload, options);
+                var me = await EmployeeAsync(db, ctx, ct) ?? throw new Rejected("Your account isn't linked to an employee.");
+                await FourC.Cmms.Api.Features.Tools.ToolDesk.CheckOutAsync(db, ctx, p.UnitId,
+                    new FourC.Cmms.Api.Features.Tools.CheckoutInput(me.EmployeeId, p.WorkOrderId ?? input.WorkOrderId, p.DueBackAt, null), at, ct);
+                return new Answer("done");
+            }
+            case "tool.return":
+            {
+                Require(allowed, Permissions.InventoryTransact);
+                var p = Read<ToolReturnPayload>(input.Payload, options);
+                try
+                {
+                    var outcome = p.CheckoutId is { } checkoutId
+                        ? await FourC.Cmms.Api.Features.Tools.ToolDesk.ReturnAsync(db, ctx, checkoutId, new FourC.Cmms.Api.Features.Tools.ReturnInput(p.Hours, null, null), at, ct)
+                        : await FourC.Cmms.Api.Features.Tools.ToolDesk.ReturnWithoutIdAsync(db, ctx, p.UnitId, p.Hours, at, ct);
+                    return new Answer("done", outcome.Note);
+                }
+                catch (FourC.Cmms.Api.Features.Tools.ToolReturnedException e)
+                {
+                    return new Answer("done", string.Format(ToolRules.AlreadyReturned, e.By, e.At));
+                }
             }
             default:
                 throw new Rejected($"This app version sent a change the server doesn't know ({input.Type}). Update the app.");

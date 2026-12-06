@@ -346,7 +346,9 @@ public static class SerialUnitEndpoints
         // Pickers open to whoever may do the action, without View inventory (0.26.1): in-store units to fit on a job...
         api.MapGet("/serial-units/to-fit", async (CmmsDbContext db, Guid? partId, Guid? siteId, CancellationToken ct) =>
         {
-            var q = db.Assets.AsNoTracking().Where(a => a.PartId != null && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null);
+            // A tool's units are lent out, never fitted (0.41.0).
+            var q = db.Assets.AsNoTracking().Where(a => a.PartId != null && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null
+                && !db.Parts.Any(p => p.Id == a.PartId && p.IsTool));
             if (partId is not null) q = q.Where(a => a.PartId == partId);
             if (siteId is not null) q = q.Where(a => a.SiteId == siteId);
             return await RowsAsync(db, q.OrderBy(a => a.SerialNumber).Take(UnitListCap), ct);
@@ -360,6 +362,7 @@ public static class SerialUnitEndpoints
         {
             var r = (await RowsAsync(db, db.Assets.AsNoTracking().Where(a => a.Id == id && a.PartId != null), ct)).FirstOrDefault();
             if (r is null) return Results.NotFound();
+            var isTool = await db.Parts.AsNoTracking().AnyAsync(p => p.Id == r.PartId && p.IsTool, ct); // 0.41.0
             var movements = await db.UnitMovements.AsNoTracking().Where(m => m.UnitId == id).OrderByDescending(m => m.At).Select(m => new
             {
                 m.Kind, m.At, m.StoreId, StoreName = db.Stores.AllSites().Where(x => x.Id == m.StoreId).Select(x => x.Name).FirstOrDefault(),
@@ -372,7 +375,7 @@ public static class SerialUnitEndpoints
             return Results.Ok(new
             {
                 r.Id, r.AssetNumber, r.SerialNumber, r.PartId, r.PartNumber, r.PartName, r.State, r.StoreId, r.StoreName, r.FittedToId, r.FittedToNumber, r.FittedToName,
-                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, r.Condition, Movements = movements,
+                r.SiteId, r.SiteName, r.EndOfLifeOn, r.RepairCount, r.RepairCost, r.Condition, IsTool = isTool, Movements = movements,
             });
         }).RequirePermission(Permissions.InventoryView);
 

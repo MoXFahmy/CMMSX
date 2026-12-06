@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
@@ -24,7 +25,9 @@ public static class InventoryEndpoints
         // Serial tracking (0.24.0), on a new part only: an existing part is switched on its units (it needs a serial for each piece in stock).
         bool? IsSerialTracked = null, int? UnitLifeMonths = null,
         // 0.28.0: the name in Arabic; left out = kept, blank = cleared.
-        string? NameAr = null);
+        string? NameAr = null,
+        // 0.41.0: a tool (lent out by the hour) and its hourly charge; left out = kept. The import never sends them.
+        bool? IsTool = null, decimal? ToolRate = null);
     public sealed record LevelInput(Guid StoreId, string? Bin, decimal MinLevel, decimal ReorderLevel, decimal MaxLevel, decimal ReorderQuantity);
     /// <param name="Serials">A serial-tracked part's serial numbers, one per piece (0.24.0).</param>
     public sealed record ReceiveInput(Guid? PartId, Guid? StoreId, decimal Quantity, decimal UnitCost, DateOnly? Date, Guid? SupplierId, string? Reference, string? BatchNumber, DateOnly? ExpiryDate, string? Notes,
@@ -257,7 +260,7 @@ public static class InventoryEndpoints
             {
                 p.Id, p.PartNumber, p.Name, p.NameAr, p.Specification, p.Manufacturer, p.ManufacturerPartNumber, p.UnitOfMeasure, p.GroupId, GroupName = p.Group?.Name, p.StandardPrice,
                 p.AverageCost, p.LastPurchasePrice, p.LeadTimeDays, p.IsCritical, p.IsShelfItem, p.AllowNegativeStock, p.PreferredSupplierId, PreferredSupplier = supplier,
-                p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths,
+                p.Barcode, p.AlternatePartIds, Alternates = alternates, p.Notes, p.IsActive, p.IsSerialTracked, p.UnitLifeMonths, p.IsTool, p.ToolRate,
                 Levels = levels.Select(l => new { l.Id, l.StoreId, l.StoreCode, l.StoreName, l.Bin, l.MinLevel, l.ReorderLevel, l.MaxLevel, l.ReorderQuantity, l.QuantityOnHand, l.AbcClass, l.AbcValue, l.AbcPinned, l.NextCountOn, l.LastCountedOn,
                     l.Reserved, Available = l.QuantityOnHand - l.Reserved }),
                 Batches = batches, ReservedFor = reservedFor, UsedOn = usedOn, InTransit = inTransit,
@@ -274,6 +277,7 @@ public static class InventoryEndpoints
             var p = CreatePart(db, i);
             p.IsSerialTracked = i.IsSerialTracked ?? false;
             p.UnitLifeMonths = i.UnitLifeMonths;
+            await ApplyToolAsync(db, p, i, isNew: true, ct);
             foreach (var l in i.Levels ?? []) db.StockLevels.Add(new StockLevel { PartId = p.Id, StoreId = l.StoreId, Bin = l.Bin.Clean(), MinLevel = l.MinLevel, ReorderLevel = l.ReorderLevel, MaxLevel = l.MaxLevel, ReorderQuantity = l.ReorderQuantity });
             // The preferred supplier always has a catalogue row (0.18.0).
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
@@ -292,6 +296,7 @@ public static class InventoryEndpoints
             await KitEndpoints.CheckSwitchAsync(db, p, serial: false, i.IsShelfItem, ct); // a kit, or a part inside one, can't become a shelf-life item (0.34.0)
             var becomesShelf = AbcService.Switching(p, false, i.IsShelfItem);
             UpdatePart(p, i);
+            await ApplyToolAsync(db, p, i, isNew: false, ct);
             if (p.PreferredSupplierId is { } preferred) await CatalogueEndpoints.EnsureRowAsync(db, p, preferred, ct);
             if (i.Levels is not null)
             {
@@ -754,7 +759,32 @@ public static class InventoryEndpoints
     /// <summary>The checks that need no database (shared with the import). Stock levels have their own, <see cref="LevelRules"/>.</summary>
     internal static Validator PartRules(PartInput i) => new Validator().Required("partNumber", i.PartNumber, "Part no.", 100).Required("name", i.Name, "Description", 300).MaxLength("nameAr", i.NameAr, "Description (Arabic)", 300).Required("unitOfMeasure", i.UnitOfMeasure, "Unit", 30)
         .MaxLength("manufacturer", i.Manufacturer, "Manufacturer", 200).When(i.StandardPrice < 0, "standardPrice", "Price cannot be negative.")
-        .When(i.LeadTimeDays < 0, "leadTimeDays", "Lead time cannot be negative.");
+        .When(i.LeadTimeDays < 0, "leadTimeDays", "Lead time cannot be negative.")
+        .When(i.ToolRate is < 0 or > 100_000, "toolRate", ToolRules.RateRange);
+
+    /// <summary>
+    /// The tool flag and hourly charge of a part (0.41.0), each kept when left out. Only a serial-tracked part that is not a kit or a shelf-life item, and none of
+    /// whose units is fitted to an asset, can become a tool; it stops being one only when none of its units is checked out.
+    /// </summary>
+    private static async Task ApplyToolAsync(CmmsDbContext db, Part p, PartInput i, bool isNew, CancellationToken ct)
+    {
+        if (i.IsTool is { } tool && tool != p.IsTool)
+        {
+            if (tool)
+            {
+                if (p.IsKit || p.IsShelfItem) throw new DomainException(ToolRules.KitOrShelf);
+                if (!p.IsSerialTracked) throw new DomainException(ToolRules.NotSerial);
+                // Units in every site count: a part is shared by all of them.
+                if (!isNew && await db.Assets.AllSites().AnyAsync(a => a.PartId == p.Id && a.ParentAssetId != null
+                        && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair, ct))
+                    throw new DomainException(ToolRules.UnitsFitted);
+            }
+            else if (await db.ToolCheckouts.AllSites().AnyAsync(c => c.PartId == p.Id && c.ReturnedAt == null && c.LostAt == null, ct))
+                throw new DomainException(ToolRules.StillOut);
+            p.IsTool = tool;
+        }
+        if (i.ToolRate is { } rate) p.ToolRate = Math.Round(rate, 2, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>Stock levels: none negative, minimum and re-order level within the maximum (shared with the import).</summary>
     internal static void LevelRules(Validator v, IReadOnlyCollection<LevelInput> levels)

@@ -354,6 +354,7 @@ api.MapPickListEndpoints();
 api.MapShipmentEndpoints();
 api.MapPurchasingEndpoints();
 api.MapSerialUnitEndpoints();
+FourC.Cmms.Api.Features.Tools.ToolEndpoints.Map(api); // tool checkout, return, lost and the tool list (0.41.0)
 api.MapPurchaseRequestEndpoints();
 api.MapContractorEndpoints();
 api.MapContractEndpoints();
