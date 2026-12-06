@@ -17,7 +17,7 @@ import { checkoutBody, hasHolder, MAX_TOOL_NOTES, unitOptions, type ToolUnitRow 
  * (the tool is fixed and the job is optional). Due back left empty is the end of today, the server's default.
  */
 export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
-  unit?: { id: string; label: string } | null; job?: { id: string; siteId: string; assigneeId?: string | null } | null; onClose: () => void; onDone: () => Promise<void> | void;
+  unit?: { id: string; label: string; storeId?: string | null } | null; job?: { id: string; siteId: string; assigneeId?: string | null } | null; onClose: () => void; onDone: () => Promise<void> | void;
 }) {
   const { t } = useTranslation();
   const { zone } = useOrgTime();
@@ -29,6 +29,11 @@ export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
   const jobSiteId = job?.siteId;
   const siteStoreCodes = useMemo(() => (jobSiteId ? (stores ?? []).filter((x) => x.siteId === jobSiteId).map((x) => x.code) : undefined), [stores, jobSiteId]);
   const form = useForm({ initialValues: { unitId: null as string | null, employeeId: (job?.assigneeId ?? null) as string | null, workOrderId: null as string | null, dueBackAt: null as string | null, notes: '' } });
+  // The job picker offers only jobs at the tool's site (the server refuses another site's job): the unit's store, or the store of the unit picked.
+  const pickedStoreCode = (units ?? []).find((x) => x.unitId === form.values.unitId)?.storeCode;
+  const toolSiteId = unit
+    ? (stores ?? []).find((x) => x.id === unit.storeId)?.siteId
+    : (stores ?? []).find((x) => x.code === pickedStoreCode)?.siteId;
   const submit = form.onSubmit(async (v) => {
     const unitId = unit?.id ?? v.unitId;
     const workOrderId = job?.id ?? v.workOrderId;
@@ -46,7 +51,7 @@ export function ToolCheckoutDialog({ unit, job, onClose, onDone }: {
         <Text fz="sm" c="dimmed">{t(unit ? 'qual.tools.checkoutHintUnit' : 'qual.tools.checkoutHint')}</Text>
         {!unit && <Select label={t('qual.tools.checkoutUnit')} required searchable data={unitOptions(units, siteStoreCodes)} nothingFoundMessage={t('common.noRecords')} {...form.getInputProps('unitId')} />}
         <Select label={t('qual.tools.checkoutPerson')} clearable searchable data={(people ?? []).map((e) => ({ value: e.id, label: e.fullName }))} {...form.getInputProps('employeeId')} />
-        {!job && <WorkOrderPicker label={t('qual.tools.checkoutJob')} value={form.values.workOrderId} onChange={(v) => form.setFieldValue('workOrderId', v)} />}
+        {!job && <WorkOrderPicker siteId={toolSiteId} label={t('qual.tools.checkoutJob')} value={form.values.workOrderId} onChange={(v) => form.setFieldValue('workOrderId', v)} />}
         <DateTimePicker label={t('qual.tools.dueBack')} description={t('qual.tools.dueBackHint')} clearable {...form.getInputProps('dueBackAt')} />
         <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('qual.tools.checkout')}</Button></Group>

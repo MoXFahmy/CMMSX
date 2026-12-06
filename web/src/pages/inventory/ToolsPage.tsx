@@ -88,7 +88,7 @@ function ToolsList() {
           </Table>
         </Table.ScrollContainer>
       </Card>
-      {checkingOut && <ToolCheckoutDialog unit={{ id: checkingOut.unitId, label: checkingOut.unitNumber }} onClose={() => setCheckingOut(null)} onDone={async () => { setCheckingOut(null); await refetch(); }} />}
+      {checkingOut && <ToolCheckoutDialog unit={{ id: checkingOut.unitId, label: checkingOut.unitNumber, storeId: checkingOut.storeId }} onClose={() => setCheckingOut(null)} onDone={async () => { setCheckingOut(null); await refetch(); }} />}
       {move && <ToolMoveDialog move={move} onClose={() => setMove(null)} onDone={async () => { setMove(null); await refetch(); }} />}
     </>
   );

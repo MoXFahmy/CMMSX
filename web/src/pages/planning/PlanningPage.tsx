@@ -47,6 +47,8 @@ export function PlanningPage() {
   const locationId = params.get('locationId');
   const stoppedOnly = params.get('stopped') === '1';
   const qualificationId = params.get('qualificationId');
+  // The people filter only exists in the people view: the other views neither show nor send it.
+  const personQualificationId = view === 'person' ? qualificationId : null;
   // 0.41.0: group the people under their teams (kept in the address like the other view choices).
   const groupTeams = params.get('group') === 'team';
   const set = (patch: Record<string, string | null>) => {
@@ -64,8 +66,8 @@ export function PlanningPage() {
   const { data: teams } = useTeams(siteId);
   const { data: qualifications } = useQualifications();
   const { data, refetch, isFetching } = useQuery({
-    queryKey: ['planning-board', fromIso, toIso, siteId, locationId, tradeId, teamId, stoppedOnly, qualificationId], placeholderData: (prev) => prev,
-    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, locationId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined, qualificationId: qualificationId ?? undefined }),
+    queryKey: ['planning-board', fromIso, toIso, siteId, locationId, tradeId, teamId, stoppedOnly, personQualificationId], placeholderData: (prev) => prev,
+    queryFn: () => get<Board>('/planning/board', { from: fromIso, to: toIso, siteId, locationId, tradeId, teamId, onlyWhenStopped: stoppedOnly || undefined, qualificationId: personQualificationId ?? undefined }),
     enabled: view !== 'contractor',
   });
   const canEdit = can(P.woEdit);
@@ -333,8 +335,10 @@ function Marks({ job }: { job: BoardJob }) {
       {marks.map((m, i) => {
         const Icon = i === 0 && hasQualification ? IconAlertTriangleFilled : IconTool;
         return (
-          <Tooltip key={i} label={m.text} multiline w={260} withArrow>
-            <Icon size={13} color={m.color === 'red' ? 'var(--mantine-color-red-6)' : 'var(--mantine-color-yellow-7)'} aria-label={m.text} role="img" />
+          <Tooltip key={i} label={m.text} multiline w={260} withArrow events={{ hover: true, focus: true, touch: true }}>
+            <Box component="span" tabIndex={0} role="img" aria-label={m.text} style={{ display: 'inline-flex' }}>
+              <Icon size={13} color={m.color === 'red' ? 'var(--mantine-color-red-6)' : 'var(--mantine-color-yellow-7)'} />
+            </Box>
           </Tooltip>
         );
       })}

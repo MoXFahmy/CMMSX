@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Anchor, Button, Group, Table, Text } from '@mantine/core';
+import { Alert, Anchor, Button, Group, Loader, Table, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -18,8 +18,10 @@ export function UnitCheckouts({ unitId, unitNumber, currency }: { unitId: string
   const { at: fmtDateTime } = useOrgTime();
   const canTransact = can(P.inventoryTransact);
   const [move, setMove] = useState<ToolMove | null>(null);
-  const { data, refetch } = useQuery({ queryKey: ['tools', 'checkouts', unitId], queryFn: () => get<UnitCheckout[]>(`/tools/units/${unitId}/checkouts`), enabled: can(P.inventoryView) });
-  if (!data) return null;
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['tools', 'checkouts', unitId], queryFn: () => get<UnitCheckout[]>(`/tools/units/${unitId}/checkouts`), enabled: can(P.inventoryView) });
+  if (!can(P.inventoryView)) return null;
+  if (isLoading) return <Group mt="lg" gap="xs"><Loader size="xs" /><Text fz="sm" c="dimmed">{t('common.loading')}</Text></Group>;
+  if (isError || !data) return <Alert mt="lg" color="red" variant="light" role="alert"><Group justify="space-between"><Text fz="sm">{error instanceof Error ? error.message : t('qual.tools.loadFailed')}</Text><Button size="xs" variant="default" onClick={() => void refetch()}>{t('qual.tools.retry')}</Button></Group></Alert>;
   return (
     <>
       <Text fw={600} fz="sm" mt="lg" mb="xs">{t('qual.tools.checkouts')}</Text>

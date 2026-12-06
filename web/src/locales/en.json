@@ -6157,6 +6157,8 @@
       "checkoutUnitTitle": "Check out {{unit}}",
       "checkoutHintUnit": "Choose who has it and the job it is for: a person, a job or both.",
       "checkouts": "Checkouts",
+      "loadFailed": "Could not load the checkouts.",
+      "retry": "Try again",
       "noCheckouts": "This tool has not been checked out yet."
     },
     "holder": {
