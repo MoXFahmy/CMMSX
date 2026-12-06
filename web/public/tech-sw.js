@@ -6,6 +6,8 @@ const META = 'cmms-tech-meta';
 const NAVIGATION_TIMEOUT_MS = 4000;
 // 0.42.0 (D20): the map's code, styles and worker and the fallback glyphs are left out of the release copy (only map users need them):
 // they are kept here the first time they load, and a release never wipes this cache (its name doesn't start with PREFIX).
+// Bump the name if the glyph file ever changes (it has no hash, so a kept copy is never replaced). `activate` deletes only `cmms-tech-*`
+// caches, so an old `cmx-map-*` cache is left behind when the name is bumped: delete old `cmx-map-*` names in `activate` at the same time.
 const MAP_CACHE = 'cmx-map-v1';
 
 self.addEventListener('install', (event) => {

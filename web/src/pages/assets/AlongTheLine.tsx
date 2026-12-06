@@ -45,7 +45,7 @@ export function AlongTheLine({ assetId }: { assetId: string }) {
               <Tooltip key={`${item[0]}-${item[1]}`} label={label} withArrow>
                 <Link to={hrefOf(item)} aria-label={label}
                   style={{ position: 'absolute', top: 2, bottom: 2, left: `${leftPct}%`, width: widthPct == null ? 4 : `${widthPct}%`, minWidth: widthPct == null ? 4 : 6,
-                    marginLeft: widthPct == null ? -2 : 0, borderRadius: 2, background: closed ? CLOSED : OPEN }} />
+                    marginInlineStart: widthPct == null ? -2 : 0, borderRadius: 2, background: closed ? CLOSED : OPEN }} />
               </Tooltip>
             );
           })}

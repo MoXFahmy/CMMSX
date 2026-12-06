@@ -42,6 +42,14 @@ points belong to a site and are limited like assets. Hazards and permit types ar
 see all of a work order's permits and locks, so a limit can never hide one. Changing a work order's site is refused while it has lock rows or a permit
 that isn't closed or cancelled. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
 
+## Positions and inheritance (0.42.0)
+
+Sites, locations and assets can have a **position** (latitude and longitude; 0, 0 counts as none). Where something shows on the map when it has none of its own
+follows the same order everywhere: an asset's own position, then its parent asset's, then the nearest place above it that has one, then its site's. A job uses its own
+spot, then its chainage placed on its asset's line, then its asset's, its location's and its site's. **People never see a point through something they can't see**: a
+parent asset, a place above their branch or a site outside their limit is skipped, so the map and its counts follow the site and branch limits above. Giving jobs from the map
+also follows them. Guide: [MAPS.md](MAPS.md).
+
 ## Picking a site, location and asset
 
 From 0.29.5, every screen that asks for a site, a location and an asset together treats them as one linked group: work

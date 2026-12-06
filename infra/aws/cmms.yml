@@ -1725,6 +1725,14 @@ Resources:
             CachedMethods: [GET, HEAD]
             Compress: true
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # managed: CachingOptimized
+          # The map's worker (0.42.0) is built with a content hash in its name, in /tech, not /assets: cached and compressed like the assets above.
+          - PathPattern: /tech/maplibre-gl-worker-*
+            TargetOriginId: app
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # managed: CachingOptimized
 
 Outputs:
   Url:
