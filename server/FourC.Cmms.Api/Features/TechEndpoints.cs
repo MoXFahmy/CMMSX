@@ -53,6 +53,7 @@ public static partial class TechEndpoints
             var ar = Bilingual.Arabic; // texts in the phone's language (0.28.0)
             var me = await EmployeeAsync(db, ctx, ct);
             if (me is null) return NotLinked();
+            await SyncHealth.TouchAsync(http, db, DateTimeOffset.UtcNow, ct); // when this phone last synced, its versions and waiting count (0.42.0)
             // Mine: assigned to me, or given to a team I'm in (0.9.0).
             var myTeams = await TeamEndpoints.TeamsOfAsync(db, me.EmployeeId, ct);
             var jobs = await MyJobs(db, me.EmployeeId, myTeams)

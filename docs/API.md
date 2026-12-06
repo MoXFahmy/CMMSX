@@ -577,6 +577,22 @@ left off has a `warnings` entry with that sentence ("Added 1 of 2 team members. 
 has "No team member works at this site.", and each warning about a member who was added is an entry of its own. Only the people added are told (e-mail
 and phone). The answer is the usual `{ updated, skipped, held, warnings }`.
 
+## Devices and sync health (0.42.0)
+
+The phone says what it runs and what waits on it each time it syncs; the session keeps it for the devices list.
+
+- **Headers.** `GET /api/tech/bundle` and `POST /api/tech/actions` take `X-App-Version` (the web view's version, `0.42.0` form) and `X-Pending` (changes
+  waiting to be sent, a whole number 0 to 9,999). The app's own version is read from its user agent (`… 4CCMMS-Android/0.42.0`). A value that isn't
+  of that form is ignored and the stored one stays; the headers are optional and an older app without them changes nothing.
+- **What is kept**, on the caller's own session: `LastSyncAt`, `AppVersion`, `ViewVersion` and `PendingActions`. It is written at most once every 5
+  minutes, or at once when a version or the waiting count changed. A request without a session (an API key) keeps nothing, and a failure to note it
+  never fails the call.
+
+| Call | What it answers |
+|---|---|
+| `GET /api/devices?appOnly=&notSyncedDays=&search=&page=&pageSize=` | `users.manage`. `{ items, total, page, pageSize }` of live sessions (not signed out, not past their expiry), newest use first, the support account left out. A caller limited to sites or places sees only people whose access is inside theirs, and `total` counts only those. `appOnly=true`: phone-app sessions only. `notSyncedDays=n`: never synced, or not for `n` days. `search`: the person's name or e-mail, or the device name. `pageSize` defaults to 50 and is at most 200. Each item: `{ id, userId, personName, email, deviceName, appVersion, viewVersion, createdAt, lastSeenAt, lastSyncAt, pendingActions, push, country }`; `push` says the device can be sent push notifications. |
+| `POST /api/users/{userId}/devices/{id}/sign-out` | As before; the phone's next call is answered 401 with `X-Session-Revoked: 1` and the phone signs out. |
+
 ## Examples
 
 Open work orders:

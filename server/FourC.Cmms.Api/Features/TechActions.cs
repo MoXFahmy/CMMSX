@@ -107,10 +107,11 @@ public static partial class TechEndpoints
     {
         var g = api.MapGroup("/tech").WithTags("Technician app").RequireAuthorization();
 
-        g.MapPost("/actions", async (ActionInput input, CmmsDbContext db, ITenantContext ctx, PermissionService perms, EmailOutbox mail, AccessService access,
+        g.MapPost("/actions", async (HttpContext http, ActionInput input, CmmsDbContext db, ITenantContext ctx, PermissionService perms, EmailOutbox mail, AccessService access,
             IOptions<JsonOptions> json, Ai.AiService ai, IFileStorage storage, ILoggerFactory logs, IOptions<MapOptions> maps, CancellationToken ct) =>
         {
             if (input.ClientId == Guid.Empty || string.IsNullOrWhiteSpace(input.Type)) return Results.Problem(title: Translator.T("A change needs an id and a type."), statusCode: 400);
+            await SyncHealth.TouchAsync(http, db, DateTimeOffset.UtcNow, ct); // once per call (0.42.0)
             if (OtherUser(input.UserId, ctx) is { } other) return other;
             var at = Clamp(input.At, DateTimeOffset.UtcNow);
             var allowed = await perms.GetAsync(ctx.UserId!.Value);
