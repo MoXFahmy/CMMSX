@@ -444,14 +444,15 @@ export type WorkOrderDetail = {
   /** Smart checklists (0.13.0): the points its steps use, and the work order and step a follow-up came from. */
   points?: PointView[]; source?: StepSource | null;
   labor: { id: string; employeeId: string; employeeName: string; workDate: string; createdAt: string; hours: number; overtimeHours: number; rate: number; overtimeRate: number; notes?: string; cost: number; companyName?: string | null }[];
-  costs: { id: string; description: string; quantity: number; unitCost: number; vendor?: string; reference?: string; total: number; createdAt: string }[];
+  /** 0.41.0: `toolCheckoutId` is set on a charge that came from returning a tool (it can't be edited or deleted here). */
+  costs: { id: string; description: string; quantity: number; unitCost: number; vendor?: string; reference?: string; total: number; createdAt: string; toolCheckoutId?: string | null }[];
   parts: WoPartItem[];
   plannedParts: PlannedPart[];
   /** Signatures captured on completion (attachments): shown on the page and printed on the job card. */
   signatures: { id: string; signedBy?: string | null; createdAt: string }[];
   /** Contractor (0.17.0): lines plus labour of company-linked employees (moved out of laborCost). */
   totals: { laborHours: number; laborCost: number; partsCost: number; otherCost: number; contractorHours: number; contractorCost: number; totalCost: number };
-  planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; totalCost: number };
+  planned: { laborHours: number; laborCost: number; partsCost: number; contractorHours: number; contractorCost: number; toolHours?: number; toolCost?: number; totalCost: number };
   contractors: ContractorLine[]; contractId?: string | null; contract?: { id: string; number: string; title: string; companyName: string } | null; coveredBy?: CoveredBy | null;
   dueAt?: string | null; dueFromTarget: boolean; startBy?: string | null; respondedAt?: string | null; sla: SlaView;
   /** 0.34.0: when the store keeper said the parts are set aside for it. */
@@ -465,6 +466,10 @@ export type WorkOrderDetail = {
   codeCheck?: CodeCheck | null;
   /** 0.40.0: the permit and lock gate as it stands now, and what is still open on its safety plan. */
   safety?: WorkOrderSafetySummary;
+  /** 0.41.0: what the work needs (with where it comes from), who lacks it and the banner; empty when the organization has set nothing up. */
+  qualifications?: import('@/pages/work/qualificationsPanel').WorkOrderQualifications;
+  /** 0.41.0: the tools planned for the job, out on it and back from it. */
+  tools?: import('@/pages/work/tools').WorkOrderTools;
 };
 /** The code check of finished work (0.31.0): flagged by a rule, then confirmed or corrected by a supervisor. */
 export type CodeCheckStatus = 'Flagged' | 'Confirmed' | 'Changed' | 'Cleared';
@@ -1006,6 +1011,8 @@ export type PermitDetail = {
   holder: { employeeId: string | null; companyId: string | null; companyName: string | null; name: string; phone: string | null }; history: PermitHistory;
   gasTests: PermitGasTest[]; signatures: PermitSignature[]; answers: PermitAnswerItem[];
   canApprove: boolean; canIssue: boolean; canSuspend: boolean; canClose: boolean; canCancel: boolean;
+  /** 0.41.0: the type lists qualifications, and the holder is a contractor company whose own are not kept in CMX (the server says so in `contractorNote`). */
+  needsQualifications?: boolean; contractorNote?: string | null;
 };
 
 /** GET /permits/board: the live permits by site and area. `endsInMinutes` is negative once an Issued permit is past its end: read `expired` first. */

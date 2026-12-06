@@ -9,6 +9,7 @@ import { useEmployees } from '@/components/EmployeePicker';
 import { handleFormError, notifySuccess, notifyWarning } from '@/components/utils';
 import { useForm } from '@mantine/form';
 import { addWarns, firstContractor, permitRequestBody, permitTypeOptions, type PermitRequestValues } from './safetyTab';
+import { holderBlocked, holderMustBePicked } from './qualificationsPanel';
 
 /**
  * Asks for a permit on a work order (0.40.0). The type is the requirement it was asked from (kept in the list when it has since been made inactive), or
@@ -16,9 +17,19 @@ import { addWarns, firstContractor, permitRequestBody, permitTypeOptions, type P
  * or close it), a contractor company, or a name typed in; the work order's first contractor company is proposed until someone changes it. A request on
  * running work holds it until the permit is issued (B2): the person is warned first and told after.
  */
-export function RequestPermitDialog({ w, permitTypeId, permitTypeLabel, onClose, onDone }: {
-  w: Pick<WorkOrderDetail, 'id' | 'contractors' | 'siteId' | 'status'>; permitTypeId?: string; permitTypeLabel?: string; onClose: () => void; onDone: () => Promise<void>;
-}) {
+type Props = { w: Pick<WorkOrderDetail, 'id' | 'contractors' | 'siteId' | 'status'>; permitTypeId?: string; permitTypeLabel?: string; onClose: () => void; onDone: () => Promise<void> };
+
+export function RequestPermitDialog(p: Props) {
+  const { t } = useTranslation();
+  return <Modal opened onClose={p.onClose} title={t('safety.wo.requestPermit')} size="md"><RequestPermitForm {...p} /></Modal>;
+}
+
+/**
+ * The form inside the dialog (kept apart so it can be tested without the modal). A permit type that asks for qualifications (0.41.0) needs its holder
+ * picked from the people or the contractor companies: a typed name alone is refused here with the reason, as it is by the server; a contractor's own
+ * qualifications are not kept in CMX, which the note beside the company says.
+ */
+export function RequestPermitForm({ w, permitTypeId, permitTypeLabel, onClose, onDone }: Props) {
   const { t } = useTranslation();
   const first = firstContractor(w);
   const form = useForm<PermitRequestValues>({
@@ -41,6 +52,9 @@ export function RequestPermitDialog({ w, permitTypeId, permitTypeLabel, onClose,
   // B2: every request on running work holds it until the permit is issued; say so before it happens.
   const submit = form.onSubmit((v) => (addWarns(w, 'permitType') ? confirmAction(t('safety.gate.addWarn'), () => send(v)) : void send(v)));
   const company = (companies ?? []).find((c) => c.id === form.values.holderCompanyId);
+  const chosenType = (types ?? []).find((x) => x.id === form.values.permitTypeId);
+  const mustPick = holderMustBePicked(chosenType);
+  const blocked = holderBlocked(chosenType, form.values);
   const pickEmployee = (id: string | null) => {
     form.setFieldValue('holderEmployeeId', id);
     const e = (employees ?? []).find((x) => x.id === id);
@@ -48,27 +62,27 @@ export function RequestPermitDialog({ w, permitTypeId, permitTypeLabel, onClose,
     if (e && (!form.values.holderName.trim() || form.values.holderName === company?.name)) form.setFieldValue('holderName', e.fullName);
   };
   return (
-    <Modal opened onClose={onClose} title={t('safety.wo.requestPermit')} size="md">
       <form onSubmit={submit}>
         <Stack gap="sm">
           <Select label={t('safety.wo.permitType')} required searchable disabled={!!permitTypeId} nothingFoundMessage={t('common.noRecords')} error={form.errors.permitTypeId}
             data={permitTypeOptions(types ?? [], permitTypeId, permitTypeLabel)} {...form.getInputProps('permitTypeId')} />
           <Textarea label={t('safety.wo.permitDescription')} autosize minRows={2} maxLength={1000} {...form.getInputProps('description')} />
           <Text fz="sm" fw={600}>{t('safety.wo.holder')}</Text>
+          {blocked && <Text fz="sm" c="red" role="alert">{t('qual.holder.choose')}</Text>}
           <Select label={t('safety.wo.holderEmployee')} description={t('safety.wo.holderEmployeeHint')} clearable searchable nothingFoundMessage={t('common.noRecords')}
             error={form.errors.holderEmployeeId} data={(employees ?? []).map((e) => ({ value: e.id, label: e.company ? `${e.fullName} (${e.company})` : e.fullName }))}
             value={form.values.holderEmployeeId} onChange={pickEmployee} />
           <Select label={t('safety.wo.holderCompany')} clearable searchable nothingFoundMessage={t('common.noRecords')} error={form.errors.holderCompanyId}
             data={(companies ?? []).map((c) => ({ value: c.id, label: c.name }))} value={form.values.holderCompanyId}
             onChange={(v) => { form.setFieldValue('holderCompanyId', v); const c = (companies ?? []).find((x) => x.id === v); if (c && !form.values.holderName.trim()) form.setFieldValue('holderName', c.name); }} />
+          {mustPick && form.values.holderCompanyId && !form.values.holderEmployeeId && <Text fz="xs" c="dimmed">{t('qual.holder.contractorNote')}</Text>}
           <TextInput label={t('safety.wo.holderName')} required maxLength={200} placeholder={company?.name} {...form.getInputProps('holderName')} />
           <TextInput label={t('safety.wo.holderPhone')} maxLength={50} {...form.getInputProps('holderPhone')} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={busy}>{t('safety.wo.requestPermit')}</Button>
+            <Button type="submit" loading={busy} disabled={blocked}>{t('safety.wo.requestPermit')}</Button>
           </Group>
         </Stack>
       </form>
-    </Modal>
   );
 }

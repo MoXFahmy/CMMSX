@@ -244,6 +244,7 @@ export function IssueBody({ permit, type, zone, onClose, onDone }: Props & { typ
   }, t(reissue ? 'permits.reissued' : 'permits.issued', { number: permit.number }));
   return (
     <Stack gap="md">
+      {permit.contractorNote && <Alert color="yellow" variant="light">{permit.contractorNote}</Alert>}
       {type.questions.length > 0 && (
         <Stack gap="xs">
           <Text fw={600}>{t('permits.questions')}</Text>

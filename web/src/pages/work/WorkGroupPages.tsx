@@ -69,8 +69,12 @@ export function WorkGroupDetailPage() {
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ['work-group', id] }), qc.invalidateQueries({ queryKey: ['work-groups'] }), qc.invalidateQueries({ queryKey: ['work-orders'] })]);
   const run = async (action: () => Promise<unknown>) => { try { await action(); setModal(null); await refresh(); } catch (e) { notifyError(e); } };
   const assign = () => run(async () => {
-    const r = await post<{ assigned: number; message?: string | null }>(`/work-groups/${id}/assign`, { employeeIds: people, childIds });
-    notifySuccess(t('groups.assigned', { count: r.assigned })); if (r.message) notifyWarning(r.message); setPeople([]);
+    const r = await post<{ assigned: number; message?: string | null; skipped?: { number: string; reason: string }[]; warnings?: { number: string; reason: string }[] }>(`/work-groups/${id}/assign`, { employeeIds: people, childIds });
+    notifySuccess(t('groups.assigned', { count: r.assigned })); if (r.message) notifyWarning(r.message);
+    // Jobs a person was refused on (a missing required qualification), and jobs they were put on despite a warning (0.41.0): the server's sentences as given.
+    for (const x of r.skipped ?? []) notifyWarning(`${x.number}: ${x.reason}`);
+    for (const x of r.warnings ?? []) notifyWarning(`${x.number}: ${x.reason}`);
+    setPeople([]);
   });
   const sendReport = () => run(async () => {
     const r = await post<{ updated: number }>(`/work-groups/${id}/report`, { ...report, childIds });

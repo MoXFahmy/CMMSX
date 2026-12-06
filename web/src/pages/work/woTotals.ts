@@ -8,3 +8,12 @@ export function costLines(t: { laborCost: number; partsCost: number; otherCost: 
     ...(t.contractorCost ? [{ key: 'contractors.cost', value: t.contractorCost }] : []),
   ];
 }
+
+/** The planned tool line of the planned-against-actual card (0.41.0): only when tools are planned with a cost. */
+export function plannedToolLine(p: { toolCost?: number | null }): { key: string; value: number }[] {
+  return (p.toolCost ?? 0) > 0 ? [{ key: 'plan.tools', value: p.toolCost! }] : [];
+}
+
+/** What the tool charges on the costs list add up to: the actual side of the tools line (they are inside "other costs" in the totals). */
+export const toolActual = (costs: { total: number; toolCheckoutId?: string | null }[]): number =>
+  Math.round(costs.filter((c) => !!c.toolCheckoutId).reduce((a, c) => a + c.total, 0) * 100) / 100;

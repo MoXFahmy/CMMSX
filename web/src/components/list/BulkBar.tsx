@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Card, Group, List, Text } from '@mantine/core';
+import { Button, Card, Group, List, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -31,23 +31,46 @@ export function bulkTitle(t: TFunction, r: BulkResult): string {
   return held.length > 0 ? t('list.bulkHeld', { updated: r.updated, held: held.length }) : t('list.bulkUpdated', { count: r.updated });
 }
 
-/** Says how many rows changed and, when some were skipped or put on hold, which and why (the first ten of each). */
-export function showBulkResult(t: TFunction, r: BulkResult) {
+/** One block of lines of a bulk answer: the first has no title; the qualification warnings (0.41.0) have their own, after the skipped and held rows. */
+export type BulkSection = { title?: string; lines: string[] };
+
+/** The first ten of a list as "number: text" lines, then "…and N more". */
+function listed(t: TFunction, rows: { number: string }[], text: (r: never) => string): string[] {
+  return [...rows.slice(0, 10).map((r) => `${r.number ? `${r.number}: ` : ''}${text(r as never)}`), ...(rows.length > 10 ? [t('list.andMore', { count: rows.length - 10 })] : [])];
+}
+
+/** What a bulk answer lists: the skipped rows and the rows put on hold, then, under a title of their own, the rows updated with a qualification warning. */
+export function bulkSections(t: TFunction, r: BulkResult): BulkSection[] {
   const held = r.held ?? [];
-  if (r.skipped.length === 0 && held.length === 0) {
+  const warnings = r.warnings ?? [];
+  const sections: BulkSection[] = [];
+  if (r.skipped.length > 0 || held.length > 0) {
+    sections.push({ lines: [...listed(t, r.skipped, (s: { reason: string }) => s.reason), ...listed(t, held, (h: { reason: string }) => `${t('safety.gate.putOnHold')} · ${heldReason(t, h.reason)}`)] });
+  }
+  if (warnings.length > 0) sections.push({ title: t('list.bulkWarned', { updated: r.updated }), lines: listed(t, warnings, (w: { reason: string }) => w.reason) });
+  return sections;
+}
+
+/** Says how many rows changed and, when some were skipped, put on hold or updated with a warning, which and why (the first ten of each). */
+export function showBulkResult(t: TFunction, r: BulkResult) {
+  const sections = bulkSections(t, r);
+  if (sections.length === 0) {
     notifications.show({ color: 'teal', message: t('list.bulkUpdated', { count: r.updated }), autoClose: 3000 });
     return;
   }
+  const held = r.held ?? [];
   notifications.show({
     color: r.updated > 0 || held.length > 0 ? 'yellow' : 'red', autoClose: 12000,
     title: bulkTitle(t, r),
     message: (
-      <List size="xs" spacing={2}>
-        {r.skipped.slice(0, 10).map((s) => <List.Item key={s.id}>{s.number ? `${s.number}: ` : ''}{s.reason}</List.Item>)}
-        {r.skipped.length > 10 && <List.Item>{t('list.andMore', { count: r.skipped.length - 10 })}</List.Item>}
-        {held.slice(0, 10).map((h) => <List.Item key={h.id}>{h.number ? `${h.number}: ` : ''}{t('safety.gate.putOnHold')} · {heldReason(t, h.reason)}</List.Item>)}
-        {held.length > 10 && <List.Item>{t('list.andMore', { count: held.length - 10 })}</List.Item>}
-      </List>
+      <Stack gap={4}>
+        {sections.map((s, i) => (
+          <div key={i}>
+            {s.title && <Text fz="xs" fw={600}>{s.title}</Text>}
+            <List size="xs" spacing={2}>{s.lines.map((line, j) => <List.Item key={j}>{line}</List.Item>)}</List>
+          </div>
+        ))}
+      </Stack>
     ),
   });
 }
