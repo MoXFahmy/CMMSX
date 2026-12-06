@@ -3,6 +3,7 @@ import { Center, Loader } from '@mantine/core';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { useAuth } from './auth/AuthContext';
 import { AppLayout } from './components/AppLayout';
+import { LazyBoundary } from './components/LazyBoundary';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { ForgotPasswordPage, SetPasswordPage } from './pages/PasswordPages';
 import { HomePage } from './pages/home/HomePage';
@@ -136,7 +137,7 @@ export function App() {
         <Route path="permits" element={<PermitsListPage />} />
         <Route path="permits/board" element={<PermitBoardPage />} />
         <Route path="permits/:id" element={<PermitPage />} />
-        <Route path="map" element={<Suspense fallback={<Loader />}><MapPage /></Suspense>} />
+        <Route path="map" element={<LazyBoundary message="map.loadFailed"><Suspense fallback={<Loader />}><MapPage /></Suspense></LazyBoundary>} />
         <Route path="work-requests" element={<WorkRequestsPage />} />
         <Route path="people" element={<PeoplePage />} />
         <Route path="pm" element={<PmPage />} />

@@ -18,11 +18,11 @@ const runtimeImports = (text: string) => [
 ].map((m) => m[1]);
 
 describe('bundle rules', () => {
-  it('loads the map page lazily: the first lazy route in App.tsx', () => {
+  it('loads the map page lazily: the first lazy route in App.tsx, inside a boundary for a file that fails to load', () => {
     const app = read('src/App.tsx');
     expect(app).toContain("lazy(() => import('./pages/map/MapPage'))");
     expect(app).not.toMatch(/^\s*import\s[^;]*from\s*['"]\.\/pages\/map\/MapPage['"]/m);
-    expect(app).toMatch(/<Route path="map" element=\{<Suspense fallback=\{<Loader \/>\}><MapPage \/><\/Suspense>\} \/>/);
+    expect(app).toMatch(/<Route path="map" element=\{<LazyBoundary message="map\.loadFailed"><Suspense fallback=\{<Loader \/>\}><MapPage \/><\/Suspense><\/LazyBoundary>\} \/>/);
   });
 
   it('imports maplibre-gl at run time only in src/map/maplibre.ts', () => {
