@@ -96,7 +96,7 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     /// <summary>An issue form: the answers, an optional gas test, valid until, and the issuer's, receiver's and extra signatures.</summary>
-    private static async Task<HttpResponseMessage> IssueAsync(HttpClient c, Guid permit, string[] answers, DateTimeOffset? validTo = null, bool gas = false, string[]? extras = null)
+    private static async Task<HttpResponseMessage> IssueAsync(HttpClient c, Guid permit, string[] answers, DateTimeOffset? validTo = null, bool gas = false, string[]? extras = null, string? language = null)
     {
         var f = new MultipartFormDataContent
         {
@@ -116,7 +116,9 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
             f.Add(Png(), $"extra{i}", $"extra{i}.png");
             f.Add(new StringContent(extras![i]), $"extraName{i}");
         }
-        return await c.PostAsync($"/api/permits/{permit}/issue", f);
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/permits/{permit}/issue") { Content = f };
+        if (language is not null) req.Headers.Add("Accept-Language", language);
+        return await c.SendAsync(req);
     }
 
     private static Task<HttpResponseMessage> IssueElecAsync(HttpClient c, Guid permit, DateTimeOffset? validTo = null) => IssueAsync(c, permit, TwoYes, validTo);
@@ -276,6 +278,40 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(PermitStatus.Approved, await StatusAsync(waiting));
         Assert.Equal(NameOnly, await TitleAsync(await IssueElecAsync(other.Org.Admin, running)));
         Assert.Equal(PermitStatus.Suspended, await StatusAsync(running));
+    }
+
+    [SkippableFact]
+    public async Task An_Arabic_reader_is_refused_in_Arabic()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var elec = await TypeIdAsync(org, "ELEC");
+        var elic = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications",
+            new { code = "ELIC", name = "Electrical licence", nameAr = "رخصة كهربائية", kind = "Licence", validityMonths = 36, remindDays = 30, isActive = true })));
+        await SaveTypeAsync(org.Admin, elec, [elic]);
+        var (ali, sara) = (await PersonAsync(org.Admin, "ALI", "Ali Hassan"), await PersonAsync(org.Admin, "SARA", "Sara Adel"));
+        await RecordAsync(org.Admin, ali, elic, EndedOn.AddYears(-3).AddDays(1), EndedOn);
+        await RecordAsync(org.Admin, sara, elic, Today.AddYears(-1), null);
+        var asker = await RequesterAsync(org);
+
+        var permit = await ApprovedAsync(org, asker, await WorkAsync(org, ali), elec, employee: sara);
+        var date = EndedOn.ToString("d MMM yyyy", CultureInfo.GetCultureInfo("ar-EG"));
+        Assert.Equal($"لا يمكن إصدار هذا التصريح ما دام في هذا العمل أشخاص ينقصهم مؤهل يشترطه: Ali Hassan: رخصة كهربائية انتهى في {date}.",
+            await TitleAsync(await IssueAsync(org.Admin, permit, TwoYes, language: "ar")));
+
+        // B2 in Arabic.
+        Assert.Equal("اختر الحامل من العاملين لديك أو من شركة مقاولات.",
+            await TitleAsync(await RequestWithLanguageAsync(asker, await WorkAsync(org), elec, "ar")));
+    }
+
+    private static async Task<HttpResponseMessage> RequestWithLanguageAsync(HttpClient c, Guid wo, Guid type, string language)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, $"/api/work-orders/{wo}/permits")
+        {
+            Content = JsonContent.Create(new { permitTypeId = type, description = "Panel work", holderName = "Ahmed Electrician" }),
+        };
+        req.Headers.Add("Accept-Language", language);
+        return await c.SendAsync(req);
     }
 
     [SkippableFact]
