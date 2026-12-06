@@ -119,3 +119,23 @@ Two e-mails (with a push on the phone), in the reader's language and never to th
 Permit requests and approvals show only in the bell, as **Permits waiting for me**: requested permits for people who may approve (not their own
 requests); approved ones, and requested ones whose type needs no approval, for people who may issue (not the permits they hold themselves); on their
 sites. The count links to the permit list, filtered the same way. See [PERMITS_AND_LOCKOUT.md](PERMITS_AND_LOCKOUT.md).
+
+## Qualification and tool messages (0.41.0)
+
+Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). These go to a person's own user, by e-mail and as a phone message.
+
+| When | Who is told | The message |
+|---|---|---|
+| A qualification is within its reminder days of ending | The person | "Your {qualification} ends on {date}." Once for each end date. |
+| A qualification ended in the last 7 days | The person | "Your {qualification} ended on {date}." Once for each end date. Not sent when a renewal covers today. |
+| A tool is past its due-back time | The person who has it | "{tool} was due back at {time}. Please return it." Once for each checkout. |
+
+A check runs every 15 minutes.
+
+**The bell** has two new lines:
+
+- **N qualifications end or have ended within 30 days**, for people with *Manage people*. It counts active people and active qualifications, and leaves out people who were anonymised.
+- **N tools are overdue**, for people who can see inventory. It links to the Tools page filtered to overdue.
+
+A job made in the background (a PM run, or the phone) leaves a note on the work order when someone was left off for a missing qualification. The note is in the reader's language.
+

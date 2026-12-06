@@ -144,6 +144,18 @@ Units that existed before always read as New.
 
 Full details of stores, kits, cycle counts and shipments are in [STORES_AND_KITS.md](STORES_AND_KITS.md).
 
+## Tools (0.41.0)
+
+A serial part can be marked **This part is a tool**, with an **Hourly charge**. Its units are lent out of the crib by the hour and brought back; they are never fitted or used up. See
+[QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md#tools).
+
+- Only a serial part can be a tool. A kit or a shelf item can't. A part whose units are fitted to assets can't become one.
+- A tool can't be fitted to an asset: "A tool can't be fitted to an asset. Check it out instead."
+- A part with tools checked out can't be changed back to a plain part: "Tools of this part are checked out. Return them first."
+- **Inventory › Tools** shows every tool unit as in the crib, out, overdue, at repair or lost. A unit's page has its **Checkouts**.
+- A tool unit that is out is checked out to a person, a job or both. Checking a tool out or back does not change the stock count.
+- **A lost tool that is found is registered as a new unit**, with a serial number that differs from the old one (for example with "-F" added). Scrapped serial numbers still count, so the old one can't be used again.
+
 ## Counts and import
 
 - New stock counts leave serial parts out; the count says how many it left out. Their units are checked on the part's Units tab.

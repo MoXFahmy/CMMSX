@@ -4,6 +4,43 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.41.0] - 2026-12-06
+
+Qualifications, crews and tools. CMX now keeps **who is licensed or trained to do what**, checks it when people are put on work and on permits, lets a manager add
+a **whole team** to a job and log hours for a **whole crew**, and **lends tools out of the crib by the hour**, charging the hours to the job. **Nothing
+changes for an organization until it sets this up**: with no qualifications, crew types or tool parts, every screen, list and figure is as in 0.40.0. The
+update adds the tables and columns for all of this in the migration `Qualifications0410`, applied when the new version starts. There are no new permissions,
+stack parameters or secrets. Guide: [docs/QUALIFICATIONS_CREWS_AND_TOOLS.md](docs/QUALIFICATIONS_CREWS_AND_TOOLS.md); endpoints:
+[docs/API.md](docs/API.md#qualifications-crews-and-tools-0410).
+
+### For administrators
+- **People › Qualifications** is the catalogue: a code, a name (and in Arabic), a kind (Licence, Certificate or Training), how many months it is valid and how many days
+  before the end a person is reminded. Each person has **records** with an issue date, an expiry (the last valid day), a number, who issued it and **files**. A renewal
+  is a new record. **People › Crew types** lists the kinds of crew and the qualifications their members should hold. At most 300 qualifications and 100 crew types.
+- **A permit type, a work template and a work order can list the qualifications they need** (up to 10). A permit type's list is **required**; the others warn. Someone
+  without a required qualification **can't be put on the job**: the work order is not made, **and no work order number is used up**. People left off by a PM run or the phone
+  are named in a note on the work order. There is no override.
+- **Permits.** A permit of a type that needs qualifications is issued only when its holder and everyone on the job hold each one on the day of issue and on the day the
+  permit ends. The holder must be picked from your people or a contractor company; contractors are not checked.
+- **Teams** have a **lead** and a **crew type**. A work order's **Add the team's members** and the planning board's team drop put the team's active members who work at
+  the job's site on the job. A PM schedule can do the same for every work order it makes.
+- **Tools.** Mark a serial part as a tool, set its hourly charge, and use **Inventory › Tools** to check units out, return them, mark them lost and change the hours of a
+  return. A work template and a work order can **plan tools**; CMX warns when a day plans more units at a store than it has.
+- **Two new reports:** **Expiring qualifications** and **Tool use**. **Two new bell lines:** qualifications ending, and tools overdue.
+- **Demo Suit** now includes four qualifications, three electricians (valid, ending in 10 days, ended), an electrical crew, an insulation tester tool with a returned and an overdue checkout.
+
+### For everyone
+- People get an e-mail and a phone message before a qualification ends and after it ended, and the holder of a tool is told when it is overdue.
+- On a work order, **Qualifications needed** shows what the job needs and who lacks it. **Crew hours** logs the same hours for several people at once.
+- On the phone: **My qualifications**, **My tools**, a job's **Tools**, and **Whole crew** in the hours sheet. Check-outs and returns work offline.
+
+### Things to know
+- The Expiring qualifications report and the bell count active people only. Anonymised people are left out.
+- Shortage warnings count the work of every site, so they are not limited by your site filter.
+- The server ignores notes on tool actions.
+- A lost tool that is found is registered as a new unit with a serial number that differs from the old one, because scrapped serial numbers still count.
+- The phone shows tool times in its own time zone until it has been online once. Its due-back picker allows up to 29 days; the server allows 30.
+
 ## [0.40.0] - 2026-12-06
 
 Permits to work, lock-out and hazards. CMX now keeps the safety paperwork of a job beside the job: **hazards and their precautions**, **isolation

@@ -375,6 +375,86 @@ for a person to tick (it changes nothing; any signed-in person with the permissi
 - Attachments and the phone bundle's `files` carry `safetyRecord` (`"lock-sign-off"`, `"permit-signature"` or null); a file with one can't be
   deleted ("This signature is part of a safety record and can't be deleted.").
 
+## Qualifications, crews and tools (0.41.0)
+
+The guide is [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). Every route here is under `/api`. Reading needs `people.view`
+(qualifications, records, crew types) or `inventory.view` (tools); changing needs `people.manage` or `inventory.transact`, as the tables say. Changes use
+`rowVersion` as everywhere: a stale one is refused with 409. No new permissions were added.
+
+**Qualifications (the catalogue)**
+
+| Call | What it does |
+|---|---|
+| `GET /api/qualifications?active=` | The list, by code: `{ id, code, name, nameAr, kind, validityMonths, remindDays, isActive, rowVersion, usedBy { templates, permitTypes, people } }`. `kind` is `Licence`, `Certificate` or `Training`. `people.view`. |
+| `POST /api/qualifications` | `{ code, name, nameAr, kind, validityMonths, remindDays = 30, isActive = true }`. `validityMonths` is 1 to 120 or empty; `remindDays` is 0 to 180. At most 300 ("An organization can have at most 300 qualifications."). `people.manage`. |
+| `PUT /api/qualifications/{id}` | The same body plus `rowVersion`. `people.manage`. |
+| `DELETE /api/qualifications/{id}` | Refused with 409 while a template, a permit type or a person uses it ("This qualification is needed by {n} templates and {n} permit types, or held by {n} people. Mark it inactive instead."). `people.manage`. |
+
+**A person's records**
+
+| Call | What it does |
+|---|---|
+| `GET /api/employees/{id}/qualifications` | The person's records, newest first within each qualification: `{ id, employeeId, qualificationId, qualificationCode, qualificationName, kind, number, issuedOn, expiresOn, issuedBy, notes, state { status, on, daysLeft }, fileCount, rowVersion }`. `status` is `Valid`, `Ending`, `Ended`, `NotStarted` or `None`. `people.view`. |
+| `POST /api/employees/{id}/qualifications` | `{ qualificationId, number, issuedOn, expiresOn, issuedBy, notes }`. Without `expiresOn` the end is worked out from the qualification's validity. `expiresOn` is the last valid day. `people.manage`. |
+| `PUT /api/employee-qualifications/{id}` | The same body plus `rowVersion`. `people.manage`. |
+| `DELETE /api/employee-qualifications/{id}` | Removes the record and its files. `people.manage`. |
+
+Checks on a record: "The issue date can be at most a year ahead.", "The expiry can't be before the issue date.", "The expiry must be within 50 years of the issue date."
+A record's files are attachments with `entityType` = `EmployeeQualification` and the record's id, through the usual attachments endpoints.
+
+**Crew types**
+
+| Call | What it does |
+|---|---|
+| `GET /api/crew-types?active=` | `{ id, code, name, nameAr, qualificationIds, qualifications: [{ id, name }], isActive, teams, missing, rowVersion }`. `teams` is the number of teams of this type. `missing` lists the active members of its teams who lack one of its qualifications today. `people.view`. |
+| `POST /api/crew-types`, `PUT /api/crew-types/{id}` | `{ code, name, nameAr, qualificationIds, isActive }` (and `rowVersion`). At most 10 qualifications ("At most 10 qualifications.") and 100 crew types. `people.manage`. |
+| `DELETE /api/crew-types/{id}` | 409 while a team uses it ("This crew type is used by {n} teams. Mark it inactive instead."). `people.manage`. |
+
+**Teams and schedules.** `POST /api/teams` and `PUT /api/teams/{id}` take `leadEmployeeId` and `crewTypeId` and answer them (with `leadName`). Send
+`managesCrew: true` for the two to be saved; a page that doesn't send it leaves them as they are, and a lead who is no longer a member is cleared. The lead must be an
+active member ("The lead must be a member of the team."). The crew type must be active ("Choose an active crew type."). `POST` and `PUT /api/pm-schedules`
+take `addTeamMembers` (needs a `teamId`: "Choose a team to add its members.") and answer it. Work templates (`/api/pm-tasks`) and work orders take
+`qualificationIds`, up to 10, an empty list meaning none. Permit types take `qualificationIds` too. Parts take `isTool` and `toolRate` (0 to 100,000).
+
+**The check.** `POST /api/qualifications/check` takes `{ workOrderId, pmTaskId, assetId, siteId, qualificationIds, employeeIds, day }` and answers what
+that choice would give, without saving anything: `{ day, people: [{ employeeId, level, messages }] }`. `level` is `"block"`, `"warn"` or null. With
+`workOrderId` the job's own needs are used; without it, the plan of new work (the template, the asset and `qualificationIds`). `day` is the job day, never before
+today. At most 100 people per call. The screens use it before you press Save. `workorders.view`. An unknown work order, site or asset is 404.
+
+**Putting people on work.**
+
+| Call | What it does |
+|---|---|
+| `POST /api/work-orders` and `PUT /api/work-orders/{id}` | A person who sets `assigneeIds` is checked. If a permit type the job needs blocks anyone, the call is **refused with 400**, nothing is saved, and **no work order number is used**. The answer to a create has `qualificationWarnings: [text]`. |
+| `POST /api/work-orders/{id}/team-members` | `{ teamId, day }`: adds the team's active members who work at the job's site, then checks them. Answers `{ added, eligible, leftOff: [text], warnings: [text], message }`. `workorders.edit`. Not on closed work. |
+| `POST /api/work-orders/{id}/labor/crew` | Hours for several people at once: `{ workDate, hours, overtimeHours, rows: [{ employeeId, hours, overtimeHours }], notes }`; a row's missing figure is the entry's own. Up to 100 rows ("Choose at most 100 people."), all from the job's crew ("Choose people from this job's crew."). `workorders.execute`. |
+
+PM generation, the phone and other background creates never refuse: the blocked are left off, and a note on the work order's history says who and why.
+
+**Permits.** `POST /api/work-orders/{id}/permits` takes `holderEmployeeId` or `holderCompanyId` (as before, plus `holderName` and `holderPhone`). Issuing or re-issuing a permit of a
+type that has qualifications is refused unless the holder is one of the two and the holder and everyone assigned hold each qualification on the issue day and on
+the day the validity ends ("This permit can't be issued while people on the job lack a qualification it needs: ..."). A permit's answer has
+`needsQualifications` and `contractorNote`.
+
+**Tools**
+
+| Call | What it does |
+|---|---|
+| `GET /api/tools?storeId=&state=&partId=` | One row per tool unit, in the crib, out, overdue, at repair or lost: `{ unitId, partId, partNumber, partName, unitNumber, serialNumber, storeId, storeCode, storeName, state, holder, employeeId, workOrderId, workOrderNumber, outAt, dueBackAt, lostAt, checkoutId }`. `state` is `inCrib`, `out`, `overdue`, `atRepair` or `lost`. `inventory.view`. |
+| `GET /api/tools/units/{unitId}/checkouts` | A unit's checkouts, newest first, with `hours`, `rate`, `charge`, `state` and `rowVersion`. `inventory.view`. |
+| `POST /api/tools/{unitId}/checkout` | `{ employeeId, workOrderId, dueBackAt, notes }`: a person, a job or both ("Check the tool out to a person, a job or both."). The job must be open and at the tool's site. Without `dueBackAt` it is due at 23:59 on the day it went out (the organization's time zone), or the next day when that has passed. At most 30 days ahead, not in the past. Answers `{ id, outAt, dueBackAt, rowVersion }`. `inventory.transact`. |
+| `POST /api/tools/checkouts/{id}/return` | `{ hours, notes, rowVersion }`. Without `hours` it is the time out in quarter hours, at most 12 a day. Hours are in steps of 0.25 and not more than the time out. Writes the work order's cost line "Tool: {tool} ({unit})" (quantity = hours, unit cost = the rate at check-out), unless the work order is closed or there is no job. Answers `{ id, hours, charge, note, rowVersion }`. `notes` is ignored. `inventory.transact`. |
+| `POST /api/tools/checkouts/{id}/lost` | The same body. Scraps the unit and charges the hours so far. `inventory.transact`. |
+| `PUT /api/tools/checkouts/{id}` | `{ hours, rowVersion }`: changes the hours of a return, and its cost line, until the work order closes. `inventory.transact`. |
+
+Cost lines from a return carry `toolCheckoutId` and can't be edited or deleted through the cost calls ("This cost comes from returning a tool. Change the return on the tool instead."). A lost tool that is found is registered as a **new** unit with a serial number that differs from the old one.
+
+**The bell and the phone.** `GET /api/alerts` has `qualificationsEnding` (`people.manage`: records ending within 30 days ahead or 30 days back, active people and active qualifications only) and `toolsOverdue` (`inventory.view`). The phone bundle has
+`myQualifications` (the record that matters today for each of my active qualifications, with my state), `myTools` (tools out to me) and, on each job, `tools.out`,
+`crewLeadId`, and a `logCrew` flag in the person's rights; `tools` among the rights is *Transact inventory*.
+
+**Messages.** The sentences of the check are in [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md#the-messages-in-full), all in the reader's language.
+
 ## Planned tools and the board (0.41.0)
 
 A planned tool line is a tool part (a serial part marked as a tool), 1 to 10 units and 0 to 1,000 planned hours per unit; at most 30 lines on a template
