@@ -303,6 +303,7 @@ api.MapSignInGateEndpoints();
 api.MapSiteEndpoints();
 api.MapLocationEndpoints();
 api.MapAssetEndpoints();
+FourC.Cmms.Api.Features.Maps.LinearEndpoints.MapLinearEndpoints(api); // the defects strip of a linear asset (0.42.0)
 api.MapAssetPartEndpoints();
 api.MapAssetCategoryEndpoints();
 api.MapCustomFieldEndpoints();

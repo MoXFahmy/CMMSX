@@ -35,9 +35,9 @@ public static partial class TechEndpoints
     private sealed record StatusPayload(WorkOrderStatus Status, HoldReason? HoldReason, string? Note, string? CompletionNotes, string? CauseNotes, Guid? FailureCodeId,
         bool? AssetWasDown, decimal? DowntimeHours, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null,
         bool? ClearSymptom = null);
-    /// <summary>AssetIsDown: "The asset is down" (0.8.1); older app versions don't send it.</summary>
+    /// <summary>AssetIsDown: "The asset is down" (0.8.1); older app versions don't send it. The spot and chainage (0.42.0): the same.</summary>
     private sealed record RequestPayload(string? Title, string? Description, WorkPriority? Priority, Guid? AssetId, Guid? LocationId, Guid? SiteId, bool? AssetIsDown = null,
-        Guid? RequestTypeId = null, Guid? SymptomId = null);
+        Guid? RequestTypeId = null, Guid? SymptomId = null, double? Latitude = null, double? Longitude = null, decimal? ChainageFromKm = null, decimal? ChainageToKm = null);
 
     /// <summary>A part used on, returned from or issued to a job (0.11.0); a planned line's store is used when no store is given.</summary>
     private sealed record PartPayload(Guid PartId, Guid? StoreId, decimal Quantity, Guid? LineId = null, Guid? WorkOrderId = null);
@@ -62,9 +62,12 @@ public static partial class TechEndpoints
     private sealed record ToolCheckoutPayload(Guid UnitId, Guid? WorkOrderId = null, DateTimeOffset? DueBackAt = null);
     /// <summary>A tool returned (0.41.0); a return queued before its checkout synced knows only the unit (F2). Hours left out = the default.</summary>
     private sealed record ToolReturnPayload(Guid? CheckoutId, Guid UnitId, decimal? Hours = null);
-    /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false.</summary>
+    /// <summary>A work order raised on the phone (0.11.0), by someone who may create work orders; assigned to them unless AssignToMe is false. With the spot and chainage (0.42.0) when sent.</summary>
     private sealed record WorkOrderPayload(string? Title, string? Description, WorkPriority? Priority, WorkType? Type, Guid? SiteId, Guid? LocationId, Guid? AssetId,
-        bool? AssignToMe = null, Guid? SymptomId = null);
+        bool? AssignToMe = null, Guid? SymptomId = null, double? Latitude = null, double? Longitude = null, decimal? ChainageFromKm = null, decimal? ChainageToKm = null);
+    /// <summary>The phone manages a new job's spot and chainage (0.42.0) only when it sent any of them: true, else null (as an older app).</summary>
+    private static bool? SpotSent(double? lat, double? lng, decimal? fromKm, decimal? toKm) =>
+        lat is not null || lng is not null || fromKm is not null || toKm is not null ? true : null;
     /// <summary>A change that can't be applied; rolls back anything it did and is answered "rejected".</summary>
     private sealed class Rejected(string message, string? code = null) : Exception(message) { public string? Code { get; } = code; }
 
@@ -491,7 +494,10 @@ public static partial class TechEndpoints
                 // A symptom picked offline is accepted even if made inactive since (0.14.0).
                 if (await Codes.CheckAsync(db.Symptoms, p.SymptomId, null, Codes.UnknownSymptom, ct, anyState: true) is { } badSymptom) throw new Rejected(badSymptom);
                 var woInput = new WorkOrderEndpoints.WorkOrderInput(p.Title ?? "", p.Description, p.Type ?? WorkType.Corrective, p.Priority ?? WorkPriority.Medium, site, p.LocationId,
-                    p.AssetId, null, p.AssignToMe != false && me is not null ? [me.EmployeeId] : null, null, null, null, null, SymptomId: p.SymptomId);
+                    p.AssetId, null, p.AssignToMe != false && me is not null ? [me.EmployeeId] : null, null, null, null, null, SymptomId: p.SymptomId,
+                    // The spot and chainage (0.42.0): managed only when the app sent any of them, so older apps' changes are what they were.
+                    Latitude: p.Latitude, Longitude: p.Longitude, ChainageFromKm: p.ChainageFromKm, ChainageToKm: p.ChainageToKm,
+                    ManagesSpot: SpotSent(p.Latitude, p.Longitude, p.ChainageFromKm, p.ChainageToKm));
                 Ensure(await WorkOrderEndpoints.ValidateAsync(woInput, db, ct));
                 // Isolation points of the asset's safety plan left out for being on another site are said in the answer (0.40.0, B6).
                 var skipped = 0;
@@ -513,7 +519,9 @@ public static partial class TechEndpoints
                            ?? (p.LocationId is { } lid ? await db.Locations.Where(x => x.Id == lid).Select(x => (Guid?)x.SiteId).FirstOrDefaultAsync(ct) : null)
                            ?? throw new Rejected("Choose where the problem is.");
                 var (v, _) = await WorkRequestEndpoints.CreateAsync(db, ctx, mail, access, new WorkRequestEndpoints.RequestInput(p.Title ?? "", p.Description, site, p.LocationId, p.AssetId,
-                    p.Priority ?? WorkPriority.Medium, WorkType.Corrective, null, null, null, null, AssetIsDown: p.AssetIsDown == true, RequestTypeId: p.RequestTypeId, SymptomId: p.SymptomId),
+                    p.Priority ?? WorkPriority.Medium, WorkType.Corrective, null, null, null, null, AssetIsDown: p.AssetIsDown == true, RequestTypeId: p.RequestTypeId, SymptomId: p.SymptomId,
+                    Latitude: p.Latitude, Longitude: p.Longitude, ChainageFromKm: p.ChainageFromKm, ChainageToKm: p.ChainageToKm,
+                    ManagesSpot: SpotSent(p.Latitude, p.Longitude, p.ChainageFromKm, p.ChainageToKm)),
                     ct, raisedAt: at, fromPhone: true);
                 Ensure(v);
                 return new Answer("done");

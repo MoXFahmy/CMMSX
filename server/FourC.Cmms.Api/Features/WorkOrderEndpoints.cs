@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Maps;
 using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Features.Tools;
@@ -10,10 +11,12 @@ using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Tenancy;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -28,7 +31,12 @@ public static class WorkOrderEndpoints
         bool? ManagesTeam = null, List<AccessWindow>? AccessWindows = null, bool? OnlyWhenStopped = null, Guid? TemplateId = null,
         Guid? SymptomId = null, bool? ManagesSymptom = null, Guid? ContractId = null, bool? ManagesContract = null, Guid? CostCentreId = null, bool? ManagesCostCentre = null,
         // 0.28.0: the Arabic title and the safety notes (copied from a template when left out); left out on an update = kept, blank = cleared.
-        string? TitleAr = null, string? SafetyNotes = null, string? SafetyNotesAr = null);
+        string? TitleAr = null, string? SafetyNotes = null, string? SafetyNotesAr = null,
+        // 0.42.0 maps: the tapped spot and, on a linear asset, the chainage (km). Only a page that manages them (ManagesSpot) sets them; left out
+        // (older pages and apps, PM work, the import), they stay as they are, and a create stores none.
+        double? Latitude = null, double? Longitude = null, decimal? ChainageFromKm = null, decimal? ChainageToKm = null, bool? ManagesSpot = null);
+    /// <summary>A job's stored spot, chainage and asset (0.42.0), so that only what changes is checked.</summary>
+    public sealed record WorkSpot(double? Latitude, double? Longitude, decimal? FromKm, decimal? ToKm, Guid? AssetId);
     public sealed record StatusInput(WorkOrderStatus Status, HoldReason? HoldReason, string? Note, string? CompletionNotes, string? CauseNotes,
         Guid? FailureCodeId, bool? AssetWasDown, decimal? DowntimeHours, string? PreventionNotes = null, DateTimeOffset? ActualStart = null, DateTimeOffset? ActualEnd = null,
         DateTimeOffset? At = null, Guid? CancelReasonId = null, Guid? RemedyId = null, Guid? SymptomId = null,
@@ -117,7 +125,12 @@ public static class WorkOrderEndpoints
         DateTimeOffset? DueAt, DateTimeOffset? StartBy, DateTimeOffset? RespondedAt, SlaState ResponseState, SlaState CompletionState, string? TeamName = null,
         string? CancelReasonName = null, bool OnlyWhenStopped = false, Guid? GroupId = null, string? GroupNumber = null,
         string? SymptomName = null, string? CauseName = null, string? RemedyName = null,
-        CodeCheckStatus? CodeCheckStatus = null, List<CodeCheckReason>? CodeCheckReasons = null);
+        CodeCheckStatus? CodeCheckStatus = null, List<CodeCheckReason>? CodeCheckReasons = null,
+        // 0.42.0: "7.250" or "3.100–3.400" (km, no unit), null without chainage. In the export's default columns only while maps are on (D9).
+        string? Chainage = null);
+
+    /// <summary>The default export columns left out while maps are off (D9).</summary>
+    private static readonly IReadOnlySet<string> MapColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chainage" };
 
     public static void MapWorkOrderEndpoints(this RouteGroupBuilder api)
     {
@@ -126,9 +139,12 @@ public static class WorkOrderEndpoints
         g.MapGet("/", ([AsParameters] WorkOrderFilter f, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
             ListAsync(db, f, ctx, f.Page ?? 1, f.PageSize ?? 25, ct)).RequirePermission(Permissions.WorkOrdersView);
 
-        g.MapGet("/export", ([AsParameters] WorkOrderFilter f, HttpContext http, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
-            ListExport.FileAsync(http, db, "work-orders", (page, size) => ListAsync(db, f, ctx, page, size, ct, ListExport.MaxRows), ct))
-            .RequirePermission(Permissions.WorkOrdersView);
+        g.MapGet("/export", async ([AsParameters] WorkOrderFilter f, HttpContext http, CmmsDbContext db, ITenantContext ctx, IOptions<MapOptions> maps,
+            CancellationToken ct) =>
+        {
+            var hidden = await MapSwitch.IsOnAsync(db, maps.Value, ct) ? null : MapColumns;
+            return await ListExport.FileAsync(http, db, "work-orders", (page, size) => ListAsync(db, f, ctx, page, size, ct, ListExport.MaxRows), ct, hidden);
+        }).RequirePermission(Permissions.WorkOrdersView);
 
         // Counts per status for the list tabs (same filters, ignoring status).
         g.MapGet("/summary", async ([AsParameters] WorkOrderFilter f, CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
@@ -269,7 +285,7 @@ public static class WorkOrderEndpoints
                 w.AssetId, Asset = w.Asset is null ? null : new { w.Asset.Id, w.Asset.AssetNumber, Name = Bilingual.Pick(w.Asset.Name, w.Asset.NameAr), w.Asset.SerialNumber, w.Asset.Status, w.Asset.Criticality,
                     NotesToTechnician = Bilingual.PickNote(w.Asset.NotesToTechnician, w.Asset.NotesToTechnicianAr),
                     w.Asset.WarrantyType, w.Asset.WarrantyExpiresOn, UnderWarranty = w.Asset.WarrantyType != FourC.Cmms.Core.Assets.WarrantyType.None && w.Asset.WarrantyExpiresOn >= Today },
-                w.RequestedBy, w.PreventionNotes,
+                w.RequestedBy, w.PreventionNotes, w.Latitude, w.Longitude, w.ChainageFromKm, w.ChainageToKm,
                 w.TradeId, TradeName = w.Trade?.Name, w.TeamId, Team = w.Team is null ? null : new { w.Team.Id, w.Team.Code, w.Team.Name, w.Team.Color }, w.FailureCodeId, FailureCode = w.FailureCode is null ? null : new { w.FailureCode.Id, w.FailureCode.Code, Name = Bilingual.Pick(w.FailureCode.Name, w.FailureCode.NameAr) },
                 w.SymptomId, Symptom = w.Symptom is null ? null : new { w.Symptom.Id, w.Symptom.Code, Name = Bilingual.Pick(w.Symptom.Name, w.Symptom.NameAr) },
                 w.RemedyId, Remedy = w.Remedy is null ? null : new { w.Remedy.Id, w.Remedy.Code, Name = Bilingual.Pick(w.Remedy.Name, w.Remedy.NameAr) },
@@ -377,7 +393,8 @@ public static class WorkOrderEndpoints
             // send is a choice.
             if (input.ManagesTeam != true && input.TeamId is null && w.TeamId is { } keep)
                 input = input with { TeamId = await db.Teams.AllSites().AnyAsync(t => t.Id == keep && (t.SiteId == null || t.SiteId == input.SiteId), ct) ? keep : null };
-            var v = await ValidateAsync(input, db, ct, w.TeamId, new Places.Place(w.SiteId, w.LocationId, w.AssetId));
+            var v = await ValidateAsync(input, db, ct, w.TeamId, new Places.Place(w.SiteId, w.LocationId, w.AssetId),
+                new WorkSpot(w.Latitude, w.Longitude, w.ChainageFromKm, w.ChainageToKm, w.AssetId));
             var teamBefore = w.TeamId;
             // The symptom (0.14.0): pages from before it don't send it, so it changes only when the page says it manages it.
             if (input.ManagesSymptom == true && await Codes.CheckAsync(db.Symptoms, input.SymptomId, w.SymptomId, Codes.UnknownSymptom, ct) is { } symptom) v.Add("symptomId", symptom);
@@ -951,7 +968,7 @@ public static class WorkOrderEndpoints
             w.DueAt, w.StartBy, w.RespondedAt, w.DueFromTarget, CancelReasonName = ar && w.CancelReason!.NameAr != null ? w.CancelReason.NameAr : w.CancelReason!.Name, w.OnlyWhenStopped,
             w.GroupId, GroupNumber = db.WorkOrderGroups.Where(g => g.Id == w.GroupId).Select(g => g.Number).FirstOrDefault(),
             SymptomName = ar && w.Symptom!.NameAr != null ? w.Symptom.NameAr : w.Symptom!.Name, CauseName = ar && w.FailureCode!.NameAr != null ? w.FailureCode.NameAr : w.FailureCode!.Name,
-            RemedyName = ar && w.Remedy!.NameAr != null ? w.Remedy.NameAr : w.Remedy!.Name,
+            RemedyName = ar && w.Remedy!.NameAr != null ? w.Remedy.NameAr : w.Remedy!.Name, w.ChainageFromKm, w.ChainageToKm,
         }).ToPagedAsync(page, pageSize, ct, maxPageSize);
         var names = await LocationEndpoints.ResolvePathNamesAsync(db, paged.Items.Select(i => i.LocationPath), ct);
         var pageIds = paged.Items.Select(i => i.Id).ToList();
@@ -965,7 +982,8 @@ public static class WorkOrderEndpoints
                 w.SiteId, w.SiteName, w.LocationId, w.LocationPath is null ? null : names(w.LocationPath), w.AssetId, w.AssetNumber, w.AssetName, w.TradeName,
                 w.Assignees, w.DueDate, w.CreatedAt, w.CompletedAt, sla.Completion == SlaState.Late || sla.Response == SlaState.Late,
                 w.DueAt, w.StartBy, w.RespondedAt, sla.Response, sla.Completion, w.TeamName, w.CancelReasonName, w.OnlyWhenStopped, w.GroupId, w.GroupNumber,
-                w.SymptomName, w.CauseName, w.RemedyName, checks.GetValueOrDefault(w.Id)?.Status, checks.GetValueOrDefault(w.Id)?.Reasons);
+                w.SymptomName, w.CauseName, w.RemedyName, checks.GetValueOrDefault(w.Id)?.Status, checks.GetValueOrDefault(w.Id)?.Reasons,
+                Chainage.ListText(w.ChainageFromKm, w.ChainageToKm));
         }).ToList(), paged.Total, paged.Page, paged.PageSize);
     }
 
@@ -1090,7 +1108,9 @@ public static class WorkOrderEndpoints
 
     /// <param name="currentTeamId">The team the work already has (it may have been made inactive since).</param>
     /// <param name="before">The place the work already has (an edit, or approving a request): "asset at the location or below" is checked only when it changed.</param>
-    public static async Task<Validator> ValidateAsync(WorkOrderInput i, CmmsDbContext db, CancellationToken ct, Guid? currentTeamId = null, Places.Place? before = null)
+    /// <param name="spotBefore">The spot, chainage and asset the work already has (an edit): with <c>ManagesSpot</c>, only what changed is checked (D7).</param>
+    public static async Task<Validator> ValidateAsync(WorkOrderInput i, CmmsDbContext db, CancellationToken ct, Guid? currentTeamId = null, Places.Place? before = null,
+        WorkSpot? spotBefore = null)
     {
         // The due time's day in the organization's time zone (01:00 in Cairo is still the same local day).
         var dueDay = i.DueAt is { } da ? Sla.LocalDay(da, Sla.Zone((await SlaQueries.SettingsAsync(db, ct)).TimeZone)) : i.DueDate;
@@ -1109,7 +1129,26 @@ public static class WorkOrderEndpoints
         if (who.Count > 0 && await db.Employees.CountAsync(e => who.Contains(e.Id), ct) != who.Count) v.Add("assigneeIds", "Unknown person.");
         if (i.TemplateId is { } tpl && !await db.PmTasks.AnyAsync(t => t.Id == tpl, ct)) v.Add("templateId", "Unknown work template.");
         if (i.CostCentreId is { } cc && !await db.CostCentres.AnyAsync(c => c.Id == cc, ct)) v.Add("costCentreId", "Choose an active cost centre.");
+        if (i.ManagesSpot == true) await SpotRulesAsync(db, v, new WorkSpot(i.Latitude, i.Longitude, i.ChainageFromKm, i.ChainageToKm, i.AssetId), spotBefore, ct);
         return v;
+    }
+
+    /// <summary>
+    /// 0.42.0 (D7): a job's spot and chainage, for work orders and requests sent with <c>ManagesSpot</c>. The spot is checked when it changed
+    /// (both halves or neither, ranges, 0, 0); the chainage when it or the asset changed, against the asset's start and end (only on a linear
+    /// asset, From with To, inside the range, To after From). <paramref name="before"/> is null for a new record. The asset is read only when
+    /// there is chainage to check.
+    /// </summary>
+    internal static async Task SpotRulesAsync(CmmsDbContext db, Validator v, WorkSpot sent, WorkSpot? before, CancellationToken ct)
+    {
+        if (Geo.Changed(before?.Latitude, before?.Longitude, sent.Latitude, sent.Longitude))
+            foreach (var (field, message) in Geo.Problems(sent.Latitude, sent.Longitude)) v.Add(field, message);
+        if (sent.FromKm is null && sent.ToKm is null) return;
+        if (Chainage.Round3(sent.FromKm) == before?.FromKm && Chainage.Round3(sent.ToKm) == before?.ToKm && sent.AssetId == before?.AssetId) return;
+        var ends = sent.AssetId is { } assetId
+            ? await db.Assets.AsNoTracking().Where(a => a.Id == assetId).Select(a => new { a.StartChainageKm, a.EndChainageKm }).FirstOrDefaultAsync(ct)
+            : null;
+        foreach (var (field, message) in Chainage.WorkProblems(sent.FromKm, sent.ToKm, ends?.StartChainageKm, ends?.EndChainageKm)) v.Add(field, message);
     }
 
     public static async Task<WorkOrder> CreateAsync(CmmsDbContext db, ITenantContext ctx, WorkOrderInput input, Guid? requestId, CancellationToken ct,
@@ -1213,6 +1252,11 @@ public static class WorkOrderEndpoints
         if (i.OnlyWhenStopped is { } stopped) w.OnlyWhenStopped = stopped;
         if (i.ManagesContract == true) w.ContractId = i.ContractId; // pages from before contracts (0.17.0) leave it as it is
         if (i.ManagesCostCentre == true) w.CostCentreId = i.CostCentreId; // likewise before cost centres (0.20.0)
+        if (i.ManagesSpot == true) // likewise before maps (0.42.0); chainage kept to 3 decimals (D6)
+        {
+            w.Latitude = i.Latitude; w.Longitude = i.Longitude;
+            w.ChainageFromKm = Chainage.Round3(i.ChainageFromKm); w.ChainageToKm = Chainage.Round3(i.ChainageToKm);
+        }
     }
 
     /// <summary>
