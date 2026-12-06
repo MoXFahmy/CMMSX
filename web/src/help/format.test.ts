@@ -46,10 +46,10 @@ const example = () => ({
       { id: 'running', do: [['click', 'tech.job.start'], ['wait', 'tech.job.status']] },
     ],
   },
-}) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}) as Record<string, any>;
 
 const check = (g: unknown, path = PATH) => validateGuide(g, path);
-const edit = (fn: (g: Record<string, any>) => void) => { const g = example(); fn(g); return check(g); }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const edit = (fn: (g: Record<string, any>) => void) => { const g = example(); fn(g); return check(g); };
 
 describe('guide validation', () => {
   it('accepts the spec example', () => {
@@ -261,8 +261,8 @@ describe("What's new validation", () => {
   const file = () => ({
     version: '0.43.0', date: '2026-12-07',
     items: [{ roles: ['technician'], title: { en: 'Help', ar: 'المساعدة' }, text: { en: 'Guides.', ar: 'أدلة.' }, guide: 'help-use-help' }],
-  }) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  const w = (fn: (f: Record<string, any>) => void, name = '0.43.0.json') => { const f = file(); fn(f); return validateWhatsNew(f, name); }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  }) as Record<string, any>;
+  const w = (fn: (f: Record<string, any>) => void, name = '0.43.0.json') => { const f = file(); fn(f); return validateWhatsNew(f, name); };
 
   it('accepts a good file', () => { expect(validateWhatsNew(file(), '0.43.0.json')).toEqual([]); });
   it('refuses a file name that is not <version>.json', () => {
