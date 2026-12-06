@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import dayjs, { type Dayjs } from 'dayjs';
 import { distanceM, roundDistance, type LatLng } from '@/map/geo';
-import { oldShell, type Fix } from '@/map/gps';
+import { oldShell, type Fix, type FixOptions } from '@/map/gps';
 import { byDistance, walkingOrder } from '@/map/nearest';
 import { fixMessage, positionLine, roughNote } from '@/map/position';
 import { chainageText } from '@/pages/work/workSpot';
@@ -138,6 +138,28 @@ export function fixReason(fix: Fix, userAgent: string, t: TFunction): string | n
 
 type Point = { lat: number; lng: number; accuracyM: number };
 
+/** What a fix for measuring needs: the device (getFix), who asks (the user agent, for an old app shell) and the words. */
+export type MeasureDeps = { getFix: (o?: FixOptions) => Promise<Fix>; userAgent: string; t: TFunction };
+
+/**
+ * One fix for measuring distances (Check in, Nearest first, Walking order): any accuracy is kept, rough or approximate, with its
+ * whole-metre accuracy (D14, C13: check-in judges "near" with it). Only refused permission, no signal, a timeout or an old app say why.
+ * The positions rule (Set to my position) still refuses a rough one: it asks getFix without this option.
+ */
+export async function measureFix(deps: MeasureDeps): Promise<{ fix: Point } | { why: string }> {
+  const fix = await deps.getFix({ refuseRough: false });
+  if (fix.ok) return { fix: { lat: fix.lat, lng: fix.lng, accuracyM: fix.accuracyM } };
+  return { why: fixReason(fix, deps.userAgent, deps.t) ?? '' };
+}
+
+/** Check in on a job with one fix: queues `checkin.add` whatever its accuracy (the server keeps only the distance); else returns why not. */
+export async function pressCheckIn(jobId: string, deps: MeasureDeps & { add: (c: ReturnType<typeof checkInChange>) => Promise<void> }): Promise<string | null> {
+  const m = await measureFix(deps);
+  if ('why' in m) return m.why;
+  await deps.add(checkInChange(jobId, m.fix));
+  return null;
+}
+
 /** The phone's position for an asset or a location (no job): the point and its accuracy in whole metres, rounded up. */
 export const positionSetChange = (kind: 'asset' | 'location', id: string, fix: Point) =>
   ({ type: 'position.set' as const, payload: { kind, id, latitude: fix.lat, longitude: fix.lng, accuracyM: Math.ceil(fix.accuracyM) } });
@@ -213,6 +235,22 @@ export function positionWords(shown: ReturnType<typeof shownPosition>, t: TFunct
   if (!shown.at) return { line: t('map.exact'), rough: null };
   const mine = { positionSource: 'Gps' as const, positionAccuracyM: shown.accuracyM ?? null, positionSetAt: shown.at };
   return { line: positionLine(mine, t, formatDate), rough: roughNote(mine, t) };
+}
+
+/** The spot of a report from the map (0.42.0), from the place page's history state; null for anything else. */
+export function reportFromState(state: unknown): LatLng | null {
+  const r = (state as { report?: { lat?: unknown; lng?: unknown } } | null | undefined)?.report;
+  return r && typeof r.lat === 'number' && typeof r.lng === 'number' ? { lat: r.lat, lng: r.lng } : null;
+}
+
+/**
+ * What the map view shows: the map once one is kept; offline with none, "Connect once…"; online, a loader while the answer comes (or a
+ * retry runs), and "The map couldn't load" with Try again after a failure.
+ */
+export function mapViewShows(p: { map: TechMapData | undefined; online: boolean; failed: boolean; busy: boolean }): 'map' | 'loading' | 'failed' | 'connectOnce' {
+  if (p.map) return 'map';
+  if (!p.online) return 'connectOnce';
+  return p.failed && !p.busy ? 'failed' : 'loading';
 }
 
 /** What the map says when MapLibre can't load: offline, that it needs a connection once (its files are kept from the first open). */

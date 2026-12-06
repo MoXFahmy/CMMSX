@@ -37,7 +37,7 @@ import { FILE_TRIES, waitsForPhotos, type QueuedChange } from './outbox';
 import type { TechJob, TechMapData, TechPlaces } from './types';
 import { groupOf, type Chip as ChipValue } from './groups';
 import { MapPanel } from './MapPanel';
-import { distanceLabel, fixReason, jobsForChip, located, nearestFirst, notOnMapText, openTheNearest, reportPlace, suggestionsAt } from './techMap';
+import { distanceLabel, jobsForChip, located, mapViewShows, measureFix, nearestFirst, notOnMapText, openTheNearest, reportPlace, suggestionsAt } from './techMap';
 import { distanceM, type LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
 
@@ -293,7 +293,7 @@ function JobCard({ job: j, pending, distance, nearest }: { job: TechJob; pending
 
 function MyJobsPage() {
   const { t } = useTranslation();
-  const { bundle, places, queue, lastRefresh, problem, mapsOn, map, online } = useTech();
+  const { bundle, places, queue, lastRefresh, problem, mapsOn, map, mapFailed, online, busy, refresh } = useTech();
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'list' | 'map'>('list');
   const [chip, setChip] = useState<ChipValue>('today');
@@ -321,10 +321,10 @@ function MyJobsPage() {
     if (kind === 'nearest' && fix) { setFix(null); return; }
     setLocating(kind);
     try {
-      const f = await getFix();
-      const why = fixReason(f, navigator.userAgent, t);
-      if (why || !f.ok) { notifications.show({ color: 'orange', message: why }); return; }
-      const here = { lat: f.lat, lng: f.lng };
+      // Measuring only: a rough or approximate fix still sorts the jobs; only refused permission, no signal or an old app say why.
+      const m = await measureFix({ getFix, userAgent: navigator.userAgent, t });
+      if ('why' in m) { notifications.show({ color: 'orange', message: m.why }); return; }
+      const here = { lat: m.fix.lat, lng: m.fix.lng };
       if (kind === 'nearest') { setFix(here); return; }
       const near = openTheNearest(withPoints, here);
       if (near) openJob(near.job.id);
@@ -372,7 +372,7 @@ function MyJobsPage() {
           <Text fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
         </Stack>
       ) : mapsOn && view === 'map' ? (
-        <Text fz="sm" c="dimmed" ta="center" py="md">{t('techMap.connectOnce')}</Text>
+        <MapWaiting shows={mapViewShows({ map, online, failed: mapFailed || !!problem, busy })} onRetry={() => void refresh()} />
       ) : nearest ? (
         <Stack gap={6}>
           {nearest.map((x, i) => (
@@ -396,6 +396,19 @@ function MyJobsPage() {
       {map && <ReportSheet spot={spot} map={map} places={places} canCreateWorkOrders={!!bundle?.can?.createWorkOrders} onClose={() => setSpot(null)} />}
     </Stack>
   );
+}
+
+/** The map view with no map kept yet (0.42.0): a loader while it comes, "couldn't load" with Try again online, "Connect once…" offline. */
+function MapWaiting({ shows, onRetry }: { shows: ReturnType<typeof mapViewShows>; onRetry: () => void }) {
+  const { t } = useTranslation();
+  if (shows === 'loading') return <Center py="xl"><Loader size="sm" /></Center>;
+  if (shows === 'failed') return (
+    <Stack align="center" gap="xs" py="md">
+      <Text fz="sm" c="dimmed" ta="center">{t('map.loadFailed')}</Text>
+      <Button size="xs" variant="light" onClick={onRetry}>{t('map.tryAgain')}</Button>
+    </Stack>
+  );
+  return <Text fz="sm" c="dimmed" ta="center" py="md">{t('techMap.connectOnce')}</Text>;
 }
 
 /**

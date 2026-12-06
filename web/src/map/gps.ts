@@ -19,12 +19,22 @@ export function classifyAccuracy(m: number): AccuracyClass {
   return 'ok';
 }
 
+/**
+ * `refuseRough` (default true): the positions rule, which refuses a reading over 100 m and Android's approximate one. False keeps any
+ * reading with its whole-metre accuracy (rough): for check-in, which judges "near" with the accuracy (D14, C13), and for measuring
+ * distances (Nearest first, Walking order).
+ */
+export type FixOptions = { refuseRough?: boolean };
+
 /** A browser reading as a fix: the accuracy rounded up to whole metres first, then classified. */
-export function fixFromCoords(c: { latitude: number; longitude: number; accuracy: number }): Fix {
+export function fixFromCoords(c: { latitude: number; longitude: number; accuracy: number }, o: FixOptions = {}): Fix {
   if (!isPosition(c.latitude, c.longitude) || !Number.isFinite(c.accuracy) || c.accuracy < 0) return { ok: false, reason: 'unavailable' };
   const accuracyM = Math.ceil(c.accuracy);
   const kind = classifyAccuracy(accuracyM);
-  if (kind === 'tooRough' || kind === 'approximate') return { ok: false, reason: kind, accuracyM };
+  if (kind === 'tooRough' || kind === 'approximate') {
+    if (o.refuseRough === false) return { ok: true, lat: c.latitude, lng: c.longitude, accuracyM, rough: true };
+    return { ok: false, reason: kind, accuracyM };
+  }
   return { ok: true, lat: c.latitude, lng: c.longitude, accuracyM, rough: kind === 'rough' };
 }
 
@@ -45,12 +55,12 @@ const OPTIONS: PositionOptions = { enableHighAccuracy: true, timeout: 20_000, ma
 const REASONS = { 1: 'denied', 2: 'unavailable', 3: 'timeout' } as const;
 
 /** One fix from the device, once, when asked: never watched, never kept. */
-export function getFix(): Promise<Fix> {
+export function getFix(o: FixOptions = {}): Promise<Fix> {
   if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve({ ok: false, reason: 'unavailable' });
   if (oldShell(navigator.userAgent)) return Promise.resolve({ ok: false, reason: 'oldApp' });
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve(fixFromCoords(p.coords)),
+      (p) => resolve(fixFromCoords(p.coords, o)),
       (e) => resolve({ ok: false, reason: REASONS[e.code as 1 | 2 | 3] ?? 'unavailable' }),
       OPTIONS,
     );

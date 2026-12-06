@@ -50,6 +50,8 @@ export async function loadStock(userId: string) { return getMeta<{ savedAt: numb
 /** The phone's map (0.42.0), per user like places and kept with the other small things (no new store, so no database upgrade on the phones). */
 export async function saveMap(userId: string, data: TechMapData, etag?: string) { await setMeta(`map:${userId}`, { savedAt: Date.now(), etag, data }); }
 export async function loadMap(userId: string) { return getMeta<{ savedAt: number; etag?: string; data: TechMapData }>(`map:${userId}`); }
+/** Forgets the phone's map (maps switched off). */
+export async function clearMap(userId: string) { await setMeta(`map:${userId}`, undefined); }
 
 export async function getMeta<T>(key: string): Promise<T | undefined> { return (await (await techDb()).get('meta', key)) as T | undefined; }
 export async function setMeta(key: string, value: unknown) {

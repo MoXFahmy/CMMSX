@@ -6,7 +6,8 @@ import { fetchBundle, fetchMap, fetchMe, fetchNameplateReadings, fetchPlaces, fe
 import { confirmUser, forgetUser, storedMapsOn, type IdentityDeps } from './identity';
 import { drain, retryNow, type QueuedChange, type SendResult } from './outbox';
 import { stillShown, type SentChange } from './overlay';
-import { enqueue, getMeta, idbOutboxStore, loadBundle, loadMap, loadPlaces, loadStock, queued, saveBundle, saveMap, savePlaces, saveStock, setMeta, techDb, wipeCopy } from './store';
+import { clearMap, enqueue, getMeta, idbOutboxStore, loadBundle, loadMap, loadPlaces, loadStock, queued, saveBundle, saveMap, savePlaces, saveStock, setMeta, techDb, wipeCopy } from './store';
+import { syncMap } from './mapSync';
 import type { TechBundle, TechMapData, TechPlaces, TechStock } from './types';
 import { registerTechWorker } from './worker';
 import { keepData } from './persist';
@@ -39,6 +40,8 @@ type TechState = {
   mapsOn: boolean;
   /** The phone's map (0.42.0): points of my jobs, rounds, assets, locations and sites, my check-ins; kept for offline use while maps are on. */
   map?: TechMapData;
+  /** The last refresh could not fetch the map (the stored copy, if any, is kept). */
+  mapFailed: boolean;
   /** Changes the server took that the phone's copy doesn't show yet (shown on top of it like waiting ones). */
   sent: SentChange[];
   lastRefresh?: number; notes: Note[]; busy: boolean;
@@ -78,6 +81,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const [stock, setStock] = useState<TechStock>();
   const [mapsOn, setMapsOn] = useState(false);
   const [map, setMap] = useState<TechMapData>();
+  const [mapFailed, setMapFailed] = useState(false);
   const mapsOnRef = useRef(false);
   const [queue, setQueue] = useState<QueuedChange[]>([]);
   const [online, setOnline] = useState(true);
@@ -230,13 +234,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
       let on = mapsOnRef.current;
       try { const m = await fetchMe(background); rememberSubscription(m.subscription); rememberSupport(m); on = m.mapsOn; rememberMaps(on); if (!stillPaused(m.subscription)) setPaused(false); } catch { /* keep what the phone knew */ }
       // The map (0.42.0), only while maps are on; best effort, so a failure keeps the phone's copy and never fails the refresh.
-      if (on) {
-        const savedMap = await loadMap(id);
-        try {
-          const mp = await fetchMap(savedMap?.etag, background);
-          if (mp) { await saveMap(id, mp.data, mp.etag); setMap(mp.data); } else if (savedMap) setMap(savedMap.data);
-        } catch { if (savedMap) setMap(savedMap.data); }
-      } else setMap(undefined);
+      const kept = await syncMap(id, on, background, { loadMap, saveMap, clearMap, fetchMap });
+      setMap(kept.map); setMapFailed(kept.failed);
       await syncNameplates(background);
       await contact();
       setLastRefresh(Date.now());
@@ -389,8 +388,8 @@ export function TechProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(poll);
   }, [phase, online, beingRead, syncNameplates]);
 
-  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, mapsOn, map, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut }),
-    [phase, userId, fullName, bundle, places, stock, mapsOn, map, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut]);
+  const value = useMemo<TechState>(() => ({ phase, userId, fullName, bundle, places, stock, mapsOn, map, mapFailed, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut }),
+    [phase, userId, fullName, bundle, places, stock, mapsOn, map, mapFailed, queue, sent, online, lastRefresh, notes, busy, problem, subscription, support, supportVisits, paused, nameplate, refresh, drainNow, add, addAll, retry, discard, signOut]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

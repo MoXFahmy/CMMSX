@@ -23,6 +23,14 @@ describe('getFix', () => {
     }
   });
 
+  it('keeps a rough or approximate reading when asked not to refuse it (check-in and distances, D14), with its whole-metre accuracy', async () => {
+    stubGeolocation((ok) => ok({ coords: { latitude: 30.1, longitude: 31.2, accuracy: 150.4 } } as GeolocationPosition));
+    expect(await getFix()).toEqual({ ok: false, reason: 'tooRough', accuracyM: 151 });
+    expect(await getFix({ refuseRough: false })).toEqual({ ok: true, lat: 30.1, lng: 31.2, accuracyM: 151, rough: true });
+    stubGeolocation((ok) => ok({ coords: { latitude: 30.1, longitude: 31.2, accuracy: 2000 } } as GeolocationPosition));
+    expect(await getFix({ refuseRough: false })).toEqual({ ok: true, lat: 30.1, lng: 31.2, accuracyM: 2000, rough: true });
+  });
+
   it('is unavailable without geolocation, and says "update the app" in an app shell older than 0.42.0', async () => {
     vi.stubGlobal('navigator', { userAgent: 'Chrome' });
     expect(await getFix()).toEqual({ ok: false, reason: 'unavailable' });

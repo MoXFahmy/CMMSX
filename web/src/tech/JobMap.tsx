@@ -8,7 +8,7 @@ import type { LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
 import { timeIn } from '@/pages/work/CheckIns';
 import { MapPanel } from './MapPanel';
-import { checkInChange, checkInShown, distanceLabel, fixReason, jobChainage, jobPoint, openDirections, roundOrder, roundStops, type RoundStop } from './techMap';
+import { checkInShown, distanceLabel, jobChainage, jobPoint, measureFix, openDirections, pressCheckIn, roundOrder, roundStops, type RoundStop } from './techMap';
 import type { TechJob } from './types';
 import { useTech } from './useTech';
 import { useOrgZone } from './zone';
@@ -37,17 +37,23 @@ export function JobMap({ job }: { job: TechJob }) {
   const anyStop = stops.some((s) => s.point !== null);
   if (!point && !chainage && !checkedIn && stops.length === 0) return null;
 
-  const fixed = async (then: (fix: LatLng & { accuracyM: number }) => void | Promise<void>, kind: 'checkIn' | 'walk') => {
-    setBusy(kind);
+  // Both measure only (D14, C13): a rough or approximate fix is used with its accuracy; only refused permission, no signal or an old app say why.
+  const deps = { getFix, userAgent: navigator.userAgent, t };
+  const checkIn = async () => {
+    setBusy('checkIn');
     try {
-      const fix = await getFix();
-      const why = fixReason(fix, navigator.userAgent, t);
-      if (why || !fix.ok) { notifications.show({ color: 'orange', message: why }); return; }
-      await then(fix);
+      const why = await pressCheckIn(job.id, { ...deps, add });
+      if (why) notifications.show({ color: 'orange', message: why });
     } finally { setBusy(null); }
   };
-  const checkIn = () => fixed((fix) => add(checkInChange(job.id, fix)), 'checkIn');
-  const walkingOrder = () => fixed((fix) => { setWalk({ fix: { lat: fix.lat, lng: fix.lng }, ...roundOrder(stops, fix) }); }, 'walk');
+  const walkingOrder = async () => {
+    setBusy('walk');
+    try {
+      const m = await measureFix(deps);
+      if ('why' in m) { notifications.show({ color: 'orange', message: m.why }); return; }
+      setWalk({ fix: { lat: m.fix.lat, lng: m.fix.lng }, ...roundOrder(stops, m.fix) });
+    } finally { setBusy(null); }
+  };
 
   return (
     <>

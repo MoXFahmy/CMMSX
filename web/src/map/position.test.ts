@@ -61,6 +61,16 @@ describe('accuracy of a phone fix', () => {
     expect(fixFromCoords({ latitude: 30.1, longitude: 31.2, accuracy: 2000 })).toEqual({ ok: false, reason: 'approximate', accuracyM: 2000 });
   });
 
+  it('keeps a reading over 100 m, or Android\'s approximate one, when asked not to refuse it (check-in and distances, D14, C13)', () => {
+    const keep = { refuseRough: false };
+    expect(fixFromCoords({ latitude: 30.1, longitude: 31.2, accuracy: 100.4 }, keep)).toEqual({ ok: true, lat: 30.1, lng: 31.2, accuracyM: 101, rough: true });
+    expect(fixFromCoords({ latitude: 30.1, longitude: 31.2, accuracy: 2000 }, keep)).toEqual({ ok: true, lat: 30.1, lng: 31.2, accuracyM: 2000, rough: true });
+    expect(fixFromCoords({ latitude: 30.1, longitude: 31.2, accuracy: 7.2 }, keep)).toEqual({ ok: true, lat: 30.1, lng: 31.2, accuracyM: 8, rough: false });
+    expect(fixFromCoords({ latitude: 0, longitude: 0, accuracy: 5 }, keep)).toEqual({ ok: false, reason: 'unavailable' });
+    // The positions rule is untouched: by default a reading over 100 m is refused.
+    expect(fixFromCoords({ latitude: 30.1, longitude: 31.2, accuracy: 100.4 }, { refuseRough: true })).toEqual({ ok: false, reason: 'tooRough', accuracyM: 101 });
+  });
+
   it('is unavailable when the reading has no usable position', () => {
     expect(fixFromCoords({ latitude: Number.NaN, longitude: 31.2, accuracy: 5 })).toEqual({ ok: false, reason: 'unavailable' });
     expect(fixFromCoords({ latitude: 0, longitude: 0, accuracy: 5 })).toEqual({ ok: false, reason: 'unavailable' });

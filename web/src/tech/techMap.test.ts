@@ -1,11 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import dayjs from 'dayjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import { distanceM, type LatLng } from '@/map/geo';
+import { fixFromCoords, type Fix, type FixOptions } from '@/map/gps';
 import type { TechJob, TechMapData, TechMapJob, TechPlaces } from './types';
 import {
-  checkInShown, directionsUrl, distanceLabel, fixReason, jobChainage, jobsForChip, loadFailedKey, located, nearestFirst, notOnMapText,
-  openDirections, openTheNearest, positionWords, reportPlace, roundOrder, roundStops, shownPosition, spotFields, suggestionsAt,
+  checkInShown, directionsUrl, distanceLabel, fixReason, jobChainage, jobsForChip, loadFailedKey, located, mapViewShows, measureFix, nearestFirst,
+  notOnMapText, openDirections, openTheNearest, positionWords, pressCheckIn, reportFromState, reportPlace, roundOrder, roundStops, shownPosition,
+  spotFields, suggestionsAt,
 } from './techMap';
 
 /**
@@ -274,5 +278,81 @@ describe('the first map open', () => {
     expect(loadFailedKey(true)).toBe('map.loadFailed');
     expect(en(loadFailedKey(false))).toBe('Connect once to load the map. Your jobs list works offline.');
     expect(ar(loadFailedKey(false))).toBe('اتصل بالإنترنت مرة واحدة لتحميل الخريطة. قائمة أعمالك تعمل دون اتصال.');
+  });
+});
+
+/** A phone whose reading has this accuracy, answering as getFix does with the options it is asked with. */
+const phoneAt = (accuracy: number, at: LatLng = { lat: 30.0, lng: 31.01 }) =>
+  (o?: FixOptions): Promise<Fix> => Promise.resolve(fixFromCoords({ latitude: at.lat, longitude: at.lng, accuracy }, o));
+const refused = (reason: 'denied' | 'unavailable' | 'timeout' | 'oldApp') => (): Promise<Fix> => Promise.resolve({ ok: false, reason });
+const CHROME = 'Mozilla/5.0 Chrome';
+
+describe('a fix that only measures distances (Check in, Nearest first, Walking order)', () => {
+  it('keeps a rough or approximate reading with its whole-metre accuracy, so the jobs still sort from it', async () => {
+    expect(await measureFix({ getFix: phoneAt(150), userAgent: CHROME, t: en })).toEqual({ fix: { lat: 30.0, lng: 31.01, accuracyM: 150 } });
+    expect(await measureFix({ getFix: phoneAt(2000), userAgent: CHROME, t: en })).toEqual({ fix: { lat: 30.0, lng: 31.01, accuracyM: 2000 } });
+    const m = await measureFix({ getFix: phoneAt(600, from), userAgent: CHROME, t: en });
+    if (!('fix' in m)) throw new Error('no fix');
+    expect(nearestFirst([{ id: 'B', point: B }, { id: 'A', point: A }, { id: 'C', point: C }], m.fix).map((x) => x.id)).toEqual(['A', 'C', 'B']);
+  });
+
+  it('says why only for refused permission, no signal, a timeout or an old app', async () => {
+    expect(await measureFix({ getFix: refused('denied'), userAgent: CHROME, t: en })).toEqual({ why: 'Position unavailable: permission refused' });
+    expect(await measureFix({ getFix: refused('unavailable'), userAgent: CHROME, t: ar })).toEqual({ why: 'الموقع غير متاح: لا توجد إشارة' });
+    expect(await measureFix({ getFix: refused('timeout'), userAgent: CHROME, t: en })).toEqual({ why: 'Position unavailable: timed out' });
+    expect(await measureFix({ getFix: refused('oldApp'), userAgent: 'Mozilla/5.0 (Linux; Android 14; wv) 4CCMMS-Android/0.41.0', t: en }))
+      .toEqual({ why: 'Update the app to use your position. You can still pick on the map.' });
+  });
+});
+
+describe('Check in', () => {
+  it('queues the check-in whatever the accuracy: 150 m and an approximate 2,000 m are sent with it (the server judges "near")', async () => {
+    for (const accuracy of [150, 2000]) {
+      const add = vi.fn(() => Promise.resolve());
+      expect(await pressCheckIn('w1', { getFix: phoneAt(accuracy), userAgent: CHROME, t: en, add })).toBeNull();
+      expect(add).toHaveBeenCalledWith({ type: 'checkin.add', workOrderId: 'w1', payload: { latitude: 30.0, longitude: 31.01, accuracyM: accuracy } });
+    }
+  });
+
+  it('queues nothing without a fix, and says why', async () => {
+    const add = vi.fn(() => Promise.resolve());
+    expect(await pressCheckIn('w1', { getFix: refused('denied'), userAgent: CHROME, t: en, add })).toBe('Position unavailable: permission refused');
+    expect(add).not.toHaveBeenCalled();
+  });
+});
+
+describe('a report from the map, opened once', () => {
+  it('reads the spot from the page\'s history state, and nothing else', () => {
+    expect(reportFromState({ report: { lat: 30.1, lng: 31.2 } })).toEqual({ lat: 30.1, lng: 31.2 });
+    expect(reportFromState(null)).toBeNull();
+    expect(reportFromState({})).toBeNull();
+    expect(reportFromState({ report: { lat: '30', lng: 31 } })).toBeNull();
+  });
+
+  it('clears that state on the place page, so Back does not open the request again', () => {
+    const page = readFileSync(fileURLToPath(new URL('./PlacePage.tsx', import.meta.url)), 'utf8');
+    expect(page).toContain('reportFromState(');
+    expect(page).toMatch(/navigate\(here\.pathname, \{ replace: true, state: null \}\)/);
+  });
+});
+
+describe('the map view before it has a map', () => {
+  const m = {} as TechMapData;
+  it('shows the map once one is kept, whatever else', () => {
+    expect(mapViewShows({ map: m, online: false, failed: true, busy: false })).toBe('map');
+  });
+
+  it('offline with none kept, asks to connect once', () => {
+    expect(mapViewShows({ map: undefined, online: false, failed: false, busy: false })).toBe('connectOnce');
+    expect(mapViewShows({ map: undefined, online: false, failed: true, busy: true })).toBe('connectOnce');
+  });
+
+  it('online, waits for the first answer, or says it could not load after a failure (and waits again while retrying)', () => {
+    expect(mapViewShows({ map: undefined, online: true, failed: false, busy: false })).toBe('loading');
+    expect(mapViewShows({ map: undefined, online: true, failed: false, busy: true })).toBe('loading');
+    expect(mapViewShows({ map: undefined, online: true, failed: true, busy: false })).toBe('failed');
+    expect(mapViewShows({ map: undefined, online: true, failed: true, busy: true })).toBe('loading');
+    expect([en('map.loadFailed'), en('map.tryAgain')]).toEqual(["The map couldn't load. Check your connection, then reload the page.", 'Try again']);
+    expect([ar('map.loadFailed'), ar('map.tryAgain')]).toEqual(['تعذّر تحميل الخريطة. تحقّق من اتصالك ثم أعد تحميل الصفحة.', 'حاول مرة أخرى']);
   });
 });

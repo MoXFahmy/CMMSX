@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { modals } from '@mantine/modals';
 import { notifications } from '@mantine/notifications';
 import { Alert, Anchor, Button, Card, Checkbox, Group, Modal, NumberInput, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
@@ -14,7 +14,7 @@ import { requestPlace } from './requestPlace';
 import type { LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
 import { SpotFields } from '@/pages/work/SpotFields';
-import { fixReason, linearAsset, positionSetChange, positionWords, shownPosition, spotFields, type SpotPayload } from './techMap';
+import { fixReason, linearAsset, positionSetChange, positionWords, reportFromState, shownPosition, spotFields, type SpotPayload } from './techMap';
 
 const PRIORITIES: WorkPriority[] = ['Low', 'Medium', 'High', 'Urgent'];
 
@@ -24,11 +24,14 @@ export function PlacePage() {
   const navigate = useNavigate();
   const { kind = 'asset', id = '' } = useParams();
   const { places, bundle, add, online, mapsOn, map, queue, sent } = useTech();
-  // 0.42.0: a long press on the phone's map opens this page with the spot, straight into a request about it.
-  const report = (useLocation().state as { report?: LatLng } | null)?.report ?? null;
+  // 0.42.0: a long press on the phone's map opens this page with the spot, straight into a request about it, once: the history state is
+  // cleared at once, so coming Back to this page doesn't open the request again.
+  const here = useLocation();
+  const report = reportFromState(here.state);
   const [meter, setMeter] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(!!report);
   const [spot, setSpot] = useState<LatLng | null>(report);
+  useEffect(() => { if (report) navigate(here.pathname, { replace: true, state: null }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const asset = kind === 'asset' ? places?.assets.find((a) => a.id === id) : undefined;
   const location = kind === 'location' ? places?.locations.find((l) => l.id === id) : places?.locations.find((l) => l.id === asset?.locationId);
   if (!asset && !(kind === 'location' && location)) {
