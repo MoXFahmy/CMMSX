@@ -47,10 +47,13 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, ISer
         // 0.39.0: an asset category, for the FMEA report; one that doesn't exist is refused like an unknown asset group.
         var byCategory = def.Params.Any(p => p.Type == "category") ? c.CategoryId : null;
         if (byCategory is { } cat && !await db.AssetCategories.AnyAsync(x => x.Id == cat, ct)) return new ReportOutcome.NotFound();
+        // 0.41.0: a trade, for the Expiring qualifications report; one that doesn't exist is refused like an unknown asset group.
+        var byTrade = def.Params.Any(p => p.Type == "trade") ? c.TradeId : null;
+        if (byTrade is { } trade && !await db.Trades.AnyAsync(x => x.Id == trade, ct)) return new ReportOutcome.NotFound();
         var y = DefaultYear(c.Year, today);
         if (def.Params.Any(p => p.Type == "year") && y is < 2000 or > 2100) throw new DomainException(ChooseYear);
         // The organization's names for types, priorities, statuses and criticality (0.21.0) label the rows.
-        var a = new ReportArgs(f, t, c.SiteId, gb, Math.Clamp(c.Days ?? 180, 1, 3650), c.AssetId, y, c.Components == true, c.CostCentreId, orgSettings, byGroup, byCategory);
+        var a = new ReportArgs(f, t, c.SiteId, gb, Math.Clamp(c.Days ?? 180, 1, 3650), c.AssetId, y, c.Components == true, c.CostCentreId, orgSettings, byGroup, byCategory, byTrade, c.ShowEnded);
         ReportResult r = key switch
         {
             "wo-backlog" => await BacklogAsync(db, a, ct),
@@ -81,6 +84,8 @@ public sealed class ReportRunner(CmmsDbContext db, PermissionService perms, ISer
             "dormant-stock" => await DormantAsync(db, a, ct),
             "stock-recommendations" => await StockOptimisation.StockOptimisationReports.RecommendationsAsync(db, a, ct),
             "critical-spares" => await StockOptimisation.StockOptimisationReports.CriticalSparesAsync(db, services ?? throw new InvalidOperationException("The critical spares report needs the service provider."), a, ct),
+            "tool-use" => await Tools.ToolReports.ToolUseAsync(db, a, ct),
+            "expiring-qualifications" => await Qualifications.PeopleReports.ExpiringAsync(db, a, ct),
             "permit-register" => await Safety.SafetyReports.PermitRegisterAsync(db, a, ct),
             "lockout-log" => await Safety.SafetyReports.LockoutLogAsync(db, a, ct),
             "spend-by-supplier" => await SpendAsync(db, a, ct),

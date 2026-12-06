@@ -405,6 +405,14 @@ split keeps the units and shares the hours) or by Duplicate (`copyPlanFromId`) g
   memberIds }]` (active teams with members among the people shown). Each card gains `qualificationMark` (`"block"` or `"warn"`), `qualificationText`
   and `toolText`, null when nothing is wrong.
 - The phone bundle's jobs have `tools.planned: [{ partId, partName, quantity, plannedHours, storeId }]`.
+- `GET /api/reports/{key}` takes `tradeId` and `showEnded`; a saved report's `choices` carry them too (`showEnded` absent means yes). Two reports are new:
+  - `expiring-qualifications` (category People, `people.view`; params `days` = 30, 60 or 90 (other values count as 60), `showEnded` (default yes), `siteId`
+    (people whose sites include it; no sites = every site) and `tradeId`): each person's latest record of every active qualification that ends within
+    the window or, with `showEnded`, ended in the last 90 days. Columns: `person`, `code`, `trades`, `qualification`, `kind`, `number`, `issued`, `ends`,
+    `daysLeft` (negative once ended), `state`, `hasFile`.
+  - `tool-use` (category Inventory, `inventory.view`; params `range`, `siteId`): the checkouts that went out in the period, on the reader's sites. Columns:
+    `tool`, `unit`, `store`, `heldBy`, `workOrder`, `out`, `dueBack`, `back`, `hours`, `rate`, `charge`, `state` (Returned, Overdue, Lost or Checked out).
+    `hours` and `charge` are those of the checkout's cost line, so a return on closed work, which isn't charged, shows neither.
 
 ## Examples
 
