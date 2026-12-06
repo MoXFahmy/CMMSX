@@ -369,6 +369,11 @@ public static class WorkOrderEndpoints
             // The site can't change under isolation rows or permits that are still live (0.40.0, B6); an asset change within the site touches no safety row.
             if (input.SiteId != w.SiteId && await SafetyRows.LoadAsync(db, w, ct) is var safety && PermitGate.SiteLocks(safety.Permits, safety.Isolations))
                 v.Add("siteId", PermitGate.SiteLocked);
+            var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
+            var raisedAt = w.WorkRequestId is { } rid ? await db.WorkRequests.Where(r => r.Id == rid).Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefaultAsync(ct) ?? w.CreatedAt : w.CreatedAt;
+            // Qualifications (0.41.0): a person added whom a permit type of the work blocks is refused, as is everyone when the edit moves the job day.
+            var qualifications = await EditCheckAsync(db, w, input, settings, raisedAt, ct);
+            foreach (var block in qualifications.Blocks) v.Add("assigneeIds", block.BlockText());
             if (!v.IsValid) return v.Problem();
             var checkedBefore = (w.Type, w.SymptomId); // the code check follows code and type edits on completed work (0.31.0)
             if (input.ManagesSymptom == true) w.SymptomId = input.SymptomId;
@@ -388,8 +393,6 @@ public static class WorkOrderEndpoints
                 if (w.Status == WorkOrderStatus.Completed) throw new DomainException(StopOnCompleted);
                 w.DowntimeEventId = (await Downtime.StartOrJoinAsync(db, downAsset, DateTimeOffset.UtcNow, w.Title, FourC.Cmms.Core.Assets.DowntimeSource.WorkOrder, w.Number, ct)).Id;
             }
-            var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
-            var raisedAt = w.WorkRequestId is { } rid ? await db.WorkRequests.Where(r => r.Id == rid).Select(r => (DateTimeOffset?)r.CreatedAt).FirstOrDefaultAsync(ct) ?? w.CreatedAt : w.CreatedAt;
             Deadlines.OnUpdate(w, input.DueAt, input.DueDate, priorityBefore, settings, raisedAt);
             var before = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
             SyncAssignees(w, input.AssigneeIds);
@@ -398,7 +401,7 @@ public static class WorkOrderEndpoints
             if (w.Status == WorkOrderStatus.Completed && (w.Type, w.SymptomId) != checkedBefore)
                 await CodeQuality.CodeCheckService.EvaluateAsync(db, settings, w, CodeCheckSource.Completion, DateTimeOffset.UtcNow, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { w.Id });
+            return Results.Ok(new { w.Id, QualificationWarnings = qualifications.Warns.Select(p => Translator.T(p.WarnText())).ToList() });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         g.MapDelete("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
@@ -481,8 +484,13 @@ public static class WorkOrderEndpoints
             var raised = await db.WorkRequests.Where(r => requestIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.CreatedAt, ct);
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var canClose = mine.Contains(Permissions.WorkOrdersClose);
+            // Qualifications (0.41.0): the people each open row gains, checked for all rows together (a fixed number of queries, one when the
+            // organization has set nothing up, none for a status or priority change). A row a permit type blocks is skipped with the sentences.
+            var qualifications = await QualificationCheck.ForManyAsync(db, rows.Where(w => w.Status is not (WorkOrderStatus.Closed or WorkOrderStatus.Cancelled))
+                .Select(w => new CheckJob(w, add.Where(e => w.Assignees.All(a => a.EmployeeId != e)).ToList())).ToList(), DateTimeOffset.UtcNow, ct);
             var skipped = new List<BulkSkip>();
             var held = new List<BulkSkip>();
+            var warnings = new List<BulkSkip>();
             var updated = 0;
             foreach (var w in rows)
             {
@@ -505,11 +513,15 @@ public static class WorkOrderEndpoints
                     Deadlines.OnUpdate(w, w.DueAt, w.DueDate, before, settings,
                         w.WorkRequestId is { } rid && raised.TryGetValue(rid, out var at) ? at : w.CreatedAt);
                 }
+                else if (qualifications.GetValueOrDefault(w.Id) is { } blocked && blocked.Blocks.Any())
+                    reason = string.Join(" ", blocked.Blocks.Select(p => Translator.T(p.BlockText())));
                 else
                 {
                     var before = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
                     SyncAssignees(w, [.. before, .. add]);
                     await mail.AssigneesAddedAsync(db, ctx, w, add.Where(e => !before.Contains(e)).ToList(), ct);
+                    if (qualifications.GetValueOrDefault(w.Id) is { } gaps && gaps.Warns.Any())
+                        warnings.Add(new BulkSkip(w.Id, w.Number, string.Join(" ", gaps.Warns.Select(p => Translator.T(p.WarnText())))));
                 }
                 if (reason is not null) skipped.Add(new BulkSkip(w.Id, w.Number, reason));
                 else if (heldNote is not null) held.Add(new BulkSkip(w.Id, w.Number, heldNote));
@@ -517,7 +529,7 @@ public static class WorkOrderEndpoints
             }
             skipped.AddRange(ids.Except(rows.Select(r => r.Id)).Select(missing => new BulkSkip(missing, "", Translator.T("Not found."))));
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held));
+            return Results.Ok(new WorkOrderBulkResult(updated, skipped, held, warnings));
         }).RequirePermission(Permissions.WorkOrdersView);
 
         // "Check Warranty/WO" (4CSQL): warranty status plus open requests and work on an asset, to avoid duplicate jobs.
@@ -1151,6 +1163,23 @@ public static class WorkOrderEndpoints
         if (i.OnlyWhenStopped is { } stopped) w.OnlyWhenStopped = stopped;
         if (i.ManagesContract == true) w.ContractId = i.ContractId; // pages from before contracts (0.17.0) leave it as it is
         if (i.ManagesCostCentre == true) w.CostCentreId = i.CostCentreId; // likewise before cost centres (0.20.0)
+    }
+
+    /// <summary>
+    /// The check of an edit (0.41.0), before anything changes: the people it adds, on the job day the edit gives the work (its new planned start,
+    /// else the due day <see cref="Deadlines.OnUpdate"/> will set, else today); every assignee when that day isn't the one the work has now. People
+    /// already on the work are never checked again by other edits. Nobody to check or nothing set up: one question at most, and nothing else.
+    /// </summary>
+    private static async Task<CheckResult> EditCheckAsync(CmmsDbContext db, WorkOrder w, WorkOrderInput input, TenantSettings settings, DateTimeOffset raisedAt,
+        CancellationToken ct)
+    {
+        var after = (input.AssigneeIds ?? []).Distinct().ToList();
+        if (after.Count == 0 || !await QualificationCheck.AnySetUpAsync(db, ct)) return CheckResult.None;
+        var today = OrganizationTime.Today(DateTimeOffset.UtcNow, settings.TimeZone);
+        var dayNow = QualificationRules.JobDay(w.PlannedStart, w.DueDate, today);
+        var day = QualificationRules.JobDay(input.PlannedStart, Deadlines.DueDayAfter(w, input.DueAt, input.DueDate, input.Priority, settings, raisedAt), today);
+        var current = w.Assignees.Select(a => a.EmployeeId).ToHashSet();
+        return await QualificationCheck.ForWorkOrderAsync(db, w, day == dayNow ? after.Where(e => !current.Contains(e)).ToList() : after, day, ct);
     }
 
     private static void SyncAssignees(WorkOrder w, List<Guid>? ids)

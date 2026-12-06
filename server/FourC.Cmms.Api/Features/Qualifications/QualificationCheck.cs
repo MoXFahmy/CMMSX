@@ -63,6 +63,9 @@ internal sealed record CreationCheck(IReadOnlySet<Guid> LeftOff, IReadOnlyList<s
     public static CreationCheck None { get; } = new(new HashSet<Guid>(), [], QualificationOutcome.None);
 }
 
+/// <summary>One row of a batch check (<see cref="QualificationCheck.ForManyAsync"/>): a saved work order and the people being put on it.</summary>
+public sealed record CheckJob(WorkOrder WorkOrder, IReadOnlyCollection<Guid> EmployeeIds);
+
 /// <summary>The check's question about a job before (or without) saving it: the work order, or the plan of new work.</summary>
 public sealed record QualificationCheckInput(Guid? WorkOrderId, Guid? PmTaskId, Guid? AssetId, Guid? SiteId, List<Guid>? QualificationIds, List<Guid> EmployeeIds, DateOnly? Day);
 
@@ -172,25 +175,78 @@ public static class QualificationCheck
     {
         if (needs.Count == 0 || employeeIds.Count == 0) return CheckResult.None;
         var people = employeeIds.Distinct().ToList();
-        var qualificationIds = needs.Select(n => n.QualificationId).Distinct().ToList();
-        var records = await db.EmployeeQualifications.AsNoTracking().Where(r => people.Contains(r.EmployeeId) && qualificationIds.Contains(r.QualificationId))
-            .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToListAsync(ct);
+        var records = await RecordsAsync(db, people, needs.Select(n => n.QualificationId).Distinct().ToList(), ct);
         var gaps = QualificationRules.Gaps(needs, records, people, day);
         if (gaps.Count == 0) return CheckResult.None;
+        var name = await NamerAsync(db, gaps, null, ct);
+        var problems = gaps.Select(name).OfType<QualificationProblem>().ToList();
+        return problems.Count == 0 ? CheckResult.None : new CheckResult(problems);
+    }
 
+    /// <summary>
+    /// The check of many saved work orders at once (bulk and a group's "add people"): for each, who of its people lacks a need of that work order on
+    /// its job day (<see cref="QualificationRules.JobDay"/> of its planned start and due day as they stand). A fixed number of queries whatever the
+    /// number of rows: one when the organization has set nothing up (<see cref="AnySetUpAsync"/>, asked once a context); otherwise the requirements of
+    /// every row (read lifted, <see cref="QualificationRows.LoadManyAsync"/>), the active qualifications among them, the organization's date, the
+    /// people's records of them and one naming pass. The change tracker is never read. Only rows where someone lacks something are in the answer.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<Guid, CheckResult>> ForManyAsync(CmmsDbContext db, IReadOnlyList<CheckJob> jobs, DateTimeOffset now, CancellationToken ct)
+    {
+        var none = new Dictionary<Guid, CheckResult>();
+        var asked = jobs.Where(j => j.EmployeeIds.Count > 0).ToList();
+        if (asked.Count == 0 || !await AnySetUpAsync(db, ct)) return none;
+        var rows = await QualificationRows.LoadManyAsync(db, db.CurrentTenantId ?? Guid.Empty, asked.Select(j => j.WorkOrder.Id).ToList(), ct);
+        var ids = rows.Values.SelectMany(r => r.Own.Concat(r.PermitTypes.SelectMany(t => t.QualificationIds))).Distinct().ToList();
+        if (ids.Count == 0) return none;
+        var active = (await db.Qualifications.AsNoTracking().Where(q => ids.Contains(q.Id) && q.IsActive).Select(q => q.Id).ToListAsync(ct)).ToHashSet();
+        var needing = asked.Where(j => rows.ContainsKey(j.WorkOrder.Id))
+            .Select(j => (Job: j, Rows: rows[j.WorkOrder.Id]))
+            .Select(x => (x.Job, x.Rows, Needs: QualificationRules.Merge(x.Rows.Own, x.Rows.PermitTypes.Select(t => (t.PermitTypeId, t.QualificationIds)), active)))
+            .Where(x => x.Needs.Count > 0).ToList();
+        if (needing.Count == 0) return none;
+
+        var today = await TodayAsync(db, now, ct);
+        var people = needing.SelectMany(x => x.Job.EmployeeIds).Distinct().ToList();
+        var records = (await RecordsAsync(db, people, needing.SelectMany(x => x.Needs.Select(n => n.QualificationId)).Distinct().ToList(), ct)).ToLookup(r => r.EmployeeId);
+        var found = needing
+            .Select(x => (x.Job, x.Rows, Gaps: QualificationRules.Gaps(x.Needs, x.Job.EmployeeIds.Distinct().SelectMany(e => records[e]).ToList(), x.Job.EmployeeIds,
+                QualificationRules.JobDay(x.Job.WorkOrder.PlannedStart, x.Job.WorkOrder.DueDate, today))))
+            .Where(x => x.Gaps.Count > 0).ToList();
+        if (found.Count == 0) return none;
+
+        // The permit types' names came with the rows: nothing more is read for them.
+        var typeNames = found.SelectMany(x => x.Rows.PermitTypes).DistinctBy(t => t.PermitTypeId).ToDictionary(t => t.PermitTypeId, t => Bilingual.Pick(t.Name, t.NameAr));
+        var name = await NamerAsync(db, found.SelectMany(x => x.Gaps).ToList(), typeNames, ct);
+        var answer = new Dictionary<Guid, CheckResult>();
+        foreach (var (job, _, gaps) in found)
+            if (gaps.Select(name).OfType<QualificationProblem>().ToList() is { Count: > 0 } problems) answer[job.WorkOrder.Id] = new CheckResult(problems);
+        return answer;
+    }
+
+    /// <summary>The records of <paramref name="people"/> for <paramref name="qualificationIds"/>, in one query.</summary>
+    private static Task<List<QualificationRecord>> RecordsAsync(CmmsDbContext db, List<Guid> people, List<Guid> qualificationIds, CancellationToken ct) =>
+        db.EmployeeQualifications.AsNoTracking().Where(r => people.Contains(r.EmployeeId) && qualificationIds.Contains(r.QualificationId))
+            .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToListAsync(ct);
+
+    /// <summary>
+    /// Names what <paramref name="gaps"/> are about in the reader's language: the people and the qualifications (one query each), and the permit types
+    /// from <paramref name="typeNames"/> when the caller has them, else one more query. A gap of someone who is no employee of the organization is named null.
+    /// </summary>
+    private static async Task<Func<QualificationGap, QualificationProblem?>> NamerAsync(CmmsDbContext db, IReadOnlyCollection<QualificationGap> gaps,
+        IReadOnlyDictionary<Guid, string>? typeNames, CancellationToken ct)
+    {
         var who = gaps.Select(g => g.EmployeeId).Distinct().ToList();
         var names = await db.Employees.AsNoTracking().Where(e => who.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
         var lacking = gaps.Select(g => g.QualificationId).Distinct().ToList();
         var qualifications = await db.Qualifications.AsNoTracking().Where(q => lacking.Contains(q.Id))
             .ToDictionaryAsync(q => q.Id, q => Bilingual.Pick(q.Name, q.NameAr), ct);
         var typeIds = gaps.Select(g => g.PermitTypeId).OfType<Guid>().Distinct().ToList();
-        var types = typeIds.Count == 0 ? new Dictionary<Guid, string>()
-            : (await QualificationRows.TypesAsync(db, db.CurrentTenantId ?? Guid.Empty, typeIds, ct)).ToDictionary(t => t.PermitTypeId, t => Bilingual.Pick(t.Name, t.NameAr));
-        var problems = gaps.Where(g => names.ContainsKey(g.EmployeeId))
-            .Select(g => new QualificationProblem(g.EmployeeId, names[g.EmployeeId], g.QualificationId, qualifications.GetValueOrDefault(g.QualificationId) ?? "", g.Level,
-                g.PermitTypeId is { } t ? types.GetValueOrDefault(t) : null, g.State))
-            .ToList();
-        return problems.Count == 0 ? CheckResult.None : new CheckResult(problems);
+        var types = typeNames ?? (typeIds.Count == 0 ? new Dictionary<Guid, string>()
+            : (await QualificationRows.TypesAsync(db, db.CurrentTenantId ?? Guid.Empty, typeIds, ct)).ToDictionary(t => t.PermitTypeId, t => Bilingual.Pick(t.Name, t.NameAr)));
+        return g => names.TryGetValue(g.EmployeeId, out var person)
+            ? new QualificationProblem(g.EmployeeId, person, g.QualificationId, qualifications.GetValueOrDefault(g.QualificationId) ?? "", g.Level,
+                g.PermitTypeId is { } t ? types.GetValueOrDefault(t) : null, g.State)
+            : null;
     }
 
     /// <summary>Who of <paramref name="employeeIds"/> lacks a need of the work order (<see cref="NeedsAsync"/>, with the same <paramref name="unsavedTypeIds"/>).</summary>

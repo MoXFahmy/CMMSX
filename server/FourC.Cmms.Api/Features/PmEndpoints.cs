@@ -921,7 +921,6 @@ public static class PmEndpoints
 
     public const string NoStepsWarning = "These assets get no checklist steps: {0}.";
 
-    /// <summary>What to point out after saving (0.12.0): a multi-asset PM's assets whose template has no steps.</summary>
     /// <summary>The members a PM on an asset group would cover today (0.21.0), in round order; empty for other PMs.</summary>
     private static async Task<object[]> GroupAssetsAsync(CmmsDbContext db, PmSchedule s, CancellationToken ct)
     {
@@ -931,7 +930,57 @@ public static class PmEndpoints
         return ids.Where(names.ContainsKey).Select(id => (object)names[id]).ToArray();
     }
 
+    /// <summary>
+    /// What to point out after saving: a multi-asset PM's assets whose template has no steps (0.12.0), then its assignees who lack, today, a
+    /// qualification its work will need (0.41.0, <see cref="QualificationWarningsAsync"/>), each in the reader's language.
+    /// </summary>
     internal static async Task<List<string>> WarningsAsync(CmmsDbContext db, PmSchedule s, CancellationToken ct)
+    {
+        var people = await QualificationWarningsAsync(db, s, ct);
+        return [.. await NoStepsAsync(db, s, ct), .. people];
+    }
+
+    /// <summary>
+    /// The assignees of a PM who lack, today, a qualification its generated work will need (0.41.0): the template's list and the permit types of its
+    /// safety plan with the asset's (a single-asset PM); for a round, the template's plan with every round asset's own template's list (the work copies
+    /// the PM template's plan only); for a group PM, each child's template and its plan. A permit type's need gets
+    /// <see cref="QualificationRules.ScheduleEdit"/> (generation leaves the person off); a list's need the warning (generation keeps them), only for
+    /// people not already left off. One query when the organization has set nothing up; none when the PM has no assignee.
+    /// </summary>
+    private static async Task<List<string>> QualificationWarningsAsync(CmmsDbContext db, PmSchedule s, CancellationToken ct)
+    {
+        if (s.AssigneeIds.Count == 0 || !await QualificationCheck.AnySetUpAsync(db, ct)) return [];
+        var own = s.Assets.Where(a => a.PmTaskId is not null).Select(a => a.PmTaskId!.Value).Distinct().ToList();
+        var sets = new List<IReadOnlyList<QualificationNeed>>();
+        if (!PmRound.IsRound(s)) sets.Add(await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, s.AssetId, [], ct));
+        else if (s.MultiAssetMode != MultiAssetMode.Group)
+        {
+            var lists = own.Count == 0 ? new List<List<Guid>?>()
+                : await db.PmTasks.AsNoTracking().Where(t => own.Contains(t.Id)).Select(t => t.QualificationIds).ToListAsync(ct);
+            sets.Add(await QualificationCheck.NeedsForPlanAsync(db, s.PmTaskId, null, lists.SelectMany(l => l ?? []).Distinct().ToList(), ct));
+        }
+        else
+            foreach (var template in own.Prepend(s.PmTaskId).Distinct())
+                sets.Add(await QualificationCheck.NeedsForPlanAsync(db, template, null, [], ct));
+        // A qualification several templates need counts once, at its strictest level.
+        var needs = sets.SelectMany(n => n).GroupBy(n => n.QualificationId)
+            .Select(g => g.FirstOrDefault(n => n.Level == QualificationLevel.Block) ?? g.First()).ToList();
+        if (needs.Count == 0) return [];
+        var order = s.AssigneeIds.Distinct().ToList();
+        var active = (await db.Employees.AsNoTracking().Where(e => order.Contains(e.Id) && e.IsActive).Select(e => e.Id).ToListAsync(ct)).ToHashSet();
+        var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
+        var check = await QualificationCheck.CheckAsync(db, needs, order.Where(active.Contains).ToList(), today, ct);
+        var blocked = check.Blocked;
+        return check.Problems.OrderBy(p => order.IndexOf(p.EmployeeId)).ThenBy(p => p.Level == QualificationLevel.Block ? 0 : 1)
+            .Where(p => p.Level == QualificationLevel.Block || !blocked.Contains(p.EmployeeId))
+            .Select(p => Translator.T(p.Level == QualificationLevel.Block
+                ? string.Format(QualificationRules.ScheduleEdit, p.EmployeeName, p.QualificationName)
+                : p.WarnText()))
+            .ToList();
+    }
+
+    /// <summary>A multi-asset PM's assets whose template has no steps (0.12.0).</summary>
+    private static async Task<List<string>> NoStepsAsync(CmmsDbContext db, PmSchedule s, CancellationToken ct)
     {
         if (s.Assets.Count == 0) return [];
         var templateIds = s.Assets.Select(a => a.PmTaskId ?? s.PmTaskId).Distinct().ToList();

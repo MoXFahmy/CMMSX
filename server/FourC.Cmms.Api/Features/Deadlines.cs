@@ -60,6 +60,21 @@ internal static class Deadlines
         if (priorityChanged && w.WorkRequestId is null && w.PmScheduleId is null && w.RespondedAt is null) w.StartBy = Sla.RespondBy(s, w.Priority, raisedAt);
     }
 
+    /// <summary>
+    /// The due day <see cref="OnUpdate"/> will give <paramref name="w"/> when the edit sets <paramref name="priorityAfter"/>, worked out on a copy before
+    /// anything changes (0.41.0: the qualification check needs the new job day before the edit is applied). <paramref name="w"/> is left as it is.
+    /// </summary>
+    internal static DateOnly? DueDayAfter(WorkOrder w, DateTimeOffset? dueAt, DateOnly? dueDate, WorkPriority priorityAfter, TenantSettings s, DateTimeOffset raisedAt)
+    {
+        var copy = new WorkOrder
+        {
+            Number = w.Number, Title = w.Title, Priority = priorityAfter, DueAt = w.DueAt, DueDate = w.DueDate, DueFromTarget = w.DueFromTarget, PmScheduleId = w.PmScheduleId,
+            WorkRequestId = w.WorkRequestId, RespondedAt = w.RespondedAt,
+        };
+        OnUpdate(copy, dueAt, dueDate, w.Priority, s, raisedAt);
+        return copy.DueDate;
+    }
+
     /// <summary>A new request: its response deadline, and its completion deadline (the target, else the end of the "Needed by" day).</summary>
     internal static void OnCreate(WorkRequest r, TenantSettings s, DateTimeOffset raisedAt)
     {

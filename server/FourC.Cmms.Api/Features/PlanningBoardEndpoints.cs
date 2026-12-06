@@ -1,6 +1,8 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
@@ -173,6 +175,9 @@ public static class PlanningBoardEndpoints
                 return Results.Problem(title: Translator.T("Choose an active person."), statusCode: 400);
             if (input.FromEmployeeId is { } gone && w.Assignees.All(a => a.EmployeeId != gone))
                 return Results.Problem(title: Translator.T("That person is no longer on this work order. Refresh the board."), statusCode: 400);
+            // Qualifications (0.41.0), before any change: a permit type's block refuses the move and the card goes back; a warning joins the board's.
+            var qualifications = await MoveCheckAsync(db, w, input, ct);
+            if (qualifications.Blocks.Any()) return Blocked(qualifications);
 
             string? warning = null;
             if (input.Day is { } day)
@@ -193,7 +198,7 @@ public static class PlanningBoardEndpoints
                 w.Assignees.Add(new WorkOrderAssignee { WorkOrderId = w.Id, EmployeeId = added, PlannedHours = input.PlannedHours is >= 0 ? input.PlannedHours : null });
             await mail.AssigneesAddedAsync(db, ctx, w, w.Assignees.Select(a => a.EmployeeId).Where(e => !before.Contains(e)).ToList(), ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(new { warning = Join(warning, await PeopleWarningAsync(db, w, ct)) });
+            return Results.Ok(new { warning = Join([warning, .. Warnings(qualifications), await PeopleWarningAsync(db, w, ct)]) });
         }).RequirePermission(Permissions.WorkOrdersEdit);
 
         // Contractor visits by company (0.19.0).
@@ -246,17 +251,46 @@ public static class PlanningBoardEndpoints
                 return Results.Problem(title: Translator.T($"This work order is {w.Status.ToString().ToLowerInvariant()}, so it isn't planned any more."), statusCode: 400);
             const string Taken = "Someone was assigned meanwhile. Refresh the board.";
             if (w.Assignees.Count > 0) throw new DomainException(Taken);
+            // Qualifications (0.41.0): I'm checked on the job day; a permit type's block refuses the take, a warning comes with it.
+            var qualifications = await QualificationCheck.AnySetUpAsync(db, ct)
+                ? await QualificationCheck.ForWorkOrderAsync(db, w, [me], await QualificationCheck.JobDayAsync(db, w, DateTimeOffset.UtcNow, ct), ct)
+                : CheckResult.None;
+            if (qualifications.Blocks.Any()) return Blocked(qualifications);
             w.Assignees.Add(new WorkOrderAssignee { WorkOrderId = w.Id, EmployeeId = me });
             // Touching the work order makes its row version guard the take: a second person pressing at the same moment fails.
             w.UpdatedAt = DateTimeOffset.UtcNow;
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { throw new DomainException(Taken); }
             catch (DbUpdateException) { throw new DomainException(Taken); }
-            return Results.Ok(new { warning = await PeopleWarningAsync(db, w, ct) });
+            return Results.Ok(new { warning = Join([.. Warnings(qualifications), await PeopleWarningAsync(db, w, ct)]) });
         }).RequirePermission(Permissions.WorkOrdersExecute);
     }
 
     private static string? Join(params string?[] parts) => parts.Where(p => !string.IsNullOrWhiteSpace(p)).ToList() is { Count: > 0 } l ? string.Join(" ", l) : null;
+
+    /// <summary>
+    /// The check of a board move (0.41.0), before anything changes: the person dropped or moved onto the job, on its job day; everyone who will be on
+    /// it when the move changes that day, on the new day. Nobody to check or nothing set up: one question at most, and nothing else.
+    /// </summary>
+    private static async Task<CheckResult> MoveCheckAsync(CmmsDbContext db, WorkOrder w, MoveInput input, CancellationToken ct)
+    {
+        var current = w.Assignees.Select(a => a.EmployeeId).ToList();
+        var adding = input.ToEmployeeId is { } to && !current.Contains(to) ? to : (Guid?)null;
+        if ((adding is null && input.Day is null) || !await QualificationCheck.AnySetUpAsync(db, ct)) return CheckResult.None;
+        var today = await QualificationCheck.TodayAsync(db, DateTimeOffset.UtcNow, ct);
+        var dayNow = QualificationRules.JobDay(w.PlannedStart, w.DueDate, today);
+        var day = QualificationRules.JobDay(input.Day ?? w.PlannedStart, w.DueDate, today);
+        var after = current.Where(e => e != input.FromEmployeeId).Concat(input.ToEmployeeId is { } target ? [target] : Array.Empty<Guid>()).Distinct().ToList();
+        List<Guid> people = day != dayNow ? after : adding is { } one ? [one] : [];
+        return await QualificationCheck.ForWorkOrderAsync(db, w, people, day, ct);
+    }
+
+    /// <summary>The board's refusal: each block sentence in the reader's language on its own, joined with a space.</summary>
+    private static IResult Blocked(CheckResult check) =>
+        Results.Problem(title: string.Join(" ", check.Blocks.Select(p => Translator.T(p.BlockText()))), statusCode: 400);
+
+    /// <summary>The warn-level sentences, each in the reader's language.</summary>
+    private static IEnumerable<string?> Warnings(CheckResult check) => check.Warns.Select(p => (string?)Translator.T(p.WarnText()));
 
     /// <summary>
     /// For each person on the work order, on its day (0.19.0): away all day, or over their available hours. Warnings only — the
