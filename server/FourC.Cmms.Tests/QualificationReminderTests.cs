@@ -278,6 +278,67 @@ public class QualificationReminderTests(ApiFixture fx) : IClassFixture<ApiFixtur
     }
 
     [SkippableFact]
+    public async Task Overdue_tools_go_first_in_a_pass()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        var ali = await PersonAsync(org);
+        await InTenantAsync(org.Tenant, async db =>
+        {
+            for (var i = 0; i < 200; i++)
+            {
+                var q = new Qualification { TenantId = org.Tenant, Code = $"B{i:000}", Name = $"Badge {i}", Kind = QualificationKind.Training, RemindDays = 30 };
+                db.Qualifications.Add(q);
+                db.EmployeeQualifications.Add(new EmployeeQualification { TenantId = org.Tenant, EmployeeId = ali.Employee, QualificationId = q.Id, IssuedOn = Today.AddYears(-1), ExpiresOn = Today.AddDays(10) });
+            }
+            return await db.SaveChangesAsync();
+        });
+        var (part, store) = await ToolPartAsync(org);
+        await CheckoutAsync(org, part, store, "U-0001", ali.Employee, Now.AddMinutes(-1), org.AdminId);
+
+        Assert.Equal((199, 0, 1), await RunAsync(org.Tenant));
+        Assert.Single(await MailsAsync(org.Tenant), m => m.EventKey == EmailEvents.ToolOverdue);
+    }
+
+    [SkippableFact]
+    public async Task The_overdue_time_is_in_the_organizations_zone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        var ali = await PersonAsync(org);
+        var (part, store) = await ToolPartAsync(org);
+        await CheckoutAsync(org, part, store, "U-0001", ali.Employee, Now.AddMinutes(-1), org.AdminId);
+
+        Assert.Equal((0, 0, 1), await RunAsync(org.Tenant));
+
+        // 08:59 UTC is 10:59 in Cairo in December.
+        Assert.Equal("Insulation tester (U-0001) was due back at 6 Dec 2026 10:59 (Africa/Cairo). Please return it.", Assert.Single(await MailsAsync(org.Tenant)).Subject);
+    }
+
+    [SkippableFact]
+    public async Task An_Arabic_holder_reads_the_overdue_sentence_in_Arabic()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx);
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["timeZone"] = "Africa/Cairo");
+        var ali = await PersonAsync(org, "ar");
+        var (part, store) = await ToolPartAsync(org);
+        await CheckoutAsync(org, part, store, "U-0001", ali.Employee, Now.AddMinutes(-1), org.AdminId);
+
+        Assert.Equal((0, 0, 1), await RunAsync(org.Tenant));
+
+        string when;
+        using (FourC.Cmms.Api.Infrastructure.Translator.Use("ar")) when = FourC.Cmms.Api.Features.EmailTemplates.When(Now.AddMinutes(-1), "Africa/Cairo");
+        var expected = $"كان موعد إعادة جهاز اختبار العزل (U-0001) في {when}. يُرجى إعادتها.";
+        Assert.Equal(expected, Assert.Single(await MailsAsync(org.Tenant)).Subject);
+        Assert.Equal(expected, Assert.Single(await PushesAsync(org.Tenant)).Body);
+        // No English left but the unit number and the zone's own name.
+        var english = System.Text.RegularExpressions.Regex.Matches(expected.Replace("U-0001", "").Replace("Africa/Cairo", ""), "[A-Za-z]{2,}");
+        Assert.Empty(english);
+    }
+
+    [SkippableFact]
     public async Task The_bell_counts()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

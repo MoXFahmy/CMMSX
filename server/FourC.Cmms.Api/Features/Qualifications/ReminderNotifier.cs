@@ -52,13 +52,15 @@ public sealed class ReminderNotifier(IServiceScopeFactory scopes, IConfiguration
             var left = maxPerTenant;
             try
             {
-                var ids = await ListAsync(options, ctx, ended: false, today, left, ct);
-                left -= ids.Count;
-                reminded += await NotifyAllAsync(options, mail, ctx, ids, ended: false, today, ct);
-                ids = await ListAsync(options, ctx, ended: true, today, left, ct);
+                // Overdue tools first (time-critical and few), then ended notices, then early reminders, all within the one budget.
+                var (tools, attempted) = await NotifyToolsAsync(options, mail, ctx, now, left, ct);
+                overdue += tools;
+                left -= attempted;
+                var ids = await ListAsync(options, ctx, ended: true, today, left, ct);
                 left -= ids.Count;
                 ended += await NotifyAllAsync(options, mail, ctx, ids, ended: true, today, ct);
-                overdue += await NotifyToolsAsync(options, mail, ctx, now, left, ct);
+                ids = await ListAsync(options, ctx, ended: false, today, left, ct);
+                reminded += await NotifyAllAsync(options, mail, ctx, ids, ended: false, today, ct);
             }
             // One organization's trouble doesn't stop the others; the next pass tries again.
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "Qualification reminders failed for tenant {Tenant}", tenantId); }
@@ -133,9 +135,9 @@ public sealed class ReminderNotifier(IServiceScopeFactory scopes, IConfiguration
     }
 
     /// <summary>Open tool checkouts past their due-back time that nobody was told about: the notice and "notified at" are saved together, one checkout per context.</summary>
-    private async Task<int> NotifyToolsAsync(DbContextOptions<CmmsDbContext> options, EmailOutbox mail, FixedTenantContext ctx, DateTimeOffset now, int take, CancellationToken ct)
+    private async Task<(int Done, int Attempted)> NotifyToolsAsync(DbContextOptions<CmmsDbContext> options, EmailOutbox mail, FixedTenantContext ctx, DateTimeOffset now, int take, CancellationToken ct)
     {
-        if (take <= 0) return 0;
+        if (take <= 0) return (0, 0);
         List<Guid> ids;
         await using (var list = new CmmsDbContext(options, ctx))
             ids = await list.ToolCheckouts.AsNoTracking().Where(c => c.ReturnedAt == null && c.LostAt == null && c.OverdueNotifiedAt == null && c.DueBackAt < now)
@@ -156,6 +158,6 @@ public sealed class ReminderNotifier(IServiceScopeFactory scopes, IConfiguration
             // Tried again on the next pass.
             catch (Exception ex) when (ex is not OperationCanceledException) { log.LogWarning(ex, "Overdue notice for tool checkout {Checkout} failed", id); }
         }
-        return done;
+        return (done, ids.Count);
     }
 }
