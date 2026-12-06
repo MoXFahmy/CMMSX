@@ -149,8 +149,21 @@ public sealed class StockSettings
     public bool NeedsApproval { get; set; } = true;
 }
 
+/// <summary>0.42.0: the organization's map switch (the server also needs a map style) and phone check-ins.</summary>
+public class MapsSettings
+{
+    /// <summary>Shows the map, positions on assets and locations, and linear assets. Off for organizations that existed before 0.42.0.</summary>
+    public bool On { get; set; }
+    /// <summary>A technician can check in at a job; only the distance from the job is kept.</summary>
+    public bool CheckIn { get; set; }
+    /// <summary>How near the job counts as there (50 to 2,000 m).</summary>
+    public int CheckInRadiusM { get; set; } = 200;
+}
+
 public class TenantSettings
 {
+    /// <summary>0.42.0: the map switch and check-ins.</summary>
+    public MapsSettings Maps { get; set; } = new();
     /// <summary>0.37.0: health weights, the criticality matrix and the replace-or-repair flag.</summary>
     public HealthSettings Health { get; set; } = new();
     /// <summary>0.38.0: stock-level optimisation (service levels, history, lead time, ordering and approval).</summary>

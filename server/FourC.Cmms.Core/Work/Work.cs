@@ -1,6 +1,7 @@
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.People;
 
 namespace FourC.Cmms.Core.Work;
@@ -63,6 +64,11 @@ public class WorkRequest : TenantEntity
     public DateOnly? RequiredBy { get; set; }
     /// <summary>Response deadline (from the priority's target); responded = <see cref="DecidedAt"/>.</summary>
     public DateTimeOffset? RespondBy { get; set; }
+    /// <summary>0.42.0: the spot where the problem is (WGS 84, both or neither) and, on a linear asset, the stretch of line it covers (km).</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public decimal? ChainageFromKm { get; set; }
+    public decimal? ChainageToKm { get; set; }
     /// <summary>Completion deadline: the target, else the end of the <see cref="RequiredBy"/> day. Carried to the work order on approval.</summary>
     public DateTimeOffset? DueAt { get; set; }
     public bool DueFromTarget { get; set; }
@@ -188,6 +194,11 @@ public class WorkOrder : TenantEntity
     public Guid? ContractId { get; set; }
     /// <summary>0.34.0: when the store keeper last marked the job's parts ready. Set by Mark ready and kept; it is cleared only when nothing is staged for the job any more, or all of it is issued. A request made after it shows as Requested on the phone until the keeper marks the job ready again.</summary>
     public DateTimeOffset? PartsReadyAt { get; set; }
+    /// <summary>0.42.0: the spot where the work is (WGS 84, both or neither) and, on a linear asset, the stretch of line it covers (km).</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public decimal? ChainageFromKm { get; set; }
+    public decimal? ChainageToKm { get; set; }
 
     public List<WorkOrderAssignee> Assignees { get; set; } = [];
     /// <summary>Assets a PM round work order covers, in round order. Empty for all other work orders (they use <see cref="AssetId"/>).</summary>
@@ -209,6 +220,28 @@ public class WorkOrderAssignee
     public Employee? Employee { get; set; }
     /// <summary>Hours planned for this technician on the job (optional).</summary>
     public decimal? PlannedHours { get; set; }
+}
+
+/// <summary>
+/// 0.42.0: a technician's check-in at a job, made once when they press the button. It keeps only how far from the job they were (and how
+/// good the phone's fix was), never where they were: there is deliberately no latitude or longitude here.
+/// </summary>
+public class WorkOrderCheckIn : Entity, ITenantOwned
+{
+    public Guid TenantId { get; set; }
+    public Guid WorkOrderId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public required string EmployeeName { get; set; }
+    public DateTimeOffset At { get; set; }
+    /// <summary>Metres from the job's point.</summary>
+    public int DistanceM { get; set; }
+    /// <summary>The phone's accuracy estimate, metres.</summary>
+    public short AccuracyM { get; set; }
+    /// <summary>Distance minus accuracy was within the organization's check-in radius.</summary>
+    public bool Near { get; set; }
+    /// <summary>Which point the distance was measured to.</summary>
+    public MapPointSource PointSource { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 /// <summary>

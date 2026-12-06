@@ -36,4 +36,9 @@ public class UserSession : Entity, ITenantOwned
     public DateTimeOffset? SecondStepAt { get; set; }
     /// <summary>0.30.1: the CWorks support visit this sign-in belongs to; null for every ordinary sign-in.</summary>
     public Guid? SupportVisitId { get; set; }
+    /// <summary>0.42.0: when the phone last synced, the app and web-view versions it reported, and how many actions it said were waiting to send.</summary>
+    public DateTimeOffset? LastSyncAt { get; set; }
+    public string? AppVersion { get; set; }
+    public string? ViewVersion { get; set; }
+    public short? PendingActions { get; set; }
 }
