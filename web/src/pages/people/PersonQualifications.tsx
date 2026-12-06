@@ -12,7 +12,7 @@ import { Attachments } from '@/components/Attachments';
 import { confirmDelete } from '@/components/confirm';
 import { fmtDate, handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import { useQualifications } from '@/components/QualificationSelect';
-import { defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, stateColor, stateLabel, type QualificationRecord, type RecordValues } from './qualifications';
+import { defaultExpiry, qualificationOptions, kindLabel, newRecordValues, recordBody, renewValues, stateColor, stateLabel, type QualificationRecord, type RecordValues } from './qualifications';
 
 const ISO = 'YYYY-MM-DD';
 const today = () => dayjs().format(ISO);
@@ -47,13 +47,14 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
     if (!typedExpiry) form.setFieldValue('expiresOn', defaultExpiry(issuedOn, validityOf(qualificationId)) ?? '');
   };
   const submit = form.onSubmit(async (v) => {
+    // The server checks the qualification on a change too, so the record's own (disabled here) is sent back with it.
     const body = recordBody(v, editing?.rowVersion);
     try {
       if (editing) await put(`/employee-qualifications/${editing.id}`, body); else await post(`/employees/${id}/qualifications`, body);
       notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: key }); m.close();
     } catch (e) { handleFormError(form, e); }
   });
-  const options = (catalogue ?? []).filter((q) => q.isActive || q.id === form.values.qualificationId).map((q) => ({ value: q.id, label: `${q.code} · ${q.name}` }));
+  const options = qualificationOptions(catalogue, form.values.qualificationId ? [form.values.qualificationId] : []);
   const title = mode === 'edit' ? t('qual.person.editRecord') : mode === 'renew' ? t('qual.person.renewRecord') : t('qual.person.newRecord');
 
   return (

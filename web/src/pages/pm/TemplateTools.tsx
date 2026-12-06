@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useDebouncedValue } from '@mantine/hooks';
 import { ActionIcon, Card, Group, NumberInput, Select, Stack, Table, Text, Title } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -5,7 +7,7 @@ import { IconTrash } from '@tabler/icons-react';
 import { get } from '@/api/client';
 import { P, useAuth } from '@/auth/AuthContext';
 import { fmtMoney } from '@/components/utils';
-import { MAX_PLANNED_HOURS, MAX_TOOL_LINES, MAX_TOOL_QUANTITY, toolLineCost, toolPartChoices, type ToolLine } from '@/pages/people/qualifications';
+import { MAX_PLANNED_HOURS, MAX_TOOL_LINES, MAX_TOOL_QUANTITY, toolLineCost, toolLookupParams, toolPartChoices, type ToolLine } from '@/pages/people/qualifications';
 
 type ToolPart = { id: string; partNumber: string; name: string };
 
@@ -17,7 +19,10 @@ type ToolPart = { id: string; partNumber: string; name: string };
 export function TemplateTools({ value, onChange, editable, currency, error }: { value: ToolLine[]; onChange: (lines: ToolLine[]) => void; editable: boolean; currency: string; error?: string }) {
   const { t } = useTranslation();
   const { can } = useAuth();
-  const { data: units } = useQuery({ queryKey: ['parts', 'lookup', 'tool'], queryFn: () => get<ToolPart[]>('/parts/lookup', { tool: 'true' }), enabled: editable && can(P.inventoryView) });
+  const [search, setSearch] = useState('');
+  const [debounced] = useDebouncedValue(search, 250);
+  // The lookup answers at most 30 parts, so what is typed goes to the server: any tool part can be found.
+  const { data: units } = useQuery({ queryKey: ['parts', 'lookup', 'tool', debounced], queryFn: () => get<ToolPart[]>('/parts/lookup', toolLookupParams(debounced)), enabled: editable && can(P.inventoryView) });
   const patch = (i: number, p: Partial<ToolLine>) => onChange(value.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const total = value.reduce((a, l) => a + (toolLineCost(l) ?? 0), 0);
   const choices = toolPartChoices(units, value.map((l) => l.partId));
@@ -50,8 +55,8 @@ export function TemplateTools({ value, onChange, editable, currency, error }: { 
         </Table.ScrollContainer>
       )}
       {editable && can(P.inventoryView) && (value.length < MAX_TOOL_LINES
-        ? <Select placeholder={t('qual.tpl.addTool')} searchable clearable data={choices} value={null} nothingFoundMessage={t('common.noRecords')}
-          onChange={(id) => { const c = choices.find((x) => x.value === id); if (c) onChange([...value, { partId: c.value, label: c.label, quantity: 1, plannedHours: '', rate: null }]); }} />
+        ? <Select placeholder={t('qual.tpl.addTool')} searchable clearable data={choices} value={null} nothingFoundMessage={t('common.noRecords')} searchValue={search} onSearchChange={setSearch} filter={({ options }) => options}
+          onChange={(id) => { const c = choices.find((x) => x.value === id); if (c) { onChange([...value, { partId: c.value, label: c.label, quantity: 1, plannedHours: '', rate: null }]); setSearch(''); } }} />
         : <Group><Text fz="xs" c="dimmed">{t('qual.tpl.toolsMax', { n: MAX_TOOL_LINES })}</Text></Group>)}
       {error && <Text fz="xs" c="red">{error}</Text>}
     </Stack></Card>

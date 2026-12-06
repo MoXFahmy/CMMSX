@@ -22,7 +22,7 @@ import { ActiveChip } from '@/components/ActiveChip';
 import { CrewTypesTab } from './CrewTypesTab';
 import { PersonQualifications } from './PersonQualifications';
 import { QualificationsTab } from './QualificationsTab';
-import { savedWarnings, teamBody, type CrewType } from './qualifications';
+import { qualificationName, savedWarnings, teamBody, type CrewType } from './qualifications';
 
 export function PeoplePage() {
   const { t } = useTranslation();
@@ -216,7 +216,7 @@ function TeamsTable() {
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label={t('qual.team.lead')} description={t('qual.team.leadHint')} searchable clearable data={memberOptions.filter((o) => form.values.memberIds.includes(o.value))} {...form.getInputProps('leadEmployeeId')} />
             {crewTypes && <Select label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
-              data={crewTypes.filter((c) => c.isActive || c.id === form.values.crewTypeId).map((c) => ({ value: c.id, label: c.name }))} {...form.getInputProps('crewTypeId')} />}
+              data={crewTypes.filter((c) => c.isActive || c.id === form.values.crewTypeId).map((c) => ({ value: c.id, label: qualificationName(c) }))} {...form.getInputProps('crewTypeId')} />}
           </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">

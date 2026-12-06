@@ -9,10 +9,11 @@ import type { ReportDef } from '@/api/types';
 import { choicesFromView, paramsFromChoices, type ViewChoices } from '@/pages/reports/savedReports';
 import { printFilters } from '@/pages/reports/printFilters';
 import {
-  choiceSelect, crewTypeBody, crewTypeValues, qualificationValues, defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, savedWarnings, showEndedArg, showEndedTicked, stateChip, stateColor, stateLabel,
+  choiceSelect, crewTypeBody, expiringDays, toolLookupParams, crewTypeValues, qualificationValues, defaultExpiry, kindLabel, newRecordValues, recordBody, renewValues, savedWarnings, showEndedArg, showEndedTicked, stateChip, stateColor, stateLabel,
   teamBody, toolFields, toolLineCost, toolPartChoices, toolsBody, type Qualification,
 } from './qualifications';
 import { QualificationsTab } from './QualificationsTab';
+import { CrewTypesTab } from './CrewTypesTab';
 
 const tEn = i18n.getFixedT('en');
 const tAr = i18n.getFixedT('ar');
@@ -127,6 +128,26 @@ describe('editing a catalogue row', () => {
   });
 });
 
+describe('the tool picker, days and edit permission (fix round 1)', () => {
+  it('sends what is typed to the part lookup', () => {
+    expect(toolLookupParams('  drill ')).toEqual({ tool: 'true', search: 'drill' });
+    expect(toolLookupParams('')).toEqual({ tool: 'true', search: undefined });
+  });
+  it('reads days as 30, 60 or 90, and anything else as 60', () => {
+    expect(expiringDays('90')).toBe('90');
+    expect(expiringDays(30)).toBe('30');
+    expect(expiringDays('45')).toBe('60');
+    expect(expiringDays(undefined)).toBe('60');
+  });
+  it('shows no edit controls without the permission', () => {
+    const qs = renderSeeded(createElement(QualificationsTab, { editable: false }), [[['qualifications'], [{ id: 'q1', code: 'EL1', name: 'Electrical licence', nameAr: null, kind: 'Licence', validityMonths: 36, remindDays: 30, isActive: true, rowVersion: 'a' }]]]);
+    const cs = renderSeeded(createElement(CrewTypesTab, { editable: false }), [[['crew-types'], [{ id: 'c1', code: 'E', name: 'Electrical crew', nameAr: null, qualificationIds: [], qualifications: [], isActive: true, teams: 0, missing: [], rowVersion: 'a' }]]]);
+    for (const html of [qs, cs]) { expect(html).not.toContain('New qualification'); expect(html).not.toContain('New crew type'); expect(html).not.toContain('clickable-row'); }
+    expect(qs).toContain('EL1');
+    expect(cs).toContain('Electrical crew');
+  });
+});
+
 describe('the catalogue tab', () => {
   it('shows the codes and the kind words', () => {
     const rows = [
@@ -209,5 +230,6 @@ describe('the Expiring qualifications report (F11)', () => {
     expect(lines).toContain('rep.endsWithin: rep.daysN{"n":"90"}');
     expect(lines).toContain('rep.showEnded: common.no');
     expect(printFilters(def, { days: '60' }, {}, t)).toContain('rep.showEnded: common.yes');
+    expect(printFilters(def, { days: '45' }, {}, t)).toContain('rep.endsWithin: rep.daysN{"n":"60"}');
   });
 });

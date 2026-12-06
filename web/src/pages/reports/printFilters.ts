@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { ReportDef } from '@/api/types';
 import { fmtDate } from '@/components/utils';
+import { expiringDays } from '@/pages/people/qualifications';
 
 /** The filters chosen for a report, one line each, for its printed copy (0.14.0); only what the report asks for. */
 export function printFilters(def: ReportDef, q: Record<string, string | number | undefined>, names: { site?: string; asset?: string; costCentre?: string; assetGroup?: string; category?: string; trade?: string }, t: TFunction): string[] {
@@ -20,7 +21,7 @@ export function printFilters(def: ReportDef, q: Record<string, string | number |
   // 0.41.0 (Expiring qualifications): a trade, how soon (a choice of days) and whether ended ones are shown (shown unless 'false').
   if (has('trade') && q.tradeId) lines.push(`${t('rep.trade')}: ${names.trade ?? '…'}`);
   const within = def.params.find((p) => p.name === 'days' && p.type === 'select');
-  if (within) lines.push(`${t('rep.endsWithin')}: ${t('rep.daysN', { n: q.days ?? within.default })}`);
+  if (within) lines.push(`${t('rep.endsWithin')}: ${t('rep.daysN', { n: expiringDays(q.days ?? within.default) })}`);
   if (def.params.some((p) => p.name === 'showEnded')) lines.push(`${t('rep.showEnded')}: ${q.showEnded === 'false' ? t('common.no') : t('common.yes')}`);
   return lines;
 }

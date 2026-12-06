@@ -156,6 +156,9 @@ export function toolsBody(lines: ToolLine[]) {
   return lines.map((l) => ({ partId: l.partId, quantity: Number(l.quantity || 1), plannedHours: l.plannedHours === '' ? null : l.plannedHours }));
 }
 
+/** The query of the template Tools picker: tool parts only, matching what was typed (the lookup returns at most 30 rows, so search is how any tool part is found). */
+export const toolLookupParams = (search: string): Record<string, string | undefined> => ({ tool: 'true', search: search.trim() || undefined });
+
 /** The tool parts to choose from (`GET /parts/lookup?tool=true`), minus those already listed. */
 export function toolPartChoices(parts: { id: string; partNumber: string; name: string }[] | undefined, taken: string[] = []) {
   const seen = new Map<string, string>();
@@ -178,6 +181,9 @@ export const showEndedArg = (ticked: boolean): 'false' | undefined => (ticked ? 
 export const showEndedTicked = (param: string | null | undefined): boolean => param !== 'false';
 
 /** A report's choice list as a select: its options and the value chosen (the address's, else the report's default). */
+/** The days the Expiring report is read with: 30, 60 or 90, and anything else as 60 (as the server reads it). */
+export const expiringDays = (days: unknown): string => (['30', '60', '90'].includes(String(days)) ? String(days) : '60');
+
 export function choiceSelect(param: { options?: { value: string; label: string }[]; default?: string | number }, chosen: string | null | undefined) {
   const data = param.options ?? [];
   const value = chosen && data.some((o) => o.value === chosen) ? chosen : param.default !== undefined ? String(param.default) : null;
