@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Security.Claims;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Features.Safety;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
@@ -270,6 +271,7 @@ public static class WorkOrderEndpoints
                 Pm = pm, w.PmDueDate, w.AccessWindows, w.OnlyWhenStopped,
                 Template = template is null ? null : new { template.Id, template.Code, template.Name, template.ExpectedStopHours, Documents = templateDocuments },
                 Recipients = recipients, Safety = safety,
+                Qualifications = await QualificationCheck.DetailAsync(db, w, now, ct),
                 Group = group is null ? null : new { group.Id, group.Number, group.Title, Comments = groupComments },
                 Assets = roundAssets,
                 Tasks = tasks.Select(t => new
@@ -1063,6 +1065,8 @@ public static class WorkOrderEndpoints
         {
             w.PmTaskId = template.Id;
             w.RecipientIds = [.. template.RecipientIds];
+            // Its qualification list (0.41.0), a copy: editing the template later doesn't change this work (C6).
+            w.QualificationIds = QualificationCheck.Union([template.QualificationIds]);
             // Both texts from the template (0.28.0) unless the form sent its own.
             if (input.TitleAr is null) w.TitleAr = template.TitleAr ?? template.NameAr;
             if (input.SafetyNotes is null && input.SafetyNotesAr is null) { w.SafetyNotes = template.SafetyNotes; w.SafetyNotesAr = template.SafetyNotesAr; }

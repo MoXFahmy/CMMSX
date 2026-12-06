@@ -181,7 +181,7 @@ public static class PermitEndpoints
 
         return Results.Ok(new PermitDetail(p.Id, p.Number, p.Status, p.Description, p.Round, Convert.ToBase64String(p.RowVersion),
             new PermitTypeView(type.Id, type.Code, type.Name, type.NameAr, type.GasTestRequired, type.GasReadings, type.MaxValidityHours, type.NeedsApproval, type.Questions,
-                type.ExtraSignatures, type.IsActive && !type.IsDeleted, type.Sequence, Convert.ToBase64String(type.RowVersion)),
+                type.ExtraSignatures, type.IsActive && !type.IsDeleted, type.Sequence, Convert.ToBase64String(type.RowVersion), type.QualificationIds ?? []),
             new PermitWorkView(w.Id, w.Number, Bilingual.Pick(w.Title, w.TitleAr), w.Status), new PermitPlace(p.SiteId, siteName), area, asset,
             new PermitHolderView(p.HolderEmployeeId, p.HolderCompanyId, company, p.HolderName, p.HolderPhone),
             new PermitHistoryView(p.RequestedAt, p.RequestedByName, p.ApprovedAt, p.ApprovedByName, p.IssuedAt, p.IssuedByName, p.FirstIssuedAt, p.ValidTo, p.SuspendedAt,

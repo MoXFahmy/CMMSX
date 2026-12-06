@@ -1,8 +1,10 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Inventory;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +16,8 @@ public static class PlanningEndpoints
     public sealed record PlannedPartInput(Guid? PartId, Guid? StoreId, decimal Quantity, string? Notes);
     public sealed record PlannedHoursLine(Guid EmployeeId, decimal? PlannedHours);
     public sealed record PlannedHoursInput(List<PlannedHoursLine>? Lines);
+    /// <summary>The work order's own qualification list (0.41.0): replaces what it had; empty = none. <c>RowVersion</c> is the one the page showed.</summary>
+    public sealed record QualificationsInput(List<Guid>? QualificationIds, string? RowVersion = null);
 
     private const decimal MaxQuantity = 1_000_000_000m;
     private const decimal MaxHours = 10_000m;
@@ -92,6 +96,34 @@ public static class PlanningEndpoints
             }
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { w.Id });
+        });
+
+        // The qualifications the work needs besides its permit types' (0.41.0): a warning, never a refusal. The answer warns about the people already
+        // on the job who lack one just added (on its job day); what was there before isn't checked again.
+        hoursGroup.MapPut("/qualifications", async (Guid id, QualificationsInput input, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var w = await PlannableAsync(db, id, ct);
+            if (w is null) return Results.NotFound();
+            var listed = (input.QualificationIds ?? []).Distinct().ToList();
+            var v = new Validator();
+            if (listed.Count > QualificationEndpoints.MaxListed) v.Add("qualificationIds", QualificationRules.TooManyListed);
+            else if (listed.Count > 0 && await db.Qualifications.CountAsync(q => listed.Contains(q.Id), ct) != listed.Count) v.Add("qualificationIds", QualificationEndpoints.UnknownQualification);
+            if (!v.IsValid) return v.Problem();
+            if (input.RowVersion is not null) db.Entry(w).Property(x => x.RowVersion).OriginalValue = input.RowVersion.ToVersion();
+            var added = listed.Except(w.QualificationIds ?? []).ToList();
+            w.QualificationIds = QualificationCheck.Union([listed]);
+            await db.SaveChangesAsync(ct);
+
+            var warnings = new List<string>();
+            var people = w.Assignees.Select(a => a.EmployeeId).ToList();
+            if (added.Count > 0 && people.Count > 0)
+            {
+                // A qualification a required permit type also needs stays a Block need, checked where people are put on the job, not here.
+                var needs = (await QualificationCheck.NeedsAsync(db, w, ct)).Where(n => n.Level == QualificationLevel.Warn && added.Contains(n.QualificationId)).ToList();
+                var check = await QualificationCheck.CheckAsync(db, needs, people, await QualificationCheck.JobDayAsync(db, w, DateTimeOffset.UtcNow, ct), ct);
+                warnings.AddRange(check.Warns.Select(p => Translator.T(p.WarnText())));
+            }
+            return Results.Ok(new { w.Id, QualificationIds = w.QualificationIds ?? [], RowVersion = Convert.ToBase64String(w.RowVersion), QualificationWarnings = warnings });
         });
     }
 

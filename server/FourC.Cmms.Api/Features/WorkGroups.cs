@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
@@ -72,6 +73,7 @@ public static partial class WorkGroups
             {
                 w.PmScheduleId = s.Id; w.PmTaskId = t.Id; w.PmDueDate = due; w.GroupId = group.Id; w.OnlyWhenStopped = s.OnlyWhenStopped; w.RecipientIds = [.. recipients];
                 w.ContractId = s.ContractId;
+                w.QualificationIds = QualificationCheck.Union([t.QualificationIds]); // the child's template's list, a copy (0.41.0)
                 foreach (var p in planned.Where(p => p.Quantity > 0)) { p.WorkOrderId = w.Id; db.WorkOrderParts.Add(p); }
             }, $"Generated from PM {s.Code} (group {group.Number})", mail, applyTargets: false, typedSteps: t.Steps.OrderBy(x => x.Sequence).ToList());
         }

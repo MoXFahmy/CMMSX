@@ -1,3 +1,4 @@
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -302,9 +303,14 @@ public static class PmGenerator
         var planned = new List<WorkOrderPart>();
         foreach (var (partId, qty) in needs)
             planned.Add(new WorkOrderPart { PartId = partId, Quantity = qty, StoreId = await Planning.DefaultStoreAsync(db, partId, s.SiteId, ct) });
+        // The qualifications the work needs (0.41.0), a copy: the template's list, then on a round those of the covered assets' own templates
+        // (already loaded above, so nothing more is read).
+        var qualifications = QualificationCheck.Union(new[] { task.QualificationIds }
+            .Concat((round ?? []).Select(r => own.TryGetValue(r.Id, out var tid) && ownTemplates.TryGetValue(tid, out var ot) ? ot.QualificationIds : null)));
         return await WorkOrderEndpoints.CreateAsync(db, ctx, input, null, ct, w =>
         {
             w.PmScheduleId = s.Id; w.PmTaskId = task.Id; w.PmDueDate = due; w.OnlyWhenStopped = s.OnlyWhenStopped; w.RecipientIds = recipients; w.ContractId = s.ContractId;
+            w.QualificationIds = qualifications;
             foreach (var p in planned) { p.WorkOrderId = w.Id; db.WorkOrderParts.Add(p); }
             if (round is null) return;
             for (var n = 0; n < round.Count; n++) w.Assets.Add(new WorkOrderAsset { WorkOrderId = w.Id, AssetId = round[n].Id, Sequence = n + 1 });

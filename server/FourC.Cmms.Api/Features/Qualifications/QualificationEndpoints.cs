@@ -40,6 +40,7 @@ public static class QualificationEndpoints
         MapCatalogue(api);
         MapRecords(api);
         MapCrewTypes(api);
+        QualificationCheck.MapCheck(api);
     }
 
     private static bool Stale(byte[] stored, string? sent) => !string.IsNullOrEmpty(sent) && !stored.AsSpan().SequenceEqual(sent.ToVersion());

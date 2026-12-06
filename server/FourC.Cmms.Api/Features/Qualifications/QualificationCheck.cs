@@ -1,0 +1,268 @@
+using FourC.Cmms.Api.Infrastructure;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
+using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.People;
+using FourC.Cmms.Core.Work;
+using FourC.Cmms.Api.Features.Safety;
+using Microsoft.EntityFrameworkCore;
+
+namespace FourC.Cmms.Api.Features.Qualifications;
+
+/// <summary>
+/// One person who doesn't hold a qualification a job needs. Names are in the reader's language; the texts are the English templates of
+/// <see cref="QualificationRules"/> filled in (dates through <see cref="Translator.Date"/>), each sentence for <see cref="Translator.T"/> on its own.
+/// </summary>
+public sealed record QualificationProblem(Guid EmployeeId, string EmployeeName, Guid QualificationId, string QualificationName, QualificationLevel Level,
+    string? PermitTypeName, QualificationState State)
+{
+    /// <summary>"none recorded", "ended on 3 Dec 2026" or "starts on 9 Dec 2026" (English words, the date already in the reader's language).</summary>
+    public string StateText() => State switch
+    {
+        { Status: QualificationStatus.Ended, On: { } ended } => string.Format(QualificationRules.EndedOn, Translator.Date(ended)),
+        { Status: QualificationStatus.NotStarted, On: { } starts } => string.Format(QualificationRules.StartsOn, Translator.Date(starts)),
+        _ => QualificationRules.NoneRecorded,
+    };
+
+    public string BlockText() => string.Format(QualificationRules.Block, EmployeeName, PermitTypeName ?? "", QualificationName, StateText());
+    public string WarnText() => string.Format(QualificationRules.Warn, EmployeeName, QualificationName, StateText());
+    public string LeftOffText() => string.Format(QualificationRules.LeftOff, EmployeeName, PermitTypeName ?? "", QualificationName, StateText());
+    public string BannerText() => string.Format(QualificationRules.Banner, EmployeeName, QualificationName, PermitTypeName ?? "");
+
+    /// <summary>"Ali Hassan: Electrical licence ended on 3 Dec 2026", already in the reader's language (the item shape has no ar.json template).</summary>
+    public string IssueItem() => string.Format(QualificationRules.PermitIssueItem, EmployeeName, QualificationName, Translator.T(StateText()));
+
+    /// <summary>"Ali Hassan (Electrical licence: ended on 3 Dec 2026)", already in the reader's language (the item shape has no ar.json template).</summary>
+    public string TeamItem() => string.Format(QualificationRules.TeamItem, EmployeeName, QualificationName, Translator.T(StateText()));
+}
+
+/// <summary>What a check found: a person may be in it several times, once per qualification they lack.</summary>
+public sealed record CheckResult(IReadOnlyList<QualificationProblem> Problems)
+{
+    public static CheckResult None { get; } = new([]);
+
+    /// <summary>The people who can't be put on the job.</summary>
+    public IReadOnlySet<Guid> Blocked => Problems.Where(p => p.Level == QualificationLevel.Block).Select(p => p.EmployeeId).ToHashSet();
+    public IEnumerable<QualificationProblem> Blocks => Problems.Where(p => p.Level == QualificationLevel.Block);
+    public IEnumerable<QualificationProblem> Warns => Problems.Where(p => p.Level == QualificationLevel.Warn);
+}
+
+/// <summary>The check's question about a job before (or without) saving it: the work order, or the plan of new work.</summary>
+public sealed record QualificationCheckInput(Guid? WorkOrderId, Guid? PmTaskId, Guid? AssetId, Guid? SiteId, List<Guid>? QualificationIds, List<Guid> EmployeeIds, DateOnly? Day);
+
+/// <summary>
+/// 0.41.0: who on a job lacks a qualification it needs. A job needs the qualifications of the permit types it requires (Block) and those of its own
+/// list (Warn); Block wins; only active qualifications count. Validity is judged on the job day in the organization's time. An organization with no
+/// active qualification is answered with one query and nothing else, and nothing here scans the change tracker for it.
+/// </summary>
+public static class QualificationCheck
+{
+    /// <summary>"The organization has set qualifications up": one query, the gate before every other read.</summary>
+    public static Task<bool> AnySetUpAsync(CmmsDbContext db, CancellationToken ct) => db.Qualifications.AnyAsync(q => q.IsActive, ct);
+
+    /// <summary>The organization's date at <paramref name="now"/>.</summary>
+    public static async Task<DateOnly> TodayAsync(CmmsDbContext db, DateTimeOffset now, CancellationToken ct) =>
+        OrganizationTime.Today(now, await OrganizationTime.ZoneOfAsync(db, ct));
+
+    /// <summary>The day the job is judged on: its planned start, else its due day, else today; never before today.</summary>
+    public static async Task<DateOnly> JobDayAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct) =>
+        QualificationRules.JobDay(w.PlannedStart, w.DueDate, await TodayAsync(db, now, ct));
+
+    /// <summary>
+    /// What the work order needs. <paramref name="unsaved"/>: the work order is being made in this request, so its own list is <c>w.QualificationIds</c>
+    /// and its requirements are the rows this request added (the safety copy just made); otherwise both are read saved, lifted
+    /// (<see cref="QualificationRows.LoadAsync"/>). Empty at once, after one query, when the organization has no active qualification.
+    /// </summary>
+    public static async Task<IReadOnlyList<QualificationNeed>> NeedsAsync(CmmsDbContext db, WorkOrder w, CancellationToken ct, bool unsaved = false)
+    {
+        if (!await AnySetUpAsync(db, ct)) return [];
+        var tenantId = w.TenantId != Guid.Empty ? w.TenantId : db.CurrentTenantId ?? Guid.Empty;
+        if (!unsaved)
+        {
+            var rows = await QualificationRows.LoadAsync(db, tenantId, w.Id, ct);
+            return await MergeAsync(db, rows.Own, rows.PermitTypes, ct);
+        }
+        return await MergeAsync(db, w.QualificationIds ?? [], await QualificationRows.TypesAsync(db, tenantId, AddedTypeIds(db, w.Id), ct), ct);
+    }
+
+    /// <summary>
+    /// The permit types this request required of a new work order (Added rows; no navigation leads to them, so they are known without detection).
+    /// Read with DetectChanges off, as the safety copy reads its own rows: a pass over everything a long-lived context tracks is what it must not cost.
+    /// </summary>
+    private static List<Guid> AddedTypeIds(CmmsDbContext db, Guid workOrderId)
+    {
+        var tracker = db.ChangeTracker;
+        var detect = tracker.AutoDetectChangesEnabled;
+        tracker.AutoDetectChangesEnabled = false;
+        try
+        {
+            return tracker.Entries<Core.Safety.WorkOrderPermitRequirement>().Where(e => e.State == EntityState.Added && e.Entity.WorkOrderId == workOrderId)
+                .Select(e => e.Entity.PermitTypeId).Distinct().ToList();
+        }
+        finally
+        {
+            tracker.AutoDetectChangesEnabled = detect;
+        }
+    }
+
+    /// <summary>
+    /// What new work would need before it is saved: the template's list and <paramref name="own"/> (Warn), and the qualifications of the permit types
+    /// the safety copy would require (Block, <see cref="SafetyPlans.PlannedTypeIdsAsync(CmmsDbContext, Guid?, Guid?, CancellationToken)"/>; leave
+    /// <paramref name="assetId"/> out for a round).
+    /// </summary>
+    public static async Task<IReadOnlyList<QualificationNeed>> NeedsForPlanAsync(CmmsDbContext db, Guid? pmTaskId, Guid? assetId, IReadOnlyCollection<Guid> own,
+        CancellationToken ct)
+    {
+        if (!await AnySetUpAsync(db, ct)) return [];
+        var template = pmTaskId is { } tid ? await db.PmTasks.AsNoTracking().Where(t => t.Id == tid).Select(t => t.QualificationIds).FirstOrDefaultAsync(ct) : null;
+        var types = await QualificationRows.TypesAsync(db, db.CurrentTenantId ?? Guid.Empty, await SafetyPlans.PlannedTypeIdsAsync(db, pmTaskId, assetId, ct), ct);
+        return await MergeAsync(db, (template ?? []).Concat(own).Distinct().ToList(), types, ct);
+    }
+
+    /// <summary>The needs of a list and some permit types: <see cref="QualificationRules.Merge"/> over the qualifications among them that are active.</summary>
+    internal static async Task<IReadOnlyList<QualificationNeed>> MergeAsync(CmmsDbContext db, IReadOnlyCollection<Guid> own, IReadOnlyList<PermitTypeNeed> types,
+        CancellationToken ct)
+    {
+        var ids = own.Concat(types.SelectMany(t => t.QualificationIds)).Distinct().ToList();
+        if (ids.Count == 0) return [];
+        var active = (await db.Qualifications.AsNoTracking().Where(q => ids.Contains(q.Id) && q.IsActive).Select(q => q.Id).ToListAsync(ct)).ToHashSet();
+        return QualificationRules.Merge(own, types.Select(t => (t.PermitTypeId, t.QualificationIds)), active);
+    }
+
+    /// <summary>
+    /// Who of <paramref name="employeeIds"/> lacks a need on <paramref name="day"/>. Nothing is read when there is no need or no one; otherwise only those
+    /// people's records of those qualifications, and the names of what is missing. People who are no employee of the organization are left out.
+    /// </summary>
+    public static async Task<CheckResult> CheckAsync(CmmsDbContext db, IReadOnlyList<QualificationNeed> needs, IReadOnlyCollection<Guid> employeeIds, DateOnly day,
+        CancellationToken ct)
+    {
+        if (needs.Count == 0 || employeeIds.Count == 0) return CheckResult.None;
+        var people = employeeIds.Distinct().ToList();
+        var qualificationIds = needs.Select(n => n.QualificationId).Distinct().ToList();
+        var records = await db.EmployeeQualifications.AsNoTracking().Where(r => people.Contains(r.EmployeeId) && qualificationIds.Contains(r.QualificationId))
+            .Select(r => new QualificationRecord(r.EmployeeId, r.QualificationId, r.IssuedOn, r.ExpiresOn)).ToListAsync(ct);
+        var gaps = QualificationRules.Gaps(needs, records, people, day);
+        if (gaps.Count == 0) return CheckResult.None;
+
+        var who = gaps.Select(g => g.EmployeeId).Distinct().ToList();
+        var names = await db.Employees.AsNoTracking().Where(e => who.Contains(e.Id)).ToDictionaryAsync(e => e.Id, e => e.FullName, ct);
+        var lacking = gaps.Select(g => g.QualificationId).Distinct().ToList();
+        var qualifications = await db.Qualifications.AsNoTracking().Where(q => lacking.Contains(q.Id))
+            .ToDictionaryAsync(q => q.Id, q => Bilingual.Pick(q.Name, q.NameAr), ct);
+        var typeIds = gaps.Select(g => g.PermitTypeId).OfType<Guid>().Distinct().ToList();
+        var types = typeIds.Count == 0 ? new Dictionary<Guid, string>()
+            : (await QualificationRows.TypesAsync(db, db.CurrentTenantId ?? Guid.Empty, typeIds, ct)).ToDictionary(t => t.PermitTypeId, t => Bilingual.Pick(t.Name, t.NameAr));
+        var problems = gaps.Where(g => names.ContainsKey(g.EmployeeId))
+            .Select(g => new QualificationProblem(g.EmployeeId, names[g.EmployeeId], g.QualificationId, qualifications.GetValueOrDefault(g.QualificationId) ?? "", g.Level,
+                g.PermitTypeId is { } t ? types.GetValueOrDefault(t) : null, g.State))
+            .ToList();
+        return problems.Count == 0 ? CheckResult.None : new CheckResult(problems);
+    }
+
+    public static async Task<CheckResult> ForWorkOrderAsync(CmmsDbContext db, WorkOrder w, IReadOnlyCollection<Guid> employeeIds, DateOnly day, CancellationToken ct,
+        bool unsaved = false) =>
+        employeeIds.Count == 0 ? CheckResult.None : await CheckAsync(db, await NeedsAsync(db, w, ct, unsaved), employeeIds, day, ct);
+
+    /// <summary>A list as a work order keeps it: each id once, in order, and null for none.</summary>
+    internal static List<Guid>? Union(IEnumerable<IEnumerable<Guid>?> lists)
+    {
+        var ids = lists.SelectMany(l => l ?? []).Distinct().ToList();
+        return ids.Count == 0 ? null : ids;
+    }
+
+    /// <summary>
+    /// The work order page's part (C6): what the work needs and why (its template, added by hand, or a permit type it requires), who on it lacks a
+    /// need on its job day, and the banner for the first person a permit type blocks. Open work only for the people; one query with nothing set up.
+    /// </summary>
+    internal static async Task<object> DetailAsync(CmmsDbContext db, WorkOrder w, DateTimeOffset now, CancellationToken ct)
+    {
+        var nothing = new { Needed = Array.Empty<object>(), Gaps = Array.Empty<object>(), Banner = (string?)null };
+        if (!await AnySetUpAsync(db, ct)) return nothing;
+        var rows = await QualificationRows.LoadAsync(db, w.TenantId, w.Id, ct);
+        var needs = await MergeAsync(db, rows.Own, rows.PermitTypes, ct);
+        if (needs.Count == 0) return nothing;
+
+        var ids = needs.Select(n => n.QualificationId).ToList();
+        var names = await db.Qualifications.AsNoTracking().Where(q => ids.Contains(q.Id)).ToDictionaryAsync(q => q.Id, q => Bilingual.Pick(q.Name, q.NameAr), ct);
+        var template = needs.Any(n => n.Level == QualificationLevel.Warn) && w.PmTaskId is { } tid
+            ? await db.PmTasks.AsNoTracking().Where(t => t.Id == tid).Select(t => t.QualificationIds).FirstOrDefaultAsync(ct) : null;
+        var types = rows.PermitTypes.ToDictionary(t => t.PermitTypeId);
+        var needed = needs.Select(n => new
+        {
+            Id = n.QualificationId, Name = names.GetValueOrDefault(n.QualificationId), Level = Level(n.Level),
+            Source = n.Level == QualificationLevel.Block ? "permitType" : template?.Contains(n.QualificationId) == true ? "template" : "added",
+            PermitType = n.PermitTypeId is { } t && types.TryGetValue(t, out var type) ? new { Id = t, Name = Bilingual.Pick(type.Name, type.NameAr) } : null,
+        }).ToList();
+
+        var people = w.Assignees.Select(a => a.EmployeeId).ToList();
+        var check = WorkOrderWorkflow.IsActive(w.Status) && people.Count > 0
+            ? await CheckAsync(db, needs, people, await JobDayAsync(db, w, now, ct), ct) : CheckResult.None;
+        var gaps = check.Problems.Select(p => new
+        {
+            p.EmployeeId, p.QualificationId, Level = Level(p.Level), Text = Translator.T(p.Level == QualificationLevel.Block ? p.BlockText() : p.WarnText()),
+        }).ToList();
+        var banner = check.Blocks.FirstOrDefault() is { } first ? Translator.T(first.BannerText()) : null;
+        return new { Needed = needed, Gaps = gaps, Banner = banner };
+    }
+
+    private static string Level(QualificationLevel level) => level == QualificationLevel.Block ? "block" : "warn";
+
+    // ---------------- POST /qualifications/check ----------------
+
+    /// <summary>
+    /// The check before saving (the work order form, the assign dialogs): for each person, "block", "warn" or null and the sentences, in the reader's
+    /// language. With a work order: its saved requirements, its own list replaced by <c>QualificationIds</c> when given. Without: the plan of new work
+    /// (the template, the asset and <c>QualificationIds</c>); <c>SiteId</c> is the new work's site, which the needs don't depend on. The day is
+    /// <c>Day</c> when given, else the work order's job day, else today; never before today.
+    /// </summary>
+    internal static void MapCheck(RouteGroupBuilder api)
+    {
+        api.MapPost("/qualifications/check", async (QualificationCheckInput i, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var listed = i.QualificationIds?.Distinct().ToList();
+            var v = new Validator();
+            if (listed is { Count: > QualificationEndpoints.MaxListed }) v.Add("qualificationIds", QualificationRules.TooManyListed);
+            if (!v.IsValid) return v.Problem();
+
+            var now = DateTimeOffset.UtcNow;
+            var today = await TodayAsync(db, now, ct);
+            IReadOnlyList<QualificationNeed> needs;
+            DateOnly day;
+            if (i.WorkOrderId is { } workOrderId)
+            {
+                var w = await db.WorkOrders.AsNoTracking().FirstOrDefaultAsync(x => x.Id == workOrderId, ct);
+                if (w is null) return Results.NotFound();
+                if (await AnySetUpAsync(db, ct))
+                {
+                    var rows = await QualificationRows.LoadAsync(db, w.TenantId, w.Id, ct);
+                    needs = await MergeAsync(db, listed ?? [.. rows.Own], rows.PermitTypes, ct);
+                }
+                else needs = [];
+                day = i.Day is { } d ? QualificationRules.JobDay(d, null, today) : QualificationRules.JobDay(w.PlannedStart, w.DueDate, today);
+            }
+            else
+            {
+                needs = await NeedsForPlanAsync(db, i.PmTaskId, i.AssetId, listed ?? [], ct);
+                day = QualificationRules.JobDay(i.Day, null, today);
+            }
+
+            var people = (i.EmployeeIds ?? []).Distinct().ToList();
+            var check = await CheckAsync(db, needs, people, day, ct);
+            return Results.Ok(new
+            {
+                Day = day,
+                People = people.Select(id =>
+                {
+                    var blocks = check.Blocks.Where(p => p.EmployeeId == id).ToList();
+                    var warns = check.Warns.Where(p => p.EmployeeId == id).ToList();
+                    return new
+                    {
+                        EmployeeId = id,
+                        Level = blocks.Count > 0 ? "block" : warns.Count > 0 ? "warn" : null,
+                        Messages = blocks.Select(p => Translator.T(p.BlockText())).Concat(warns.Select(p => Translator.T(p.WarnText()))).ToList(),
+                    };
+                }).ToList(),
+            });
+        }).WithTags("Qualifications").RequirePermission(Permissions.WorkOrdersView);
+    }
+}

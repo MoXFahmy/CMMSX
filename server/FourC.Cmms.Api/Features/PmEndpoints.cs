@@ -1,10 +1,12 @@
 using System.Text.Json;
 using FourC.Cmms.Core.Auditing;
 using System.Linq.Expressions;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Work;
@@ -19,7 +21,9 @@ public static class PmEndpoints
         string? RowVersion = null, List<TaskPartInput>? Parts = null, string? Title = null, WorkType? WorkType = null, WorkPriority? Priority = null,
         List<Guid>? RecipientIds = null, decimal? ExpectedStopHours = null, List<StepInput>? StepDetails = null,
         // 0.28.0: Arabic texts; left out = kept, blank = cleared.
-        string? NameAr = null, string? TitleAr = null, string? SafetyNotesAr = null);
+        string? NameAr = null, string? TitleAr = null, string? SafetyNotesAr = null,
+        // 0.41.0: the qualifications its work needs (a warning when someone on the job lacks one); left out = kept, at most 10.
+        List<Guid>? QualificationIds = null);
     /// <summary>A typed template step (0.13.0); <c>TaskInput.StepDetails</c> wins over the plain <c>Steps</c> texts.</summary>
     public sealed record StepInput(string Description, StepType Type = StepType.Check, string? Unit = null, int? Decimals = null, Guid? MeasurementPointId = null,
         bool PhotoRequired = false, bool BeforeStart = false, FollowUpKind FollowUp = FollowUpKind.Default, Guid? FollowUpTemplateId = null,
@@ -149,6 +153,7 @@ public static class PmEndpoints
                     s.BeforeStart, s.FollowUp, s.FollowUpTemplateId, s.DescriptionAr)),
                 Parts = parts, PartsCost = Math.Round(parts.Sum(p => p.Quantity * p.UnitCost), 2), RowVersion = Convert.ToBase64String(x.RowVersion),
                 x.Title, x.TitleAr, x.WorkType, x.Priority, x.RecipientIds, x.ExpectedStopHours, UsedBy = await UsedByAsync(db, id, ct),
+                QualificationIds = x.QualificationIds ?? [],
             });
         }).RequirePermission(Permissions.PmView);
         t.MapPost("/", async (TaskInput input, CmmsDbContext db, CancellationToken ct) =>
@@ -411,6 +416,7 @@ public static class PmEndpoints
                 SafetyNotes = src.SafetyNotes, IsActive = true, Title = src.Title, WorkType = src.WorkType, Priority = src.Priority, RecipientIds = [.. src.RecipientIds],
                 ExpectedStopHours = src.ExpectedStopHours,
                 NameAr = nameAr is { Length: > 300 } ? nameAr[..300] : nameAr, TitleAr = src.TitleAr, SafetyNotesAr = src.SafetyNotesAr,
+                QualificationIds = src.QualificationIds is { Count: > 0 } needed ? [.. needed] : null,
             };
             foreach (var st in src.Steps.OrderBy(x => x.Sequence)) copy.Steps.Add(StepCopy.Copy(st, copy.Id));
             foreach (var pt in src.Parts) copy.Parts.Add(new PmTaskPart { PmTaskId = copy.Id, PartId = pt.PartId, Quantity = pt.Quantity });
@@ -557,6 +563,7 @@ public static class PmEndpoints
             .When(i.WorkType is { } wt && !Enum.IsDefined(wt), "workType", "Choose a work type.").When(i.Priority is { } pr && !Enum.IsDefined(pr), "priority", "Choose a priority.")
             .When(i.ExpectedStopHours is < 0 or > 10_000, "expectedStopHours", "Enter between 0 and 10,000 hours.")
             .When((i.RecipientIds ?? []).Distinct().Count() > 20, "recipientIds", "At most 20 recipients.")
+            .When((i.QualificationIds ?? []).Distinct().Count() > QualificationEndpoints.MaxListed, "qualificationIds", QualificationRules.TooManyListed)
             .When(i.EstimatedHours < 0, "estimatedHours", "Estimate cannot be negative.").When((i.Steps ?? []).Count > 300, "steps", "At most 300 steps.")
             .When(parts.Count > 200, "parts", "At most 200 parts.")
             .When(parts.Any(p => Math.Round(p.Quantity, 3) is <= 0 or > 1_000_000_000m), "parts", "Each part needs a quantity above zero.")
@@ -600,6 +607,9 @@ public static class PmEndpoints
         var ids = parts.Select(p => p.PartId).Distinct().ToList();
         if (ids.Count > 0 && await db.Parts.CountAsync(p => ids.Contains(p.Id), ct) != ids.Count) v.Add("parts", "Unknown part.");
         await CheckRecipientsAsync(db, v, i.RecipientIds, ct);
+        var needed = (i.QualificationIds ?? []).Distinct().ToList();
+        if (needed.Count is > 0 and <= QualificationEndpoints.MaxListed && await db.Qualifications.CountAsync(q => needed.Contains(q.Id), ct) != needed.Count)
+            v.Add("qualificationIds", QualificationEndpoints.UnknownQualification);
         var points = (i.StepDetails ?? []).Select(st => st.MeasurementPointId).OfType<Guid>().Distinct().ToList();
         if (points.Count > 0 && await db.MeasurementPoints.CountAsync(p => points.Contains(p.Id), ct) != points.Count) v.Add("steps", MeasurementPointEndpoints.Unknown);
         var followUps = (i.StepDetails ?? []).Select(st => st.FollowUpTemplateId).OfType<Guid>().Distinct().ToList();
@@ -675,6 +685,7 @@ public static class PmEndpoints
         x.Title = i.Title.Clean(); x.Priority = i.Priority; x.ExpectedStopHours = i.ExpectedStopHours is { } esh ? Math.Round(esh, 2) : null;
         if (i.WorkType is { } wt) x.WorkType = wt;
         if (i.RecipientIds is not null) x.RecipientIds = i.RecipientIds.Distinct().ToList();
+        if (i.QualificationIds is not null) x.QualificationIds = QualificationCheck.Union([i.QualificationIds]); // an empty list is kept as none
         var details = i.StepDetails?.Where(st => st.Description.Clean() is not null).ToList()
             ?? StepCopy.Match((i.Steps ?? []).Select(s => s.Clean()).OfType<string>(), before ?? [])
                 .Select(st => new StepInput(st.Description, st.Type, st.Unit, st.Decimals, st.MeasurementPointId, st.PhotoRequired, st.BeforeStart, st.FollowUp, st.FollowUpTemplateId, st.DescriptionAr)).ToList();
