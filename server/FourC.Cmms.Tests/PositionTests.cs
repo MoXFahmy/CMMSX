@@ -8,10 +8,11 @@ namespace FourC.Cmms.Tests;
 
 /// <summary>
 /// Maps 0.42.0, Task 5: positions on sites, locations and assets (with source, accuracy and set time), linear assets' chainage and line,
-/// the "manages" flags old pages never send, and the inherited position in the answers. Positions are accepted in both maps states, so
-/// these run on the plain fixture (maps effectively off).
+/// the "manages" flags old pages never send, and the inherited position in the answers. Positions are accepted in both maps states, but the
+/// inherited <c>position</c> of an asset or location answer is worked out only with maps on (final review M-b), so these run on a server with a
+/// map background (<see cref="MapsFixture"/>, sign-up organizations have maps on). Maps off is pinned in <see cref="PositionMapsOffTests"/>.
 /// </summary>
-public class PositionTests(ApiFixture fx) : IClassFixture<ApiFixture>
+public class PositionTests(MapsFixture fx) : IClassFixture<MapsFixture>
 {
     private const string GpsRefusal101 = "Your phone's position is only good to 101 m. Try outside, or pick on the map.";
 
@@ -236,6 +237,35 @@ public class PositionTests(ApiFixture fx) : IClassFixture<ApiFixture>
             With(LocationBody(org.Site, "L1", "Hall", 30.01, 31.01), Place(30.01, 31.01, "Gps", 101))), "positionAccuracyM"));
     }
 
+    /// <summary>Final review M-c: a moved GPS position needs its accuracy (0 or more), on the asset and the location form alike.</summary>
+    [SkippableFact]
+    public async Task A_moved_gps_position_needs_its_accuracy()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var asset = await NewAssetAsync(org, "Pump");
+        Assert.Contains(Geo.GpsAccuracyNeeded, await FieldAsync(await PutAssetAsync(org.Admin, asset, Place(30.01, 31.01, "Gps")), "positionAccuracyM"));
+        Assert.Contains(Geo.GpsAccuracyNeeded, await FieldAsync(await PutAssetAsync(org.Admin, asset, Place(30.01, 31.01, "Gps", -1)), "positionAccuracyM"));
+        var a = await GetAsync(org.Admin, $"/api/assets/{asset}");
+        Assert.True(IsNull(a, "latitude") && IsNull(a, "positionSource"), a.GetRawText());
+
+        // 0 m is a valid accuracy; only a moved pair is held to it (an unmoved one re-sent saves); a cleared position needs none.
+        await Ok(await PutAssetAsync(org.Admin, asset, Place(30.01, 31.01, "Gps", 0)));
+        a = await GetAsync(org.Admin, $"/api/assets/{asset}");
+        Assert.Equal(("Gps", 0.0, 30.01), (Str(a, "positionSource"), Num(a, "positionAccuracyM")!.Value, Num(a, "latitude")!.Value));
+        await Ok(await PutAssetAsync(org.Admin, asset, With(new() { ["name"] = "Pump again" }, Place(30.01, 31.01, "Gps"))));
+        Assert.Equal("Pump again", Str(await GetAsync(org.Admin, $"/api/assets/{asset}"), "name"));
+        await Ok(await PutAssetAsync(org.Admin, asset, Place(null, null, "Gps")));
+        Assert.True(IsNull(await GetAsync(org.Admin, $"/api/assets/{asset}"), "latitude"));
+
+        // The location form follows the same rule.
+        Assert.Contains(Geo.GpsAccuracyNeeded, await FieldAsync(await PutLocationAsync(org.Admin, org.Location,
+            With(LocationBody(org.Site, "L1", "Hall", 30.02, 31.02), Place(30.02, 31.02, "Gps"))), "positionAccuracyM"));
+        await Ok(await PutLocationAsync(org.Admin, org.Location, With(LocationBody(org.Site, "L1", "Hall", 30.02, 31.02), Place(30.02, 31.02, "Gps", 12))));
+        var l = await GetAsync(org.Admin, $"/api/locations/{org.Location}");
+        Assert.Equal(("Gps", 12.0), (Str(l, "positionSource"), Num(l, "positionAccuracyM")!.Value));
+    }
+
     [SkippableFact]
     public async Task An_asset_position_needs_the_flag()
     {
@@ -381,5 +411,48 @@ public class PositionTests(ApiFixture fx) : IClassFixture<ApiFixture>
         foreach (var field in new[] { "latitude", "longitude", "positionSource", "positionAccuracyM", "positionSetAt" })
             Assert.Equal(l1.GetProperty(field).GetRawText(), l2.GetProperty(field).GetRawText());
         Assert.Equal(("Gps", 12.0), (Str(l2, "positionSource"), Num(l2, "positionAccuracyM")!.Value));
+    }
+    /// <summary>Final review M-b: an organization that switched maps off gets no inherited position in its answers, though the stored values stay.</summary>
+    [SkippableFact]
+    public async Task With_maps_switched_off_answers_carry_no_position()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await PutSiteAsync(org.Admin, org.Site, "S1", "Site", 30.0, 31.0));
+        var asset = await NewAssetAsync(org, "Pump");
+        await Ok(await PutAssetAsync(org.Admin, asset, Place(30.01, 31.01, "Map")));
+        Assert.Equal(3, Src(await GetAsync(org.Admin, $"/api/assets/{asset}")));
+        Assert.Equal(6, Src(await GetAsync(org.Admin, $"/api/locations/{org.Location}")));
+
+        await TestSettings.SetSettingsAsync(org.Admin, s => s["maps"]!["on"] = false);
+        var a = await GetAsync(org.Admin, $"/api/assets/{asset}");
+        var l = await GetAsync(org.Admin, $"/api/locations/{org.Location}");
+        Assert.True(IsNull(a, "position") && IsNull(l, "position"));
+        Assert.Equal((30.01, 31.01, "Map"), (Num(a, "latitude")!.Value, Num(a, "longitude")!.Value, Str(a, "positionSource")));
+    }
+}
+
+/// <summary>
+/// Final review M-b on a server without a map background (maps effectively off for everyone): positions are still accepted and stored, and the
+/// asset and location answers carry no inherited position (nothing is worked out).
+/// </summary>
+public class PositionMapsOffTests(ApiFixture fx) : IClassFixture<ApiFixture>
+{
+    [SkippableFact]
+    public async Task Positions_are_kept_but_answers_carry_no_position()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/sites/{org.Site}", new { code = "S1", name = "Site", isActive = true, latitude = 30.0, longitude = 31.0 }));
+        var asset = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/assets", new
+        {
+            name = "Pump", siteId = org.Site, locationId = org.Location, status = "Active", criticality = "High", warrantyType = "None",
+            managesPosition = true, latitude = 30.01, longitude = 31.01, positionSource = "Map",
+        })));
+        var a = await Ok(await org.Admin.GetAsync($"/api/assets/{asset}"));
+        var l = await Ok(await org.Admin.GetAsync($"/api/locations/{org.Location}"));
+        Assert.Equal((30.01, "Map"), (a.GetProperty("latitude").GetDouble(), a.GetProperty("positionSource").GetString()));
+        Assert.Equal(JsonValueKind.Null, a.GetProperty("position").ValueKind);
+        Assert.Equal(JsonValueKind.Null, l.GetProperty("position").ValueKind);
     }
 }

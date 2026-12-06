@@ -22,6 +22,8 @@ public static class Geo
     public const string LatitudeRange = "Latitude must be between -90 and 90.";
     public const string LongitudeRange = "Longitude must be between -180 and 180.";
     public const string GpsTooRough = "Your phone's position is only good to {0} m. Try outside, or pick on the map.";
+    /// <summary>A moved GPS position saved with no accuracy, or a negative one (final review M-c).</summary>
+    public const string GpsAccuracyNeeded = "Choose a valid GPS accuracy.";
 
     /// <summary>The haversine distance in metres between two points.</summary>
     public static double DistanceM(double lat1, double lng1, double lat2, double lng2)
@@ -67,6 +69,13 @@ public static class Geo
     /// <summary>The refusal for a phone fix that is too rough (over <see cref="GpsMaxAccuracyM"/> m), else null.</summary>
     public static string? GpsProblem(int accuracyM) =>
         accuracyM > GpsMaxAccuracyM ? string.Format(CultureInfo.InvariantCulture, GpsTooRough, accuracyM) : null;
+
+    /// <summary>
+    /// Final review M-c: true when a page that manages the position sends a moved (not cleared) pair as <see cref="PositionSource.Gps"/> with
+    /// no accuracy or a negative one, which would otherwise be saved as a GPS position of unknown accuracy.
+    /// </summary>
+    public static bool GpsAccuracyMissing(double? oldLat, double? oldLng, double? lat, double? lng, PositionSource? source, short? accuracyM) =>
+        source == PositionSource.Gps && lat is not null && lng is not null && Changed(oldLat, oldLng, lat, lng) && accuracyM is not >= 0;
 
     /// <summary>A degree value as it is sent to maps: 5 decimals (about 1 m).</summary>
     public static double Round5(double v) => Math.Round(v, 5, MidpointRounding.AwayFromZero);

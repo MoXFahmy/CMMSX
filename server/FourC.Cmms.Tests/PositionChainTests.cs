@@ -155,4 +155,18 @@ public class PositionChainTests
         var p = Chain([parent, child]).Work(null, null, child.Id, null, null, null, null, Site)!;
         Assert.Equal((MapPointSource.ParentAsset, "PUMP"), (p.Source, p.From));
     }
+    [Theory]
+    [InlineData("[[30.0],[30.0,31.01],[30.01,31.01]]")]
+    [InlineData("[[30.0,31.0,5],[30.0,31.01]]")]
+    [InlineData("[[30.0,31.0],[95.0,31.01]]")]
+    [InlineData("[[30.0,31.0],[0,0]]")]
+    public void A_malformed_stored_line_is_left_out_not_a_failure(string stored)
+    {
+        // Final review M-a: a stored point that isn't a valid pair once failed the whole map answer (an index past the point's end).
+        var wm = A("WM-01", start: 0m, end: 4m, line: stored);
+        var chain = Chain([wm]);
+        var job = chain.Work(null, null, wm.Id, 2m, null, null, null, Site)!;
+        Assert.Equal((MapPointSource.Site, "Cairo plant"), (job.Source, job.From));
+        Assert.Equal(MapPointSource.Site, chain.Asset(wm.Id)!.Source);
+    }
 }

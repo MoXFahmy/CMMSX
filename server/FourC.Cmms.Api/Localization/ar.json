@@ -2265,6 +2265,7 @@
  "0, 0 is in the sea. Leave the position empty if you don't know it.": "الإحداثيات 0، 0 تقع في البحر. اترك الموقع فارغاً إن لم تكن تعرفه.",
  "Enter both latitude and longitude, or neither.": "أدخل خط العرض وخط الطول معاً، أو اتركهما فارغين.",
  "Your phone's position is only good to {0} m. Try outside, or pick on the map.": "دقة موقع هاتفك {0} م فقط. جرّب في مكان مفتوح، أو اختر على الخريطة.",
+ "Choose a valid GPS accuracy.": "اختر دقة صحيحة لموقع الهاتف.",
  "Chainage must be between {0} and {1} km.": "يجب أن تكون المسافة على الخط بين {0} و{1} كم.",
  "Chainage is only for linear assets.": "المسافة على الخط للأصول الخطية فقط.",
  "Enter From when you enter To.": "أدخل البداية عند إدخال النهاية.",

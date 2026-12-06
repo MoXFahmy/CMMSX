@@ -1,16 +1,23 @@
+using System.Net.Http.Json;
 using System.Text.Json;
+using FourC.Cmms.Core.Common;
+using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Maps;
+using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Work;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static FourC.Cmms.Tests.Loop;
 
 namespace FourC.Cmms.Tests;
 
 /// <summary>
 /// 0.42.0 Task 17: the sample organization carries positions on its assets, a linear asset with a line, a leak on it and a coating defect,
-/// and has maps switched on; a second load makes none of it again and leaves the switch where an administrator put it.
+/// and has maps switched on; a second load makes none of it again and leaves the switch where an administrator put it. The sample works only on the
+/// sites the load created: a real site that happens to have a sample code, and a real asset WM-01, are never touched (final review F1). On a server with
+/// a map background (<see cref="MapsFixture"/>): without one the switch stays off (<see cref="SampleMapsNoBackgroundTests"/>).
 /// </summary>
-public class SampleMapsTests(ApiFixture fx) : IClassFixture<ApiFixture>
+public class SampleMapsTests(MapsFixture fx) : IClassFixture<MapsFixture>
 {
     private static async Task<JsonElement> MapsSettingAsync(HttpClient c) =>
         JsonDocument.Parse(await c.GetStringAsync("/api/settings")).RootElement.GetProperty("settings").GetProperty("maps").Clone();
@@ -98,5 +105,87 @@ public class SampleMapsTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.Equal(before, after);
             return 0;
         });
+    }
+    [SkippableFact]
+    public async Task A_real_site_with_a_sample_code_keeps_its_assets_as_they_were()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        // The organization already has a site CAI, with a position, and an asset on it without one.
+        var cai = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/sites", new { code = "CAI", name = "Our Cairo works", isActive = true, latitude = 30.06, longitude = 31.25 })));
+        var real = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/assets", new { assetNumber = "REAL-1", name = "Our boiler", siteId = cai, status = "Active", criticality = "High", warrantyType = "None" })));
+
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+
+        await DbAsync(fx, async db =>
+        {
+            var asset = await db.Assets.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == real);
+            Assert.Equal(((double?)null, (double?)null, (PositionSource?)null), (asset.Latitude, asset.Longitude, asset.PositionSource));
+            // Nothing on the real site got a position, and the water main went to the first site the load made.
+            Assert.All(await db.Assets.IgnoreQueryFilters().Where(a => a.SiteId == cai).ToListAsync(), a => Assert.Null(a.Latitude));
+            var main = await db.Assets.IgnoreQueryFilters().SingleAsync(a => a.TenantId == o.Tenant && a.AssetNumber == "WM-01");
+            Assert.Equal("ALX", (await db.Sites.IgnoreQueryFilters().SingleAsync(s => s.Id == main.SiteId)).Code);
+            return 0;
+        });
+    }
+
+    [SkippableFact]
+    public async Task A_real_WM_01_on_another_site_gets_no_sample_leak_or_request()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        // A real asset WM-01, not linear, on the organization's own site.
+        var real = Id(await Ok(await o.Admin.PostAsJsonAsync("/api/assets", new { assetNumber = "WM-01", name = "Wash machine", siteId = o.Site, status = "Active", criticality = "Low", warrantyType = "None" })));
+
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+
+        await DbAsync(fx, async db =>
+        {
+            var asset = await db.Assets.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.Id == real);
+            Assert.Equal(("Wash machine", (decimal?)null, (string?)null, o.Site), (asset.Name, asset.StartChainageKm, asset.LinePoints, asset.SiteId));
+            // The sample's leak and coating request are made nowhere (the pipeline needs its own WM-01), and nothing on the real one has chainage.
+            Assert.Equal(0, await db.WorkOrders.IgnoreQueryFilters().CountAsync(w => w.TenantId == o.Tenant && (w.Title == "Leak at 7.250 km" || (w.AssetId == real && w.ChainageFromKm != null))));
+            Assert.Equal(0, await db.WorkRequests.IgnoreQueryFilters().CountAsync(r => r.TenantId == o.Tenant && (r.Title == "Coating damage" || (r.AssetId == real && r.ChainageFromKm != null))));
+            // The new sites' assets still got their positions.
+            Assert.True(await db.Assets.IgnoreQueryFilters().AnyAsync(a => a.TenantId == o.Tenant && a.SiteId != o.Site && a.Latitude != null));
+            return 0;
+        });
+    }
+
+    [SkippableFact]
+    public async Task Seeding_the_same_new_sites_twice_makes_nothing_twice()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+        var newSites = await DbAsync(fx, db => db.Sites.IgnoreQueryFilters().Where(s => s.TenantId == o.Tenant && s.Id != o.Site).Select(s => s.Id).ToListAsync());
+        Assert.Equal(3, newSites.Count);
+
+        // As if the route reached SeedAsync again for the same sites (a retry after a dropped connection): nothing more is made.
+        using var scope = fx.Factory!.Services.CreateScope();
+        await using var db = new CmmsDbContext(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(o.Tenant));
+        Assert.Equal(0, await SampleMaps.SeedAsync(db, newSites));
+        Assert.Equal(0, await SampleMaps.SeedAsync(db, []));
+        Assert.Equal(1, await db.Assets.IgnoreQueryFilters().CountAsync(a => a.TenantId == o.Tenant && a.AssetNumber == "WM-01"));
+        Assert.Equal(1, await db.WorkOrders.IgnoreQueryFilters().CountAsync(w => w.TenantId == o.Tenant && w.Title == "Leak at 7.250 km"));
+        Assert.Equal(1, await db.WorkRequests.IgnoreQueryFilters().CountAsync(r => r.TenantId == o.Tenant && r.Title == "Coating damage"));
+    }
+}
+
+/// <summary>On a server without a map background the sample still makes its map data, but never switches maps on (the switch would be refused).</summary>
+public class SampleMapsNoBackgroundTests(ApiFixture fx) : IClassFixture<ApiFixture>
+{
+    [SkippableFact]
+    public async Task Sample_data_leaves_maps_off_when_the_server_has_no_map_background()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var o = await OrgAsync(fx, emailOn: false);
+        await TestSettings.SetSettingsAsync(o.Admin, s => s["maps"]!["on"] = false);
+
+        await Ok(await o.Admin.PostAsync("/api/settings/sample-data", null));
+
+        var maps = JsonDocument.Parse(await o.Admin.GetStringAsync("/api/settings")).RootElement.GetProperty("settings").GetProperty("maps");
+        Assert.False(maps.GetProperty("on").GetBoolean());
+        Assert.Equal(1, await DbAsync(fx, db => db.Assets.IgnoreQueryFilters().CountAsync(a => a.TenantId == o.Tenant && a.AssetNumber == "WM-01")));
     }
 }

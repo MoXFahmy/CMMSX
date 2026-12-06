@@ -52,19 +52,17 @@ public static class WorkOrderEndpoints
 
     /// <summary>
     /// Area give (0.42.0): one bulk request giving its jobs to the crew <paramref name="teamId"/>. Whether the team may go on a job (by its site, and
-    /// whether it is the job's team already) and whether any of its members works at a site are read once per request, not per job.
+    /// whether it is the job's team already) and the team's members at a site are read once per request, not per job (the members serve both the
+    /// adding and the "nobody works here" warning). <see cref="PrepareAsync"/>, called with every row first, makes the qualification check of all
+    /// the jobs at once (<see cref="QualificationCheck.ForManyAsync"/>, a fixed number of queries); a row given without it is checked on its own.
     /// </summary>
     internal sealed class CrewGive(CmmsDbContext db, ITenantContext ctx, EmailOutbox mail, Guid teamId)
     {
         private readonly Dictionary<(Guid Site, bool Current), bool> fits = [];
-        private readonly Dictionary<Guid, bool> anyHere = [];
+        private readonly Dictionary<Guid, IReadOnlyList<Guid>> membersAt = [];
+        private IReadOnlyDictionary<Guid, CheckResult>? checks;
 
-        /// <summary>
-        /// Gives one open job (loaded with its assignees) the crew: its members who work at the job's site and aren't on it join under 0.41.0's
-        /// team-members rules, and only they are told; people already on it stay. Answers why the job was skipped (left as it was: a team of another
-        /// site, or every member blocked), or null when it was updated, with its warnings added to <paramref name="warnings"/>. Nothing is saved.
-        /// </summary>
-        public async Task<string?> RowAsync(WorkOrder w, List<BulkSkip> warnings, CancellationToken ct)
+        private async Task<bool> FitsAsync(WorkOrder w, CancellationToken ct)
         {
             var key = (w.SiteId, w.TeamId == teamId);
             if (!fits.TryGetValue(key, out var fit))
@@ -73,9 +71,45 @@ public static class WorkOrderEndpoints
                 await TeamEndpoints.CheckForWorkAsync(db, check, teamId, w.SiteId, w.TeamId, ct);
                 fits[key] = fit = check.IsValid;
             }
-            if (!fit) return Translator.T("Choose an active team of this site.");
+            return fit;
+        }
+
+        private async Task<IReadOnlyList<Guid>> MembersAsync(Guid siteId, CancellationToken ct)
+        {
+            if (!membersAt.TryGetValue(siteId, out var members))
+                membersAt[siteId] = members = await Qualifications.Crews.MembersAtSiteAsync(db, teamId, siteId, ct);
+            return members;
+        }
+
+        /// <summary>
+        /// Reads, for the open rows the team may go on, the members once per site, and checks the qualifications of the people each would gain in
+        /// one batch. Nothing changes on the rows.
+        /// </summary>
+        public async Task PrepareAsync(IReadOnlyList<WorkOrder> rows, CancellationToken ct)
+        {
+            var jobs = new List<CheckJob>();
+            foreach (var w in rows.Where(w => w.Status is not (WorkOrderStatus.Closed or WorkOrderStatus.Cancelled)))
+            {
+                if (!await FitsAsync(w, ct)) continue;
+                var candidates = Qualifications.Crews.CandidatesOf(w, await MembersAsync(w.SiteId, ct));
+                if (candidates.Count > 0) jobs.Add(new CheckJob(w, candidates));
+            }
+            checks = await QualificationCheck.ForManyAsync(db, jobs, DateTimeOffset.UtcNow, ct);
+        }
+
+        /// <summary>
+        /// Gives one open job (loaded with its assignees) the crew: its members who work at the job's site and aren't on it join under 0.41.0's
+        /// team-members rules, and only they are told; people already on it stay. Answers why the job was skipped (left as it was: a team of another
+        /// site, or every member blocked), or null when it was updated, with its warnings added to <paramref name="warnings"/>. Nothing is saved.
+        /// </summary>
+        public async Task<string?> RowAsync(WorkOrder w, List<BulkSkip> warnings, CancellationToken ct)
+        {
+            if (!await FitsAsync(w, ct)) return Translator.T("Choose an active team of this site.");
             var teamBefore = w.TeamId;
-            var (crew, added) = await Qualifications.Crews.AddMembersAsync(db, w, teamId, null, ct);
+            var members = await MembersAsync(w.SiteId, ct);
+            var (crew, added) = checks is null
+                ? await Qualifications.Crews.AddMembersAsync(db, w, teamId, null, members, ct)
+                : Qualifications.Crews.AddChecked(w, teamId, Qualifications.Crews.CandidatesOf(w, members), checks.GetValueOrDefault(w.Id) ?? CheckResult.None);
             if (crew.Added == 0 && crew.LeftOff.Count > 0)
             {
                 w.TeamId = teamBefore;
@@ -83,12 +117,7 @@ public static class WorkOrderEndpoints
             }
             if (added.Count > 0) await mail.AssigneesAddedAsync(db, ctx, w, added, ct);
             // Nobody eligible also means everyone at the site is on the job already: only a team with nobody here is worth a word.
-            if (crew.Eligible == 0)
-            {
-                if (!anyHere.TryGetValue(w.SiteId, out var here))
-                    anyHere[w.SiteId] = here = (await Qualifications.Crews.MembersAtSiteAsync(db, teamId, w.SiteId, ct)).Count > 0;
-                if (!here) warnings.Add(new BulkSkip(w.Id, w.Number, Translator.T(NoCrewMemberHere)));
-            }
+            if (crew.Eligible == 0 && members.Count == 0) warnings.Add(new BulkSkip(w.Id, w.Number, Translator.T(NoCrewMemberHere)));
             if (crew.Message is { } leftOff) warnings.Add(new BulkSkip(w.Id, w.Number, leftOff));
             warnings.AddRange(crew.Warnings.Select(text => new BulkSkip(w.Id, w.Number, text)));
             return null;
@@ -581,6 +610,7 @@ public static class WorkOrderEndpoints
             var warnings = new List<BulkSkip>();
             var updated = 0;
             var give = input.AddTeamId is { } crewId ? new CrewGive(db, ctx, mail, crewId) : null;
+            if (give is not null) await give.PrepareAsync(rows, ct);
             foreach (var w in rows)
             {
                 string? reason = null;
@@ -1295,6 +1325,7 @@ public static class WorkOrderEndpoints
 
     private static void Apply(WorkOrder w, WorkOrderInput i)
     {
+        var assetBefore = w.AssetId;
         w.Title = i.Title.Trim();
         if (i.TitleAr is not null) w.TitleAr = i.TitleAr.Clean();
         if (i.SafetyNotes is not null) w.SafetyNotes = i.SafetyNotes.Clean();
@@ -1312,6 +1343,7 @@ public static class WorkOrderEndpoints
             w.Latitude = i.Latitude; w.Longitude = i.Longitude;
             w.ChainageFromKm = Chainage.Round3(i.ChainageFromKm); w.ChainageToKm = Chainage.Round3(i.ChainageToKm);
         }
+        else if (w.AssetId != assetBefore) { w.ChainageFromKm = null; w.ChainageToKm = null; } // the old asset's km mean nothing on another (final review M-d)
     }
 
     /// <summary>

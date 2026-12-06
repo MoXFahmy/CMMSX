@@ -177,7 +177,7 @@ public static class AssetEndpoints
                 Components = components == true });
         }).RequirePermission(Permissions.WorkOrdersView);
 
-        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, Microsoft.Extensions.Options.IOptions<MapOptions> mapOptions, CancellationToken ct) =>
         {
             var a = await db.Assets.AsNoTracking().Include(x => x.Category).Include(x => x.Site).Include(x => x.Location).Include(x => x.ParentAsset)
                 .FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -201,7 +201,8 @@ public static class AssetEndpoints
                 .OrderByDescending(x => x.IsPrimaryImage).ThenBy(x => x.CreatedAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
             var nameplatePhotoId = await NameplatePhotoIdAsync(db, id, ct);
             // 0.42.0: where it is on the map: its own position (or a linear asset's first line point), else its parent asset's, its location's or its site's.
-            var position = (await MapPositions.ForAssetsAsync(db, [id], withParents: true, ct)).Asset(id);
+            // Only with maps on (final review M-b): with maps off nothing is worked out and the answer's position is null.
+            var position = await MapSwitch.IsOnAsync(db, mapOptions.Value, ct) ? (await MapPositions.ForAssetsAsync(db, [id], withParents: true, ct)).Asset(id) : null;
             return Results.Ok(new
             {
                 a.Id, a.AssetNumber, a.Name, a.Description, a.CategoryId, Category = a.Category is null ? null : new { a.Category.Id, a.Category.Code, Name = Bilingual.Pick(a.Category.Name, a.Category.NameAr), a.Category.Color, a.Category.DowntimeCostPerHour },
@@ -508,6 +509,8 @@ public static class AssetEndpoints
                 foreach (var (field, message) in Geo.Problems(i.Latitude, i.Longitude)) v.Add(field, message);
             if (i is { PositionSource: PositionSource.Gps, PositionAccuracyM: { } accuracy } && Geo.GpsProblem(accuracy) is { } rough)
                 v.Add("positionAccuracyM", rough);
+            else if (Geo.GpsAccuracyMissing(before?.Latitude, before?.Longitude, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM))
+                v.Add("positionAccuracyM", Geo.GpsAccuracyNeeded);
         }
         if (i.ManagesLinear != true) return;
         var (start, end) = (Chainage.Round3(i.StartChainageKm), Chainage.Round3(i.EndChainageKm));

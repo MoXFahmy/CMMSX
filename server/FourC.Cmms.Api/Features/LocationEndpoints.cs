@@ -222,7 +222,7 @@ public static class LocationEndpoints
                 paged.Total, paged.Page, paged.PageSize);
         }).RequirePermission(Permissions.LocationsView);
 
-        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
+        g.MapGet("/{id:guid}", async (Guid id, CmmsDbContext db, Microsoft.Extensions.Options.IOptions<MapOptions> mapOptions, CancellationToken ct) =>
         {
             var l = await db.Locations.AsNoTracking().Include(x => x.Site).FirstOrDefaultAsync(x => x.Id == id, ct);
             if (l is null) return Results.NotFound();
@@ -231,8 +231,9 @@ public static class LocationEndpoints
             var ancestors = await db.Locations.AsNoTracking().Where(x => ancestorIds.Contains(x.Id))
                 .Select(x => new { x.Id, x.Code, Name = ar && x.NameAr != null ? x.NameAr : x.Name, x.Depth }).ToListAsync(ct);
             var subtreeAssets = await db.Assets.CountAsync(a => a.LocationId != null && db.Locations.Any(x => x.Id == a.LocationId && x.Path.StartsWith(l.Path)), ct);
-            // 0.42.0: where it is on the map: its own position, else the nearest place above it with one, else its site's.
-            var position = (await MapPositions.ForLocationsAsync(db, [l.Id], ct)).Location(l.Id, l.SiteId);
+            // 0.42.0: where it is on the map: its own position, else the nearest place above it with one, else its site's. Only with maps on
+            // (final review M-b): with maps off nothing is worked out and the answer's position is null.
+            var position = await MapSwitch.IsOnAsync(db, mapOptions.Value, ct) ? (await MapPositions.ForLocationsAsync(db, [l.Id], ct)).Location(l.Id, l.SiteId) : null;
             return Results.Ok(new
             {
                 l.Id, l.SiteId, Site = new { l.Site!.Id, l.Site.Code, l.Site.Name }, l.ParentId, l.Code, l.Name, l.Type, l.Criticality,
@@ -301,6 +302,8 @@ public static class LocationEndpoints
             foreach (var (field, message) in Geo.Problems(i.Latitude, i.Longitude)) v.Add(field, message);
         if (i is { ManagesPosition: true, PositionSource: PositionSource.Gps, PositionAccuracyM: { } accuracy } && Geo.GpsProblem(accuracy) is { } rough)
             v.Add("positionAccuracyM", rough);
+        else if (i.ManagesPosition == true && Geo.GpsAccuracyMissing(oldLat, oldLng, i.Latitude, i.Longitude, i.PositionSource, i.PositionAccuracyM))
+            v.Add("positionAccuracyM", Geo.GpsAccuracyNeeded);
         return v;
     }
 

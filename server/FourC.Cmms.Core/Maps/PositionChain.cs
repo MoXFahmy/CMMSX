@@ -80,7 +80,12 @@ public sealed class PositionChain(IReadOnlyDictionary<Guid, ChainAsset> assets, 
         return null;
     }
 
-    private static IReadOnlyList<double[]>? Line(ChainAsset a) => Chainage.ParseLine(a.LinePoints);
+    /// <summary>
+    /// The asset's stored line, or null unless every point is a valid latitude and longitude pair (final review M-a): one malformed stored point
+    /// must not fail a whole map answer, so such a line is left out and the job falls back to its asset's chain.
+    /// </summary>
+    private static IReadOnlyList<double[]>? Line(ChainAsset a) =>
+        Chainage.ParseLine(a.LinePoints) is { } line && line.All(p => p is { Length: 2 } && Geo.IsPosition(p[0], p[1])) ? line : null;
 
     /// <summary>The location, then its ancestors up to the root (nearest first), from its <c>Path</c>.</summary>
     public static IEnumerable<Guid> Steps(Guid id, string path)

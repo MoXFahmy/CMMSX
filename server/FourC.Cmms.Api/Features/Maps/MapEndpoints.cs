@@ -296,7 +296,8 @@ public static class MapEndpoints
     private static async Task<(PositionChain Chain, ILookup<Guid, (Guid AssetId, int Sequence)> Rounds)> ChainForJobsAsync(CmmsDbContext db,
         IQueryable<WorkOrder> jobsQuery, List<Job> jobs, CancellationToken ct)
     {
-        var roundRows = await db.WorkOrderAssets.AsNoTracking().Where(x => jobsQuery.Any(w => w.Id == x.WorkOrderId))
+        // Only round assets the viewer can see (the asset's site filter applies through the navigation), as the phone's bundle does (final review M-e).
+        var roundRows = await db.WorkOrderAssets.AsNoTracking().Where(x => jobsQuery.Any(w => w.Id == x.WorkOrderId) && x.Asset != null)
             .Select(x => new { x.WorkOrderId, x.AssetId, x.Sequence })
             .ToListAsync(ct);
         var rounds = roundRows.OrderBy(r => r.Sequence).ToLookup(r => r.WorkOrderId, r => (r.AssetId, r.Sequence));

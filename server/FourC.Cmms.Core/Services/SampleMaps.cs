@@ -8,11 +8,14 @@ using Microsoft.EntityFrameworkCore;
 namespace FourC.Cmms.Core.Services;
 
 /// <summary>
-/// 0.42.0: the sample map data of the demo organization. The sample's top-level assets that have no position get one within 300 m of their site
-/// (a fixed random seed, so the same sample is made each time; the parts of a machine are left to show the inheritance), and a pipeline is added:
-/// the linear asset "Water main WM-01" (0.000 to 12.500 km, a six-point line near the first sample site), an open corrective work order
-/// "Leak at 7.250 km" and a request "Coating damage" along 3.100 to 3.400 km. Check-in stays off. Nothing that exists is made again (by asset number
-/// and by title), and a position already on an asset is never changed.
+/// 0.42.0: the sample map data of the demo organization. It works only on the sites this load of sample data created (their ids are given), never on
+/// sites the organization already had, whatever their code: a real site CAI keeps its assets as they were. The new sites' top-level assets that have
+/// no position get one within 300 m of their site (a fixed random seed, so the same sample is made each time; the parts of a machine are left to show
+/// the inheritance), and a pipeline is added at the first of them: the linear asset "Water main WM-01" (0.000 to 12.500 km, a six-point line near that
+/// site), an open corrective work order "Leak at 7.250 km" and a request "Coating damage" along 3.100 to 3.400 km. When the organization already has an
+/// asset WM-01 on another site, no pipeline is made (the number is taken, and the sample never touches a real asset). Check-in stays off. Nothing that
+/// exists is made again (by asset number, and by title on the sample's own water main), and a position already on an asset is never changed.
+/// The new sites are read across the site filter: an administrator limited to some sites still gets the sample on the sites the load made.
 /// </summary>
 public static class SampleMaps
 {
@@ -21,28 +24,35 @@ public static class SampleMaps
     /// <summary>How far from its site a sample asset is put, at most (metres): inside the 300 m the sample promises, with room for rounding.</summary>
     private const double MaxOffsetM = 280;
 
-    /// <summary>The sample's sites, in the order "the first sample site" means.</summary>
+    /// <summary>The sample's site codes, in the order "the first new site" means (a new site with another code comes after them).</summary>
     private static readonly string[] SampleSiteCodes = ["CAI", "ALX", "DXB"];
+
+    private static int Order(string code) => Array.IndexOf(SampleSiteCodes, code) is var i and >= 0 ? i : SampleSiteCodes.Length;
 
     /// <summary>The line in the brief, laid out near Cairo's sample site; another site gets it moved by the difference between the two.</summary>
     private static readonly double[][] CairoLine =
         [[30.0444, 31.2357], [30.0460, 31.2500], [30.0480, 31.2650], [30.0500, 31.2800], [30.0520, 31.2950], [30.0540, 31.3100]];
 
-    /// <summary>Puts the positions and the pipeline in place; returns the records made (positions set, asset, work order, request).</summary>
-    public static async Task<int> SeedAsync(CmmsDbContext db, CancellationToken ct = default)
+    /// <summary>
+    /// Puts the positions and the pipeline in place on <paramref name="newSiteIds"/>, the sites this load created (none: nothing is made); returns the
+    /// records made (positions set, asset, work order, request).
+    /// </summary>
+    public static async Task<int> SeedAsync(CmmsDbContext db, IReadOnlyCollection<Guid> newSiteIds, CancellationToken ct = default)
     {
         db.ChangeTracker.Clear(); // may run again after a dropped connection: everything is read afresh
-        var sites = (await db.Sites.Where(s => SampleSiteCodes.Contains(s.Code) && s.Latitude != null && s.Longitude != null).ToListAsync(ct))
-            .Where(s => Geo.IsPosition(s.Latitude, s.Longitude)).OrderBy(s => Array.IndexOf(SampleSiteCodes, s.Code)).ToList();
+        if (newSiteIds.Count == 0) return 0;
+        var wanted = newSiteIds.ToList();
+        var sites = (await db.Sites.AllSites().Where(s => wanted.Contains(s.Id) && s.Latitude != null && s.Longitude != null).ToListAsync(ct))
+            .Where(s => Geo.IsPosition(s.Latitude, s.Longitude)).OrderBy(s => Order(s.Code)).ThenBy(s => s.Code).ToList();
         if (sites.Count == 0) return 0;
         var made = 0;
         var now = DateTimeOffset.UtcNow;
 
-        // Positions: the top-level assets of the sample sites that have none (units of a tool and linear assets are not placed here).
+        // Positions: the top-level assets of the new sites that have none (units of a tool and linear assets are not placed here).
         var rnd = new Random(Seed);
         var siteIds = sites.Select(s => s.Id).ToList();
         var bySite = sites.ToDictionary(s => s.Id);
-        var unplaced = await db.Assets
+        var unplaced = await db.Assets.AllSites()
             .Where(a => siteIds.Contains(a.SiteId) && a.Latitude == null && a.Longitude == null && a.ParentAssetId == null && a.PartId == null && a.StartChainageKm == null)
             .OrderBy(a => a.AssetNumber).ToListAsync(ct);
         foreach (var asset in unplaced)
@@ -54,9 +64,14 @@ public static class SampleMaps
             made++;
         }
 
-        // The pipeline, at the first sample site.
+        // The pipeline, at the first new site. An asset WM-01 elsewhere is a real one: no pipeline then (asset numbers are unique in an organization).
         var first = sites[0];
-        var main = await db.Assets.FirstOrDefaultAsync(a => a.AssetNumber == MainNumber, ct);
+        var main = await db.Assets.AllSites().FirstOrDefaultAsync(a => a.AssetNumber == MainNumber, ct);
+        if (main is not null && !siteIds.Contains(main.SiteId))
+        {
+            await db.SaveChangesAsync(ct);
+            return made;
+        }
         if (main is null)
         {
             var dLat = first.Latitude!.Value - CairoLine[0][0];
@@ -71,7 +86,8 @@ public static class SampleMaps
             made++;
         }
 
-        if (!await db.WorkOrders.AnyAsync(w => w.Title == LeakTitle, ct))
+        var mainId = main.Id;
+        if (!await db.WorkOrders.AllSites().AnyAsync(w => w.AssetId == mainId && w.Title == LeakTitle, ct))
         {
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var (sequence, prefix) = Numbering.For(settings, first, NumberKind.WorkOrder, now);
@@ -85,7 +101,7 @@ public static class SampleMaps
             made++;
         }
 
-        if (!await db.WorkRequests.AnyAsync(r => r.Title == CoatingTitle, ct))
+        if (!await db.WorkRequests.AllSites().AnyAsync(r => r.AssetId == mainId && r.Title == CoatingTitle, ct))
         {
             var settings = (await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct)).Settings;
             var (sequence, prefix) = Numbering.For(settings, first, NumberKind.WorkRequest, now);

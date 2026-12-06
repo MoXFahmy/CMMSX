@@ -78,9 +78,9 @@ public class AreaGiveTests(ApiFixture fx) : IClassFixture<ApiFixture>
     /// </summary>
     private sealed record Rig(Loop.Org Org, Person Mona, Person Karim, Person Nada);
 
-    private async Task<Rig> RigAsync()
+    private async Task<Rig> RigAsync(bool emailOn = true)
     {
-        var org = await OrgAsync(fx);
+        var org = await OrgAsync(fx, emailOn);
         var elec = await DbAsync(fx, db => db.PermitTypes.IgnoreQueryFilters().Where(t => t.TenantId == org.Tenant && t.Code == "ELEC" && !t.IsDeleted).Select(t => t.Id).SingleAsync());
         var elic = Id(await Ok(await org.Admin.PostAsJsonAsync("/api/qualifications",
             new { code = "ELIC", name = "Electrical licence", kind = "Licence", validityMonths = 36, remindDays = 30, isActive = true })));
@@ -307,5 +307,74 @@ public class AreaGiveTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(0, detections);
         Assert.Empty(warnings);
         Assert.All(works, w => Assert.Equal((omar.Id, (Guid?)team), (w.Assignees.Single().EmployeeId, w.TeamId)));
+    }
+
+    /// <summary>Keeps the text of every command a context sends to the database.</summary>
+    private sealed class CommandLog : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Texts = new();
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        { Texts.Enqueue(command.CommandText); return ValueTask.FromResult(result); }
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<object>> ScalarExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<object> result,
+            CancellationToken cancellationToken = default)
+        { Texts.Enqueue(command.CommandText); return ValueTask.FromResult(result); }
+    }
+
+    /// <summary>
+    /// Per-record cost (final review F2): giving 50 jobs of one site to one crew, with qualifications set up and every job needing one, reads the
+    /// team's members once for the site and checks the qualifications of all the jobs in one batch (a fixed number of commands, not several per
+    /// job). Telling each job's new people (e-mail and phone) stays per job, as for every bulk add, and isn't counted here. The answer is what one
+    /// job at a time gives: Mona joins each job, Karim is left off with the 0.41.0 sentence.
+    /// </summary>
+    [SkippableFact]
+    public async Task Giving_fifty_jobs_to_a_crew_reads_its_members_once()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var r = await RigAsync(emailOn: false);
+        var team = await TeamAsync(r.Org.Admin, "ELT", [r.Mona.Id, r.Karim.Id], r.Org.Site);
+        var ids = await DbAsync(fx, async db =>
+        {
+            var elec = await db.PermitTypes.IgnoreQueryFilters().Where(t => t.TenantId == r.Org.Tenant && t.Code == "ELEC" && !t.IsDeleted).Select(t => t.Id).SingleAsync();
+            var made = new List<Guid>();
+            for (var n = 0; n < 50; n++)
+            {
+                var w = new FourC.Cmms.Core.Work.WorkOrder
+                {
+                    TenantId = r.Org.Tenant, Number = $"AG-{n:000}", Title = "Feeder job", SiteId = r.Org.Site, Status = FourC.Cmms.Core.Work.WorkOrderStatus.Open,
+                    Type = FourC.Cmms.Core.Work.WorkType.Corrective, Priority = FourC.Cmms.Core.Work.WorkPriority.Medium, CreatedAt = DateTimeOffset.UtcNow,
+                };
+                db.WorkOrders.Add(w);
+                db.WorkOrderPermitRequirements.Add(new FourC.Cmms.Core.Safety.WorkOrderPermitRequirement
+                    { TenantId = r.Org.Tenant, WorkOrderId = w.Id, PermitTypeId = elec, Source = FourC.Cmms.Core.Safety.SafetySource.Added });
+                made.Add(w.Id);
+            }
+            await db.SaveChangesAsync();
+            return made;
+        });
+
+        var log = new CommandLog();
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = new DbContextOptionsBuilder<CmmsDbContext>(scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>()).AddInterceptors(log).Options;
+        var ctx = new FixedTenantContext(r.Org.Tenant, null, "Test");
+        await using var db = new CmmsDbContext(options, ctx);
+        var works = await db.WorkOrders.Include(w => w.Assignees).Where(w => ids.Contains(w.Id)).OrderBy(w => w.Number).ToListAsync();
+        var give = new WorkOrderEndpoints.CrewGive(db, ctx, scope.ServiceProvider.GetRequiredService<EmailOutbox>(), team);
+        var warnings = new List<BulkSkip>();
+        var before = log.Texts.Count;
+        await give.PrepareAsync(works, CancellationToken.None);
+        foreach (var w in works) Assert.Null(await give.RowAsync(w, warnings, CancellationToken.None));
+        var sent = log.Texts.Skip(before).ToList();
+
+        // Before the fix every job read the team's members twice (to add them, then for the "nobody here" warning: 100 reads of each kind) and
+        // checked its qualifications on its own (the organization's zone, the job's needs, the people's qualifications: several commands a job).
+        Assert.Equal(1, sent.Count(t => t.Contains("[MemberIds]")));
+        Assert.InRange(sent.Count(t => t.Contains("[SiteIds]")), 1, 2); // the members' sites, and the batch check's own read of the people
+        Assert.InRange(sent.Count(t => t.Contains("Qualification")), 1, 10);
+        var reason = $"Added 1 of 2 team members. Left off: {KarimLeftOff}.";
+        Assert.Equal(works.Select(w => (w.Id, w.Number, reason)), warnings.Select(x => (x.Id, x.Number, x.Reason)));
+        Assert.All(works, w => Assert.Equal((r.Mona.Id, (Guid?)team), (w.Assignees.Single().EmployeeId, w.TeamId)));
     }
 }

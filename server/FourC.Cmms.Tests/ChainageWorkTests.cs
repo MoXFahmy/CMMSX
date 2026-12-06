@@ -225,6 +225,25 @@ public class ChainageWorkTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(Chain7.Nothing, Chain7.Four(await StoredWorkAsync(approved)));
     }
 
+    /// <summary>Final review M-d: an edit without the flag that moves the job to another asset drops the old asset's chainage (the spot stays).</summary>
+    [SkippableFact]
+    public async Task Moving_a_job_to_another_asset_without_the_flag_drops_its_chainage()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        var wm = await Chain7.LinearAssetAsync(org);
+        var other = await Chain7.LinearAssetAsync(org, "WM-02", 0, 2m);
+        var wo = await Chain7.WorkAsync(org, wm, "Leak", Chain7.Spot(30.0444, 31.2357, 3.1m, 3.4m));
+
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/work-orders/{wo}", Chain7.Body(org, other, "Leak (other main)")));
+        Assert.Equal((30.0444, 31.2357, (string?)null, (string?)null), Chain7.Four(await StoredWorkAsync(wo)));
+
+        // The same asset kept by an old page keeps the chainage (see Old_bodies_change_nothing); the flag still sets what it sends.
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/work-orders/{wo}", Chain7.Body(org, wm, "Leak", Chain7.Spot(30.0444, 31.2357, 3.1m, 3.4m))));
+        await Ok(await org.Admin.PutAsJsonAsync($"/api/work-orders/{wo}", Chain7.Body(org, null, "Leak (no asset)")));
+        Assert.Equal((30.0444, 31.2357, (string?)null, (string?)null), Chain7.Four(await StoredWorkAsync(wo)));
+    }
+
     [SkippableFact]
     public async Task Phone_creates_with_spot_and_chainage()
     {

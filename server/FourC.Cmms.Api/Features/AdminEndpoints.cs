@@ -470,12 +470,14 @@ public static class AdminEndpoints
             return Results.Stream(stream, s.LogoContentType ?? "image/png");
         }).RequireAuthorization();
 
-        settings.MapPost("/sample-data", async (CmmsDbContext db, ITenantContext ctx, IServiceProvider sp) =>
+        settings.MapPost("/sample-data", async (CmmsDbContext db, ITenantContext ctx, IServiceProvider sp,
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Infrastructure.MapOptions> mapOptions) =>
         {
             // Not tied to the request: if a proxy gives up waiting on a slow database, loading still completes
             // instead of rolling back, and the data is there on the next refresh.
             var ct = CancellationToken.None;
-            var sitesBefore = await db.Sites.CountAsync(ct);
+            // The organization's sites before the load, at every site (an administrator limited to some sites still finds the ones this load makes).
+            var sitesBefore = (await db.Sites.AllSites().Select(s => s.Id).ToListAsync(ct)).ToHashSet();
             var created = await SampleData.SeedAsync(db, ct: ct);
             var history = await db.InTransactionAsync(tk => SampleOperations.SeedAsync(db, ct: tk), ct);
             // 0.39.0: five failure modes with their tasks, so the FMEA has something to show. Nothing is made when the category already has some.
@@ -484,12 +486,14 @@ public static class AdminEndpoints
             await db.InTransactionAsync(tk => SamplePermits.SeedAsync(db, tk), ct);
             await db.InTransactionAsync(tk => SampleQualifications.SeedAsync(db, tk), ct);
             // 0.42.0: positions on the sample assets, the water main with its leak and coating defect, and maps switched on: an administrator who
-            // loads sample data is trying the product. Only when this load made a site; a second load leaves the switch where it was put.
-            if (await db.Sites.CountAsync(ct) > sitesBefore)
+            // loads sample data is trying the product. Only on the sites this load made (never on a site the organization already had), and only
+            // when it made one; a second load leaves the switch where it was put. The switch is turned on only when the server has a map background.
+            var newSites = (await db.Sites.AllSites().Select(s => s.Id).ToListAsync(ct)).Where(id => !sitesBefore.Contains(id)).ToList();
+            if (newSites.Count > 0)
             {
-                await db.InTransactionAsync(tk => SampleMaps.SeedAsync(db, tk), ct);
+                await db.InTransactionAsync(tk => SampleMaps.SeedAsync(db, newSites, tk), ct);
                 var tenant = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
-                if (!tenant.Settings.Maps.On)
+                if (!tenant.Settings.Maps.On && mapOptions.Value.Available)
                 {
                     tenant.Settings.Maps.On = true;
                     await db.SaveChangesAsync(ct);
