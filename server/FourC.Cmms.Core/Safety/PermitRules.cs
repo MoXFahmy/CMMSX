@@ -13,6 +13,8 @@ public static class PermitRules
     public const string GasFailure = "{0} {1} {2} (limit {3})";
     public const string AnswerAll = "Answer every question.";
     public const string AnswerNo = "Every question must be Yes or Not applicable: {0}";
+    /// <summary>0.41.0 (B2): a holder given only as a typed name is refused for a permit type that needs qualifications. The same sentence as <see cref="People.QualificationRules.HolderChoose"/>, so it has one Arabic text.</summary>
+    public const string NameOnlyHolder = People.QualificationRules.HolderChoose;
 
     /// <summary>The gas test may be taken at most this long before the issue.</summary>
     public const int GasTestMaxAgeMinutes = 60;

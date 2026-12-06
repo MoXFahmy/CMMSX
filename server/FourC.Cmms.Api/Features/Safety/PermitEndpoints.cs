@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FourC.Cmms.Api.Features.Qualifications;
 using FourC.Cmms.Api.Infrastructure;
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Identity;
+using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Safety;
 using FourC.Cmms.Core.Services;
 using FourC.Cmms.Core.Work;
@@ -51,7 +53,8 @@ public sealed record PermitSignatureView(Guid Id, int Round, PermitSignatureRole
 public sealed record PermitDetail(Guid Id, string Number, PermitStatus Status, string? Description, int Round, string RowVersion, PermitTypeView Type,
     PermitWorkView WorkOrder, PermitPlace Site, PermitPlace? Area, PermitPlace? Asset, PermitHolderView Holder, PermitHistoryView History,
     List<PermitGasTestView> GasTests, List<PermitSignatureView> Signatures, List<PermitAnswerItem> Answers,
-    bool CanApprove, bool CanIssue, bool CanSuspend, bool CanClose, bool CanCancel);
+    bool CanApprove, bool CanIssue, bool CanSuspend, bool CanClose, bool CanCancel,
+    bool NeedsQualifications, string? ContractorNote);
 
 /// <summary>
 /// 0.40.0 permits to work (spec §1 Moves): the list and one permit (<c>workorders.view</c>), requesting one on a work order
@@ -178,6 +181,7 @@ public static class PermitEndpoints
         var person = !ApiKeyAuth.IsKey(http.User);
         var holderUser = await HolderUserAsync(db, p, ct);
         var (approve, issue) = (mine.Contains(Permissions.PermitsApprove), mine.Contains(Permissions.PermitsIssue));
+        var needsQualifications = await NeedsQualificationsAsync(db, type, ct);
 
         return Results.Ok(new PermitDetail(p.Id, p.Number, p.Status, p.Description, p.Round, Convert.ToBase64String(p.RowVersion),
             new PermitTypeView(type.Id, type.Code, type.Name, type.NameAr, type.GasTestRequired, type.GasReadings, type.MaxValidityHours, type.NeedsApproval, type.Questions,
@@ -194,8 +198,17 @@ public static class PermitEndpoints
             CanIssue: person && issue && Issuable(p, type) && PermitRules.MayIssue(me, holderUser),
             CanSuspend: person && p.Status == PermitStatus.Issued && (issue || holderUser == me),
             CanClose: person && issue && (p.Status is PermitStatus.Issued or PermitStatus.Suspended) && PermitRules.MayIssue(me, holderUser),
-            CanCancel: (p.Status is PermitStatus.Requested or PermitStatus.Approved) && (p.RequestedById == me || approve || issue)));
+            CanCancel: (p.Status is PermitStatus.Requested or PermitStatus.Approved) && (p.RequestedById == me || approve || issue),
+            NeedsQualifications: needsQualifications,
+            ContractorNote: needsQualifications && p.HolderCompanyId is not null ? Translator.T(QualificationRules.ContractorNote) : null));
     }
+
+    /// <summary>
+    /// The permit type "has qualifications" (0.41.0): at least one qualification in its list is active (inactive and deleted ones are not checked
+    /// anywhere, so they don't make a type need a picked holder either). No query for a type with an empty list.
+    /// </summary>
+    private static async Task<bool> NeedsQualificationsAsync(CmmsDbContext db, PermitType type, CancellationToken ct) =>
+        type.QualificationIds is { Count: > 0 } ids && await db.Qualifications.AsNoTracking().AnyAsync(q => ids.Contains(q.Id) && q.IsActive, ct);
 
     /// <summary>The area of a work order's location: its top-level location on the site (C20).</summary>
     private static async Task<PermitPlace?> AreaAsync(CmmsDbContext db, Guid locationId, CancellationToken ct) =>
@@ -241,6 +254,9 @@ public static class PermitEndpoints
             if (company is not { IsContractor: true }) throw new DomainException(ContractorCompany);
             companyName = company.Name;
         }
+        // B2: a type that needs qualifications is held by a person from the list or a contractor company, never by a typed name.
+        if (input.HolderEmployeeId is null && input.HolderCompanyId is null && await NeedsQualificationsAsync(db, type, ct))
+            throw new DomainException(PermitRules.NameOnlyHolder);
         var holder = input.HolderName.Clean() ?? employee?.FullName ?? companyName;
         var phone = input.HolderPhone.Clean() ?? employee?.Phone.Clean();
         var description = input.Description.Clean();
@@ -340,6 +356,7 @@ public static class PermitEndpoints
 
             var (validTo, validityProblem) = PermitRules.Validity(now, ReadValidTo(form["validTo"]), type.MaxValidityHours);
             if (validityProblem is not null) throw new DomainException(validityProblem);
+            await CheckQualificationsAsync(db, p, type, now, validTo, tk);
 
             var wanted = new List<Wanted>
             {
@@ -368,6 +385,32 @@ public static class PermitEndpoints
             files.Keep();
             return Results.Ok(new { p.Id, p.Status, p.Round, p.IssuedAt, p.ValidTo });
         }, ct));
+    }
+
+    /// <summary>
+    /// 0.41.0: a permit type that needs qualifications is issued (and re-issued) to a holder from the list or a contractor company (B2), and only while
+    /// the holder employee and everyone assigned to the work hold each of them, on the organization's day of the issue and on the day the permit's
+    /// validity ends. A contractor company is not checked. Refuses with every gap named (no person twice for one qualification).
+    /// </summary>
+    private static async Task CheckQualificationsAsync(CmmsDbContext db, Permit p, PermitType type, DateTimeOffset now, DateTimeOffset validTo, CancellationToken ct)
+    {
+        if (!await NeedsQualificationsAsync(db, type, ct)) return;
+        if (p.HolderEmployeeId is null && p.HolderCompanyId is null) throw new DomainException(PermitRules.NameOnlyHolder);
+
+        var people = new List<Guid>();
+        if (p.HolderEmployeeId is { } holder) people.Add(holder);
+        people.AddRange(await db.WorkOrderAssignees.AsNoTracking().Where(a => a.WorkOrderId == p.WorkOrderId).Select(a => a.EmployeeId).ToListAsync(ct));
+        if (people.Count == 0) return;
+
+        var needs = await QualificationCheck.MergeAsync(db, [], [new PermitTypeNeed(type.Id, type.Name, type.NameAr, type.QualificationIds ?? [])], ct);
+        if (needs.Count == 0) return;
+        var zone = await OrganizationTime.ZoneOfAsync(db, ct);
+        var problems = new List<QualificationProblem>();
+        foreach (var day in new[] { OrganizationTime.Today(now, zone), OrganizationTime.Today(validTo, zone) }.Distinct())
+            foreach (var problem in (await QualificationCheck.CheckAsync(db, needs, people, day, ct)).Problems)
+                if (!problems.Any(x => x.EmployeeId == problem.EmployeeId && x.QualificationId == problem.QualificationId)) problems.Add(problem);
+        if (problems.Count > 0)
+            throw new DomainException(string.Format(QualificationRules.PermitIssue, string.Join("; ", problems.Select(x => x.IssueItem()))));
     }
 
     private static bool Issuable(Permit p, PermitType type) =>
