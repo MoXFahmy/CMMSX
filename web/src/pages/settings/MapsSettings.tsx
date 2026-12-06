@@ -67,7 +67,8 @@ export function MapsSettings() {
   useEffect(() => {
     if (!data) return;
     const incoming = fromSettings(data.settings);
-    setDraft((d) => reconcileDraft(d, loaded.current, incoming));
+    const prev = loaded.current; // read now: the updater may run after the ref is replaced
+    setDraft((d) => reconcileDraft(d, prev, incoming));
     loaded.current = incoming;
   }, [data]);
   const save = useMutation({

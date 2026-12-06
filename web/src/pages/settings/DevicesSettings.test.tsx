@@ -85,7 +85,7 @@ describe('Phones and devices (0.42.0)', () => {
     expect(ar.phones.lastSync).toBe('آخر مزامنة');
     expect(ar.phones.waiting).toBe('في انتظار الإرسال');
     expect(ar.phones.waitingChip).toBe('في انتظار الإرسال: {{n}}');
-    expect(ar.phones.notSyncedDays_other).toBe('لم تتم المزامنة منذ {{n}} أيام');
+    expect(ar.phones.notSyncedDays_few).toBe('لم تتم المزامنة منذ {{n}} أيام');
     expect(ar.phones.noGps).toBe('لا يمكن استخدام GPS (حدّث التطبيق)');
     expect(ar.phones.signOutConfirm).toBe('سيُسجَّل خروج الهاتف عند اتصاله التالي. التغييرات التي لم يرسلها تبقى عليه حتى يسجّل هذا الشخص الدخول مجدداً.');
   });
@@ -103,6 +103,11 @@ describe('day counts read right in both languages', () => {
     expect(arT('phones.notSyncedDays', { count: 2, n: 2 })).toBe('لم تتم المزامنة منذ يومين');
     expect(arT('phones.notSyncedDays', { count: 5, n: 5 })).toBe('لم تتم المزامنة منذ 5 أيام');
     expect(arT('phones.notSynced', { count: 1, n: 1 })).toBe('لم تتم المزامنة منذ أكثر من يوم');
+    expect(arT('phones.notSyncedDays', { count: 14, n: 14 })).toBe('لم تتم المزامنة منذ 14 يوماً');
+    expect(arT('phones.notSyncedDays', { count: 30, n: 30 })).toBe('لم تتم المزامنة منذ 30 يوماً');
+    expect(arT('phones.notSyncedDays', { count: 100, n: 100 })).toBe('لم تتم المزامنة منذ 100 يوم');
+    expect(arT('phones.notSynced', { count: 14, n: 14 })).toBe('لم تتم المزامنة منذ أكثر من 14 يوماً');
+    expect(arT('phones.notSynced', { count: 30, n: 30 })).toBe('لم تتم المزامنة منذ أكثر من 30 يوماً');
     expect(arT('phones.notSynced', { count: 5, n: 5 })).toBe('لم تتم المزامنة منذ أكثر من 5 أيام');
   });
   it('says Last used, as the per-person screen does', () => {

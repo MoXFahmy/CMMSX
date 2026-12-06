@@ -129,7 +129,7 @@ export function DevicesSettings() {
   if (notSynced) params.set('notSyncedDays', notSynced);
   if (term) params.set('search', term);
   const { data } = useQuery({ queryKey: ['devices', 'all', params.toString()], queryFn: () => get<Paged<DeviceRow>>(`/devices?${params}`) });
-  const { data: security } = useQuery({ queryKey: ['security-settings'], queryFn: () => get<{ oneSessionPerUser?: boolean }>('/settings/security'), retry: false, enabled: can(P.settingsManage) }); // the rule line needs settings.manage; without it the line is left out
+  const { data: security } = useQuery({ queryKey: ['security-settings'], queryFn: () => get<{ oneSessionPerUser?: boolean }>('/settings/security'), retry: false, enabled: can(P.settingsManage) }); // the rule line needs settings.manage (else a 403 on every visit), so without it the line is simply left out.
 
   const signOut = useMutation({
     mutationFn: (d: DeviceRow) => post(`/users/${d.userId}/devices/${d.id}/sign-out`),
