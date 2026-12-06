@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using FourC.Cmms.Api.Features;
@@ -265,6 +266,38 @@ public class ToolPlanTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Null(Str(Assert.Single(await PlannedToolsAsync(c, first)), "shortage"));
         await Ok(await AddToolAsync(c, first, r.Megger, 1, 1m));
         Assert.All(await PlannedToolsAsync(c, first), l => Assert.Equal(ShortText(day), Str(l, "shortage")));
+    }
+
+    /// <summary>
+    /// Spec §5: a store's demand and supply don't depend on who reads them. A reader limited to the first site sees the shortage on their job when the
+    /// second planned unit is on a work order at a site they can't see, planning from the same store on the same day; that work order stays hidden.
+    /// </summary>
+    [SkippableFact]
+    public async Task Shortage_counts_work_at_sites_the_reader_cannot_see()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var r = await RigAsync(units: 1);
+        var c = r.Org.Admin;
+        var away = Id(await Ok(await c.PostAsJsonAsync("/api/sites", new { code = "S2", name = "Away", isActive = true })));
+        var awayHall = Id(await Ok(await c.PostAsJsonAsync("/api/locations", new { siteId = away, code = "L2", name = "Away hall", type = "Building", criticality = "Medium", isActive = true })));
+        var day = Today.AddDays(2);
+        var here = await WorkAsync(r.Org, "Test motor here", day);
+        var there = Id(await Ok(await c.PostAsJsonAsync("/api/work-orders", new
+        {
+            title = "Test motor away", siteId = away, locationId = awayHall, type = "Corrective", priority = "Medium", plannedStart = Iso(day), assigneeIds = Array.Empty<Guid>(),
+        })));
+        await Ok(await AddToolAsync(c, here, r.Megger, 1, 1m));
+        await Ok(await AddToolAsync(c, there, r.Megger, 1, 1m, store: r.Store));
+        var local = await UserAsync(fx, c, "Maintenance Manager", siteIds: [r.Org.Site]);
+
+        // The away work order stays hidden from them, on its own and on the board.
+        Assert.Equal(HttpStatusCode.NotFound, (await local.Client.GetAsync($"/api/work-orders/{there}")).StatusCode);
+        var board = await BoardAsync(local.Client, Today, Today.AddDays(6));
+        Assert.DoesNotContain(new[] { "jobs", "earlier", "unscheduled" }.SelectMany(list => board.GetProperty(list).EnumerateArray()), j => Id(j) == there);
+        // Their own job: 2 planned against 1, on the work order's line and on the board's card, as the unlimited admin sees it.
+        Assert.Equal(ShortText(day), Str(Assert.Single(await PlannedToolsAsync(local.Client, here)), "shortage"));
+        Assert.Equal(ShortText(day), Str(Card(board, here), "toolText"));
+        Assert.Equal(ShortText(day), Str(Assert.Single(await PlannedToolsAsync(c, here)), "shortage"));
     }
 
     /// <summary>C37: planned tool cost is planned hours × quantity × rate, inside the planned total; without planned tools nothing changes.</summary>

@@ -269,6 +269,9 @@ public static class ToolPlan
     /// The shortage warnings of these jobs, each judged on the day given (its job day): "Short of {0} on {1}: {2} planned, {3} in {4}." in the reader's
     /// language, by job. Demand on a day is every active work order's lines of that tool at that store whose job day it is; supply is the store's units of
     /// the part that are in store (out or not). Never a refusal. A fixed number of queries whatever the number of jobs.
+    /// <para>Spec §5: a store's demand and supply don't depend on who reads them, so the two counting queries lift the site filter (the organization
+    /// filter stays): the other work orders' lines at every site, and the store's units whatever their site. The jobs asked about, their lines and the
+    /// names in the text stay under the reader's filter, and the text names only the reader's own line's part, day, counts and store.</para>
     /// </summary>
     public static async Task<ILookup<Guid, string>> ShortagesAsync(CmmsDbContext db, IReadOnlyCollection<(Guid WorkOrderId, DateOnly Day)> jobs, CancellationToken ct) =>
         (await ShortListAsync(db, jobs, ct)).DistinctBy(s => (s.WorkOrderId, s.Text)).ToLookup(s => s.WorkOrderId, s => s.Text);
@@ -285,12 +288,14 @@ public static class ToolPlan
         if (mine.Count == 0) return [];
         var partIds = mine.Select(l => l.PartId).Distinct().ToList();
         var storeIds = mine.Select(l => l.StoreId).Distinct().ToList();
-        // The other active work planning these tools at these stores, on whatever day; their job day is worked out below.
-        var others = await (from l in db.WorkOrderTools.AsNoTracking()
+        // The other active work planning these tools at these stores, on whatever day and at whatever site (spec §5; one lift for the whole query, so the
+        // joined work orders are read at every site too); their job day is worked out below. Only their counts reach the text.
+        var others = await (from l in db.WorkOrderTools.AllSites().AsNoTracking()
                             where partIds.Contains(l.PartId) && l.StoreId != null && storeIds.Contains(l.StoreId.Value) && !ids.Contains(l.WorkOrderId)
                             join w in db.WorkOrders.AsNoTracking().Where(w => Active.Contains(w.Status)) on l.WorkOrderId equals w.Id
                             select new { l.WorkOrderId, l.PartId, StoreId = l.StoreId!.Value, l.Quantity, w.PlannedStart, w.DueDate }).ToListAsync(ct);
-        var supply = (await db.Assets.AsNoTracking()
+        // The store's units in store, whatever their site (spec §5): counted only.
+        var supply = (await db.Assets.AllSites().AsNoTracking()
                 .Where(a => a.PartId != null && partIds.Contains(a.PartId.Value) && a.StoreId != null && storeIds.Contains(a.StoreId.Value)
                             && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.UnderRepair && a.ParentAssetId == null)
                 .GroupBy(a => new { PartId = a.PartId!.Value, StoreId = a.StoreId!.Value }).Select(g => new { g.Key.PartId, g.Key.StoreId, Units = g.Count() }).ToListAsync(ct))
