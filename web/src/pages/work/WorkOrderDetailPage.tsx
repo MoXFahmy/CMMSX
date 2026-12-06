@@ -221,7 +221,7 @@ export function WorkOrderDetailPage() {
                   <Field label={t('wo.description')}>{w.description}</Field>
                   {safety && <Field label={t('wo.safety')}>{safety}</Field>}
                 </Card>
-                {mapsOn(me) && <CheckIns workOrderId={w.id} />}
+                <CheckIns workOrderId={w.id} />
                 {(w.completedAt || w.completionNotes || w.signatures.length > 0) && (
                   <Card>
                     <Text component="h3" className="cmx-label" mb="sm">{t('wo.completed')}</Text>

@@ -12,7 +12,9 @@ export function chainageVisible(asset: { startChainageKm?: number | null; endCha
 }
 
 /** What the forms hold: the tapped spot, the chainage boxes ('' while empty) and whether the chosen asset is linear. */
-export type SpotForm = { spot: { lat: number; lng: number } | null; from: number | ''; to: number | ''; linear: boolean };
+export type SpotForm = { spot: { lat: number; lng: number } | null; from: number | ''; to: number | ''; linear: boolean;
+  /** The chosen asset could not be read (still loading, or the load failed): its chainage is kept as the form holds it, never cleared. */
+  assetUnknown?: boolean };
 
 const km = (v: number | ''): number | null => (v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 1000) / 1000);
 const degrees = (v: number): number => Number(v.toFixed(6));
@@ -24,8 +26,8 @@ export function spotBody(form: SpotForm, mapsOn: boolean): Record<string, unknow
     managesSpot: true,
     latitude: form.spot ? degrees(form.spot.lat) : null,
     longitude: form.spot ? degrees(form.spot.lng) : null,
-    chainageFromKm: form.linear ? km(form.from) : null,
-    chainageToKm: form.linear ? km(form.to) : null,
+    chainageFromKm: form.linear || form.assetUnknown ? km(form.from) : null,
+    chainageToKm: form.linear || form.assetUnknown ? km(form.to) : null,
   };
 }
 

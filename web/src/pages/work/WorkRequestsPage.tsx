@@ -170,6 +170,7 @@ export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
   };
   const { data: chosen, isLoading: chosenLoading } = useQuery({ queryKey: ['asset', form.values.assetId], queryFn: () => get<AssetDetail>(`/assets/${form.values.assetId}`), enabled: opened && on && !!form.values.assetId });
   const linear = chainageVisible(chosen, on);
+  const assetUnknown = !!form.values.assetId && !chosen; // loading, or the read failed: keep the chainage as it is
   useEffect(() => {
     if (!opened) return;
     setSpotNow(spot ?? null); setFrom(''); setTo('');
@@ -180,7 +181,7 @@ export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
   const submit = form.onSubmit(async (v) => {
     try {
       const r = await post<{ id: string; number: string }>('/work-requests', { ...v, requiredBy: toIsoDate(v.requiredBy), assetIsDown: !!v.assetId && v.assetIsDown,
-        ...spotBody({ spot: spotNow, from, to, linear }, on) });
+        ...spotBody({ spot: spotNow, from, to, linear, assetUnknown }, on) });
       notifySuccess(t('wr.submitted', { number: r.number }));
       await qc.invalidateQueries({ queryKey: ['work-requests'] }); await qc.invalidateQueries({ queryKey: ['dashboard'] });
       if (v.assetId && v.assetIsDown) { await qc.invalidateQueries({ queryKey: ['asset', v.assetId] }); await qc.invalidateQueries({ queryKey: ['assets'] }); }

@@ -93,6 +93,7 @@ export function WorkOrderFormPage() {
   // 0.42.0: chainage shows only when the chosen asset is linear.
   const { data: chosen, isLoading: chosenLoading } = useQuery({ queryKey: ['asset', form.values.assetId], queryFn: () => get<AssetDetail>(`/assets/${form.values.assetId}`), enabled: on && !!form.values.assetId });
   const linear = chainageVisible(chosen, on);
+  const assetUnknown = !!form.values.assetId && !chosen; // loading, or the read failed: keep the chainage as it is
   const { data: teams } = useTeams(form.values.siteId);
   // Who can be put on the job (0.41.0): a saved work order is checked by its own plan, new work by its template, asset and site, on the planned day.
   const check = useMemo(() => ({
@@ -178,7 +179,7 @@ export function WorkOrderFormPage() {
       managesContract: true, // and the contract (0.17.0)
       managesCostCentre: true, // and the cost centre (0.20.0); empty on a new one takes the asset's or location's
       // 0.42.0: the spot and chainage, while maps are on (otherwise a saved spot stays as it is).
-      ...spotBody({ spot: spotLat !== null && spotLng !== null ? { lat: spotLat, lng: spotLng } : null, from: chainageFrom, to: chainageTo, linear }, on),
+      ...spotBody({ spot: spotLat !== null && spotLng !== null ? { lat: spotLat, lng: spotLng } : null, from: chainageFrom, to: chainageTo, linear, assetUnknown }, on),
     };
     try {
       const r = editing ? await put<{ id: string; qualificationWarnings?: string[] }>(`/work-orders/${id}`, body) : await post<{ id: string; number: string; skippedIsolationPoints?: number }>('/work-orders', body);

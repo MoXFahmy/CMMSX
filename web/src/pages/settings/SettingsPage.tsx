@@ -191,6 +191,7 @@ function OrganizationSettings() {
     </SimpleGrid>
   );
   return (
+    <>
     <form onSubmit={submit}>
       <Stack maw={760}>
         <Card><Stack>
@@ -209,7 +210,6 @@ function OrganizationSettings() {
             </Input.Wrapper>
           </SimpleGrid>
         </Stack></Card>
-        <MapsSettings />
         <Card><Stack>
           <div><Title order={5}>{t('settings.terminology')}</Title><Text c="dimmed" fz="sm">{t('settings.terminologyHint')}</Text></div>
           {termRow('site', 'sites')}{termRow('location', 'locations')}{termRow('asset', 'assets')}
@@ -286,6 +286,9 @@ function OrganizationSettings() {
         )}
       </Stack>
     </form>
+    {/* Outside the form: its own Save (and Enter in its box) must never submit the Organization form around it. */}
+    <Stack maw={760} mt="md"><MapsSettings /></Stack>
+    </>
   );
 }
 

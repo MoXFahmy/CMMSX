@@ -7,7 +7,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { get, post } from '@/api/client';
 import type { DeviceRow, Paged } from '@/api/types';
-import { useAuth } from '@/auth/AuthContext';
+import { P, useAuth } from '@/auth/AuthContext';
 import { ForceOutModal } from '@/components/ForceOutModal';
 import { countryName } from '@/components/countryName';
 import { fromNow, notifyError, notifySuccess } from '@/components/utils';
@@ -81,7 +81,7 @@ export function DevicesView({ rows, now, zone, oneSession, onSignOut, onEverywhe
                         {!d.lastSyncAt && <Badge size="sm" variant="light" color="red" data-testid="sync-chip" data-level="red">{t('settings.never')}</Badge>}
                         {d.lastSyncAt && sync.level !== 'ok' && (
                           <Badge size="sm" variant="light" color={sync.level === 'red' ? 'red' : 'orange'} data-testid="sync-chip" data-level={sync.level}>
-                            {t('phones.notSyncedDays', { n: sync.days })}
+                            {t('phones.notSyncedDays', { count: sync.days, n: sync.days })}
                           </Badge>
                         )}
                       </Table.Td>
@@ -113,7 +113,7 @@ export function DevicesView({ rows, now, zone, oneSession, onSignOut, onEverywhe
 /** Settings › Phones and devices: every signed-in phone and browser of the organization, with how its sync is doing. */
 export function DevicesSettings() {
   const { t } = useTranslation();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const qc = useQueryClient();
   const { zone } = useOrgTime();
   const [appOnly, setAppOnly] = useState(false);
@@ -129,7 +129,7 @@ export function DevicesSettings() {
   if (notSynced) params.set('notSyncedDays', notSynced);
   if (term) params.set('search', term);
   const { data } = useQuery({ queryKey: ['devices', 'all', params.toString()], queryFn: () => get<Paged<DeviceRow>>(`/devices?${params}`) });
-  const { data: security } = useQuery({ queryKey: ['security-settings'], queryFn: () => get<{ oneSessionPerUser?: boolean }>('/settings/security'), retry: false });
+  const { data: security } = useQuery({ queryKey: ['security-settings'], queryFn: () => get<{ oneSessionPerUser?: boolean }>('/settings/security'), retry: false, enabled: can(P.settingsManage) }); // the rule line needs settings.manage; without it the line is left out
 
   const signOut = useMutation({
     mutationFn: (d: DeviceRow) => post(`/users/${d.userId}/devices/${d.id}/sign-out`),
@@ -147,8 +147,8 @@ export function DevicesSettings() {
     <Stack maw={1200}>
       <Group align="flex-end" gap="md">
         <TextInput label={t('phones.search')} placeholder={t('phones.search')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
-        <Select label={t('phones.notSynced', { n: '…' })} placeholder={t('common.all')} clearable w={300} value={notSynced} onChange={setNotSynced}
-          data={NOT_SYNCED.map((n) => ({ value: n, label: t('phones.notSynced', { n }) }))} />
+        <Select label={t('phones.lastSync')} placeholder={t('common.all')} clearable w={300} value={notSynced} onChange={setNotSynced}
+          data={NOT_SYNCED.map((n) => ({ value: n, label: t('phones.notSynced', { count: Number(n), n }) }))} />
         <Switch label={t('phones.appOnly')} checked={appOnly} onChange={(e) => setAppOnly(e.currentTarget.checked)} mb={6} />
       </Group>
       <DevicesView rows={rows} now={Date.now()} zone={zone} oneSession={security?.oneSessionPerUser}

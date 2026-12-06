@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, Group, NumberInput, Stack, Switch, Title } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +22,12 @@ export function radiusProblem(v: number | ''): true | null {
 
 const fromSettings = (s: TenantSettings | undefined): MapsDraft => ({ ...DEFAULT, ...(s?.maps ?? {}) });
 
+/** Fresh settings arrived: follow them while the card is untouched (the draft is what was last loaded); keep what was typed otherwise. */
+export function reconcileDraft(draft: MapsDraft, loaded: MapsDraft, incoming: MapsDraft): MapsDraft {
+  const same = draft.on === loaded.on && draft.checkIn === loaded.checkIn && draft.checkInRadiusM === loaded.checkInRadiusM;
+  return same ? incoming : draft;
+}
+
 /** The body to save: the settings just read with only `maps` replaced. */
 export function mapsBody(fresh: { name: string; settings: Partial<TenantSettings> }, draft: { on: boolean; checkIn: boolean; checkInRadiusM: number }) {
   return { name: fresh.name, settings: { ...fresh.settings, maps: { on: draft.on, checkIn: draft.checkIn, checkInRadiusM: draft.checkInRadiusM } } };
@@ -42,7 +48,8 @@ export function MapsSettingsView({ draft, editable, busy, onChange, onSave }: {
           checked={draft.checkIn} onChange={(e) => onChange({ ...draft, checkIn: e.currentTarget.checked })} />
         <NumberInput label={t('mapsSettings.radius')} min={MIN} max={MAX} step={10} allowDecimal={false} clampBehavior="none" w={220} disabled={!editable}
           value={draft.checkInRadiusM} error={bad ? t('mapsSettings.radiusRange') : undefined}
-          onChange={(v) => onChange({ ...draft, checkInRadiusM: typeof v === 'number' ? v : '' })} />
+          onChange={(v) => onChange({ ...draft, checkInRadiusM: typeof v === 'number' ? v : '' })}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (editable && !bad && !busy) onSave(); } }} />
         {editable && <Group><Button type="button" loading={busy} disabled={!!bad} onClick={onSave}>{t('common.save')}</Button></Group>}
       </Stack>
     </Card>
@@ -56,7 +63,13 @@ export function MapsSettings() {
   const { t } = useTranslation();
   const { data } = useQuery({ queryKey: ['settings'], queryFn: () => get<Doc>('/settings') });
   const [draft, setDraft] = useState<MapsDraft>(() => fromSettings(data?.settings));
-  useEffect(() => { if (data) setDraft(fromSettings(data.settings)); }, [data]);
+  const loaded = useRef<MapsDraft>(fromSettings(data?.settings));
+  useEffect(() => {
+    if (!data) return;
+    const incoming = fromSettings(data.settings);
+    setDraft((d) => reconcileDraft(d, loaded.current, incoming));
+    loaded.current = incoming;
+  }, [data]);
   const save = useMutation({
     mutationFn: async () => {
       const fresh = await get<Doc>('/settings');

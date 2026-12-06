@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import '@/i18n';
+import i18n from '@/i18n';
 import ar from '@/locales/ar.json';
 import { renderHtml, withoutStyles } from '@/test/render';
 import type { DeviceRow } from '@/api/types';
@@ -20,7 +20,7 @@ const chip = (html: string, id: string) => html.match(new RegExp(`<[^>]*data-tes
 describe('Phones and devices (0.42.0)', () => {
   it('lists the columns', () => {
     const html = view([row()]);
-    for (const h of ['Person', 'Device', 'App version', 'View version', 'Signed in', 'Last seen', 'Last sync', 'Waiting to send', 'Notifications', 'Country']) expect(html).toContain(h);
+    for (const h of ['Person', 'Device', 'App version', 'View version', 'Signed in', 'Last used', 'Last sync', 'Waiting to send', 'Notifications', 'Country']) expect(html).toContain(h);
     expect(html).toContain('Karim Fathy');
     expect(html).toContain('Android app 0.42.0');
   });
@@ -85,8 +85,28 @@ describe('Phones and devices (0.42.0)', () => {
     expect(ar.phones.lastSync).toBe('آخر مزامنة');
     expect(ar.phones.waiting).toBe('في انتظار الإرسال');
     expect(ar.phones.waitingChip).toBe('في انتظار الإرسال: {{n}}');
-    expect(ar.phones.notSyncedDays).toBe('لم تتم المزامنة منذ {{n}} أيام');
+    expect(ar.phones.notSyncedDays_other).toBe('لم تتم المزامنة منذ {{n}} أيام');
     expect(ar.phones.noGps).toBe('لا يمكن استخدام GPS (حدّث التطبيق)');
     expect(ar.phones.signOutConfirm).toBe('سيُسجَّل خروج الهاتف عند اتصاله التالي. التغييرات التي لم يرسلها تبقى عليه حتى يسجّل هذا الشخص الدخول مجدداً.');
+  });
+});
+
+describe('day counts read right in both languages', () => {
+  const en = i18n.getFixedT('en');
+  const arT = i18n.getFixedT('ar');
+  it('uses the singular for 1 and the plural from 2', () => {
+    expect(en('phones.notSyncedDays', { count: 1, n: 1 })).toBe('Not synced for 1 day');
+    expect(en('phones.notSyncedDays', { count: 2, n: 2 })).toBe('Not synced for 2 days');
+    expect(en('phones.notSyncedDays', { count: 5, n: 5 })).toBe('Not synced for 5 days');
+    expect(en('phones.notSynced', { count: 1, n: 1 })).toBe('Not synced for more than 1 day');
+    expect(arT('phones.notSyncedDays', { count: 1, n: 1 })).toBe('لم تتم المزامنة منذ يوم');
+    expect(arT('phones.notSyncedDays', { count: 2, n: 2 })).toBe('لم تتم المزامنة منذ يومين');
+    expect(arT('phones.notSyncedDays', { count: 5, n: 5 })).toBe('لم تتم المزامنة منذ 5 أيام');
+    expect(arT('phones.notSynced', { count: 1, n: 1 })).toBe('لم تتم المزامنة منذ أكثر من يوم');
+    expect(arT('phones.notSynced', { count: 5, n: 5 })).toBe('لم تتم المزامنة منذ أكثر من 5 أيام');
+  });
+  it('says Last used, as the per-person screen does', () => {
+    expect(en('phones.lastSeen')).toBe('Last used');
+    expect(arT('phones.lastSeen')).toBe('آخر استخدام');
   });
 });

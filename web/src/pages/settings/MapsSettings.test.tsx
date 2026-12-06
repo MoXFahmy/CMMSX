@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@/i18n';
 import ar from '@/locales/ar.json';
 import { renderHtml, renderSeeded, withoutStyles } from '@/test/render';
-import { MapsSettings, MapsSettingsView, mapsBody, radiusProblem } from './MapsSettings';
+import { MapsSettings, MapsSettingsView, mapsBody, radiusProblem, reconcileDraft } from './MapsSettings';
 import { organizationBody } from './organizationBody';
 
 /** 0.42.0 (§9): Settings › Organization › Maps. */
@@ -77,5 +77,17 @@ describe('the Organization form keeps the Maps card (F7)', () => {
     const body = organizationBody(loaded, now);
     expect(body.settings).toMatchObject({ currency: 'EGP', emailEnabled: true, disabledEmails: ['a'], emailRecipients: { x: ['y'] }, maps: { on: true, checkIn: true, checkInRadiusM: 300 } });
     expect(body.name).toBe('Org');
+  });
+});
+
+describe('the Maps draft against fresh data', () => {
+  const stored = { on: false, checkIn: false, checkInRadiusM: 200 as number | '' };
+  const refreshed = { on: true, checkIn: false, checkInRadiusM: 200 as number | '' };
+  it('follows the stored values while untouched', () => {
+    expect(reconcileDraft(stored, stored, refreshed)).toEqual(refreshed);
+  });
+  it('keeps what was typed when the settings reload under it', () => {
+    const typed = { ...stored, checkInRadiusM: 350 };
+    expect(reconcileDraft(typed, stored, refreshed)).toEqual(typed);
   });
 });

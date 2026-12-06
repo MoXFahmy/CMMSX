@@ -34,6 +34,11 @@ describe('chainage and the spot on work (0.42.0)', () => {
     expect(spotBody({ spot: null, from: 3.1234567, to: '', linear: true }, true)).toMatchObject({ chainageFromKm: 3.123 });
   });
 
+  it('keeps the chainage it holds when the asset could not be loaded, so a failed load never clears it', () => {
+    expect(spotBody({ spot: null, from: 3.1, to: 3.4, linear: false, assetUnknown: true }, true)).toMatchObject({ managesSpot: true, chainageFromKm: 3.1, chainageToKm: 3.4 });
+    expect(spotBody({ spot: null, from: 3.1, to: 3.4, linear: false, assetUnknown: false }, true)).toMatchObject({ chainageFromKm: null, chainageToKm: null });
+  });
+
   it('writes a point as "At 7.250 km" and a stretch with its length', () => {
     expect(chainageText(7.25, null, en)).toBe('At 7.250 km');
     expect(chainageText(3.1, 3.4, en)).toBe('3.100–3.400 km (300 m)');
@@ -46,6 +51,8 @@ describe('chainage and the spot on work (0.42.0)', () => {
     expect(chainageText(3.1, 3.4, t)).toBe('3.100–3.400 كم (300 م)');
     expect(ar.map.markedOnMap).toBe('محدّد على الخريطة');
     expect(ar.map.chainageTip).toBe('المسافة على امتداد الخط من بدايته، بالكيلومتر.');
+    expect(ar.map.chainageFrom).toBe('البداية');
+    expect(ar.map.chainageTo).toBe('النهاية');
     expect(ar.map.chainageKm).toBe('المسافة على الخط (كم)');
     expect(ar.map.showOnMap).toBe('إظهار على الخريطة');
   });
