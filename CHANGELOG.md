@@ -9,8 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); num
 Qualifications, crews and tools. CMX now keeps **who is licensed or trained to do what**, checks it when people are put on work and on permits, lets a manager add
 a **whole team** to a job and log hours for a **whole crew**, and **lends tools out of the crib by the hour**, charging the hours to the job. **Nothing
 changes for an organization until it sets this up**: with no qualifications, crew types or tool parts, every screen, list and figure is as in 0.40.0. The
-update adds the tables and columns for all of this in the migration `Qualifications0410`, applied when the new version starts. There are no new permissions,
-stack parameters or secrets. Guide: [docs/QUALIFICATIONS_CREWS_AND_TOOLS.md](docs/QUALIFICATIONS_CREWS_AND_TOOLS.md); endpoints:
+update adds the tables and columns for all of this in the migration `Qualifications0410`, applied when the new version starts. The migration is additive: it
+adds no rows, its new columns on existing tables are nullable or default to off (the two flags `AddTeamMembers` and `IsTool` default to false), and nothing is rewritten. There are no new
+permissions, no new stack parameters and no new secrets. Guide: [docs/QUALIFICATIONS_CREWS_AND_TOOLS.md](docs/QUALIFICATIONS_CREWS_AND_TOOLS.md); endpoints:
 [docs/API.md](docs/API.md#qualifications-crews-and-tools-0410).
 
 ### For administrators
@@ -26,6 +27,11 @@ stack parameters or secrets. Guide: [docs/QUALIFICATIONS_CREWS_AND_TOOLS.md](doc
   the job's site on the job. A PM schedule can do the same for every work order it makes.
 - **Tools.** Mark a serial part as a tool, set its hourly charge, and use **Inventory › Tools** to check units out, return them, mark them lost and change the hours of a
   return. A work template and a work order can **plan tools**; CMX warns when a day plans more units at a store than it has.
+- **Reminder settings (optional).** A background job sends the qualification and overdue-tool messages. It is on by default and can be changed in the app's
+  configuration: `Reminders:AutoRun` (default `true`; `false` turns it off) and `Reminders:IntervalMinutes` (default `15`, at least 1). It starts two minutes
+  after the app starts (`Reminders:StartDelaySeconds`, default 120). These are app settings, not stack parameters.
+- **Two e-mails, with fixed recipients** (not in the notification settings grid): "Your {qualification} ends on {date}." / "Your {qualification} ended on {date}." to the person's own user, and
+  "{tool} ({unit}) was due back at {time}. Please return it." to the holder's user, or the person who checked the tool out when the holder has no user. Each also goes as a phone message.
 - **Two new reports:** **Expiring qualifications** and **Tool use**. **Two new bell lines:** qualifications ending, and tools overdue.
 - **Demo Suit** now includes four qualifications, three electricians (valid, ending in 10 days, ended), an electrical crew, an insulation tester tool with a returned and an overdue checkout.
 

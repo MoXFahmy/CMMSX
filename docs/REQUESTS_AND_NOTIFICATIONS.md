@@ -130,7 +130,7 @@ Guide: [QUALIFICATIONS_CREWS_AND_TOOLS.md](QUALIFICATIONS_CREWS_AND_TOOLS.md). T
 | A qualification ended in the last 7 days | The person | "Your {qualification} ended on {date}." Once for each end date. Not sent when a renewal covers today. |
 | A tool is past its due-back time | The person who has it | "{tool} was due back at {time}. Please return it." Once for each checkout. |
 
-A check runs every 15 minutes.
+A check runs every 15 minutes by default.
 
 **The bell** has two new lines:
 

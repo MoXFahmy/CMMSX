@@ -68,7 +68,7 @@ A record shows one of these states for the day:
 
 ### Reminders and the bell
 
-A background check runs every 15 minutes:
+A background check runs every 15 minutes by default (`Reminders:IntervalMinutes`):
 
 - **Early reminder.** When a record is within its reminder days of ending, the person is told by e-mail and by a phone message to their own user: "Your {qualification} ends on {date}."
 - **Ended.** The day after it ended, and for up to 7 days after, the person is told: "Your {qualification} ended on {date}." A person who has already renewed is not told.
@@ -203,7 +203,7 @@ with "-F" added. Scrapped serial numbers still count, so the old number can't be
 
 ### Overdue tools
 
-A check runs every 15 minutes. When a tool is past its due time, the holder is told once: "{tool} was due back at {time}. Please return it." They get an e-mail
+A check runs every 15 minutes by default. When a tool is past its due time, the holder is told once: "{tool} was due back at {time}. Please return it." They get an e-mail
 and a phone message. The bell shows **N tools are overdue** to people who can see inventory.
 
 ### Planned tools and shortages

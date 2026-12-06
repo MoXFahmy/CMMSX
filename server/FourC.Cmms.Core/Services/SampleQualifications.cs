@@ -160,11 +160,14 @@ public static class SampleQualifications
 
         // The other is out and a day late, on a job that is still running.
         var running = await db.WorkOrders.Where(w => w.SiteId == store.SiteId && (w.Status == WorkOrderStatus.InProgress || w.Status == WorkOrderStatus.Open)).OrderByDescending(w => w.Status).ThenByDescending(w => w.CreatedAt).FirstOrDefaultAsync(ct);
-        var late = now.AddHours(-20);
+        // Due back yesterday at 16:00 in the organization's day (the day before today's local date), so it reads "yesterday" whatever the hour.
+        var zone = Sla.Zone(settings.TimeZone);
+        var yesterdayLocal = DateTime.SpecifyKind(today.AddDays(-1).ToDateTime(new TimeOnly(16, 0)), DateTimeKind.Unspecified);
+        var late = new DateTimeOffset(yesterdayLocal, zone.GetUtcOffset(yesterdayLocal));
         db.ToolCheckouts.Add(new ToolCheckout
         {
             UnitId = units[1].Id, PartId = part.Id, StoreId = store.Id, SiteId = store.SiteId, EmployeeId = (people.Count > 1 ? people[1] : holder)?.Id, WorkOrderId = running?.Id,
-            OutAt = now.AddHours(-44), OutByName = Crib, DueBackAt = late, Rate = rate,
+            OutAt = late.AddHours(-6), OutByName = Crib, DueBackAt = late, Rate = rate,
         });
         return made + 1; // the overdue checkout
     }

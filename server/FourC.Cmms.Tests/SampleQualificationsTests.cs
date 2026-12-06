@@ -114,7 +114,8 @@ public class SampleQualificationsTests(ApiFixture fx) : IClassFixture<ApiFixture
         // The ended electrician can't be put on electrical work: the sample pump's plan needs the ELEC permit.
         var pump = await DbAsync(fx, async db =>
         {
-            var assetId = await db.AssetSafetyItems.IgnoreQueryFilters().Where(i => i.TenantId == o.Tenant && i.PermitTypeId != null).Select(i => i.AssetId).FirstAsync();
+            var elecType = await db.PermitTypes.IgnoreQueryFilters().Where(t => t.TenantId == o.Tenant && t.Code == "ELEC").Select(t => t.Id).SingleAsync();
+            var assetId = await db.AssetSafetyItems.IgnoreQueryFilters().Where(i => i.TenantId == o.Tenant && i.PermitTypeId == elecType).Select(i => i.AssetId).FirstAsync();
             return await db.Assets.IgnoreQueryFilters().Where(a => a.Id == assetId).Select(a => new { a.Id, a.SiteId }).SingleAsync();
         });
         var refused = await o.Admin.PostAsJsonAsync("/api/work-orders", new
