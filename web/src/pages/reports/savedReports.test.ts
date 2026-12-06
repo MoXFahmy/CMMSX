@@ -91,7 +91,7 @@ describe('choices of the report view', () => {
   const view = { hasRange: true, preset: 'last90', from: '2026-09-06', to: '2026-12-04', siteId: 's1', groupBy: 'month', days: '180', assetId: '', year: '', components: '', costCentreId: '', assetGroupId: '', categoryId: '' };
 
   it('save a preset instead of its dates', () => {
-    expect(choicesFromView(view)).toEqual<ReportChoices>({ preset: 'last90', from: null, to: null, siteId: 's1', groupBy: 'month', days: 180, assetId: null, year: null, components: null, costCentreId: null, assetGroupId: null, categoryId: null });
+    expect(choicesFromView(view)).toEqual<ReportChoices>({ preset: 'last90', from: null, to: null, siteId: 's1', groupBy: 'month', days: 180, assetId: null, year: null, components: null, costCentreId: null, assetGroupId: null, categoryId: null, tradeId: null, showEnded: null });
   });
 
   it('save the dates when the period is custom, and no period for a report without one', () => {

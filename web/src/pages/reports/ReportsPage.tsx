@@ -6,9 +6,9 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type DataTableSortStatus } from 'mantine-datatable';
 import dayjs from 'dayjs';
-import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconMailForward, IconPackage, IconPrinter, IconSearch, IconShieldLock, IconShoppingCart, IconTool } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBox, IconChartBar, IconChartLine, IconCoin, IconDeviceFloppy, IconDownload, IconMailForward, IconPackage, IconPrinter, IconSearch, IconShieldLock, IconShoppingCart, IconTool, IconUsers } from '@tabler/icons-react';
 import { get } from '@/api/client';
-import type { AssetDetail, Category, ReportDef, ReportResult } from '@/api/types';
+import type { AssetDetail, Category, Lookup, ReportDef, ReportResult } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { pick } from '@/components/bilingual';
@@ -30,8 +30,9 @@ import { ReportColumnPicker } from './ReportColumnPicker';
 import { SaveReportModal } from './SaveReportModal';
 import { SavedReportsSection } from './SavedReportsSection';
 import { choicesFromView, shownColumns } from './savedReports';
+import { choiceSelect, showEndedArg, showEndedTicked } from '../people/qualifications';
 
-const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart, Safety: IconShieldLock };
+const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart, Safety: IconShieldLock, People: IconUsers };
 
 export function ReportsPage() {
   const { t } = useTranslation();
@@ -96,17 +97,22 @@ export function ReportViewPage() {
   // 0.14.0: one asset (with its components) and a year.
   const assetParam = def?.params.find((x) => x.type === 'asset');
   const yearParam = def?.params.find((x) => x.type === 'year');
-  const boolParam = def?.params.find((x) => x.type === 'bool');
+  const boolParam = def?.params.find((x) => x.type === 'bool' && x.name !== 'showEnded');
+  // 0.41.0 (Expiring qualifications): "Show ended" is ticked unless the address says 'false' (the report's own default is to show them), and a trade.
+  const showEndedParam = def?.params.find((x) => x.name === 'showEnded');
+  const tradeParam = def?.params.find((x) => x.type === 'trade');
+  const { data: trades } = useQuery({ queryKey: ['trades'], queryFn: () => get<Lookup[]>('/trades'), enabled: !!tradeParam });
   const costCentreParam = def?.params.find((x) => x.type === 'costCentre');
   const groupParam2 = def?.params.find((x) => x.type === 'assetGroup');
   const { data: assetGroups } = useAssetGroups(!!groupParam2);
   // 0.39.0: an asset category (the failure modes report).
   const categoryParam = def?.params.find((x) => x.type === 'category');
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/asset-categories'), enabled: !!categoryParam });
-  const q = { from: has('range') ? from : undefined, to: has('range') ? to : undefined, siteId: has('siteId') ? p('siteId') || undefined : undefined, groupBy: p('groupBy') || (groupParam?.default as string | undefined), days: p('days') || (daysParam?.default as number | undefined),
+  const q = { from: has('range') ? from : undefined, to: has('range') ? to : undefined, siteId: has('siteId') ? p('siteId') || undefined : undefined, groupBy: p('groupBy') || (groupParam?.default as string | undefined), days: p('days') || (daysParam?.default as number | string | undefined),
     assetId: assetParam ? p('assetId') || undefined : undefined, year: yearParam ? p('year') || String(dayjs().year()) : undefined,
     components: boolParam ? p('components') || undefined : undefined, costCentreId: costCentreParam ? p('costCentreId') || undefined : undefined, assetGroupId: groupParam2 ? p('assetGroupId') || undefined : undefined,
-    categoryId: categoryParam ? p('categoryId') || undefined : undefined };
+    categoryId: categoryParam ? p('categoryId') || undefined : undefined,
+    tradeId: tradeParam ? p('tradeId') || undefined : undefined, showEnded: showEndedParam ? showEndedArg(showEndedTicked(p('showEnded'))) : undefined };
   const chosenCategory = categories?.find((c) => c.id === q.categoryId);
   const needsAsset = !!assetParam && !q.assetId;
   // 0.36.0: the columns shown (null = all), kept in the address as ?cols=a,b, and "Save as…".
@@ -150,7 +156,7 @@ export function ReportViewPage() {
       {data && (
         <SaveReportModal opened={saving} onClose={() => setSaving(false)} reportKey={key} columns={chosenCols ? shownColumns(data.columns, chosenCols).map((c) => c.key) : null} total={data.columns.length} canShare={can(P.dashboardsManage)}
           choices={choicesFromView({ hasRange: has('range'), preset, from, to, siteId: has('siteId') ? p('siteId') : '', groupBy: q.groupBy, days: q.days, assetId: q.assetId, year: p('year'),
-            components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId, categoryId: q.categoryId })} />
+            components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId, categoryId: q.categoryId, tradeId: q.tradeId, showEnded: q.showEnded })} />
       )}
       {def && (def.params.length > 0) && (
         <Card p="sm" mb="md" className="no-print">
@@ -170,9 +176,15 @@ export function ReportViewPage() {
               title={t('costCentres.withChildren')} />}
             {groupParam && <Select label={t('rep.groupBy')} w={180} allowDeselect={false} data={groupParam.options ?? []} value={q.groupBy ?? null} onChange={(v) => { setSort(NONE); set({ groupBy: v }); }} />}
             {assetParam && place.asset}
+            {tradeParam && <Select label={t('rep.trade')} placeholder={t('common.all')} w={200} clearable searchable
+              data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} value={q.tradeId ?? null} onChange={(v) => set({ tradeId: v })} />}
             {boolParam && <Switch label={t('rep.withComponents')} checked={q.components === 'true'} onChange={(e) => set({ components: e.currentTarget.checked ? 'true' : null })} mb={8} />}
             {yearParam && <NumberInput label={t('rep.year')} w={120} min={2000} max={2100} value={Number(q.year)} onChange={(v) => set({ year: v ? String(v) : null })} />}
-            {daysParam && <NumberInput label={t('rep.idleDays')} w={140} min={1} max={3650} value={Number(q.days)} onChange={(v) => set({ days: v ? String(v) : null })} />}
+            {daysParam?.type === 'select' && <Select label={t('rep.endsWithin')} w={160} allowDeselect={false}
+              data={choiceSelect(daysParam, q.days === undefined ? null : String(q.days)).data.map((o) => ({ value: o.value, label: t('rep.daysN', { n: o.value }) }))}
+              value={choiceSelect(daysParam, q.days === undefined ? null : String(q.days)).value} onChange={(v) => set({ days: v === String(daysParam.default) ? null : v })} />}
+            {showEndedParam && <Switch label={t('rep.showEnded')} checked={showEndedTicked(p('showEnded'))} onChange={(e) => set({ showEnded: e.currentTarget.checked ? null : 'false' })} mb={8} />}
+            {daysParam && daysParam.type !== 'select' && <NumberInput label={t('rep.idleDays')} w={140} min={1} max={3650} value={Number(q.days)} onChange={(v) => set({ days: v ? String(v) : null })} />}
           </Group>
         </Card>
       )}
@@ -186,7 +198,8 @@ export function ReportViewPage() {
           <div className="print-only"><PrintHeader title={data.title}
             lines={[...(data.subtitle ? [data.subtitle] : []), ...printFilters(def!, q, { site: h?.sites.find((s) => s.id === q.siteId)?.name,
               asset: chosenAsset ? `${chosenAsset.assetNumber} · ${chosenAsset.name}` : undefined,
-              costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name, category: chosenCategory ? pick(chosenCategory.name, chosenCategory.nameAr) : undefined }, t)]} /></div>
+              costCentre: (centres ?? []).find((c) => c.id === q.costCentreId)?.path, assetGroup: assetGroups?.find((g) => g.id === q.assetGroupId)?.name, category: chosenCategory ? pick(chosenCategory.name, chosenCategory.nameAr) : undefined,
+              trade: trades?.find((x) => x.id === q.tradeId)?.name }, t)]} /></div>
           <ReportKpis summary={data.summary} fmt={fmt} />
           {/* 0.31.0: the per-bar Flagged column counts the bar's breakdowns; "Flagged, still to check" counts all work finished in the period. */}
           {data.key === 'failure-pareto' && data.columns.some((c) => c.key === 'flagged') && <Text fz="xs" c="dimmed">{t('codeCheck.paretoHelp')}</Text>}

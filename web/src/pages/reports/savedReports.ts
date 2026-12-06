@@ -4,6 +4,8 @@ import { del, get, post, put } from '@/api/client';
 export type ReportChoices = {
   preset?: string | null; from?: string | null; to?: string | null; siteId?: string | null; groupBy?: string | null; days?: number | null; assetId?: string | null;
   year?: number | null; components?: boolean | null; costCentreId?: string | null; assetGroupId?: string | null; categoryId?: string | null;
+  /** 0.41.0 (Expiring qualifications): a trade, and false = ended ones left out (ticked is the report's default and is not kept). */
+  tradeId?: string | null; showEnded?: boolean | null;
 };
 
 export type SavedReport = {
@@ -66,7 +68,7 @@ export function shownColumns<T extends { key: string }>(columns: T[], chosen: st
 /** What the report view has chosen, as it holds it: text boxes, the empty string for "not chosen". */
 export type ViewChoices = {
   hasRange: boolean; preset: string; from: string; to: string; siteId?: string; groupBy?: string; days?: string | number; assetId?: string; year?: string;
-  components?: string; costCentreId?: string; assetGroupId?: string; categoryId?: string;
+  components?: string; costCentreId?: string; assetGroupId?: string; categoryId?: string; tradeId?: string; showEnded?: string;
 };
 
 /** The choices to save from the view: a preset instead of its dates; anything not chosen is left out. */
@@ -79,6 +81,7 @@ export function choicesFromView(v: ViewChoices): ReportChoices {
     to: v.hasRange && !v.preset ? text(v.to) : null,
     siteId: text(v.siteId), groupBy: text(v.groupBy), days: num(v.days), assetId: text(v.assetId), year: num(v.year),
     components: v.components === 'true' ? true : null, costCentreId: text(v.costCentreId), assetGroupId: text(v.assetGroupId), categoryId: text(v.categoryId),
+    tradeId: text(v.tradeId), showEnded: v.showEnded === 'false' ? false : null,
   };
 }
 
@@ -89,6 +92,9 @@ export function paramsFromChoices(c: ReportChoices): Record<string, string> {
   if (c.preset) add('preset', c.preset); else { add('from', c.from); add('to', c.to); }
   add('siteId', c.siteId); add('groupBy', c.groupBy); add('days', c.days); add('assetId', c.assetId); add('year', c.year);
   add('components', c.components); add('costCentreId', c.costCentreId); add('assetGroupId', c.assetGroupId); add('categoryId', c.categoryId);
+  add('tradeId', c.tradeId);
+  // Unlike the others, false is the choice worth keeping: show-ended is ticked unless the address says 'false'.
+  if (c.showEnded === false) out.showEnded = 'false';
   return out;
 }
 

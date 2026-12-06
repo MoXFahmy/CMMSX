@@ -350,6 +350,8 @@ export type User = {
 /** A named group of technicians that work can be given to (0.9.0). */
 export type Team = {
   id: string; code: string; name: string; siteId?: string | null; siteName?: string | null; color?: string | null; memberIds: string[]; isActive: boolean; rowVersion: string;
+  /** 0.41.0: the team's lead (one of its active members) and its crew type. */
+  leadEmployeeId?: string | null; leadName?: string | null; crewTypeId?: string | null;
 };
 export type Role = {
   id: string; name: string; description?: string; isSystem: boolean; permissions: string[]; userCount: number;
@@ -564,9 +566,13 @@ export type StepSource = { workOrderId: string; number: string; title: string; s
   answer?: import('@/components/measure').StepAnswer | null; value?: number | null; unit?: string | null; level?: import('@/components/measure').MeasureLevel | null;
   textValue?: string | null; remarks?: string | null; photos: { id: string; fileName: string; contentType: string }[] };
 
+/** A tool a template needs (0.41.0): its planned hours, and the charge and cost the server worked out. */
+export type PmTaskTool = { partId: string; partNumber: string; partName: string; quantity: number; plannedHours: number | null; rate: number; plannedCost: number };
 export type PmTaskDetail = { id: string; code: string; name: string; /** 0.28.0 */ nameAr?: string | null; titleAr?: string | null; safetyNotesAr?: string | null; description?: string; tradeId?: string; estimatedHours?: number; safetyNotes?: string; isActive: boolean; steps: string[];
   stepDetails: StepDetail[];
   parts: PmTaskPart[]; partsCost: number; rowVersion: string;
+  /** 0.41.0: the qualifications the work asks for, and the tools it needs with their planned cost. */
+  qualificationIds?: string[]; tools?: PmTaskTool[]; toolsCost?: number;
   /** Work template fields (0.12.0). */
   title?: string | null; workType: WorkType; priority?: WorkPriority | null; recipientIds: string[]; expectedStopHours?: number | null;
   usedBy: { schedules: { id: string; code: string; name: string; role: 'routine' | 'everyNth' | 'lower' | 'upper' | 'asset' }[];
@@ -582,6 +588,8 @@ export type PmScheduleListItem = {
   onlyWhenStopped?: boolean;
 };
 export type PmScheduleDetail = {
+  /** 0.41.0: give each work order the team's members as its technicians. */
+  addTeamMembers?: boolean;
   /** 0.28.0: the Arabic name, raw as stored. */ nameAr?: string | null;
   onlyWhenStopped?: boolean; costCentreId?: string | null;
   /** 0.21.0: aimed at an asset group, and the members it would cover today. */
@@ -680,6 +688,8 @@ export type PartDetail = {
   legacyRef?: string; rowVersion: string;
   /** 0.24.0: each piece is a unit with a serial number; its life in months gives each unit's end of life. */
   isSerialTracked?: boolean; unitLifeMonths?: number | null;
+  /** 0.41.0: a serial part that is a tool (checked out and returned), and its hourly charge. */
+  isTool?: boolean; toolRate?: number | null;
   /** 0.34.0: stock on a shipment still on the road, per receiving store. */
   inTransit?: { toStoreId: string; code?: string | null; quantity: number }[];
 };
@@ -736,7 +746,7 @@ export type PoDetail = {
 };
 
 // ---------------- Reports ----------------
-export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category'; options?: { value: string; label: string }[]; default?: string | number };
+export type ReportParam = { name: string; type: 'dateRange' | 'site' | 'select' | 'number' | 'asset' | 'year' | 'bool' | 'costCentre' | 'assetGroup' | 'category' | 'trade'; options?: { value: string; label: string }[]; default?: string | number };
 export type ReportDef = { key: string; category: string; title: string; description: string; permission: string; params: ReportParam[] };
 export type ReportColumnType = 'text' | 'number' | 'currency' | 'percent' | 'date' | 'datetime' | 'hours' | 'plan';
 export type ReportResult = {
@@ -933,6 +943,7 @@ export type Hazard = {
 export type PermitTypeRow = {
   id: string; code: string; name: string; nameAr: string | null; gasTestRequired: boolean; gasReadings: GasReading[]; maxValidityHours: number; needsApproval: boolean;
   questions: PermitQuestion[]; extraSignatures: PermitRole[]; isActive: boolean; sequence: number; rowVersion: string;
+  /** 0.41.0 */ qualificationIds?: string[];
 };
 export type IsolationPointRow = {
   id: string; siteId: string; siteName: string | null; assetId: string | null; assetName: string | null; locationId: string | null; locationName: string | null; code: string;

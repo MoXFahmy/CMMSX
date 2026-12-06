@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Accordion, Badge, Button, Card, Checkbox, ColorInput, Group, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea } from '@mantine/core';
+import { Accordion, ActionIcon, Badge, Button, Card, Checkbox, ColorInput, Group, Modal, MultiSelect, NumberInput, Select, SimpleGrid, Stack, Switch, Tabs, Text, TextInput, Textarea, Tooltip } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useForm } from '@mantine/form';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
-import { IconPlus, IconSearch } from '@tabler/icons-react';
+import { IconCertificate, IconPlus, IconSearch } from '@tabler/icons-react';
 import { del, get, post, put } from '@/api/client';
 import type { Employee, Lookup, SupplierLookup, Team, User } from '@/api/types';
 import { WorkingHoursEditor, organizationHours } from '@/components/WorkingHoursEditor';
@@ -17,8 +17,12 @@ import { LookupTable } from '@/components/LookupTable';
 import { useHierarchy } from '@/components/LocationPicker';
 import { confirmDelete } from '@/components/confirm';
 import { AnonymiseModal } from '@/components/AnonymiseModal';
-import { fmtMoney, handleFormError, notifyError, notifySuccess } from '@/components/utils';
+import { fmtMoney, handleFormError, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { ActiveChip } from '@/components/ActiveChip';
+import { CrewTypesTab } from './CrewTypesTab';
+import { PersonQualifications } from './PersonQualifications';
+import { QualificationsTab } from './QualificationsTab';
+import { savedWarnings, teamBody, type CrewType } from './qualifications';
 
 export function PeoplePage() {
   const { t } = useTranslation();
@@ -28,10 +32,13 @@ export function PeoplePage() {
     <>
       <PageHeader title={t('people.title')} subtitle={t('people.subtitle')} />
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List mb="lg"><Tabs.Tab value="people">{t('people.peopleTab')}</Tabs.Tab><Tabs.Tab value="teams">{t('teams.tab')}</Tabs.Tab><Tabs.Tab value="trades">{t('people.tradesTab')}</Tabs.Tab></Tabs.List>
+        <Tabs.List mb="lg"><Tabs.Tab value="people">{t('people.peopleTab')}</Tabs.Tab><Tabs.Tab value="teams">{t('teams.tab')}</Tabs.Tab><Tabs.Tab value="trades">{t('people.tradesTab')}</Tabs.Tab>
+          <Tabs.Tab value="qualifications">{t('qual.tab')}</Tabs.Tab><Tabs.Tab value="crewTypes">{t('qual.crewTab')}</Tabs.Tab></Tabs.List>
         <Tabs.Panel value="people"><EmployeesTable /></Tabs.Panel>
         <Tabs.Panel value="teams"><TeamsTable /></Tabs.Panel>
         <Tabs.Panel value="trades"><LookupTable path="/trades" title={t('people.trades')} newLabel={t('people.newTrade')} editable={can(P.peopleManage)} withColor /></Tabs.Panel>
+        <Tabs.Panel value="qualifications"><QualificationsTab editable={can(P.peopleManage)} /></Tabs.Panel>
+        <Tabs.Panel value="crewTypes"><CrewTypesTab editable={can(P.peopleManage)} /></Tabs.Panel>
       </Tabs>
     </>
   );
@@ -52,6 +59,7 @@ function EmployeesTable() {
   const [opened, m] = useDisclosure();
   const [editing, setEditing] = useState<Employee | null>(null);
   const [anonymise, setAnonymise] = useState<{ employeeId: string } | null>(null);
+  const [qualFor, setQualFor] = useState<Employee | null>(null);
   const currency = me?.tenant.settings.currency ?? 'USD';
   const blank = { code: '', fullName: '', jobTitle: '', email: '', phone: '', tradeIds: [] as string[], siteIds: [] as string[], hourlyRate: '' as number | '', overtimeRate: '' as number | '',
     isContractor: false, company: '', companyId: null as string | null, userId: null as string | null, notes: '', isActive: true, workingHours: null as WorkingDay[] | null };
@@ -88,7 +96,10 @@ function EmployeesTable() {
           { accessor: 'openWorkOrders', title: t('people.openWork'), textAlign: 'right' },
           { accessor: 'isActive', title: t('common.status'), render: (e) => (e.anonymisedAt ? <Badge color="dark" variant="light">{t('anonymise.badge')}</Badge>
             : <ActiveChip active={!!e.isActive} />) },
+          { accessor: 'qualifications', title: '', textAlign: 'right', render: (e) => (
+            <Tooltip label={t('qual.person.open')}><ActionIcon variant="subtle" aria-label={t('qual.person.open')} onClick={(ev) => { ev.stopPropagation(); setQualFor(e); }}><IconCertificate size={18} /></ActionIcon></Tooltip>) },
         ]} />
+      <PersonQualifications person={qualFor} onClose={() => setQualFor(null)} canManage={editable} />
       <AnonymiseModal who={anonymise} onClose={() => setAnonymise(null)} onDone={m.close} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('people.edit') : t('people.new')} size="lg">
         <form onSubmit={submit}><Stack>
@@ -150,19 +161,25 @@ function TeamsTable() {
   const { data, isFetching } = useTeams();
   const { data: employees } = useQuery({ queryKey: ['employees', 'list'], queryFn: () => get<Employee[]>('/employees') });
   const { data: h } = useHierarchy();
+  const { data: crewTypes } = useQuery({ queryKey: ['crew-types'], queryFn: () => get<CrewType[]>('/crew-types'), enabled: can(P.peopleView) });
   const [opened, m] = useDisclosure();
   const [editing, setEditing] = useState<Team | null>(null);
-  const blank = { code: '', name: '', siteId: null as string | null, color: '', memberIds: [] as string[], isActive: true };
+  const blank = { code: '', name: '', siteId: null as string | null, color: '', memberIds: [] as string[], isActive: true, leadEmployeeId: null as string | null, crewTypeId: null as string | null };
   const form = useForm({ initialValues: blank });
   const open = (x: Team | null) => {
     setEditing(x);
-    form.setValues(x ? { code: x.code, name: x.name, siteId: x.siteId ?? null, color: x.color ?? '', memberIds: x.memberIds, isActive: x.isActive } : blank);
+    form.setValues(x ? { code: x.code, name: x.name, siteId: x.siteId ?? null, color: x.color ?? '', memberIds: x.memberIds, isActive: x.isActive, leadEmployeeId: x.leadEmployeeId ?? null, crewTypeId: x.crewTypeId ?? null } : blank);
     form.clearErrors(); m.open();
   };
   const submit = form.onSubmit(async (v) => {
-    const body = { ...v, color: v.color || null, rowVersion: editing?.rowVersion };
-    try { if (editing) await put(`/teams/${editing.id}`, body); else await post('/teams', body); notifySuccess(t('common.saved')); await qc.invalidateQueries({ queryKey: ['teams'] }); m.close(); }
-    catch (e) { handleFormError(form, e); }
+    const body = teamBody(v, editing?.rowVersion);
+    try {
+      const saved = editing ? await put(`/teams/${editing.id}`, body) : await post('/teams', body);
+      notifySuccess(t('common.saved'));
+      // What the save noticed (a lead or member missing a qualification the crew type needs) never blocks it: it is shown after it worked.
+      savedWarnings(saved).forEach(notifyWarning);
+      await qc.invalidateQueries({ queryKey: ['teams'] }); await qc.invalidateQueries({ queryKey: ['crew-types'] }); m.close();
+    } catch (e) { handleFormError(form, e); }
   });
   const person = (id: string) => employees?.find((e) => e.id === id)?.fullName ?? '…';
   // Members: people who work at the team's site (or every site), plus anyone already in it.
@@ -179,6 +196,7 @@ function TeamsTable() {
         columns={[
           { accessor: 'name', title: t('common.name'), render: (x) => <Group gap={6} wrap="nowrap">{x.color && <Badge circle size="xs" color={x.color} />}<Stack gap={0}><Text fz="sm" fw={500}>{x.name}</Text><Text fz="xs" c="dimmed">{x.code}</Text></Stack></Group> },
           { accessor: 'siteName', title: terms.site, render: (x) => x.siteName ?? <Text fz="sm" c="dimmed">{t('access.allSites', { sites: terms.sites.toLowerCase() })}</Text> },
+          { accessor: 'leadName', title: t('qual.team.leadCol'), render: (x) => x.leadName ?? <Text fz="sm" c="dimmed">—</Text> },
           { accessor: 'memberIds', title: t('teams.members'), render: (x) => <Text fz="sm" lineClamp={1}>{x.memberIds.map(person).join(', ') || '—'}</Text> },
           { accessor: 'isActive', title: t('common.status'), render: (x) => <ActiveChip active={!!x.isActive} /> },
         ]} />
@@ -193,7 +211,13 @@ function TeamsTable() {
               {...form.getInputProps('siteId')} />
             <ColorInput label={t('teams.color')} {...form.getInputProps('color')} />
           </SimpleGrid>
-          <MultiSelect label={t('teams.members')} searchable clearable data={memberOptions} {...form.getInputProps('memberIds')} />
+          <MultiSelect label={t('teams.members')} searchable clearable data={memberOptions} value={form.values.memberIds}
+            onChange={(ids) => { form.setFieldValue('memberIds', ids); if (form.values.leadEmployeeId && !ids.includes(form.values.leadEmployeeId)) form.setFieldValue('leadEmployeeId', null); }} error={form.errors.memberIds} />
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <Select label={t('qual.team.lead')} description={t('qual.team.leadHint')} searchable clearable data={memberOptions.filter((o) => form.values.memberIds.includes(o.value))} {...form.getInputProps('leadEmployeeId')} />
+            {crewTypes && <Select label={t('qual.team.crewType')} description={t('qual.team.crewTypeHint')} searchable clearable
+              data={crewTypes.filter((c) => c.isActive || c.id === form.values.crewTypeId).map((c) => ({ value: c.id, label: c.name }))} {...form.getInputProps('crewTypeId')} />}
+          </SimpleGrid>
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="space-between">
             {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(editing.name, async () => { try { await del(`/teams/${editing.id}`); await qc.invalidateQueries({ queryKey: ['teams'] }); m.close(); } catch (e) { notifyError(e); } })}>{t('common.delete')}</Button> : <span />}

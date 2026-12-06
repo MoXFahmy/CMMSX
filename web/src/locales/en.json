@@ -1789,7 +1789,8 @@
       "Assets": "Assets",
       "Inventory": "Inventory",
       "Purchasing": "Purchasing",
-      "Safety": "Safety"
+      "Safety": "Safety",
+      "People": "People"
     },
     "notFound": "Report not found, or you do not have access to it.",
     "print": "Print",
@@ -1797,6 +1798,10 @@
     "dates": "Dates",
     "groupBy": "Group by",
     "idleDays": "Idle days",
+    "endsWithin": "Ends within",
+    "showEnded": "Show ended",
+    "daysN": "{{n}} days",
+    "trade": "Trade",
     "presets": {
       "last7": "Last 7 days",
       "last30": "Last 30 days",
@@ -2065,6 +2070,14 @@
       "permit_ending": {
         "label": "Permit ending soon",
         "description": "30 minutes before a permit you hold or issued ends."
+      },
+      "qualification_ending": {
+        "label": "Qualification ending",
+        "description": "Your own licence, certificate or training is about to end or has ended."
+      },
+      "tool_overdue": {
+        "label": "Tool overdue",
+        "description": "A tool you hold, or one you checked out, is past its due-back time."
       },
       "report_scheduled": {
         "label": "Scheduled reports",
@@ -5933,6 +5946,104 @@
       "8": "Remote",
       "9": "Very remote chance",
       "10": "Cannot be detected"
+    }
+  },
+  "qual": {
+    "tab": "Qualifications",
+    "crewTab": "Crew types",
+    "hint": "The licences, certificates and training your work depends on. Templates, permit types and crew types can ask for them.",
+    "new": "New qualification",
+    "edit": "Edit qualification",
+    "code": "Code",
+    "kindLabel": "Kind",
+    "validity": "Valid for (months)",
+    "validityHint": "Leave empty when it never ends.",
+    "remind": "Remind before it ends (days)",
+    "usedBy": "Used by",
+    "usedByLine": "{{templates}} templates, {{permitTypes}} permit types, {{people}} people",
+    "noExpiry": "No expiry",
+    "kind": {
+      "Licence": "Licence",
+      "Certificate": "Certificate",
+      "Training": "Training"
+    },
+    "state": {
+      "valid": "Valid",
+      "ending": "Ending in {{n}} days",
+      "endingOne": "Ending in 1 day",
+      "endingToday": "Ends today",
+      "ended": "Ended on {{date}}",
+      "starts": "Starts on {{date}}",
+      "none": "None recorded"
+    },
+    "chip": {
+      "ended": "Ended",
+      "endingSoon": "Ending soon",
+      "starts": "Not started yet"
+    },
+    "person": {
+      "open": "Qualifications",
+      "title": "Qualifications of {{name}}",
+      "add": "Add a qualification",
+      "renew": "Renew",
+      "qualification": "Qualification",
+      "number": "Number",
+      "issuedOn": "Issued on",
+      "expiresOn": "Expires on",
+      "expiresHint": "Worked out from the qualification's validity; change it if the document says otherwise.",
+      "issuedBy": "Issued by",
+      "files": "Files",
+      "empty": "No qualifications recorded for this person.",
+      "newRecord": "New record",
+      "editRecord": "Edit record",
+      "renewRecord": "Renew qualification"
+    },
+    "crew": {
+      "new": "New crew type",
+      "edit": "Edit crew type",
+      "hint": "A crew type lists the qualifications a team's members need. Each team can be given one.",
+      "qualifications": "Qualifications needed",
+      "teams": "Teams",
+      "missing": "Members missing a qualification",
+      "missingLine": "{{name}} ({{team}}): {{qualification}}",
+      "allCovered": "Every member of its teams holds these qualifications.",
+      "none": "No qualifications"
+    },
+    "team": {
+      "lead": "Team lead",
+      "leadHint": "Chosen from the team's members.",
+      "crewType": "Crew type",
+      "crewTypeHint": "The qualifications this team's crew needs.",
+      "leadCol": "Lead"
+    },
+    "tpl": {
+      "required": "Qualifications required",
+      "requiredHint": "Everyone assigned to a work order from this template is checked against these.",
+      "tools": "Tools",
+      "toolsHint": "Tools the job needs, and the hours each is planned to be used.",
+      "addTool": "Add a tool",
+      "tool": "Tool",
+      "quantity": "Quantity",
+      "plannedHours": "Planned hours",
+      "rate": "Hourly charge",
+      "plannedCost": "Planned cost",
+      "toolsCost": "Tools cost",
+      "noTools": "No tools listed.",
+      "toolsMax": "Up to {{n}} tools."
+    },
+    "permit": {
+      "required": "Qualifications required",
+      "requiredHint": "People who work under or issue this permit type are checked against these."
+    },
+    "sched": {
+      "addMembers": "Add the team's members to each work order",
+      "addMembersHint": "Choose a team to use this."
+    },
+    "part": {
+      "isTool": "This part is a tool",
+      "isToolHint": "Tools are checked out to people and returned; they are not used up.",
+      "toolRate": "Hourly charge",
+      "toolRateHint": "Charged to a work order for each hour the tool is used."
     }
   }
 }

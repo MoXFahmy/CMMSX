@@ -7,12 +7,13 @@ import { useTranslation } from 'react-i18next';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { get, post, put } from '@/api/client';
 import type { Lookup, PartDetail, PartLookup, SupplierLookup } from '@/api/types';
-import { useAuth } from '@/auth/AuthContext';
+import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useStores } from '@/components/PartPicker';
 import { handleFormError, notifySuccess } from '@/components/utils';
 import { unitData, useUnits } from '@/components/ReferencePickers';
 import { formKey } from '@/components/formInit';
+import { toolFields } from '@/pages/people/qualifications';
 
 type Level = { storeId: string | null; bin: string; minLevel: number | ''; reorderLevel: number | ''; maxLevel: number | ''; reorderQuantity: number | ''; quantityOnHand?: number };
 type Values = {
@@ -23,11 +24,13 @@ type Values = {
   isSerialTracked: boolean; unitLifeMonths: number | '';
   /** 0.28.0: the name in Arabic, as stored (blank clears). */
   nameAr: string;
+  /** 0.41.0: a serial part that is a tool (checked out and returned), and its hourly charge. */
+  isTool: boolean; toolRate: number | '';
 };
 const empty: Values = {
   partNumber: '', name: '', nameAr: '', specification: '', manufacturer: '', manufacturerPartNumber: '', unitOfMeasure: 'EA', groupId: null, standardPrice: '', leadTimeDays: '',
   isCritical: false, isShelfItem: false, allowNegativeStock: false, preferredSupplierId: null, barcode: '', alternatePartIds: [], notes: '', isActive: true, levels: [],
-  isSerialTracked: false, unitLifeMonths: '',
+  isSerialTracked: false, unitLifeMonths: '', isTool: false, toolRate: '',
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -40,7 +43,7 @@ export function PartFormPage() {
   const editing = !!id;
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const currency = me?.tenant.settings.currency ?? 'USD';
   const { data: part, isLoading } = useQuery({ queryKey: ['part', id], queryFn: () => get<PartDetail>(`/parts/${id}`), enabled: editing });
   const { data: groups } = useQuery({ queryKey: ['part-groups'], queryFn: () => get<Lookup[]>('/part-groups') });
@@ -56,6 +59,7 @@ export function PartFormPage() {
       unitOfMeasure: part.unitOfMeasure, groupId: part.groupId ?? null, standardPrice: part.standardPrice, leadTimeDays: part.leadTimeDays ?? '', isCritical: part.isCritical,
       isShelfItem: part.isShelfItem, allowNegativeStock: part.allowNegativeStock, preferredSupplierId: part.preferredSupplierId ?? null, barcode: part.barcode ?? '',
       alternatePartIds: part.alternatePartIds, notes: part.notes ?? '', isActive: part.isActive, isSerialTracked: !!part.isSerialTracked, unitLifeMonths: part.unitLifeMonths ?? '',
+      isTool: !!part.isTool, toolRate: part.toolRate ?? '',
       levels: part.levels.map((l) => ({ storeId: l.storeId, bin: l.bin ?? '', minLevel: l.minLevel, reorderLevel: l.reorderLevel, maxLevel: l.maxLevel, reorderQuantity: l.reorderQuantity, quantityOnHand: l.quantityOnHand })),
     });
     form.resetDirty();
@@ -70,10 +74,14 @@ export function PartFormPage() {
     for (const a of part?.alternates ?? []) if (!list.some((o) => o.value === a.id)) list.push({ value: a.id, label: `${a.partNumber} · ${a.name}` });
     return list;
   }, [others, part, id]);
+  const serial = editing ? !!part?.isSerialTracked : form.values.isSerialTracked;
+  const canSetTool = can(P.inventoryManage);
   const submit = form.onSubmit(async (v) => {
     const n = (x: number | '') => (x === '' ? 0 : x);
+    // Only a serial part can be a tool, and only people who manage stock set it: otherwise the flag and the charge are left out and the server keeps them.
+    const { isTool, toolRate, ...rest } = v;
     const body = {
-      ...v, standardPrice: n(v.standardPrice), leadTimeDays: v.leadTimeDays === '' ? null : v.leadTimeDays, rowVersion: part?.rowVersion,
+      ...rest, ...(canSetTool ? toolFields(serial, { isTool, toolRate }) : {}), standardPrice: n(v.standardPrice), leadTimeDays: v.leadTimeDays === '' ? null : v.leadTimeDays, rowVersion: part?.rowVersion,
       isSerialTracked: editing ? undefined : v.isSerialTracked, unitLifeMonths: editing || !v.isSerialTracked || v.unitLifeMonths === '' ? undefined : v.unitLifeMonths,
       levels: v.levels.filter((l) => l.storeId).map((l) => ({ storeId: l.storeId, bin: l.bin, minLevel: n(l.minLevel), reorderLevel: n(l.reorderLevel), maxLevel: n(l.maxLevel), reorderQuantity: n(l.reorderQuantity) })),
     };
@@ -159,6 +167,9 @@ export function PartFormPage() {
                 : <Checkbox label={t('units.serialTracked')} description={t('units.serialTrackedHint')} {...form.getInputProps('isSerialTracked', { type: 'checkbox' })} />}
               {!editing && form.getValues().isSerialTracked &&
                 <NumberInput label={t('units.lifeMonths')} description={t('units.lifeHint')} min={1} max={600} {...form.getInputProps('unitLifeMonths')} />}
+              {serial && canSetTool && <Checkbox label={t('qual.part.isTool')} description={t('qual.part.isToolHint')} {...form.getInputProps('isTool', { type: 'checkbox' })} />}
+              {serial && canSetTool && form.values.isTool &&
+                <NumberInput label={t('qual.part.toolRate')} description={t('qual.part.toolRateHint')} min={0} max={100000} decimalScale={2} {...form.getInputProps('toolRate')} />}
               <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
             </Section>
           </Stack>

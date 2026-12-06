@@ -48,6 +48,8 @@ export type V = {
   costCentreId: string | null;
   /** 0.21.0: an asset group the PM follows (target 'group'). */
   assetGroupId: string | null;
+  /** 0.41.0: give each work order the team's members as its technicians (needs a team). */
+  addTeamMembers: boolean;
 };
 type Target = 'asset' | 'location' | 'several' | 'group';
 const blank: V = {
@@ -56,7 +58,7 @@ const blank: V = {
   startDate: new Date(), nextDueDate: null, meterId: null, meterTrigger: 'Incremental', meterInterval: '', nextDueReading: '', lowerLimit: '', upperLimit: '', lowerTaskId: null,
   upperTaskId: null, timeBased: false, isActive: true, target: 'asset', roundAssets: [], onlyWhenStopped: null,
   calendarIds: [], extraMeters: [], recipientIds: [], useOrgRules: true, skipStatusesOverride: [], nonWorkingDaysOverride: [], noStackingOverride: false,
-  multiAssetMode: 'Round', groupPlan: 'Copy', spreadParts: '', assetTemplates: {}, contractId: null, costCentreId: null, assetGroupId: null,
+  multiAssetMode: 'Round', groupPlan: 'Copy', spreadParts: '', assetTemplates: {}, contractId: null, costCentreId: null, assetGroupId: null, addTeamMembers: false,
 };
 const d = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
 const n = (v: number | '') => (v === '' ? null : v);
@@ -69,6 +71,7 @@ function toBody({ target, roundAssets, useOrgRules, assetTemplates, ...v }: V, r
     meterInterval: n(v.meterInterval), nextDueReading: n(v.nextDueReading), lowerLimit: n(v.lowerLimit), upperLimit: n(v.upperLimit),
     extraTasks: v.extraTasks.filter((x) => x.pmTaskId).map((x) => ({ pmTaskId: x.pmTaskId, everyNth: n(x.everyNth) ?? 2 })), rowVersion,
     managesTeam: true, // this form shows the team: an empty one clears it
+    addTeamMembers: !!v.teamId && v.addTeamMembers, // the server refuses it without a team
     managesContract: true, // and the contract (0.17.0)
     managesCostCentre: true, // and the cost centre (0.20.0)
     extraMeters: target === 'asset' ? v.extraMeters.filter((m) => m.meterId).map((m) => ({ meterId: m.meterId, interval: n(m.interval) ?? 0 })) : [],
@@ -110,7 +113,7 @@ export function PmScheduleFormPage() {
         workPeriodDays: s.workPeriodDays, wholeMonth: s.wholeMonth, leadDays: s.leadDays, startDate: d(s.startDate), nextDueDate: d(s.nextDueDate), meterId: s.meterId ?? null,
         meterTrigger: s.meterTrigger ?? 'Incremental', meterInterval: s.meterInterval ?? '', nextDueReading: s.nextDueReading ?? '', lowerLimit: s.lowerLimit ?? '', upperLimit: s.upperLimit ?? '',
         lowerTaskId: s.lowerTaskId ?? null, upperTaskId: s.upperTaskId ?? null, timeBased: s.timeBased, isActive: s.isActive,
-        target: s.assetGroupId ? 'group' : s.assets.length > 0 ? 'several' : s.assetId ? 'asset' : 'location', roundAssets: s.assets, assetGroupId: s.assetGroupId ?? null, onlyWhenStopped: s.onlyWhenStopped ?? false, contractId: s.contractId ?? null, costCentreId: s.costCentreId ?? null,
+        target: s.assetGroupId ? 'group' : s.assets.length > 0 ? 'several' : s.assetId ? 'asset' : 'location', roundAssets: s.assets, assetGroupId: s.assetGroupId ?? null, onlyWhenStopped: s.onlyWhenStopped ?? false, contractId: s.contractId ?? null, costCentreId: s.costCentreId ?? null, addTeamMembers: !!s.addTeamMembers,
         calendarIds: s.calendarIds ?? [], extraMeters: (s.extraMeters ?? []).map((m) => ({ meterId: m.meterId, interval: m.interval })), recipientIds: s.recipientIds ?? [],
         useOrgRules: s.skipStatusesOverride == null && s.nonWorkingDaysOverride == null && s.noStackingOverride == null,
         skipStatusesOverride: s.skipStatusesOverride ?? [], nonWorkingDaysOverride: s.nonWorkingDaysOverride ?? [], noStackingOverride: !!s.noStackingOverride,
@@ -187,7 +190,10 @@ export function PmScheduleFormPage() {
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
                 <Select label={t('pm.task')} required searchable data={taskOpts} {...form.getInputProps('pmTaskId')} />
                 <Select label={t('wo.trade')} clearable data={(trades ?? []).map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('tradeId')} />
-                {(teams?.length ?? 0) > 0 && <Select label={t('teams.team')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />}
+                {(teams?.length ?? 0) > 0 && <Select label={t('teams.team')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')}
+                  onChange={(id) => { form.setFieldValue('teamId', id); if (!id) form.setFieldValue('addTeamMembers', false); }} />}
+                {(teams?.length ?? 0) > 0 && <Checkbox label={t('qual.sched.addMembers')} description={form.values.teamId ? undefined : t('qual.sched.addMembersHint')} mt="sm" disabled={!form.values.teamId}
+                  {...form.getInputProps('addTeamMembers', { type: 'checkbox' })} />}
                 <ContractSelect siteId={form.values.siteId} assetId={form.values.target === 'asset' ? form.values.assetId : null} value={form.values.contractId}
                   onChange={(v) => form.setFieldValue('contractId', v)} error={form.errors.contractId} />
                 <Select label={t('priority.label')} data={listItems('priority', t, form.values.priority)} {...form.getInputProps('priority')} />

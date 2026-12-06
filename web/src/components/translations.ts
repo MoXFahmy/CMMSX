@@ -1,6 +1,6 @@
 /** The lists "Fill in missing Arabic" works on (0.28.0), as the server names them. */
 export type TranslationList =
-  | 'assets' | 'locations' | 'parts' | 'categories' | 'symptoms' | 'causes' | 'remedies' | 'cancel-reasons' | 'request-types' | 'templates' | 'pm-schedules' | 'failure-modes' | 'hazards' | 'permit-types' | 'isolation-points';
+  | 'assets' | 'locations' | 'parts' | 'categories' | 'symptoms' | 'causes' | 'remedies' | 'cancel-reasons' | 'request-types' | 'templates' | 'pm-schedules' | 'failure-modes' | 'hazards' | 'permit-types' | 'isolation-points' | 'qualifications' | 'crew-types';
 
 /** One batch of AI drafts (POST /api/translations/draft). */
 export type TranslationDraft = {
