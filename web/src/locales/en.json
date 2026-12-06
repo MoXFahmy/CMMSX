@@ -6246,6 +6246,7 @@
     "newRequest": "New request",
     "squareCount": "{{n}} assets without a point of their own",
     "openPermit": "Open the permit",
+    "endsIn": "Ends in {{time}}",
     "off": "Maps are off.",
     "offSettings": "Turn maps on in Settings"
   }

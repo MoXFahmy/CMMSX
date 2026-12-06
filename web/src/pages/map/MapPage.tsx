@@ -23,12 +23,12 @@ import { assetColour, permitColour, workColour, type ColourBy } from '@/map/laye
 import { mapsOn } from '@/map/mapsOn';
 import { FallbackBanner, MapView, type MapSource } from '@/map/MapView';
 import { MAX_CORNERS, selectInShape, type Shape } from '@/map/select';
-import { endsIn, shownStatus } from '@/pages/permits/permits';
+import { shownStatus } from '@/pages/permits/permits';
 import { RequestFormModal } from '@/pages/work/WorkRequestsPage';
 import { AreaGive, type AreaJob } from './AreaGive';
 import { useMapAssets, useMapPermits, useMapWork } from './mapData';
 import {
-  assetRows, dayIn, focusFrom, inView, notOnMapLink, permitRows, truncatedCap, viewBounds, workRows,
+  assetRows, dayIn, focusFrom, inView, notOnMapLink, permitEndsIn, permitRows, truncatedCap, viewBounds, workRows,
   type AssetRow, type Bounds, type Due, type Layer, type PermitRow, type WorkFilters, type WorkRow,
 } from './mapList';
 import { assetSource, lineSource, permitSource, placeSource, roundSource, selectionSource, spotSource, SQUARE_IMAGE, squareImage, workSource } from './mapSources';
@@ -577,6 +577,7 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
   } else if (popup.kind === 'permit') {
     const r = popup.row;
     const shown = shownStatus({ status: r.status as PermitStatus, validTo: r.validTo }, now);
+    const left = r.status === 'Issued' && r.validTo ? permitEndsIn(r.validTo, now, t) : null;
     body = (
       <>
         <Anchor component={Link} to={r.to} fw={600}>{r.number}</Anchor>
@@ -589,7 +590,7 @@ function PopupCard({ popup, colour, onClose }: { popup: Popup; colour: ColourBy;
         <Group gap={6}>
           <Dot colour={permitColour(r.status)} />
           <Text fz="xs">{t(shown === 'Expired' ? 'safety.wo.expired' : `permitStatus.${shown}`)}</Text>
-          {r.status === 'Issued' && r.validTo && <Text fz="xs" c="dimmed" title={at(r.validTo)}>{endsIn(r.validTo, now, t)}</Text>}
+          {left && r.validTo && <Text fz="xs" c="dimmed" title={at(r.validTo)}>{left}</Text>}
         </Group>
         <Group gap="sm">
           <Anchor component={Link} to={r.to} fz="xs">{t('map.openPermit')}</Anchor>

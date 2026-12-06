@@ -71,4 +71,13 @@ describe('area give', () => {
       expect(html).toContain('أُسند 2 عملاً إلى طاقم أ.');
     } finally { await i18n.changeLanguage('en'); }
   });
+
+  it('has the 500 limit in Arabic as the word table has it', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      const jobs = Array.from({ length: 501 }, (_, i) => job(i));
+      const html = withoutStyles(renderHtml(<AreaGive jobs={jobs} siteId={null} filters={filters} onGiven={() => {}} onClose={() => {}} />));
+      expect(html).toContain('اختر 500 عملاً على الأكثر. قرّب الخريطة أو ضيّق التصفية.');
+    } finally { await i18n.changeLanguage('en'); }
+  });
 });

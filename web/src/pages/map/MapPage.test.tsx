@@ -4,6 +4,7 @@ import '@/i18n';
 import i18n from '@/i18n';
 import type { Me } from '@/api/types';
 import MapPage, { MapLayout } from './MapPage';
+import { permitEndsIn } from './mapList';
 
 /**
  * 0.42.0 (§3): the Map page: the layer tabs the person may see, the "not on the map" link, the cap's text, the panel on the reading side,
@@ -70,6 +71,26 @@ describe('map page', () => {
     expect(page()).not.toContain('Showing the first');
     state.truncated = true;
     expect(page()).toContain('Showing the first 30,000. Choose a site or a filter to see the rest.');
+  });
+
+  it('says the cap in Arabic as the word table has it', async () => {
+    state.perms = ['assets.view'];
+    state.truncated = true;
+    await i18n.changeLanguage('ar');
+    try {
+      expect(page()).toContain('يُعرض أول 30,000. اختر موقعاً أو عامل تصفية لرؤية الباقي.');
+    } finally { await i18n.changeLanguage('en'); }
+  });
+
+  it('says how long an issued permit has left as "Ends in" (the word table), and nothing once it has ended', async () => {
+    const now = new Date('2026-12-06T10:00:00Z');
+    const t = i18n.t.bind(i18n);
+    expect(permitEndsIn('2026-12-06T11:20:00Z', now, t)).toBe('Ends in 1 h 20 min');
+    expect(permitEndsIn('2026-12-06T10:00:00Z', now, t)).toBeNull();
+    await i18n.changeLanguage('ar');
+    try {
+      expect(permitEndsIn('2026-12-06T12:00:00Z', now, i18n.t.bind(i18n))).toBe('ينتهي خلال 2 س');
+    } finally { await i18n.changeLanguage('en'); }
   });
 
   it('puts the panel on the left in English and on the right in Arabic', async () => {

@@ -1,6 +1,8 @@
+import type { TFunction } from 'i18next';
 import type { HealthBand } from '@/api/types';
 import type { LatLng } from '@/map/geo';
 import type { AssetPointRow, PermitPointRow, WorkPointRow } from '@/map/layers';
+import { durationText, minutesLeft } from '@/pages/permits/permits';
 
 /**
  * 0.42.0 (§3): the Map page's pure parts: the list of what is in view beside the map, the record an address focuses on, the rows the
@@ -119,4 +121,10 @@ export function notOnMapLink(layer: Layer, filters: { siteId: string | null } | 
   const path = layer === 'assets' ? '/assets' : layer === 'work' ? '/work-orders' : '/permits';
   const query = q.toString();
   return query ? `${path}?${query}` : path;
+}
+
+/** An issued permit's popup line, "Ends in 1 h 20 min" (the map's word, not the permit pages' "ends in"); nothing once it has ended. */
+export function permitEndsIn(validTo: string, now: Date, t: TFunction): string | null {
+  const minutes = minutesLeft(validTo, now);
+  return minutes > 0 ? t('map.endsIn', { time: durationText(minutes, t) }) : null;
 }

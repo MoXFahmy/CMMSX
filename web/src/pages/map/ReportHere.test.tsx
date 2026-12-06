@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHtml, withoutStyles } from '@/test/render';
 import '@/i18n';
+import i18n from '@/i18n';
 import { ReportHere } from './ReportHere';
 
 /** 0.42.0 (§5): a report from the map: what is near the tapped spot, then a request or a work order prefilled with it. */
@@ -34,6 +35,13 @@ describe('report a problem here', () => {
     expect(html).toContain('12 m');
     expect(html).toContain('New request');
     expect(html).toContain('New work order');
+  });
+
+  it('asks for the pick in Arabic as the word table has it', async () => {
+    await i18n.changeLanguage('ar');
+    try {
+      expect(render()).toContain('اختر أصلاً أو مكاناً قريباً من النقطة.');
+    } finally { await i18n.changeLanguage('en'); }
   });
 
   it('offers New request only with requests.create', () => {
