@@ -6,6 +6,7 @@ using FourC.Cmms.Core.Files;
 using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Core.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -38,7 +39,7 @@ public static class ConsoleExcelEndpoints
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         if (!t.IsActive || t.State >= SubscriptionState.ReadOnly) return OperatorAuth.Problem(LegacyImportTexts.NotWritable);
         using (Translator.Use("en"))
-            return Results.File(await ImportWorkbook.TemplateAsync(db, ct), ImportEndpoints.Xlsx, "CMX-import-template.xlsx");
+            return Results.File(await ImportWorkbook.TemplateAsync(db, http.RequestServices.GetRequiredService<IOptions<MapOptions>>().Value, ct), ImportEndpoints.Xlsx, "CMX-import-template.xlsx");
     }
 
     /// <summary>

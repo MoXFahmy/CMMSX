@@ -4,6 +4,7 @@ using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Inventory;
 using FourC.Cmms.Core.Locations;
+using FourC.Cmms.Core.Maps;
 using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Pm;
 using FourC.Cmms.Core.Work;
@@ -202,12 +203,15 @@ internal sealed class SiteImporter : RecordImporter<Site>
     protected override Dictionary<string, object?> Values(ImportContext c, Site s) => new()
     {
         ["code"] = s.Code, ["name"] = s.Name, ["address"] = s.Address, ["city"] = s.City, ["country"] = s.Country, ["timeZone"] = s.TimeZone, ["active"] = s.IsActive,
+        ["latitude"] = ImportPlace.Cell(s.Latitude), ["longitude"] = ImportPlace.Cell(s.Longitude),
     };
 
     protected override Task<Site?> SaveAsync(ImportContext c, ImportRow row, Site? existing, Dictionary<string, object?> v, CancellationToken ct)
     {
+        // 0.42.0: both position cells blank keep the stored pair; the rules check it only when it changes.
+        var (lat, lng, _) = ImportPlace.Pair(row, existing?.Latitude, existing?.Longitude);
         var input = new SiteEndpoints.SiteInput(S(v, "code")!, S(v, "name") ?? "", S(v, "address"), S(v, "city"), S(v, "country"), S(v, "timeZone"),
-            existing?.Latitude, existing?.Longitude, existing?.Notes, B(v, "active", true));
+            lat, lng, existing?.Notes, B(v, "active", true));
         var rules = SiteEndpoints.SiteRules(input, existing?.Latitude, existing?.Longitude);
         if (row.Has("timeZone") && !TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZone!, out _))
             rules.Add("timeZone", $"{input.TimeZone} isn't a time zone CMX knows (for example Africa/Cairo).");
@@ -248,6 +252,7 @@ internal sealed class LocationImporter : RecordImporter<Location>
         ["description"] = l.Description, ["notesToTechnician"] = l.NotesToTechnician, ["active"] = l.IsActive,
         ["nameAr"] = l.NameAr, ["notesToTechnicianAr"] = l.NotesToTechnicianAr,
         ["costCentreCode"] = l.CostCentreId is { } lcc ? c.CodeOf.GetValueOrDefault(lcc) : null,
+        ["latitude"] = ImportPlace.Cell(l.Latitude), ["longitude"] = ImportPlace.Cell(l.Longitude),
     };
 
     protected override Dictionary<string, object?> Defaults() => new() { ["type"] = LocationType.Space, ["criticality"] = Criticality.Medium, ["active"] = true };
@@ -277,10 +282,14 @@ internal sealed class LocationImporter : RecordImporter<Location>
             }
         }
         if (row.HasProblems || siteId is null) return null;
+        // 0.42.0: a pair that differs from the stored one is stamped Import (no accuracy, set now); an unchanged pair sends no flag, so its source,
+        // accuracy and time stay.
+        var (lat, lng, moved) = ImportPlace.Pair(row, existing?.Latitude, existing?.Longitude);
         var input = new LocationEndpoints.LocationInput(siteId.Value, parentId, S(v, "code")!, S(v, "name") ?? "", E(v, "type", LocationType.Space),
-            E(v, "criticality", Criticality.Medium), S(v, "description"), S(v, "notesToTechnician"), existing?.Latitude, existing?.Longitude, B(v, "active", true),
+            E(v, "criticality", Criticality.Medium), S(v, "description"), S(v, "notesToTechnician"), lat, lng, B(v, "active", true),
             CostCentreId: Ref(row, c.CostCentres, S(v, "costCentreCode"), "Cost centre"), ManagesCostCentre: true,
-            NameAr: S(v, "nameAr"), NotesToTechnicianAr: S(v, "notesToTechnicianAr"));
+            NameAr: S(v, "nameAr"), NotesToTechnicianAr: S(v, "notesToTechnicianAr"),
+            PositionSource: moved ? PositionSource.Import : null, ManagesPosition: moved ? true : null);
         if (!Accept(row, LocationEndpoints.LocationRules(input, existing?.Id, existing?.Latitude, existing?.Longitude))) return null;
         if (existing is not null)
         {
@@ -595,6 +604,8 @@ internal sealed class AssetImporter : RecordImporter<Asset>
             ["nameAr"] = a.NameAr, ["notesToTechnicianAr"] = a.NotesToTechnicianAr,
             ["costCentreCode"] = a.CostCentreId is { } acc ? c.CodeOf.GetValueOrDefault(acc) : null,
             ["runsHoursPerDay"] = a.RunsHoursPerDay, ["runsOn"] = a.RunsOn.Cast<Enum>().ToList(),
+            ["latitude"] = ImportPlace.Cell(a.Latitude), ["longitude"] = ImportPlace.Cell(a.Longitude),
+            ["startChainageKm"] = a.StartChainageKm, ["endChainageKm"] = a.EndChainageKm, ["line"] = ImportPlace.LineText(a.LinePoints),
         };
         foreach (var f in c.AssetFields) v["cf:" + f.Key] = a.CustomFields.GetValueOrDefault(f.Key);
         return v;
@@ -659,6 +670,7 @@ internal sealed class AssetImporter : RecordImporter<Asset>
             CostCentreId: Ref(row, c.CostCentres, S(v, "costCentreCode"), "Cost centre"), ManagesCostCentre: true,
             NameAr: S(v, "nameAr"), NotesToTechnicianAr: S(v, "notesToTechnicianAr"));
         var rules = AssetEndpoints.AssetRules(input, existing?.Id, requireNumber);
+        input = WithPlace(input, row, existing, v, rules);
         var values = AssetEndpoints.CustomFieldValues(rules, c.AssetFields, input);
         if (existing?.PartId is { } unitPart)
         {
@@ -687,6 +699,33 @@ internal sealed class AssetImporter : RecordImporter<Asset>
         for (var tries = 0; c.Assets.ContainsKey(asset.AssetNumber) && tries < 20; tries++)
             asset.AssetNumber = await AssetEndpoints.NextAssetNumberAsync(c.Db, c.Settings, ct);
         return asset;
+    }
+
+    /// <summary>
+    /// 0.42.0: the row's position, chainage and line, checked against the stored ones. A position is managed (source Import) only when its pair
+    /// differs from the stored one; the chainage and line only when an end or the line differs. A blank cell keeps the stored value (a blank end
+    /// takes the stored end). Unchanged parts send no flag, so a downloaded file imports back with no change.
+    /// </summary>
+    private static AssetEndpoints.AssetInput WithPlace(AssetEndpoints.AssetInput input, ImportRow row, Asset? existing, Dictionary<string, object?> v, Validator rules)
+    {
+        var (lat, lng, moved) = ImportPlace.Pair(row, existing?.Latitude, existing?.Longitude);
+        var (start, end) = (Chainage.Round3(N(v, "startChainageKm")), Chainage.Round3(N(v, "endChainageKm")));
+        List<double[]>? line = null;
+        if (S(v, "line") is { } text)
+        {
+            if (Chainage.ParseImportLine(text) is { } parsed) line = parsed.ToList();
+            else rules.Add("line", Chainage.LinePointBad);
+        }
+        var linear = (row.Has("startChainageKm") || row.Has("endChainageKm") || row.Has("line"))
+            && (start != existing?.StartChainageKm || end != existing?.EndChainageKm || (line is null ? null : Chainage.FormatLine(line)) != existing?.LinePoints);
+        input = input with
+        {
+            Latitude = lat, Longitude = lng, ManagesPosition = moved ? true : null, PositionSource = moved ? PositionSource.Import : null,
+            StartChainageKm = start, EndChainageKm = end, LinePoints = line, ManagesLinear = linear ? true : null,
+        };
+        var before = existing is null ? null : new AssetEndpoints.AssetPlace(existing.Latitude, existing.Longitude, existing.StartChainageKm, existing.EndChainageKm, existing.LinePoints);
+        AssetEndpoints.PlaceRules(rules, input, before);
+        return input;
     }
 
     protected override void Remember(ImportContext c, Asset a, Dictionary<string, object?> v)

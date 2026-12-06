@@ -7,6 +7,7 @@ using FourC.Cmms.Core.Identity;
 using FourC.Cmms.Core.Imports;
 using FourC.Cmms.Migration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace FourC.Cmms.Api.Features;
 
@@ -67,8 +68,8 @@ public static class ImportEndpoints
             });
         }).RequirePermission(Permissions.SettingsManage);
 
-        g.MapGet("/template", async (CmmsDbContext db, CancellationToken ct) =>
-            Results.File(await ImportWorkbook.TemplateAsync(db, ct), Xlsx, "CMX-import-template.xlsx"))
+        g.MapGet("/template", async (CmmsDbContext db, IOptions<MapOptions> maps, CancellationToken ct) =>
+            Results.File(await ImportWorkbook.TemplateAsync(db, maps.Value, ct), Xlsx, "CMX-import-template.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
 
         // The specification sheet of one category (0.32.0): its assets and their current specification values, to fill in and upload.
@@ -80,8 +81,8 @@ public static class ImportEndpoints
             return Results.File(await ImportWorkbook.SpecificationsAsync(db, categoryId, ct), Xlsx, $"CMX-specifications-{safe}-{DateTime.UtcNow:yyyy-MM-dd}.xlsx");
         }).RequirePermission(Permissions.SettingsManage);
 
-        g.MapGet("/current", async (CmmsDbContext db, ITenantContext ctx, CancellationToken ct) =>
-            Results.File(await ImportWorkbook.CurrentAsync(db, ctx, ct), Xlsx, $"CMX-data-{DateTime.UtcNow:yyyy-MM-dd}.xlsx"))
+        g.MapGet("/current", async (CmmsDbContext db, ITenantContext ctx, IOptions<MapOptions> maps, CancellationToken ct) =>
+            Results.File(await ImportWorkbook.CurrentAsync(db, ctx, maps.Value, ct), Xlsx, $"CMX-data-{DateTime.UtcNow:yyyy-MM-dd}.xlsx"))
             .RequirePermission(Permissions.SettingsManage);
     }
 
