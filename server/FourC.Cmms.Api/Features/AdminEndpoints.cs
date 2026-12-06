@@ -298,7 +298,8 @@ public static class AdminEndpoints
             await db.Tenants.AsNoTracking().Where(t => t.Id == db.CurrentTenantId).Select(t => new { t.Name, t.Slug, t.Settings }).FirstAsync(ct))
             .RequireAuthorization();
         settings.MapPut("/", async (SettingsInput input, CmmsDbContext db, FourC.Cmms.Api.Features.Ai.IAiClient ai,
-            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Features.Ai.AiOptions> aiOptions, CancellationToken ct) =>
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Features.Ai.AiOptions> aiOptions,
+            Microsoft.Extensions.Options.IOptions<FourC.Cmms.Api.Infrastructure.MapOptions> mapOptions, CancellationToken ct) =>
         {
             // A list sent as null means "none"; never store null where generation expects a list.
             input.Settings.PmNonWorkingDays ??= [];
@@ -351,6 +352,11 @@ public static class AdminEndpoints
              .When(input.Settings.AiManualLimit > manualCeiling, "settings.aiManualLimit", string.Format("The limit can be at most {0} a month.", manualCeiling));
             var t = await db.Tenants.FirstAsync(x => x.Id == db.CurrentTenantId, ct);
             if (input.Settings.AiEnabled && !t.Settings.AiEnabled && !ai.Configured) v.Add("settings.aiEnabled", "AI isn't set up on this server.");
+            // Maps (0.42.0): a body without the block saves maps off; turning on needs the server's style, turning off is always allowed.
+            var maps = input.Settings.Maps ??= new();
+            v.When(maps.CheckInRadiusM is < FourC.Cmms.Core.Maps.CheckInRules.RadiusMin or > FourC.Cmms.Core.Maps.CheckInRules.RadiusMax,
+                "settings.maps.checkInRadiusM", FourC.Cmms.Core.Maps.CheckInRules.RadiusRange);
+            if (maps.On && !t.Settings.Maps.On && !mapOptions.Value.Available) v.Add("settings.maps.on", FourC.Cmms.Api.Features.Maps.MapSwitch.NotSetUp);
             // Inventory (0.34.0): shares, intervals, daily lines, condition rates and the shipment prefix.
             var inventory = input.Settings.Inventory ??= new();
             inventory.DailyLines ??= [];

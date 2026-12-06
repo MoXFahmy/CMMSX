@@ -142,12 +142,12 @@ public static class AuthEndpoints
                 // so it is never usable before the link, even if queueing the e-mail fails (the owner can then ask for a new link).
                 var token = SignUpConfirmation.NewToken();
                 var (pending, owner) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct,
-                    signUpPendingSince: DateTimeOffset.UtcNow, signUpTokenHash: SignUpConfirmation.Hash(token), signUpTokenExpires: DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife);
+                    signUpPendingSince: DateTimeOffset.UtcNow, signUpTokenHash: SignUpConfirmation.Hash(token), signUpTokenExpires: DateTimeOffset.UtcNow + SignUpConfirmation.LinkLife, mapsOn: true);
                 await mail.SignUpConfirmationAsync(db, pending, owner, token, ct);
                 await db.SaveChangesAsync(ct);
                 return Results.Ok(new { ok = true, confirm = true });
             }
-            var (_, admin) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct);
+            var (_, admin) = await TenantProvisioning.CreateAsync(db, hasher, tenantId, req.OrganizationName, req.FullName, req.Email, req.Password!, language: Translator.CurrentLanguage, ct: ct, mapsOn: true);
             var user = await users.FindByIdAsync(admin.Id.ToString());
             // Through the gate like every sign-in (0.30.0): a brand-new organization requires nothing, so this is a session at once.
             return await SignInGate.AfterFirstStepAsync(http, user!, new SignInOptions(RememberMe: true, Technician: false, EndOtherSessions: false), FirstStep.Password, ct);

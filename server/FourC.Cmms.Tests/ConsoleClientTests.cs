@@ -108,6 +108,21 @@ public class ConsoleClientTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_new_client_starts_with_maps_off()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var id = Id(await Ok(await owner.PostAsJsonAsync("/api/operator/clients", new
+        {
+            name = "No Maps Co", defaultLanguage = "en", kind = "Paid", officeUserLimit = 3, technicianLimit = 10,
+            startsOn = Utc, adminName = "First Admin", adminEmail = Addr("first-admin"),
+        })));
+        var t = await TenantAsync(id);
+        Assert.False(t.Settings.Maps.On);
+        Assert.False(t.Settings.Maps.CheckIn);
+    }
+
+    [SkippableFact]
     public async Task Owner_creates_a_trial_and_the_admin_is_invited()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
