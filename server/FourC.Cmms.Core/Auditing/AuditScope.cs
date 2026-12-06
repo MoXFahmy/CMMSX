@@ -76,6 +76,9 @@ public static class AuditScope
         [typeof(WorkOrderIsolation)] = ("WorkOrder", nameof(WorkOrderIsolation.WorkOrderId)),
         [typeof(PermitGasTest)] = ("Permit", nameof(PermitGasTest.PermitId)),
         [typeof(PermitSignature)] = ("Permit", nameof(PermitSignature.PermitId)),
+        // 0.41.0: a template's and a work order's planned tools (qualifications, crew types and checkouts are records of their own).
+        [typeof(PmTaskTool)] = ("PmTask", nameof(PmTaskTool.PmTaskId)),
+        [typeof(WorkOrderTool)] = ("WorkOrder", nameof(WorkOrderTool.WorkOrderId)),
         [typeof(RoleListSetting)] = ("Role", nameof(RoleListSetting.RoleId)),
         [typeof(UserRole)] = ("AppUser", nameof(UserRole.UserId)),
         [typeof(ApiKey)] = ("AppUser", nameof(ApiKey.ServiceAccountId)),

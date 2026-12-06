@@ -53,5 +53,9 @@ public class Team : TenantEntity
     public string? Color { get; set; }
     /// <summary>Employees in the team.</summary>
     public List<Guid> MemberIds { get; set; } = [];
+    /// <summary>0.41.0: the crew's lead; one of its active members. May log hours for the crew on the phone.</summary>
+    public Guid? LeadEmployeeId { get; set; }
+    /// <summary>0.41.0: the kind of crew; its qualifications warn per member, never refuse.</summary>
+    public Guid? CrewTypeId { get; set; }
     public bool IsActive { get; set; } = true;
 }

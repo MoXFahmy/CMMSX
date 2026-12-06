@@ -201,6 +201,9 @@ public static class AiTranslate
             Name(db => db.Hazards, x => x.Precautions, x => x.PrecautionsAr, x => x.Code, x => x.PrecautionsAr, (x, v) => x.PrecautionsAr = v, 800, "precautions", 20)]),
         ["permit-types"] = (Permissions.PermitsManage, [Name(db => db.PermitTypes, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 100)]),
         ["isolation-points"] = (Permissions.PermitsManage, [Name(db => db.IsolationPoints, x => x.Where, x => x.WhereAr, x => x.Code, x => x.WhereAr, (x, v) => x.WhereAr = v, 300)]),
+        // 0.41.0: the qualification catalogue and crew types.
+        ["qualifications"] = (Permissions.PeopleManage, [Name(db => db.Qualifications, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 100)]),
+        ["crew-types"] = (Permissions.PeopleManage, [Name(db => db.CrewTypes, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 100)]),
         ["pm-schedules"] = (Permissions.PmManage, [Name(db => db.PmSchedules, x => x.Name, x => x.NameAr, x => x.Code, x => x.NameAr, (x, v) => x.NameAr = v, 300)]),
     };
 

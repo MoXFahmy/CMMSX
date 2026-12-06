@@ -55,6 +55,10 @@ public class Part : TenantEntity
     public bool IsSerialTracked { get; set; }
     /// <summary>0.34.0: made up of other parts (its <see cref="KitComponent"/> rows) and held in stock as a piece of its own.</summary>
     public bool IsKit { get; set; }
+    /// <summary>0.41.0: a serial-tracked part whose units are lent out of the crib by the hour (checked out and returned, never fitted).</summary>
+    public bool IsTool { get; set; }
+    /// <summary>0.41.0: the hourly charge of a tool unit while it is out on a job; empty = no charge.</summary>
+    public decimal? ToolRate { get; set; }
     /// <summary>The default operating life of its units, in months: a unit's end of life is its receipt date plus this.</summary>
     public int? UnitLifeMonths { get; set; }
     public bool AllowNegativeStock { get; set; }

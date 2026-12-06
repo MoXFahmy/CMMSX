@@ -167,6 +167,8 @@ public class WorkOrder : TenantEntity
     public CancelReason? CancelReason { get; set; }
     /// <summary>When the work may be done.</summary>
     public List<AccessWindow> AccessWindows { get; set; } = [];
+    /// <summary>0.41.0: qualifications the people on this job should hold (a warning, not a block); null = none.</summary>
+    public List<Guid>? QualificationIds { get; set; }
     /// <summary>The work can only be done while the asset is stopped (planners book a shutdown).</summary>
     public bool OnlyWhenStopped { get; set; }
     /// <summary>The cost centre (0.20.0). On a request: an override for its work order (none = the asset's or location's). On a work
@@ -335,6 +337,8 @@ public class WorkOrderCost : Entity, ITenantOwned, IAuditable
     public string? Vendor { get; set; }
     /// <summary>PO number or other reference (legacy direct issue "PO No").</summary>
     public string? Reference { get; set; }
+    /// <summary>0.41.0: the tool checkout this charge comes from (one charge per checkout); no foreign key, so the charge outlives any change to the checkout.</summary>
+    public Guid? ToolCheckoutId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedById { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
