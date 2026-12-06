@@ -256,7 +256,7 @@ public class QualificationCheckTests(ApiFixture fx) : IClassFixture<ApiFixture>
         };
         arabic.Headers.Add("Accept-Language", "ar");
         var ar = (await Ok(await org.Admin.SendAsync(arabic))).GetProperty("people").EnumerateArray().Single().GetProperty("messages").EnumerateArray().Single().GetString();
-        Assert.Equal("لا يمكن إضافة Ali Hassan إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهى في 3 ديسمبر 2026.", ar);
+        Assert.Equal("لا يمكن إضافة Ali Hassan إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهت الصلاحية في 3 ديسمبر 2026.", ar);
 
         // A saved work order: its own requirements; a day given counts (never before today).
         var wo = await WorkAsync(org.Admin, org, template);

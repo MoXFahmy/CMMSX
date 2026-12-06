@@ -296,7 +296,7 @@ public class PermitQualificationTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
         var permit = await ApprovedAsync(org, asker, await WorkAsync(org, ali), elec, employee: sara);
         var date = EndedOn.ToString("d MMM yyyy", CultureInfo.GetCultureInfo("ar-EG"));
-        Assert.Equal($"لا يمكن إصدار هذا التصريح ما دام في هذا العمل أشخاص ينقصهم مؤهل يشترطه: Ali Hassan: رخصة كهربائية انتهى في {date}.",
+        Assert.Equal($"لا يمكن إصدار هذا التصريح ما دام في هذا العمل أشخاص ينقصهم مؤهل يشترطه: Ali Hassan: رخصة كهربائية انتهت الصلاحية في {date}.",
             await TitleAsync(await IssueAsync(org.Admin, permit, TwoYes, language: "ar")));
 
         // B2 in Arabic.

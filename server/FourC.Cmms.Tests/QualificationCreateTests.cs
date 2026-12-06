@@ -36,13 +36,13 @@ public class QualificationCreateTests(ApiFixture fx) : IClassFixture<ApiFixture>
     /// The left-off sentence said to an Arabic phone: its words and its date in Arabic, each name in Arabic where it has one (the standard ELEC
     /// permit type does; this licence and the person don't).
     /// </summary>
-    private const string AliLeftOffAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـأعمال كهربائية وجود صلاحية سارية لـElectrical licence: انتهى في 3 ديسمبر 2026.";
+    private const string AliLeftOffAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـأعمال كهربائية وجود صلاحية سارية لـElectrical licence: انتهت الصلاحية في 3 ديسمبر 2026.";
     /// <summary>The item shown in Arabic: the item's words in Arabic, the names and the date as written.</summary>
-    private const string AliItemAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـElectrical work وجود صلاحية سارية لـElectrical licence: انتهى في 3 Dec 2026";
+    private const string AliItemAr = "استُبعد من هذا العمل: Ali Hassan. يلزم لـElectrical work وجود صلاحية سارية لـElectrical licence: انتهت الصلاحية في 3 Dec 2026";
     private const string SaraWarnItem = "Sara Adel has no valid Forklift licence for this job: none recorded";
-    private const string SaraWarnItemAr = "لا توجد صلاحية سارية لـForklift licence لدى Sara Adel لهذا العمل: غير مسجل";
-    private const string AliBlockedAr = "لا يمكن إضافة Ali Hassan إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهى في 3 ديسمبر 2026.";
-    private const string OmarBlockedAr = "لا يمكن إضافة Omar Nabil إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهى في 3 ديسمبر 2026.";
+    private const string SaraWarnItemAr = "لا توجد صلاحية سارية لـForklift licence لدى Sara Adel لهذا العمل: لا يوجد سجل";
+    private const string AliBlockedAr = "لا يمكن إضافة Ali Hassan إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهت الصلاحية في 3 ديسمبر 2026.";
+    private const string OmarBlockedAr = "لا يمكن إضافة Omar Nabil إلى هذا العمل. يلزم لـأعمال كهربائية وجود صلاحية سارية لـرخصة كهربائية: انتهت الصلاحية في 3 ديسمبر 2026.";
 
     // ---------------- Helpers ----------------
 
