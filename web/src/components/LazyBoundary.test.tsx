@@ -123,18 +123,30 @@ describe('a failed piece over a form', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('never reloads the page from that path, and without an opener shows the message alone', () => {
+  it('never reloads the page from that path', () => {
     const reload = vi.fn();
     vi.stubGlobal('location', { reload });
     try {
-      const html = withoutStyles(renderHtml(<>{failed({ message: 'map.loadFailed', reload: false }).render()}</>));
+      const html = withoutStyles(renderHtml(<>{failed({ message: 'map.loadFailed', reload: false, onClose: vi.fn() }).render()}</>));
       expect(html).toContain('The map couldn&#x27;t load. Check your connection.');
-      expect(html).not.toContain('<button');
       expect(reload).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
     const source = readFileSync(new URL('./LazyBoundary.tsx', import.meta.url), 'utf8');
     const inline = source.slice(source.indexOf('export function LazyFailedInline'), source.indexOf('type Props'));
     expect(inline).not.toContain('reload');
+  });
+
+  it('without an opener (the phone map) shows the message with Refresh and no Close, and reloads only when pressed', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+    try {
+      const html = withoutStyles(renderHtml(<>{failed({ message: 'map.loadFailed', reload: false }).render()}</>));
+      expect(html).toContain('The map couldn&#x27;t load. Check your connection.');
+      expect(html).toContain('Refresh');
+      expect(html).not.toContain('Close');
+      expect(html).not.toContain('role="alert"');
+      expect(reload).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('is what the picker dialog uses, wired to its own Close', async () => {

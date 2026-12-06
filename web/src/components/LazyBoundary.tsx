@@ -35,11 +35,12 @@ export function LazyFailedInline({ message, onClose }: { message: string; onClos
 type Props = {
   children: ReactNode; /** The translation key of the message shown when the page can't load. */ message: string;
   /**
-   * False for a piece shown over a form someone is filling in: a stale file shows the message in a small alert with no Refresh, and the page is
-   * never reloaded by itself (default true).
+   * False for a piece shown over something someone is filling in: a stale file never reloads the page by itself (no `vite:preloadError`
+   * listener; default true). With `onClose`, a failure shows the small alert with Close and no Refresh (a piece over a form); without
+   * `onClose`, it shows the message with Refresh, which only reloads when the person presses it.
    */
   reload?: boolean;
-  /** With `reload={false}`: Close on the alert clears the failure and calls this (a dialog's onClose, so whoever opened it knows it is shut). */
+  /** With `reload={false}`: given, the failure shows the small alert, and Close on it clears the failure and calls this (a dialog's onClose, so whoever opened it knows it is shut). */
   onClose?: () => void;
 };
 type State = { failed: boolean };
@@ -84,8 +85,8 @@ export class LazyBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return this.props.reload === false
-      ? <LazyFailedInline message={this.props.message} onClose={this.props.onClose ? this.close : undefined} />
+    return this.props.reload === false && this.props.onClose
+      ? <LazyFailedInline message={this.props.message} onClose={this.close} />
       : <LazyFailed message={this.props.message} />;
   }
 }
