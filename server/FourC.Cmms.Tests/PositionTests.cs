@@ -179,6 +179,48 @@ public class PositionTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task A_managed_save_leaves_an_untouched_position_alone()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        // Positions from before 0.42.0 (a legacy 0, 0 too) have no source. A managed page that only renames them, sending the pair back and
+        // no source, leaves them unlabelled and undated.
+        var quay = await NewLocationAsync(org, "L2", "Quay");
+        var asset = await NewAssetAsync(org, "Pump");
+        await SqlAsync("UPDATE Locations SET Latitude = 30, Longitude = 31 WHERE Id = {0}", org.Location);
+        await SqlAsync("UPDATE Locations SET Latitude = 0, Longitude = 0 WHERE Id = {0}", quay);
+        await SqlAsync("UPDATE Assets SET Latitude = 30, Longitude = 31 WHERE Id = {0}", asset);
+
+        await Ok(await PutLocationAsync(org.Admin, org.Location, With(LocationBody(org.Site, "L1", "Hall renamed", 30, 31), Place(30, 31))));
+        await Ok(await PutLocationAsync(org.Admin, quay, With(LocationBody(org.Site, "L2", "Quay renamed", 0, 0), Place(0, 0))));
+        await Ok(await PutAssetAsync(org.Admin, asset, With(new() { ["name"] = "Pump renamed" }, Place(30, 31))));
+        foreach (var (url, name) in new[] { ($"/api/locations/{org.Location}", "Hall renamed"), ($"/api/locations/{quay}", "Quay renamed"), ($"/api/assets/{asset}", "Pump renamed") })
+        {
+            var e = await GetAsync(org.Admin, url);
+            Assert.Equal(name, Str(e, "name"));
+            Assert.True(IsNull(e, "positionSource") && IsNull(e, "positionAccuracyM") && IsNull(e, "positionSetAt"), e.GetRawText());
+        }
+
+        // A managed re-save with the same pair and source keeps the set time; one that sends no source keeps the stored source and accuracy.
+        await Ok(await PutLocationAsync(org.Admin, org.Location, With(LocationBody(org.Site, "L1", "Hall", 30.01, 31.01), Place(30.01, 31.01, "Gps", 8))));
+        var setAt = When(await GetAsync(org.Admin, $"/api/locations/{org.Location}"), "positionSetAt");
+        Assert.NotNull(setAt);
+        await Ok(await PutLocationAsync(org.Admin, org.Location, With(LocationBody(org.Site, "L1", "Hall again", 30.01, 31.01), Place(30.01, 31.01, "Gps", 8))));
+        var l = await GetAsync(org.Admin, $"/api/locations/{org.Location}");
+        Assert.Equal(("Hall again", "Gps", 8.0, setAt), (Str(l, "name"), Str(l, "positionSource"), Num(l, "positionAccuracyM")!.Value, When(l, "positionSetAt")));
+        await Ok(await PutLocationAsync(org.Admin, org.Location, With(LocationBody(org.Site, "L1", "Hall", 30.01, 31.01), Place(30.01, 31.01))));
+        l = await GetAsync(org.Admin, $"/api/locations/{org.Location}");
+        Assert.Equal(("Gps", 8.0, setAt), (Str(l, "positionSource"), Num(l, "positionAccuracyM")!.Value, When(l, "positionSetAt")));
+
+        await Ok(await PutAssetAsync(org.Admin, asset, Place(30.01, 31.01, "Map")));
+        var assetSetAt = When(await GetAsync(org.Admin, $"/api/assets/{asset}"), "positionSetAt");
+        Assert.NotNull(assetSetAt);
+        await Ok(await PutAssetAsync(org.Admin, asset, With(new() { ["name"] = "Pump again" }, Place(30.01, 31.01, "Map"))));
+        var a = await GetAsync(org.Admin, $"/api/assets/{asset}");
+        Assert.Equal(("Pump again", "Map", assetSetAt), (Str(a, "name"), Str(a, "positionSource"), When(a, "positionSetAt")));
+    }
+
+    [SkippableFact]
     public async Task Gps_over_100_m_is_refused()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
