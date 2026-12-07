@@ -1,4 +1,4 @@
-import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor } from '@mantine/core';
+import { ActionIcon, AppShell, Avatar, Badge, Box, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import { useEffect, useState } from 'react';
 import { useForm } from '@mantine/form';
@@ -129,7 +129,7 @@ export function AppLayout() {
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('common.toggleNavigation')} />
-            <img src="/favicon.svg" width={28} height={28} alt="" />
+            <Box component="img" src="/favicon.svg" w={28} h={28} alt="" visibleFrom="xs" />
             <Text fw={600} visibleFrom="xs">{t('app.name')}</Text>
             <Divider orientation="vertical" visibleFrom="md" />
             <Text c="dimmed" fz="sm" visibleFrom="md" lineClamp={1} maw={260}>{me?.tenant.name}</Text>
@@ -138,7 +138,7 @@ export function AppLayout() {
             <SiteSwitch />
             <AlertBell />
             <HelpButton />
-            <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6}>
+            <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6} visibleFrom="xs">
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
             <Menu position="bottom-end" width={220}>
@@ -152,7 +152,7 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId} helpDot={helpDot}
+                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId} helpDot={helpDot} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} onToggleColorScheme={() => toggleColorScheme()}
                   onPassword={pw.open} onEmail={mailPrefs.open} onDevices={devices.open} onLogout={logout} />
               </Menu.Dropdown>
             </Menu>

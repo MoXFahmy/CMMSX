@@ -91,6 +91,7 @@ The 49 guides of this release, all new:
   order.
 
 ### Fixed
+- On a narrow phone, the top bar no longer pushes your account menu off the screen; light and dark is in the account menu there.
 - Confirming a new organization's sign-up e-mail now signs in that organization's owner; it could sign in a person of another
   organization (since 0.29.0).
 

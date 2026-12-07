@@ -4,11 +4,12 @@ import { renderHtml } from '@/test/render';
 import { AccountMenuItems } from './AccountMenu';
 
 const noop = () => {};
-const menu = (inVisit: boolean, email = 'sam@example.test', extra: { techView?: boolean; helpDot?: boolean } = {}) => renderHtml(
+const menu = (inVisit: boolean, email = 'sam@example.test', extra: { techView?: boolean; helpDot?: boolean; toggle?: boolean } = {}) => renderHtml(
   <Menu opened withinPortal={false} transitionProps={{ duration: 0 }}>
     <Menu.Target><button type="button">Me</button></Menu.Target>
     <Menu.Dropdown>
       <AccountMenuItems email={email} inVisit={inVisit} techView={extra.techView ?? false} helpDot={extra.helpDot}
+        colorScheme="light" onToggleColorScheme={extra.toggle ? noop : undefined}
         onPassword={noop} onEmail={noop} onDevices={noop} onLogout={noop} />
     </Menu.Dropdown>
   </Menu>,
@@ -57,5 +58,22 @@ describe('the user menu\'s help item (0.43.0, test 18)', () => {
 
   it('marks the version label so the help pictures hide it (D43)', () => {
     expect(menu(false)).toMatch(/<div[^>]*data-help-mask[^>]*>Version /);
+  });
+});
+
+describe('the user menu\'s light and dark item (layout fix 1, 0.43.0)', () => {
+  it('holds the toggle, hidden from xs up (the header button shows there), when given a handler', () => {
+    const html = menu(false, 'sam@example.test', { toggle: true });
+    expect(html).toContain('Switch between light and dark');
+    expect(html).toMatch(/<button[^>]*mantine-hidden-from-xs[^>]*>(?:(?!<\/button>).)*Switch between light and dark/s);
+  });
+
+  it('leaves it out without a handler', () => {
+    expect(menu(false)).not.toContain('Switch between light and dark');
+  });
+
+  it('shows it in a support visit too (dark mode is allowed there)', () => {
+    const html = menu(true, 'support-1a2b@support.invalid', { toggle: true });
+    expect(html).toContain('Switch between light and dark');
   });
 });

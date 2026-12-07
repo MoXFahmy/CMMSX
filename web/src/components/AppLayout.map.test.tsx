@@ -62,3 +62,11 @@ describe('menu: Map', () => {
     expect(hasMap()).toBe(false);
   });
 });
+
+describe('header on a narrow phone (layout fix 1, 0.43.0)', () => {
+  it('shows the logo and the light/dark button from xs up only, so the account button fits 360 px', () => {
+    const html = renderHtml(<AppLayout />);
+    expect(html).toMatch(/<img[^>]*mantine-visible-from-xs[^>]*src="\/favicon.svg"|<img[^>]*src="\/favicon.svg"[^>]*mantine-visible-from-xs/);
+    expect(html).toMatch(/<button[^>]*mantine-visible-from-xs[^>]*aria-label="Switch between light and dark"|<button[^>]*aria-label="Switch between light and dark"[^>]*mantine-visible-from-xs/);
+  });
+});
