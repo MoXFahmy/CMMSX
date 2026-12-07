@@ -22,9 +22,9 @@
     { "shot": "sync", "anchor": "tech.shell.sync",
       "text": { "en": "Tap the arrows at the top to open **[[tech.sync]]**.",
                 "ar": "اضغط السهمين أعلى الشاشة لفتح **[[tech.sync]]**." } },
-    { "shot": null, "noShot": "The fingerprint switch shows only in the Android app.", "note": "info",
-      "text": { "en": "Tap **[[techLock.setting]]** to turn it on, then confirm with your fingerprint once. The setting stays on this phone only.",
-                "ar": "اضغط **[[techLock.setting]]** لتفعيله، ثم أكّد ببصمتك مرة واحدة. يبقى هذا الإعداد على هذا الهاتف وحده." } },
+    { "shot": "sync", "anchor": "tech.sync.fingerprint", "note": "info",
+      "text": { "en": "Tap **[[techLock.setting]]** to turn it on, then confirm with your fingerprint once. The switch shows only in the Android app, on a phone with a fingerprint or face sensor. The setting stays on this phone only.",
+                "ar": "اضغط **[[techLock.setting]]** لتفعيله، ثم أكّد ببصمتك مرة واحدة. لا يظهر هذا المفتاح إلا في تطبيق أندرويد على هاتف يقرأ البصمة أو الوجه، ويبقى الإعداد على هذا الهاتف وحده." } },
     { "shot": null, "noShot": "Android asks for alert permission outside CMX.",
       "text": { "en": "When Android asks to send you notifications, tap Allow. New jobs then reach you as alerts.",
                 "ar": "عندما يستأذنك أندرويد في إرسال الإشعارات، اضغط «السماح»، فتصلك الأعمال الجديدة في صورة تنبيهات." } },
@@ -36,8 +36,9 @@
   "capture": {
     "user": "technician",
     "start": "/tech/sync",
+    "script": "scenarios/tech-fingerprint.mjs",
     "shots": [
-      { "id": "sync", "do": [["wait", "tech.sync.refresh"]] }
+      { "id": "sync", "do": [["click", "tech.nav.jobs"], ["wait", "tech.jobs.search"], ["click", "tech.shell.sync"], ["wait", "tech.sync.fingerprint"]] }
     ]
   }
 }
