@@ -64,6 +64,14 @@ describe('help search: stemming (test 8)', () => {
     expect(words('بالمخزن')).toEqual(['مخزن']);
     expect(stem('الله')).toBe('الله');
     expect(stem('مهندسون')).toBe('مهندس');
+    expect(stem('\u0643\u0627\u0644\u0645\u062E\u0632\u0646')).toBe('\u0645\u062E\u0632\u0646');
+    expect(stem('\u0641\u0627\u0644\u0645\u062E\u0632\u0646')).toBe('\u0645\u062E\u0632\u0646');
+    expect(stem('\u0644\u0644\u0635\u064A\u0627\u0646\u0647')).toBe('\u0635\u064A\u0627\u0646\u0647');
+    expect(stem('\u0645\u0647\u0646\u062F\u0633\u064A\u0646')).toBe('\u0645\u0647\u0646\u062F\u0633');
+    expect(stem('\u0639\u062F\u0627\u062F\u0627\u062A')).toBe('\u0639\u062F\u0627\u062F');
+    expect(stem('\u0642\u0637\u0639')).toBe('\u0642\u0637\u0639');
+    expect(stem('watches')).toBe('watch');
+    expect(stem('wishes')).toBe('wish');
   });
   it('finds across forms', () => {
     expect(find(ar, 'والصيانة')).toEqual(['pm-ar']);
@@ -149,6 +157,37 @@ describe('help search: prefix and typos (test 10)', () => {
   });
 });
 
+describe('help search: fix round 1', () => {
+  const idx = buildIndex(content('en', [
+    { id: 'tpl', title: 'Start a job', summary: '**Tap** [[tech.startWork]] to begin.', steps: ['Open the list.'] },
+  ]), (k) => (k === 'tech.startWork' ? 'Start work' : k));
+  const flat = (q: string) => searchHelp(idx, q).full[0].snippet.map((s) => s.text).join('');
+  it('the summary snippet shows resolved labels and no markup', () => {
+    const text = flat('begin');
+    expect(text).toBe('Tap Start work to begin.');
+    for (const raw of ['[[', ']]', '**']) expect(text).not.toContain(raw);
+    expect(searchHelp(idx, 'techstartwork').full).toEqual([]);
+    expect(searchHelp(idx, 'tech').full).toEqual([]);
+  });
+  it('the snippet never comes from the labels or the other language', () => {
+    const only = buildIndex(content('ar', [{ id: 'g', title: 'عنوان', summary: 'ملخص هنا', other: { title: 'Pump overhaul' }, steps: ['[[store.issue]]'] }]), t);
+    const hit = searchHelp(only, 'overhaul').full[0];
+    expect(hit.snippet).toEqual([{ text: 'ملخص هنا', match: false }]);
+    expect(searchHelp(only, 'issue').full[0].snippet).toEqual([{ text: 'Issue', match: true }, { text: ' part', match: false }]);
+    expect(searchHelp(en, 'new').full.find((h) => h.id === 'work-order-create')?.snippet.some((s) => s.text.includes('[['))).toBe(false);
+  });
+  it('a synonym group whose members stem alike adds one alternate', () => {
+    const one = buildIndex({ ...content('en', []), synonyms: [['store', 'stores', 'warehouse']] }, t);
+    expect(one.syn.get('store')).toEqual([['warehouse']]);
+  });
+  it('ties on score break by normalized title, then id, the same everywhere', () => {
+    const tie = buildIndex(content('en', [
+      { id: 'b', title: 'Pump Zeta' }, { id: 'a', title: 'Pump alpha' }, { id: 'c', title: 'Pump Éta' },
+    ]), t);
+    expect(ids(searchHelp(tie, 'pump').full)).toEqual(['a', 'c', 'b']);
+  });
+});
+
 describe('help search: ranking and results (test 11)', () => {
   it('a title hit ranks above a step-text hit', () => {
     const hits = searchHelp(en, 'meter').full;
@@ -179,7 +218,8 @@ describe('help search: ranking and results (test 11)', () => {
     const r = searchHelp(many, 'pump');
     expect(r.full).toHaveLength(20);
     const titles = r.full.map((h) => EN_TITLE(h.id));
-    expect(titles).toEqual([...titles].sort((x, y) => x.localeCompare(y)));
+    const smallest = specs.map((x) => x.title.toLowerCase()).sort().slice(0, 20);
+    expect(titles.map((x) => x.toLowerCase())).toEqual(smallest);
     expect(searchHelp(many, 'pump', 5).full).toHaveLength(5);
   });
   it('marks the matched words in the best field', () => {
@@ -215,8 +255,10 @@ describe('help search: speed (test 12)', () => {
   it('200 queries over 160 guides take under a second', () => {
     const queries = ['pump', 'wo', 'maintenence valve', 'pum', 'work order', 'stock oil', 'loto', 'فحص', 'purchase order belt', 'asset cost'];
     const start = performance.now();
-    for (let i = 0; i < 200; i++) searchHelp(big, queries[i % queries.length]);
+    let total = 0;
+    for (let i = 0; i < 200; i++) { const r = searchHelp(big, queries[i % queries.length]); total += r.full.length + r.partial.length; }
     expect(performance.now() - start).toBeLessThan(1000);
+    expect(total).toBeGreaterThan(0);
   });
   it('timedSearch leaves a help-search measure', () => {
     expect(timedSearch(big, 'pump').full.length).toBeGreaterThan(0);

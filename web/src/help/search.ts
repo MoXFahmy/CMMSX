@@ -49,22 +49,25 @@ export const damerau1 = (a: string, b: string): boolean => {
   return long.slice(i + 1) === short.slice(i);
 };
 
-type Field = { w: number; text: string; toks: string[]; set: Set<string> };
+type Kind = 'title' | 'keywords' | 'labels' | 'other' | 'summary' | 'step';
+type Field = { kind: Kind; w: number; text: string; toks: string[]; set: Set<string> };
 type Entry = { id: string; title: string; fields: Field[] };
 export type HelpIndex = { entries: Entry[]; syn: Map<string, string[][]>; longest: number };
 export type Hit = { id: string; score: number; snippet: { text: string; match: boolean }[] };
 
-const field = (w: number, text: string): Field => {
+const field = (kind: Kind, w: number, text: string): Field => {
   const toks = words(text);
-  return { w, text, toks: [...new Set(toks)], set: new Set(toks) };
+  return { kind, w, text, toks: [...new Set(toks)], set: new Set(toks) };
 };
 
 const entryOf = (g: Guide, t: TFn): Entry => {
   const texts = [g.summary, ...g.steps.map((s) => s.text)];
   const labels = [...new Set(texts.flatMap(labelKeys))].map(t).join(' ');
+  // Title and keywords hold no markup (the format forbids it), so only summary and steps go through plainHelpText.
   const fields = [
-    field(6, g.title), field(4, g.keywords.join(', ')), field(3, labels), field(3, g.other.title), field(2, g.other.keywords.join(', ')),
-    field(2, g.summary), ...g.steps.map((s) => field(1, plainHelpText(s.text, t))),
+    field('title', 6, g.title), field('keywords', 4, g.keywords.join(', ')), field('labels', 3, labels),
+    field('other', 3, g.other.title), field('other', 2, g.other.keywords.join(', ')),
+    field('summary', 2, plainHelpText(g.summary, t)), ...g.steps.map((s) => field('step', 1, plainHelpText(s.text, t))),
   ];
   return { id: g.id, title: g.title, fields: fields.filter((f) => f.toks.length > 0) };
 };
@@ -78,7 +81,8 @@ export const buildIndex = (content: HelpContent, t: TFn): HelpIndex => {
     for (const m of members) {
       longest = Math.max(longest, m.length);
       const key = m.join(' ');
-      const others = members.filter((o) => o.join(' ') !== key);
+      const seen = new Set((syn.get(key) ?? []).map((o) => o.join(' ')));
+      const others = members.filter((o) => o.join(' ') !== key && !seen.has(o.join(' ')) && seen.add(o.join(' ')));
       syn.set(key, [...(syn.get(key) ?? []), ...others]);
     }
   }
@@ -135,7 +139,10 @@ const snippetOf = (text: string, marks: Set<string>): Hit['snippet'] => {
   return out;
 };
 
-const byScoreThenTitle = (titles: Map<string, string>) => (a: Hit, b: Hit): number => b.score - a.score || (titles.get(a.id) ?? '').localeCompare(titles.get(b.id) ?? '');
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Score, then normalized title by code unit (the same in every browser and locale), then id. */
+const byScoreThenTitle = (titles: Map<string, string>) => (a: Hit, b: Hit): number => b.score - a.score
+  || cmp(titles.get(a.id) ?? '', titles.get(b.id) ?? '') || cmp(a.id, b.id);
 
 /** Guides where every query word matches (`full`) or, only when there are none, where at least one does (`partial`). */
 export const searchHelp = (index: HelpIndex, query: string, limit = 20): { full: Hit[]; partial: Hit[] } => {
@@ -161,9 +168,11 @@ export const searchHelp = (index: HelpIndex, query: string, limit = 20): { full:
       if (best > 0) matched++;
     }
     if (matched === 0) continue;
-    let top = 0;
-    perField.forEach((p, i) => { if (p.s > perField[top].s) top = i; });
-    titles.set(e.id, e.title);
+    // The snippet shows the guide's own text: never the label tokens or the other language's fields.
+    let top = -1;
+    perField.forEach((p, i) => { if (!['labels', 'other'].includes(e.fields[i].kind) && p.s > 0 && (top < 0 || p.s > perField[top].s)) top = i; });
+    if (top < 0) top = Math.max(0, e.fields.findIndex((f) => f.kind === 'summary'));
+    titles.set(e.id, normalize(e.title));
     (matched === units.length ? full : partial).push({ id: e.id, score, snippet: snippetOf(e.fields[top].text, perField[top].marks) });
   }
   const sort = byScoreThenTitle(titles);
