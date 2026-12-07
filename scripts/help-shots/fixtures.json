@@ -262,7 +262,7 @@
     "create": "/api/work-orders",
     "as": "admin",
     "body": {
-      "title": { "en": "Service the packing line conveyor", "ar": "اعمل صيانة لسير خط التعبئة" },
+      "title": { "en": "Service the packing line conveyor", "ar": "أجرِ صيانة لسير خط التعبئة" },
       "type": "Corrective",
       "priority": "Medium",
       "siteId": "{site-alx}",

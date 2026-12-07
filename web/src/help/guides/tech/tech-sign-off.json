@@ -20,8 +20,8 @@
   },
   "steps": [
     { "shot": "job", "anchor": "tech.job.finish",
-      "text": { "en": "Tap **[[tech.finishJob]]**. The signature boxes are at the bottom of the sheet.",
-                "ar": "اضغط **[[tech.finishJob]]**، وستجد مربعات التوقيع أسفل النموذج." } },
+      "text": { "en": "Tap **[[tech.finishJob]]** and fill in the sheet, at least **[[tech.workDone]]**. The signature boxes are at the bottom.",
+                "ar": "اضغط **[[tech.finishJob]]** واملأ النموذج، ولا تترك خانة **[[tech.workDone]]** فارغة. مربعات التوقيع في أسفل النموذج." } },
     { "shot": "signed", "anchor": "tech.complete.my-signature",
       "text": { "en": "Sign with your finger in the **[[tech.mySignature]]** box.",
                 "ar": "وقّع بإصبعك في مربع **[[tech.mySignature]]**." } },

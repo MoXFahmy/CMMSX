@@ -21,7 +21,7 @@
   "steps": [
     { "shot": "job", "anchor": "tech.job.finish",
       "text": { "en": "Tap **[[tech.finishJob]]** at the bottom of the job when the work is done.",
-                "ar": "اضغط **[[tech.finishJob]]** أسفل شاشة العمل عند انتهاء العمل." } },
+                "ar": "اضغط **[[tech.finishJob]]** أسفل الشاشة عند الانتهاء." } },
     { "shot": "sheet", "anchor": "tech.complete.work-done",
       "text": { "en": "Write what you found and what you did under **[[tech.workDone]]**.",
                 "ar": "اكتب ما وجدته وما فعلته في خانة **[[tech.workDone]]**." } },

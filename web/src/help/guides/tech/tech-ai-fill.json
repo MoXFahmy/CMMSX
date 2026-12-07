@@ -21,7 +21,7 @@
   "steps": [
     { "shot": "job", "anchor": "tech.job.finish",
       "text": { "en": "Tap **[[tech.finishJob]]** when the work is done.",
-                "ar": "اضغط **[[tech.finishJob]]** عند انتهاء العمل." } },
+                "ar": "اضغط **[[tech.finishJob]]** عند الانتهاء." } },
     { "shot": "notes", "anchor": "tech.complete.work-done",
       "text": { "en": "Type short notes under **[[tech.workDone]]**: what you found and what you did. Rough words are fine.",
                 "ar": "اكتب ملاحظات قصيرة في خانة **[[tech.workDone]]** عمّا وجدته وما فعلته، ولا بأس بالكلمات المختصرة." } },
@@ -32,8 +32,8 @@
       "text": { "en": "Check each field AI filled before you send the job. Correct anything it got wrong.",
                 "ar": "راجع كل خانة ملأها الذكاء الاصطناعي قبل إرسال العمل، وصحّح ما أخطأ فيه." } },
     { "shot": "filled", "anchor": "tech.complete.ai-ticks",
-      "text": { "en": "Untick the hours AI suggests if they are wrong. Ticked hours are logged when you complete the job.",
-                "ar": "أزل العلامة عن الساعات التي يقترحها الذكاء الاصطناعي إن كانت خاطئة، فالساعات المعلَّمة تُسجَّل عند إكمال العمل." } }
+      "text": { "en": "Untick the hours AI suggests if they are wrong. Ticked hours are logged when you complete the job. If you already logged hours, the box starts unticked.",
+                "ar": "أزل العلامة عن الساعات التي يقترحها الذكاء الاصطناعي إن كانت خاطئة، فالساعات المعلَّمة تُسجَّل عند إكمال العمل. وإن كنت سجّلت ساعات من قبل فلن تكون معلَّمة." } }
   ],
   "related": ["tech-complete", "tech-hours", "tech-comment", "tech-offline"],
   "capture": {

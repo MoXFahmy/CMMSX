@@ -26,8 +26,8 @@
       "text": { "en": "Write the work in a few words under **[[techJob.whatToDo]]**.",
                 "ar": "اكتب المطلوب بكلمات قليلة في خانة **[[techJob.whatToDo]]**." } },
     { "shot": "filled",
-      "text": { "en": "Change **[[priority.label]]** if the work cannot wait.",
-                "ar": "غيّر **[[priority.label]]** إن كان العمل لا يحتمل التأجيل." } },
+      "text": { "en": "Choose a higher level under **[[priority.label]]** if the work cannot wait.",
+                "ar": "اختر درجة أعلى من قائمة **[[priority.label]]** إن كان العمل لا يحتمل التأجيل." } },
     { "shot": "filled", "anchor": "tech.new-wo.asset",
       "text": { "en": "Choose the asset under **[[wo.asset]]**. With no asset, choose a **[[wo.location]]** instead.",
                 "ar": "اختر الأصل من قائمة **[[wo.asset]]**، وإن لم يكن هناك أصل فاختر **[[wo.location]]** بدلًا منه." } },
@@ -46,7 +46,7 @@
     "shots": [
       { "id": "jobs", "do": [["scroll", "tech.jobs.new"]] },
       { "id": "filled", "do": [
-        ["click", "tech.jobs.new"],
+        ["goto", "/tech/new-work-order"],
         ["fill", "tech.new-wo.what", { "en": "Fix the noisy extractor fan", "ar": "أصلح صوت مروحة الشفط" }],
         ["select", "tech.new-wo.asset", { "en": "AST-09003 · Workshop extractor fan", "ar": "AST-09003 · مروحة شفط الورشة" }]
       ] },
