@@ -34,9 +34,9 @@
     { "shot": "filled", "anchor": "tech.new-wo.create",
       "text": { "en": "Tap **[[techJob.createWorkOrder]]**.",
                 "ar": "اضغط **[[techJob.createWorkOrder]]**." } },
-    { "shot": "created", "anchor": "tech.nav.jobs", "note": "info",
-      "text": { "en": "The work order is saved on the phone and syncs later. Then it shows on **[[tech.myJobs]]**, assigned to you.",
-                "ar": "يُحفظ أمر العمل على الهاتف ويُرسل لاحقًا، ثم يظهر في **[[tech.myJobs]]** مسندًا إليك." } }
+    { "shot": "created", "anchor": "tech.jobs.first", "note": "info",
+      "text": { "en": "The work order is saved on the phone and sent as soon as there is signal. Then it shows on **[[tech.myJobs]]**, assigned to you: search for its words to find it.",
+                "ar": "يُحفظ أمر العمل على الهاتف ويُرسل فور توفّر الشبكة، ثم يظهر في **[[tech.myJobs]]** مسندًا إليك، وتجده بالبحث عن كلماته." } }
   ],
   "related": ["tech-request-parts", "tech-my-jobs", "tech-start-job", "tech-offline"],
   "capture": {
@@ -50,7 +50,10 @@
         ["fill", "tech.new-wo.what", { "en": "Fix the noisy extractor fan", "ar": "أصلح صوت مروحة الشفط" }],
         ["select", "tech.new-wo.asset", { "en": "AST-09003 · Workshop extractor fan", "ar": "AST-09003 · مروحة شفط الورشة" }]
       ] },
-      { "id": "created", "do": [["click", "tech.new-wo.create"], ["wait", "tech.jobs.search"]] }
+      { "id": "created", "do": [
+        ["click", "tech.new-wo.create"], ["wait", "tech.jobs.search"],
+        ["fill", "tech.jobs.search", { "en": "noisy extractor", "ar": "صوت مروحة" }], ["wait", "tech.jobs.first"]
+      ] }
     ]
   }
 }
