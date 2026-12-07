@@ -22,10 +22,10 @@
     { "shot": "form", "anchor": "tech.comment.text",
       "text": { "en": "Tap the **[[tech.addComment]]** box under **[[tech.comments]]**.",
                 "ar": "اضغط مربع **[[tech.addComment]]** تحت **[[tech.comments]]**." } },
-    { "shot": "form", "anchor": "tech.comment.text", "note": "tip",
+    { "shot": "filled", "anchor": "tech.comment.text", "note": "tip",
       "text": { "en": "Type what you found. To speak instead, tap the microphone on your phone's keyboard.",
                 "ar": "اكتب ما وجدته، وإن أردت أن تُملي بصوتك فاضغط الميكروفون في لوحة مفاتيح هاتفك." } },
-    { "shot": "sent", "anchor": "tech.comment.send",
+    { "shot": "filled", "anchor": "tech.comment.send",
       "text": { "en": "Tap **[[tech.send]]**.",
                 "ar": "اضغط **[[tech.send]]**." } },
     { "shot": "sent", "anchor": "tech.job.comment", "note": "info",
@@ -39,11 +39,10 @@
     "start": "/tech",
     "shots": [
       { "id": "form", "do": [["goto", "/tech/jobs/{job}"], ["click", "tech.comment.text"]] },
-      { "id": "sent", "do": [
-        ["fill", "tech.comment.text", { "en": "The motor bearing is noisy. It needs a new bearing.", "ar": "صوت محمل المحرك مرتفع، ويحتاج إلى محمل جديد." }],
-        ["click", "tech.comment.send"],
-        ["wait", "tech.comment.send"]
-      ] }
+      { "id": "filled", "do": [
+        ["fill", "tech.comment.text", { "en": "The motor bearing is noisy. It needs a new bearing.", "ar": "صوت محمل المحرك مرتفع، ويحتاج إلى محمل جديد." }]
+      ] },
+      { "id": "sent", "do": [["click", "tech.comment.send"], ["wait", "tech.comment.send"]] }
     ]
   }
 }

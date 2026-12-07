@@ -32,8 +32,8 @@
       "text": { "en": "Tap **[[techDay.title]]** to see the jobs and hours of any day.",
                 "ar": "اضغط **[[techDay.title]]** لترى الأعمال والساعات في أي يوم." } },
     { "shot": "sync", "anchor": "tech.sync.refresh",
-      "text": { "en": "To get new jobs, tap **[[tech.refreshNow]]** on the **[[tech.sync]]** page. The arrows at the top open it.",
-                "ar": "لتصلك الأعمال الجديدة، اضغط **[[tech.refreshNow]]** في صفحة **[[tech.sync]]**، وتفتحها من السهمين أعلى الشاشة." } },
+      "text": { "en": "Tap **[[tech.refreshNow]]** on the **[[tech.sync]]** page to get new jobs. The arrows at the top open that page.",
+                "ar": "اضغط **[[tech.refreshNow]]** في صفحة **[[tech.sync]]** لتصلك الأعمال الجديدة، وتفتح هذه الصفحة من السهمين أعلى الشاشة." } },
     { "shot": "jobs", "note": "info",
       "text": { "en": "A job marked **[[tech.unsent]]** has changes still on this phone. They are sent by themselves when there is signal.",
                 "ar": "العمل الذي يحمل علامة **[[tech.unsent]]** فيه تغييرات ما زالت على هذا الهاتف، وتُرسل تلقائيًا عند توفّر الشبكة." } }

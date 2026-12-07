@@ -29,8 +29,8 @@
       "text": { "en": "Type the reading as the meter shows it. Its unit is in brackets after **[[tech.reading]]**.",
                 "ar": "اكتب القراءة كما تظهر على العداد، ووحدتها بين قوسين بعد **[[tech.reading]]**." } },
     { "shot": "reading",
-      "text": { "en": "If the meter was reset or replaced, tap the box **[[tech.meterReset]]**.",
-                "ar": "إن أُعيد ضبط العداد أو غُيّر، فاضغط المربع **[[tech.meterReset]]**." } },
+      "text": { "en": "Tick **[[tech.meterReset]]** only after a reset or a new meter.",
+                "ar": "اختر **[[tech.meterReset]]** فقط بعد إعادة ضبط العداد أو تركيب عداد جديد." } },
     { "shot": "reading", "anchor": "tech.place.meter-save", "note": "info",
       "text": { "en": "Tap **[[common.save]]**. The reading is saved on the phone and syncs later.",
                 "ar": "اضغط **[[common.save]]**؛ فتُحفظ القراءة على الهاتف وتُرسل لاحقًا." } }

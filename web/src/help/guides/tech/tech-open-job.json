@@ -11,8 +11,8 @@
   "offline": true,
   "title": { "en": "What a job shows you", "ar": "ما تعرضه لك شاشة العمل" },
   "summary": {
-    "en": "Open a job to see when it is due, what to do, its checklist and parts, and the buttons that start and finish it.",
-    "ar": "افتح العمل لترى موعد استحقاقه والمطلوب فيه، وقائمة فحصه وقطعه، والأزرار التي تبدؤه بها وتنهيه."
+    "en": "Open a job to see when it is due and what to do. It also shows its checklist, its parts and the buttons that start and finish it.",
+    "ar": "افتح العمل لترى موعد استحقاقه والمطلوب فيه. وتعرض الشاشة أيضًا قائمة فحصه وقطعه، والأزرار التي تبدؤه بها وتنهيه."
   },
   "keywords": {
     "en": ["job", "job details", "work order", "status", "due date", "priority", "notes", "documents", "checklist", "parts"],

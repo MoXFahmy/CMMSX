@@ -22,7 +22,7 @@
     { "shot": "before", "anchor": "tech.job.start",
       "text": { "en": "Tap **[[tech.startWork]]** at the bottom of the job when you begin.",
                 "ar": "اضغط **[[tech.startWork]]** أسفل شاشة العمل عندما تبدأ." } },
-    { "shot": "before", "anchor": "tech.job.start", "note": "tip",
+    { "shot": "before", "anchor": "tech.job.start", "note": "warning",
       "text": { "en": "Answer any safety steps first, and have any permit or lock in place. Until then, the job does not start.",
                 "ar": "أجب أولًا عن خطوات السلامة إن وُجدت، وتأكّد من جاهزية أي تصريح أو قفل مطلوب؛ فلن يبدأ العمل قبل ذلك." } },
     { "shot": "after", "anchor": "tech.job.status", "note": "info",
