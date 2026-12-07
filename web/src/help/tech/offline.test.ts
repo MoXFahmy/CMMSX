@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { offlineKey, offlineState, saveDataOn } from '../shell/offlineState';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OFFLINE_EVENT, offlineKey, offlineState, saveDataOn } from '../shell/offlineState';
 import type { Guide, HelpContent } from '../types';
-import { HELP_BUDGET, HELP_CACHE, offlineList, syncHelpPictures, type SyncDeps } from './offline';
+import { HELP_BUDGET, HELP_CACHE, offlineList, syncHelpPictures, syncHelpPicturesNow, type SyncDeps } from './offline';
+
+// syncHelpPicturesNow's content comes from here; each test of it says what loadHelp gives.
+const loadHelp = vi.hoisted(() => vi.fn());
+vi.mock('../content', () => ({ loadHelp }));
 
 const ORIGIN = 'https://cmx.test';
 const keyOf = (req: RequestInfo | URL) => new URL(typeof req === 'string' || req instanceof URL ? req : req.url, ORIGIN).href;
@@ -139,5 +143,57 @@ describe('the help pictures kept on the phone (test 21)', () => {
     expect(saveDataOn({ connection: { saveData: false } })).toBe(false);
     expect(saveDataOn({})).toBe(false);
     expect(saveDataOn(undefined)).toBe(false);
+  });
+});
+
+describe('one run of the phone\'s pictures at a time (Task 5 fix round 1, M2)', () => {
+  /** The browser's parts syncHelpPicturesNow takes, faked; the Node global navigator has no Data Saver. */
+  const browser = () => {
+    const c = fakeCaches();
+    const s = storage();
+    const f = fakeFetch();
+    const events: string[] = [];
+    vi.stubGlobal('window', { caches: c.caches, fetch: f.fn, localStorage: s, dispatchEvent: (e: Event) => { events.push(e.type); return true; } });
+    return { c, s, f, events };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); loadHelp.mockReset(); });
+
+  it('joins Download now to the background run under way: one run, at most three pictures at once, one count', async () => {
+    const b = browser();
+    loadHelp.mockResolvedValue(pictures(7));
+    const background = syncHelpPicturesNow('en');
+    const download = syncHelpPicturesNow('en');
+    expect(download).toBe(background);
+    expect(await download).toEqual({ have: 7, total: 7, bytes: 7000 });
+    expect(loadHelp).toHaveBeenCalledTimes(1);
+    expect(b.f.calls).toHaveLength(7);
+    expect(b.f.most()).toBe(3);
+    expect(b.events).toEqual([OFFLINE_EVENT]);
+    expect(offlineState('en', b.s)).toEqual({ have: 7, total: 7, bytes: 7000 });
+    // Once it is over, the next call is a run of its own, with nothing left to fetch.
+    expect(await syncHelpPicturesNow('en')).toEqual({ have: 7, total: 7, bytes: 7000 });
+    expect(loadHelp).toHaveBeenCalledTimes(2);
+    expect(b.f.calls).toHaveLength(7);
+  });
+
+  it('runs the other language after the run under way, never beside it', async () => {
+    const b = browser();
+    loadHelp.mockResolvedValue(pictures(5));
+    const en = syncHelpPicturesNow('en');
+    const ar = syncHelpPicturesNow('ar');
+    expect(ar).not.toBe(en);
+    await Promise.all([en, ar]);
+    expect(b.f.calls).toHaveLength(10);
+    expect(b.f.most()).toBe(3);
+    expect(b.c.store(HELP_CACHE('en')).paths()).toHaveLength(5);
+    expect(b.c.store(HELP_CACHE('ar')).paths()).toHaveLength(5);
+  });
+
+  it('starts again after a run whose content could not load', async () => {
+    const b = browser();
+    loadHelp.mockRejectedValueOnce(new Error('chunk gone')).mockResolvedValue(pictures(2));
+    await expect(syncHelpPicturesNow('en')).rejects.toThrow('chunk gone');
+    expect(await syncHelpPicturesNow('en')).toEqual({ have: 2, total: 2, bytes: 2000 });
+    expect(b.events).toEqual([OFFLINE_EVENT]);
   });
 });

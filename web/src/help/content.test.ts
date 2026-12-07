@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -58,5 +58,19 @@ describe('loading help again (fix round 1)', () => {
     expect(client.getQueryState(['help', 'en'])).toMatchObject({ status: 'pending', error: null });
     await prefetchHelp(client, 'en');
     expect(client.getQueryState(['help', 'en'])?.status).toBe('success');
+  });
+});
+
+describe('help with no signal (Task 5 fix round 1, I1)', () => {
+  it('loads the help content while the browser is offline, as the files are kept on the phone', async () => {
+    const client = new QueryClient();
+    onlineManager.setOnline(false);
+    try {
+      await prefetchHelp(client, 'en');
+      expect(client.getQueryData<{ lang: string }>(['help', 'en'])?.lang).toBe('en');
+      expect(client.getQueryState(['help', 'en'])?.fetchStatus).toBe('idle'); // not paused, waiting for a signal
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

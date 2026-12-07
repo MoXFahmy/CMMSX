@@ -33,6 +33,7 @@
   "noGuide": "No guide for this screen yet.",
   "openFullPage": "Open full page",
   "pictureMissing": "Picture not on this phone yet",
+  "pictureUnavailable": "Picture not available",
   "fullSizeStep": "Show the picture of step {{n}} full size",
   "requester": "Requester",
   "hint": {

@@ -135,9 +135,9 @@ function HelpRows() {
   const pictures = useHelpPictures(i18n.language === 'ar' ? 'ar' : 'en');
   return (
     <>
-      <Anchor component={Link} to="/tech/help" fz="sm">{t('help.menuItem')}</Anchor>
+      <Anchor component={Link} to="/tech/help" fz="sm" data-help="tech.sync.help">{t('help.menuItem')}</Anchor>
       <Group gap={6} wrap="nowrap">
-        <Anchor component={Link} to="/tech/help/new" fz="sm">
+        <Anchor component={Link} to="/tech/help/new" fz="sm" data-help="tech.sync.whats-new">
           {t('help.whatsNew')}
           {/* The dot's words for a screen reader (the dot alone is only seen). */}
           {dot && <VisuallyHidden>{t('help.newDot')}</VisuallyHidden>}
@@ -221,7 +221,11 @@ function Header() {
         <Text fz="xs" c="dimmed" truncate>{fullName}</Text>
       </div>
       <Group gap={0} wrap="nowrap">
-        <Badge variant="light" color={online ? 'teal' : 'gray'} me={4} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}>
+        {/* Below 25em only the icon shows, so the title keeps some room beside the help button; the word stays for a screen reader (styles.css). */}
+        <Badge
+          variant="light" color={online ? 'teal' : 'gray'} me={4} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}
+          className="tech-badge" classNames={{ label: 'tech-badge-label' }}
+        >
           {online ? t('tech.online') : t('tech.offline')}
         </Badge>
         {/* The full app needs a connection; without one it would only fail. */}

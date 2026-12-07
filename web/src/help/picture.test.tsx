@@ -2,7 +2,8 @@ import i18n from '@/i18n';
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
 import { registerHelpWords } from './registerWords';
-import { Shot } from './Shot';
+import { Shot, ShotView } from './Shot';
+import arWords from './words/ar.json';
 import enWords from './words/en.json';
 
 // B1: the help words load with help; the loader registers them before a guide renders, and here the test does.
@@ -52,7 +53,38 @@ describe('a step picture (Shot.tsx, fix round 1)', () => {
 
   it('shows no button for a picture this build does not carry', () => {
     const missing = renderHtml(<Shot shot={{ ...SHOT, url: null }} n={1} alt={STEP} dir="ltr" />);
-    expect(missing).toContain('Picture not on this phone yet');
+    expect(missing).toContain('Picture not available');
     expect(buttons(missing)).toEqual([]);
+  });
+});
+
+describe('a picture that failed to load (Task 5 fix round 1, M1 and M4)', () => {
+  const view = (failedUrl: string | null, on?: 'desktop' | 'phone', url: string | null = SHOT.url) =>
+    renderHtml(<ShotView shot={{ ...SHOT, url }} n={1} alt={STEP} dir="ltr" on={on} failedUrl={failedUrl} onFailed={() => {}} />);
+  const AR = '/help/pictures/ar/wo-close-1.webp';
+
+  it('is a grey box while its own URL is the one that failed', () => {
+    const html = view(SHOT.url, 'phone');
+    expect(html).toContain('Picture not on this phone yet');
+    expect(html).not.toContain('<img');
+  });
+
+  it('tries the step\'s other picture again, as after "Read in العربية", and shows any picture nothing failed for', () => {
+    expect(view(SHOT.url, 'phone', AR)).toContain(`src="${AR}"`);
+    expect(view(null, 'phone')).toContain(`src="${SHOT.url}"`);
+  });
+
+  it('says "not on this phone yet" on the phone and "not available" on the desktop, failed or not shipped', () => {
+    expect(view(SHOT.url, 'phone')).toContain('Picture not on this phone yet');
+    expect(view(null, 'phone', null)).toContain('Picture not on this phone yet');
+    for (const html of [view(SHOT.url, 'desktop'), view(SHOT.url), view(null, 'desktop', null)]) {
+      expect(html).toContain('Picture not available');
+      expect(html).not.toContain('this phone');
+    }
+  });
+
+  it('has the desktop word in both languages\' help words', () => {
+    expect(enWords.pictureUnavailable).toBe('Picture not available');
+    expect(arWords.pictureUnavailable).toBe('الصورة غير متاحة');
   });
 });

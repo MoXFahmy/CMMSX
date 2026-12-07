@@ -58,10 +58,11 @@ describe('a guide page (test 19)', () => {
     expect(html).toContain('<strong>Close</strong>');
   });
 
-  it('shows a grey box for a picture not on this phone, and nothing for a step without one', () => {
+  it('shows a grey box for a missing picture (in the full app\'s words), and nothing for a step without one', () => {
     const shot = { url: null, w: 720, h: 1560, scale: 2, boxes: {} };
     const html = page(guide({ steps: [{ text: 'Look at the list.', shot }, { text: 'Use your fingerprint.', shot: null, noShot: 'The system prompt cannot be captured' }] }), MANAGER);
-    expect(html.split('Picture not on this phone yet').length - 1).toBe(1);
+    expect(html.split('Picture not available').length - 1).toBe(1);
+    expect(html).not.toContain('Picture not on this phone yet');
     expect(html).not.toContain('<img');
   });
 

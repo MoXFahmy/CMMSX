@@ -49,8 +49,17 @@ const TECHNICIAN = ['workorders.view', 'workorders.execute', 'inventory.view', '
 const STOREKEEPER = ['inventory.view', 'inventory.transact'];
 
 const home = (perms: string[] | null) => renderHtml(<HelpPlaceContext.Provider value={PHONE}><TechHelpHome content={CONTENT} perms={perms} /></HelpPlaceContext.Provider>);
-/** The paths' part of /tech/help (the search and What's new come before and after it). */
-const paths = (html: string) => html.slice(html.indexOf('data-help="tech.help.paths"'));
+/**
+ * The titles of the paths on /tech/help, in order: the headings between the paths' anchor and What's new, which comes next (fix round 1:
+ * never the "Technician app" module further down).
+ */
+const paths = (html: string) => {
+  const start = html.indexOf('data-help="tech.help.paths"');
+  const end = html.indexOf('What&#x27;s new in', start);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  return [...html.slice(start, end).matchAll(/<h4\b[^>]*>([^<]*)<\/h4>/g)].map((m) => m[1]);
+};
 /** A phone help page at `path`, with the help content already loaded, inside the phone's help shell. */
 const page = (path: string, which: 'home' | 'guide' | 'new') => {
   const client = new QueryClient();
@@ -64,22 +73,17 @@ const page = (path: string, which: 'home' | 'guide' | 'new') => {
 
 describe('/tech/help (Task 5, D10)', () => {
   it('shows the Technician path, then the Store keeper path, when no permissions are known (offline)', () => {
-    const html = paths(home(null));
-    expect(html).toContain('Technician');
-    expect(html).toContain('Store keeper');
-    expect(html.indexOf('Technician')).toBeLessThan(html.indexOf('Store keeper'));
+    expect(paths(home(null))).toEqual(['Technician', 'Store keeper']);
   });
 
   it('shows only the Technician path for the Technician role', () => {
     const html = home(TECHNICIAN);
-    expect(paths(html)).toContain('Technician');
+    expect(paths(html)).toEqual(['Technician']);
     expect(html).not.toContain('Store keeper');
   });
 
   it('shows the Store keeper path first for a store keeper', () => {
-    const html = paths(home(STOREKEEPER));
-    expect(html.indexOf('Store keeper')).toBeGreaterThan(-1);
-    expect(html.indexOf('Store keeper')).toBeLessThan(html.indexOf('Technician'));
+    expect(paths(home(STOREKEEPER))).toEqual(['Store keeper', 'Technician']);
   });
 
   it('lists each path\'s guides in order with a read count, What\'s new and the phone guides by module, all linking under /tech/help', () => {

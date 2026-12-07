@@ -22,7 +22,7 @@ export function GuideView({ guide, t, dir, on = 'desktop' }: { guide: Pick<Guide
               {step.note
                 ? <Alert color={NOTE_COLOURS[step.note]} title={t(`help.note.${step.note}`)} p="sm">{renderHelpText(step.text, t)}</Alert>
                 : <Text>{renderHelpText(step.text, t)}</Text>}
-              {step.shot && <Shot shot={step.shot} anchor={step.anchor} n={i + 1} alt={plainHelpText(step.text, t)} dir={dir} cap={cap} fill={on === 'phone'} />}
+              {step.shot && <Shot shot={step.shot} anchor={step.anchor} n={i + 1} alt={plainHelpText(step.text, t)} dir={dir} cap={cap} on={on} />}
             </Stack>
           </Group>
         </Box>

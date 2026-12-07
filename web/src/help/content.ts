@@ -19,8 +19,11 @@ export const loadHelp = (lang: Lang): Promise<HelpContent> =>
 /** The help's language for the app's language. */
 const helpLang = (language: string): Lang => (language === 'ar' ? 'ar' : 'en');
 
-/** The query of one language's help content; it never goes stale while the app runs. */
-const helpQuery = (lang: Lang) => queryOptions({ queryKey: ['help', lang], queryFn: () => loadHelp(lang), staleTime: Infinity });
+/**
+ * The query of one language's help content; it never goes stale while the app runs. It loads with no signal too (`networkMode: 'always'`):
+ * the content is files the app keeps (the phone's precache), so the query must not wait for the browser to be online again.
+ */
+const helpQuery = (lang: Lang) => queryOptions({ queryKey: ['help', lang], queryFn: () => loadHelp(lang), staleTime: Infinity, networkMode: 'always' });
 
 /** The help content in `lang`, by default the app's language. */
 export function useHelpContent(lang?: Lang) {

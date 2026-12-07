@@ -90,16 +90,26 @@ export async function syncHelpPictures(deps: SyncDeps): Promise<SyncResult> {
   return skipped ? { ...state, skipped } : state;
 }
 
+/** The run under way, if any: a second call joins it (same language) or waits for it (the other language). */
+let running: { lang: Lang; run: Promise<SyncResult> } | null = null;
+
 /**
  * The phone's call (after a sync, and the Sync page's Download now): the help content in `lang`, then syncHelpPictures with the browser's
- * caches, fetch, Data Saver and localStorage; then the Sync page re-reads the count (OFFLINE_EVENT). It rejects only when the content
- * itself cannot load; callers ignore that.
+ * caches, fetch, Data Saver and localStorage; then the Sync page re-reads the count (OFFLINE_EVENT). One run at a time: a background run
+ * and Download now never fetch more than three pictures at once together, and the count is written by the run that saw the cache last.
+ * It rejects only when the content itself cannot load; callers ignore that.
  */
-export async function syncHelpPicturesNow(lang: Lang): Promise<SyncResult> {
-  const content = await loadHelp(lang);
-  const result = await syncHelpPictures({
-    lang, content, caches: window.caches, fetch: window.fetch.bind(window), saveData: saveDataOn(navigator), storage: window.localStorage,
-  });
-  window.dispatchEvent(new Event(OFFLINE_EVENT));
-  return result;
+export function syncHelpPicturesNow(lang: Lang): Promise<SyncResult> {
+  if (running?.lang === lang) return running.run;
+  const before = running ? running.run.catch(() => undefined) : Promise.resolve(undefined);
+  const run: Promise<SyncResult> = before.then(async () => {
+    const content = await loadHelp(lang);
+    const result = await syncHelpPictures({
+      lang, content, caches: window.caches, fetch: window.fetch.bind(window), saveData: saveDataOn(navigator), storage: window.localStorage,
+    });
+    window.dispatchEvent(new Event(OFFLINE_EVENT));
+    return result;
+  }).finally(() => { if (running?.run === run) running = null; });
+  running = { lang, run };
+  return run;
 }
