@@ -780,6 +780,32 @@ async function settle(g, label) {
   await g.page.evaluate(() => document.fonts.ready.then(() => undefined));
   await g.session.net.idle(label);
   await sleep(150);
+  await layoutStill(g.page);
+}
+
+/**
+ * Where the page stands: its scroll, its height and the visual viewport's top. Picture fix 1: on the phone the sync strip (32 px, under the
+ * header) goes when a saved change has been sent; at the page's end that shortens the page and it scrolls up. Playwright reads the scroll,
+ * then captures by page position, so a move between the two shifted the whole picture, fixed bars included.
+ */
+function layoutMark(page) {
+  return page.evaluate(() => {
+    const s = document.scrollingElement;
+    const v = window.visualViewport;
+    return [s.scrollTop, s.scrollLeft, s.scrollHeight, v ? v.pageTop : 0, v ? v.pageLeft : 0, window.innerHeight].join(',');
+  });
+}
+
+/** Waits until the page has stood still for three looks 100 ms apart (at most 5 s; then the shot's own check below catches a move). */
+async function layoutStill(page) {
+  let last = await layoutMark(page);
+  let same = 0;
+  for (let i = 0; i < 50 && same < 2; i++) {
+    await sleep(100);
+    const now = await layoutMark(page);
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
 }
 
 /** The crop in viewport CSS pixels: the screen, the main area, the drawer, the modal, or an anchor's card plus 24 px (D37). */
@@ -804,10 +830,28 @@ async function cropRect(g, shot) {
   return loc.evaluate(rectOf);
 }
 
-/** A shot: settle, check its steps' anchors, crop, boxes, a lossless PNG, then the keep rule and the WebP (Exact values "Pictures"). */
+/**
+ * A shot: settle, check its steps' anchors, crop, boxes, a lossless PNG, then the keep rule and the WebP (Exact values "Pictures"). When the
+ * page moved while it was measured and taken (picture fix 1, see layoutMark), it settles and takes it again; three moves in a row fail.
+ */
 async function takeShot(run, g, shot) {
   const id = `${g.guide.id} shot ${shot.id}`;
   await settle(g, id);
+  for (let attempt = 1; ; attempt++) {
+    const before = await layoutMark(g.page);
+    const taken = await measureAndTake(g, shot, id);
+    const after = await layoutMark(g.page);
+    if (before === after) {
+      await record(run, g, shot, taken.img, sha256(taken.img.data), taken.boxes, taken.dpr);
+      return;
+    }
+    if (attempt === 3) throw new RunError(`${id}: the page kept moving while the picture was taken (scroll, height, viewport: ${before} → ${after}).`);
+    await layoutStill(g.page);
+  }
+}
+
+/** The anchors' boxes, the crop and the PNG of one shot, all from one look at the page. */
+async function measureAndTake(g, shot, id) {
   const anchors = lib.stepAnchors(g.guide, shot.id);
   const rects = {};
   for (const { step, anchor } of anchors) rects[anchor] ??= await stepRect(g, step, anchor);
@@ -828,8 +872,7 @@ async function takeShot(run, g, shot) {
     }
   }
   const png = await g.page.screenshot({ clip: crop, animations: 'disabled', caret: 'hide', scale: 'device', type: 'png' });
-  const img = PNG.sync.read(png);
-  await record(run, g, shot, img, sha256(img.data), boxes, dpr);
+  return { img: PNG.sync.read(png), boxes, dpr };
 }
 
 /** A WebP (a file or a buffer) decoded to RGBA. */
