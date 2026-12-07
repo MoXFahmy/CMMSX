@@ -112,7 +112,8 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
   );
 }
 
-/** The "?" drawer (spec §6): on the end side of the screen (the left in Arabic), full screen on a phone-sized window; Esc closes it. */
+/** The "?" drawer (spec §6): on the end side of the screen (the left in Arabic), the whole width of a phone-sized window
+ * (Mantine's Drawer has no fullScreen); Esc closes it. */
 export default function HelpDrawer() {
   const { t, i18n } = useTranslation();
   const help = useHelp();
@@ -131,7 +132,8 @@ export default function HelpDrawer() {
   }, [guideId]);
   return (
     <Drawer
-      opened={help.opened} onClose={help.close} position={i18n.dir() === 'rtl' ? 'left' : 'right'} size={420} fullScreen={isPhone}
+      opened={help.opened} onClose={help.close} position={i18n.dir() === 'rtl' ? 'left' : 'right'}
+      size={isPhone ? '100%' : 420}
       title={<Text fw={600}>{t('help.title')}</Text>}
     >
       {isError && <LazyFailedInline message="help.loadFailed" onClose={help.close} />}
