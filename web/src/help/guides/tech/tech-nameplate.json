@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "tech-nameplate",
+  "kind": "task",
+  "device": "phone",
+  "module": "assets",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/nameplate/:assetId", "/tech/nameplate-reading/:id"],
+  "permissions": ["assets.nameplate"],
+  "offline": true,
+  "title": { "en": "Read an asset's nameplate with the camera", "ar": "اقرأ اللوحة التعريفية للأصل بالكاميرا" },
+  "summary": {
+    "en": "Photograph the plate and let AI read it. Check the values it found, then save the ones you want to the asset.",
+    "ar": "صوّر اللوحة ودع الذكاء الاصطناعي يقرؤها، ثم راجع القيم التي وجدها واحفظ ما تريده منها على الأصل."
+  },
+  "keywords": {
+    "en": ["nameplate", "rating plate", "data plate", "photo", "camera", "serial number", "model", "AI", "specification"],
+    "ar": ["اللوحة التعريفية", "لوحة البيانات", "لوحة المحرك", "صورة", "الكاميرا", "الرقم التسلسلي", "الطراز", "الذكاء الاصطناعي", "المواصفات"]
+  },
+  "steps": [
+    { "shot": "place", "anchor": "tech.place.nameplate",
+      "text": { "en": "Tap **[[nameplate.read]]** on the asset's page.",
+                "ar": "اضغط **[[nameplate.read]]** في صفحة الأصل." } },
+    { "shot": "start", "anchor": "tech.nameplate.photo",
+      "text": { "en": "Tap **[[tech.takePhoto]]** and photograph the plate. Fill the frame and avoid glare.",
+                "ar": "اضغط **[[tech.takePhoto]]** وصوّر اللوحة، واجعلها تملأ الصورة وتجنّب انعكاس الضوء." } },
+    { "shot": "photo", "anchor": "tech.nameplate.photo",
+      "text": { "en": "Take up to two more photos if one does not show the whole plate.",
+                "ar": "التقط صورتين إضافيتين على الأكثر إن لم تُظهر صورة واحدة اللوحة كاملة." } },
+    { "shot": "photo", "anchor": "tech.nameplate.send", "note": "info",
+      "text": { "en": "Tap **[[nameplate.send]]**. Without signal, the photos wait on the phone and are read once you are back online.",
+                "ar": "اضغط **[[nameplate.send]]**، وإن لم تكن هناك شبكة تنتظر الصور على الهاتف وتُقرأ عند عودة الاتصال." } },
+    { "shot": "review", "anchor": "tech.nameplate.review", "note": "tip",
+      "text": { "en": "Compare each value with the plate. A value marked **[[nameplate.check]]** was not clear on the photo.",
+                "ar": "قارن كل قيمة باللوحة، فالقيمة المعلَّمة **[[nameplate.check]]** لم تكن واضحة في الصورة." } },
+    { "shot": "review",
+      "text": { "en": "Tick each value you want to keep. Changing a value ticks it.",
+                "ar": "اختر كل قيمة تريد الاحتفاظ بها، فتعديل أي قيمة يختارها تلقائيًا." } },
+    { "shot": "review",
+      "text": { "en": "Tap **[[nameplate.save]]** to copy the ticked values to the asset.",
+                "ar": "اضغط **[[nameplate.save]]** لنقل القيم المختارة إلى الأصل." } }
+  ],
+  "related": ["tech-my-day", "tech-scan", "tech-photos", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "asset": "tech-nameplate-asset" },
+    "start": "/tech",
+    "script": "scenarios/tech-nameplate.mjs",
+    "shots": [
+      { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["scroll", "tech.place.nameplate"]] },
+      { "id": "start", "do": [["click", "tech.place.nameplate"], ["wait", "tech.nameplate.photo"]] },
+      { "id": "photo", "do": [["click", "tech.nameplate.photo"], ["wait", "tech.nameplate.send"]] },
+      { "id": "review", "do": [["click", "tech.nameplate.send"], ["wait", "tech.nameplate.review"]] }
+    ]
+  }
+}

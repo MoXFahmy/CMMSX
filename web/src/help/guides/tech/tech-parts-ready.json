@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tech-parts-ready",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Collect parts that are ready", "ar": "استلم القطع الجاهزة" },
+  "summary": {
+    "en": "See when the store has set your parts aside. Collect them, then mark on the job how many you used.",
+    "ar": "اعرف متى جهّز المخزن قطعك، فاستلمها ثم سجّل في العمل الكمية التي استخدمتها."
+  },
+  "keywords": {
+    "en": ["parts ready", "collect parts", "pick up", "staged", "used", "issue", "fit parts", "store counter"],
+    "ar": ["القطع جاهزة", "استلام القطع", "صرف", "تجهيز", "استُخدمت", "تركيب القطع", "شباك المخزن", "القطع وصلت"]
+  },
+  "steps": [
+    { "shot": "ready", "anchor": "tech.parts.ready",
+      "text": { "en": "Look for **[[techStock.partsReady]]** at the top of the job. The store has set your parts aside.",
+                "ar": "ابحث عن **[[techStock.partsReady]]** أعلى شاشة العمل، فهي تعني أن المخزن جهّز قطعك." } },
+    { "shot": null, "noShot": "Collecting the parts happens at the store counter, away from the phone.",
+      "text": { "en": "Collect the parts from the store.",
+                "ar": "استلم القطع من المخزن." } },
+    { "shot": "parts", "anchor": "tech.parts.use",
+      "text": { "en": "Tap **[[techStock.markUsed]]** beside a part when you fit it.",
+                "ar": "اضغط **[[techStock.markUsed]]** بجانب القطعة عند تركيبها." } },
+    { "shot": "used", "anchor": "tech.parts.use-save",
+      "text": { "en": "Tap **[[techStock.markUsed]]** to record the quantity shown. Lower it first if you used fewer.",
+                "ar": "اضغط **[[techStock.markUsed]]** لتسجيل الكمية الظاهرة، وقلّلها أولًا إن استخدمت أقل منها." } },
+    { "shot": "done", "anchor": "tech.job.parts", "note": "info",
+      "text": { "en": "The part shows how many you used. The change is saved on the phone and syncs later.",
+                "ar": "تظهر تحت القطعة الكمية التي استخدمتها، ويُحفظ التغيير على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-find-part", "tech-request-parts", "tech-complete", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-parts-ready-wo", "line": "tech-parts-ready-line" },
+    "start": "/tech",
+    "shots": [
+      { "id": "ready", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.parts.ready"]] },
+      { "id": "parts", "do": [["scroll", "tech.parts.use"]] },
+      { "id": "used", "do": [["click", "tech.parts.use"], ["wait", "tech.parts.use-save"]] },
+      { "id": "done", "do": [["offline", true], ["click", "tech.parts.use-save"], ["scroll", "tech.job.parts"]] }
+    ]
+  }
+}

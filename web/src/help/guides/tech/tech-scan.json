@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "tech-scan",
+  "kind": "task",
+  "device": "phone",
+  "module": "assets",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/scan"],
+  "permissions": ["assets.view"],
+  "offline": true,
+  "title": { "en": "Scan a QR label", "ar": "امسح ملصق QR" },
+  "summary": {
+    "en": "Scan the QR label on an asset or place to open its page on the phone. With no label, type the asset number.",
+    "ar": "امسح ملصق QR على الأصل أو المكان لتفتح صفحته على الهاتف، وإن لم يكن هناك ملصق فاكتب رقم الأصل."
+  },
+  "keywords": {
+    "en": ["scan", "QR", "QR code", "label", "camera", "barcode", "asset number", "open asset"],
+    "ar": ["مسح", "QR", "رمز QR", "ملصق", "الكاميرا", "الباركود", "رقم الأصل", "فتح الأصل"]
+  },
+  "steps": [
+    { "shot": "camera", "anchor": "tech.nav.scan",
+      "text": { "en": "Tap **[[tech.scan]]** at the bottom of the screen.",
+                "ar": "اضغط **[[tech.scan]]** أسفل الشاشة." } },
+    { "shot": "camera", "anchor": "tech.scan.camera",
+      "text": { "en": "Tap **[[tech.scanLabel]]** and point the camera at the label.",
+                "ar": "اضغط **[[tech.scanLabel]]** ووجّه الكاميرا نحو الملصق." } },
+    { "shot": "place",
+      "text": { "en": "The page of the asset or place opens. It lists **[[tech.openJobsHere]]**.",
+                "ar": "تُفتح صفحة الأصل أو المكان، وتعرض **[[tech.openJobsHere]]**." } },
+    { "shot": "typed", "anchor": "tech.scan.code",
+      "text": { "en": "With no label, type the asset number under **[[tech.typeCode]]**.",
+                "ar": "إن لم يكن هناك ملصق، فاكتب رقم الأصل في خانة **[[tech.typeCode]]**." } },
+    { "shot": "typed", "anchor": "tech.scan.open",
+      "text": { "en": "Tap **[[tech.open]]**.",
+                "ar": "اضغط **[[tech.open]]**." } }
+  ],
+  "related": ["tech-report", "tech-meter", "tech-nameplate", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "asset": "tech-scan-asset", "number": "tech-scan-number" },
+    "start": "/tech",
+    "shots": [
+      { "id": "camera", "do": [["goto", "/tech/scan"], ["wait", "tech.scan.camera"]] },
+      { "id": "place", "do": [["click", "tech.scan.camera"], ["scan", "http://localhost:8080/q/asset/{asset}"], ["wait", "tech.place.report"]] },
+      { "id": "typed", "do": [["goto", "/tech/scan"], ["fill", "tech.scan.code", "{number}"]] }
+    ]
+  }
+}

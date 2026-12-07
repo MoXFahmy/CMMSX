@@ -21,6 +21,7 @@
   "job-open-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "where": { "status": "Open" }, "sort": "number", "pick": "first", "field": "id" },
   "site-alx": { "lookup": "/api/sites", "as": "admin", "where": { "code": "ALX" }, "pick": "first", "field": "id" },
   "employee-t001": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T001" }, "pick": "first", "field": "id" },
+  "store-alx": { "lookup": "/api/stores", "as": "admin", "where": { "code": "ALX-MAIN" }, "pick": "first", "field": "id" },
   "tech-offline-job": {
     "create": "/api/work-orders",
     "as": "admin",
@@ -283,6 +284,170 @@
       "criticality": "Low",
       "warrantyType": "None"
     },
+    "field": "id"
+  },
+  "tech-request-parts-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the worn coupling on the mixer drive", "ar": "استبدل عنصر القارنة المتآكل في محرك الخلاط" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-parts-ready-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the V-belts on the supply fan", "ar": "غيّر سيور مروحة الإمداد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-parts-ready-part": { "lookup": "/api/parts/lookup?search=BELT-SPB-1800", "as": "admin", "where": { "partNumber": "BELT-SPB-1800" }, "pick": "first", "field": "id" },
+  "tech-parts-ready-line": {
+    "create": "/api/work-orders/{tech-parts-ready-wo}/planned-parts",
+    "as": "admin",
+    "body": { "partId": "{tech-parts-ready-part}", "storeId": "{store-alx}", "quantity": 2 },
+    "then": [
+      { "post": "/api/inventory/pick-list/stage", "body": { "lineId": "{id}", "quantity": 2 } },
+      { "post": "/api/inventory/pick-list/ready", "body": { "storeId": "{store-alx}", "workOrderIds": ["{tech-parts-ready-wo}"] } }
+    ],
+    "field": "id"
+  },
+  "tech-find-part-part": {
+    "lookup": "/api/tech/stock",
+    "as": "technician",
+    "in": "parts",
+    "where": { "isSerialTracked": false, "isKit": false, "isShelfItem": false },
+    "pick": 3,
+    "field": "partNumber"
+  },
+  "tech-units-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09004",
+      "name": { "en": "Bottle conveyor", "ar": "سير نقل الزجاجات" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-units-part": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "GM-075",
+      "name": { "en": "Gear motor 0.75 kW", "ar": "محرك تروس 0.75 كيلوواط" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 850,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "GM-24-0815" } }],
+    "field": "id"
+  },
+  "tech-units-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the gear motor on the bottle conveyor", "ar": "استبدل محرك التروس في سير نقل الزجاجات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-units-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-receive-supplier": { "lookup": "/api/suppliers/lookup", "as": "admin", "where": { "code": "COOL" }, "pick": "first", "field": "id" },
+  "tech-receive-part-1": { "lookup": "/api/parts/lookup?search=FLT-AHU-592", "as": "admin", "where": { "partNumber": "FLT-AHU-592" }, "pick": "first", "field": "id" },
+  "tech-receive-part-2": { "lookup": "/api/parts/lookup?search=FLT-BAG-F7", "as": "admin", "where": { "partNumber": "FLT-BAG-F7" }, "pick": "first", "field": "id" },
+  "tech-receive-po": {
+    "create": "/api/purchase-orders",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{tech-receive-supplier}",
+      "shippingCost": 0,
+      "lines": [
+        {
+          "partId": "{tech-receive-part-1}",
+          "description": { "en": "Panel filter G4 592x592x48", "ar": "فلتر لوحي G4 مقاس 592x592x48" },
+          "unitOfMeasure": "EA",
+          "quantity": 20,
+          "unitPrice": 16.5,
+          "discountPercent": 0,
+          "storeId": "{store-main}"
+        },
+        {
+          "partId": "{tech-receive-part-2}",
+          "description": { "en": "Bag filter F7 592x592x600", "ar": "فلتر كيسي F7 مقاس 592x592x600" },
+          "unitOfMeasure": "EA",
+          "quantity": 10,
+          "unitPrice": 42,
+          "discountPercent": 0,
+          "storeId": "{store-main}"
+        }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "number"
+  },
+  "tech-count-list": {
+    "create": "/api/stock-counts",
+    "as": "storekeeper",
+    "body": { "storeId": "{store-main}", "name": { "en": "Spot count, electrical shelf", "ar": "جرد سريع لرف الكهرباء" } },
+    "field": "id"
+  },
+  "tech-scan-asset": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 2, "field": "id" },
+  "tech-scan-number": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 2, "field": "assetNumber" },
+  "tech-report-asset": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 4, "field": "id" },
+  "tech-nameplate-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09005",
+      "name": { "en": "Conveyor drive motor", "ar": "محرك إدارة السير الناقل" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-my-day-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the fire pump room", "ar": "افحص غرفة مضخات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2, "overtimeHours": 0 } }
+    ],
     "field": "id"
   }
 }

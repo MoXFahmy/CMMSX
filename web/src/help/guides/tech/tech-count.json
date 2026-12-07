@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "tech-count",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["storekeeper", "technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/counts/:id"],
+  "permissions": ["inventory.transact"],
+  "offline": true,
+  "title": { "en": "Count stock on a count list", "ar": "اجرد المخزون في عملية جرد" },
+  "summary": {
+    "en": "Enter what you counted for each part of an open stock count, on the store floor. It works without signal too.",
+    "ar": "أدخل ما جردته لكل قطعة في عملية جرد مفتوحة من داخل المخزن، ويعمل ذلك دون شبكة أيضًا."
+  },
+  "keywords": {
+    "en": ["count", "stock count", "stocktake", "cycle count", "counted", "inventory count", "physical count", "audit"],
+    "ar": ["جرد", "جرد المخزون", "عد المخزون", "جرد دوري", "الكمية المجرودة", "جرد فعلي", "مطابقة الرصيد", "عدّ القطع"]
+  },
+  "steps": [
+    { "shot": "stock",
+      "text": { "en": "Tap the count under **[[techStock.openCounts]]** on the **[[techStock.stock]]** page.",
+                "ar": "اضغط عملية الجرد تحت **[[techStock.openCounts]]** في صفحة **[[techStock.stock]]**." } },
+    { "shot": "count", "anchor": "tech.part-search.input",
+      "text": { "en": "Find the part: type its number, its name or its barcode.",
+                "ar": "ابحث عن القطعة بكتابة رقمها أو اسمها أو الباركود الخاص بها." } },
+    { "shot": "found", "anchor": "tech.part-search.first",
+      "text": { "en": "Tap the part in the list.",
+                "ar": "اضغط القطعة في القائمة." } },
+    { "shot": "qty", "anchor": "tech.count.qty",
+      "text": { "en": "Enter what you counted under **[[techStock.countedQty]]**.",
+                "ar": "أدخل ما جردته في خانة **[[techStock.countedQty]]**." } },
+    { "shot": "qty", "anchor": "tech.count.save",
+      "text": { "en": "Tap **[[techStock.saveCount]]**.",
+                "ar": "اضغط **[[techStock.saveCount]]**." } },
+    { "shot": "saved", "note": "info",
+      "text": { "en": "The part waits under **[[techStock.waitingToSend]]** until the phone syncs. Count the next part the same way.",
+                "ar": "تنتظر القطعة تحت **[[techStock.waitingToSend]]** حتى يُزامن الهاتف، فاجرد القطعة التالية بالطريقة نفسها." } }
+  ],
+  "related": ["tech-scan", "tech-receive", "tech-find-part", "tech-offline"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "count": "tech-count-list" },
+    "start": "/tech",
+    "shots": [
+      { "id": "stock", "do": [["goto", "/tech/stock"], ["wait", "tech.part-search.input"]] },
+      { "id": "count", "do": [["goto", "/tech/counts/{count}"], ["wait", "tech.part-search.input"]] },
+      { "id": "found", "do": [["fill", "tech.part-search.input", "ELC-CONT-25A"], ["wait", "tech.part-search.first"]] },
+      { "id": "qty", "do": [["click", "tech.part-search.first"], ["fill", "tech.count.qty", "4"]] },
+      { "id": "saved", "do": [["offline", true], ["click", "tech.count.save"], ["wait", "tech.shell.strip"]] }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "tech-receive",
+  "kind": "task",
+  "device": "phone",
+  "module": "purchasing",
+  "roles": ["storekeeper", "technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/receive"],
+  "permissions": ["purchasing.receive"],
+  "offline": true,
+  "title": { "en": "Receive delivered parts on the phone", "ar": "استلم القطع الموردة من الهاتف" },
+  "summary": {
+    "en": "Book a delivery against its purchase order, line by line, from the store floor. It works without signal too.",
+    "ar": "سجّل استلام التوريد على أمر الشراء بندًا بندًا من داخل المخزن، ويعمل ذلك دون شبكة أيضًا."
+  },
+  "keywords": {
+    "en": ["receive", "delivery", "goods received", "purchase order", "PO", "supplier", "arrived", "booking in"],
+    "ar": ["استلام", "توريد", "استلام بضاعة", "أمر شراء", "PO", "المورد", "وصلت", "إدخال المخزن"]
+  },
+  "steps": [
+    { "shot": "stock",
+      "text": { "en": "Tap **[[techStock.receive]]** on the **[[techStock.stock]]** page.",
+                "ar": "اضغط **[[techStock.receive]]** في صفحة **[[techStock.stock]]**." } },
+    { "shot": "orders", "anchor": "tech.receive.order",
+      "text": { "en": "Choose the purchase order under **[[techStock.order]]**.",
+                "ar": "اختر أمر الشراء من قائمة **[[techStock.order]]**." } },
+    { "shot": "order", "anchor": "tech.receive.line",
+      "text": { "en": "Choose the line that arrived under **[[techStock.line]]**. Each line shows how many are still to come.",
+                "ar": "اختر البند الذي وصل من قائمة **[[techStock.line]]**، ويظهر بجانب كل بند ما بقي من كميته." } },
+    { "shot": "filled", "anchor": "tech.receive.qty",
+      "text": { "en": "Enter how many arrived under **[[techStock.quantity]]**.",
+                "ar": "أدخل الكمية التي وصلت في خانة **[[techStock.quantity]]**." } },
+    { "shot": "filled", "anchor": "tech.receive.save",
+      "text": { "en": "Tap **[[techStock.receiveButton]]**.",
+                "ar": "اضغط **[[techStock.receiveButton]]**." } },
+    { "shot": "saved", "anchor": "tech.shell.strip", "note": "info",
+      "text": { "en": "The receipt is saved on the phone and syncs later. Repeat for each line of the delivery.",
+                "ar": "يُحفظ الاستلام على الهاتف ويُرسل لاحقًا، فكرّر الخطوات لكل بند في التوريد." } }
+  ],
+  "related": ["tech-count", "tech-find-part", "tech-offline"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "po": "tech-receive-po" },
+    "start": "/tech",
+    "shots": [
+      { "id": "stock", "do": [["goto", "/tech/stock"], ["wait", "tech.part-search.input"]] },
+      { "id": "orders", "do": [["goto", "/tech/receive"], ["wait", "tech.receive.order"]] },
+      { "id": "order", "do": [["select", "tech.receive.order", "{po} · CoolAir HVAC Spares"], ["wait", "tech.receive.line"]] },
+      { "id": "filled", "do": [
+        ["select", "tech.receive.line", { "en": "1. Panel filter G4 592x592x48 · 20 to come", "ar": "1. فلتر لوحي G4 مقاس 592x592x48 · متبقٍ 20" }],
+        ["fill", "tech.receive.qty", "20"]
+      ] },
+      { "id": "saved", "do": [["offline", true], ["click", "tech.receive.save"], ["wait", "tech.shell.strip"]] }
+    ]
+  }
+}

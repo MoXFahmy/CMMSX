@@ -38,7 +38,7 @@
       "text": { "en": "The work order is saved on the phone and syncs later. Then it shows on **[[tech.myJobs]]**, assigned to you.",
                 "ar": "يُحفظ أمر العمل على الهاتف ويُرسل لاحقًا، ثم يظهر في **[[tech.myJobs]]** مسندًا إليك." } }
   ],
-  "related": ["tech-my-jobs", "tech-start-job", "tech-offline"],
+  "related": ["tech-request-parts", "tech-my-jobs", "tech-start-job", "tech-offline"],
   "capture": {
     "user": "technician",
     "fixtures": { "asset": "tech-new-wo-asset" },

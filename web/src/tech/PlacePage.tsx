@@ -87,7 +87,7 @@ export function PlacePage() {
       <Button data-help="tech.place.report" variant="light" leftSection={<IconMessageReport size={16} />} onClick={() => setRequestOpen(true)}>{t('tech.raiseRequest')}</Button>
       {/* 0.32.0: shown only while readings are available and the person may record nameplates. */}
       {asset && bundle?.nameplate?.enabled && (
-        <Button variant="light" leftSection={<IconId size={16} />} onClick={() => navigate(`/tech/nameplate/${asset.id}`)}>{t('nameplate.read')}</Button>
+        <Button data-help="tech.place.nameplate" variant="light" leftSection={<IconId size={16} />} onClick={() => navigate(`/tech/nameplate/${asset.id}`)}>{t('nameplate.read')}</Button>
       )}
 
       <ReadingModal meter={meters.find((m) => m.id === meter)} onClose={() => setMeter(null)}

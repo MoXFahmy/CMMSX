@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "tech-units",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute", "inventory.transact"],
+  "offline": true,
+  "title": { "en": "Fit or remove a serial-numbered unit", "ar": "ركّب وحدة ذات رقم تسلسلي أو انزعها" },
+  "summary": {
+    "en": "Record which serial-numbered unit you fit to the job's asset, from a store at the job's site. Record a removal the same way.",
+    "ar": "سجّل الوحدة ذات الرقم التسلسلي التي تركّبها على أصل العمل من مخزن في موقعه، وسجّل نزعها بالطريقة نفسها."
+  },
+  "keywords": {
+    "en": ["unit", "serial number", "fit", "install", "remove", "replace", "spare unit", "rotable", "swap"],
+    "ar": ["وحدة", "رقم تسلسلي", "تركيب", "نزع", "استبدال", "وحدة احتياطية", "قطعة دوّارة", "سيريال", "تغيير الموتور"]
+  },
+  "steps": [
+    { "shot": "units", "anchor": "tech.units.fit",
+      "text": { "en": "Tap **[[units.fit]]** on the **[[units.tab]]** card of the job.",
+                "ar": "اضغط **[[units.fit]]** في بطاقة **[[units.tab]]** داخل العمل." } },
+    { "shot": "modal", "anchor": "tech.units.scan",
+      "text": { "en": "Scan the unit's label into **[[techUnits.scan]]**, or type its serial number there.",
+                "ar": "امسح ملصق الوحدة في خانة **[[techUnits.scan]]**، أو اكتب رقمها التسلسلي فيها." } },
+    { "shot": "chosen", "anchor": "tech.units.pick",
+      "text": { "en": "Without a label, choose the unit under **[[techUnits.orPick]]**.",
+                "ar": "إن لم يكن هناك ملصق، فاختر الوحدة من قائمة **[[techUnits.orPick]]**." } },
+    { "shot": "chosen", "anchor": "tech.units.fit-save",
+      "text": { "en": "Tap **[[units.fit]]**.",
+                "ar": "اضغط **[[units.fit]]**." } },
+    { "shot": "fitted", "anchor": "tech.units.remove", "note": "info",
+      "text": { "en": "The unit shows on the job. The change is saved on the phone and syncs later.",
+                "ar": "تظهر الوحدة في العمل، ويُحفظ التغيير على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "fitted", "anchor": "tech.units.remove",
+      "text": { "en": "Tap **[[units.action.remove]]** when you take a unit off, then choose where it goes.",
+                "ar": "اضغط **[[units.action.remove]]** عند نزع وحدة، ثم اختر وجهتها." } }
+  ],
+  "related": ["tech-receive", "tech-find-part", "tech-request-parts", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-units-wo", "unit": "tech-units-part" },
+    "start": "/tech",
+    "shots": [
+      { "id": "units", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.units.fit"]] },
+      { "id": "modal", "do": [["click", "tech.units.fit"], ["wait", "tech.units.scan"]] },
+      { "id": "chosen", "do": [["select", "tech.units.pick", { "en": "GM-24-0815 · Gear motor 0.75 kW · ALX-MAIN", "ar": "GM-24-0815 · محرك تروس 0.75 كيلوواط · ALX-MAIN" }]] },
+      { "id": "fitted", "do": [["offline", true], ["click", "tech.units.fit-save"], ["scroll", "tech.units.remove"]] }
+    ]
+  }
+}

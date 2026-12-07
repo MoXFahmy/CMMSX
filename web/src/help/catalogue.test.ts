@@ -52,15 +52,42 @@ const CATALOGUE: Row[] = [
   { n: 26, id: 'tech-cancel', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.close'], user: 'engineer' },
   { n: 27, id: 'tech-add-steps', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
   { n: 28, id: 'tech-new-wo', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/new-work-order'], permissions: ['workorders.create'], user: 'technician' },
+  { n: 29, id: 'tech-request-parts', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 30, id: 'tech-parts-ready', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: TECH_ROLES, routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 31, id: 'tech-find-part', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: TECH_ROLES, routes: ['/tech/stock', '/tech/parts/:id'], permissions: ['inventory.view'], user: 'technician' },
+  {
+    n: 32, id: 'tech-units', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'],
+    permissions: ['workorders.execute', 'inventory.transact'], user: 'technician',
+  },
+  {
+    n: 33, id: 'tech-receive', area: 'tech', kind: 'task', device: 'phone', module: 'purchasing', roles: ['storekeeper', 'technician'], routes: ['/tech/receive'],
+    permissions: ['purchasing.receive'], user: 'storekeeper',
+  },
+  {
+    n: 34, id: 'tech-count', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['storekeeper', 'technician'], routes: ['/tech/counts/:id'],
+    permissions: ['inventory.transact'], user: 'storekeeper',
+  },
+  { n: 35, id: 'tech-scan', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'], routes: ['/tech/scan'], permissions: ['assets.view'], user: 'technician' },
+  {
+    n: 36, id: 'tech-report', area: 'tech', kind: 'task', device: 'phone', module: 'work-requests', roles: ['technician'], routes: ['/tech/place/:kind/:id'],
+    permissions: ['requests.create'], user: 'technician',
+  },
+  {
+    n: 37, id: 'tech-nameplate', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'],
+    routes: ['/tech/nameplate/:assetId', '/tech/nameplate-reading/:id'], permissions: ['assets.nameplate'], user: 'technician',
+  },
+  { n: 38, id: 'tech-my-day', area: 'tech', kind: 'task', device: 'phone', module: 'timesheet', roles: ['technician'], routes: ['/tech/day'], permissions: ['workorders.execute'], user: 'technician' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
 const PATHS: Record<PathRole, string[]> = {
   technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help',
     'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment',
-    'tech-hours', 'tech-downtime', 'tech-ai-fill', 'tech-complete', 'tech-sign-off', 'tech-cancel', 'tech-add-steps', 'tech-new-wo'],
+    'tech-hours', 'tech-downtime', 'tech-ai-fill', 'tech-complete', 'tech-sign-off', 'tech-cancel', 'tech-add-steps', 'tech-new-wo',
+    'tech-request-parts', 'tech-parts-ready', 'tech-find-part', 'tech-units', 'tech-receive', 'tech-count', 'tech-scan', 'tech-report', 'tech-nameplate', 'tech-my-day'],
   engineer: ['start-engineer', 'help-use-help'],
-  storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help'],
+  storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help',
+    'tech-parts-ready', 'tech-find-part', 'tech-receive', 'tech-count'],
   admin: ['start-admin', 'help-use-help'],
 };
 
