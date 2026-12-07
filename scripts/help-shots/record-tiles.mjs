@@ -25,6 +25,15 @@ const WATER_MAIN = { west: 31.2357, south: 30.0444, east: 31.31, north: 30.054 }
 const ALL_SITES = { west: 29.9187, south: 25.2048, east: 55.2708, north: 31.2001 };
 /** fitBounds padding of the map screens (MapPage, PickOnMapDialog). */
 const PADDING = 48;
+/**
+ * The phone's map on My jobs (picture fix 1, M1): 420 px high (TechApp MyJobsPage) and the phone's width less the page's padding, fitted
+ * with 40 px (TechMap) to the jobs under Today: Ahmed Hassan's jobs at the ALX and CAI sites, or one job alone at zoom 16 (the tech-map
+ * guide searches for its job, whose asset fixtures.json places at MAP_JOB).
+ */
+const TECH_MAP = { w: 336, h: 420 };
+const TECH_PADDING = 40;
+const MAP_JOB = [29.9105, 31.2032];
+const TECH_TODAY = { west: 29.9105, south: 30.0444, east: 31.2357, north: 31.2032 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let fetched = 0;
@@ -73,18 +82,25 @@ const json = async (url) => {
 /** Latitude of a fractional tile row at zoom 0 (inverse Web Mercator). */
 const rowToLat = (y) => (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
 
+/** The centre of a box as fitBounds puts it: halfway in Web Mercator, [lon, lat]. */
+function boxCentre(box) {
+  const [x0, y0] = lib.lonLatToTile(box.west, box.north, 0);
+  const [x1, y1] = lib.lonLatToTile(box.east, box.south, 0);
+  return [(x0 + x1) / 2 * 360 - 180, rowToLat((y0 + y1) / 2)];
+}
+
 /** The views the map guides show: [lon, lat, zoom, screen]. */
 function views() {
   const out = [];
   for (const screen of Object.values(SCREENS)) {
     out.push([31.2357, 30.0444, 5, screen]); // MapView's first view (MapView.tsx:46)
     for (const box of [ALL_SITES, WATER_MAIN]) {
-      const [x0, y0] = lib.lonLatToTile(box.west, box.north, 0);
-      const [x1, y1] = lib.lonLatToTile(box.east, box.south, 0);
-      out.push([(x0 + x1) / 2 * 360 - 180, rowToLat((y0 + y1) / 2), lib.fitZoom(box, screen.w, screen.h, PADDING), screen]);
+      out.push([...boxCentre(box), lib.fitZoom(box, screen.w, screen.h, PADDING), screen]);
     }
     for (const [lon, lat] of Object.values(SITES)) for (let z = 12; z <= 16; z++) out.push([lon, lat, z, screen]);
   }
+  out.push([...boxCentre(TECH_TODAY), lib.fitZoom(TECH_TODAY, TECH_MAP.w, TECH_MAP.h, TECH_PADDING), TECH_MAP]);
+  for (let z = 14; z <= 16; z++) out.push([...MAP_JOB, z, TECH_MAP]);
   return out;
 }
 

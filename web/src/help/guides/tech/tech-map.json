@@ -23,8 +23,8 @@
       "text": { "en": "Tap **[[map.title]]** above your jobs. It shows when maps are on for your organization.",
                 "ar": "اضغط **[[map.title]]** أعلى قائمة أعمالك. يظهر هذا الخيار عند تفعيل الخرائط لمؤسستك." } },
     { "shot": "map", "anchor": "tech.map.drawn",
-      "text": { "en": "Find your jobs as pins on the map. It first shows **[[map.today]]**; **[[map.thisWeek]]** and **[[techMap.allMyJobs]]** show more.",
-                "ar": "ابحث عن أعمالك كدبابيس على الخريطة. تعرض الخريطة أولًا أعمال **[[map.today]]**، ويعرض **[[map.thisWeek]]** و**[[techMap.allMyJobs]]** المزيد." } },
+      "text": { "en": "Find your jobs as pins on the map. It first shows **[[map.today]]**; **[[map.thisWeek]]** and **[[techMap.allMyJobs]]** show more. A search narrows the map as it does the list.",
+                "ar": "ابحث عن أعمالك كدبابيس على الخريطة. تعرض الخريطة أولًا أعمال **[[map.today]]**، ويعرض **[[map.thisWeek]]** و**[[techMap.allMyJobs]]** المزيد. والبحث يضيّق الخريطة كما يضيّق القائمة." } },
     { "shot": "map", "anchor": "tech.jobs.nearest",
       "text": { "en": "Tap **[[techMap.openNearest]]** to open the job closest to you. It uses the phone's position, and works once a job has a place on the map.",
                 "ar": "اضغط **[[techMap.openNearest]]** لفتح أقرب عمل إليك. يعتمد ذلك على موقع هاتفك، ويعمل الزر عندما يكون لأحد أعمالك موقع على الخريطة." } },
@@ -42,7 +42,7 @@
     "start": "/tech",
     "shots": [
       { "id": "jobs", "do": [["wait", "tech.jobs.map"]] },
-      { "id": "map", "do": [["click", "tech.jobs.map"], ["wait", "tech.map.drawn"], ["wait", "tech.jobs.nearest"]] },
+      { "id": "map", "do": [["fill", "tech.jobs.search", { "en": "boiler feed", "ar": "تغذية الغلاية" }], ["click", "tech.jobs.map"], ["wait", "tech.map.drawn"], ["wait", "tech.jobs.nearest"]] },
       { "id": "hint", "do": [["scroll", "tech.jobs.map-hint"]] },
       { "id": "list", "do": [["click", "tech.jobs.list"], ["gone", "tech.map.drawn"], ["scroll", "tech.jobs.list"]] }
     ]
