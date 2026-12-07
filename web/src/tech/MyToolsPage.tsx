@@ -25,19 +25,22 @@ export function MyToolsPage() {
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
       <Title order={4} data-help="tech.tools.mine">{t('tech.tools.mine')}</Title>
-      {tools.length === 0 && <Text c="dimmed">{t('tech.tools.noneMine')}</Text>}
-      {tools.length > 0 && <Stack data-help="tech.tools.list">{tools.map((x, n) => (
-        <Card key={x.checkoutId} withBorder p="sm"><Group justify="space-between" wrap="nowrap" align="flex-start">
-          <div style={{ minWidth: 0 }}>
-            <Text fz="sm" fw={600} truncate>{x.unitNumber} · {x.partName}</Text>
-            <Text fz="xs" c="dimmed">{x.workOrderNumber ? t('tech.tools.forJob', { job: x.workOrderNumber }) : t('tech.tools.noJob')}</Text>
-            <Text fz="xs" c="dimmed">{t('qual.tools.outAt')}: {fmtZoned(x.outAt, zone)}</Text>
-            {x.dueBackAt && <Text fz="xs" c="dimmed">{t('qual.tools.dueBack')}: {fmtZoned(x.dueBackAt, zone)}</Text>}
-            {(x.overdue || isOverdue(x, now)) && <Badge size="xs" color="red" variant="light">{t('qual.tools.state.overdue')}</Badge>}
-          </div>
-          {canAct && <Button {...helpFirst(n, 'tech.tools.return')} size="xs" variant="light" onClick={() => setReturning({ checkoutId: x.checkoutId, unitId: x.unitId, unitNumber: x.unitNumber, partName: x.partName, outAt: x.outAt, workOrderId: x.workOrderId })}>{t('qual.tools.return')}</Button>}
-        </Group></Card>
-      ))}</Stack>}
+      {/* The list, or the line saying it is empty: after the last tool is returned, the guide points at that line (picture fix 1). */}
+      <Stack data-help="tech.tools.list">
+        {tools.length === 0 && <Text c="dimmed">{t('tech.tools.noneMine')}</Text>}
+        {tools.map((x, n) => (
+          <Card key={x.checkoutId} withBorder p="sm"><Group justify="space-between" wrap="nowrap" align="flex-start">
+            <div style={{ minWidth: 0 }}>
+              <Text fz="sm" fw={600} truncate>{x.unitNumber} · {x.partName}</Text>
+              <Text fz="xs" c="dimmed">{x.workOrderNumber ? t('tech.tools.forJob', { job: x.workOrderNumber }) : t('tech.tools.noJob')}</Text>
+              <Text fz="xs" c="dimmed">{t('qual.tools.outAt')}: {fmtZoned(x.outAt, zone)}</Text>
+              {x.dueBackAt && <Text fz="xs" c="dimmed">{t('qual.tools.dueBack')}: {fmtZoned(x.dueBackAt, zone)}</Text>}
+              {(x.overdue || isOverdue(x, now)) && <Badge size="xs" color="red" variant="light">{t('qual.tools.state.overdue')}</Badge>}
+            </div>
+            {canAct && <Button {...helpFirst(n, 'tech.tools.return')} size="xs" variant="light" onClick={() => setReturning({ checkoutId: x.checkoutId, unitId: x.unitId, unitNumber: x.unitNumber, partName: x.partName, outAt: x.outAt, workOrderId: x.workOrderId })}>{t('qual.tools.return')}</Button>}
+          </Group></Card>
+        ))}
+      </Stack>
       <ReturnToolModal row={returning} onClose={() => setReturning(null)} />
     </Stack>
   );
