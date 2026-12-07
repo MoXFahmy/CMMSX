@@ -846,6 +846,7 @@ async function takeShot(run, g, shot) {
       return;
     }
     if (attempt === 3) throw new RunError(`${id}: the page kept moving while the picture was taken (scroll, height, viewport: ${before} → ${after}).`);
+    say(`${id}: the page moved while it was taken (${before} → ${after}); taking it again.`);
     await layoutStill(g.page);
   }
 }
