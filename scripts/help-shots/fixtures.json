@@ -765,5 +765,58 @@
       "dueDate": "2026-05-12"
     },
     "field": "id"
+  },
+  "tech-my-jobs-overdue": {
+    "//": "Four of Ahmed Hassan's jobs that the guide finds by one word, due in each group of the list: overdue, today, this week, later (S7).",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Flush the sprinkler riser drain", "ar": "اغسل تصريف صاعد رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-08"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-today": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the sprinkler pump pressure", "ar": "افحص ضغط مضخة رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-week": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the sprinkler heads in store 2", "ar": "استبدل رؤوس رشاشات الحريق في المخزن 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-14"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-later": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Test the sprinkler alarm valve", "ar": "اختبر صمام إنذار رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-26"
+    },
+    "field": "id"
   }
 }

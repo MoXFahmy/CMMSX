@@ -19,7 +19,7 @@
     "ar": ["أعمالي", "قائمة الأعمال", "أوامر العمل", "متأخرة", "مستحقة اليوم", "بحث", "شغلانة", "تحديث", "أعمال جديدة", "لم يُرسل بعد"]
   },
   "steps": [
-    { "shot": "jobs",
+    { "shot": "groups", "anchor": "tech.jobs.groups",
       "text": { "en": "See your jobs grouped by due date: **[[tech.group.overdue]]**, **[[tech.group.today]]**, **[[tech.group.week]]** and **[[tech.group.later]]**.",
                 "ar": "تظهر أعمالك مجمّعة حسب موعد الاستحقاق: **[[tech.group.overdue]]**، ثم **[[tech.group.today]]**، ثم **[[tech.group.week]]**، ثم **[[tech.group.later]]**." } },
     { "shot": "jobs", "anchor": "tech.jobs.search",
@@ -41,9 +41,11 @@
   "related": ["tech-open-job", "tech-offline", "start-technician"],
   "capture": {
     "user": "technician",
+    "fixtures": { "overdue": "tech-my-jobs-overdue", "today": "tech-my-jobs-today", "week": "tech-my-jobs-week", "later": "tech-my-jobs-later" },
     "start": "/tech",
     "shots": [
       { "id": "jobs", "do": [["wait", "tech.jobs.first"]] },
+      { "id": "groups", "do": [["fill", "tech.jobs.search", { "en": "sprinkler", "ar": "رشاشات" }], ["scroll", "tech.jobs.groups"]] },
       { "id": "sync", "do": [["goto", "/tech/sync"], ["wait", "tech.sync.refresh"]] }
     ]
   }
