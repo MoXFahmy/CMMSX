@@ -34,7 +34,7 @@
     { "shot": "people",
       "text": { "en": "Select **[[nav.people]]** in the menu to add your technicians and their trades.",
                 "ar": "اختر **[[nav.people]]** من القائمة لإضافة الفنيين وتخصصاتهم." } },
-    { "shot": "people",
+    { "shot": "person", "anchor": "people.form.login",
       "text": { "en": "When you add or edit a person, choose their user under **[[people.login]]** so they can use the phone app.",
                 "ar": "عند إضافة فرد أو تعديله، اختر مستخدمه في **[[people.login]]** ليتمكن من استخدام تطبيق الهاتف." } },
     { "shot": "bar", "anchor": "shell.help",
@@ -50,7 +50,8 @@
       { "id": "users", "do": [["goto", "/settings/users"]] },
       { "id": "roles", "do": [["goto", "/settings/roles"]] },
       { "id": "people", "do": [["goto", "/people"]] },
-      { "id": "bar", "do": [], "crop": "page" }
+      { "id": "bar", "do": [], "crop": "page" },
+      { "id": "person", "do": [["open", "people.list.new"], ["wait", "people.form.login"], ["scroll", "people.form.login"]], "crop": "modal" }
     ]
   }
 }

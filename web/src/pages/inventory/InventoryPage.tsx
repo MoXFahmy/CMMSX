@@ -55,9 +55,9 @@ export function InventoryPage() {
         actions={<>
           {can(P.inventoryTransact) && (
             <Menu position="bottom-end">
-              <Menu.Target><Button variant="default" leftSection={<IconArrowsExchange size={16} />}>{t('inv.stockMovement')}</Button></Menu.Target>
+              <Menu.Target><Button data-help="inv.page.stock-movement" variant="default" leftSection={<IconArrowsExchange size={16} />}>{t('inv.stockMovement')}</Button></Menu.Target>
               <Menu.Dropdown>
-                <Menu.Item leftSection={<IconPackageImport size={16} />} onClick={() => setTxKind('receive')}>{t('inv.tx.receive')}</Menu.Item>
+                <Menu.Item data-help="inv.page.receive" leftSection={<IconPackageImport size={16} />} onClick={() => setTxKind('receive')}>{t('inv.tx.receive')}</Menu.Item>
                 <Menu.Item leftSection={<IconPackageExport size={16} />} onClick={() => setTxKind('issue')}>{t('inv.tx.issue')}</Menu.Item>
                 <Menu.Item leftSection={<IconArrowBackUp size={16} />} onClick={() => setTxKind('return')}>{t('inv.tx.return')}</Menu.Item>
                 <Menu.Item leftSection={<IconArrowsExchange size={16} />} onClick={() => setTxKind('transfer')}>{t('inv.tx.transfer')}</Menu.Item>

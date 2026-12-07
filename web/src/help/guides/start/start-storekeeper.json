@@ -25,10 +25,10 @@
     { "shot": "part",
       "text": { "en": "Select a part to see its stock in each store and every movement.",
                 "ar": "اختر أي قطعة لترى رصيدها في كل مخزن وجميع حركاتها." } },
-    { "shot": "inventory",
+    { "shot": "inventory", "anchor": "inv.page.stock-movement",
       "text": { "en": "Press **[[inv.stockMovement]]** to record parts that come in, go out or move between stores.",
                 "ar": "اضغط **[[inv.stockMovement]]** لتسجيل القطع الواردة والمصروفة والمنقولة بين المخازن." } },
-    { "shot": "inventory",
+    { "shot": "movement", "anchor": "inv.page.receive",
       "text": { "en": "In the menu that opens, select **[[inv.tx.receive]]** to book parts into a store.",
                 "ar": "من القائمة التي تظهر، اختر **[[inv.tx.receive]]** لإدخال القطع إلى المخزن." } },
     { "shot": "counts",
@@ -48,6 +48,7 @@
     "start": "/inventory",
     "shots": [
       { "id": "inventory", "do": [] },
+      { "id": "movement", "do": [["open", "inv.page.stock-movement"], ["wait", "inv.page.receive"]] },
       { "id": "part", "do": [["goto", "/inventory/parts/{part}"]] },
       { "id": "counts", "do": [["goto", "/inventory/counts"]] },
       { "id": "bar", "do": [], "crop": "page" }

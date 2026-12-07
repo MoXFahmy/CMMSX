@@ -84,7 +84,7 @@ function EmployeesTable() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <TextInput placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={260} />
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
+        {editable && <Button data-help="people.list.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('people.new')}</Button>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={rows} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
@@ -126,7 +126,7 @@ function EmployeesTable() {
             data={[...(companies ?? []).map((c) => ({ value: c.id, label: c.name })),
               ...(editing?.companyId && !(companies ?? []).some((c) => c.id === editing.companyId) ? [{ value: editing.companyId, label: editing.companyName ?? '—' }] : [])]}
             {...form.getInputProps('companyId')} />}
-          {users && <Select label={t('people.login')} description={t('people.loginHint')} clearable searchable data={users.filter((u) => !u.isServiceAccount).map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` }))} {...form.getInputProps('userId')} />}
+          {users && <Select data-help="people.form.login" label={t('people.login')} description={t('people.loginHint')} clearable searchable data={users.filter((u) => !u.isServiceAccount).map((u) => ({ value: u.id, label: `${u.fullName} (${u.email})` }))} {...form.getInputProps('userId')} />}
           <Textarea label={t('common.notes')} autosize {...form.getInputProps('notes')} />
           <Accordion variant="contained" chevronPosition="left">
             <Accordion.Item value="hours">
