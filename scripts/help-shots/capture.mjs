@@ -521,10 +521,29 @@ function scrollBoxBy(el, dy) {
 }
 
 /**
+ * Before a `scroll` to an anchor outside any dialog: waits up to 2 s for a dialog that is closing to go (picture fix 1). A bar under a
+ * dialog's overlay is no bar (barsAround), so a scroll right after a modal's Save, while its overlay was still fading out, put
+ * tech-add-steps' checklist under the header. Returns how long it waited, in ms.
+ */
+async function dialogsGone(target) {
+  for (let i = 0; i < 20; i++) {
+    const open = await target.evaluate((el) => {
+      if (el.closest('[role="dialog"]')) return false;
+      return [...document.querySelectorAll('[role="dialog"], .mantine-Modal-overlay, .mantine-Drawer-overlay')].some((d) => d.getClientRects().length > 0);
+    });
+    if (!open) return i * 100;
+    await sleep(100);
+  }
+  return 2000;
+}
+
+/**
  * The `scroll` action: into view, then clear of the bars that stay on the screen (picture fix 1, M3), so the control is not hidden under
  * the phone's header or its Pause / Finish bar. A few rounds, as a bar can come or go with the scrolling; at the page's end it stops.
  */
-async function scrollClear(target) {
+async function scrollClear(target, label) {
+  const waited = await dialogsGone(target);
+  if (waited) say(`${label}: waited ${waited} ms for a closing dialog to go before scrolling.`);
   await target.scrollIntoViewIfNeeded();
   for (let round = 0; round < 3; round++) {
     const { rect, bars, vh } = await target.evaluate(barsAround);
@@ -756,7 +775,7 @@ async function act(g, shotId, index, action) {
       case 'press': await page.keyboard.press(arg); break;
       case 'wait': await visibleRect(page, arg, `${label}: anchor ${arg} is not on the screen.`); break;
       case 'gone': await goneFrom(page, arg, `${label}: anchor ${arg} is still on the screen.`); break;
-      case 'scroll': await scrollClear(await actionTarget(page, arg, label)); break;
+      case 'scroll': await scrollClear(await actionTarget(page, arg, label), label); break;
       case 'offline': await setOffline(g, arg); break;
       case 'sign': await sign(g, await actionTarget(page, arg, label)); break;
       case 'scan': await scan(g); break;
