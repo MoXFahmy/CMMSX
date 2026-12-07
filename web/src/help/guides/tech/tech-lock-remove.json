@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "tech-lock-remove",
+  "kind": "task",
+  "device": "phone",
+  "module": "permits",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Take your lock off and sign off", "ar": "أزِل قفلك واعتمد الإزالة" },
+  "summary": {
+    "en": "Take your lock off when the work is done. Then sign once to sign off every lock you removed.",
+    "ar": "أزِل قفلك بعد انتهاء العمل، ثم وقّع مرة واحدة لاعتماد إزالة كل الأقفال."
+  },
+  "keywords": {
+    "en": ["remove lock", "take lock off", "sign off", "signature", "lockout", "LOTO", "unlock", "back to service", "release"],
+    "ar": ["إزالة القفل", "فك القفل", "اعتماد", "توقيع", "LOTO", "إعادة إلى الخدمة", "الأقفال", "عزل"]
+  },
+  "steps": [
+    { "shot": "remove", "note": "warning",
+      "text": { "en": "Finish the work and make sure everyone is clear of the equipment.",
+                "ar": "أنهِ العمل وتأكّد من ابتعاد الجميع عن المعدة." } },
+    { "shot": "remove", "note": "warning",
+      "text": { "en": "Take your lock off the isolation point.",
+                "ar": "أزِل قفلك من نقطة العزل." } },
+    { "shot": "remove", "anchor": "tech.safety.remove", "note": "warning",
+      "text": { "en": "Tap **[[tech.safety.remove]]** on the lock's row.",
+                "ar": "اضغط **[[tech.safety.remove]]** في سطر القفل." } },
+    { "shot": "confirm", "anchor": "tech.safety.remove-save", "note": "warning",
+      "text": { "en": "Tap **[[tech.safety.remove]]** again to confirm.",
+                "ar": "اضغط **[[tech.safety.remove]]** مرة أخرى للتأكيد." } },
+    { "shot": "signoff", "anchor": "tech.safety.signature", "note": "warning",
+      "text": { "en": "Sign under **[[tech.safety.signature]]**. It shows once every lock on the job is off.",
+                "ar": "وقّع في خانة **[[tech.safety.signature]]**. تظهر الخانة بعد إزالة كل أقفال العمل." } },
+    { "shot": "signoff", "anchor": "tech.safety.sign-off", "note": "warning",
+      "text": { "en": "Tap **[[tech.safety.signOff]]**. The sign-off is saved on the phone and syncs later.",
+                "ar": "اضغط **[[tech.safety.signOff]]**. يُحفظ الاعتماد على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "signoff", "note": "warning",
+      "text": { "en": "Complete the job only after the sign-off. The job cannot be completed before it.",
+                "ar": "أكمل العمل فقط بعد الاعتماد، ولا يمكن إكماله قبل ذلك." } }
+  ],
+  "related": ["tech-my-qualifications", "tech-lock-apply", "tech-lock-check", "tech-complete", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-lock-remove-wo", "lock": "tech-lock-remove-lock" },
+    "start": "/tech",
+    "shots": [
+      { "id": "remove", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.safety.remove"]] },
+      { "id": "confirm", "do": [["click", "tech.safety.remove"], ["wait", "tech.safety.remove-save"]] },
+      { "id": "signoff", "do": [["offline", true], ["click", "tech.safety.remove-save"], ["scroll", "tech.safety.signature"],
+        ["sign", "tech.safety.signature"], ["scroll", "tech.safety.sign-off"]] }
+    ]
+  }
+}

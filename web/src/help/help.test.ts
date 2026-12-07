@@ -68,7 +68,7 @@ describe('the guard over the real content', () => {
     expect(checkScreens(screens, guides, allow)).toEqual([]);
   });
 
-  it('keeps the allowlist sorted, with the permanent entries, Help 2\'s desktop screens and Help 1\'s phone screens (D6)', () => {
+  it('keeps the allowlist sorted, with the permanent entries and Help 2\'s desktop screens (D6)', () => {
     expect(allow.map((e) => e.screen)).toEqual([...allow.map((e) => e.screen)].sort());
     const permanent: Record<string, string> = {
       '/login': 'A signed-in redirect to the page asked for; it has nothing to explain.',
@@ -76,10 +76,14 @@ describe('the guard over the real content', () => {
       '/soon/:module': 'A placeholder for modules not built yet; it has nothing to explain.',
     };
     for (const e of allow) {
-      const want = permanent[e.screen] ?? (e.screen.startsWith('/tech') ? HELP1_REASON : HELP2_REASON);
+      const want = permanent[e.screen] ?? HELP2_REASON;
       expect({ screen: e.screen, reason: e.reason }).toEqual({ screen: e.screen, reason: want });
     }
     for (const s of Object.keys(permanent)) expect(allow.map((e) => e.screen)).toContain(s);
+  });
+
+  it('has no allowlist entry left for a Help 1 guide task: every phone screen has its guide (D6)', () => {
+    expect(allow.filter((e) => e.reason === HELP1_REASON).map((e) => e.screen)).toEqual([]);
   });
 
   it('names only routes that are screens, and doItNow and capture paths that match one (group 2)', () => {

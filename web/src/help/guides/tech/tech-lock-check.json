@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "tech-lock-check",
+  "kind": "task",
+  "device": "phone",
+  "module": "permits",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Check a lock before you start", "ar": "افحص القفل قبل بدء العمل" },
+  "summary": {
+    "en": "Prove that each locked point is safe before the work starts. Do the check the row names, then record it.",
+    "ar": "تأكّد من أن كل نقطة مقفلة آمنة قبل بدء العمل. نفّذ الفحص المذكور في السطر، ثم سجّله."
+  },
+  "keywords": {
+    "en": ["check lock", "verify", "try to start", "lockout", "LOTO", "zero energy", "test", "isolation", "voltage test", "checked"],
+    "ar": ["فحص القفل", "تحقق", "محاولة التشغيل", "LOTO", "انعدام الطاقة", "اختبار", "عزل", "اختبار الجهد", "تم فحصه"]
+  },
+  "steps": [
+    { "shot": "verify", "note": "warning",
+      "text": { "en": "Find the lock row that shows **[[tech.safety.state.on]]**.",
+                "ar": "ابحث عن سطر القفل الذي تظهر فيه حالة **[[tech.safety.state.on]]**." } },
+    { "shot": "verify", "note": "warning",
+      "text": { "en": "Do the check the row names. For **[[safety.verify.TryStart]]**, try to start the equipment at its controls.",
+                "ar": "نفّذ الفحص المذكور في السطر. في حالة **[[safety.verify.TryStart]]**، حاول تشغيل المعدة من أزرار التحكم الخاصة بها." } },
+    { "shot": "verify", "note": "warning",
+      "text": { "en": "Stop if the equipment starts or moves. Its energy is still live, so never tap **[[tech.safety.verify]]**.",
+                "ar": "توقّف إذا اشتغلت المعدة أو تحرّكت. ما زالت الطاقة متصلة بها، ولا تضغط **[[tech.safety.verify]]** أبدًا." } },
+    { "shot": "verify", "note": "warning",
+      "text": { "en": "Set the controls back to off after the try.",
+                "ar": "أعِد أزرار التحكم إلى وضع الإيقاف بعد المحاولة." } },
+    { "shot": "verify", "anchor": "tech.safety.verify", "note": "warning",
+      "text": { "en": "Tap **[[tech.safety.verify]]** only when the equipment did not start.",
+                "ar": "اضغط **[[tech.safety.verify]]** فقط إذا لم تشتغل المعدة." } },
+    { "shot": "verified", "note": "warning",
+      "text": { "en": "Check that the row now shows **[[tech.safety.state.checked]]**. It is saved on the phone and syncs later.",
+                "ar": "تأكّد من ظهور حالة **[[tech.safety.state.checked]]** في السطر. يُحفظ الفحص على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "verified", "note": "warning",
+      "text": { "en": "Check every lock this way before the work starts.",
+                "ar": "افحص كل قفل بهذه الطريقة قبل بدء العمل." } }
+  ],
+  "related": ["tech-lock-remove", "tech-lock-apply", "tech-start-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-lock-check-wo", "lock": "tech-lock-check-lock" },
+    "start": "/tech",
+    "shots": [
+      { "id": "verify", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.safety.verify"]] },
+      { "id": "verified", "do": [["offline", true], ["click", "tech.safety.verify"], ["wait", "tech.safety.remove"]] }
+    ]
+  }
+}

@@ -38,7 +38,7 @@
       "text": { "en": "Tap the arrow after the date to come back toward today.",
                 "ar": "اضغط السهم الذي بعد التاريخ للعودة نحو اليوم." } }
   ],
-  "related": ["tech-hours", "tech-my-jobs", "tech-offline"],
+  "related": ["tech-safety-steps", "tech-hours", "tech-my-jobs", "tech-offline"],
   "capture": {
     "user": "technician",
     "fixtures": { "job": "tech-my-day-wo" },

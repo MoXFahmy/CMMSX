@@ -3,7 +3,9 @@
     "The records the help guides use (plan D21, D48), resolved per capture organization in this file's order by capture.mjs.",
     "A lookup: { \"lookup\": GET path, \"as\": user, \"in\": dot path of the list in the answer, \"where\": { field: value | { \"gt\" | \"gte\" | \"lt\" | \"lte\" | \"ne\": value } }, \"sort\": field, \"pick\": \"first\" | n (1-based), \"field\": \"id\" | name | { \"en\": name, \"ar\": Arabic name } }.",
     "A create: { \"create\": POST path, \"as\": user, \"body\": {...}, \"then\": [{ \"post\" | \"put\": path with {id}, \"body\": {...} }], \"field\": \"id\" }.",
-    "Paths, bodies, \"where\" values and \"then\" steps may name other fixtures as {name}: those are resolved first and filled in as strings. Any string, \"where\" values included, may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin.",
+    "A lookup may have \"then\" steps too, sent as its user once the record is found: {id} is the value it found (a lock row put on, for example).",
+    "A \"then\" step may send a multipart \"form\" instead of a body: each field filled like a body, { \"file\": \"signature\" } a canned picture (lib.mjs FORM_FILES), any value that is not a string sent as its JSON text.",
+    "Paths, bodies, \"where\" values and \"then\" steps may name other fixtures as {name}: those are resolved first and filled in as strings. Any string, \"where\" values included, may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin. A \"//\" key in a fixture is a note.",
     "A guide that changes data names only fixtures of its own, <guide-id>-<thing> (capture.mjs refuses others); those may still refer to the shared lookups.",
     "The lookups below are shared: read-only guides only."
   ],
@@ -448,6 +450,288 @@
       { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
       { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2, "overtimeHours": 0 } }
     ],
+    "field": "id"
+  },
+  "tech-safety-steps-template": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-ROOF-FAN",
+      "name": { "en": "Rooftop exhaust fan cleaning", "ar": "تنظيف مروحة الشفط على السطح" },
+      "stepDetails": [
+        { "description": { "en": "Wear a harness and clip it to the anchor point before you go on the roof.", "ar": "ارتدِ حزام الأمان واربطه بنقطة التثبيت قبل الصعود إلى السطح." }, "type": "Check", "beforeStart": true },
+        { "description": { "en": "Clean the fan blades and the guard.", "ar": "نظّف ريش المروحة وواقيها." }, "type": "Check" },
+        { "description": { "en": "Check the belt tension.", "ar": "افحص شدّ السير." }, "type": "Check" }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-safety-steps-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clean the rooftop exhaust fan", "ar": "نظّف مروحة الشفط على السطح" },
+      "type": "Preventive",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "templateId": "{tech-safety-steps-template}"
+    },
+    "field": "id"
+  },
+  "tech-permit-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "tech-permit-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the high-bay lamps in the warehouse", "ar": "استبدل مصابيح السقف العالي في المستودع" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-permit-permit": {
+    "//": "Asked for and issued by the engineer (the issuer can't be the holder), held by Ahmed Hassan; work at height needs no qualification.",
+    "create": "/api/work-orders/{tech-permit-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{tech-permit-type}",
+      "description": { "en": "Lamp change from a scissor lift, 9 m up.", "ar": "تغيير المصابيح من رافعة مقصية على ارتفاع 9 أمتار." },
+      "holderEmployeeId": "{employee-t001}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "tech-lock-apply-point-1": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B07", "where": { "en": "MCC-1 breaker 7", "ar": "القاطع 7 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-apply-point-2": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "AIR-V03", "where": { "en": "Compressed air valve 3", "ar": "صمام الهواء المضغوط 3" },
+      "energyType": "Pneumatic", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-apply-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the drive belt on the packing machine", "ar": "استبدل سير الإدارة في ماكينة التغليف" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/safety-items",
+        "body": { "items": [{ "isolationPointId": "{tech-lock-apply-point-1}", "fromAi": false }, { "isolationPointId": "{tech-lock-apply-point-2}", "fromAi": false }] }
+      }
+    ],
+    "field": "id"
+  },
+  "tech-lock-check-point": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B09", "where": { "en": "MCC-1 breaker 9", "ar": "القاطع 9 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "TryStart", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-check-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the worn rollers on conveyor 2", "ar": "استبدل البكرات البالية في السير الناقل 2" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/safety-items", "body": { "items": [{ "isolationPointId": "{tech-lock-check-point}", "fromAi": false }] } }],
+    "field": "id"
+  },
+  "tech-lock-check-lock": {
+    "//": "The job's one lock row, put on by Ahmed Hassan and not yet checked.",
+    "lookup": "/api/work-orders/{tech-lock-check-wo}/safety",
+    "as": "technician",
+    "in": "isolations",
+    "pick": "first",
+    "field": "id",
+    "then": [{ "post": "/api/work-orders/{tech-lock-check-wo}/isolations/{id}/apply", "body": { "lockNumber": "L-021" } }]
+  },
+  "tech-lock-remove-point": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B11", "where": { "en": "MCC-1 breaker 11", "ar": "القاطع 11 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-remove-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearing on extract fan 4", "ar": "استبدل محمل مروحة الشفط 4" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/safety-items", "body": { "items": [{ "isolationPointId": "{tech-lock-remove-point}", "fromAi": false }] } }],
+    "field": "id"
+  },
+  "tech-lock-remove-lock": {
+    "//": "The job's one lock row, put on and checked by Ahmed Hassan; the work then starts, so it is in progress when the guide takes the lock off.",
+    "lookup": "/api/work-orders/{tech-lock-remove-wo}/safety",
+    "as": "technician",
+    "in": "isolations",
+    "pick": "first",
+    "field": "id",
+    "then": [
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/isolations/{id}/apply", "body": { "lockNumber": "L-031" } },
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/isolations/{id}/verify" },
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/status", "body": { "status": "InProgress" } }
+    ]
+  },
+  "tech-my-qualifications-fa": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "FA" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-cse": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "CSE-T" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-fork": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "FORK" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-records": {
+    "//": "Ahmed Hassan's three records on 12 May 2026: first aid valid, confined space training ending in 18 days, the forklift licence ended.",
+    "create": "/api/employees/{employee-t001}/qualifications",
+    "as": "admin",
+    "body": { "qualificationId": "{tech-my-qualifications-fa}", "number": "FA-25-0310", "issuedOn": "2025-03-10", "expiresOn": "2027-03-09" },
+    "then": [
+      { "post": "/api/employees/{employee-t001}/qualifications", "body": { "qualificationId": "{tech-my-qualifications-cse}", "number": "CS-24-1187", "issuedOn": "2024-05-30", "expiresOn": "2026-05-30" } },
+      { "post": "/api/employees/{employee-t001}/qualifications", "body": { "qualificationId": "{tech-my-qualifications-fork}", "number": "FL-23-0412", "issuedOn": "2023-04-20", "expiresOn": "2026-04-19" } }
+    ],
+    "field": "id"
+  },
+  "tech-tool-out-tool": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "TW-200",
+      "name": { "en": "Torque wrench 40–200 Nm", "ar": "مفتاح عزم 40–200 نيوتن متر" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 4200,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 10
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "TW-26-0107" } }],
+    "field": "id"
+  },
+  "tech-tool-out-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Tighten the gearbox mounting bolts on mixer 2", "ar": "اربط مسامير تثبيت صندوق التروس في الخلاط 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/tools", "body": { "partId": "{tech-tool-out-tool}", "storeId": "{store-alx}", "quantity": 1, "plannedHours": 2 } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }
+    ],
+    "field": "id"
+  },
+  "tech-tool-return-tool": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "MM-01",
+      "name": { "en": "Digital multimeter", "ar": "جهاز قياس متعدد رقمي" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1600,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 5
+    },
+    "field": "id"
+  },
+  "tech-tool-return-unit": {
+    "//": "A multimeter unit found in the ALX crib and checked out to Ahmed Hassan himself, not for a job, so its return asks no hours.",
+    "create": "/api/parts/{tech-tool-return-tool}/units/found",
+    "as": "admin",
+    "body": { "storeId": "{store-alx}", "serial": "MM-25-0442" },
+    "then": [{ "post": "/api/tools/{id}/checkout", "body": { "employeeId": "{employee-t001}" } }],
+    "field": "id"
+  },
+  "tech-crew-hours-mona": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T002" }, "pick": "first", "field": "id" },
+  "tech-crew-hours-team": {
+    "//": "Ahmed Hassan is the crew's lead and one of its members, so the phone lets him log the crew's hours (LogCrew, TechEndpoints.cs:249).",
+    "create": "/api/teams",
+    "as": "admin",
+    "body": {
+      "code": "HELP-CREW",
+      "name": { "en": "Mechanical crew B", "ar": "الطاقم الميكانيكي ب" },
+      "siteId": "{site-alx}",
+      "memberIds": ["{employee-t001}", "{tech-crew-hours-mona}"],
+      "isActive": true,
+      "leadEmployeeId": "{employee-t001}"
+    },
+    "field": "id"
+  },
+  "tech-crew-hours-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Realign the pump and motor on cooling tower 1", "ar": "أعد محاذاة المضخة والمحرك في برج التبريد 1" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "teamId": "{tech-crew-hours-team}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-gps-asset": {
+    "//": "A new asset with no position of its own, so setting it asks nothing first.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09006",
+      "name": { "en": "Rooftop chiller 2", "ar": "مبرد السطح 2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
     "field": "id"
   }
 }

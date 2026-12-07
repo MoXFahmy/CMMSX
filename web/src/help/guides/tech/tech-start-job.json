@@ -32,7 +32,7 @@
       "text": { "en": "Tap **[[tech.finishJob]]** at the bottom when the work is done.",
                 "ar": "اضغط **[[tech.finishJob]]** أسفل الشاشة عند انتهاء العمل." } }
   ],
-  "related": ["tech-hold-job", "tech-open-job", "tech-checklist", "tech-offline"],
+  "related": ["tech-hold-job", "tech-open-job", "tech-checklist", "tech-safety-steps", "tech-offline"],
   "capture": {
     "user": "technician",
     "fixtures": { "job": "tech-start-job-wo" },

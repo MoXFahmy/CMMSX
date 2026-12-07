@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "tech-permit",
+  "kind": "task",
+  "device": "phone",
+  "module": "permits",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Check the permit before you start", "ar": "تحقّق من التصريح قبل بدء العمل" },
+  "summary": {
+    "en": "A job that needs a permit shows it on the job's safety card. Work only while the permit is issued and still valid.",
+    "ar": "يظهر التصريح الذي يحتاجه العمل في بطاقة السلامة داخل العمل. اعمل فقط ما دام التصريح صادرًا وساريًا."
+  },
+  "keywords": {
+    "en": ["permit", "permit to work", "PTW", "work permit", "issued", "suspended", "expired", "valid until", "holder", "work at height"],
+    "ar": ["تصريح", "تصريح عمل", "PTW", "صادر", "موقوف", "منتهي", "ساري حتى", "حامل التصريح", "العمل على ارتفاع"]
+  },
+  "steps": [
+    { "shot": "permit", "anchor": "tech.safety.section", "note": "warning",
+      "text": { "en": "Scroll to the job's **[[tech.safety.title]]** card. Its permits are under **[[tech.safety.permits]]**.",
+                "ar": "انتقل إلى بطاقة **[[tech.safety.title]]** في العمل، وستجد التصاريح تحت **[[tech.safety.permits]]**." } },
+    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+      "text": { "en": "Check that the permit shows **[[permitStatus.Issued]]**. Work only under an issued permit.",
+                "ar": "تأكّد من أن حالة التصريح **[[permitStatus.Issued]]**، ولا تعمل إلا بموجب تصريح صادر." } },
+    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+      "text": { "en": "Read the end time under the status. Stop the work before the permit ends.",
+                "ar": "اقرأ وقت الانتهاء تحت الحالة، وأوقف العمل قبل أن ينتهي التصريح." } },
+    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+      "text": { "en": "Stop work at once if it shows **[[permitStatus.Suspended]]** or **[[tech.safety.expired]]**. Restart only when it shows **[[permitStatus.Issued]]** again.",
+                "ar": "أوقف العمل فورًا إذا ظهرت حالة **[[permitStatus.Suspended]]** أو **[[tech.safety.expired]]**، ولا تستأنفه إلا بعد عودة الحالة **[[permitStatus.Issued]]**." } },
+    { "shot": "permit", "anchor": "tech.job.start", "note": "warning",
+      "text": { "en": "Tap **[[tech.startWork]]** only while the permit is issued and valid. The job does not start without it.",
+                "ar": "اضغط **[[tech.startWork]]** فقط ما دام التصريح صادرًا وساريًا، ولا يبدأ العمل بدونه." } }
+  ],
+  "related": ["tech-lock-apply", "tech-safety-steps", "tech-start-job", "tech-hold-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-permit-wo", "permit": "tech-permit-permit" },
+    "start": "/tech",
+    "shots": [
+      { "id": "permit", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.safety.permit"]] }
+    ]
+  }
+}

@@ -216,6 +216,23 @@ test('fixtures (I1): a then.put reference and a where reference are resolved fir
   assert.throws(() => lib.thenCalls({ then: [{ put: '/a/{nope}' }] }, 'en', {}, 'w1', 'f'), { message: 'Unknown fixture {nope} in f.' });
 });
 
+test('fixtures (Task 15): a then step may send a multipart form, its files canned and its other fields filled', () => {
+  const spec = { then: [{ post: '/api/permits/{id}/issue', form: { answers: ['Yes', 'No'], note: { en: 'By {z-tech}', ar: 'من {z-tech}' }, validTo: '2026-05-12T15:00:00Z', issuer: { file: 'signature' } } }] };
+  assert.deepEqual([...lib.fixtureRefs(spec)], ['z-tech']);
+  const [call] = lib.thenCalls(spec, 'ar', { 'z-tech': 'p7' }, 'pm1', 'tech-x-permit');
+  assert.deepEqual(call, {
+    method: 'POST', path: '/api/permits/pm1/issue',
+    form: { answers: '["Yes","No"]', note: 'من p7', validTo: '2026-05-12T15:00:00Z', issuer: { file: 'signature' } },
+  });
+  const parts = lib.multipartOf(call.form);
+  assert.equal(parts.answers, '["Yes","No"]');
+  assert.equal(parts.issuer.name, 'signature.png');
+  assert.equal(parts.issuer.mimeType, 'image/png');
+  assert.deepEqual([...parts.issuer.buffer.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.throws(() => lib.thenCalls({ then: [{ post: '/a/{id}', body: {}, form: {} }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: a "then" step sends a body or a form, not both.' });
+  assert.throws(() => lib.thenCalls({ then: [{ post: '/a/{id}', form: { photo: { file: 'photo' } } }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: form field photo names no known file (signature).' });
+});
+
 test('lookupValue (I1): where is filled before matching, plain and bilingual', () => {
   const parts = { items: [
     { id: 'p1', storeId: 's1', name: 'Pump bearing', nameAr: 'محمل المضخة' },

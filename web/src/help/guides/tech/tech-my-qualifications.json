@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "tech-my-qualifications",
+  "kind": "learn",
+  "device": "phone",
+  "module": "people",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/qualifications"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "See your qualifications", "ar": "اطّلع على مؤهلاتك" },
+  "summary": {
+    "en": "See the qualifications on record for you, and when each one ends.",
+    "ar": "اطّلع على المؤهلات المسجّلة لك وموعد انتهاء كل منها."
+  },
+  "keywords": {
+    "en": ["qualifications", "my qualifications", "licence", "certificate", "training", "expiry", "ending soon", "ended", "valid", "competence"],
+    "ar": ["مؤهلات", "مؤهلاتي", "رخصة", "شهادة", "تدريب", "انتهاء الصلاحية", "تنتهي قريبًا", "ساري", "كفاءة"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.jobs.qualifications",
+      "text": { "en": "Tap **[[tech.qualifications.title]]** on your jobs list. The button shows once a qualification is on record for you.",
+                "ar": "اضغط **[[tech.qualifications.title]]** في قائمة أعمالك. يظهر الزر بعد تسجيل مؤهل واحد على الأقل لك." } },
+    { "shot": "list", "anchor": "tech.qualifications.list",
+      "text": { "en": "Read each card: the qualification, its number, and its start and end dates.",
+                "ar": "اقرأ كل بطاقة: اسم المؤهل ورقمه وتاريخ بدايته ونهايته." } },
+    { "shot": "list",
+      "text": { "en": "Check the state on each card: **[[qual.state.valid]]**, **[[qual.chip.endingSoon]]** or **[[qual.chip.ended]]**.",
+                "ar": "تحقّق من الحالة في كل بطاقة: **[[qual.state.valid]]** أو **[[qual.chip.endingSoon]]** أو **[[qual.chip.ended]]**." } },
+    { "shot": "list", "note": "warning",
+      "text": { "en": "Watch the end dates. A permit that needs a qualification is not issued while yours has ended.",
+                "ar": "راقب تواريخ الانتهاء. لا يصدر التصريح الذي يحتاج إلى مؤهل ما دام مؤهلك منتهيًا." } },
+    { "shot": "list", "note": "info",
+      "text": { "en": "Open the list even offline. Only the attached files need a signal to open.",
+                "ar": "افتح القائمة حتى دون اتصال. تحتاج الملفات المرفقة وحدها إلى اتصال لتُفتح." } }
+  ],
+  "related": ["tech-tool-out", "tech-permit", "tech-my-day", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "records": "tech-my-qualifications-records" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.qualifications"]] },
+      { "id": "list", "do": [["goto", "/tech/qualifications"], ["wait", "tech.qualifications.list"]] }
+    ]
+  }
+}

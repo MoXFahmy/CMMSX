@@ -181,8 +181,9 @@ class Api {
     return this.call('PUT', path, body);
   }
 
-  async call(method, path, body, timeout = 60_000) {
-    const res = await this.ctx.fetch(path, { method, data: body, timeout, failOnStatusCode: false });
+  /** `multipart` (a fixture's `then` form, lib.multipartOf) is sent instead of the JSON body. */
+  async call(method, path, body, timeout = 60_000, multipart = undefined) {
+    const res = await this.ctx.fetch(path, { method, ...(multipart ? { multipart } : { data: body }), timeout, failOnStatusCode: false });
     const text = await res.text();
     if (!res.ok()) throw new RunError(`${method} ${path} answered ${res.status()}: ${text.slice(0, 400)}`);
     if (!text) return null;
@@ -300,12 +301,17 @@ async function resolveFixtures(setup, needed) {
       const api = setup.users[as]?.api;
       if (!api) throw new RunError(`Fixture ${name}: there is no user ${as}.`);
       const fill = (v) => lib.fillValue(v, setup.lang, values, name);
+      const then = async (id) => {
+        for (const c of lib.thenCalls(spec, setup.lang, values, id, name)) await api.call(c.method, c.path, c.body, undefined, c.form && lib.multipartOf(c.form));
+      };
       if (spec.lookup) {
+        // A lookup's `then` (Task 15) acts on the record it found, `{id}` being its value: a lock row put on and checked, for example.
         values[name] = lib.lookupValue(await api.get(fill(spec.lookup)), spec, setup.lang, values, name);
+        await then(values[name]);
       } else if (spec.create) {
         const made = await api.post(fill(spec.create), fill(spec.body ?? {}));
         if (!made?.id) throw new RunError(`Fixture ${name}: POST ${spec.create} gave no id.`);
-        for (const c of lib.thenCalls(spec, setup.lang, values, made.id, name)) await api.call(c.method, c.path, c.body);
+        await then(made.id);
         values[name] = lib.fieldValue(made, spec.field, setup.lang, name);
       } else {
         throw new RunError(`Fixture ${name} has neither "lookup" nor "create".`);
@@ -526,7 +532,14 @@ async function check(loc) {
     if (!box.checked) box.click();
     return true;
   });
-  if (!done) await loc.click();
+  if (done) return;
+  // An answer group (OK, Not OK, N/A: components/AnswerButtons.tsx, Task 15): its first button, OK, unless it is pressed already.
+  const ok = loc.locator('button[aria-pressed]').first();
+  if ((await ok.count()) > 0) {
+    if ((await ok.getAttribute('aria-pressed')) !== 'true') await ok.click();
+    return;
+  }
+  await loc.click();
 }
 
 async function sign(g, loc) {

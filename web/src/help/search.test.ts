@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import arLocale from '@/locales/ar.json';
+import enLocale from '@/locales/en.json';
+import { readHelpSources, toContent } from '../build/helpContent';
 import synonyms from './synonyms.json';
 import { buildIndex, damerau1, normalize, searchHelp, stem, timedSearch, words, type HelpIndex } from './search';
 import type { Guide, HelpContent, Lang } from './types';
@@ -263,6 +267,28 @@ describe('help search: speed (test 12)', () => {
   it('timedSearch leaves a help-search measure', () => {
     expect(timedSearch(big, 'pump').full.length).toBeGreaterThan(0);
     expect(performance.getEntriesByName('help-search', 'measure').length).toBeGreaterThan(0);
+  });
+
+  // Task 15: the same budget over the repository's own guides (all 49 of Help 1 and more), each language with its labels resolved.
+  const { sources } = readHelpSources(fileURLToPath(new URL('.', import.meta.url)));
+  const labelsOf = (tree: Record<string, unknown>) => (k: string): string => {
+    const v = k.split('.').reduce<unknown>((at, part) => (at !== null && typeof at === 'object' ? (at as Record<string, unknown>)[part] : undefined), tree);
+    return typeof v === 'string' ? v : k;
+  };
+  const REAL: Record<Lang, { locale: Record<string, unknown>; queries: string[] }> = {
+    en: { locale: enLocale, queries: ['lock', 'permit', 'start a job', 'loto', 'wo', 'tool', 'crew hours', 'qualification', 'map', 'gps position', 'offline', 'meter readng'] },
+    ar: { locale: arLocale, queries: ['قفل', 'تصريح', 'ابدأ العمل', 'أداة', 'ساعات الطاقم', 'مؤهلات', 'الخريطة', 'موقع', 'اوفلاين', 'أمر عمل', 'loto', 'عداد'] },
+  };
+  it.each(['en', 'ar'] as const)('200 queries over the repository\'s guides in %s take under a second', (lang) => {
+    const content = toContent(sources, lang);
+    expect(content.guides.length).toBeGreaterThanOrEqual(49);
+    const index = buildIndex(content, labelsOf(REAL[lang].locale));
+    const { queries } = REAL[lang];
+    const start = performance.now();
+    let total = 0;
+    for (let i = 0; i < 200; i++) { const r = searchHelp(index, queries[i % queries.length]); total += r.full.length + r.partial.length; }
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(total).toBeGreaterThan(0);
   });
 });
 

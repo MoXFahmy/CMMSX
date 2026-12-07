@@ -77,6 +77,20 @@ const CATALOGUE: Row[] = [
     routes: ['/tech/nameplate/:assetId', '/tech/nameplate-reading/:id'], permissions: ['assets.nameplate'], user: 'technician',
   },
   { n: 38, id: 'tech-my-day', area: 'tech', kind: 'task', device: 'phone', module: 'timesheet', roles: ['technician'], routes: ['/tech/day'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 39, id: 'tech-safety-steps', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 40, id: 'tech-permit', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 41, id: 'tech-lock-apply', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 42, id: 'tech-lock-check', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 43, id: 'tech-lock-remove', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 44, id: 'tech-my-qualifications', area: 'tech', kind: 'learn', device: 'phone', module: 'people', roles: ['technician'], routes: ['/tech/qualifications'], permissions: [], user: 'technician' },
+  { n: 45, id: 'tech-tool-out', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['inventory.transact'], user: 'technician' },
+  {
+    n: 46, id: 'tech-tool-return', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/tools', '/tech/jobs/:id'],
+    permissions: ['inventory.transact'], user: 'technician',
+  },
+  { n: 47, id: 'tech-crew-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 48, id: 'tech-map', area: 'tech', kind: 'learn', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.view'], user: 'technician' },
+  { n: 49, id: 'tech-gps', area: 'tech', kind: 'task', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['assets.edit'], user: 'engineer' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
@@ -84,7 +98,9 @@ const PATHS: Record<PathRole, string[]> = {
   technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help',
     'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment',
     'tech-hours', 'tech-downtime', 'tech-ai-fill', 'tech-complete', 'tech-sign-off', 'tech-cancel', 'tech-add-steps', 'tech-new-wo',
-    'tech-request-parts', 'tech-parts-ready', 'tech-find-part', 'tech-units', 'tech-count', 'tech-scan', 'tech-report', 'tech-nameplate', 'tech-my-day'],
+    'tech-request-parts', 'tech-parts-ready', 'tech-find-part', 'tech-units', 'tech-count', 'tech-scan', 'tech-report', 'tech-nameplate', 'tech-my-day',
+    'tech-safety-steps', 'tech-permit', 'tech-lock-apply', 'tech-lock-check', 'tech-lock-remove', 'tech-my-qualifications', 'tech-tool-out', 'tech-tool-return',
+    'tech-crew-hours', 'tech-map', 'tech-gps'],
   engineer: ['start-engineer', 'help-use-help'],
   storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help',
     'tech-find-part', 'tech-receive', 'tech-count'],
@@ -108,6 +124,10 @@ describe('the guide catalogue (D41)', () => {
       n: row.n, id: guide.id, area, kind: guide.kind, device: guide.device, module: guide.module, roles: guide.roles, routes: guide.routes,
       permissions: guide.permissions, user: guide.capture.user,
     }).toEqual(row);
+  });
+
+  it('lists exactly the 49 guides of Help 1, numbered 1 to 49 in order', () => {
+    expect(CATALOGUE.map((r) => r.n)).toEqual(Array.from({ length: 49 }, (_, i) => i + 1));
   });
 
   it('has no guide file the catalogue does not list', () => {

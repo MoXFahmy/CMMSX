@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "tech-tool-out",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["inventory.transact"],
+  "offline": true,
+  "title": { "en": "Check out a tool for a job", "ar": "اصرف أداة لعملك" },
+  "summary": {
+    "en": "Take a planned tool from the crib for a job. The phone records which unit you took.",
+    "ar": "خذ أداة مخططة من المخزن لعملك. يسجّل الهاتف الوحدة التي أخذتها."
+  },
+  "keywords": {
+    "en": ["tool", "check out", "checkout", "tool crib", "borrow tool", "planned tools", "due back", "torque wrench", "equipment"],
+    "ar": ["أداة", "صرف أداة", "مخزن الأدوات", "استعارة أداة", "الأدوات المخططة", "موعد الإعادة", "عدة", "معدات"]
+  },
+  "steps": [
+    { "shot": "tools", "anchor": "tech.job.tools",
+      "text": { "en": "Scroll to the job's **[[qual.tools.tab]]** card. It lists the **[[qual.tools.planned]]**.",
+                "ar": "انتقل إلى بطاقة **[[qual.tools.tab]]** داخل العمل، وستجد فيها **[[qual.tools.planned]]**." } },
+    { "shot": "tools", "anchor": "tech.tools.checkout",
+      "text": { "en": "Tap **[[qual.tools.checkout]]**.",
+                "ar": "اضغط **[[qual.tools.checkout]]**." } },
+    { "shot": "pick", "anchor": "tech.tools.crib-first",
+      "text": { "en": "Tap the unit you take, under **[[qual.tools.checkoutUnit]]**.",
+                "ar": "اختر الوحدة التي تأخذها من قائمة **[[qual.tools.checkoutUnit]]**." } },
+    { "shot": "chosen",
+      "text": { "en": "Leave **[[qual.tools.dueBack]]** empty, and the tool is due back at the end of today.",
+                "ar": "اترك **[[qual.tools.dueBack]]** فارغًا، ويكون موعد الإعادة نهاية اليوم." } },
+    { "shot": "chosen", "anchor": "tech.tools.checkout-save",
+      "text": { "en": "Tap **[[qual.tools.checkout]]** at the bottom. The button works once a unit is chosen.",
+                "ar": "اضغط **[[qual.tools.checkout]]** في الأسفل. يعمل الزر بعد اختيار وحدة." } },
+    { "shot": "out", "anchor": "tech.job.tools", "note": "info",
+      "text": { "en": "Find the tool under **[[qual.tools.out]]**. The checkout is saved on the phone and syncs later.",
+                "ar": "ابحث عن الأداة تحت **[[qual.tools.out]]**. يُحفظ الصرف على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-tool-return", "tech-find-part", "tech-start-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-tool-out-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "tools", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.tools.checkout"]] },
+      { "id": "pick", "do": [["click", "tech.tools.checkout"], ["wait", "tech.tools.crib-first"]] },
+      { "id": "chosen", "do": [["click", "tech.tools.crib-first"], ["wait", "tech.tools.checkout-save"]] },
+      { "id": "out", "do": [["offline", true], ["click", "tech.tools.checkout-save"], ["scroll", "tech.job.tools"]] }
+    ]
+  }
+}

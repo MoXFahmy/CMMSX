@@ -308,7 +308,7 @@ export function percentile(values, p) {
 
 /**
  * The fixture names a fixture refers to with `{name}`: in its lookup or create path, its body, its `where` values (plain or bilingual) and
- * each `then` step's post or put path and body. `{id}` in a `then` step is the record just made, not a fixture.
+ * each `then` step's post or put path, body and form. `{id}` in a `then` step is the record just made (or looked up), not a fixture.
  */
 export function fixtureRefs(spec) {
   const out = new Set();
@@ -319,7 +319,9 @@ export function fixtureRefs(spec) {
   };
   walk([spec.lookup, spec.create, spec.body, spec.where]);
   for (const t of spec.then ?? []) {
-    for (const m of `${t.post ?? ''} ${t.put ?? ''} ${JSON.stringify(t.body ?? {})}`.matchAll(TOKEN_RE)) if (m[1] !== 'id') out.add(m[1]);
+    for (const m of `${t.post ?? ''} ${t.put ?? ''} ${JSON.stringify(t.body ?? {})} ${JSON.stringify(t.form ?? {})}`.matchAll(TOKEN_RE)) {
+      if (m[1] !== 'id') out.add(m[1]);
+    }
   }
   return out;
 }
@@ -403,13 +405,52 @@ export function lookupValue(answer, spec, lang, values, owner) {
   return fieldValue(record, spec.field, lang, owner);
 }
 
-/** A create fixture's `then` steps for the record `id`: `{ method, path, body }` each, paths and bodies filled (`{id}` and fixtures). */
+/**
+ * The files a `then` step's form may send, by name (Task 15): `signature` is a 1×1 PNG, the picture a signature pad would send (the server
+ * stores a signature as given and checks only that it is there).
+ */
+export const FORM_FILES = {
+  signature: { name: 'signature.png', mimeType: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
+};
+
+/**
+ * A `then` step's multipart form (Task 15, the permit issue): each field filled like a body. `{ "file": name }` is one of FORM_FILES; any other
+ * value that is not a string (a list, an object, a number) is sent as its JSON text.
+ */
+function formFields(form, lang, values, owner) {
+  return Object.fromEntries(Object.entries(form).map(([k, raw]) => {
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && 'file' in raw) {
+      if (Object.keys(raw).length !== 1 || !Object.prototype.hasOwnProperty.call(FORM_FILES, raw.file)) {
+        throw new Error(`Fixture ${owner}: form field ${k} names no known file (${Object.keys(FORM_FILES).join(', ')}).`);
+      }
+      return [k, { file: raw.file }];
+    }
+    const v = fillValue(raw, lang, values, owner);
+    return [k, typeof v === 'string' ? v : JSON.stringify(v)];
+  }));
+}
+
+/**
+ * A fixture's `then` steps for the record `id` (a create's new record, or a lookup's value): `{ method, path, body }` or, for a step with a
+ * multipart `form`, `{ method, path, form }`; paths, bodies and forms filled (`{id}` and fixtures).
+ */
 export function thenCalls(spec, lang, values, id, owner) {
   return (spec.then ?? []).map((t) => {
     if (Boolean(t.post) === Boolean(t.put)) throw new Error(`Fixture ${owner}: each "then" needs "post" or "put", not both.`);
+    if (t.body !== undefined && t.form !== undefined) throw new Error(`Fixture ${owner}: a "then" step sends a body or a form, not both.`);
     const v = { ...values, id };
-    return { method: t.post ? 'POST' : 'PUT', path: fillValue(t.post ?? t.put, lang, v, owner), body: fillValue(t.body ?? {}, lang, v, owner) };
+    const call = { method: t.post ? 'POST' : 'PUT', path: fillValue(t.post ?? t.put, lang, v, owner) };
+    return t.form !== undefined ? { ...call, form: formFields(t.form, lang, v, owner) } : { ...call, body: fillValue(t.body ?? {}, lang, v, owner) };
   });
+}
+
+/** A filled form as Playwright's `multipart` option: strings as they are, each `{ file }` as its name, type and bytes. */
+export function multipartOf(form) {
+  return Object.fromEntries(Object.entries(form).map(([k, v]) => {
+    if (typeof v === 'string') return [k, v];
+    const f = FORM_FILES[v.file];
+    return [k, { name: f.name, mimeType: f.mimeType, buffer: Buffer.from(f.base64, 'base64') }];
+  }));
 }
 
 /**
