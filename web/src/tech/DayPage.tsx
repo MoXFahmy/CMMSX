@@ -56,7 +56,7 @@ export function DayPage() {
       )}
       {day.rows.length === 0 && <Text c="dimmed" ta="center" py="lg">{t('techDay.nothing')}</Text>}
       {day.rows.map((r, n) => (
-        <Card key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>
+        <Card {...helpFirst(n, 'tech.day.job')} key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
               <Group gap={6}><Text fz={13} fw={600}><CodeText>{r.number}</CodeText></Text>{r.readOnly && <Badge size="xs" color="gray" variant="light">{t('techDay.finished')}</Badge>}</Group>

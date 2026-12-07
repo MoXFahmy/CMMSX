@@ -2,9 +2,9 @@
   "technician": ["start-technician", "tech-sign-in", "tech-fingerprint", "tech-two-step", "tech-language", "tech-offline", "tech-shared-phone", "tech-help",
     "tech-my-jobs", "tech-open-job", "tech-start-job", "tech-hold-job", "tech-checklist", "tech-meter", "tech-photos", "tech-comment",
     "tech-hours", "tech-downtime", "tech-ai-fill", "tech-complete", "tech-sign-off", "tech-cancel", "tech-add-steps", "tech-new-wo",
-    "tech-request-parts", "tech-parts-ready", "tech-find-part", "tech-units", "tech-receive", "tech-count", "tech-scan", "tech-report", "tech-nameplate", "tech-my-day"],
+    "tech-request-parts", "tech-parts-ready", "tech-find-part", "tech-units", "tech-count", "tech-scan", "tech-report", "tech-nameplate", "tech-my-day"],
   "engineer": ["start-engineer", "help-use-help"],
   "storekeeper": ["start-storekeeper", "tech-sign-in", "tech-two-step", "tech-language", "tech-offline", "tech-help",
-    "tech-parts-ready", "tech-find-part", "tech-receive", "tech-count"],
+    "tech-find-part", "tech-receive", "tech-count"],
   "admin": ["start-admin", "help-use-help"]
 }

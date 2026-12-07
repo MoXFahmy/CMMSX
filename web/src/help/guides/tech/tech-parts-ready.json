@@ -4,7 +4,7 @@
   "kind": "task",
   "device": "phone",
   "module": "inventory",
-  "roles": ["technician", "storekeeper"],
+  "roles": ["technician"],
   "since": "0.43.0",
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],

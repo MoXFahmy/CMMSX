@@ -35,7 +35,7 @@
       "text": { "en": "The quantities are the phone's copy from its last sync. Search works without signal too.",
                 "ar": "الكميات من نسخة الهاتف في آخر مزامنة، والبحث يعمل أيضًا دون شبكة." } }
   ],
-  "related": ["tech-units", "tech-request-parts", "tech-scan", "tech-offline"],
+  "related": ["tech-units", "tech-receive", "tech-request-parts", "tech-scan", "tech-offline"],
   "capture": {
     "user": "technician",
     "fixtures": { "part": "tech-find-part-part" },

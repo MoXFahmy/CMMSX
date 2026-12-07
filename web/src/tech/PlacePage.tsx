@@ -134,11 +134,11 @@ function RequestModal({ opened, onClose, onSave, withAsset, spot, onRemoveSpot, 
     <Modal opened={opened} onClose={onClose} title={t('tech.raiseRequest')}>
       <Stack>
         <TextInput data-help="tech.place.report-text" label={t('tech.whatsWrong')} required maxLength={300} value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
-        <Textarea label={t('common.description')} autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
-        <Select label={t('priority.label')} data={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))} value={priority} onChange={(v) => setPriority((v as WorkPriority) ?? 'Medium')} />
+        <Textarea data-help="tech.place.report-description" label={t('common.description')} autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        <Select data-help="tech.place.report-priority" label={t('priority.label')} data={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))} value={priority} onChange={(v) => setPriority((v as WorkPriority) ?? 'Medium')} />
         {(bundle?.symptoms ?? []).length > 0 && <Select label={t('codes.symptom')} description={t('codes.symptomHint')} clearable searchable
           data={(bundle?.symptoms ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={symptom} onChange={setSymptom} />}
-        {withAsset && <Checkbox color="red" label={t('downtime.assetIsDown')} description={t('tech.assetIsDownHint')} checked={down} onChange={(e) => setDown(e.currentTarget.checked)} />}
+        {withAsset && <Checkbox data-help="tech.place.report-down" color="red" label={t('downtime.assetIsDown')} description={t('tech.assetIsDownHint')} checked={down} onChange={(e) => setDown(e.currentTarget.checked)} />}
         <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spot} onRemoveSpot={onRemoveSpot} />
         <Button data-help="tech.place.report-send" disabled={!title.trim()} onClick={() => {
           onSave({ title: title.trim(), description: description.trim() || null, priority, ...(withAsset && down ? { assetIsDown: true } : {}), ...(symptom ? { symptomId: symptom } : {}),

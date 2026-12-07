@@ -49,12 +49,10 @@ export default async ({ page, shot, fixtures, lang, act, camera }) => {
       press = body.payload?.readingClientId ?? null;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'done' }) });
     }],
-    // Only a nameplate photo is answered here (its form says kind=nameplate); any other upload goes on to the server.
-    [(url) => path(url) === '/api/tech/files', (route) => {
-      const form = route.request().postDataBuffer()?.toString('latin1') ?? '';
-      if (!/name="kind"\r\n\r\nnameplate\r\n/.test(form)) return route.fallback();
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'done' }) });
-    }],
+    // Uploads, matched by URL only (a multipart body is not read: Playwright may not hand it over). The nameplate photo is the only upload
+    // this guide makes: the outbox is empty when it starts, as afterGuide waits for that after every guide.
+    [(url) => path(url) === '/api/tech/files', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'done' }) })],
     // The phone's readings: the canned one once the press is known, the server's list before that.
     [(url) => path(url) === '/api/tech/nameplate-readings', (route) => {
       if (press === null || route.request().method() !== 'GET') return route.fallback();

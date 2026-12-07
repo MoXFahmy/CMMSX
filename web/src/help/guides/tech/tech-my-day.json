@@ -25,7 +25,7 @@
     { "shot": "day",
       "text": { "en": "Read the hours you booked that day at the top, against the hours you have.",
                 "ar": "اطّلع أعلى الشاشة على الساعات التي سجّلتها في ذلك اليوم مقارنةً بالساعات المتاحة لك." } },
-    { "shot": "day",
+    { "shot": "day", "anchor": "tech.day.job",
       "text": { "en": "Tap a job to open it. Each card shows the hours you booked on it.",
                 "ar": "اضغط أي عمل لفتحه، وتعرض كل بطاقة الساعات التي سجّلتها عليه." } },
     { "shot": "day", "anchor": "tech.day.hours",
@@ -34,7 +34,7 @@
     { "shot": "day", "anchor": "tech.day.prev",
       "text": { "en": "Tap the arrow before **[[techDay.today]]** to see an earlier day, up to 30 days back.",
                 "ar": "اضغط السهم الذي قبل **[[techDay.today]]** لعرض يوم سابق، حتى 30 يومًا مضت." } },
-    { "shot": "day", "anchor": "tech.day.next",
+    { "shot": "earlier", "anchor": "tech.day.next",
       "text": { "en": "Tap the arrow after the date to come back toward today.",
                 "ar": "اضغط السهم الذي بعد التاريخ للعودة نحو اليوم." } }
   ],
@@ -45,7 +45,8 @@
     "start": "/tech",
     "shots": [
       { "id": "jobs", "do": [["wait", "tech.jobs.day"]] },
-      { "id": "day", "do": [["goto", "/tech/day"], ["wait", "tech.day.hours"]] }
+      { "id": "day", "do": [["goto", "/tech/day"], ["wait", "tech.day.hours"]] },
+      { "id": "earlier", "do": [["click", "tech.day.prev"], ["wait", "tech.day.next"]] }
     ]
   }
 }

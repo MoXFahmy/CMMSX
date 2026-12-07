@@ -27,7 +27,7 @@ export function RequestParts({ job, opened, onClose, onSend }: { job: TechJob; o
           <Select label={t('techStock.store')} data={where.options.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStore} disabled={where.fixed} allowDeselect={false}
             description={where.fixed ? t('techStock.requestStoreFixed') : undefined} />
           <NumberInput data-help="tech.parts.qty" label={`${t('techStock.quantity')} (${picked.unitOfMeasure})`} min={0.001} decimalScale={3} value={qty} onChange={(v) => setQty(v === '' ? '' : Number(v))} data-autofocus />
-          <DateInput label={t('techStock.neededBy')} description={t('techStock.neededByHint')} value={by} onChange={setBy} clearable minDate={new Date()} valueFormat="DD MMM YYYY" />
+          <DateInput data-help="tech.parts.needed-by" label={t('techStock.neededBy')} description={t('techStock.neededByHint')} value={by} onChange={setBy} clearable minDate={new Date()} valueFormat="DD MMM YYYY" />
           <Button data-help="tech.parts.request-send" disabled={!storeId || qty === '' || Number(qty) <= 0}
             onClick={() => { onSend({ partId: picked.id, storeId, quantity: Number(qty), ...(by ? { neededBy: toIsoDate(by)! } : {}) }); close(); }}>{t('techStock.sendRequest')}</Button>
           <Button variant="subtle" onClick={() => setPicked(null)}>{t('common.cancel')}</Button>

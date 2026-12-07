@@ -31,18 +31,19 @@ const TECH_ANCHORS = [
   'tech.safety.remove-save', 'tech.safety.sign-off', 'tech.safety.signature',
   // Parts, units, part search
   'tech.parts.request', 'tech.parts.qty', 'tech.parts.request-send', 'tech.parts.ready', 'tech.parts.use', 'tech.part-search.input', 'tech.part-search.first',
-  'tech.job.request-parts', 'tech.parts.use-save',
+  'tech.job.request-parts', 'tech.parts.use-save', 'tech.parts.needed-by',
   'tech.units.scan', 'tech.units.fit', 'tech.units.pick', 'tech.units.fit-save', 'tech.units.remove',
   // Tools and qualifications
   'tech.tools.checkout', 'tech.tools.crib-first', 'tech.tools.checkout-save', 'tech.tools.return', 'tech.tools.return-job', 'tech.tools.return-save', 'tech.tools.mine', 'tech.qualifications.list',
   // Stock
   'tech.part.stock', 'tech.part.issue', 'tech.count.qty', 'tech.count.save', 'tech.receive.order', 'tech.receive.line', 'tech.receive.qty', 'tech.receive.save',
+  'tech.stock.receive', 'tech.stock.count',
   // Scan and places
   'tech.scan.camera', 'tech.scan.code', 'tech.scan.open',
   'tech.place.report', 'tech.place.report-text', 'tech.place.report-send', 'tech.place.meter', 'tech.place.meter-value', 'tech.place.meter-save', 'tech.place.gps',
-  'tech.place.nameplate',
+  'tech.place.nameplate', 'tech.place.report-description', 'tech.place.report-priority', 'tech.place.report-down',
   // Nameplate, day, new work order
-  'tech.nameplate.photo', 'tech.nameplate.send', 'tech.nameplate.review', 'tech.day.prev', 'tech.day.next', 'tech.day.hours',
+  'tech.nameplate.photo', 'tech.nameplate.send', 'tech.nameplate.review', 'tech.day.prev', 'tech.day.next', 'tech.day.hours', 'tech.day.job',
   'tech.new-wo.what', 'tech.new-wo.asset', 'tech.new-wo.create',
 ];
 

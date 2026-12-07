@@ -23,8 +23,8 @@
       "text": { "en": "Tap **[[units.fit]]** on the **[[units.tab]]** card of the job.",
                 "ar": "اضغط **[[units.fit]]** في بطاقة **[[units.tab]]** داخل العمل." } },
     { "shot": "modal", "anchor": "tech.units.scan",
-      "text": { "en": "Scan the unit's label into **[[techUnits.scan]]**, or type its serial number there.",
-                "ar": "امسح ملصق الوحدة في خانة **[[techUnits.scan]]**، أو اكتب رقمها التسلسلي فيها." } },
+      "text": { "en": "Scan the label, or type the serial number, in **[[techUnits.scan]]**.",
+                "ar": "امسح الملصق أو اكتب الرقم التسلسلي في خانة **[[techUnits.scan]]**." } },
     { "shot": "chosen", "anchor": "tech.units.pick",
       "text": { "en": "Without a label, choose the unit under **[[techUnits.orPick]]**.",
                 "ar": "إن لم يكن هناك ملصق، فاختر الوحدة من قائمة **[[techUnits.orPick]]**." } },
@@ -38,7 +38,7 @@
       "text": { "en": "Tap **[[units.action.remove]]** when you take a unit off, then choose where it goes.",
                 "ar": "اضغط **[[units.action.remove]]** عند نزع وحدة، ثم اختر وجهتها." } }
   ],
-  "related": ["tech-receive", "tech-find-part", "tech-request-parts", "tech-offline"],
+  "related": ["tech-count", "tech-find-part", "tech-request-parts", "tech-offline"],
   "capture": {
     "user": "technician",
     "fixtures": { "job": "tech-units-wo", "unit": "tech-units-part" },

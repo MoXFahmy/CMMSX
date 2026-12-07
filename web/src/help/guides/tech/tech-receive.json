@@ -4,7 +4,7 @@
   "kind": "task",
   "device": "phone",
   "module": "purchasing",
-  "roles": ["storekeeper", "technician"],
+  "roles": ["storekeeper"],
   "since": "0.43.0",
   "routes": ["/tech/receive"],
   "permissions": ["purchasing.receive"],
@@ -19,24 +19,24 @@
     "ar": ["استلام", "توريد", "استلام بضاعة", "أمر شراء", "PO", "المورد", "وصلت", "إدخال المخزن"]
   },
   "steps": [
-    { "shot": "stock",
+    { "shot": "stock", "anchor": "tech.stock.receive",
       "text": { "en": "Tap **[[techStock.receive]]** on the **[[techStock.stock]]** page.",
                 "ar": "اضغط **[[techStock.receive]]** في صفحة **[[techStock.stock]]**." } },
     { "shot": "orders", "anchor": "tech.receive.order",
       "text": { "en": "Choose the purchase order under **[[techStock.order]]**.",
                 "ar": "اختر أمر الشراء من قائمة **[[techStock.order]]**." } },
     { "shot": "order", "anchor": "tech.receive.line",
-      "text": { "en": "Choose the line that arrived under **[[techStock.line]]**. Each line shows how many are still to come.",
-                "ar": "اختر البند الذي وصل من قائمة **[[techStock.line]]**، ويظهر بجانب كل بند ما بقي من كميته." } },
+      "text": { "en": "Choose the line that arrived under **[[techStock.line]]**.",
+                "ar": "اختر البند الذي وصل من قائمة **[[techStock.line]]**." } },
     { "shot": "filled", "anchor": "tech.receive.qty",
-      "text": { "en": "Enter how many arrived under **[[techStock.quantity]]**.",
-                "ar": "أدخل الكمية التي وصلت في خانة **[[techStock.quantity]]**." } },
+      "text": { "en": "Enter how many arrived under **[[techStock.quantity]]**. The line above shows how many are still to come.",
+                "ar": "أدخل الكمية التي وصلت في خانة **[[techStock.quantity]]**، ويُظهر البند أعلاها ما بقي من كميته." } },
     { "shot": "filled", "anchor": "tech.receive.save",
       "text": { "en": "Tap **[[techStock.receiveButton]]**.",
                 "ar": "اضغط **[[techStock.receiveButton]]**." } },
     { "shot": "saved", "anchor": "tech.shell.strip", "note": "info",
       "text": { "en": "The receipt is saved on the phone and syncs later. Repeat for each line of the delivery.",
-                "ar": "يُحفظ الاستلام على الهاتف ويُرسل لاحقًا، فكرّر الخطوات لكل بند في التوريد." } }
+                "ar": "يُحفظ الاستلام على الهاتف ويُرسل لاحقًا، وكرّر الخطوات لكل بند في التوريد." } }
   ],
   "related": ["tech-count", "tech-find-part", "tech-offline"],
   "capture": {
@@ -44,7 +44,7 @@
     "fixtures": { "po": "tech-receive-po" },
     "start": "/tech",
     "shots": [
-      { "id": "stock", "do": [["goto", "/tech/stock"], ["wait", "tech.part-search.input"]] },
+      { "id": "stock", "do": [["goto", "/tech/stock"], ["scroll", "tech.stock.receive"]] },
       { "id": "orders", "do": [["goto", "/tech/receive"], ["wait", "tech.receive.order"]] },
       { "id": "order", "do": [["select", "tech.receive.order", "{po} · CoolAir HVAC Spares"], ["wait", "tech.receive.line"]] },
       { "id": "filled", "do": [

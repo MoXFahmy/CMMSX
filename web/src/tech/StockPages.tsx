@@ -23,7 +23,7 @@ const Back = ({ to, label }: { to: string; label: string }) => {
  */
 function QuantityForm({ part, storeId, ownReserved = 0, initial, label, onSave, allowAnyStore = true, saveHelp }: {
   part: StockPart; storeId?: string | null; ownReserved?: number; initial?: number; label: string; onSave: (storeId: string, qty: number) => void; allowAnyStore?: boolean;
-  saveHelp?: Record<string, string>;
+  saveHelp?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();
   const { stock } = useTech();
@@ -143,10 +143,10 @@ export function StockSearchPage() {
       <PartSearch onPick={(p) => navigate(`/tech/parts/${p.id}`)} />
       {canCount && (stock?.counts.length ?? 0) > 0 && (
         <Card><Stack gap="xs"><Title order={6}>{t('techStock.openCounts')}</Title>
-          {stock!.counts.map((c) => <Anchor key={c.id} onClick={() => navigate(`/tech/counts/${c.id}`)}>{c.name} · {stock!.stores.find((s) => s.id === c.storeId)?.code}</Anchor>)}
+          {stock!.counts.map((c, i) => <Anchor key={c.id} {...helpFirst(i, 'tech.stock.count')} onClick={() => navigate(`/tech/counts/${c.id}`)}>{c.name} · {stock!.stores.find((s) => s.id === c.storeId)?.code}</Anchor>)}
         </Stack></Card>
       )}
-      {stock?.purchaseOrders && <Button variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/receive')}>{t('techStock.receive')}</Button>}
+      {stock?.purchaseOrders && <Button data-help="tech.stock.receive" variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/receive')}>{t('techStock.receive')}</Button>}
     </Stack>
   );
 }

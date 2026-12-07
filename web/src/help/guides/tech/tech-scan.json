@@ -29,8 +29,8 @@
       "text": { "en": "The page of the asset or place opens. It lists **[[tech.openJobsHere]]**.",
                 "ar": "تُفتح صفحة الأصل أو المكان، وتعرض **[[tech.openJobsHere]]**." } },
     { "shot": "typed", "anchor": "tech.scan.code",
-      "text": { "en": "With no label, type the asset number under **[[tech.typeCode]]**.",
-                "ar": "إن لم يكن هناك ملصق، فاكتب رقم الأصل في خانة **[[tech.typeCode]]**." } },
+      "text": { "en": "With no label, type the asset number in the box below the button.",
+                "ar": "إن لم يكن هناك ملصق، فاكتب رقم الأصل في الخانة أسفل الزر." } },
     { "shot": "typed", "anchor": "tech.scan.open",
       "text": { "en": "Tap **[[tech.open]]**.",
                 "ar": "اضغط **[[tech.open]]**." } }
