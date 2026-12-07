@@ -107,6 +107,27 @@ test('boxesFor: CSS pixels to picture pixels from the crop corner (Review Focus 
   assert.throws(() => lib.boxesFor({ 'wo.away': { x: 10, y: 10, width: 100, height: 40 } }, main, 1), { message: 'Anchor wo.away is outside the picture.' });
 });
 
+test('freeBand, clearOfBars, scrollIntoBand: the bars that stay on the screen (picture fix 1, M3 and S13)', () => {
+  // The phone: header and No-signal strip at the top (0–92), Pause / Finish bar (652–716) and tabs (716–780) at the bottom.
+  const band = lib.freeBand([{ y: 0, height: 92 }, { y: 652, height: 64 }, { y: 716, height: 64 }], 780);
+  assert.deepEqual(band, { top: 92, bottom: 652 });
+  assert.deepEqual(lib.freeBand([], 780), { top: 0, bottom: 780 });
+  // A box runs over the bottom bars: cut to the band, its x and width kept; one wholly under a bar has nothing left.
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 400, width: 336, height: 360 }, band), { x: 12, y: 400, width: 336, height: 252 });
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 40, width: 336, height: 100 }, band), { x: 12, y: 92, width: 336, height: 48 });
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 200, width: 336, height: 40 }, band), { x: 12, y: 200, width: 336, height: 40 });
+  assert.equal(lib.clearOfBars({ x: 12, y: 660, width: 336, height: 20 }, band), null);
+  // Scrolling: down past the bottom bar (M3: the range line under Pause / Finish), up from under the header, none when clear.
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 660, width: 300, height: 20 }, band), 36);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 60, width: 300, height: 20 }, band), -40);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 20 }, band), 0);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 20 }, band, 0), 0);
+  // Taller than the band: its top just below the header, never further.
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 900 }, band), 200);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: -200, width: 300, height: 900 }, band), -300);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 100, width: 300, height: 900 }, band), 0);
+});
+
 test('keepPlan (I2): add, keep on an equal raw sha, measure the same size, rewrite another size', () => {
   const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
   assert.equal(lib.keepPlan(undefined, old), 'add');

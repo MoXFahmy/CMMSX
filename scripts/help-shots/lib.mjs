@@ -173,6 +173,40 @@ export function boxesFor(rects, crop, dpr) {
 }
 
 /**
+ * Picture fix 1 (M3, S13, S15): the bars that stay on the screen while the page scrolls under them, such as the phone's header, its
+ * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); one whose middle is in the screen's upper
+ * half closes the free band from the top, any other from the bottom. The band is the part of the screen a control can be seen in.
+ */
+export function freeBand(bars, vh) {
+  let top = 0;
+  let bottom = vh;
+  for (const b of bars) {
+    if (b.y + b.height / 2 < vh / 2) top = Math.max(top, b.y + b.height);
+    else bottom = Math.min(bottom, b.y);
+  }
+  return { top, bottom };
+}
+
+/** The part of `rect` in the band (its y and height cut to it, x and width kept), or null when all of it is under the bars. */
+export function clearOfBars(rect, band) {
+  const y0 = Math.max(rect.y, band.top);
+  const y1 = Math.min(rect.y + rect.height, band.bottom);
+  return y1 > y0 ? { ...rect, y: y0, height: y1 - y0 } : null;
+}
+
+/**
+ * How far the page scrolls down (negative: up) for `rect` to sit in the band with `margin` to spare: 0 when it does. A rect taller than
+ * the band keeps its top edge in view: it is scrolled until its top is just below the top bars, never further.
+ */
+export function scrollIntoBand(rect, band, margin = 8) {
+  const top = band.top + margin;
+  const bottom = band.bottom - margin;
+  if (rect.y < top) return rect.y - top;
+  if (rect.y + rect.height > bottom) return Math.min(rect.y + rect.height - bottom, rect.y - top);
+  return 0;
+}
+
+/**
  * The first half of the keep rule (D23): 'add' with no old picture, 'keep' when the raw sha256 (of the capture's RGBA, before WebP) is
  * equal, 'measure' when the size is the same and the pixels need comparing, 'rewrite' when the size changed.
  */

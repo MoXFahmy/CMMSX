@@ -482,7 +482,68 @@ async function visibleRect(page, anchor, message) {
     await sleep(100);
   }
 }
-const stepRect = (g, step, anchor) => visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
+
+/**
+ * Picture fix 1 (M3, S13): runs in the page on an anchor's element. Its rect, and the bars that stay on the screen around it: fixed, or
+ * sticky and stuck, at least half the screen wide and under half its high, on the screen and on top (a bar under a dialog's overlay is
+ * not), and neither holding the element nor held by it (a tab's own bar is no bar to it). Viewport CSS pixels.
+ */
+function barsAround(el) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const bars = [];
+  for (const b of document.querySelectorAll('body *')) {
+    const cs = getComputedStyle(b);
+    if ((cs.position !== 'fixed' && cs.position !== 'sticky') || cs.visibility === 'hidden' || b.contains(el) || el.contains(b)) continue;
+    const r = b.getBoundingClientRect();
+    if (r.width < vw / 2 || r.height <= 0 || r.height >= vh / 2 || r.bottom <= 0 || r.top >= vh) continue;
+    if (cs.position === 'sticky') {
+      const top = parseFloat(cs.top);
+      const bottom = parseFloat(cs.bottom);
+      if (!(Math.abs(r.top - top) <= 1 || Math.abs(vh - r.bottom - bottom) <= 1)) continue;
+    }
+    const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
+    if (!hit || !b.contains(hit)) continue;
+    bars.push({ y: r.top, height: r.height });
+  }
+  const r = el.getBoundingClientRect();
+  return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, bars, vh };
+}
+
+/** Scrolls the element's own scroll box (else the page) down by `dy` CSS pixels; false when it could not move. Runs in the page. */
+function scrollBoxBy(el, dy) {
+  let s = el.parentElement;
+  while (s && !(/(auto|scroll)/.test(getComputedStyle(s).overflowY) && s.scrollHeight > s.clientHeight)) s = s.parentElement;
+  const box = s ?? document.scrollingElement;
+  const before = box.scrollTop;
+  box.scrollBy(0, dy);
+  return box.scrollTop !== before;
+}
+
+/**
+ * The `scroll` action: into view, then clear of the bars that stay on the screen (picture fix 1, M3), so the control is not hidden under
+ * the phone's header or its Pause / Finish bar. A few rounds, as a bar can come or go with the scrolling; at the page's end it stops.
+ */
+async function scrollClear(target) {
+  await target.scrollIntoViewIfNeeded();
+  for (let round = 0; round < 3; round++) {
+    const { rect, bars, vh } = await target.evaluate(barsAround);
+    const dy = Math.round(lib.scrollIntoBand(rect, lib.freeBand(bars, vh)));
+    if (dy === 0 || !(await target.evaluate(scrollBoxBy, dy))) return;
+  }
+}
+
+/**
+ * A step's box: the one visible element with the anchor, cut to the part not under a bar that stays on the screen (picture fix 1, S13), so
+ * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one fails.
+ */
+async function stepRect(g, step, anchor) {
+  await visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
+  const { rect, bars, vh } = await g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first().evaluate(barsAround);
+  const clear = lib.clearOfBars(rect, lib.freeBand(bars, vh));
+  if (!clear) throw new RunError(`${g.guide.id} step ${step}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`);
+  return clear;
+}
 
 /** Waits until no element with the anchor is visible (the `gone` action: a dialog closed, a row went); still there after 15 s fails with `message`. */
 async function goneFrom(page, anchor, message) {
@@ -669,7 +730,7 @@ async function act(g, shotId, index, action) {
       case 'press': await page.keyboard.press(arg); break;
       case 'wait': await visibleRect(page, arg, `${label}: anchor ${arg} is not on the screen.`); break;
       case 'gone': await goneFrom(page, arg, `${label}: anchor ${arg} is still on the screen.`); break;
-      case 'scroll': await (await actionTarget(page, arg, label)).scrollIntoViewIfNeeded(); break;
+      case 'scroll': await scrollClear(await actionTarget(page, arg, label)); break;
       case 'offline': await setOffline(g, arg); break;
       case 'sign': await sign(g, await actionTarget(page, arg, label)); break;
       case 'scan': await scan(g); break;
