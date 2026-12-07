@@ -36,19 +36,27 @@ major × 1,000,000 + minor × 1,000 + patch + 1. For 0.0.0 it is 1, for 0.1.0 it
    ### Added
    - Offline work orders in the Android app.
    ```
-3. Run, on the Mac, in the CMMSX folder (Docker Desktop running):
+3. Write `web/src/help/whats-new/X.Y.Z.json` (the What's new in English and Arabic, matching the CHANGELOG section),
+   then run `scripts/help-shots.sh X.Y.Z` and commit the pictures. A patch release with no screen change skips the
+   pictures with `--no-shots`; its CHANGELOG section must then hold the line
+   `Help screenshots: unchanged from X.Y.(Z-1).`
+4. Run, on the Mac, in the CMMSX folder (Docker Desktop running):
    ```bash
    scripts/release.sh 0.1.0
    ```
    It refuses to run with uncommitted changes, a version that isn't higher, a version already tagged (here or on
-   GitHub) or a missing changelog section. It writes `VERSION`, builds and signs the APK in Docker, commits
+   GitHub), a missing changelog section, a missing What's new file or help screenshots made for another version
+   (with `--no-shots`: a missing CHANGELOG line, or a version ending in `.0`). It writes `VERSION`, builds and
+   signs the APK in Docker, commits
    "Release v0.1.0", and copies to the Drive folder **01 CMMS › 1000 CMX › Releases › v0.1.0**:
    - `CMX-0.1.0.apk`
    - `RELEASE-NOTES.md` (the changelog section and install steps)
-4. Push `main` from GitHub Desktop. GitHub Actions tests the code, deploys the cloud app (about 10 minutes) and then
+   - `CMX 0.1.0 help to check.md` (the new and changed guides and What's new items, with their Arabic titles, for
+     the owner to check)
+5. Push `main` from GitHub Desktop. GitHub Actions tests the code, deploys the cloud app (about 10 minutes) and then
    tags the release commit `v0.1.0`; `/api/health` reports the new `release`. **Fetch origin** in GitHub Desktop
    shows the tag.
-5. Share the APK from the Drive folder with the team.
+6. Share the APK from the Drive folder with the team.
 
 The very first release used `scripts/release.sh 0.0.0 --no-bump` (release the version already in `VERSION`).
 
@@ -65,6 +73,17 @@ each successful deploy of `main`:
 
 If a release's deploy fails, it gets no tag. Fix the problem, or re-run **Deploy to AWS** on `main` from the
 Actions tab; the tag follows a successful deploy.
+
+## Definition of done: help
+
+1. **New screen or tab.** Every new route, `:tab` value or settings tab gets at least one guide in both languages, or an allowlist entry with a reason. The guard enforces this.
+2. **New or changed control a guide needs.** Add or move its `data-help` anchor. A removed control fails the guard until its guides are fixed.
+3. **Changed flow.** List the affected guides with `git diff --name-only <last tag> -- web/src | xargs grep -ho 'data-help="[^"]*"'`, matched against the guides' anchors. Check each one's text against the new behaviour, and update the text and `capture` actions.
+4. **What's new.** Write `web/src/help/whats-new/X.Y.Z.json` (≤ 8 items, both languages, linked to guides) together with the CHANGELOG section.
+5. **Screenshots.** Run `scripts/help-shots.sh X.Y.Z` (about 20 minutes, unattended), read its summary (rewritten MB, budget, search p95), and commit the changed pictures and manifests.
+6. **Guard green.** Vitest passes, including the guard.
+7. **Release.** `release.sh X.Y.Z` refuses a missing What's new or screenshots of another version. A patch release with no screen change uses `--no-shots` and the CHANGELOG line.
+8. **The owner's check.** Put "CMX X.Y.Z help to check.md" in the Drive release folder with the new and changed guides, for the owner to check the Arabic.
 
 ## The Android signing key
 
