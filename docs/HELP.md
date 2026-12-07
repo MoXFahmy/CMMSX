@@ -297,7 +297,8 @@ Records come from `scripts/help-shots/fixtures.json` (its `"//"` header has the 
 `gone(anchor)` (wait until it has gone), `scroll(anchor)`, `offline(bool)`, `sign(anchor)` (draws a fixed signature once the pad
 stands still, and fails when no line landed on it), `scan(code)`, `tab(value)`, `open(anchor)` (opens a menu, sheet or modal without saving)
 and `back()`. `fill` may use `{email}` and `{password}`, which the
-runner fills from memory, `{password}` only into a password field. `scroll` brings the anchor into view and then clear of the bars
+runner fills from memory, `{password}` only into a password field. `scroll` waits up to 2 s for a closing dialog to go (unless the
+anchor is in a dialog), then brings the anchor into view and clear of the bars
 that stay on the screen (the phone's header and No-signal strip, its Pause / Finish bar and its tabs, the desktop header), and a step's box
 is cut to the part not under such a bar; a step whose anchor is wholly under one fails ("… is under a bar that stays on the screen; scroll
 to it first."). Crops: `main` (default on desktop), `page`, `drawer`, `modal` and
