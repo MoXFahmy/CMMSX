@@ -15,20 +15,18 @@ services:
     ports: !reset []
 
   app:
-    # D16: the release image plus libfaketime, so the server's clock starts at the frozen instant.
+    # D16: the release image plus datefudge, so the server's clock starts at the fixed instant.
     build:
       context: .
       dockerfile: scripts/help-shots/app.Dockerfile
       args:
         BASE: cmx-help-app:base
-    image: cmx-help-app:faketime
+    image: cmx-help-app:datefudge
+    entrypoint: ["datefudge", "2026-05-12 07:00:00", "dotnet", "FourC.Cmms.Api.dll"]
     networks: [capture]
     ports: !reset []
     environment:
-      # Exact values "Clock": Tue 12 May 2026 07:00:00 UTC, running on from there; timers keep real time.
-      LD_PRELOAD: /usr/local/lib/libfaketime.so.1
-      FAKETIME: "@2026-05-12 07:00:00"
-      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+      # Exact values "Clock": datefudge starts the clock at Tue 12 May 2026 07:00:00 UTC and it runs on from there; timers and monotonic time are untouched.
       TZ: UTC
       # D17, F17: AI counts as set up, so its controls show; the browser answers the AI calls from ai/*.json, and a server-side call fails
       # on the internal network instead of leaving the machine.

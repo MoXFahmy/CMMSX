@@ -236,7 +236,7 @@ scripts/help-shots.sh X.Y.Z --only id1,id2  # only these guides; the other pictu
 named), 2 wrong arguments, 3 too many pictures changed.
 
 **What it starts.** A separate copy of CMX in Docker, compose project `cmx-help`:
-- the app image built from the working tree, plus a thin `libfaketime` layer (`scripts/help-shots/app.Dockerfile`);
+- the app image built from the working tree, plus a thin `datefudge` layer (`scripts/help-shots/app.Dockerfile`);
 - SQL Server with a fresh volume, and Mailpit for the sign-up e-mails;
 - the `capture` service (`scripts/help-shots/Dockerfile`: the Playwright image pinned by digest, plus WebP tools; `npm ci` runs inside it,
   never on the Mac), sharing the app's network and opening `http://localhost:8080`.
@@ -328,16 +328,17 @@ shadow the first.
 
 ### The clock
 
-The app starts at Tue 12 May 2026 07:00 UTC through libfaketime (`FAKETIME="@2026-05-12 07:00:00"`, `FAKETIME_DONT_FAKE_MONOTONIC=1` in
-`scripts/help-shots/compose.yml`), and the browser's clock follows the app's `Date` header, so "today", due dates and health are the same
-every run. Before anything is made, the capture checks the app's clock and stops with "The app's clock is not frozen (libfaketime): it says
-…" when it is not.
+The app starts at Tue 12 May 2026 07:00 UTC through `datefudge` (`compose.yml` runs the API as `datefudge "2026-05-12 07:00:00" dotnet
+FourC.Cmms.Api.dll`), and the browser's clock follows the app's `Date` header, so "today", due dates and health are the same every run.
+`datefudge` fixes its offset when it starts, so the clock starts at that instant and runs on; timers and monotonic time are untouched. Before
+anything is made, the capture checks the app's clock and stops with "The app's clock is not frozen (datefudge): it says …" when it is not.
 
-**The fallback (C17), not automated.** If libfaketime misbehaves with .NET 10:
-1. Try a clock that stands still: in `compose.yml` set `FAKETIME: "2026-05-12 07:00:00"` (no `@`) and run again.
-2. If a clock that never moves breaks something (sign-in, timers), the design's fallback is to seed under the frozen clock, then restart only
-   the app in start-at mode (`@…`) before capturing. `capture.mjs` sets up and captures in one go, so this needs a change to split it; record
-   it as a builder finding and do not commit pictures taken without a fixed clock.
+The LD_PRELOAD clock library tried first was dropped: on .NET 10 it made SqlClient connections and commands time out, so the app never started, and a
+frozen clock hung the same way.
+
+**The fallback (C17), not automated.** If a picture shows a real date, some time source is not covered by `datefudge` (it fakes `time()`,
+`gettimeofday()` and `clock_gettime(CLOCK_REALTIME)` only). Find that source and handle it; the serverTime check and the repeatability run
+catch the problem. Do not commit pictures taken without a fixed clock.
 
 ## 5. The guard
 

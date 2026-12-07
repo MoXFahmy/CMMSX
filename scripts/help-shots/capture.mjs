@@ -154,7 +154,7 @@ async function serverTime() {
   const t = Date.parse(res.headers.get('date') ?? '');
   if (!Number.isFinite(t)) throw new RunError('The app sent no Date header.');
   const start = Date.parse(lib.FROZEN_AT);
-  if (t < start || t > start + 12 * 3600_000) throw new RunError(`The app's clock is not frozen (libfaketime): it says ${new Date(t).toISOString()}.`);
+  if (t < start || t > start + 12 * 3600_000) throw new RunError(`The app's clock is not frozen (datefudge): it says ${new Date(t).toISOString()}.`);
   return t;
 }
 
