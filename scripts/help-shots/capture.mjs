@@ -587,6 +587,8 @@ async function sign(g, loc) {
   await g.page.mouse.down();
   for (const p of rest) await g.page.mouse.move(p.x, p.y, { steps: 4 });
   await g.page.mouse.up();
+  // A mouse drag also selects the page text it passes over (S10): a finger on a phone does not, so the picture must not show it.
+  await g.page.evaluate(() => window.getSelection()?.removeAllRanges());
 }
 
 /** The camera already shows the guide's code (its own browser): wait until the page has read it (a new address, or its camera stopped). */
