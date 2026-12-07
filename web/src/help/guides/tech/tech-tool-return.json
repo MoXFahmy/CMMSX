@@ -28,7 +28,7 @@
     { "shot": "form", "anchor": "tech.tools.return-save",
       "text": { "en": "Tap **[[qual.tools.return]]** to confirm. A tool that was out for no job asks for no hours.",
                 "ar": "اضغط **[[qual.tools.return]]** للتأكيد. لا تُطلب ساعات لأداة لم تُصرف لعمل." } },
-    { "shot": "returned", "anchor": "tech.tools.mine", "note": "info",
+    { "shot": "returned", "anchor": "tech.tools.list", "note": "info",
       "text": { "en": "Check that the tool has left the list. The return is saved on the phone and syncs later.",
                 "ar": "تأكّد من اختفاء الأداة من القائمة. تُحفظ الإعادة على الهاتف وتُرسل لاحقًا." } },
     { "shot": null, "noShot": "The tool in this example was out for no job, so no job card shows it.", "note": "tip",

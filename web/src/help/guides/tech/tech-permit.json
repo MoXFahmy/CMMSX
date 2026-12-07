@@ -22,18 +22,18 @@
     { "shot": "permit", "anchor": "tech.safety.section", "note": "warning",
       "text": { "en": "Scroll to the job's **[[tech.safety.title]]** card. Its permits are under **[[tech.safety.permits]]**.",
                 "ar": "انتقل إلى بطاقة **[[tech.safety.title]]** في العمل، وستجد التصاريح تحت **[[tech.safety.permits]]**." } },
-    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+    { "shot": "permit", "anchor": "tech.safety.permit-status", "note": "warning",
       "text": { "en": "Check that the permit shows **[[permitStatus.Issued]]**. Work only under an issued permit.",
                 "ar": "تأكّد من أن حالة التصريح **[[permitStatus.Issued]]**، ولا تعمل إلا بموجب تصريح صادر." } },
-    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+    { "shot": "permit", "anchor": "tech.safety.permit-until", "note": "warning",
       "text": { "en": "Read the end time under the status. Stop the work before the permit ends.",
                 "ar": "اقرأ وقت الانتهاء تحت الحالة، وأوقف العمل قبل أن ينتهي التصريح." } },
-    { "shot": "permit", "anchor": "tech.safety.permit", "note": "warning",
+    { "shot": "permit", "note": "warning",
       "text": { "en": "Stop work at once if it shows **[[permitStatus.Suspended]]** or **[[tech.safety.expired]]**. Restart only when it shows **[[permitStatus.Issued]]** again.",
                 "ar": "أوقف العمل فورًا إذا ظهرت حالة **[[permitStatus.Suspended]]** أو **[[tech.safety.expired]]**، ولا تستأنفه إلا بعد عودة الحالة **[[permitStatus.Issued]]**." } },
     { "shot": "permit", "anchor": "tech.job.start", "note": "warning",
-      "text": { "en": "Tap **[[tech.startWork]]** only while the permit is issued and valid. The job does not start without it.",
-                "ar": "اضغط **[[tech.startWork]]** فقط ما دام التصريح صادرًا وساريًا، ولا يبدأ العمل بدونه." } }
+      "text": { "en": "Tap **[[tech.startWork]]** only while the permit is issued and valid. Tapped before that, it shows why, and the job does not start.",
+                "ar": "اضغط **[[tech.startWork]]** فقط ما دام التصريح صادرًا وساريًا. وإن ضغطته قبل ذلك يُظهر السبب، ولا يبدأ العمل." } }
   ],
   "related": ["tech-lock-apply", "tech-safety-steps", "tech-start-job", "tech-hold-job", "tech-offline"],
   "capture": {

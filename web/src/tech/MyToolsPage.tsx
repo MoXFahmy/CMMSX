@@ -26,7 +26,7 @@ export function MyToolsPage() {
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
       <Title order={4} data-help="tech.tools.mine">{t('tech.tools.mine')}</Title>
       {tools.length === 0 && <Text c="dimmed">{t('tech.tools.noneMine')}</Text>}
-      {tools.map((x, n) => (
+      {tools.length > 0 && <Stack data-help="tech.tools.list">{tools.map((x, n) => (
         <Card key={x.checkoutId} withBorder p="sm"><Group justify="space-between" wrap="nowrap" align="flex-start">
           <div style={{ minWidth: 0 }}>
             <Text fz="sm" fw={600} truncate>{x.unitNumber} · {x.partName}</Text>
@@ -37,7 +37,7 @@ export function MyToolsPage() {
           </div>
           {canAct && <Button {...helpFirst(n, 'tech.tools.return')} size="xs" variant="light" onClick={() => setReturning({ checkoutId: x.checkoutId, unitId: x.unitId, unitNumber: x.unitNumber, partName: x.partName, outAt: x.outAt, workOrderId: x.workOrderId })}>{t('qual.tools.return')}</Button>}
         </Group></Card>
-      ))}
+      ))}</Stack>}
       <ReturnToolModal row={returning} onClose={() => setReturning(null)} />
     </Stack>
   );

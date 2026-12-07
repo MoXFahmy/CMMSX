@@ -22,7 +22,7 @@
     { "shot": "jobs", "anchor": "tech.jobs.qualifications",
       "text": { "en": "Tap **[[tech.qualifications.title]]** on your jobs list. The button shows once a qualification is on record for you.",
                 "ar": "اضغط **[[tech.qualifications.title]]** في قائمة أعمالك. يظهر الزر بعد تسجيل مؤهل واحد على الأقل لك." } },
-    { "shot": "list", "anchor": "tech.qualifications.list",
+    { "shot": "list", "anchor": "tech.qualifications.cards",
       "text": { "en": "Read each card: the qualification, its number, and its start and end dates.",
                 "ar": "اقرأ كل بطاقة: اسم المؤهل ورقمه وتاريخ بدايته ونهايته." } },
     { "shot": "list",

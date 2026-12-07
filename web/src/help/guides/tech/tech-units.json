@@ -31,7 +31,7 @@
     { "shot": "chosen", "anchor": "tech.units.fit-save",
       "text": { "en": "Tap **[[units.fit]]**.",
                 "ar": "اضغط **[[units.fit]]**." } },
-    { "shot": "fitted", "anchor": "tech.units.remove", "note": "info",
+    { "shot": "fitted", "anchor": "tech.units.fitted", "note": "info",
       "text": { "en": "The unit shows on the job. The change is saved on the phone and syncs later.",
                 "ar": "تظهر الوحدة في العمل، ويُحفظ التغيير على الهاتف ويُرسل لاحقًا." } },
     { "shot": "fitted", "anchor": "tech.units.remove",

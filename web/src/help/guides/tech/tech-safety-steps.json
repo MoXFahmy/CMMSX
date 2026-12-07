@@ -25,12 +25,12 @@
     { "shot": "steps", "anchor": "tech.safety.first-ok", "note": "warning",
       "text": { "en": "Do what the safety step says, then tap **[[checklist.ok]]** on it. The answer is saved on the phone and syncs later.",
                 "ar": "نفّذ ما تطلبه خطوة السلامة، ثم اضغط **[[checklist.ok]]** عليها. تُحفظ الإجابة على الهاتف وتُرسل لاحقًا." } },
-    { "shot": "steps", "anchor": "tech.safety.first-ok", "note": "warning",
+    { "shot": "steps", "note": "warning",
       "text": { "en": "Stop if you cannot do a step as written. Never tap **[[checklist.ok]]** on a step you have not done.",
                 "ar": "توقّف إن تعذّر عليك تنفيذ خطوة كما هي مكتوبة. لا تضغط **[[checklist.ok]]** أبدًا على خطوة لم تنفّذها." } },
     { "shot": "done", "anchor": "tech.job.start", "note": "warning",
-      "text": { "en": "Tap **[[tech.startWork]]** once every safety step is answered. Until then, the job does not start.",
-                "ar": "اضغط **[[tech.startWork]]** بعد الإجابة عن كل خطوات السلامة. ولا يبدأ العمل قبل ذلك." } }
+      "text": { "en": "Tap **[[tech.startWork]]** once every safety step is answered. Tapped before that, it says the safety steps come first, and the job does not start.",
+                "ar": "اضغط **[[tech.startWork]]** بعد الإجابة عن كل خطوات السلامة. وإن ضغطته قبل ذلك يذكّرك بأن خطوات السلامة أولًا، ولا يبدأ العمل." } }
   ],
   "related": ["tech-permit", "tech-start-job", "tech-checklist", "tech-lock-apply", "tech-offline"],
   "capture": {

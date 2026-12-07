@@ -14,14 +14,14 @@ const TECH_ANCHORS = [
   // Sync page
   'tech.sync.fingerprint', 'tech.sync.two-step', 'tech.sync.help', 'tech.sync.whats-new', 'tech.sync.help-pictures', 'tech.sync.refresh', 'tech.sync.language', 'tech.sync.queue',
   // My jobs
-  'tech.jobs.search', 'tech.jobs.day', 'tech.jobs.stock', 'tech.jobs.qualifications', 'tech.jobs.tools', 'tech.jobs.list', 'tech.jobs.map', 'tech.jobs.nearest', 'tech.jobs.first', 'tech.jobs.new',
+  'tech.jobs.search', 'tech.jobs.day', 'tech.jobs.stock', 'tech.jobs.qualifications', 'tech.jobs.tools', 'tech.jobs.list', 'tech.jobs.map', 'tech.jobs.nearest', 'tech.jobs.first', 'tech.jobs.new', 'tech.jobs.groups',
   'tech.jobs.map-hint', 'tech.map.drawn',
   // The job
   'tech.job.status', 'tech.job.notes', 'tech.job.docs', 'tech.job.start', 'tech.job.finish', 'tech.job.hold', 'tech.job.complete', 'tech.job.checklist',
   'tech.job.photos', 'tech.job.camera', 'tech.job.pick-photo', 'tech.job.comment', 'tech.job.hours', 'tech.job.downtime', 'tech.job.actions', 'tech.job.cancel',
   'tech.job.add-steps', 'tech.job.parts', 'tech.job.tools', 'tech.job.log-hours', 'tech.job.gone',
   // The job's dialogs
-  'tech.checklist.first-ok', 'tech.checklist.reading', 'tech.checklist.photo', 'tech.safety.steps', 'tech.safety.first-ok',
+  'tech.checklist.first-ok', 'tech.checklist.reading', 'tech.checklist.range', 'tech.checklist.photo', 'tech.safety.steps', 'tech.safety.first-ok',
   'tech.hold.reason', 'tech.hold.save', 'tech.comment.text', 'tech.comment.send', 'tech.hours.hours', 'tech.hours.crew', 'tech.hours.save',
   'tech.downtime.stop', 'tech.downtime.back', 'tech.downtime.when', 'tech.downtime.save',
   'tech.complete.ai', 'tech.complete.ai-ticks', 'tech.complete.work-done', 'tech.complete.cause', 'tech.complete.code', 'tech.complete.dictate',
@@ -30,12 +30,13 @@ const TECH_ANCHORS = [
   // Safety
   'tech.safety.section', 'tech.safety.permit', 'tech.safety.apply', 'tech.safety.lock-number', 'tech.safety.apply-save', 'tech.safety.verify', 'tech.safety.remove',
   'tech.safety.remove-save', 'tech.safety.sign-off', 'tech.safety.signature', 'tech.safety.checked-at',
+  'tech.safety.permit-status', 'tech.safety.permit-until', 'tech.safety.lock-state',
   // Parts, units, part search
   'tech.parts.request', 'tech.parts.qty', 'tech.parts.request-send', 'tech.parts.ready', 'tech.parts.use', 'tech.part-search.input', 'tech.part-search.first',
   'tech.job.request-parts', 'tech.parts.use-save', 'tech.parts.needed-by',
-  'tech.units.scan', 'tech.units.fit', 'tech.units.pick', 'tech.units.fit-save', 'tech.units.remove',
+  'tech.units.scan', 'tech.units.fit', 'tech.units.pick', 'tech.units.fit-save', 'tech.units.remove', 'tech.units.fitted',
   // Tools and qualifications
-  'tech.tools.checkout', 'tech.tools.crib-first', 'tech.tools.checkout-save', 'tech.tools.return', 'tech.tools.return-job', 'tech.tools.return-save', 'tech.tools.mine', 'tech.qualifications.list',
+  'tech.tools.checkout', 'tech.tools.crib-first', 'tech.tools.checkout-save', 'tech.tools.return', 'tech.tools.return-job', 'tech.tools.return-save', 'tech.tools.mine', 'tech.tools.list', 'tech.qualifications.list', 'tech.qualifications.cards',
   // Stock
   'tech.part.stock', 'tech.part.issue', 'tech.count.qty', 'tech.count.save', 'tech.receive.order', 'tech.receive.line', 'tech.receive.qty', 'tech.receive.save',
   'tech.stock.receive', 'tech.stock.count',
@@ -63,6 +64,7 @@ describe('the anchor scanner', () => {
       ['n', 'tech.safety.permit'], ['n', 'tech.safety.apply'], ['n', 'tech.safety.verify'], ['n', 'tech.safety.remove'], ['n', 'tech.units.remove'],
       ['n', 'tech.parts.use'], ['n', 'tech.place.meter'], ['n', 'tech.day.hours'], ['n', 'tech.tools.return'], ['n', 'tech.tools.return-job'],
       ['n', 'tech.tools.crib-first'], ['n', 'tech.part-search.first'], ['marks.ok', 'tech.checklist.first-ok'],
+      ['n', 'tech.safety.permit-status'], ['n', 'tech.safety.permit-until'], ['n', 'tech.safety.lock-state'], ['n', 'tech.units.fitted'], ['marks.reading', 'tech.checklist.range'],
     ];
     for (const [expr, anchor] of calls) expect(found(`<X {...helpFirst(${expr}, '${anchor}')} />`)).toEqual([anchor]);
   });

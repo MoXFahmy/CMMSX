@@ -426,7 +426,8 @@ function MyJobsPage() {
           ))}
         </Stack>
       ) : (
-        <>
+        // One element around the groups, the same gap as the page, for the help's box over all of them (0.43.0).
+        <Stack gap="sm" data-help="tech.jobs.groups">
           {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
           {groups.map(({ g, items }, gi) => (
             <Stack key={g} gap={6}>
@@ -434,7 +435,7 @@ function MyJobsPage() {
               {items.map((j, ji) => <JobCard key={j.id} index={groups.slice(0, gi).reduce((n, x) => n + x.items.length, 0) + ji} job={j} pending={pending.has(j.id)} />)}
             </Stack>
           ))}
-        </>
+        </Stack>
       )}
       {bundle?.can?.createWorkOrders && <Anchor data-help="tech.jobs.new" fz="sm" ta="center" onClick={() => navigate('/tech/new-work-order')}>{t('techJob.newWorkOrder')}</Anchor>}
       {lastRefresh && <Text fz="xs" c="dimmed" ta="center">{t('tech.updated', { when: fromNow(new Date(lastRefresh).toISOString()) })}</Text>}

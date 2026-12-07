@@ -58,9 +58,9 @@ export function SafetySection({ job }: { job: TechJob }) {
             <div key={p.id} {...helpFirst(n, 'tech.safety.permit')}>
               <Group justify="space-between" wrap="nowrap" gap={8}>
                 <Text fz="sm" fw={500} style={{ minWidth: 0 }}><CodeText>{p.number}</CodeText>{p.typeName ? ` · ${p.typeName}` : ''}</Text>
-                <StatusChip tone={permitTone(shown)} label={shown === 'Expired' ? t('tech.safety.expired') : t(`permitStatus.${shown}`)} />
+                <span {...helpFirst(n, 'tech.safety.permit-status')} style={{ display: 'inline-flex', flexShrink: 0 }}><StatusChip tone={permitTone(shown)} label={shown === 'Expired' ? t('tech.safety.expired') : t(`permitStatus.${shown}`)} /></span>
               </Group>
-              {(p.status === 'Issued' || p.status === 'Suspended') && p.validTo && <Text fz="xs" c="dimmed">{t('tech.safety.validUntil', { time: fmtDateTime(p.validTo) })}</Text>}
+              {(p.status === 'Issued' || p.status === 'Suspended') && p.validTo && <Text {...helpFirst(n, 'tech.safety.permit-until')} fz="xs" c="dimmed">{t('tech.safety.validUntil', { time: fmtDateTime(p.validTo) })}</Text>}
               {p.holderName && <Text fz="xs" c="dimmed">{t('tech.safety.holder', { name: p.holderName })}</Text>}
             </div>
           );
@@ -82,7 +82,7 @@ export function SafetySection({ job }: { job: TechJob }) {
                   {i.signedOffAt && <Text fz="xs" c="dimmed">{t('tech.safety.signedOffAt', { time: fmtDateTime(i.signedOffAt) })}</Text>}
                   {(i.sharedWith?.length ?? 0) > 0 && <Text fz="xs" c="orange">{t('tech.safety.alsoRelies', { numbers: i.sharedWith!.join(', ') })}</Text>}
                 </div>
-                <StatusChip tone={lockTone(state)} label={t(`tech.safety.state.${state}`)} />
+                <span {...helpFirst(n, 'tech.safety.lock-state')} style={{ display: 'inline-flex', flexShrink: 0 }}><StatusChip tone={lockTone(state)} label={t(`tech.safety.state.${state}`)} /></span>
               </Group>
               {can && (
                 <Group gap={6} mt={4}>

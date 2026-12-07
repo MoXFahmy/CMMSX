@@ -133,7 +133,7 @@ function PhoneStep({ n, marks, s, locked, bundle, meters: allMeters, job, photos
                     suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={s.description} onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} />
                   {st.level && st.level !== 'Normal' && <StatusChip size="md" tone={toneOfColor(levelColor(st.level))} label={t(`checklist.levels.${st.level}`)} />}
                 </Group>
-                {normal && <Text fz={12} c="var(--cmx-label)">{t('tech.normal')} <span dir="ltr" className="cmx-code">{normal}</span></Text>}
+                {normal && <Text {...helpFirst(marks.reading, 'tech.checklist.range')} fz={12} c="var(--cmx-label)">{t('tech.normal')} <span dir="ltr" className="cmx-code">{normal}</span></Text>}
               </Stack>
             )}
             {type === 'Text' && (

@@ -25,7 +25,7 @@
     { "shot": "reading", "anchor": "tech.checklist.reading", "note": "info",
       "text": { "en": "Type a reading in its box; the unit shows beside it. Each answer is saved on the phone and syncs later.",
                 "ar": "اكتب القراءة في مربعها، وتظهر وحدتها بجانبها. تُحفظ كل إجابة على الهاتف وتُرسل لاحقًا." } },
-    { "shot": "reading", "anchor": "tech.checklist.reading",
+    { "shot": "reading", "anchor": "tech.checklist.range",
       "text": { "en": "Compare it with the **[[tech.normal]]** range under the box. A reading outside that range is marked for the office; one outside the allowed limits is refused.",
                 "ar": "قارنها بالمدى المكتوب بعد **[[tech.normal]]** أسفل المربع؛ فالقراءة خارج هذا المدى تُعلَّم ليراها المكتب، والقراءة خارج الحدود المسموح بها تُرفض." } },
     { "shot": "photo", "anchor": "tech.checklist.photo",
@@ -42,7 +42,7 @@
     "start": "/tech",
     "shots": [
       { "id": "list", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.checklist.first-ok"]] },
-      { "id": "reading", "do": [["fill", "tech.checklist.reading", "4.2"]] },
+      { "id": "reading", "do": [["fill", "tech.checklist.reading", "4.2"], ["scroll", "tech.checklist.range"]] },
       { "id": "photo", "do": [["scroll", "tech.checklist.photo"]] }
     ]
   }

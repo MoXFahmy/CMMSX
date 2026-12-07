@@ -65,7 +65,7 @@ export function JobUnits({ job }: { job: TechJob }) {
       {(job.units ?? []).length === 0 && <Text fz="sm" c="dimmed">{t('units.noneFitted')}</Text>}
       {(job.units ?? []).map((u, n) => (
         <Group key={u.id} justify="space-between" wrap="nowrap">
-          <div style={{ minWidth: 0 }}>
+          <div {...helpFirst(n, 'tech.units.fitted')} style={{ minWidth: 0 }}>
             <Text fz="sm" fw={500} truncate>{u.serialNumber} · {u.partName ?? partName(u.partId)}</Text>
             <Text fz="xs" c="dimmed">{assets.find((a) => a.id === u.fittedToId)?.assetNumber ?? ''}</Text>
           </div>

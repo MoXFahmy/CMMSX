@@ -31,12 +31,12 @@
     { "shot": "filled", "anchor": "tech.safety.apply-save", "note": "warning",
       "text": { "en": "Tap **[[tech.safety.apply]]**. The button works once the lock number is typed.",
                 "ar": "اضغط **[[tech.safety.apply]]**. يعمل الزر بعد كتابة رقم القفل." } },
-    { "shot": "applied", "note": "warning",
+    { "shot": "applied", "anchor": "tech.safety.lock-state", "note": "warning",
       "text": { "en": "Check that the row shows **[[tech.safety.state.on]]**. The lock is saved on the phone and syncs later.",
                 "ar": "تأكّد من ظهور حالة **[[tech.safety.state.on]]** في السطر. يُحفظ القفل على الهاتف ويُرسل لاحقًا." } },
     { "shot": "applied", "note": "warning",
-      "text": { "en": "Do the same for every point. The job cannot start until each lock is on and checked.",
-                "ar": "كرّر ذلك لكل نقطة، ولا يبدأ العمل قبل وضع كل قفل وفحصه." } }
+      "text": { "en": "Do the same for every point. Until each lock is on and checked, tapping **[[tech.startWork]]** shows which locks are left, and the job does not start.",
+                "ar": "كرّر ذلك لكل نقطة. وإلى أن يُوضع كل قفل ويُفحص، يُظهر الضغط على **[[tech.startWork]]** الأقفال المتبقية، ولا يبدأ العمل." } }
   ],
   "related": ["tech-lock-check", "tech-safety-steps", "tech-permit", "tech-start-job", "tech-offline"],
   "capture": {
