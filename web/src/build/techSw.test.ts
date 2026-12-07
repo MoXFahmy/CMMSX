@@ -145,3 +145,35 @@ describe('phone service worker: the map cache', () => {
     expect([...sw.stores.keys()].sort()).toEqual(['cmms-tech-meta', 'cmms-tech-v2', MAP].sort());
   });
 });
+
+/**
+ * 0.43.0 (spec §7, Exact values "Phone pictures and the badge"): the help pictures of offline phone guides live in cmms-help-v1-<lang>, which
+ * the phone fills after a sync (help/tech/offline.ts). The service worker needs no change for them: activate deletes only old cmms-tech-*
+ * copies, and a file of the release is answered from any cache.
+ */
+describe('phone service worker: the help pictures', () => {
+  const HELP = 'cmms-help-v1-en';
+
+  it('keeps the help pictures and the map cache on activate, while old release copies go', async () => {
+    const sw = serviceWorker();
+    await sw.store(META).put('/current', new Response('v3'));
+    await sw.store(HELP).put('/assets/help/job-AbC1.webp', new Response('picture'));
+    sw.store('cmms-help-v1-ar');
+    sw.store(MAP);
+    sw.store('cmms-tech-v1');
+    sw.store('cmms-tech-v2');
+    sw.store('cmms-tech-v3');
+    await sw.activate();
+    expect([...sw.stores.keys()].sort()).toEqual([HELP, 'cmms-help-v1-ar', 'cmms-tech-meta', 'cmms-tech-v3', MAP].sort());
+    expect(sw.store(HELP).paths()).toEqual(['/assets/help/job-AbC1.webp']);
+  });
+
+  it('answers a help picture from cmms-help-v1-en with the network failing', async () => {
+    const sw = serviceWorker();
+    await sw.store(HELP).put('/assets/help/job-AbC1.webp', new Response('picture'));
+    sw.offline();
+    const res = await sw.get('/assets/help/job-AbC1.webp');
+    expect(await res!.text()).toBe('picture');
+    expect(sw.fetched).toEqual([]);
+  });
+});

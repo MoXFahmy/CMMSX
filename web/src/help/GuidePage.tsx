@@ -3,11 +3,12 @@ import { IconDeviceDesktop, IconDeviceMobile } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
-import { useAuth } from '@/auth/AuthContext';
+import { useAuthOptional } from '@/auth/AuthContext';
 import { LazyFailedInline } from '@/components/LazyBoundary';
 import { useHelpContent } from './content';
 import { doItNowTarget } from './doItNow';
 import { GuideView } from './GuideView';
+import { useHelpPlace } from './place';
 import { useMarkRead } from './reads';
 import { useHelp } from './shell/HelpProvider';
 import type { TFn } from './text';
@@ -34,7 +35,8 @@ export function GuideArticle({ guide, lang, related, perms, here, onDoItNow, onR
   const fixed = i18n.getFixedT(lang);
   const tg: TFn = (key) => fixed(key);
   const dir = lang === 'ar' ? 'rtl' : 'ltr';
-  const target = doItNowTarget(guide, here, perms, 'desktop');
+  const { base, device } = useHelpPlace();
+  const target = doItNowTarget(guide, here, perms, device);
   const to = target.kind === 'go' || target.kind === 'list' ? target.to : null;
   const missing = perms === null ? [] : guide.permissions.filter((p) => !perms.includes(p));
   const DeviceIcon = guide.device === 'phone' ? IconDeviceMobile : IconDeviceDesktop;
@@ -62,11 +64,11 @@ export function GuideArticle({ guide, lang, related, perms, here, onDoItNow, onR
       <Anchor component="button" type="button" data-help="help.read-other" onClick={onReadOther} fz="sm" style={{ alignSelf: 'flex-start' }}>
         {t(lang === 'en' ? 'help.readInAr' : 'help.readInEn')}
       </Anchor>
-      <GuideView guide={guide} t={tg} dir={dir} />
+      <GuideView guide={guide} t={tg} dir={dir} on={device} />
       {related.length > 0 && (
         <Stack gap={4}>
           <Title order={4}>{t('help.related')}</Title>
-          {related.map((r) => <Anchor key={r.id} component={Link} to={`/help/${r.id}`}>{r.title}</Anchor>)}
+          {related.map((r) => <Anchor key={r.id} component={Link} to={`${base}/${r.id}`}>{r.title}</Anchor>)}
         </Stack>
       )}
     </Stack>
@@ -81,10 +83,11 @@ export function OtherLanguagePending({ failed, onBack }: { failed: boolean; onBa
   return failed ? <LazyFailedInline message="help.loadFailed" onClose={onBack} /> : <Center py="xl"><Loader /></Center>;
 }
 
-/** The guide page at /help/:id: the app's language, or the other one after "Read in …"; an unknown id goes to the help centre. */
+/** The guide page at /help/:id (/tech/help/:id): the app's language, or the other one after "Read in …"; an unknown id goes to the help centre. */
 export default function GuidePage({ content }: { content: HelpContent }) {
   const { id = '' } = useParams();
-  const { me } = useAuth();
+  const me = useAuthOptional()?.me ?? null;
+  const { base } = useHelpPlace();
   const help = useHelp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -95,10 +98,10 @@ export default function GuidePage({ content }: { content: HelpContent }) {
   const shown = other ? otherContent : content;
   const known = content.guides.some((g) => g.id === id);
   useMarkRead(known ? id : null);
-  if (!known) return <Navigate to="/help" replace />;
+  if (!known) return <Navigate to={base} replace />;
   if (!shown) return <OtherLanguagePending failed={otherFailed} onBack={() => setOther(false)} />;
   const guide = shown.guides.find((g) => g.id === id);
-  if (!guide) return <Navigate to="/help" replace />;
+  if (!guide) return <Navigate to={base} replace />;
   const related = guide.related.map((r) => shown.guides.find((g) => g.id === r)).filter((g): g is Guide => !!g);
   return (
     <GuideArticle

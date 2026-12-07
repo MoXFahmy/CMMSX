@@ -9,6 +9,7 @@ import { useHelpContent, useRetryHelp } from './content';
 import { FocusOnOpen, usePanelKeys } from './drawerPanel';
 import { GuideView } from './GuideView';
 import { suggestedPath } from './paths';
+import { useHelpPlace } from './place';
 import { useMarkRead, useReadIds } from './reads';
 import { drawerGuides } from './screenGuides';
 import { SearchBox } from './SearchBox';
@@ -56,6 +57,7 @@ function GuideRow({ guide, pin, onOpen }: { guide: Guide; pin?: boolean; onOpen:
 export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOpenGuide, onClose, unseen = false }: BodyProps) {
   const { t, i18n } = useTranslation();
   const read = useReadIds();
+  const { base, device } = useHelpPlace();
   const tf: TFn = (key) => t(key);
   const dir = content.lang === 'ar' ? 'rtl' : 'ltr';
   const open = content.guides.find((g) => g.id === guideId);
@@ -66,13 +68,13 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
         <Stack gap="md">
           <Group justify="space-between" wrap="nowrap">
             <Button variant="subtle" size="compact-sm" leftSection={<Back size={16} />} onClick={() => onOpenGuide(null)}>{t('common.back')}</Button>
-            <Anchor component={Link} to={`/help/${open.id}`} onClick={onClose} fz="sm">{t('help.openFullPage')}</Anchor>
+            <Anchor component={Link} to={`${base}/${open.id}`} onClick={onClose} fz="sm">{t('help.openFullPage')}</Anchor>
           </Group>
           <Stack gap={4}>
             <Title order={3}>{open.title}</Title>
             <Text c="dimmed" fz="sm">{open.summary}</Text>
           </Stack>
-          <GuideView guide={open} t={tf} dir={dir} />
+          <GuideView guide={open} t={tf} dir={dir} on={device} />
         </Stack>
       </Box>
     );
@@ -84,7 +86,7 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
       <Stack gap="md">
         {release && (
           <Paper withBorder radius="md" p="sm">
-            <Anchor component={Link} to="/help/new" onClick={onClose} fw={600}>{t('help.whatsNewIn', { version: release.version })}</Anchor>
+            <Anchor component={Link} to={`${base}/new`} onClick={onClose} fw={600}>{t('help.whatsNewIn', { version: release.version })}</Anchor>
             <Stack gap={2} mt={4}>
               {release.items.slice(0, 3).map((item, i) => <Text key={i} fz="sm">{item.title}</Text>)}
             </Stack>
@@ -105,7 +107,7 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
         )}
         <Divider />
         <SearchBox content={content} onOpen={onOpenGuide} perms={perms} onLeave={onClose} />
-        <Anchor component={Link} to="/help" data-help="help.drawer.all" onClick={onClose} fw={500}>{t('help.allHelp')}</Anchor>
+        <Anchor component={Link} to={base} data-help="help.drawer.all" onClick={onClose} fw={500}>{t('help.allHelp')}</Anchor>
       </Stack>
     </Box>
   );

@@ -242,6 +242,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
       await contact();
       setLastRefresh(Date.now());
       setProblem(undefined);
+      // 0.43.0 (spec §7): the help pictures of the offline phone guides, in the app's language, after each good sync. Never awaited, and a
+      // failure never reaches `problem`: it only leaves the Sync page's picture count as it was.
+      void import('@/help/tech/offline').then((m) => m.syncHelpPicturesNow(i18n.language === 'ar' ? 'ar' : 'en')).catch(() => {});
     } catch (e) {
       setProblem(refreshProblem(e) ?? undefined);
       if (e instanceof Offline && !(e instanceof ServerError)) setOnline(false);

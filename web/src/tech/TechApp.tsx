@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Chip, Group, Indicator, Loader, Modal, Radio, SegmentedControl, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Chip, Group, Indicator, Loader, Modal, Radio, SegmentedControl, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme, VisuallyHidden } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { changeLabelKey } from './changeLabel';
@@ -40,6 +40,14 @@ import { MapPanel } from './MapPanel';
 import { distanceLabel, jobsForChip, located, mapViewShows, measureFix, nearestFirst, notOnMapText, openTheNearest, reportPlace, suggestionsAt } from './techMap';
 import { distanceM, type LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
+import { LazyBoundary } from '@/components/LazyBoundary';
+import { HelpButton } from '@/help/shell/HelpButton';
+import { HelpPicturesRow, useHelpPictures } from '@/help/shell/HelpPicturesRow';
+import { HelpProvider } from '@/help/shell/HelpProvider';
+import { useHelpDot } from '@/help/shell/useHelpDot';
+
+// The phone's help pages (0.43.0, D1): loaded when first opened, never with the first page (D2).
+const TechHelpPages = lazy(() => import('@/help/tech/TechHelpPages'));
 
 /** Fingerprint/face lock (0.11.0): locked when the app opens or comes back after 5 minutes, if switched on and the phone can. */
 function useLock(ready: boolean) {
@@ -116,6 +124,31 @@ function TwoStepLink() {
   );
 }
 
+/**
+ * The Sync page's help (0.43.0, spec §7): "Help and guides", "What's new" with the dot while there is something unseen, and the help
+ * pictures kept on this phone with Download now (only with signal).
+ */
+function HelpRows() {
+  const { t, i18n } = useTranslation();
+  const { online } = useTech();
+  const dot = useHelpDot();
+  const pictures = useHelpPictures(i18n.language === 'ar' ? 'ar' : 'en');
+  return (
+    <>
+      <Anchor component={Link} to="/tech/help" fz="sm">{t('help.menuItem')}</Anchor>
+      <Group gap={6} wrap="nowrap">
+        <Anchor component={Link} to="/tech/help/new" fz="sm">
+          {t('help.whatsNew')}
+          {/* The dot's words for a screen reader (the dot alone is only seen). */}
+          {dot && <VisuallyHidden>{t('help.newDot')}</VisuallyHidden>}
+        </Anchor>
+        {dot && <Box w={8} h={8} bg="red.6" style={{ borderRadius: 4 }} aria-hidden />}
+      </Group>
+      <HelpPicturesRow state={pictures.state} saveData={pictures.saveData} busy={pictures.busy} onDownload={online ? pictures.download : undefined} />
+    </>
+  );
+}
+
 /** The technician view (/tech): works from the phone's copy and sends changes when there is signal. */
 export function TechApp() {
   return (
@@ -132,35 +165,41 @@ function TechShell() {
   if (phase !== 'ready') return <PhaseScreen phase={phase} />;
   if (locked.locked) return <LockScreen onUnlock={locked.unlock} />;
   return (
-    <Box mih="100vh" pb={TECH_NAV_HEIGHT + 8} bg="var(--cmx-canvas)" className="tech-shell">
-      <div className="tech-top">
-        <Header />
-        <SyncStrip />
-      </div>
-      <Box p="sm" maw={720} mx="auto">
-        {support ? <SupportStrip support={support} mb="sm" /> : <SupportBanner names={supportVisits} mb="sm" />}
-        <SubscriptionBanner subscription={subscription} mb="sm" />
-        <Routes>
-          <Route path="/tech" element={<MyJobsPage />} />
-          <Route path="/tech/jobs/:id" element={<JobPage />} />
-          <Route path="/tech/sync" element={<SyncPage />} />
-          <Route path="/tech/day" element={<DayPage />} />
-          <Route path="/tech/qualifications" element={<MyQualificationsPage />} />
-          <Route path="/tech/tools" element={<MyToolsPage />} />
-          <Route path="/tech/scan" element={<ScanPage />} />
-          <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
-          <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
-          <Route path="/tech/nameplate-reading/:id" element={<NameplateReviewPage />} />
-          <Route path="/tech/stock" element={<StockSearchPage />} />
-          <Route path="/tech/parts/:id" element={<PartPage />} />
-          <Route path="/tech/counts/:id" element={<CountPage />} />
-          <Route path="/tech/receive" element={<ReceivePage />} />
-          <Route path="/tech/new-work-order" element={<NewWorkOrderPage />} />
-          <Route path="*" element={<MyJobsPage />} />
-        </Routes>
+    // The help shell (0.43.0): the header's "?", the ? key and the help sheet, only once the phone is ready and unlocked.
+    <HelpProvider variant="phone">
+      <Box mih="100vh" pb={TECH_NAV_HEIGHT + 8} bg="var(--cmx-canvas)" className="tech-shell">
+        <div className="tech-top">
+          <Header />
+          <SyncStrip />
+        </div>
+        <Box p="sm" maw={720} mx="auto">
+          {support ? <SupportStrip support={support} mb="sm" /> : <SupportBanner names={supportVisits} mb="sm" />}
+          <SubscriptionBanner subscription={subscription} mb="sm" />
+          <Routes>
+            <Route path="/tech" element={<MyJobsPage />} />
+            <Route path="/tech/jobs/:id" element={<JobPage />} />
+            <Route path="/tech/sync" element={<SyncPage />} />
+            <Route path="/tech/day" element={<DayPage />} />
+            <Route path="/tech/qualifications" element={<MyQualificationsPage />} />
+            <Route path="/tech/tools" element={<MyToolsPage />} />
+            <Route path="/tech/scan" element={<ScanPage />} />
+            <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
+            <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
+            <Route path="/tech/nameplate-reading/:id" element={<NameplateReviewPage />} />
+            <Route path="/tech/stock" element={<StockSearchPage />} />
+            <Route path="/tech/parts/:id" element={<PartPage />} />
+            <Route path="/tech/counts/:id" element={<CountPage />} />
+            <Route path="/tech/receive" element={<ReceivePage />} />
+            <Route path="/tech/new-work-order" element={<NewWorkOrderPage />} />
+            <Route path="/tech/help" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="home" /></Suspense></LazyBoundary>} />
+            <Route path="/tech/help/new" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="new" /></Suspense></LazyBoundary>} />
+            <Route path="/tech/help/:id" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="guide" /></Suspense></LazyBoundary>} />
+            <Route path="*" element={<MyJobsPage />} />
+          </Routes>
+        </Box>
+        <BottomNav />
       </Box>
-      <BottomNav />
-    </Box>
+    </HelpProvider>
   );
 }
 
@@ -190,6 +229,7 @@ function Header() {
         <Indicator label={waiting} size={16} offset={10} disabled={waiting === 0} color={queue.some((c) => c.state === 'failed') ? 'red' : 'orange'}>
           <ActionIcon component={Link} to="/tech/sync" size={48} variant="subtle" color="gray" aria-label={t('tech.sync')}><IconTransferVertical size={20} /></ActionIcon>
         </Indicator>
+        <HelpButton phone />
         <NightToggle />
         <ActionIcon size={48} variant="subtle" color="gray" onClick={confirmSignOut} aria-label={t('tech.signOut')}><IconLogout size={20} /></ActionIcon>
       </Group>
@@ -480,6 +520,7 @@ function SyncPage() {
       <PausedNotice />
       <BiometricSetting />
       <TwoStepLink />
+      <HelpRows />
       <Card withBorder p="sm">
         <Group justify="space-between">
           <div>

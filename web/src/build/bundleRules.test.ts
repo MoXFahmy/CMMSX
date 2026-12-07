@@ -154,6 +154,24 @@ describe('help bundle rules', () => {
     expect(frame).toContain('<HelpButton />');
     expect(read('src/help/shell/HelpProvider.tsx')).toContain("lazy(() => import('../HelpDrawer'))");
   });
-  // Task 5 turns this into it(): TechApp.tsx declares the phone help routes with a lazy TechHelpPages (D1).
-  it.todo("TechApp.tsx loads the phone help pages with lazy(() => import('@/help/tech/TechHelpPages')) and never imports them statically");
+  it("TechApp.tsx loads the phone help pages with lazy(() => import('@/help/tech/TechHelpPages')) and never imports them statically", () => {
+    const tech = read('src/tech/TechApp.tsx');
+    expect(tech).toContain("const TechHelpPages = lazy(() => import('@/help/tech/TechHelpPages'));");
+    expect(staticImportsOf(tech, `[^'"]*help/tech/[^'"]*`)).toEqual([]);
+    // D1: the three phone help routes, each a lazy TechHelpPages in its own Suspense, inside a boundary for a file that fails to load (a
+    // phone kept open across a release), before the catch-all route.
+    const routes = tech.slice(tech.indexOf('<Routes>'), tech.indexOf('<Route path="*"'));
+    for (const [path, page] of [['/tech/help', 'home'], ['/tech/help/new', 'new'], ['/tech/help/:id', 'guide']])
+      expect(routes).toContain(`<Route path="${path}" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="${page}" /></Suspense></LazyBoundary>} />`);
+    // The phone's help shell: the provider around the ready shell, the header's "?" (F1), and the help sheet loaded on demand.
+    expect(tech).toContain('<HelpProvider variant="phone">');
+    expect(tech).toContain('<HelpButton phone />');
+    expect(read('src/help/shell/HelpProvider.tsx')).toContain("lazy(() => import('../tech/TechHelpSheet'))");
+    // Ruling 1: the picture download is reached only through import(), from the sync and the Sync page's row.
+    expect(dynamicImportsOf(read('src/tech/useTech.tsx'), '@/help/tech/offline')).toEqual(['@/help/tech/offline']);
+    expect(dynamicImportsOf(read('src/help/shell/HelpPicturesRow.tsx'), '@/help/tech/offline')).toEqual(['@/help/tech/offline']);
+    const statics = sources.filter(([path]) => !isTest(path) && !path.startsWith('/src/help/tech/'))
+      .filter(([path, text]) => staticImportsOf(text, `[^'"]+`).some((spec) => target(path, spec) === '/src/help/tech/offline'));
+    expect(statics.map(([path]) => path)).toEqual([]);
+  });
 });

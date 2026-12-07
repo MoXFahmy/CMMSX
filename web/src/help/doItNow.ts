@@ -24,6 +24,7 @@ const isParam = (segment: string) => segment.startsWith(':');
 /**
  * What Do it now does (spec §5, D24, D30, D36):
  * - `phone`: a phone guide on the desktop (/tech leaves the desktop frame), so the page says to open it on the phone;
+ * - `none` also for a desktop guide read on the phone (Task 5): its screens are the full app's, which the technician view cannot open;
  * - `blocked`: the role lacks one of the guide's permissions (unknown permissions, `null`, on the phone offline, count as allowed);
  * - `go`: the target (`doItNow`, else the first route) has no parameters, or the current screen matches one of the guide's routes and gives them;
  * - `list`: a record route with no record open goes to its list, with a hint (RECORD_HINTS);
@@ -31,6 +32,7 @@ const isParam = (segment: string) => segment.startsWith(':');
  */
 export function doItNowTarget(guide: Pick<Guide, 'device' | 'routes' | 'doItNow' | 'permissions'>, here: string, perms: string[] | null, device: 'desktop' | 'phone'): DoItNow {
   if (guide.device === 'phone' && device === 'desktop') return { kind: 'phone' };
+  if (guide.device === 'desktop' && device === 'phone') return { kind: 'none' };
   if (perms !== null && guide.permissions.some((p) => !perms.includes(p))) return { kind: 'blocked' };
   const target = guide.doItNow ?? guide.routes[0];
   if (!target) return { kind: 'none' };

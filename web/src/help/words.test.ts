@@ -13,6 +13,8 @@ import arWords from './words/ar.json';
 import { HelpDrawerView } from './HelpDrawer';
 import HelpPages from './HelpPages';
 import { registerHelpWords } from './registerWords';
+import TechHelpPages from './tech/TechHelpPages';
+import { TechHelpSheetView } from './tech/TechHelpSheet';
 import { flattenWords, validateWords, type HelpWords } from './words';
 
 /**
@@ -118,6 +120,9 @@ describe('help before its words are there (fix round 1)', () => {
           ...[false, true].map((isPhone) => [`drawer${isPhone ? ' (phone)' : ''}`, render(createElement(HelpDrawerView, {
             opened: true, onClose: noop, isPhone, failed: state === 'failed', onFailedClose: noop, inPlace: true,
           }), state)] as const),
+          // Task 5: the phone's help pages and help sheet.
+          ...(['home', 'guide', 'new'] as const).map((page) => [`phone page ${page}`, render(createElement(TechHelpPages, { page }), state)] as const),
+          ['phone sheet', render(createElement(TechHelpSheetView, { opened: true, onClose: noop, failed: state === 'failed', onFailedClose: noop, inPlace: true }), state)] as const,
         ];
         for (const [what, html] of renders) {
           expect(rawKeys(html), `${what}, ${state}`).toEqual([]);

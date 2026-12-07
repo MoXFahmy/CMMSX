@@ -13,10 +13,12 @@ type FrameProps = {
    * control); its name is `zoomLabel`, with the step's number, never the step's text. A click on the picture does the same for a mouse.
    */
   zoomLabel?: string; onZoom?: () => void;
+  /** The picture failed to load (the phone offline without it). */
+  onError?: () => void;
 };
 
 /** The picture with its highlight and numbered badge, placed by the width the picture is shown at (measured after the first render). */
-function ShotFrame({ shot, anchor, n, alt, dir, zoomLabel, onZoom }: FrameProps) {
+function ShotFrame({ shot, anchor, n, alt, dir, zoomLabel, onZoom, onError }: FrameProps) {
   const { ref, width } = useElementSize<HTMLDivElement>();
   const o = anchor && width > 0 ? overlayFor(shot, anchor, n, width, dir) : null;
   return (
@@ -24,7 +26,7 @@ function ShotFrame({ shot, anchor, n, alt, dir, zoomLabel, onZoom }: FrameProps)
       <Box ref={ref} pos="relative" style={{ lineHeight: 0 }}>
         {/* The click is for a mouse only: the picture stays out of the tab order, and the button below is the way in for a keyboard. */}
         <img
-          src={shot.url} loading="lazy" width={shot.w} height={shot.h} alt={alt} onClick={onZoom}
+          src={shot.url} loading="lazy" width={shot.w} height={shot.h} alt={alt} onClick={onZoom} onError={onError}
           style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 8, cursor: onZoom ? 'zoom-in' : undefined }}
         />
         {o && (
@@ -49,19 +51,21 @@ function ShotFrame({ shot, anchor, n, alt, dir, zoomLabel, onZoom }: FrameProps)
 }
 
 /**
- * A step's picture (spec §5): shown at most at its natural size (and `cap` CSS pixels wide, for a phone guide on the desktop), with the
+ * A step's picture (spec §5): shown at most at its natural size (and `cap` CSS pixels wide, for a phone guide on the desktop), or across the
+ * whole width on the phone (`fill`, spec §7), with the
  * highlight of the step's control. The button below its end corner, named with the step's number, opens the picture full size in a dialog
  * with the same highlight; so does a mouse click on the picture, which is no button (its alt text is the step's, and a button's name would
  * repeat it). A picture not shipped with this build (the
- * phone keeps none offline, D11) is a grey box saying so.
+ * phone keeps none offline, D11), or one that fails to load (the phone offline without it, spec §7), is a grey box saying so.
  */
-export function Shot({ shot, anchor, n, alt, dir, cap }: { shot: ShotRef; anchor?: string; n: number; alt: string; dir: 'ltr' | 'rtl'; cap?: number }) {
+export function Shot({ shot, anchor, n, alt, dir, cap, fill = false }: { shot: ShotRef; anchor?: string; n: number; alt: string; dir: 'ltr' | 'rtl'; cap?: number; fill?: boolean }) {
   const { t } = useTranslation();
   const [full, setFull] = useState(false);
+  const [failed, setFailed] = useState(false);
   const natural = shot.w / (shot.scale || 1);
-  const maxWidth = Math.min(natural, cap ?? natural);
+  const maxWidth = fill ? '100%' : Math.min(natural, cap ?? natural);
   const { url } = shot;
-  if (url === null) {
+  if (url === null || failed) {
     return (
       <Center bg="var(--mantine-color-default-hover)" style={{ maxWidth, width: '100%', aspectRatio: `${shot.w} / ${shot.h}`, borderRadius: 8 }}>
         <Text fz="sm" c="dimmed">{t('help.pictureMissing')}</Text>
@@ -72,7 +76,7 @@ export function Shot({ shot, anchor, n, alt, dir, cap }: { shot: ShotRef; anchor
   return (
     <>
       <Box maw={maxWidth} w="100%">
-        <ShotFrame {...frame} zoomLabel={t('help.fullSizeStep', { n })} onZoom={() => setFull(true)} />
+        <ShotFrame {...frame} zoomLabel={t('help.fullSizeStep', { n })} onZoom={() => setFull(true)} onError={() => setFailed(true)} />
       </Box>
       {full && (
         <Modal opened onClose={() => setFull(false)} size={natural + 34} withCloseButton centered>

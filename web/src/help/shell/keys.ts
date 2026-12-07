@@ -7,15 +7,29 @@ const TYPING_ROLES = new Set(['combobox', 'textbox']);
 /** A typing ancestor of the target (Mantine's comboboxes and rich text sit inside one). */
 const TYPING_ANCESTOR = '[role=combobox],[role=textbox],[contenteditable]';
 
+/** A key press as the help key rule reads it. */
+export type HelpKey = { key: string; code?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target: KeyTarget };
+
 /**
  * D26 (Review Focus 3): true when a key press opens help. `?`, the Arabic `؟` (Shift+/ on an Arabic keyboard), Shift+/ by its code (any
  * layout) or F1; never with Ctrl, Meta or Alt held, and never while the person is typing in a field, an editable text, a combobox or on the
  * signature pad.
  */
-export function shouldOpenHelp(e: { key: string; code?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target: KeyTarget }): boolean {
+export function shouldOpenHelp(e: HelpKey): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (!(e.key === '?' || e.key === '؟' || (e.code === 'Slash' && !!e.shiftKey) || e.key === 'F1')) return false;
   return !isTyping(e.target);
+}
+
+/**
+ * The window's key handler (Task 5, controller ruling 5): a key that opens help (shouldOpenHelp) is the help's alone, so the browser's own
+ * use of it is cancelled for every such key, not only F1 (the browser's help): `?` and `؟` too, which would otherwise also start a
+ * page's find-as-you-type or reach a key handler further on. Other keys are left alone.
+ */
+export function onHelpKey(e: HelpKey & { preventDefault(): void }, open: () => void): void {
+  if (!shouldOpenHelp(e)) return;
+  e.preventDefault();
+  open();
 }
 
 /**

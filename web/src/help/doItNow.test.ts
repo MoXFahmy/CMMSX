@@ -38,6 +38,10 @@ describe('Do it now (D24, D30, D36, test 19)', () => {
     expect(doItNowTarget(g({ device: 'phone', routes: ['/tech'] }), '/help/tech-start', TECHNICIAN, 'desktop')).toEqual({ kind: 'phone' });
   });
 
+  it('offers no Do it now for a desktop guide read on the phone, whose screens the technician view cannot open (Task 5)', () => {
+    expect(doItNowTarget(g({ routes: ['/settings/users'] }), '/tech/help/admin-users', TECHNICIAN, 'phone')).toEqual({ kind: 'none' });
+  });
+
   it('is blocked when the role lacks a permission, except on the phone offline (no permissions known)', () => {
     const close = g({ device: 'phone', routes: ['/tech/jobs/:id'], permissions: ['workorders.close'] });
     expect(doItNowTarget(close, '/tech/jobs/5', TECHNICIAN, 'phone')).toEqual({ kind: 'blocked' });

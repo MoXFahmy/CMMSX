@@ -4,7 +4,7 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import { PHONE_QUERY } from '@/components/breakpoints';
 import { LazyBoundary } from '@/components/LazyBoundary';
 import i18n from '@/i18n';
-import { shouldOpenHelp, type KeyTarget } from './keys';
+import { onHelpKey, type KeyTarget } from './keys';
 import { HELP_DRAWER, openerFor } from './panel';
 
 export type HelpApi = {
@@ -77,10 +77,9 @@ export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phon
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = (e.target instanceof Element ? e.target : null) as unknown as KeyTarget;
-      if (shouldOpenHelp({ key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, target })) {
-        if (e.key === 'F1') e.preventDefault(); // the browser's own help
-        open();
-      }
+      onHelpKey({
+        key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, target, preventDefault: () => e.preventDefault(),
+      }, open);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

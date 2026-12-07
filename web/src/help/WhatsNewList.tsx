@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { suggestedPath } from './paths';
+import { useHelpPlace } from './place';
 import { markSeen, SEEN_EVENT } from './shell/seen';
 import type { WhatsNewRelease } from './types';
 
@@ -13,6 +14,7 @@ import type { WhatsNewRelease } from './types';
 export function WhatsNewList({ releases, perms }: { releases: WhatsNewRelease[]; perms: string[] | null }) {
   const { t } = useTranslation();
   const role = suggestedPath(perms);
+  const { base } = useHelpPlace();
   const newest = releases[0]?.version ?? '';
   useEffect(() => {
     if (!newest) return;
@@ -33,7 +35,7 @@ export function WhatsNewList({ releases, perms }: { releases: WhatsNewRelease[];
               {items.map((item, i) => (
                 <Stack key={i} gap={2}>
                   {item.guide
-                    ? <Anchor component={Link} to={`/help/${item.guide}`} fw={600}>{item.title}</Anchor>
+                    ? <Anchor component={Link} to={`${base}/${item.guide}`} fw={600}>{item.title}</Anchor>
                     : <Text fw={600}>{item.title}</Text>}
                   <Text fz="sm">{item.text}</Text>
                 </Stack>

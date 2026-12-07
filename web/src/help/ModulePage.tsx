@@ -7,7 +7,7 @@ import { byId } from './screenGuides';
 import type { Guide, HelpContent } from './types';
 
 /** A module's guides in reading order: learn guides first, then tasks in the paths' order (paths.json), then the rest, each by id. */
-function moduleGuides(content: HelpContent, key: string): Guide[] {
+export function moduleGuides(content: HelpContent, key: string): Guide[] {
   const guides = content.guides.filter((g) => g.module === key);
   const order = PATH_ORDER.flatMap((r) => content.paths[r]);
   const at = (g: Guide) => order.indexOf(g.id);
