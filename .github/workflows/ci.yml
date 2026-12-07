@@ -81,6 +81,12 @@ jobs:
           shellcheck -x deploy/azure/setup.sh deploy/aws/setup.sh deploy/aws/dr-purge-org.sh scripts/*.sh
       - name: Test the release script
         run: bash scripts/test-release.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the help capture library
+        # 0.43.0: the help screenshot pipeline's pure logic (no npm, no Docker); the capture itself runs only on the release Mac.
+        run: node --test scripts/help-shots/lib.test.mjs
       - name: Test the security check
         # Canned tool output only (no Docker, no network); jq is on the runner.
         run: bash scripts/test-security-check.sh

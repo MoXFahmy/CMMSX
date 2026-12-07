@@ -1,0 +1,333 @@
+// The help capture library's tests (plan Task 8). No npm: `node --test scripts/help-shots/lib.test.mjs`, here in Docker and in CI's infra job.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as lib from './lib.mjs';
+
+const source = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+test('parseArgs: a version, and --only with its ids', () => {
+  assert.deepEqual(lib.parseArgs(['0.43.0']), { version: '0.43.0', only: null });
+  assert.deepEqual(lib.parseArgs(['0.43.0', '--only', 'tech-scan,tech-gps']), { version: '0.43.0', only: ['tech-scan', 'tech-gps'] });
+  assert.deepEqual(lib.parseArgs(['0.43.0', '--only', 'tech-gps,tech-gps']), { version: '0.43.0', only: ['tech-gps'] });
+});
+
+test('parseArgs: wrong arguments are errors', () => {
+  for (const argv of [[], ['0.43'], ['v0.43.0'], ['0.043.0'], ['0.43.0', '--only'], ['0.43.0', '--only', ''], ['0.43.0', '--only', 'Tech-X'],
+    ['0.43.0', '--only', 'tech-x,'], ['0.43.0', '--all'], ['0.43.0', '--only', 'tech-x', 'more']]) {
+    const r = lib.parseArgs(argv);
+    assert.ok('error' in r, `${JSON.stringify(argv)} should be an error`);
+    assert.match(r.error, /help-shots\.sh X\.Y\.Z/);
+  }
+});
+
+test('fnv1a: the 32-bit FNV-1a of the UTF-8 bytes', () => {
+  assert.equal(lib.fnv1a(''), 0x811c9dc5);
+  assert.equal(lib.fnv1a('a'), 0xe40c292c);
+  assert.equal(lib.fnv1a('foobar'), 0xbf9cf968);
+});
+
+test('splitWorkers: stable, every id in exactly one worker of its language, each list sorted', () => {
+  const ids = ['tech-start-job', 'tech-scan', 'tech-gps', 'start-admin', 'tech-sign-in', 'tech-offline', 'tech-ai-fill', 'tech-cancel', 'tech-a', 'tech-b'];
+  const a = lib.splitWorkers(ids, 'en');
+  assert.deepEqual(Object.keys(a).sort(), ['en-1', 'en-2']);
+  assert.deepEqual(lib.splitWorkers([...ids].reverse(), 'en'), a);
+  assert.deepEqual([...a['en-1'], ...a['en-2']].sort(), [...ids].sort());
+  for (const list of Object.values(a)) assert.deepEqual(list, [...list].sort());
+  for (const id of ids) assert.ok(a[`en-${(lib.fnv1a(id) % 2) + 1}`].includes(id));
+  const ar = lib.splitWorkers(ids, 'ar');
+  assert.deepEqual(ar['ar-1'], a['en-1']);
+  assert.deepEqual(ar['ar-2'], a['en-2']);
+});
+
+test('isMutating and MUTATING (equal to the guide format)', () => {
+  assert.equal(lib.isMutating(['click', 'tech.jobs.first']), true);
+  assert.equal(lib.isMutating(['goto', '/tech']), false);
+  assert.equal(lib.isMutating(['open', 'tech.shell.help']), false);
+  const format = source('../../web/src/help/format.ts');
+  const literal = format.match(/export const MUTATING[^=]*=\s*\[([^\]]*)\]/)[1];
+  assert.deepEqual([...literal.matchAll(/'([a-z]+)'/g)].map((m) => m[1]), lib.MUTATING);
+});
+
+test('guideMutates: a mutating action in any shot, or a script', () => {
+  const g = (shots, script) => ({ id: 'tech-x', capture: { user: 'technician', start: '/tech', shots, ...(script ? { script } : {}) } });
+  assert.equal(lib.guideMutates(g([{ id: 'a', do: [['goto', '/tech'], ['open', 'tech.shell.help']] }])), false);
+  assert.equal(lib.guideMutates(g([{ id: 'a', do: [] }, { id: 'b', do: [['fill', 'x.y', 'z']] }])), true);
+  assert.equal(lib.guideMutates(g([], 'scenarios/tech-x.mjs')), true);
+});
+
+test('claimCheck: two guides on one fixture are refused when either changes data', () => {
+  const msg = 'tech-a and tech-b both use fixture x; a guide that changes data needs its own records.';
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: true }, { guide: 'tech-b', fixtures: ['x'], mutating: true }]), [msg]);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: false }, { guide: 'tech-b', fixtures: ['x'], mutating: false }]), []);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-b', fixtures: ['x'], mutating: false }, { guide: 'tech-a', fixtures: ['x', 'x'], mutating: true }]), [msg]);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: true }, { guide: 'tech-b', fixtures: ['y'], mutating: true }]), []);
+});
+
+test('fillPath fills {name} and throws on an unknown name', () => {
+  assert.equal(lib.fillPath('/tech/jobs/{job}?s={site}', { job: 'j1', site: 's2' }, 'tech-x'), '/tech/jobs/j1?s=s2');
+  assert.equal(lib.fillPath('no names', {}, 'tech-x'), 'no names');
+  assert.throws(() => lib.fillPath('/x/{nope}', { job: 'j1' }, 'tech-x'), { message: 'Unknown fixture {nope} in tech-x.' });
+});
+
+test('resolveText (E41): the language, then [[key]] labels from the locale', () => {
+  assert.equal(lib.resolveText({ en: 'a', ar: 'ب' }, 'ar', {}, 'tech-x'), 'ب');
+  assert.equal(lib.resolveText('[[priority.High]]', 'en', { priority: { High: 'High' } }, 'tech-x'), 'High');
+  assert.throws(() => lib.resolveText('[[a.b.c]]', 'en', {}, 'tech-x'), { message: 'Unknown label a.b.c in tech-x.' });
+  assert.throws(() => lib.resolveText('[[priority]]', 'en', { priority: { High: 'High' } }, 'tech-x'), { message: 'Unknown label priority in tech-x.' });
+  assert.equal(lib.resolveText(lib.fillPath('{part} [[x]]', { part: 'P-1' }, 'tech-x'), 'en', { x: 'X' }, 'tech-x'), 'P-1 X');
+  assert.equal(lib.resolveText('{email}', 'en', {}, 'tech-x'), '{email}');
+});
+
+test('boxesFor: CSS pixels to picture pixels from the crop corner (Review Focus 4)', () => {
+  const phone = { x: 0, y: 0, width: 360, height: 780 };
+  assert.deepEqual(lib.boxesFor({ 'tech.jobs.first': { x: 10, y: 20, width: 100, height: 40 } }, phone, 2), { 'tech.jobs.first': [20, 40, 200, 80] });
+  const main = { x: 260, y: 64, width: 1020, height: 736 };
+  assert.deepEqual(lib.boxesFor({ 'wo.save': { x: 300, y: 100, width: 80, height: 32 } }, main, 1), { 'wo.save': [40, 36, 80, 32] });
+  const region = { x: 476, y: 176, width: 168, height: 88 };
+  assert.deepEqual(lib.boxesFor({ 'wo.card': { x: 500, y: 200, width: 120, height: 40 } }, region, 1), { 'wo.card': [24, 24, 120, 40] });
+  assert.deepEqual(lib.boxesFor({ 'wo.half': { x: 1200, y: 700, width: 200, height: 200 } }, main, 1), { 'wo.half': [940, 636, 80, 100] });
+  assert.deepEqual(lib.boxesFor({ 'tech.x.y': { x: 10.4, y: 20.6, width: 99.5, height: 40.2 } }, phone, 2), { 'tech.x.y': [21, 41, 199, 81] });
+  assert.throws(() => lib.boxesFor({ 'wo.away': { x: 10, y: 10, width: 100, height: 40 } }, main, 1), { message: 'Anchor wo.away is outside the picture.' });
+});
+
+test('keepDecision: equal sha or < 0.2 % changed keeps the old picture', () => {
+  const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
+  assert.equal(lib.keepDecision(old, { ...old }, null), 'keep');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, 0.0019), 'keep');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, 0.002), 'rewrite');
+  assert.equal(lib.keepDecision(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }, null), 'rewrite');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, null), 'rewrite');
+  assert.equal(lib.keepDecision(undefined, old, null), 'add');
+});
+
+test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 20 MB in all', () => {
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 16, totalMB: 10, allowChurn: false }), { warn: true, stop: false, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: false }), { warn: true, stop: true, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: true }), { warn: true, stop: false, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 1, totalMB: 21, allowChurn: false }), { warn: false, stop: false, over: true });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 20, allowChurn: false }), { warn: false, stop: false, over: false });
+  assert.equal(lib.TOTAL_BUDGET_MB, 20);
+});
+
+test('requestRule (D14): the app, the recorded map hosts, everything else aborted', () => {
+  const hosts = ['https://tiles.openfreemap.org'];
+  assert.equal(lib.requestRule('http://localhost:8080/api/x', hosts), 'app');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/index-A1.js', hosts, 'script'), 'app');
+  assert.equal(lib.requestRule('https://tiles.openfreemap.org/planet/1/2/3.pbf', hosts), 'tile');
+  assert.equal(lib.requestRule('https://example.com/x', hosts), 'abort');
+  assert.equal(lib.requestRule('http://localhost:18089/api/x', hosts), 'abort');
+  assert.equal(lib.requestRule('https://tiles.openfreemap.org.evil.test/x', hosts), 'abort');
+  assert.equal(lib.requestRule('not a url', hosts), 'abort');
+  // Risk 1: the phone's background download of help pictures (fetch) is refused; a picture shown on a page (img) loads.
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'fetch'), 'abort');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'xhr'), 'abort');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'image'), 'app');
+});
+
+test('redact replaces every secret, every time', () => {
+  const s = ['Pa55word-1Aa1!', 'other/secret+x'];
+  assert.equal(lib.redact('a Pa55word-1Aa1! b Pa55word-1Aa1! c other/secret+x', s), 'a [redacted] b [redacted] c [redacted]');
+  assert.equal(lib.redact(`url ?p=${encodeURIComponent('other/secret+x')}`, s), 'url ?p=[redacted]');
+  assert.equal(lib.redact('nothing here', ['', undefined, 'zz']), 'nothing here');
+  assert.equal(lib.redact(new Error('boom Pa55word-1Aa1!'), s), 'Error: boom [redacted]');
+});
+
+test('rgbaToY4m: the YUV4MPEG2 header and the right frame size', () => {
+  const rgba = new Uint8Array([255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]);
+  const y4m = lib.rgbaToY4m(rgba, 2, 2, 3);
+  const header = 'YUV4MPEG2 W2 H2 F30:1 C420\n';
+  assert.equal(y4m.subarray(0, header.length).toString('latin1'), header);
+  assert.equal(y4m.length, header.length + 3 * ('FRAME\n'.length + 2 * 2 + 1 + 1));
+  const frame = y4m.subarray(header.length, header.length + 6 + 6);
+  assert.equal(frame.subarray(0, 6).toString('latin1'), 'FRAME\n');
+  assert.deepEqual([...frame.subarray(6, 10)], [235, 16, 16, 235]); // white and black luma (BT.601, studio range)
+  assert.deepEqual([...frame.subarray(10, 12)], [128, 128]); // grey: no colour
+  assert.throws(() => lib.rgbaToY4m(new Uint8Array(3 * 2 * 4), 3, 2, 1), /even/);
+});
+
+test('qrFrame: the code centred on white, whole modules', () => {
+  const modules = { size: 2, data: [1, 0, 0, 1] };
+  const px = lib.qrFrame(modules, 20, 10);
+  assert.equal(px.length, 20 * 10 * 4);
+  const at = (x, y) => px[(y * 20 + x) * 4];
+  assert.equal(at(0, 0), 255);
+  assert.equal(at(9, 4), 0); // the first module (dark): scale 1 at 10 px high (2 modules and a 4-module margin each side)
+  assert.equal(at(10, 4), 255);
+  assert.equal(at(10, 5), 0);
+});
+
+test('percentile: nearest rank', () => {
+  assert.equal(lib.percentile([5, 1, 4, 2, 3, 10, 9, 8, 7, 6], 50), 5);
+  assert.equal(lib.percentile([5, 1, 4, 2, 3, 10, 9, 8, 7, 6], 95), 10);
+  assert.equal(lib.percentile([3], 95), 3);
+  assert.ok(Number.isNaN(lib.percentile([], 50)));
+});
+
+test('fixtures: the order puts what a fixture names first, and refuses unknown or circular names', () => {
+  const fx = {
+    'site-cai': { lookup: '/api/sites', as: 'admin', where: { code: 'CAI' }, pick: 'first', field: 'id' },
+    'tech-x-wo': { create: '/api/work-orders', as: 'engineer', body: { siteId: '{site-cai}', assetId: '{asset-first}' }, then: [{ post: '/api/work-orders/{id}/assign', body: {} }], field: 'id' },
+    'asset-first': { lookup: '/api/assets/lookup?siteId={site-cai}', as: 'admin', pick: 'first', field: 'id' },
+    unused: { lookup: '/api/x', as: 'admin', pick: 'first', field: 'id' },
+  };
+  assert.deepEqual([...lib.fixtureRefs(fx['tech-x-wo'])].sort(), ['asset-first', 'site-cai']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['tech-x-wo'])), ['site-cai', 'asset-first', 'tech-x-wo']);
+  assert.throws(() => lib.fixtureOrder(fx, new Set(['nope'])), { message: 'Unknown fixture nope.' });
+  assert.throws(() => lib.fixtureOrder({ a: { lookup: '/x/{b}' }, b: { lookup: '/y/{a}' } }, new Set(['a'])), /circle/);
+  assert.throws(() => lib.fixtureOrder({ a: { lookup: '/x/{zz}' } }, new Set(['a'])), { message: 'Unknown fixture {zz} in a.' });
+});
+
+test('fixtures: list, pick, where, sort and the bilingual field (E41)', () => {
+  assert.deepEqual(lib.listOf([1, 2]), [1, 2]);
+  assert.deepEqual(lib.listOf({ items: [3], total: 1 }), [3]);
+  assert.deepEqual(lib.listOf({ jobs: [4] }, 'jobs'), [4]);
+  assert.throws(() => lib.listOf({ x: 1 }), /not a list/);
+  const list = [{ id: 'a', code: 'ALX', onHand: 0, number: 'WO-00010' }, { id: 'b', code: 'CAI', onHand: 2, number: 'WO-00002' }, { id: 'c', code: 'DXB', onHand: 5, number: 'WO-00003' }];
+  assert.equal(lib.pickRecord(list, { pick: 'first' }, 'f').id, 'a');
+  assert.equal(lib.pickRecord(list, { pick: 2 }, 'f').id, 'b');
+  assert.equal(lib.pickRecord(list, { where: { code: 'CAI' } }, 'f').id, 'b');
+  assert.equal(lib.pickRecord(list, { where: { onHand: { gt: 2 } } }, 'f').id, 'c');
+  assert.equal(lib.pickRecord(list, { sort: 'number' }, 'f').id, 'b');
+  assert.throws(() => lib.pickRecord(list, { where: { code: 'ZZZ' } }, 'f'), { message: 'Fixture f: no record matches.' });
+  assert.throws(() => lib.pickRecord(list, { pick: 4 }, 'f'), { message: 'Fixture f: record 4 asked for, 3 found.' });
+  const asset = { id: 'x', name: 'Centrifugal Pump', nameAr: 'مضخة طرد مركزي', code: 'P-1' };
+  const bi = { en: 'name', ar: 'nameAr' };
+  assert.equal(lib.fieldValue(asset, bi, 'ar', 'f'), 'مضخة طرد مركزي');
+  assert.equal(lib.fieldValue(asset, bi, 'en', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue({ ...asset, nameAr: '' }, bi, 'ar', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue({ ...asset, nameAr: null }, bi, 'ar', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue(asset, undefined, 'en', 'f'), 'x');
+  assert.throws(() => lib.fieldValue(asset, 'missing', 'en', 'f'), { message: 'Fixture f: the record has no missing.' });
+});
+
+test('fillValue: bilingual strings by language, {name} everywhere, other values untouched', () => {
+  const body = { title: { en: 'Noisy pump', ar: 'مضخة مزعجة' }, siteId: '{site}', n: 2, tags: ['{site}', { en: 'a', ar: 'ب' }], due: null, ok: true };
+  assert.deepEqual(lib.fillValue(body, 'ar', { site: 's1' }, 'f'), { title: 'مضخة مزعجة', siteId: 's1', n: 2, tags: ['s1', 'ب'], due: null, ok: true });
+  assert.throws(() => lib.fillValue({ a: '{x}' }, 'en', {}, 'f'), { message: 'Unknown fixture {x} in f.' });
+});
+
+test('crops: rounded out to whole CSS pixels inside the viewport, padded regions', () => {
+  const vp = { width: 1280, height: 800 };
+  assert.deepEqual(lib.roundCrop({ x: 259.5, y: 63.6, width: 1020.2, height: 900 }, vp), { x: 259, y: 63, width: 1021, height: 737 });
+  assert.deepEqual(lib.roundCrop(lib.padRect({ x: 10, y: 10, width: 100, height: 50 }, 24), vp), { x: 0, y: 0, width: 134, height: 84 });
+  assert.throws(() => lib.roundCrop({ x: 1300, y: 0, width: 10, height: 10 }, vp), /outside the screen/);
+  assert.equal(lib.cropName({ id: 'a', do: [] }, 'phone'), 'page');
+  assert.equal(lib.cropName({ id: 'a', do: [] }, 'desktop'), 'main');
+  assert.equal(lib.cropName({ id: 'a', do: [], crop: 'region:wo.card' }, 'desktop'), 'region:wo.card');
+});
+
+test('stepAnchors: the anchors a shot must show, with their step numbers', () => {
+  const guide = { id: 'tech-x', steps: [{ shot: 'list', anchor: 'tech.jobs.first' }, { shot: 'list' }, { shot: null, noShot: 'not possible here' }, { shot: 'job', anchor: 'tech.job.start' }, { shot: 'list', anchor: 'tech.jobs.first' }] };
+  assert.deepEqual(lib.stepAnchors(guide, 'list'), [{ step: 1, anchor: 'tech.jobs.first' }, { step: 5, anchor: 'tech.jobs.first' }]);
+  assert.deepEqual(lib.stepAnchors(guide, 'job'), [{ step: 4, anchor: 'tech.job.start' }]);
+});
+
+test('manifests: file names, sorted text, and what a run deletes', () => {
+  assert.equal(lib.shotFile('phone', 'tech-x', 'list'), 'phone/tech-x/list.webp');
+  const e = (f) => ({ file: f, w: 1, h: 1, scale: 1, boxes: {}, raw: 'a'.repeat(64) });
+  const text = lib.manifestText({ version: '0.43.0', frozenAt: lib.FROZEN_AT, shots: { 'tech-b/x': e('phone/tech-b/x.webp'), 'tech-a/y': e('phone/tech-a/y.webp') } });
+  assert.ok(text.endsWith('}\n'));
+  assert.ok(text.indexOf('tech-a/y') < text.indexOf('tech-b/x'));
+  assert.deepEqual(JSON.parse(text).version, '0.43.0');
+  const old = { 'tech-a/y': e(''), 'tech-a/gone': e(''), 'tech-b/x': e(''), 'tech-c/z': e('') };
+  const made = new Set(['tech-a/y', 'tech-b/x']);
+  assert.deepEqual(lib.staleKeys(old, made, null), ['tech-a/gone', 'tech-c/z']);
+  assert.deepEqual(lib.staleKeys(old, made, ['tech-a']), ['tech-a/gone']);
+});
+
+test('map tiles: recorded paths, content types and the tiles a view needs', () => {
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/styles/liberty'), 'tiles.openfreemap.org/styles/liberty.body');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/planet/2025/14/9614/6804.pbf?x=1'), 'tiles.openfreemap.org/planet/2025/14/9614/6804.pbf');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf'), 'tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/'), 'tiles.openfreemap.org/index.body');
+  assert.equal(lib.tilePath('https://a.test/x/%2e%2e/y'), 'a.test/y.body'); // the URL parser has already removed the dot segments
+  assert.equal(lib.tilePath('data:text/plain,x'), null);
+  assert.equal(lib.tilePath('not a url'), null);
+  assert.equal(lib.contentTypeFor('h/a/b.pbf', 0x1a), 'application/x-protobuf');
+  assert.equal(lib.contentTypeFor('h/s/sprite@2x.png', 0x89), 'image/png');
+  assert.equal(lib.contentTypeFor('h/s/sprite.json', 0x7b), 'application/json');
+  assert.equal(lib.contentTypeFor('h/styles/liberty.body', 0x7b), 'application/json');
+  assert.equal(lib.contentTypeFor('h/x.body', 0x00), 'application/octet-stream');
+  const [x, y] = lib.lonLatToTile(31.2357, 30.0444, 14);
+  assert.equal(Math.floor(x), 9613);
+  assert.equal(Math.floor(y), 6757);
+  const r = lib.tileRange({ lon: 31.2357, lat: 30.0444, zoom: 16, w: 1280, h: 800 }, 14, 1);
+  assert.deepEqual(r, { z: 14, x0: 9612, x1: 9614, y0: 6756, y1: 6758 });
+  const z = lib.fitZoom({ west: 29.9187, south: 25.2048, east: 55.2708, north: 31.2001 }, 1280, 800, 40);
+  assert.ok(z > 4.5 && z < 5.5, `fit zoom ${z}`);
+});
+
+test('the capture page setup: the CSS and the storage guard (risk 1)', () => {
+  for (const rule of ['transition: none', 'animation: none', 'caret-color: transparent', '.mantine-Notifications-root', '[data-help-mask]', 'scrollbar-width: none'])
+    assert.ok(lib.CAPTURE_CSS.includes(rule), rule);
+  class FakeStorage {
+    constructor() { this.m = new Map(); }
+    setItem(k, v) { this.m.set(k, String(v)); }
+  }
+  const ctx = { Storage: FakeStorage };
+  vm.runInNewContext(lib.captureInitSource(), ctx);
+  const s = new FakeStorage();
+  s.setItem('cmx.help.offline.en', '{"have":1,"total":1,"bytes":1}');
+  s.setItem('cmx.help.offline.ar', 'x');
+  s.setItem('cmx.help.seen', '0.43.0');
+  assert.deepEqual([...s.m.keys()], ['cmx.help.seen']);
+});
+
+test('the camera tracker counts the streams a page opens and stops', async () => {
+  const track = () => ({ stops: 0, stop() { this.stops += 1; } });
+  const streams = [];
+  const navigator = { mediaDevices: { async getUserMedia() { const s = { tracks: [track(), track()], getTracks() { return this.tracks; } }; streams.push(s); return s; } } };
+  const ctx = { navigator };
+  vm.runInNewContext(lib.cameraTrackerSource(), ctx);
+  const state = vm.runInNewContext('__cmxCamera', ctx);
+  assert.deepEqual({ ...state }, { opened: 0, live: 0 });
+  const s = await navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...state }, { opened: 1, live: 1 });
+  s.getTracks()[0].stop();
+  assert.equal(state.live, 1, 'one track still runs');
+  s.getTracks()[1].stop();
+  s.getTracks()[1].stop(); // a second stop counts once
+  assert.deepEqual({ ...state }, { opened: 1, live: 0 });
+  assert.equal(streams[0].tracks[1].stops, 2, 'the real stop still runs');
+  vm.runInNewContext(lib.cameraTrackerSource(), { navigator: {} }); // no camera API: nothing to do
+});
+
+test('users and the Store keeper role', () => {
+  assert.deepEqual(Object.keys(lib.USERS), ['admin', 'engineer', 'technician', 'storekeeper', 'requester']);
+  assert.equal(lib.USERS.technician.name, 'Ahmed Hassan');
+  assert.equal(lib.USERS.technician.person.code, 'T001');
+  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@ar-2.demo-suit.test');
+  const tech = ['dashboard.view', 'requests.create', 'workorders.view', 'workorders.create', 'workorders.execute', 'inventory.view', 'inventory.transact'];
+  assert.deepEqual(lib.storeKeeperPermissions(tech), ['dashboard.view', 'inventory.transact', 'inventory.view', 'purchasing.receive', 'workorders.view']);
+  assert.deepEqual(lib.ORGS, ['en-1', 'en-2', 'ar-1', 'ar-2']);
+  assert.equal(lib.orgLang('ar-2'), 'ar');
+});
+
+test('signaturePath: a fixed stroke inside the pad', () => {
+  const pts = lib.signaturePath({ x: 10, y: 20, width: 200, height: 100 });
+  assert.ok(pts.length >= 8);
+  for (const p of pts) assert.ok(p.x > 10 && p.x < 210 && p.y > 20 && p.y < 120);
+  assert.deepEqual(lib.signaturePath({ x: 10, y: 20, width: 200, height: 100 }), pts);
+});
+
+test('source check: help-shots.sh never shows SA_PASSWORD, capture.mjs prints only through redact', () => {
+  const sh = source('../help-shots.sh');
+  assert.doesNotMatch(sh, /^\s*set\s+-[a-wyz]*x/m, 'no set -x');
+  assert.doesNotMatch(sh, /^\s*set\s+-o\s+xtrace/m, 'no set -o xtrace');
+  for (const line of sh.split('\n').filter((l) => l.includes('SA_PASSWORD'))) {
+    assert.doesNotMatch(line, /\becho\b|\bprintf\b|>|\btee\b|\bcat\b/, `SA_PASSWORD line: ${line}`);
+  }
+  assert.match(sh, /openssl rand -hex 16/);
+  assert.match(sh, /^export COMPOSE_PROJECT_NAME=cmx-help SQL_PORT=14339 APP_PORT=18089 MAIL_UI_PORT=18029$/m);
+  // capture.mjs prints in exactly one way: console.log or console.error of lib.redact(text, SECRETS), inside its say() and fail() helpers;
+  // no call of those helpers names a password.
+  const cap = source('./capture.mjs');
+  const calls = cap.match(/console\.\w+\([^\n]*/g) ?? [];
+  assert.ok(calls.length > 0);
+  for (const c of calls) assert.match(c, /^console\.(log|error)\(lib\.redact\(text, SECRETS\)\)/, c);
+  assert.doesNotMatch(cap, /\b(say|fail)\([^;\n]*\b(passwords?|SA_PASSWORD)\b/);
+  assert.doesNotMatch(cap, /process\.(stdout|stderr)\.write/);
+  for (const file of ['./record-tiles.mjs']) assert.doesNotMatch(source(file), /password|SA_PASSWORD/i);
+});

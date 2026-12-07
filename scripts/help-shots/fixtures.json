@@ -1,0 +1,20 @@
+{
+  "//": [
+    "The records the help guides use (plan D21, D48), resolved per capture organization in this file's order by capture.mjs.",
+    "A lookup: { \"lookup\": GET path, \"as\": user, \"in\": dot path of the list in the answer, \"where\": { field: value | { \"gt\" | \"gte\" | \"lt\" | \"lte\" | \"ne\": value } }, \"sort\": field, \"pick\": \"first\" | n (1-based), \"field\": \"id\" | name | { \"en\": name, \"ar\": Arabic name } }.",
+    "A create: { \"create\": POST path, \"as\": user, \"body\": {...}, \"then\": [{ \"post\" | \"put\": path with {id}, \"body\": {...} }], \"field\": \"id\" }.",
+    "Paths and bodies may name other fixtures as {name}; a string may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin. A guide that changes data uses fixtures of its own, named <guide-id>-<thing>.",
+    "The lookups below are shared: read-only guides only."
+  ],
+  "site-cai": { "lookup": "/api/sites", "as": "admin", "where": { "code": "CAI" }, "pick": "first", "field": "id" },
+  "store-main": { "lookup": "/api/stores", "as": "admin", "where": { "code": "CAI-MAIN" }, "pick": "first", "field": "id" },
+  "asset-first": { "lookup": "/api/assets/lookup", "as": "admin", "pick": "first", "field": "id" },
+  "part-first-in-stock": {
+    "lookup": "/api/parts?storeId={store-main}&activeOnly=true&pageSize=100",
+    "as": "admin",
+    "where": { "onHand": { "gt": 0 }, "isSerialTracked": false, "isTool": false },
+    "pick": "first",
+    "field": "id"
+  },
+  "job-first-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "sort": "number", "pick": "first", "field": "id" }
+}
