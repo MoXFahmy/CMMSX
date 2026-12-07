@@ -51,7 +51,6 @@ describe('the guard over the real content', () => {
   });
 
   it('finds every screen of App.tsx\'s AppLayout and of TechApp.tsx (group 1, Review Focus 5)', () => {
-    console.log(`help guard: ${screens.length} screens (${screens.filter((s) => s.startsWith('/tech')).length} on the phone)`);
     expect(screens.length).toBeGreaterThanOrEqual(135);
     for (const s of ['/', '/pm/review', '/inventory/cycle-counts', '/purchasing/proposal', '/settings/users', '/settings/devices', '/inventory/tools', '/map', '/help/:id', '/tech/jobs/:id', '/tech/help']) {
       expect(screens, `${s} is a screen`).toContain(s);
@@ -81,8 +80,6 @@ describe('the guard over the real content', () => {
       expect({ screen: e.screen, reason: e.reason }).toEqual({ screen: e.screen, reason: want });
     }
     for (const s of Object.keys(permanent)) expect(allow.map((e) => e.screen)).toContain(s);
-    const count = (r: string) => allow.filter((e) => e.reason === r).length;
-    console.log(`help guard: allowlist ${allow.length} = ${count(HELP2_REASON)} Help 2, ${count(HELP1_REASON)} Help 1, ${allow.length - count(HELP2_REASON) - count(HELP1_REASON)} permanent`);
   });
 
   it('names only routes that are screens, and doItNow and capture paths that match one (group 2)', () => {
@@ -273,6 +270,8 @@ describe('proof: the languages (group 4)', () => {
       .toEqual(['tech-x step 1: the Arabic is mostly English (0 % Arabic letters).']);
     expect(checkLanguages([planted({ keywords: { en: ['thing'], ar: ['مهمة', 'offline'] } })], [], []))
       .toEqual(['tech-x keyword 2: the Arabic is mostly English (0 % Arabic letters).']);
+    expect(checkLanguages([planted({ keywords: { en: ['thing', 'مهمة'], ar: ['مهمة'] } })], [], []))
+      .toEqual(['tech-x keyword 2: the English contains Arabic letters.']);
   });
 
   it('passes Arabic with kept-Latin words, labels and marks, and text with no letters', () => {

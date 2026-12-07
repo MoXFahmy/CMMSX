@@ -291,22 +291,27 @@ function mostlyEnglish(at: string, text: string): string | null {
  */
 export function checkLanguages(guides: GuideFile[], modules: ModuleFile[], whatsNew: WhatsNewFile[]): string[] {
   const out: string[] = [];
-  const judge = (t: Text) => {
-    for (const lang of ['en', 'ar'] as const) if (isEmpty(t.bi?.[lang])) out.push(`${t.owner}: ${LANG_NAME[lang]} missing in ${t.field}.`);
+  /** The script rules of one text: Arabic letters in the Arabic (an empty Arabic is the missing rule's), none in the English. */
+  const script = (t: Text) => {
     const ar = t.bi?.ar, en = t.bi?.en;
     if (typeof ar === 'string' && ar.trim() !== '') { const m = mostlyEnglish(t.at, ar); if (m) out.push(m); }
     if (typeof en === 'string' && ARABIC_LETTER.test(en)) out.push(`${t.at}: the English contains Arabic letters.`);
+  };
+  const judge = (t: Text) => {
+    for (const lang of ['en', 'ar'] as const) if (isEmpty(t.bi?.[lang])) out.push(`${t.owner}: ${LANG_NAME[lang]} missing in ${t.field}.`);
+    script(t);
   };
   for (const g of guides) {
     const [title, summary, ...steps] = guideTexts(g);
     judge(title);
     judge(summary);
+    // The two keyword lists are not pairs (either may be longer), so "missing" is judged per list and the script rules per keyword.
     for (const lang of ['en', 'ar'] as const) {
       const list = g.keywords?.[lang];
       if (!Array.isArray(list) || list.length === 0 || list.some(isEmpty)) out.push(`${g.id}: ${LANG_NAME[lang]} missing in keywords.`);
     }
-    (g.keywords?.ar ?? []).forEach((k, i) => { if (!isEmpty(k)) { const m = mostlyEnglish(`${g.id} keyword ${i + 1}`, k); if (m) out.push(m); } });
-    (g.keywords?.en ?? []).forEach((k, i) => { if (typeof k === 'string' && ARABIC_LETTER.test(k)) out.push(`${g.id} keyword ${i + 1}: the English contains Arabic letters.`); });
+    const en = g.keywords?.en ?? [], ar = g.keywords?.ar ?? [];
+    for (let i = 0; i < Math.max(en.length, ar.length); i++) script({ owner: g.id, field: 'keywords', at: `${g.id} keyword ${i + 1}`, bi: { en: en[i], ar: ar[i] } });
     steps.forEach(judge);
   }
   for (const t of [...modules.flatMap(moduleTexts), ...whatsNew.flatMap(whatsNewTexts)]) judge(t);
@@ -369,6 +374,7 @@ export function checkLabels(guides: GuideFile[], modules: ModuleFile[], whatsNew
 
 const BANNED = ['just', 'simply', 'easy', 'obviously', 'please'] as const;
 const CLICK = /\bclick(?:s|ed|ing)?\b/i;
+/** D4's segment starts (permit, lockout, safety), plus `lock-out`, an addition to D4. */
 const SAFETY_SEGMENT = /^(?:permit|lockout|lock-out|safety)/;
 /** The words of a text, without its label tokens (a key is not a word the reader sees) and `**` marks. */
 const plain = (s: unknown) => (typeof s === 'string' ? s.replace(/\[\[[^\]]*\]\]/g, ' ').replace(/\*\*/g, ' ') : '');
@@ -377,8 +383,9 @@ const plain = (s: unknown) => (typeof s === 'string' ? s.replace(/\[\[[^\]]*\]\]
  * The writing rules the guard can see (spec §11.7, §12.3, §12.6) in each title, summary and step: no "click" (phone guides say "Tap";
  * desktop guides "Select" or "Press", §12.3); none of just, simply, easy, obviously or please (whole words, any case); no "انقر" in the
  * Arabic (phone "اضغط"; desktop "اضغط" or "اختر"). And D4 with D27: a step whose anchor has a segment starting with permit, lockout or
- * safety, and every step of a `permits` guide, carries a `warning` note. The desktop "click" and "انقر" rules are stricter than §11.7,
- * which names the phone only; §12.3 bans both everywhere.
+ * safety, and every step of a `permits` guide, carries a `warning` note. `lock-out` (hyphenated) is an addition to D4, whose list is
+ * permit, lockout, safety, or module permits. The desktop "click" and "انقر" rules are stricter than §11.7, which names the phone only;
+ * §12.3 bans both everywhere.
  */
 export function checkWords(guides: GuideFile[]): string[] {
   const out: string[] = [];
