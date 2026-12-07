@@ -236,7 +236,8 @@ scripts/help-shots.sh X.Y.Z --only id1,id2  # only these guides; the other pictu
 named), 2 wrong arguments, 3 too many pictures changed.
 
 **What it starts.** A separate copy of CMX in Docker, compose project `cmx-help`:
-- the app image built from the working tree, plus a thin `datefudge` layer (`scripts/help-shots/app.Dockerfile`);
+- the app image built from the working tree, with `VERSION` set to the X.Y.Z being captured (the Dockerfile's `RELEASE` build argument,
+  so the sign-in page shows the coming version), plus a thin `datefudge` layer (`scripts/help-shots/app.Dockerfile`);
 - SQL Server with a fresh volume, and Mailpit for the sign-up e-mails;
 - the `capture` service (`scripts/help-shots/Dockerfile`: the Playwright image pinned by digest, plus WebP tools; `npm ci` runs inside it,
   never on the Mac), sharing the app's network and opening `http://localhost:8080`.
@@ -293,13 +294,17 @@ Records come from `scripts/help-shots/fixtures.json` (its `"//"` header has the 
 `goto(path)`, `click(anchor)`, `fill(anchor, text)`, `select(anchor, optionText)`, `check(anchor)`, `press(key)`, `wait(anchor)`,
 `gone(anchor)` (wait until it has gone), `scroll(anchor)`, `offline(bool)`, `sign(anchor)` (draws a fixed signature), `scan(code)`,
 `tab(value)`, `open(anchor)` (opens a menu, sheet or modal without saving) and `back()`. `fill` may use `{email}` and `{password}`, which the
-runner fills from memory, `{password}` only into a password field. Crops: `main` (default on desktop), `page`, `drawer`, `modal` and
+runner fills from memory, `{password}` only into a password field. `scroll` brings the anchor into view and then clear of the bars
+that stay on the screen (the phone's header and No-signal strip, its Pause / Finish bar and its tabs, the desktop header), and a step's box
+is cut to the part not under such a bar; a step whose anchor is wholly under one fails ("… is under a bar that stays on the screen; scroll
+to it first."). Crops: `main` (default on desktop), `page`, `drawer`, `modal` and
 `region:<anchor>` (the anchor's card plus 24 px). Phone shots are the full 360 × 780 screen at twice the pixels.
 
 ### The scenario hatch
 
 A guide that needs more than the actions can name `"script": "scenarios/<id>.mjs"`. The script gets `page`, `context`, `shot`, `fixtures`,
-`lang`, `device`, `act` (run one action) and `camera` (the `fake-camera/` folder). Two exist: `tech-nameplate` and `tech-photos`. **Keep it to
+`lang`, `device`, `act` (run one action) and `camera` (the `fake-camera/` folder). Three exist: `tech-fingerprint` (the Android
+fingerprint bridge, faked on its page only), `tech-nameplate` and `tech-photos`. **Keep it to
 10 or fewer**; more is a builder finding. Nothing counts them for you: `ls scripts/help-shots/scenarios`.
 
 ### The fake camera
@@ -310,7 +315,8 @@ chooser, in their scenarios.
 
 ### Map files
 
-The capture never reaches the map server. It answers the style, sprites, glyphs and tiles of the CAI, ALX and DXB demo sites from
+The capture never reaches the map server. It answers the style, sprites, glyphs and tiles of the CAI, ALX and DXB demo sites (and the
+phone's My jobs map: its Today jobs at ALX and CAI, and the tech-map job alone) from
 `scripts/help-shots/tiles/`, which is git-ignored (about 70 MB). On a new machine, record them once, with a network:
 
 ```bash
@@ -355,6 +361,7 @@ pictures, and `catalogue.test.ts` pins the guide list. Each message, and what to
 | `<guide>: route /x is not a screen.` | Fix the route to match `App.tsx` / `TechApp.tsx` exactly. |
 | `<guide>: doItNow /x matches no screen.` / `capture start … matches no screen.` / `… goto /x matches no screen.` | The same. |
 | `<guide> step n: anchor a is not in the source.` (also for capture actions and `region:` crops) | Add the anchor to the control, or fix the name. |
+| `<guide> steps 2 and 3: shot s boxes anchor a for each of them; box each step's own control, or name no anchor on a step that only explains.` | Give each step the anchor of the control it names (add one with `data-help` if there is none), or leave the anchor off a step that only explains, such as a note. Steps on different shots may name the same anchor. |
 | `Anchor a appears n times in the source (files); each anchor must be unique.` | Rename one, or name the shared component instead. |
 | `<file:line>: data-help must be a literal string.` | Use one of the four literal forms. |
 | `<owner>: English missing in <field>.` / `Arabic missing in …` | Write the missing language. |
