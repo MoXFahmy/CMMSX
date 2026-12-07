@@ -199,13 +199,16 @@ class Api {
   }
 }
 
-/** The sign-up link's token from Mailpit; D15: only the link's path and query count (its host is the public address). */
+/**
+ * The sign-up link's token from Mailpit; D15: only the link's path and query count (its host is the public address). Only a message
+ * addressed to exactly `email` is read (0.43.0): the search's looser matches, such as another organization's e-mail, are skipped.
+ */
 async function confirmationToken(email) {
   const until = Date.now() + WAIT.mail;
   while (Date.now() < until) {
     const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`);
     if (res.ok) {
-      for (const m of (await res.json()).messages ?? []) {
+      for (const m of ((await res.json()).messages ?? []).filter((s) => lib.addressedTo(s, email))) {
         const full = await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json();
         const link = `${full.Text ?? ''} ${full.HTML ?? ''}`.match(/https?:\/\/[^\s"'<>]+\/confirm-email\?[^\s"'<>]+/);
         if (!link) continue;

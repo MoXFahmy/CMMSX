@@ -238,6 +238,17 @@ export function pageErrorMessage(label, errors) {
   return `${label}: the page failed: ${errors[0]}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ''}`;
 }
 
+/**
+ * Whether a Mailpit search summary (`To: [{ Name, Address }]`) is addressed to `email`: one of its To addresses equals it, case aside.
+ * Mailpit's `to:` search also finds addresses that merely contain the one asked for, so the runner takes only messages that pass this
+ * (0.43.0): another organization's e-mail is never used.
+ */
+export function addressedTo(message, email) {
+  const want = String(email ?? '').trim().toLowerCase();
+  const to = Array.isArray(message?.To) ? message.To : [];
+  return want.length > 0 && to.some((t) => typeof t?.Address === 'string' && t.Address.trim().toLowerCase() === want);
+}
+
 /** The map style compose.yml's Maps__StyleUrl names; record-tiles.mjs records it, and a capture without it stops (map guides need it). */
 export const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 /** The recorded style under tiles/ (help-shots.sh checks this path before it builds anything). */

@@ -492,6 +492,24 @@ test('pageErrorMessage (M3): the label and the first error, with a count of the 
   assert.equal(lib.pageErrorMessage('tech-x shot list', ['a', 'b', 'c']), 'tech-x shot list: the page failed: a (and 2 more)');
 });
 
+test('addressedTo (0.43.0): only a message to the exact address, case aside; a looser search match is never taken', () => {
+  const to = (...addresses) => ({ ID: 'm1', To: addresses.map((Address) => ({ Name: '', Address })) });
+  const email = lib.emailFor('admin', 'en-1');
+  assert.equal(lib.addressedTo(to(email), email), true);
+  assert.equal(lib.addressedTo(to(email.toUpperCase()), email), true);
+  assert.equal(lib.addressedTo(to('someone@other.test', email), email), true);
+  // What Mailpit's `to:` search also finds: an address that contains this one, or one this one contains.
+  assert.equal(lib.addressedTo(to(`x.${email}`), email), false);
+  assert.equal(lib.addressedTo(to(`${email}.other`), email), false);
+  assert.equal(lib.addressedTo(to(email.slice(1)), email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1', Cc: [{ Name: '', Address: email }], To: [] }, email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1', To: null }, email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1' }, email), false);
+  assert.equal(lib.addressedTo(to(''), ''), false);
+  // The runner reads only such messages for the sign-up link.
+  assert.match(source('./capture.mjs'), /\.filter\(\(s\) => lib\.addressedTo\(s, email\)\)/);
+});
+
 test('map files (T3): one recorded style path, the same in the library, help-shots.sh, compose.yml and capture.mjs', () => {
   assert.equal(lib.mapStyleFile(), 'tiles.openfreemap.org/styles/liberty.body');
   assert.equal(lib.MAP_FILES_MISSING, 'Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header).');
