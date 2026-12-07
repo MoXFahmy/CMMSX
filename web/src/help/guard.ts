@@ -434,9 +434,36 @@ export function checkLinks(guides: GuideFile[], paths: Record<PathRole, string[]
   return out;
 }
 
-/** Each What's new file passes `validateWhatsNew` (Task 1), which holds the file-name rule (preflight row 5). */
+/** The guide marks What's new cannot show: WhatsNewList.tsx and HelpDrawer.tsx render an item's title and text as plain text. */
+const WHATS_NEW_MARKS = ['**', '[['] as const;
+const prop = (o: unknown, key: string): unknown => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[key] : undefined);
+
+/**
+ * Each What's new file passes `validateWhatsNew` (Task 1), which holds the file-name rule (preflight row 5). And no item's title or text,
+ * in either language, holds `**` or `[[`: What's new shows plain text, so those marks would show as typed (Task 16 ruling R2).
+ */
 export function checkWhatsNew(files: { name: string; json: unknown }[]): string[] {
-  return files.flatMap((f) => validateWhatsNew(f.json, `whats-new/${f.name}`));
+  const out: string[] = [];
+  for (const f of files) {
+    out.push(...validateWhatsNew(f.json, `whats-new/${f.name}`));
+    const items = prop(f.json, 'items');
+    if (!Array.isArray(items)) continue;
+    const v = prop(f.json, 'version');
+    const version = typeof v === 'string' ? v : f.name.replace(/\.json$/, '');
+    items.forEach((it: unknown, i) => {
+      for (const field of ['title', 'text'] as const) {
+        for (const lang of ['en', 'ar'] as const) {
+          const s = prop(prop(it, field), lang);
+          if (typeof s !== 'string') continue;
+          const marks = WHATS_NEW_MARKS.filter((m) => s.includes(m)).map((m) => `"${m}"`);
+          if (marks.length > 0) {
+            out.push(`What's new ${version} item ${i + 1} ${field}: the ${LANG_NAME[lang]} has ${marks.join(' and ')}, which What's new shows as typed; write plain text.`);
+          }
+        }
+      }
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------

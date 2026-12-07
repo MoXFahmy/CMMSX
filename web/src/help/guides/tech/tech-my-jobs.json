@@ -9,7 +9,7 @@
   "routes": ["/tech"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Find and open your jobs", "ar": "ابحث عن أعمالك وافتحها" },
+  "title": { "en": "Find today's jobs", "ar": "اعثر على أعمال اليوم" },
   "summary": {
     "en": "Your jobs are grouped by when they are due. Search for a job, open it, and refresh the list to get new work.",
     "ar": "تُجمَع أعمالك حسب موعد استحقاقها. ابحث عن العمل الذي تريده وافتحه، وحدّث القائمة لتصلك الأعمال الجديدة."

@@ -9,7 +9,7 @@
   "routes": ["/tech/place/:kind/:id"],
   "permissions": ["assets.edit"],
   "offline": true,
-  "title": { "en": "Set an asset's position from your phone", "ar": "اضبط موقع أصل من هاتفك" },
+  "title": { "en": "Save an asset's position from the phone's GPS", "ar": "احفظ موقع الأصل من نظام GPS في الهاتف" },
   "summary": {
     "en": "Stand at an asset and save its position on the map from your phone's location.",
     "ar": "قف عند الأصل واحفظ موقعه على الخريطة من موقع هاتفك."

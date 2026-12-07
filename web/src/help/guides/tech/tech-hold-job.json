@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Pause a job and say why", "ar": "أوقف العمل مؤقتًا واذكر السبب" },
+  "title": { "en": "Put a job on hold and carry on later", "ar": "علّق العمل وواصله لاحقًا" },
   "summary": {
     "en": "Stop work for a while when you wait for parts, access or approval. Say why, then carry on when you can.",
     "ar": "أوقف العمل فترةً حين تنتظر قطع غيار أو إذنًا بالدخول أو موافقة، واذكر السبب، ثم واصل حين تستطيع."

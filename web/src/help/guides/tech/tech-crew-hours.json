@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Log hours for your crew", "ar": "سجّل ساعات طاقمك" },
+  "title": { "en": "Log hours for your whole crew", "ar": "سجّل ساعات طاقمك كله" },
   "summary": {
     "en": "Log the same hours for everyone on the job's crew at once. Each person gets an entry of their own.",
     "ar": "سجّل الساعات نفسها لكل أفراد طاقم العمل دفعة واحدة. يحصل كل شخص على سجل خاص به."

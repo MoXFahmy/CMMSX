@@ -365,6 +365,7 @@ pictures, and `catalogue.test.ts` pins the guide list. Each message, and what to
 | `Picture … is n KB; the limit is 150 KB.` / `Help pictures total n MB; the budget is 20 MB.` | Crop tighter (`region:`), or raise it with the owner. |
 | `Manifest en entry g/s is used by no guide.` | Run the capture; it deletes unused pictures. |
 | What's new: `whats-new/X.json: …` from the file check | Fix the file name, `version`, date, items, roles or lengths it names. |
+| `What's new v item n title: the English has "**", which What's new shows as typed; write plain text.` (also `text`, the Arabic, and `"[["`) | Remove the `**` and `[[key]]` marks; write control names in quotes (see §6). |
 
 **Which screens count.** Every route inside the `AppLayout` of `App.tsx` and every route of `TechApp.tsx`, joined to its parent path, with the
 `:tab` routes and Settings tabs expanded. Pages outside the `AppLayout` (sign-in, print pages, `/labels`, the QR redirect, the `*` fallbacks)
@@ -399,7 +400,7 @@ entry in the same change.
 - At most 8 items, each with its roles, both languages and, where a guide fits, its `guide`. The date is the CHANGELOG section's.
 - Plain words for users, not administrators: no migrations, stack parameters, endpoints or permission codes.
 - **Plain text only.** What's new shows `title` and `text` as they are, so `**` and `[[key]]` would show as typed. Write control names in
-  quotes: “My tools” / «أدواتي».
+  quotes: “My tools” / «أدواتي». The guard fails an item whose title or text, in either language, holds `**` or `[[`.
 - A patch release may have one item ("Fixes: …").
 - The "?" and the menu item show a dot while the user has not opened What's new since the newest file. Nothing is stored on the server.
 

@@ -378,12 +378,26 @@ describe('proof: the links (group 8)', () => {
 });
 
 describe('proof: What\'s new (group 9)', () => {
-  it('reports validateWhatsNew\'s messages, the file-name rule among them, and nothing of its own', () => {
+  it('reports validateWhatsNew\'s messages, the file-name rule among them, and adds nothing of its own for plain text', () => {
     const json: WhatsNewFile = { version: '0.43.0', date: '2026-12-07', items: [{ roles: ['technician'], title: { en: 'Help', ar: 'المساعدة' }, text: { en: 'Help.', ar: 'مساعدة.' } }] };
     expect(checkWhatsNew([{ name: '0.43.0.json', json }])).toEqual([]);
     const wrong = checkWhatsNew([{ name: '0.43.json', json }]);
     expect(wrong).toEqual(validateWhatsNew(json, 'whats-new/0.43.json'));
     expect(wrong.join('\n')).toContain('whats-new/0.43.json: file name');
+  });
+
+  it('flags ** and [[ in an item\'s title or text, in either language, because What\'s new shows plain text (R2)', () => {
+    const json: WhatsNewFile = { version: '0.43.0', date: '2026-12-07', items: [
+      { roles: ['technician'], title: { en: '**Help** on the phone', ar: 'المساعدة على الهاتف' }, text: { en: 'Help.', ar: 'اضغط **[[tech.help]]**.' } },
+      { roles: ['technician'], title: { en: 'Maps', ar: 'الخرائط' }, text: { en: 'Tap [[map.title]].', ar: 'الخريطة.' } },
+      { roles: ['technician'], title: { en: 'Rates', ar: 'المعدلات' }, text: { en: 'Two * three [A].', ar: 'اثنان * ثلاثة [أ].' } },
+    ] };
+    expect(validateWhatsNew(json, 'whats-new/0.43.0.json')).toEqual([]);
+    expect(checkWhatsNew([{ name: '0.43.0.json', json }])).toEqual([
+      'What\'s new 0.43.0 item 1 title: the English has "**", which What\'s new shows as typed; write plain text.',
+      'What\'s new 0.43.0 item 1 text: the Arabic has "**" and "[[", which What\'s new shows as typed; write plain text.',
+      'What\'s new 0.43.0 item 2 text: the English has "[[", which What\'s new shows as typed; write plain text.',
+    ]);
   });
 });
 

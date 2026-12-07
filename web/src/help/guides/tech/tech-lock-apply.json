@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Put your lock on an isolation point", "ar": "ضع قفلك على نقطة العزل" },
+  "title": { "en": "Put your lock on (lock-out)", "ar": "ضع قفلك (عزل الطاقة)" },
   "summary": {
     "en": "Put your own lock on each isolation point before the work starts. The phone records the lock number and the time.",
     "ar": "ضع قفلك الخاص على كل نقطة عزل قبل بدء العمل. يسجّل الهاتف رقم القفل ووقت وضعه."

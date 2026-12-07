@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Take your lock off and sign off", "ar": "أزِل قفلك واعتمد الإزالة" },
+  "title": { "en": "Remove your lock and sign off", "ar": "أزِل قفلك واعتمد الإزالة" },
   "summary": {
     "en": "Take your lock off when the work is done. Then sign once to sign off every lock you removed.",
     "ar": "أزِل قفلك بعد انتهاء العمل، ثم وقّع مرة واحدة لاعتماد إزالة كل الأقفال."

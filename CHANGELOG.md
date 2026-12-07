@@ -44,25 +44,29 @@ The 49 guides of this release, all new:
 - **Getting going on the phone (7):** `tech-sign-in` Install the app and sign in; `tech-fingerprint` Turn on fingerprint unlock and job
   alerts; `tech-two-step` Set up two-step sign-in; `tech-language` Switch the app to Arabic or English; `tech-offline` Work without signal
   and sync later; `tech-shared-phone` Share one phone between technicians; `tech-help` Use help on your phone, also offline.
-- **My jobs (16):** `tech-my-jobs` Find and open your jobs; `tech-open-job` What a job shows you; `tech-start-job` Start a job;
-  `tech-hold-job` Pause a job and say why; `tech-checklist` Answer a job's checklist; `tech-meter` Record a meter reading; `tech-photos` Add
-  photos to a job; `tech-comment` Comment on a job; `tech-hours` Log your hours; `tech-downtime` Record when the asset stopped and ran again;
-  `tech-ai-fill` Fill the completion sheet with AI; `tech-complete` Complete a job and record the cause; `tech-sign-off` Sign the job with
-  the person who asked for it; `tech-cancel` Cancel a job you cannot do; `tech-add-steps` Add steps or a checklist to a job; `tech-new-wo`
-  Create a work order on the phone.
+- **My jobs (16):** `tech-my-jobs` Find today's jobs; `tech-open-job` Open a job and read what to do; `tech-start-job` Start a job;
+  `tech-hold-job` Put a job on hold and carry on later; `tech-checklist` Fill in the checklist and readings; `tech-meter` Record a meter
+  reading; `tech-photos` Add photos to a job; `tech-comment` Comment on a job; `tech-hours` Log your hours; `tech-downtime` Record when the
+  asset stopped and ran again; `tech-ai-fill` Fill the completion sheet with AI; `tech-complete` Complete a job and record the cause;
+  `tech-sign-off` Sign the job with the person who asked for it; `tech-cancel` Cancel a job you cannot do; `tech-add-steps` Add steps or a
+  checklist to a job; `tech-new-wo` Create a work order on the phone.
 - **Parts and stock on the phone (6):** `tech-request-parts` Request parts for a job; `tech-parts-ready` Collect parts that are ready;
   `tech-find-part` Find a part and see its stock; `tech-units` Fit or remove a serial-numbered unit; `tech-receive` Receive delivered parts
   on the phone; `tech-count` Count stock on a count list.
 - **Scan, places and my day (4):** `tech-scan` Scan a QR label; `tech-report` Report a problem at an asset or place; `tech-nameplate` Read
   an asset's nameplate with the camera; `tech-my-day` Check your day and your hours.
-- **Safety: permits and lock-out (5):** `tech-safety-steps` Answer the safety steps before you start; `tech-permit` Check the permit before
-  you start; `tech-lock-apply` Put your lock on an isolation point; `tech-lock-check` Check a lock before you start; `tech-lock-remove` Take
-  your lock off and sign off.
-- **Qualifications, tools and crews (4):** `tech-my-qualifications` See your qualifications; `tech-tool-out` Check out a tool for a job;
-  `tech-tool-return` Return a tool; `tech-crew-hours` Log hours for your crew.
-- **Maps (2):** `tech-map` See your jobs on the map; `tech-gps` Set an asset's position from your phone.
-- **Renamed from the design:** guide 24, "Complete a job: symptom, cause and remedy", is `tech-complete` **Complete a job and record the
-  cause**: Demo Suit has failure codes but no symptom or remedy lists, so the guide shows symptom and remedy as optional.
+- **Safety: permits and lock-out (5):** `tech-safety-steps` Do the safety steps before you start; `tech-permit` Check the job's permit
+  before work; `tech-lock-apply` Put your lock on (lock-out); `tech-lock-check` Check the isolation before work; `tech-lock-remove` Remove
+  your lock and sign off.
+- **Qualifications, tools and crews (4):** `tech-my-qualifications` See your qualifications and when they end; `tech-tool-out` Check out a
+  tool for a job; `tech-tool-return` Return a tool; `tech-crew-hours` Log hours for your whole crew.
+- **Maps (2):** `tech-map` See your jobs on a map and open the nearest; `tech-gps` Save an asset's position from the phone's GPS.
+- **Renamed from the design (C34), 3 of 49:** the app does something other than the design's title says, so these guides follow the app.
+  - Guide 19, "Add photos and files to a job", is `tech-photos` **Add photos to a job**: the phone adds photos, not files.
+  - Guide 20, "Write or dictate a comment", is `tech-comment` **Comment on a job**: the comment box has no dictation of its own; the guide
+    points to the microphone on the phone's keyboard.
+  - Guide 24, "Complete a job: symptom, cause and remedy", is `tech-complete` **Complete a job and record the cause**: Demo Suit has failure
+    codes but no symptom or remedy lists, so the guide shows symptom and remedy as optional.
 
 ### For administrators and developers
 - **`scripts/help-shots.sh X.Y.Z [--only id,…]`** takes the help pictures in English and Arabic in its own Docker copy of CMX (compose project
@@ -71,7 +75,8 @@ The 49 guides of this release, all new:
   files once with `scripts/help-shots/record-tiles.mjs`.
 - **The guard** (`web/src/help/help.test.ts`, run by CI) fails when a screen has neither a guide nor an allowlist entry with a reason, when a
   guide names a route, anchor, label or guide that does not exist, when a language is missing or the Arabic is mostly English, when a
-  writing rule or a safety warning is missing, or when a picture is over 150 KB or all of them over 20 MB.
+  writing rule or a safety warning is missing, when a picture is over 150 KB or all of them over 20 MB, or when a What's new item holds
+  `**` or `[[` (What's new shows plain text).
 - **`release.sh`** refuses a release without `web/src/help/whats-new/X.Y.Z.json` or with help pictures of another version. **`--no-shots`**
   releases a patch with no screen change; its CHANGELOG section must then hold the line "Help screenshots: unchanged from X.Y.(Z-1)."
 - **The owner's help check:** `release.sh` writes "CMX X.Y.Z help to check.md" into the release's Drive folder, listing the new and changed

@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "What a job shows you", "ar": "ما تعرضه لك شاشة العمل" },
+  "title": { "en": "Open a job and read what to do", "ar": "افتح العمل واقرأ المطلوب منك" },
   "summary": {
     "en": "Open a job to see when it is due and what to do. It also shows its checklist, its parts and the buttons that start and finish it.",
     "ar": "افتح العمل لترى موعد استحقاقه والمطلوب فيه. وتعرض الشاشة أيضًا قائمة فحصه وقطعه، والأزرار التي تبدؤه بها وتنهيه."

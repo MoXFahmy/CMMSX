@@ -9,7 +9,7 @@
   "routes": ["/tech"],
   "permissions": ["workorders.view"],
   "offline": true,
-  "title": { "en": "See your jobs on the map", "ar": "اعرض أعمالك على الخريطة" },
+  "title": { "en": "See your jobs on a map and open the nearest", "ar": "اعرض أعمالك على الخريطة وافتح أقربها" },
   "summary": {
     "en": "See your jobs as pins on a map, and open the one nearest to you.",
     "ar": "اعرض أعمالك كدبابيس على الخريطة، وافتح أقربها إليك."

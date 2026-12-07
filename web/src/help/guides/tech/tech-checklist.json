@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Answer a job's checklist", "ar": "أجب عن قائمة فحص العمل" },
+  "title": { "en": "Fill in the checklist and readings", "ar": "املأ قائمة الفحص والقراءات" },
   "summary": {
     "en": "Go through the checklist step by step. Answer each check, type the readings and add the photos a step asks for.",
     "ar": "مرّ على قائمة الفحص خطوة بخطوة. أجب عن كل بند، واكتب القراءات، وأضف الصور التي تطلبها الخطوات."

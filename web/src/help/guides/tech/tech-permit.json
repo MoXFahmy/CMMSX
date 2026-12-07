@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Check the permit before you start", "ar": "تحقّق من التصريح قبل بدء العمل" },
+  "title": { "en": "Check the job's permit before work", "ar": "تحقّق من تصريح العمل قبل البدء" },
   "summary": {
     "en": "A job that needs a permit shows it on the job's safety card. Work only while the permit is issued and still valid.",
     "ar": "يظهر التصريح الذي يحتاجه العمل في بطاقة السلامة داخل العمل. اعمل فقط ما دام التصريح صادرًا وساريًا."

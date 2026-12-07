@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Answer the safety steps before you start", "ar": "أجب عن خطوات السلامة قبل بدء العمل" },
+  "title": { "en": "Do the safety steps before you start", "ar": "نفّذ خطوات السلامة قبل بدء العمل" },
   "summary": {
     "en": "Some jobs list safety steps that come before the work. Answer each one on the phone before you start the job.",
     "ar": "تتضمن بعض الأعمال خطوات سلامة تسبق العمل. أجب عن كل خطوة منها على الهاتف قبل أن تبدأ العمل."

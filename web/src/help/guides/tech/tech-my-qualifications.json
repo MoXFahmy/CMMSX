@@ -9,7 +9,7 @@
   "routes": ["/tech/qualifications"],
   "permissions": [],
   "offline": true,
-  "title": { "en": "See your qualifications", "ar": "اطّلع على مؤهلاتك" },
+  "title": { "en": "See your qualifications and when they end", "ar": "اطّلع على مؤهلاتك وموعد انتهائها" },
   "summary": {
     "en": "See the qualifications on record for you, and when each one ends.",
     "ar": "اطّلع على المؤهلات المسجّلة لك وموعد انتهاء كل منها."

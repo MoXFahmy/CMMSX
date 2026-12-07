@@ -9,7 +9,7 @@
   "routes": ["/tech/jobs/:id"],
   "permissions": ["workorders.execute"],
   "offline": true,
-  "title": { "en": "Check a lock before you start", "ar": "افحص القفل قبل بدء العمل" },
+  "title": { "en": "Check the isolation before work", "ar": "افحص العزل قبل بدء العمل" },
   "summary": {
     "en": "Prove that each locked point is safe before the work starts. Do the check the row names, then record it.",
     "ar": "تأكّد من أن كل نقطة مقفلة آمنة قبل بدء العمل. نفّذ الفحص المذكور في السطر، ثم سجّله."
