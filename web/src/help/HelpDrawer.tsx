@@ -1,11 +1,9 @@
 import { Anchor, Box, Button, Center, Divider, Drawer, Group, Loader, Paper, Stack, Text, Title, UnstyledButton } from '@mantine/core';
-import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconArrowRight, IconChevronLeft, IconChevronRight, IconPin } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '@/auth/AuthContext';
-import { PHONE_QUERY } from '@/components/breakpoints';
 import { LazyFailedInline } from '@/components/LazyBoundary';
 import { useHelpContent, useRetryHelp } from './content';
 import { GuideView } from './GuideView';
@@ -115,14 +113,15 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
 /**
  * The Drawer's props for the window. Always on the right: Mantine lays the drawer out with flexbox, which follows the page's dir="rtl", so
  * "right" is the end side in both languages, as PmPage's drawer is. On a desktop it sits beside the page without taking it over (no
- * overlay, no focus trap, the page scrolls and takes clicks), so someone can follow a guide on the screen it is about. On a phone-sized
- * window it covers the whole width (Mantine's Drawer has no fullScreen) and stays modal. Esc closes it either way: Mantine listens for
- * Escape on the window, focus trap or not (closeOnEscape is left on).
+ * overlay, no focus trap, the page scrolls and takes clicks), so someone can follow a guide on the screen it is about; Esc and giving focus
+ * back are then the shell's (shouldCloseHelp, panel.ts), since Mantine's Esc listens on the whole window and would also take an Esc meant
+ * for a field or a dialog on the page. On a phone-sized window it covers the whole width (Mantine's Drawer has no fullScreen) and stays
+ * modal, with Mantine's own Esc and focus return.
  */
 export function drawerProps(isPhone: boolean) {
   return isPhone
     ? { position: 'right', size: '100%' } as const
-    : { position: 'right', size: 420, withOverlay: false, trapFocus: false, lockScroll: false, closeOnClickOutside: false } as const;
+    : { position: 'right', size: 420, withOverlay: false, trapFocus: false, lockScroll: false, closeOnClickOutside: false, closeOnEscape: false } as const;
 }
 
 type ViewProps = {
@@ -140,13 +139,14 @@ type ViewProps = {
 
 /**
  * The drawer around its body: the title, and the loader or the failure message while there is no content. Only shell words show here
- * (help.menuItem, help.loadFailed): the help words come with the content.
+ * (help.menuItem, help.loadFailed): the help words come with the content. `data-help-drawer` on its root is how the shell tells focus
+ * inside the drawer from focus on the page (HELP_DRAWER in shell/panel.ts).
  */
 export function HelpDrawerView({ opened, onClose, isPhone, failed, onFailedClose, children, inPlace = false }: ViewProps) {
   const { t } = useTranslation();
   return (
     <Drawer
-      opened={opened} onClose={onClose} {...drawerProps(isPhone)} title={<Text fw={600}>{t('help.menuItem')}</Text>}
+      opened={opened} onClose={onClose} {...drawerProps(isPhone)} title={<Text fw={600}>{t('help.menuItem')}</Text>} data-help-drawer
       {...(inPlace ? { withinPortal: false, transitionProps: { duration: 0 } } : {})}
     >
       {failed && <LazyFailedInline message="help.loadFailed" onClose={onFailedClose} />}
@@ -161,14 +161,13 @@ export default function HelpDrawer() {
   const { pathname } = useLocation();
   const { me } = useAuth();
   const unseen = useHelpDot();
-  const isPhone = useMediaQuery(PHONE_QUERY) ?? false;
   const { data: content, isError } = useHelpContent();
   const retry = useRetryHelp();
   const perms = me?.permissions ?? null;
   useMarkRead(help.guideId);
   return (
     // Close on a failure forgets it, so the help loads again (the content never goes stale, so nothing else would try).
-    <HelpDrawerView opened={help.opened} onClose={help.close} isPhone={isPhone} failed={isError} onFailedClose={() => { retry(); help.close(); }}>
+    <HelpDrawerView opened={help.opened} onClose={help.close} isPhone={!help.panel} failed={isError} onFailedClose={() => { retry(); help.close(); }}>
       {content && (
         <HelpDrawerBody content={content} pathname={pathname} pinned={help.pinned} guideId={help.guideId} perms={perms} unseen={unseen}
           onOpenGuide={(id) => help.open(id ?? undefined)} onClose={help.close} />

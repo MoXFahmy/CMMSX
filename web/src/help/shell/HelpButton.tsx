@@ -15,7 +15,7 @@ export function HelpButton() {
   return (
     <Tooltip label={t('help.forThisScreen')} withArrow>
       <Indicator size={8} offset={7} color="red" disabled={!dot}>
-        <ActionIcon variant="subtle" color="gray" size="lg" data-help="shell.help" aria-label={dot ? t('help.forThisScreenNew') : t('help.forThisScreen')} onClick={() => help.open()}>
+        <ActionIcon variant="subtle" color="gray" size="lg" data-help="shell.help" aria-label={dot ? t('help.forThisScreenNew') : t('help.forThisScreen')} onClick={(e) => help.open(undefined, e.currentTarget)}>
           <IconHelp size={18} />
         </ActionIcon>
       </Indicator>

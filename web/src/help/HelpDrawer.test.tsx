@@ -2,6 +2,7 @@ import i18n from '@/i18n';
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
 import { drawerProps, HelpDrawerBody, HelpDrawerView } from './HelpDrawer';
+import { HELP_DRAWER } from './shell/panel';
 import type { Guide, HelpContent, Kind } from './types';
 import enWords from './words/en.json';
 import { registerHelpWords } from './registerWords';
@@ -107,14 +108,24 @@ describe('the drawer around the body (fix round 1)', () => {
   });
 
   it('leaves the page usable on a desktop (no overlay, no focus trap, no scroll lock, clicks reach the page), and covers a phone-sized window', () => {
-    expect(drawerProps(false)).toEqual({ position: 'right', size: 420, withOverlay: false, trapFocus: false, lockScroll: false, closeOnClickOutside: false });
+    expect(drawerProps(false)).toEqual({
+      position: 'right', size: 420, withOverlay: false, trapFocus: false, lockScroll: false, closeOnClickOutside: false, closeOnEscape: false,
+    });
     expect(drawerProps(true)).toEqual({ position: 'right', size: '100%' });
     expect(view()).not.toContain('mantine-Drawer-overlay');
     expect(view({ isPhone: true })).toContain('mantine-Drawer-overlay');
   });
 
-  it('keeps Esc (D26): closeOnEscape is left at Mantine\'s default, whose window listener needs no focus trap', () => {
-    for (const phone of [false, true]) expect(drawerProps(phone)).not.toHaveProperty('closeOnEscape');
+  it('leaves Esc to the shell beside the page (shouldCloseHelp) and to Mantine on a phone-sized window (fix round 2)', () => {
+    expect(drawerProps(false).closeOnEscape).toBe(false);
+    expect(drawerProps(true)).not.toHaveProperty('closeOnEscape');
+  });
+
+  it('marks its root, around its dialog, so the shell can tell focus inside it from focus on the page', () => {
+    expect(HELP_DRAWER).toBe('[data-help-drawer]');
+    const html = view();
+    expect(html).toMatch(/<div[^>]*data-help-drawer="true"/);
+    expect(html.indexOf('data-help-drawer')).toBeLessThan(html.indexOf('role="dialog"'));
   });
 
   it('titles itself with the shell word and shows a loader until the content is there', () => {
