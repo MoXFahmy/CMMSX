@@ -98,6 +98,27 @@ describe('help search: synonyms (test 9)', () => {
   });
 });
 
+describe('help search: Arabic plural work orders', () => {
+  const plural = buildIndex(content('ar', [
+    { id: 'wo-singular', title: 'أمر العمل' },
+    { id: 'other-guide', title: 'تصريح دخول' },
+  ]), t);
+  it('"اوامر العمل" returns the work-order guide first, as a full match', () => {
+    const r = searchHelp(plural, 'اوامر العمل');
+    expect(ids(r.full)).toEqual(['wo-singular']);
+    expect(r.partial).toEqual([]);
+  });
+  it('hamza, marks and tatweel give the same first result', () => {
+    const first = (q: string) => searchHelp(plural, q).full[0]?.id;
+    expect(first('أوامر العمل')).toBe('wo-singular');
+    expect(first('أوامرُ العمــل')).toBe('wo-singular');
+  });
+  it('"أوامر شراء" finds a purchase order guide', () => {
+    const po = buildIndex(content('ar', [{ id: 'po-ar', title: 'أمر شراء' }, { id: 'x', title: 'تصريح' }]), t);
+    expect(ids(searchHelp(po, 'أوامر شراء').full)).toEqual(['po-ar']);
+  });
+});
+
 describe('help search: prefix and typos (test 10)', () => {
   it('a one-letter typo of a 5+ letter word matches at 0.6', () => {
     expect(find(en, 'maintenence')).toEqual(expect.arrayContaining(['pm-schedule', 'meter-reading']));
