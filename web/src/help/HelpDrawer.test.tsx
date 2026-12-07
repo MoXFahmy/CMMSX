@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
+import { DRAWER_DIALOG, SEARCH_FIELD } from './drawerPanel';
 import { drawerProps, HelpDrawerBody, HelpDrawerView } from './HelpDrawer';
 import { HELP_DRAWER } from './shell/panel';
 import type { Guide, HelpContent, Kind } from './types';
@@ -116,16 +117,24 @@ describe('the drawer around the body (fix round 1)', () => {
     expect(view({ isPhone: true })).toContain('mantine-Drawer-overlay');
   });
 
-  it('leaves Esc to the shell beside the page (shouldCloseHelp) and to Mantine on a phone-sized window (fix round 2)', () => {
+  it('leaves Esc to its own listener beside the page (drawerPanel.ts) and to Mantine on a phone-sized window (fix rounds 2 and 4)', () => {
     expect(drawerProps(false).closeOnEscape).toBe(false);
     expect(drawerProps(true)).not.toHaveProperty('closeOnEscape');
   });
 
-  it('marks its root, around its dialog, so the shell can tell focus inside it from focus on the page', () => {
+  it('marks its root, around its dialog, so focus inside it can be told from focus on the page', () => {
     expect(HELP_DRAWER).toBe('[data-help-drawer]');
     const html = view();
     expect(html).toMatch(/<div[^>]*data-help-drawer="true"/);
     expect(html.indexOf('data-help-drawer')).toBeLessThan(html.indexOf('role="dialog"'));
+  });
+
+  it('has the two places focus moves to when it opens beside the page: the search field on This screen, else its dialog (fix round 4)', () => {
+    // FocusOnOpen finds them by these selectors (drawerPanel.test.ts has the choice between them).
+    expect(body('/settings/users')).toMatch(/<input[^>]*data-help="help\.search"/);
+    expect(SEARCH_FIELD).toBe('input[data-help="help.search"]');
+    expect(view()).toMatch(/<section[^>]*role="dialog"[^>]*tabindex="-1"|<section[^>]*tabindex="-1"[^>]*role="dialog"/);
+    expect(DRAWER_DIALOG).toBe('section[role=dialog]');
   });
 
   it('titles itself with the shell word and shows a loader until the content is there', () => {

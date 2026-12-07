@@ -26,8 +26,28 @@ describe('a step picture (Shot.tsx, fix round 1)', () => {
   it('opens the picture full size from one small button of its own: no div inside it, and its own name', () => {
     const [zoom, ...others] = buttons(html);
     expect(others).toEqual([]);
-    expect(zoom.tag).toContain('aria-label="Show the picture full size"');
     expect(zoom.inner).not.toMatch(/<div\b/);
+  });
+
+  it('names the button with the step\'s number, so each picture\'s button is told apart (fix round 4)', () => {
+    expect(buttons(html)[0].tag).toContain('aria-label="Show the picture of step 1 full size"');
+    const third = renderHtml(<Shot shot={SHOT} n={3} alt={STEP} dir="ltr" />);
+    expect(buttons(third)[0].tag).toContain('aria-label="Show the picture of step 3 full size"');
+  });
+
+  it('puts the button below the picture, never over it where it could hide a highlighted control (fix round 4)', () => {
+    const imgAt = html.indexOf('<img');
+    const imgBox = html.lastIndexOf('<div', imgAt);
+    const boxEnd = html.indexOf('</div>', imgAt); // the picture's box holds the picture and its highlight only
+    expect(html.indexOf('<button')).toBeGreaterThan(boxEnd);
+    expect(html.slice(imgBox, boxEnd)).not.toContain('<button');
+    expect(buttons(html)[0].tag).not.toMatch(/position:\s*absolute/);
+  });
+
+  it('lets a mouse click on the picture open it too, without putting the picture in the tab order (fix round 4)', () => {
+    const img = html.match(/<img\b[^>]*>/)![0];
+    expect(img).toContain('cursor:zoom-in');
+    expect(img).not.toMatch(/tabindex|role=/);
   });
 
   it('shows no button for a picture this build does not carry', () => {

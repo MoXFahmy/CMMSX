@@ -33,7 +33,7 @@
   "noGuide": "No guide for this screen yet.",
   "openFullPage": "Open full page",
   "pictureMissing": "Picture not on this phone yet",
-  "fullSize": "Show the picture full size",
+  "fullSizeStep": "Show the picture of step {{n}} full size",
   "requester": "Requester",
   "hint": {
     "job": "Open a job first",

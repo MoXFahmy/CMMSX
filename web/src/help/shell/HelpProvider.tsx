@@ -4,8 +4,8 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useM
 import { PHONE_QUERY } from '@/components/breakpoints';
 import { LazyBoundary } from '@/components/LazyBoundary';
 import i18n from '@/i18n';
-import { shouldCloseHelp, shouldOpenHelp, type KeyTarget } from './keys';
-import { focusOnClose, HELP_DRAWER, openerFor, OTHER_OPEN, otherOpen } from './panel';
+import { shouldOpenHelp, type KeyTarget } from './keys';
+import { HELP_DRAWER, openerFor } from './panel';
 
 export type HelpApi = {
   /**
@@ -21,10 +21,12 @@ export type HelpApi = {
   pinned: string | null;
   variant: 'desktop' | 'phone';
   /**
-   * True while the drawer sits beside the page (a desktop window wider than a phone): Esc and giving focus back are the shell's then. False
-   * on a phone-sized window, where the drawer is a full-width modal and Mantine does both.
+   * True while the drawer sits beside the page (a desktop window wider than a phone): the drawer then moves focus in, closes on Esc and gives
+   * focus back itself (drawerPanel.ts). False on a phone-sized window, where the drawer is a full-width modal and Mantine does all three.
    */
   panel: boolean;
+  /** The element that opened help, kept after it shuts; the drawer gives focus back to it. */
+  opener(): HTMLElement | null;
 };
 
 const HelpContext = createContext<HelpApi | null>(null);
@@ -36,9 +38,8 @@ const TechHelpSheet = lazy(() => import('../tech/TechHelpSheet'));
 const inHelp = (el: Element) => el.closest(HELP_DRAWER) !== null;
 
 /**
- * The help shell (in the first load): the open state, the `?` / F1 key on the whole window and, once help has been opened, the lazy drawer
- * (desktop) or bottom sheet (phone). For the drawer beside the page, Esc (shouldCloseHelp) and giving focus back to the opener are here
- * too; on a phone-sized window they are Mantine's.
+ * The help shell (in the first load): the open state, the `?` / F1 key on the whole window, the element that opened help and, once help has
+ * been opened, the lazy drawer (desktop) or bottom sheet (phone). Esc and focus for the drawer beside the page load with the drawer.
  */
 export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phone'; children: ReactNode }) {
   const [opened, setOpened] = useState(false);
@@ -48,9 +49,8 @@ export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phon
   const client = useQueryClient();
   const phoneSized = useMediaQuery(PHONE_QUERY) ?? false;
   const panel = variant === 'desktop' && !phoneSized;
-  // What the key handler and close() read without re-subscribing: open or not, beside the page or not, and the element that opened help.
-  const now = useRef<{ opened: boolean; panel: boolean; opener: HTMLElement | null }>({ opened: false, panel, opener: null });
-  useEffect(() => { now.current.panel = panel; }, [panel]);
+  // What open() and the drawer read without re-subscribing: open or not, and the element that opened help.
+  const now = useRef<{ opened: boolean; opener: HTMLElement | null }>({ opened: false, opener: null });
   const open = useCallback((id?: string, from?: HTMLElement | null) => {
     const s = now.current;
     const active = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -64,39 +64,28 @@ export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phon
     // when help opens (D2): content.ts and the language module stay out of the first load. A failure here shows in the drawer.
     void import('../content').then((m) => m.prefetchHelp(client, i18n.language)).catch(() => { /* the drawer's own query reports it */ });
   }, [client]);
-  /** Shuts help; beside the page, focus goes back to the opener when it was in help (`fromHelp`, or as found) or nowhere. */
-  const shut = useCallback((fromHelp: boolean) => {
-    const s = now.current;
-    const back = s.opened && s.panel;
-    s.opened = false;
-    setOpened(false);
-    if (back) {
-      const active = document.activeElement;
-      focusOnClose(s.opener, fromHelp || !active || active === document.body || inHelp(active))?.focus();
-    }
-    s.opener = null;
-  }, []);
-  const close = useCallback(() => shut(false), [shut]);
-  // Close on the failure alert also unloads the lazy part, so a file that failed is tried again only when help is opened again.
-  const dismissFailure = useCallback(() => { shut(true); setLoaded(false); }, [shut]);
+  const opener = useCallback(() => now.current.opener, []);
+  const close = useCallback(() => { now.current.opened = false; setOpened(false); }, []);
+  // Close on the failure alert also unloads the lazy part, so a file that failed is tried again only when help is opened again. The drawer
+  // that would give focus back never loaded, so the opener gets it from here.
+  const dismissFailure = useCallback(() => {
+    close();
+    setLoaded(false);
+    const back = now.current.opener;
+    if (back?.isConnected) back.focus();
+  }, [close]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target instanceof Element ? e.target : null;
-      const target = el as unknown as KeyTarget;
+      const target = (e.target instanceof Element ? e.target : null) as unknown as KeyTarget;
       if (shouldOpenHelp({ key: e.key, code: e.code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, target })) {
         if (e.key === 'F1') e.preventDefault(); // the browser's own help
         open();
-        return;
       }
-      if (e.key !== 'Escape') return;
-      const s = now.current;
-      const state = { panelOpen: s.opened && s.panel, inHelp: el !== null && inHelp(el), otherOpen: otherOpen(document.querySelectorAll(OTHER_OPEN)) };
-      if (shouldCloseHelp({ key: e.key, isComposing: e.isComposing, target }, state)) close();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, close]);
-  const api = useMemo<HelpApi>(() => ({ open, close, opened, guideId, pinned, variant, panel }), [open, close, opened, guideId, pinned, variant, panel]);
+  }, [open]);
+  const api = useMemo<HelpApi>(() => ({ open, close, opened, guideId, pinned, variant, panel, opener }), [open, close, opened, guideId, pinned, variant, panel, opener]);
   return (
     <HelpContext.Provider value={api}>
       {children}

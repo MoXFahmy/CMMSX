@@ -6,6 +6,7 @@ import { Link, useLocation } from 'react-router';
 import { useAuth } from '@/auth/AuthContext';
 import { LazyFailedInline } from '@/components/LazyBoundary';
 import { useHelpContent, useRetryHelp } from './content';
+import { FocusOnOpen, usePanelKeys } from './drawerPanel';
 import { GuideView } from './GuideView';
 import { suggestedPath } from './paths';
 import { useMarkRead, useReadIds } from './reads';
@@ -113,9 +114,9 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
 /**
  * The Drawer's props for the window. Always on the right: Mantine lays the drawer out with flexbox, which follows the page's dir="rtl", so
  * "right" is the end side in both languages, as PmPage's drawer is. On a desktop it sits beside the page without taking it over (no
- * overlay, no focus trap, the page scrolls and takes clicks), so someone can follow a guide on the screen it is about; Esc and giving focus
- * back are then the shell's (shouldCloseHelp, panel.ts), since Mantine's Esc listens on the whole window and would also take an Esc meant
- * for a field or a dialog on the page. On a phone-sized window it covers the whole width (Mantine's Drawer has no fullScreen) and stays
+ * overlay, no focus trap, the page scrolls and takes clicks), so someone can follow a guide on the screen it is about; moving focus in, Esc
+ * and giving focus back are then the drawer's own (drawerPanel.ts), since Mantine's Esc listens on the whole window and would also take an
+ * Esc meant for a field or a dialog on the page. On a phone-sized window it covers the whole width (Mantine's Drawer has no fullScreen) and stays
  * modal, with Mantine's own Esc and focus return.
  */
 export function drawerProps(isPhone: boolean) {
@@ -139,8 +140,8 @@ type ViewProps = {
 
 /**
  * The drawer around its body: the title, and the loader or the failure message while there is no content. Only shell words show here
- * (help.menuItem, help.loadFailed): the help words come with the content. `data-help-drawer` on its root is how the shell tells focus
- * inside the drawer from focus on the page (HELP_DRAWER in shell/panel.ts).
+ * (help.menuItem, help.loadFailed): the help words come with the content. `data-help-drawer` on its root is how focus inside the drawer is
+ * told from focus on the page (HELP_DRAWER in shell/panel.ts). Beside the page, FocusOnOpen moves focus in each time it opens.
  */
 export function HelpDrawerView({ opened, onClose, isPhone, failed, onFailedClose, children, inPlace = false }: ViewProps) {
   const { t } = useTranslation();
@@ -149,6 +150,7 @@ export function HelpDrawerView({ opened, onClose, isPhone, failed, onFailedClose
       opened={opened} onClose={onClose} {...drawerProps(isPhone)} title={<Text fw={600}>{t('help.menuItem')}</Text>} data-help-drawer
       {...(inPlace ? { withinPortal: false, transitionProps: { duration: 0 } } : {})}
     >
+      {!isPhone && <FocusOnOpen />}
       {failed && <LazyFailedInline message="help.loadFailed" onClose={onFailedClose} />}
       {children ?? (!failed && <Center py="xl"><Loader size="sm" /></Center>)}
     </Drawer>
@@ -165,6 +167,7 @@ export default function HelpDrawer() {
   const retry = useRetryHelp();
   const perms = me?.permissions ?? null;
   useMarkRead(help.guideId);
+  usePanelKeys({ opened: help.opened, panel: help.panel, close: help.close, opener: help.opener });
   return (
     // Close on a failure forgets it, so the help loads again (the content never goes stale, so nothing else would try).
     <HelpDrawerView opened={help.opened} onClose={help.close} isPhone={!help.panel} failed={isError} onFailedClose={() => { retry(); help.close(); }}>
