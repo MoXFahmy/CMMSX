@@ -1,6 +1,7 @@
 {
   "technician": ["start-technician", "tech-sign-in", "tech-fingerprint", "tech-two-step", "tech-language", "tech-offline", "tech-shared-phone", "tech-help",
-    "tech-my-jobs", "tech-open-job", "tech-start-job", "tech-hold-job", "tech-checklist", "tech-meter", "tech-photos", "tech-comment"],
+    "tech-my-jobs", "tech-open-job", "tech-start-job", "tech-hold-job", "tech-checklist", "tech-meter", "tech-photos", "tech-comment",
+    "tech-hours", "tech-downtime", "tech-ai-fill", "tech-complete", "tech-sign-off", "tech-cancel", "tech-add-steps", "tech-new-wo"],
   "engineer": ["start-engineer", "help-use-help"],
   "storekeeper": ["start-storekeeper", "tech-sign-in", "tech-two-step", "tech-language", "tech-offline", "tech-help"],
   "admin": ["start-admin", "help-use-help"]

@@ -113,7 +113,6 @@
   {"screen": "/tech/day", "reason": "Help 1 guide task writes the guide for this screen."},
   {"screen": "/tech/nameplate-reading/:id", "reason": "Help 1 guide task writes the guide for this screen."},
   {"screen": "/tech/nameplate/:assetId", "reason": "Help 1 guide task writes the guide for this screen."},
-  {"screen": "/tech/new-work-order", "reason": "Help 1 guide task writes the guide for this screen."},
   {"screen": "/tech/parts/:id", "reason": "Help 1 guide task writes the guide for this screen."},
   {"screen": "/tech/qualifications", "reason": "Help 1 guide task writes the guide for this screen."},
   {"screen": "/tech/receive", "reason": "Help 1 guide task writes the guide for this screen."},

@@ -44,12 +44,21 @@ const CATALOGUE: Row[] = [
   { n: 18, id: 'tech-meter', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['meters.record'], user: 'technician' },
   { n: 19, id: 'tech-photos', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
   { n: 20, id: 'tech-comment', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 21, id: 'tech-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 22, id: 'tech-downtime', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 23, id: 'tech-ai-fill', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 24, id: 'tech-complete', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 25, id: 'tech-sign-off', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 26, id: 'tech-cancel', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.close'], user: 'engineer' },
+  { n: 27, id: 'tech-add-steps', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 28, id: 'tech-new-wo', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/new-work-order'], permissions: ['workorders.create'], user: 'technician' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
 const PATHS: Record<PathRole, string[]> = {
   technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help',
-    'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment'],
+    'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment',
+    'tech-hours', 'tech-downtime', 'tech-ai-fill', 'tech-complete', 'tech-sign-off', 'tech-cancel', 'tech-add-steps', 'tech-new-wo'],
   engineer: ['start-engineer', 'help-use-help'],
   storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help'],
   admin: ['start-admin', 'help-use-help'],

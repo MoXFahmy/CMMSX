@@ -61,7 +61,7 @@ export function JobPage() {
   const photoInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
 
-  if (!job) return <Stack><Anchor onClick={() => navigate('/tech')}>{t('tech.back')}</Anchor><Text c="dimmed">{t('tech.jobGone')}</Text></Stack>;
+  if (!job) return <Stack><Anchor onClick={() => navigate('/tech')}>{t('tech.back')}</Anchor><Text data-help="tech.job.gone" c="dimmed">{t('tech.jobGone')}</Text></Stack>;
   const change = (type: string, payload: unknown) => add({ type, workOrderId: job.id, payload });
   // Safety steps first (0.13.0): the work doesn't start until they are answered.
   const safetyBlocked = safetyOpen(job.tasks, null).some((s) => !s.assetId);
@@ -175,7 +175,7 @@ export function JobPage() {
       <Card withBorder p="sm" data-help="tech.job.hours">
         <Group justify="space-between" mb={6}>
           <Text fw={600}>{t('tech.myHours')} · {hoursText(job.myLabor.reduce((a, l) => a + l.hours + l.overtimeHours, 0))}</Text>
-          <Button size="sm" variant="light" leftSection={<IconClock size={16} />} onClick={() => setHoursOpen(true)}>{t('tech.logHours')}</Button>
+          <Button data-help="tech.job.log-hours" size="sm" variant="light" leftSection={<IconClock size={16} />} onClick={() => setHoursOpen(true)}>{t('tech.logHours')}</Button>
         </Group>
         {job.myLabor.map((l, i) => <Text key={i} fz="sm">{fmtDate(l.workDate)} · {hoursText(l.hours)}{l.overtimeHours ? ` + ${hoursText(l.overtimeHours)} ${t('unit.overtime')}` : ''}{l.notes ? ` · ${l.notes}` : ''}</Text>)}
       </Card>

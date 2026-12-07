@@ -36,8 +36,8 @@ export function StopCard({ job }: { job: TechJob }) {
       <Group justify="space-between">
         <Text fz="sm">{down ? t('techJob.downSince', { when: fmtDateTime(down) }) : t('techJob.running')}</Text>
         {down
-          ? <Button size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
-          : <Button size="xs" color="red" variant="light" leftSection={<IconHandStop size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.start'); }}>{t('techJob.assetStopped')}</Button>}
+          ? <Button data-help="tech.downtime.back" size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
+          : <Button data-help="tech.downtime.stop" size="xs" color="red" variant="light" leftSection={<IconHandStop size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.start'); }}>{t('techJob.assetStopped')}</Button>}
       </Group>
       <Modal opened={!!action} onClose={() => setAction(null)} title={action === 'downtime.end' ? t('techJob.backRunning') : t('techJob.assetStopped')}>
         <Stack>
@@ -81,7 +81,7 @@ export function JobActions({ job }: { job: TechJob }) {
       {bundle?.can?.cancel && <Button data-help="tech.job.cancel" size="xs" variant="subtle" color="red" leftSection={<IconX size={14} />} onClick={() => (cancelBlocked(job) ? notifyError(new Error(t('tech.safety.cancelBlocked'))) : setCancelling(true))}>{t('techJob.cancelJob')}</Button>}
       <Modal opened={checklist} onClose={() => setChecklist(false)} title={t('techJob.addChecklist')}>
         <Stack>
-          <Select label={t('techJob.pmTask')} searchable data={pmTasks.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} value={task} onChange={setTask}
+          <Select data-help="tech.add-steps.task" label={t('techJob.pmTask')} searchable data={pmTasks.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} value={task} onChange={setTask}
             filter={placeFilter(new Map(pmTasks.map((p) => [p.id, p.otherName])))} />
           {task && <Stack gap={2}>{pmTasks.find((p) => p.id === task)?.steps.map((s, i) => <Text key={i} fz="sm">{i + 1}. {s}</Text>)}</Stack>}
           <Button data-help="tech.add-steps.save" disabled={!task} onClick={() => { void send('tasks.fromPm', { pmTaskId: task }); setChecklist(false); setTask(null); }}>{t('techJob.addSteps')}</Button>

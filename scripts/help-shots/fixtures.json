@@ -145,5 +145,144 @@
       "dueDate": "2026-05-12"
     },
     "field": "id"
+  },
+  "tech-hours-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the filters on the air handling unit", "ar": "غيّر فلاتر وحدة مناولة الهواء" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-downtime-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09002",
+      "name": { "en": "Wash pump", "ar": "مضخة الغسيل" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-downtime-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repair the leaking seal on the wash pump", "ar": "أصلح مانع التسرب في مضخة الغسيل" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-downtime-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-ai-fill-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the noisy belt on the cooling water pump", "ar": "أصلح صوت السير في مضخة مياه التبريد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-complete-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the leaking air hose on the compressor", "ar": "أصلح خرطوم الهواء المسرّب في الضاغط" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-sign-off-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the cold room door that does not close", "ar": "أصلح باب غرفة التبريد الذي لا يُغلق" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-cancel-engineer": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "M001" }, "pick": "first", "field": "id" },
+  "tech-cancel-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fit a new lamp at the old store entrance", "ar": "ركّب مصباحًا جديدًا عند مدخل المخزن القديم" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{tech-cancel-engineer}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-add-steps-task": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-BELT",
+      "name": { "en": "Conveyor belt check", "ar": "فحص سير الناقل" },
+      "stepDetails": [
+        { "description": { "en": "Check the belt for cracks and wear.", "ar": "افحص السير بحثًا عن تشققات أو تآكل." }, "type": "Check" },
+        { "description": { "en": "Check the belt tension.", "ar": "افحص شدّ السير." }, "type": "Check" },
+        { "description": { "en": "Clean the rollers and the frame.", "ar": "نظّف البكرات والهيكل." }, "type": "Check" }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-add-steps-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the packing line conveyor", "ar": "اعمل صيانة لسير خط التعبئة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-new-wo-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09003",
+      "name": { "en": "Workshop extractor fan", "ar": "مروحة شفط الورشة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Low",
+      "warrantyType": "None"
+    },
+    "field": "id"
   }
 }

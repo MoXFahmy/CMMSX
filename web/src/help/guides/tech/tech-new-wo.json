@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "tech-new-wo",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/new-work-order"],
+  "permissions": ["workorders.create"],
+  "offline": true,
+  "title": { "en": "Create a work order on the phone", "ar": "أنشئ أمر عمل من الهاتف" },
+  "summary": {
+    "en": "Raise a work order for a fault you found, even offline. It is assigned to you.",
+    "ar": "أنشئ أمر عمل لعطل وجدته، حتى بلا شبكة، ويُسند إليك تلقائيًا."
+  },
+  "keywords": {
+    "en": ["new work order", "create", "raise", "report", "fault", "new job", "work order", "add job"],
+    "ar": ["أمر عمل جديد", "إنشاء", "فتح أمر عمل", "بلاغ", "عطل", "عمل جديد", "أمر عمل", "شغلانة جديدة"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.jobs.new",
+      "text": { "en": "Tap **[[techJob.newWorkOrder]]** at the end of **[[tech.myJobs]]**.",
+                "ar": "اضغط **[[techJob.newWorkOrder]]** في آخر قائمة **[[tech.myJobs]]**." } },
+    { "shot": "filled", "anchor": "tech.new-wo.what",
+      "text": { "en": "Write the work in a few words under **[[techJob.whatToDo]]**.",
+                "ar": "اكتب المطلوب بكلمات قليلة في خانة **[[techJob.whatToDo]]**." } },
+    { "shot": "filled",
+      "text": { "en": "Change **[[priority.label]]** if the work cannot wait.",
+                "ar": "غيّر **[[priority.label]]** إن كان العمل لا يحتمل التأجيل." } },
+    { "shot": "filled", "anchor": "tech.new-wo.asset",
+      "text": { "en": "Choose the asset under **[[wo.asset]]**. With no asset, choose a **[[wo.location]]** instead.",
+                "ar": "اختر الأصل من قائمة **[[wo.asset]]**، وإن لم يكن هناك أصل فاختر **[[wo.location]]** بدلًا منه." } },
+    { "shot": "filled", "anchor": "tech.new-wo.create",
+      "text": { "en": "Tap **[[techJob.createWorkOrder]]**.",
+                "ar": "اضغط **[[techJob.createWorkOrder]]**." } },
+    { "shot": "created", "anchor": "tech.nav.jobs", "note": "info",
+      "text": { "en": "The work order is saved on the phone and syncs later. Then it shows on **[[tech.myJobs]]**, assigned to you.",
+                "ar": "يُحفظ أمر العمل على الهاتف ويُرسل لاحقًا، ثم يظهر في **[[tech.myJobs]]** مسندًا إليك." } }
+  ],
+  "related": ["tech-my-jobs", "tech-start-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "asset": "tech-new-wo-asset" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["scroll", "tech.jobs.new"]] },
+      { "id": "filled", "do": [
+        ["click", "tech.jobs.new"],
+        ["fill", "tech.new-wo.what", { "en": "Fix the noisy extractor fan", "ar": "أصلح صوت مروحة الشفط" }],
+        ["select", "tech.new-wo.asset", { "en": "AST-09003 · Workshop extractor fan", "ar": "AST-09003 · مروحة شفط الورشة" }]
+      ] },
+      { "id": "created", "do": [["click", "tech.new-wo.create"], ["wait", "tech.jobs.search"]] }
+    ]
+  }
+}

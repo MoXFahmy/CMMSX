@@ -32,7 +32,7 @@
       "text": { "en": "Your comment shows under the box. It is saved on the phone and syncs later.",
                 "ar": "يظهر تعليقك أسفل المربع، ويُحفظ على الهاتف ويُرسل لاحقًا." } }
   ],
-  "related": ["tech-photos", "tech-offline", "tech-open-job"],
+  "related": ["tech-hours", "tech-photos", "tech-offline", "tech-open-job"],
   "capture": {
     "user": "technician",
     "fixtures": { "job": "tech-comment-wo" },

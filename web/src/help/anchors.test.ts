@@ -18,14 +18,14 @@ const TECH_ANCHORS = [
   // The job
   'tech.job.status', 'tech.job.notes', 'tech.job.docs', 'tech.job.start', 'tech.job.finish', 'tech.job.hold', 'tech.job.complete', 'tech.job.checklist',
   'tech.job.photos', 'tech.job.camera', 'tech.job.pick-photo', 'tech.job.comment', 'tech.job.hours', 'tech.job.downtime', 'tech.job.actions', 'tech.job.cancel',
-  'tech.job.add-steps', 'tech.job.parts', 'tech.job.tools',
+  'tech.job.add-steps', 'tech.job.parts', 'tech.job.tools', 'tech.job.log-hours', 'tech.job.gone',
   // The job's dialogs
   'tech.checklist.first-ok', 'tech.checklist.reading', 'tech.checklist.photo', 'tech.safety.steps', 'tech.safety.first-ok',
   'tech.hold.reason', 'tech.hold.save', 'tech.comment.text', 'tech.comment.send', 'tech.hours.hours', 'tech.hours.crew', 'tech.hours.save',
-  'tech.downtime.when', 'tech.downtime.save',
+  'tech.downtime.stop', 'tech.downtime.back', 'tech.downtime.when', 'tech.downtime.save',
   'tech.complete.ai', 'tech.complete.ai-ticks', 'tech.complete.work-done', 'tech.complete.cause', 'tech.complete.code', 'tech.complete.dictate',
   'tech.complete.my-signature', 'tech.complete.their-signature', 'tech.complete.signer', 'tech.complete.send',
-  'tech.cancel.reason', 'tech.cancel.save', 'tech.add-steps.save',
+  'tech.cancel.reason', 'tech.cancel.save', 'tech.add-steps.task', 'tech.add-steps.save',
   // Safety
   'tech.safety.section', 'tech.safety.permit', 'tech.safety.apply', 'tech.safety.lock-number', 'tech.safety.apply-save', 'tech.safety.verify', 'tech.safety.remove',
   'tech.safety.remove-save', 'tech.safety.sign-off', 'tech.safety.signature',

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "tech-ai-fill",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Fill the completion sheet with AI", "ar": "املأ نموذج الإكمال بالذكاء الاصطناعي" },
+  "summary": {
+    "en": "Type a few rough notes, and AI writes the work done and the cause for you. Check what it wrote before you complete.",
+    "ar": "اكتب ملاحظات قصيرة، فيكتب الذكاء الاصطناعي العمل المنجز والسبب. راجع ما كتبه قبل الإكمال."
+  },
+  "keywords": {
+    "en": ["AI", "fill with AI", "artificial intelligence", "completion", "work done", "cause", "notes", "report", "dictate", "assistant"],
+    "ar": ["الذكاء الاصطناعي", "املأ بالذكاء الاصطناعي", "ذكاء اصطناعي", "إكمال", "العمل المنجز", "السبب", "ملاحظات", "تقرير", "إملاء", "مساعد"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.finish",
+      "text": { "en": "Tap **[[tech.finishJob]]** when the work is done.",
+                "ar": "اضغط **[[tech.finishJob]]** عند انتهاء العمل." } },
+    { "shot": "notes", "anchor": "tech.complete.work-done",
+      "text": { "en": "Type short notes under **[[tech.workDone]]**: what you found and what you did. Rough words are fine.",
+                "ar": "اكتب ملاحظات قصيرة في خانة **[[tech.workDone]]** عمّا وجدته وما فعلته، ولا بأس بالكلمات المختصرة." } },
+    { "shot": "notes", "anchor": "tech.complete.ai",
+      "text": { "en": "Tap **[[tech.fillWithAi]]**. It needs a connection, and shows only when your organization has switched AI on.",
+                "ar": "اضغط **[[tech.fillWithAi]]**. يحتاج الزر إلى اتصال، ولا يظهر إلا إذا فعّلت مؤسستك الذكاء الاصطناعي." } },
+    { "shot": "filled", "anchor": "tech.complete.work-done", "note": "tip",
+      "text": { "en": "Check each field AI filled before you send the job. Correct anything it got wrong.",
+                "ar": "راجع كل خانة ملأها الذكاء الاصطناعي قبل إرسال العمل، وصحّح ما أخطأ فيه." } },
+    { "shot": "filled", "anchor": "tech.complete.ai-ticks",
+      "text": { "en": "Untick the hours AI suggests if they are wrong. Ticked hours are logged when you complete the job.",
+                "ar": "أزل العلامة عن الساعات التي يقترحها الذكاء الاصطناعي إن كانت خاطئة، فالساعات المعلَّمة تُسجَّل عند إكمال العمل." } }
+  ],
+  "related": ["tech-complete", "tech-hours", "tech-comment", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-ai-fill-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.finish"]] },
+      { "id": "notes", "do": [["click", "tech.job.finish"], ["fill", "tech.complete.work-done", {
+        "en": "belt worn, slipping. changed belt, set tension. ran 10 min ok",
+        "ar": "السير متآكل وينزلق. غيّرت السير وضبطت الشد. شغّلتها 10 دقائق بلا مشكلة"
+      }]] },
+      { "id": "filled", "do": [["click", "tech.complete.ai"], ["wait", "tech.complete.ai-ticks"]] }
+    ]
+  }
+}
