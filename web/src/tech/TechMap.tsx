@@ -67,6 +67,15 @@ export default function TechMap({ styleUrl, online, h = 360, jobs = NO_JOBS, wal
   }, [lib]);
   useEffect(() => { if (online && lib === 'failed') setLib('loading'); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Help pictures (0.43.0): the map is marked once MapLibre has drawn it with its tiles, so a picture never shows an empty grid.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (!map) return;
+    const onIdle = () => setDrawn(true);
+    map.on('idle', onIdle);
+    return () => { map.off('idle', onIdle); };
+  }, [map]);
+
   const walkLine = useMemo(() => lineSource('walk', [...(fix ? [fix] : []), ...walk.map((s) => s.point)]), [fix, walk]);
   const work = useMemo(() => workSource(jobs.map((j): WorkPointRow => [j.id, j.number, j.point.lat, j.point.lng, j.status, j.priority, j.dueDate, j.overdue, true, j.src])), [jobs]);
   const stops = useMemo(() => roundSource(walk.map((s): RoundRow => ['', s.id, s.n, s.point.lat, s.point.lng])), [walk]);
@@ -137,5 +146,5 @@ export default function TechMap({ styleUrl, online, h = 360, jobs = NO_JOBS, wal
 
   if (lib === 'loading') return <Center h={h}><Loader size="sm" /></Center>;
   if (lib === 'failed') return <Center h={h} p="md"><Text c="dimmed" fz="sm" ta="center">{t(loadFailedKey(online))}</Text></Center>;
-  return <MapView styleUrl={styleUrl} sources={sources} compact h={h} onMap={setMap} />;
+  return <div {...(drawn ? { 'data-help': 'tech.map.drawn' } : {})}><MapView styleUrl={styleUrl} sources={sources} compact h={h} onMap={setMap} /></div>;
 }

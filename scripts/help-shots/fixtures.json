@@ -733,5 +733,37 @@
       "warrantyType": "None"
     },
     "field": "id"
+  },
+  "tech-map-asset": {
+    "//": "An asset with a position picked on the map, at the Alexandria site, so a job on it is a pin and Open the nearest works.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09007",
+      "name": { "en": "Boiler feed pump 2", "ar": "مضخة تغذية الغلاية 2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "latitude": 31.2032,
+      "longitude": 29.9105,
+      "positionSource": "Map"
+    },
+    "field": "id"
+  },
+  "tech-map-wo": {
+    "//": "Ahmed Hassan's job on that asset, due today, so it shows under Today on the map.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the vibration on boiler feed pump 2", "ar": "افحص اهتزاز مضخة تغذية الغلاية 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-map-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
   }
 }

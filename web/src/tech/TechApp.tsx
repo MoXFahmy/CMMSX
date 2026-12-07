@@ -414,7 +414,7 @@ function MyJobsPage() {
           </Chip.Group>
           <MapPanel styleUrl={map.styleUrl} online={online} h={420} jobs={mapJobs} fix={fix} spot={spot} onOpenJob={openJob} onLongPress={setSpot} />
           {notOnMapText(chipJobs.notOnMap, t) && <Text fz="xs" c="dimmed">{notOnMapText(chipJobs.notOnMap, t)}</Text>}
-          <Text fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
+          <Text data-help="tech.jobs.map-hint" fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
         </Stack>
       ) : mapsOn && view === 'map' ? (
         <MapWaiting shows={mapViewShows({ map, online, failed: mapFailed || !!problem, busy })} onRetry={() => void refresh()} />

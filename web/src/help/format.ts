@@ -17,12 +17,12 @@ export const LIMITS = {
   whatsNewItems: 8, whatsNewTitle: 70, whatsNewText: 240, whatsNewShown: 6,
 } as const;
 
-/** The arity of each capture action (arguments after the name). */
+/** The arity of each capture action (arguments after the name). `gone` waits until its anchor has left the screen (a dialog closed, a row went). */
 export const ACTIONS: Record<Action[0], number> = {
-  goto: 1, click: 1, fill: 2, select: 2, check: 1, press: 1, wait: 1, scroll: 1, offline: 1, sign: 1, scan: 1, tab: 1, open: 1, back: 0,
+  goto: 1, click: 1, fill: 2, select: 2, check: 1, press: 1, wait: 1, gone: 1, scroll: 1, offline: 1, sign: 1, scan: 1, tab: 1, open: 1, back: 0,
 };
 /** Actions whose first argument is an anchor. */
-export const ANCHOR_ACTIONS: ReadonlySet<string> = new Set(['click', 'fill', 'select', 'check', 'wait', 'scroll', 'sign', 'open']);
+export const ANCHOR_ACTIONS: ReadonlySet<string> = new Set(['click', 'fill', 'select', 'check', 'wait', 'gone', 'scroll', 'sign', 'open']);
 /** Actions that can change data, so the guide must use fixtures of its own (D21). */
 export const MUTATING: readonly Action[0][] = ['click', 'fill', 'select', 'check', 'sign', 'scan', 'press'];
 

@@ -34,9 +34,9 @@
     { "shot": "verify", "anchor": "tech.safety.verify", "note": "warning",
       "text": { "en": "Tap **[[tech.safety.verify]]** only when the equipment did not start.",
                 "ar": "اضغط **[[tech.safety.verify]]** فقط إذا لم تشتغل المعدة." } },
-    { "shot": "verified", "note": "warning",
-      "text": { "en": "Check that the row now shows **[[tech.safety.state.checked]]**. It is saved on the phone and syncs later.",
-                "ar": "تأكّد من ظهور حالة **[[tech.safety.state.checked]]** في السطر. يُحفظ الفحص على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "verified", "anchor": "tech.safety.checked-at", "note": "warning",
+      "text": { "en": "Check that the row now shows **[[tech.safety.state.checked]]** and the time of your check. It is saved on the phone and syncs later.",
+                "ar": "تأكّد من ظهور حالة **[[tech.safety.state.checked]]** ووقت فحصك في السطر. يُحفظ الفحص على الهاتف ويُرسل لاحقًا." } },
     { "shot": "verified", "note": "warning",
       "text": { "en": "Check every lock this way before the work starts.",
                 "ar": "افحص كل قفل بهذه الطريقة قبل بدء العمل." } }
@@ -48,7 +48,7 @@
     "start": "/tech",
     "shots": [
       { "id": "verify", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.safety.verify"]] },
-      { "id": "verified", "do": [["offline", true], ["click", "tech.safety.verify"], ["wait", "tech.safety.remove"]] }
+      { "id": "verified", "do": [["offline", true], ["click", "tech.safety.verify"], ["wait", "tech.safety.checked-at"]] }
     ]
   }
 }

@@ -178,7 +178,7 @@ function PositionCard({ kind, id, may, changes }: { kind: 'asset' | 'location'; 
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <div style={{ minWidth: 0 }}>
           <Text fw={600}>{t('map.position')}</Text>
-          {words && <Text fz="xs" c="dimmed">{words.line}</Text>}
+          {words && <Text data-help="tech.place.position" fz="xs" c="dimmed">{words.line}</Text>}
           {words?.rough && <Text fz="xs" c="orange">{words.rough}</Text>}
         </div>
         {may && <Button data-help="tech.place.gps" size="xs" variant="light" leftSection={<IconCurrentLocation size={14} />} loading={busy} onClick={press}>{t('techMap.setMyPosition')}</Button>}

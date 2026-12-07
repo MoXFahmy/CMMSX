@@ -25,9 +25,9 @@
     { "shot": "place", "anchor": "tech.place.gps",
       "text": { "en": "Tap **[[techMap.setMyPosition]]** on the **[[map.position]]** card. It shows if you may edit assets.",
                 "ar": "اضغط **[[techMap.setMyPosition]]** في بطاقة **[[map.position]]**. يظهر الزر إذا كان مسموحًا لك بتعديل الأصول." } },
-    { "shot": "saved", "anchor": "tech.place.gps", "note": "info",
-      "text": { "en": "Check the card: it now names the phone as the source. The position is saved and syncs later.",
-                "ar": "تحقّق من البطاقة، إذ يظهر فيها الآن أن الموقع من الهاتف. يُحفظ الموقع ويُرسل لاحقًا." } },
+    { "shot": "saved", "anchor": "tech.place.position", "note": "info",
+      "text": { "en": "Check the new line under **[[map.position]]**: it says the position came from the phone. It is saved and syncs later.",
+                "ar": "تحقّق من السطر الجديد تحت **[[map.position]]**، إذ يذكر أن الموقع من الهاتف. يُحفظ الموقع ويُرسل لاحقًا." } },
     { "shot": "saved", "anchor": "tech.place.gps",
       "text": { "en": "Tap the button again to move a saved position. The phone asks you first.",
                 "ar": "اضغط الزر مرة أخرى لنقل موقع محفوظ. يطلب منك الهاتف التأكيد أولًا." } }
@@ -39,7 +39,7 @@
     "start": "/tech",
     "shots": [
       { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["wait", "tech.place.gps"]] },
-      { "id": "saved", "do": [["offline", true], ["click", "tech.place.gps"], ["wait", "tech.place.gps"]] }
+      { "id": "saved", "do": [["offline", true], ["click", "tech.place.gps"], ["wait", "tech.place.position"]] }
     ]
   }
 }

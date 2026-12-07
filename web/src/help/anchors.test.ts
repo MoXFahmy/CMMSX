@@ -15,6 +15,7 @@ const TECH_ANCHORS = [
   'tech.sync.fingerprint', 'tech.sync.two-step', 'tech.sync.help', 'tech.sync.whats-new', 'tech.sync.help-pictures', 'tech.sync.refresh', 'tech.sync.language', 'tech.sync.queue',
   // My jobs
   'tech.jobs.search', 'tech.jobs.day', 'tech.jobs.stock', 'tech.jobs.qualifications', 'tech.jobs.tools', 'tech.jobs.list', 'tech.jobs.map', 'tech.jobs.nearest', 'tech.jobs.first', 'tech.jobs.new',
+  'tech.jobs.map-hint', 'tech.map.drawn',
   // The job
   'tech.job.status', 'tech.job.notes', 'tech.job.docs', 'tech.job.start', 'tech.job.finish', 'tech.job.hold', 'tech.job.complete', 'tech.job.checklist',
   'tech.job.photos', 'tech.job.camera', 'tech.job.pick-photo', 'tech.job.comment', 'tech.job.hours', 'tech.job.downtime', 'tech.job.actions', 'tech.job.cancel',
@@ -28,7 +29,7 @@ const TECH_ANCHORS = [
   'tech.cancel.reason', 'tech.cancel.save', 'tech.add-steps.task', 'tech.add-steps.save',
   // Safety
   'tech.safety.section', 'tech.safety.permit', 'tech.safety.apply', 'tech.safety.lock-number', 'tech.safety.apply-save', 'tech.safety.verify', 'tech.safety.remove',
-  'tech.safety.remove-save', 'tech.safety.sign-off', 'tech.safety.signature',
+  'tech.safety.remove-save', 'tech.safety.sign-off', 'tech.safety.signature', 'tech.safety.checked-at',
   // Parts, units, part search
   'tech.parts.request', 'tech.parts.qty', 'tech.parts.request-send', 'tech.parts.ready', 'tech.parts.use', 'tech.part-search.input', 'tech.part-search.first',
   'tech.job.request-parts', 'tech.parts.use-save', 'tech.parts.needed-by',
@@ -40,7 +41,7 @@ const TECH_ANCHORS = [
   'tech.stock.receive', 'tech.stock.count',
   // Scan and places
   'tech.scan.camera', 'tech.scan.code', 'tech.scan.open',
-  'tech.place.report', 'tech.place.report-text', 'tech.place.report-send', 'tech.place.meter', 'tech.place.meter-value', 'tech.place.meter-save', 'tech.place.gps',
+  'tech.place.report', 'tech.place.report-text', 'tech.place.report-send', 'tech.place.meter', 'tech.place.meter-value', 'tech.place.meter-save', 'tech.place.gps', 'tech.place.position',
   'tech.place.nameplate', 'tech.place.report-description', 'tech.place.report-priority', 'tech.place.report-down',
   // Nameplate, day, new work order
   'tech.nameplate.photo', 'tech.nameplate.send', 'tech.nameplate.review', 'tech.day.prev', 'tech.day.next', 'tech.day.hours', 'tech.day.job',

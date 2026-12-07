@@ -470,12 +470,23 @@ async function visibleRect(page, anchor, message) {
   const visible = page.locator(anchorSelector(anchor)).filter({ visible: true });
   const until = Date.now() + WAIT.anchor;
   for (;;) {
-    if ((await visible.count()) === 1) return visible.first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+    if (lib.waitOver('wait', await visible.count())) return visible.first().evaluate((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
     if (Date.now() > until) throw new RunError(message);
     await sleep(100);
   }
 }
 const stepRect = (g, step, anchor) => visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
+
+/** Waits until no element with the anchor is visible (the `gone` action: a dialog closed, a row went); still there after 15 s fails with `message`. */
+async function goneFrom(page, anchor, message) {
+  const visible = page.locator(anchorSelector(anchor)).filter({ visible: true });
+  const until = Date.now() + WAIT.anchor;
+  for (;;) {
+    if (lib.waitOver('gone', await visible.count())) return;
+    if (Date.now() > until) throw new RunError(message);
+    await sleep(100);
+  }
+}
 
 /**
  * Fills the anchor's input (or the input inside it) with `value`. `template` is the text before filling: when it names `{password}`, the
@@ -631,6 +642,7 @@ async function act(g, shotId, index, action) {
       case 'check': await check(await actionTarget(page, arg, label)); break;
       case 'press': await page.keyboard.press(arg); break;
       case 'wait': await visibleRect(page, arg, `${label}: anchor ${arg} is not on the screen.`); break;
+      case 'gone': await goneFrom(page, arg, `${label}: anchor ${arg} is still on the screen.`); break;
       case 'scroll': await (await actionTarget(page, arg, label)).scrollIntoViewIfNeeded(); break;
       case 'offline': await setOffline(g, arg); break;
       case 'sign': await sign(g, await actionTarget(page, arg, label)); break;

@@ -50,6 +50,21 @@ test('isMutating and MUTATING (equal to the guide format)', () => {
   assert.deepEqual([...literal.matchAll(/'([a-z]+)'/g)].map((m) => m[1]), lib.MUTATING);
 });
 
+test('waitOver (Task 15 fix): wait ends at one visible match, gone at none; gone is an action of the guide format and changes nothing', () => {
+  assert.equal(lib.waitOver('wait', 1), true);
+  assert.equal(lib.waitOver('wait', 0), false);
+  assert.equal(lib.waitOver('wait', 2), false);
+  assert.equal(lib.waitOver('gone', 0), true);
+  assert.equal(lib.waitOver('gone', 1), false);
+  assert.equal(lib.waitOver('gone', 2), false);
+  assert.equal(lib.isMutating(['gone', 'tech.tools.return-save']), false);
+  const format = source('../../web/src/help/format.ts');
+  assert.match(format.match(/export const ACTIONS[^=]*=\s*\{([^}]*)\}/)[1], /\bgone: 1\b/);
+  assert.match(format.match(/export const ANCHOR_ACTIONS[^=]*=[^\]]*\[([^\]]*)\]/)[1], /'gone'/);
+  const capture = source('capture.mjs');
+  assert.match(capture, /case 'gone': await goneFrom\(/);
+});
+
 test('guideMutates: a mutating action in any shot, or a script', () => {
   const g = (shots, script) => ({ id: 'tech-x', capture: { user: 'technician', start: '/tech', shots, ...(script ? { script } : {}) } });
   assert.equal(lib.guideMutates(g([{ id: 'a', do: [['goto', '/tech'], ['open', 'tech.shell.help']] }])), false);

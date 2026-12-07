@@ -44,7 +44,7 @@
       { "id": "jobs", "do": [["wait", "tech.jobs.tools"]] },
       { "id": "mine", "do": [["goto", "/tech/tools"], ["wait", "tech.tools.mine"]] },
       { "id": "form", "do": [["click", "tech.tools.return"], ["wait", "tech.tools.return-save"]] },
-      { "id": "returned", "do": [["offline", true], ["click", "tech.tools.return-save"], ["wait", "tech.tools.mine"]] }
+      { "id": "returned", "do": [["offline", true], ["click", "tech.tools.return-save"], ["gone", "tech.tools.return-save"], ["wait", "tech.tools.mine"]] }
     ]
   }
 }

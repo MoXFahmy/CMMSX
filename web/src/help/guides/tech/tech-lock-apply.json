@@ -23,7 +23,7 @@
       "text": { "en": "Scroll to **[[tech.safety.locks]]** on the job's **[[tech.safety.title]]** card. Each row is one isolation point.",
                 "ar": "انتقل إلى **[[tech.safety.locks]]** في بطاقة **[[tech.safety.title]]** داخل العمل. يمثّل كل سطر نقطة عزل واحدة." } },
     { "shot": "points", "anchor": "tech.safety.apply", "note": "warning",
-      "text": { "en": "Isolate the energy at the point first. Then tap **[[tech.safety.apply]]** on its row.",
+      "text": { "en": "Isolate the energy at the point first. Then tap **[[tech.safety.apply]]** in its row.",
                 "ar": "اعزل مصدر الطاقة عند النقطة أولًا، ثم اضغط **[[tech.safety.apply]]** في سطرها." } },
     { "shot": "form", "anchor": "tech.safety.lock-number", "note": "warning",
       "text": { "en": "Type the number written on your lock in **[[tech.safety.lockNumber]]**.",

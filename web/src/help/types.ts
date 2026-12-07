@@ -8,7 +8,7 @@ export type Note = 'info' | 'tip' | 'warning';
 export type CaptureUser = 'admin' | 'engineer' | 'technician' | 'storekeeper' | 'requester' | 'none';
 export type Action =
   | ['goto', string] | ['click', string] | ['fill', string, string | Bi] | ['select', string, string | Bi] | ['check', string]
-  | ['press', string] | ['wait', string] | ['scroll', string] | ['offline', boolean] | ['sign', string] | ['scan', string]
+  | ['press', string] | ['wait', string] | ['gone', string] | ['scroll', string] | ['offline', boolean] | ['sign', string] | ['scan', string]
   | ['tab', string] | ['open', string] | ['back'];
 export type Crop = 'main' | 'page' | 'drawer' | 'modal' | `region:${string}`;
 export type CaptureShot = { id: string; do: Action[]; crop?: Crop };

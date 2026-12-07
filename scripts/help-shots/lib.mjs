@@ -92,6 +92,12 @@ export const isMutating = (action) => MUTATING.includes(action[0]);
 export const guideMutates = (guide) => Boolean(guide.capture.script) || guide.capture.shots.some((s) => s.do.some(isMutating));
 
 /**
+ * When a wait on an anchor is over, from how many elements with it are visible: `wait` at exactly one, `gone` (Task 15 fix) at none, for a
+ * tap whose result removes something (a dialog closed, a row gone) and so has no new anchor to wait for.
+ */
+export const waitOver = (action, visible) => (action === 'gone' ? visible === 0 : visible === 1);
+
+/**
  * D21: a guide that changes data must have its records to itself. Each claim is a guide, the fixtures (or resolved record ids) it uses,
  * and whether it changes data; the answer is one message per pair of guides sharing a fixture where either changes data, sorted.
  */

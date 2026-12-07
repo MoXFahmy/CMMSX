@@ -196,6 +196,11 @@ describe('guide validation', () => {
       expect(edit((g) => { g.capture.shots[0].do[0] = ['click', 'Tech.Job']; })).toEqual([`${PATH}: capture.shots[0].do[0] anchor 'Tech.Job' does not match ${ANCHOR_RE}`]);
       expect(edit((g) => { g.capture.shots[0].do[0] = ['fill', 'Bad', 'x']; })).toEqual([`${PATH}: capture.shots[0].do[0] anchor 'Bad' does not match ${ANCHOR_RE}`]);
     });
+    it('takes gone (Task 15 fix): one anchor, waited on until it has left the screen', () => {
+      expect(edit((g) => { g.capture.shots[0].do[0] = ['gone', 'tech.tools.return-save']; })).toEqual([]);
+      expect(edit((g) => { g.capture.shots[0].do[0] = ['gone', 'Bad']; })).toEqual([`${PATH}: capture.shots[0].do[0] anchor 'Bad' does not match ${ANCHOR_RE}`]);
+      expect(edit((g) => { g.capture.shots[0].do[0] = ['gone']; })).toEqual([`${PATH}: capture.shots[0].do[0] 'gone' takes 1 argument, not 0`]);
+    });
     it('types the arguments that are not anchors', () => {
       expect(edit((g) => { g.capture.shots[0].do[0] = ['offline', 'yes']; })).toEqual([`${PATH}: capture.shots[0].do[0] 'offline' needs true or false`]);
       expect(edit((g) => { g.capture.shots[0].do[0] = ['offline', true]; })).toEqual([]);
@@ -254,7 +259,7 @@ describe('guide validation', () => {
   });
 
   it('knows the actions and which of them change data', () => {
-    expect(Object.keys(ACTIONS).sort()).toEqual(['back', 'check', 'click', 'fill', 'goto', 'offline', 'open', 'press', 'scan', 'scroll', 'select', 'sign', 'tab', 'wait']);
+    expect(Object.keys(ACTIONS).sort()).toEqual(['back', 'check', 'click', 'fill', 'gone', 'goto', 'offline', 'open', 'press', 'scan', 'scroll', 'select', 'sign', 'tab', 'wait']);
     expect(ACTIONS.fill).toBe(2);
     expect(ACTIONS.back).toBe(0);
     expect(MUTATING).toEqual(['click', 'fill', 'select', 'check', 'sign', 'scan', 'press']);

@@ -77,7 +77,7 @@ export function SafetySection({ job }: { job: TechJob }) {
                   {i.lockNumber && state !== 'planned' && <Text fz="xs" c="dimmed">{t('tech.safety.lockNo', { number: i.lockNumber })}</Text>}
                   {i.verifyMethod && state === 'on' && <Text fz="xs" c="dimmed">{t('tech.safety.checkWith', { method: t(`safety.verify.${i.verifyMethod}`) })}</Text>}
                   {i.appliedAt && <Text fz="xs" c="dimmed">{i.appliedByName ? t('tech.safety.appliedBy', { name: i.appliedByName, time: fmtDateTime(i.appliedAt) }) : t('tech.safety.appliedAt', { time: fmtDateTime(i.appliedAt) })}</Text>}
-                  {i.verifiedAt && <Text fz="xs" c="dimmed">{t('tech.safety.checkedAt', { time: fmtDateTime(i.verifiedAt) })}</Text>}
+                  {i.verifiedAt && <Text {...helpFirst(n, 'tech.safety.checked-at')} fz="xs" c="dimmed">{t('tech.safety.checkedAt', { time: fmtDateTime(i.verifiedAt) })}</Text>}
                   {i.removedAt && <Text fz="xs" c="dimmed">{t('tech.safety.removedAt', { time: fmtDateTime(i.removedAt) })}</Text>}
                   {i.signedOffAt && <Text fz="xs" c="dimmed">{t('tech.safety.signedOffAt', { time: fmtDateTime(i.signedOffAt) })}</Text>}
                   {(i.sharedWith?.length ?? 0) > 0 && <Text fz="xs" c="orange">{t('tech.safety.alsoRelies', { numbers: i.sharedWith!.join(', ') })}</Text>}

@@ -26,7 +26,7 @@
       "text": { "en": "Take your lock off the isolation point.",
                 "ar": "أزِل قفلك من نقطة العزل." } },
     { "shot": "remove", "anchor": "tech.safety.remove", "note": "warning",
-      "text": { "en": "Tap **[[tech.safety.remove]]** on the lock's row.",
+      "text": { "en": "Tap **[[tech.safety.remove]]** in the lock's row.",
                 "ar": "اضغط **[[tech.safety.remove]]** في سطر القفل." } },
     { "shot": "confirm", "anchor": "tech.safety.remove-save", "note": "warning",
       "text": { "en": "Tap **[[tech.safety.remove]]** again to confirm.",

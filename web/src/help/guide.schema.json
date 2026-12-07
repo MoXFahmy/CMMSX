@@ -69,7 +69,7 @@
     },
     "action": {
       "oneOf": [
-        { "prefixItems": [{ "enum": ["click", "check", "wait", "scroll", "sign", "open"] }, { "$ref": "#/$defs/anchor" }], "items": false, "minItems": 2 },
+        { "prefixItems": [{ "enum": ["click", "check", "wait", "gone", "scroll", "sign", "open"] }, { "$ref": "#/$defs/anchor" }], "items": false, "minItems": 2 },
         { "prefixItems": [{ "enum": ["goto", "press", "scan", "tab"] }, { "type": "string", "minLength": 1 }], "items": false, "minItems": 2 },
         { "prefixItems": [{ "enum": ["fill", "select"] }, { "$ref": "#/$defs/anchor" }, { "$ref": "#/$defs/actionText" }], "items": false, "minItems": 3 },
         { "prefixItems": [{ "const": "offline" }, { "type": "boolean" }], "items": false, "minItems": 2 },
