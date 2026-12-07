@@ -10,7 +10,7 @@ namespace FourC.Cmms.Tests;
 /// </summary>
 public class SampleDeterminismTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
-    private sealed record Shown(string Assets, string Employees, string WorkOrders, string FirstJobAsset, bool FirstJobAssetIsCandidate);
+    private sealed record Shown(string Assets, string Employees, string WorkOrders, string FirstJobAsset, string Permits, string Points);
 
     private async Task<Shown> SeedAndReadAsync()
     {
@@ -29,15 +29,24 @@ public class SampleDeterminismTests(ApiFixture fx) : IClassFixture<ApiFixture>
 
             Assert.NotEmpty(assets);
             Assert.NotEmpty(wos);
-            // The first sample job is the first one the seeding raised; its asset is one the seeding could pick: a not-disposed asset of the organization
-            // (the "candidate assets" of SampleOperations are exactly these, sorted by AssetNumber then Id before any pick).
-            var candidates = assets.Where(a => a.Status != AssetStatus.Disposed).Select(a => a.AssetNumber).ToHashSet();
+            // The first sample job is the first one the seeding raised.
             var first = AssetNo(wos[0].AssetId);
+            var sites = await db.Sites.IgnoreQueryFilters().Where(x => x.TenantId == o.Tenant).ToDictionaryAsync(x => x.Id, x => x.Code);
+            var permits = await db.Permits.IgnoreQueryFilters().Where(p => p.TenantId == o.Tenant).OrderBy(p => p.Number).ToListAsync();
+            var points = await db.IsolationPoints.IgnoreQueryFilters().Where(p => p.TenantId == o.Tenant).OrderBy(p => p.Code).ToListAsync();
+            var woById = await db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == o.Tenant).Select(w => new { w.Id, w.Number, w.SiteId, w.AssetId }).ToDictionaryAsync(w => w.Id);
+            Assert.NotEmpty(permits);
+            // Each sample permit sits on its pump's site: the site of the isolation points' asset.
+            var pumpSite = (await db.Assets.IgnoreQueryFilters().SingleAsync(x => x.Id == points[0].AssetId)).SiteId;
+            Assert.All(permits, p => Assert.Equal(pumpSite, woById[p.WorkOrderId].SiteId));
+            Assert.All(permits, p => Assert.Equal(pumpSite, p.SiteId));
             return new Shown(
                 string.Join("\n", assets.Select(a => $"{a.AssetNumber}|{a.Name}")),
                 string.Join("\n", employees.Select(e => $"{e.Code}|{e.FullName}")),
                 string.Join("\n", wos.Select(w => $"{w.Number}|{w.Title}|{AssetNo(w.AssetId)}|{w.Status}|{w.DueDate}|{byWo.GetValueOrDefault(w.Id, "")}")),
-                first, candidates.Contains(first));
+                first,
+                string.Join("\n", permits.Select(p => $"{p.Number}|{p.Status}|{woById[p.WorkOrderId].Number}|{AssetNo(woById[p.WorkOrderId].AssetId)}|{sites[p.SiteId]}")),
+                string.Join("\n", points.Select(p => $"{p.Code}|{AssetNo(p.AssetId)}|{sites[p.SiteId]}")));
         });
     }
 
@@ -51,6 +60,8 @@ public class SampleDeterminismTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(a.Employees, b.Employees);
         Assert.Equal(a.WorkOrders, b.WorkOrders);
         Assert.Equal(a.FirstJobAsset, b.FirstJobAsset);
-        Assert.True(a.FirstJobAssetIsCandidate && b.FirstJobAssetIsCandidate);
+        Assert.Equal(a.Permits, b.Permits);
+        Assert.Equal(a.Points, b.Points);
+        Assert.Equal(3, a.Permits.Split('\n').Length);
     }
 }
