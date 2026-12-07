@@ -658,6 +658,20 @@ export function captureInitSource() {
 }
 
 /**
+ * The init script that gives a new browser the guide's language before anyone signs in (M2). The sign-in page speaks the language last
+ * used on the device (`cmx.language`, web/src/language.ts); a capture browser is new, so without this the Arabic guide's sign-in page
+ * would be English. Only when the device has none yet, so a language a step switches to stays.
+ */
+export function languageInitSource(lang) {
+  if (lang !== 'en' && lang !== 'ar') throw new Error(`languageInitSource: unknown language ${lang}`);
+  return `(() => {
+  try {
+    if (localStorage.getItem('cmx.language') === null) localStorage.setItem('cmx.language', ${JSON.stringify(lang)});
+  } catch { /* no storage here */ }
+})();`;
+}
+
+/**
  * The init script that lets the `scan` action know when the camera has read its code: it counts the camera streams the page opened
  * (`__cmxCamera.opened`) and how many are still running (`live`). The scan page stops the camera when it reads a code, so "opened, and
  * none live" (or a new address) means the code was read.

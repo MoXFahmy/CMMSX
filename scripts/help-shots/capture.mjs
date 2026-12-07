@@ -378,6 +378,7 @@ async function newContext(run, browser, device, lang, state, { clock = true } = 
   });
   context.setDefaultTimeout(30_000);
   await context.addInitScript({ content: lib.captureInitSource() });
+  await context.addInitScript({ content: lib.languageInitSource(lang) });
   await context.addInitScript({ content: lib.cameraTrackerSource() });
   await routeContext(run, context, state, lang);
   if (clock) await context.clock.install({ time: await serverTime() });

@@ -417,6 +417,22 @@ test('the capture page setup: the CSS and the storage guard (risk 1)', () => {
   assert.deepEqual([...s.m.keys()], ['cmx.help.seen']);
 });
 
+test('a new browser starts in the guide language, and a language chosen later stays (M2)', () => {
+  const store = () => {
+    const m = new Map();
+    return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+  };
+  const fresh = store();
+  vm.runInNewContext(lib.languageInitSource('ar'), { localStorage: fresh });
+  assert.equal(fresh.m.get('cmx.language'), 'ar');
+  const switched = store();
+  switched.setItem('cmx.language', 'en');
+  vm.runInNewContext(lib.languageInitSource('ar'), { localStorage: switched });
+  assert.equal(switched.m.get('cmx.language'), 'en', 'a language already on the device is kept');
+  vm.runInNewContext(lib.languageInitSource('en'), {}); // no storage: nothing to do
+  assert.throws(() => lib.languageInitSource('fr'), /unknown language fr/);
+});
+
 test('the camera tracker counts the streams a page opens and stops', async () => {
   const track = () => ({ stops: 0, stop() { this.stops += 1; } });
   const streams = [];
