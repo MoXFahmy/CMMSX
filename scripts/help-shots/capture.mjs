@@ -245,7 +245,10 @@ async function setUpOrganization(org, lang) {
   admin.api = await Api.open(lang);
   const signUp = await admin.api.post('/api/auth/register', { organizationName: 'Demo Suit', fullName: admin.name, email: admin.email, password: admin.pw });
   if (signUp?.confirm) await admin.api.post('/api/auth/confirm-email', { token: await confirmationToken(admin.email) });
-  admin.id = (await admin.api.get('/api/auth/me')).user.id;
+  const me = await admin.api.get('/api/auth/me');
+  const got = me?.user?.email ?? '';
+  if (got.toLowerCase() !== admin.email.toLowerCase()) throw new RunError(`${org}: the sign-up link signed in someone else (${got}), not the new organization's owner.`);
+  admin.id = me.user.id;
   await admin.api.put('/api/auth/me/language', { language: lang });
 
   await admin.api.post('/api/settings/sample-data', undefined, 300_000);
@@ -519,7 +522,7 @@ async function go(g, path, label) {
   await g.session.net.idle(label);
 }
 
-async function choose(g, loc, text) {
+async function choose(g, loc, text, label = g.guide.id) {
   if ((await loc.evaluate((el) => el.tagName)) === 'SELECT') {
     await loc.selectOption({ label: text });
     return;
@@ -536,7 +539,24 @@ async function choose(g, loc, text) {
   }
   const n = await option.count();
   if (n !== 1) throw new Error(`the option "${text}" is in the list ${n} times`);
-  await option.click();
+  try {
+    await option.click({ timeout: 3000 });
+  } catch {
+    // The option keeps moving (a list inside a sliding sheet): Mantine's option submits on a click event, so fire one on it.
+    await option.dispatchEvent('click');
+    const field = (await loc.evaluate((el) => el.tagName)) === 'INPUT' ? loc : loc.locator('input').first();
+    const anyOption = g.page.getByRole('option').filter({ visible: true });
+    const until = Date.now() + WAIT.anchor;
+    let took = false;
+    while (!took && Date.now() < until) {
+      took = (await anyOption.count()) === 0 && (await field.inputValue()) === text;
+      if (!took) await g.page.waitForTimeout(100);
+    }
+    if (!took) {
+      throw new Error(`the option "${text}" was not chosen in its field (the click event did not take)`);
+    }
+    say(`${label}: "${text}" chosen by event (the option kept moving)`);
+  }
 }
 
 async function check(loc) {
@@ -641,7 +661,7 @@ async function act(g, shotId, index, action) {
       case 'click':
       case 'open': await (await actionTarget(page, arg, label)).click(); break;
       case 'fill': await fillField(await actionTarget(page, arg, label), actionText(g, text, true), label, text); break;
-      case 'select': await choose(g, await actionTarget(page, arg, label), actionText(g, text, false)); break;
+      case 'select': await choose(g, await actionTarget(page, arg, label), actionText(g, text, false), label); break;
       case 'check': await check(await actionTarget(page, arg, label)); break;
       case 'press': await page.keyboard.press(arg); break;
       case 'wait': await visibleRect(page, arg, `${label}: anchor ${arg} is not on the screen.`); break;
