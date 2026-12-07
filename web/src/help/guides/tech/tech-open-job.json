@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "tech-open-job",
+  "kind": "learn",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "What a job shows you", "ar": "ما تعرضه لك شاشة العمل" },
+  "summary": {
+    "en": "Open a job to see when it is due, what to do, its checklist and parts, and the buttons that start and finish it.",
+    "ar": "افتح العمل لترى موعد استحقاقه والمطلوب فيه، وقائمة فحصه وقطعه، والأزرار التي تبدؤه بها وتنهيه."
+  },
+  "keywords": {
+    "en": ["job", "job details", "work order", "status", "due date", "priority", "notes", "documents", "checklist", "parts"],
+    "ar": ["العمل", "تفاصيل العمل", "أمر عمل", "الحالة", "موعد الاستحقاق", "الأولوية", "ملاحظات", "مستندات", "قائمة الفحص", "قطع الغيار", "شغلانة"]
+  },
+  "steps": [
+    { "shot": "top", "anchor": "tech.job.status",
+      "text": { "en": "Look at the chips under the job number. They show when the job is due, its priority and its status.",
+                "ar": "انظر إلى الشارات أسفل رقم العمل؛ فهي تبيّن موعد استحقاقه وأولويته وحالته." } },
+    { "shot": "top", "note": "info",
+      "text": { "en": "Read the title and the card below it to see what to do. Notes for you, when there are any, show in a yellow box.",
+                "ar": "اقرأ العنوان والبطاقة التي تحته لتعرف المطلوب. وإن كانت هناك ملاحظات لك، تظهر في مربع أصفر." } },
+    { "shot": null, "noShot": "The sample job comes from no work template with documents, so none show.", "note": "info",
+      "text": { "en": "Find drawings and other documents from the work template under **[[tech.photos]]**, marked **[[tech.templateDocs]]**.",
+                "ar": "تجد الرسومات وغيرها من مستندات قالب العمل تحت **[[tech.photos]]**، بعنوان **[[tech.templateDocs]]**." } },
+    { "shot": null, "noShot": "Only some jobs have a checklist; the checklist guide shows one.",
+      "text": { "en": "Answer the **[[tech.checklist]]** when the job has one. Each step waits for your answer.",
+                "ar": "أجب عن **[[tech.checklist]]** إن كانت للعمل قائمة فحص؛ فكل خطوة فيها تنتظر إجابتك." } },
+    { "shot": "parts", "anchor": "tech.job.parts",
+      "text": { "en": "Scroll to **[[techStock.parts]]** to see the parts planned for the job.",
+                "ar": "مرّر إلى **[[techStock.parts]]** لترى القطع المخطّطة لهذا العمل." } },
+    { "shot": "top", "anchor": "tech.job.start",
+      "text": { "en": "Tap **[[tech.startWork]]** at the bottom when you begin. The buttons there change as the work moves on.",
+                "ar": "اضغط **[[tech.startWork]]** أسفل الشاشة عندما تبدأ، وتتغيّر الأزرار هناك مع تقدّم العمل." } }
+  ],
+  "related": ["tech-start-job", "tech-checklist", "tech-hold-job", "tech-photos", "tech-comment"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "job-first-technician" },
+    "start": "/tech",
+    "shots": [
+      { "id": "top", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.status"]] },
+      { "id": "parts", "do": [["scroll", "tech.job.parts"]] }
+    ]
+  }
+}

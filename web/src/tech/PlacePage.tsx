@@ -107,7 +107,7 @@ function ReadingModal({ meter, onClose, onSave }: { meter?: { name: string; unit
   return (
     <Modal opened={!!meter} onClose={onClose} title={meter ? `${t('tech.enterReading')} · ${meter.name}` : ''}>
       <Stack>
-        <NumberInput label={`${t('tech.reading')} (${meter?.unit ?? ''})`} decimalScale={3} value={value} onChange={setValue} data-autofocus />
+        <NumberInput data-help="tech.place.meter-value" label={`${t('tech.reading')} (${meter?.unit ?? ''})`} decimalScale={3} value={value} onChange={setValue} data-autofocus />
         <TextInput label={t('common.notes')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         <Checkbox label={t('tech.meterReset')} checked={confirm} onChange={(e) => setConfirm(e.currentTarget.checked)} />
         <Button data-help="tech.place.meter-save" disabled={value === ''} onClick={() => { onSave({ value: Number(value), note: note.trim() || null, confirm }); setValue(''); setNote(''); setConfirm(false); onClose(); }}>{t('common.save')}</Button>

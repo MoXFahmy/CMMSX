@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "tech-meter",
+  "kind": "task",
+  "device": "phone",
+  "module": "assets",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/place/:kind/:id"],
+  "permissions": ["meters.record"],
+  "offline": true,
+  "title": { "en": "Record a meter reading", "ar": "سجّل قراءة عداد" },
+  "summary": {
+    "en": "Scan an asset, then enter the reading of its meter, such as running hours. The phone sends it when it syncs.",
+    "ar": "امسح ملصق الأصل، ثم أدخل قراءة عداده مثل ساعات التشغيل، ويرسلها الهاتف عند المزامنة."
+  },
+  "keywords": {
+    "en": ["meter", "meter reading", "running hours", "hour meter", "counter", "reading", "reset meter", "scan"],
+    "ar": ["عداد", "قراءة العداد", "ساعات التشغيل", "عداد الساعات", "قراءة", "تصفير العداد", "مسح الملصق", "قراءة عداد الساعات"]
+  },
+  "steps": [
+    { "shot": "place",
+      "text": { "en": "Scan the asset's label to open its page. Its meters are listed under **[[tech.meters]]**.",
+                "ar": "امسح ملصق الأصل لفتح صفحته، وتجد عداداته تحت **[[tech.meters]]**." } },
+    { "shot": "place", "anchor": "tech.place.meter",
+      "text": { "en": "Tap **[[tech.enterReading]]** beside the meter.",
+                "ar": "اضغط **[[tech.enterReading]]** بجانب العداد." } },
+    { "shot": "reading", "anchor": "tech.place.meter-value",
+      "text": { "en": "Type the reading as the meter shows it. Its unit is in brackets after **[[tech.reading]]**.",
+                "ar": "اكتب القراءة كما تظهر على العداد، ووحدتها بين قوسين بعد **[[tech.reading]]**." } },
+    { "shot": "reading",
+      "text": { "en": "If the meter was reset or replaced, tap the box **[[tech.meterReset]]**.",
+                "ar": "إن أُعيد ضبط العداد أو غُيّر، فاضغط المربع **[[tech.meterReset]]**." } },
+    { "shot": "reading", "anchor": "tech.place.meter-save", "note": "info",
+      "text": { "en": "Tap **[[common.save]]**. The reading is saved on the phone and syncs later.",
+                "ar": "اضغط **[[common.save]]**؛ فتُحفظ القراءة على الهاتف وتُرسل لاحقًا." } }
+  ],
+  "related": ["tech-photos", "tech-checklist", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "asset": "tech-meter-asset" },
+    "start": "/tech",
+    "shots": [
+      { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["wait", "tech.place.meter"]] },
+      { "id": "reading", "do": [["click", "tech.place.meter"], ["fill", "tech.place.meter-value", "1250"]] }
+    ]
+  }
+}

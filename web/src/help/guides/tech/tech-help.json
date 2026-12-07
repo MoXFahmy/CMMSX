@@ -41,7 +41,7 @@
       "text": { "en": "Tap **[[help.whatsNew]]** to see what changed in the app. A red dot means there is something new.",
                 "ar": "اضغط **[[help.whatsNew]]** لترى ما تغيّر في التطبيق، وتعني النقطة الحمراء أن هناك جديدًا." } }
   ],
-  "related": ["start-technician", "tech-offline", "help-use-help"],
+  "related": ["tech-my-jobs", "start-technician", "tech-offline", "help-use-help"],
   "capture": {
     "user": "technician",
     "start": "/tech",

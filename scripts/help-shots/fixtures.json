@@ -33,5 +33,118 @@
       "dueDate": "2026-05-12"
     },
     "field": "id"
+  },
+  "tech-start-job-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Grease the loading dock door rollers", "ar": "شحّم بكرات باب رصيف التحميل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-hold-job-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the leaking valve in the pump room", "ar": "استبدل الصمام المسرّب في غرفة المضخات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-checklist-point": {
+    "create": "/api/measurement-points",
+    "as": "admin",
+    "body": {
+      "code": "HELP-PRESS",
+      "name": { "en": "Fire pump outlet pressure", "ar": "ضغط خرج مضخة الحريق" },
+      "kind": "Pressure",
+      "unit": "bar",
+      "decimals": 1,
+      "validMin": 0,
+      "validMax": 16,
+      "alertLow": 3,
+      "alertHigh": 5
+    },
+    "field": "id"
+  },
+  "tech-checklist-template": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-PUMP-W",
+      "name": { "en": "Weekly fire pump check", "ar": "الفحص الأسبوعي لمضخة الحريق" },
+      "stepDetails": [
+        { "description": { "en": "Check the pump and its pipes for leaks.", "ar": "افحص المضخة وأنابيبها بحثًا عن تسريب." }, "type": "Check" },
+        { "description": { "en": "Read the outlet pressure.", "ar": "اقرأ ضغط الخرج." }, "type": "Number", "measurementPointId": "{tech-checklist-point}" },
+        { "description": { "en": "Take a photo of the pressure gauge.", "ar": "التقط صورة لمقياس الضغط." }, "type": "Check", "photoRequired": true }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-checklist-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Weekly fire pump check", "ar": "الفحص الأسبوعي لمضخة الحريق" },
+      "type": "Preventive",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "templateId": "{tech-checklist-template}"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-meter-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09001",
+      "name": { "en": "Workshop air compressor", "ar": "ضاغط هواء الورشة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/meters", "body": { "code": "MTR-HELP-01", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{id}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true } }],
+    "field": "id"
+  },
+  "tech-photos-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the transfer pump base", "ar": "افحص قاعدة مضخة النقل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-comment-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the noise from the conveyor motor", "ar": "افحص الصوت الصادر من محرك السير الناقل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
   }
+
 }

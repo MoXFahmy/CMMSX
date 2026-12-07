@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "tech-checklist",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Answer a job's checklist", "ar": "أجب عن قائمة فحص العمل" },
+  "summary": {
+    "en": "Go through the checklist step by step: answer each check, type the readings, and add the photos a step asks for.",
+    "ar": "مرّ على قائمة الفحص خطوة بخطوة: أجب عن كل بند، واكتب القراءات، وأضف الصور التي تطلبها الخطوات."
+  },
+  "keywords": {
+    "en": ["checklist", "steps", "inspection", "ok", "not ok", "reading", "pressure", "photo", "remarks", "out of range"],
+    "ar": ["قائمة الفحص", "الخطوات", "تفتيش", "سليم", "غير سليم", "قراءة", "الضغط", "صورة", "ملاحظات", "خارج المدى", "شيك ليست"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "tech.checklist.first-ok",
+      "text": { "en": "Answer each check: tap **[[checklist.ok]]**, **[[checklist.notOk]]** or **[[checklist.na]]**.",
+                "ar": "أجب عن كل بند: اضغط **[[checklist.ok]]** أو **[[checklist.notOk]]** أو **[[checklist.na]]**." } },
+    { "shot": "reading", "anchor": "tech.checklist.reading", "note": "info",
+      "text": { "en": "Type a reading in its box; the unit shows beside it. Each answer is saved on the phone and syncs later.",
+                "ar": "اكتب القراءة في مربعها، وتظهر وحدتها بجانبها. تُحفظ كل إجابة على الهاتف وتُرسل لاحقًا." } },
+    { "shot": "reading", "anchor": "tech.checklist.reading",
+      "text": { "en": "Compare it with **[[tech.normal]]** under the box. A reading outside that range is marked for the office; one outside the allowed limits is refused.",
+                "ar": "قارن القراءة بقيمة **[[tech.normal]]** أسفل المربع؛ فالقراءة خارج هذا المدى تُعلَّم ليراها المكتب، والقراءة خارج الحدود المسموح بها تُرفض." } },
+    { "shot": "photo", "anchor": "tech.checklist.photo",
+      "text": { "en": "Tap the camera on a step that needs a photo. Its orange button turns plain once the photo is added.",
+                "ar": "اضغط زر الكاميرا في الخطوة التي تطلب صورة؛ فزرّها البرتقالي يعود عاديًا بعد إضافة الصورة." } },
+    { "shot": "photo",
+      "text": { "en": "Type under **[[tech.remarks]]** anything the office should know about a step.",
+                "ar": "اكتب في **[[tech.remarks]]** ما ينبغي أن يعرفه المكتب عن أي خطوة." } }
+  ],
+  "related": ["tech-meter", "tech-photos", "tech-open-job", "tech-start-job"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-checklist-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "list", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.checklist.first-ok"]] },
+      { "id": "reading", "do": [["fill", "tech.checklist.reading", "4.2"]] },
+      { "id": "photo", "do": [["scroll", "tech.checklist.photo"]] }
+    ]
+  }
+}

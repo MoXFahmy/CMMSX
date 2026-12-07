@@ -38,7 +38,7 @@ const TECH_ANCHORS = [
   'tech.part.stock', 'tech.part.issue', 'tech.count.qty', 'tech.count.save', 'tech.receive.order', 'tech.receive.line', 'tech.receive.save',
   // Scan and places
   'tech.scan.camera', 'tech.scan.code', 'tech.scan.open',
-  'tech.place.report', 'tech.place.report-text', 'tech.place.report-send', 'tech.place.meter', 'tech.place.meter-save', 'tech.place.gps',
+  'tech.place.report', 'tech.place.report-text', 'tech.place.report-send', 'tech.place.meter', 'tech.place.meter-value', 'tech.place.meter-save', 'tech.place.gps',
   // Nameplate, day, new work order
   'tech.nameplate.photo', 'tech.nameplate.send', 'tech.nameplate.review', 'tech.day.prev', 'tech.day.next', 'tech.day.hours',
   'tech.new-wo.what', 'tech.new-wo.asset', 'tech.new-wo.create',

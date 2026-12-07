@@ -36,11 +36,20 @@ const CATALOGUE: Row[] = [
     n: 12, id: 'tech-help', area: 'tech', kind: 'task', device: 'phone', module: 'help', roles: TECH_ROLES, routes: ['/tech/help', '/tech/help/:id', '/tech/help/new'],
     permissions: [], user: 'technician',
   },
+  { n: 13, id: 'tech-my-jobs', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 14, id: 'tech-open-job', area: 'tech', kind: 'learn', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 15, id: 'tech-start-job', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 16, id: 'tech-hold-job', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 17, id: 'tech-checklist', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 18, id: 'tech-meter', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['meters.record'], user: 'technician' },
+  { n: 19, id: 'tech-photos', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 20, id: 'tech-comment', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
 const PATHS: Record<PathRole, string[]> = {
-  technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help'],
+  technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help',
+    'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment'],
   engineer: ['start-engineer', 'help-use-help'],
   storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help'],
   admin: ['start-admin', 'help-use-help'],

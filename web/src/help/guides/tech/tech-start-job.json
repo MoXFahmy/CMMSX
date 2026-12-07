@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tech-start-job",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Start a job", "ar": "ابدأ عملًا" },
+  "summary": {
+    "en": "Mark a job as started when you begin, so the office sees it in progress. It works without signal too.",
+    "ar": "علّم العمل بأنه بدأ حين تشرع فيه، ليراه المكتب قيد التنفيذ. ويمكنك ذلك دون شبكة أيضًا."
+  },
+  "keywords": {
+    "en": ["start", "start work", "begin", "in progress", "start a job", "status"],
+    "ar": ["ابدأ", "بدء العمل", "قيد التنفيذ", "بدء الشغل", "البداية", "الحالة", "شغلانة"]
+  },
+  "steps": [
+    { "shot": "before", "anchor": "tech.job.start",
+      "text": { "en": "Tap **[[tech.startWork]]** at the bottom of the job when you begin.",
+                "ar": "اضغط **[[tech.startWork]]** أسفل شاشة العمل عندما تبدأ." } },
+    { "shot": "before", "anchor": "tech.job.start", "note": "tip",
+      "text": { "en": "Answer any safety steps first, and have any permit or lock in place. Until then, the job does not start.",
+                "ar": "أجب أولًا عن خطوات السلامة إن وُجدت، وتأكّد من جاهزية أي تصريح أو قفل مطلوب؛ فلن يبدأ العمل قبل ذلك." } },
+    { "shot": "after", "anchor": "tech.job.status", "note": "info",
+      "text": { "en": "The status changes to **[[woStatus.InProgress]]**. The change is saved on the phone and syncs later.",
+                "ar": "تتغيّر الحالة إلى **[[woStatus.InProgress]]**، ويُحفظ التغيير على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "after", "anchor": "tech.job.finish",
+      "text": { "en": "Tap **[[tech.finishJob]]** at the bottom when the work is done.",
+                "ar": "اضغط **[[tech.finishJob]]** أسفل الشاشة عند انتهاء العمل." } }
+  ],
+  "related": ["tech-hold-job", "tech-open-job", "tech-checklist", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-start-job-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "before", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.start"]] },
+      { "id": "after", "do": [["click", "tech.job.start"], ["wait", "tech.job.finish"]] }
+    ]
+  }
+}
