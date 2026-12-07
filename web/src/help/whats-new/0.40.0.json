@@ -1,0 +1,73 @@
+{
+  "version": "0.40.0",
+  "date": "2026-12-06",
+  "items": [
+    {
+      "roles": ["technician"],
+      "title": { "en": "Safety steps come before the work", "ar": "خطوات السلامة تسبق العمل" },
+      "text": {
+        "en": "A job's hazards show on the phone as safety steps. Answer each one before you start, the way you answer a checklist.",
+        "ar": "تظهر مخاطر العمل على الهاتف في صورة خطوات سلامة. أجب عن كل خطوة منها قبل أن تبدأ، كما تجيب عن قائمة الفحص."
+      },
+      "guide": "tech-safety-steps"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "A job waits for its permit", "ar": "العمل ينتظر تصريحه" },
+      "text": {
+        "en": "Work that needs a permit to work can't start until the permit is issued. The job's safety card shows the permit, and Start work says what is still missing.",
+        "ar": "لا يبدأ العمل الذي يحتاج إلى تصريح عمل قبل إصدار التصريح. تعرض بطاقة السلامة في العمل التصريح، ويوضّح زر «ابدأ العمل» ما ينقص بعد."
+      },
+      "guide": "tech-permit"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "Put on, check and take off your locks on the phone", "ar": "ضع أقفالك وافحصها وأزلها من الهاتف" },
+      "text": {
+        "en": "Put your lock on each isolation point, check it, take it off and sign off, even without signal. The phone keeps the time each one really happened. A job is completed only after the full lock cycle.",
+        "ar": "ضع قفلك على كل نقطة عزل، وافحصه، ثم أزله واعتمد الإزالة، حتى دون شبكة. يحفظ الهاتف الوقت الفعلي لكل خطوة، ولا يكتمل العمل إلا بعد دورة القفل كاملة."
+      },
+      "guide": "tech-lock-apply"
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Permits to work, hazards and isolation points", "ar": "تصاريح العمل والمخاطر ونقاط العزل" },
+      "text": {
+        "en": "A job's hazards, isolation points and permits (hot work, confined space, electrical, height, excavation) sit beside the job, with gas tests and signatures. Permits in the menu has a board by area.",
+        "ar": "تُحفظ مخاطر العمل ونقاط العزل والتصاريح (أعمال ساخنة، والأماكن المحصورة، وأعمال كهربائية، والعمل على ارتفاع، وأعمال الحفر) بجانب العمل، مع فحص الغاز والتوقيعات. وفي قائمة «التصاريح» لوحة حسب المنطقة."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Work on hold, waiting for a permit", "ar": "عمل معلّق بانتظار تصريح" },
+      "text": {
+        "en": "Running work goes on hold with the reason “Waiting for a permit” when its permit is suspended, runs out or fails a gas test. Start and resume list every reason they are refused.",
+        "ar": "يُعلَّق العمل الجاري بالسبب «بانتظار تصريح» إذا أُوقف تصريحه أو انتهت مدته أو فشل في فحص الغاز. ويعرض البدء والاستئناف كل سبب للرفض."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Suggest hazards and permits with AI", "ar": "اقتراح المخاطر والتصاريح بالذكاء الاصطناعي" },
+      "text": {
+        "en": "Suggest with AI proposes hazards, permit types and isolation points for an asset, a template or a work order. Nothing is added until a person ticks the rows they accept.",
+        "ar": "يقترح زر «اقتراح بالذكاء الاصطناعي» المخاطر وأنواع التصاريح ونقاط العزل لأصل أو قالب أو أمر عمل، ولا يُضاف شيء حتى يختار شخص الصفوف التي يقبلها."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Safety reports and alerts", "ar": "تقارير السلامة والتنبيهات" },
+      "text": {
+        "en": "Two new reports, Permit register and Lock-out log, in the Safety group. An e-mail when a permit is suspended or ends in 30 minutes, and the permits waiting for you in the alert bell.",
+        "ar": "تقريران جديدان، «سجل التصاريح» و«سجل أقفال العزل»، في مجموعة «سلامة». ورسالة بريد إلكتروني عند إيقاف تصريح أو قبل انتهائه بـ 30 دقيقة، والتصاريح التي تنتظرك في جرس التنبيهات."
+      }
+    },
+    {
+      "roles": ["admin"],
+      "title": { "en": "Nothing changes until you set permits up", "ar": "لا يتغيّر شيء حتى تُعدّ التصاريح" },
+      "text": {
+        "en": "Add permit types, hazards and isolation points in Settings › Permits and safety. Existing work orders are not held up. A renamed or custom role gets the new permit rights only when you add them.",
+        "ar": "أضف أنواع التصاريح والمخاطر ونقاط العزل من «الإعدادات › التصاريح والسلامة»، ولن يتوقف أي أمر عمل قائم. ولا يحصل الدور المعاد تسميته أو المخصص على صلاحيات التصاريح الجديدة إلا إذا أضفتها له."
+      }
+    }
+  ]
+}

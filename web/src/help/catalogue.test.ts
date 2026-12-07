@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { MENU_MODULES } from '@/components/menuModules';
+import { metaModule, readHelpSources } from '../build/helpContent';
 import { EXTRA_MODULES } from './guard';
 import { MODULE_ICONS } from './moduleIcons';
 import modules from './modules.json';
@@ -158,4 +160,19 @@ describe('the guide catalogue (D41)', () => {
   });
 
   // Every guide's module is in modules.json: the guard's (guard.ts checkLinks, help.test.ts), the one owner of the links across files.
+});
+
+/** §9: What's new for the four releases the help reaches back to, and the newest of them is what the app compares (D29). */
+const WHATS_NEW = ['0.40.0.json', '0.41.0.json', '0.42.0.json', '0.43.0.json'];
+
+describe('What\'s new (§9)', () => {
+  const { sources } = readHelpSources(fileURLToPath(new URL('.', import.meta.url)));
+
+  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0 and 0.43.0, and no other', () => {
+    expect(sources.whatsNew.map((w) => w.name)).toEqual(WHATS_NEW);
+  });
+
+  it('gives 0.43.0 as the newest version', () => {
+    expect(metaModule(sources)).toBe("export const latest = '0.43.0';\n");
+  });
 });

@@ -1,0 +1,73 @@
+{
+  "version": "0.41.0",
+  "date": "2026-12-06",
+  "items": [
+    {
+      "roles": ["technician"],
+      "title": { "en": "See your qualifications on the phone", "ar": "اطّلع على مؤهلاتك على الهاتف" },
+      "text": {
+        "en": "My qualifications lists your licences, certificates and training, and when each one ends. You get an e-mail and a phone message before one ends.",
+        "ar": "تعرض «مؤهلاتي» رخصك وشهاداتك وتدريباتك وموعد انتهاء كل منها، وتصلك رسالة بريد إلكتروني ورسالة على الهاتف قبل أن ينتهي أي منها."
+      },
+      "guide": "tech-my-qualifications"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "Check out tools for a job", "ar": "اصرف الأدوات لعملك" },
+      "text": {
+        "en": "A job's Tools shows the tools planned for it. Take one from the crib and return it from My tools, even without signal. You are told when a tool is overdue.",
+        "ar": "يعرض قسم «الأدوات» في العمل الأدوات المخططة له. خذ الأداة من المخزن وأعدها من «أدواتي»، حتى دون شبكة، ويصلك تنبيه إذا تأخرت إعادتها."
+      },
+      "guide": "tech-tool-out"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "Log hours for the whole crew", "ar": "سجّل ساعات الطاقم كله" },
+      "text": {
+        "en": "In the hours sheet, Whole crew logs the same hours for everyone on the job at once. Each person still gets an entry of their own.",
+        "ar": "في ورقة الساعات، يسجّل خيار «الطاقم كله» الساعات نفسها لكل من في العمل دفعة واحدة، ويحصل كل شخص على سجل خاص به."
+      },
+      "guide": "tech-crew-hours"
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Qualifications and who holds them", "ar": "المؤهلات ومن يحملها" },
+      "text": {
+        "en": "People › Qualifications keeps licences, certificates and training, with each person's records and files. People › Crew types says what each kind of crew should hold.",
+        "ar": "تحفظ «الأفراد › المؤهلات» الرخص والشهادات والتدريبات مع سجلات كل شخص وملفاته، وتحدد «الأفراد › أنواع الطواقم» ما يجب أن يحمله كل نوع من الطواقم."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Qualification checks on jobs and permits", "ar": "التحقق من المؤهلات في الأعمال والتصاريح" },
+      "text": {
+        "en": "A work order shows Qualifications needed and who lacks them. Someone without a required qualification can't be put on the job, and a permit is issued only when everyone holds them.",
+        "ar": "يعرض أمر العمل «المؤهلات المطلوبة» ومن تنقصه. ولا يُكلَّف بالعمل من ينقصه مؤهل مطلوب، ولا يصدر التصريح إلا إذا كان الجميع يحملون مؤهلاته."
+      }
+    },
+    {
+      "roles": ["engineer"],
+      "title": { "en": "Add a whole team, and log crew hours on the web", "ar": "أضف فريقًا كاملًا وسجّل ساعات الطاقم على الويب" },
+      "text": {
+        "en": "Add the team's members puts a team's active members who work at the job's site on the job. Crew hours logs the same hours for several people at once.",
+        "ar": "يضيف زر «إضافة أعضاء الفريق» أعضاء الفريق النشطين الذين يعملون في موقع العمل إلى العمل، وتسجّل «ساعات الطاقم» الساعات نفسها لعدة أشخاص دفعة واحدة."
+      }
+    },
+    {
+      "roles": ["storekeeper", "engineer", "admin"],
+      "title": { "en": "Tools lent from the crib by the hour", "ar": "أدوات تُعار من المخزن بالساعة" },
+      "text": {
+        "en": "Mark a serial part as a tool with an hourly charge. Inventory › Tools checks units out and back in, and the hours are charged to the job. CMX warns when a day plans more units than a store has.",
+        "ar": "اجعل قطعة ذات رقم تسلسلي أداةً لها أجر بالساعة. من «المخزون › الأدوات» تُصرف الوحدات وتُعاد، وتُحمَّل الساعات على العمل. وينبّه CMX إذا خُطط في يوم واحد لوحدات أكثر مما في المخزن."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Reports and reminders", "ar": "تقارير وتذكيرات" },
+      "text": {
+        "en": "Two new reports, Expiring qualifications and Tool use, and two lines in the alert bell: qualifications ending and tools overdue. Nothing changes until qualifications or tools are set up.",
+        "ar": "تقريران جديدان، «المؤهلات المنتهية قريبًا» و«استخدام الأدوات»، وسطران في جرس التنبيهات: مؤهلات تنتهي وأدوات متأخرة. ولا يتغيّر شيء حتى تُعدّ المؤهلات أو الأدوات."
+      }
+    }
+  ]
+}

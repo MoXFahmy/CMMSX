@@ -311,6 +311,26 @@ Only when an administrator has switched maps on (**Settings › Organization ›
 - **A new app (0.42.0) is needed for GPS only.** An older app keeps working and says "Update the app to use your position. You can still pick on the map."
 - **Offline.** Jobs, positions and lines are kept on the phone and refresh at each sync. The map program is stored the first time the map opens with a connection, so open it once online. There are no offline map tiles: offline, the plain background shows. Positions and check-ins queue and go at the next sync; a position that lost to a newer one is dropped with a message.
 
+## Help on the phone (0.43.0)
+
+The phone has its own help, in English and Arabic, and it works without signal.
+
+- **The "?" in the header** opens help from the bottom of the screen: the guides to the screen you are on, What's new when there is
+  something you have not seen, the search and *All help*. A dot on the "?" means What's new has something you have not opened yet.
+- **`/tech/help`**, also *Help and guides* on the **Sync** page: the search (English or Arabic words both work), your path of guides in
+  order with a tick on each one read on this phone, What's new, and every phone guide by subject. Everyone sees the Technician path; a
+  store keeper (stock rights without work-order rights) sees the Store keeper path first. With no connection, both paths show.
+  *What's new* on the Sync page opens the release notes directly.
+- **Do it now** in a guide opens the screen it explains. A guide about a job opens the job you came from, or My jobs with "Open a job first".
+- **Offline.** The text of every guide, in both languages, is part of the app and always on the phone. The pictures of the phone guides, in
+  the app's language, download after each good sync (three at a time, at most 8 MB per language; none while Android's Data Saver is on). The
+  Sync page shows "Help pictures on this phone: 120 of 140 (6.1 MB)" and **Download now** to fetch the rest while online. A picture not yet on
+  the phone shows a grey box, "Picture not on this phone yet"; the steps are still there.
+- The pictures are kept apart from the app's own offline copy (in `cmms-help-v1-en` and `cmms-help-v1-ar`), so an app update does not fetch
+  them again; only new or changed pictures download.
+
+How the guides are written, checked and photographed: [HELP.md](HELP.md).
+
 ## QR labels
 
 *Print labels* on the asset list and the parts list (select rows first; selecting needs permission to edit assets or

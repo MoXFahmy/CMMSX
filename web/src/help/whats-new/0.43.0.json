@@ -1,0 +1,57 @@
+{
+  "version": "0.43.0",
+  "date": "2026-12-08",
+  "items": [
+    {
+      "roles": ["engineer", "storekeeper", "admin", "requester", "technician"],
+      "title": { "en": "Help on every screen, in English and Arabic", "ar": "مساعدة في كل شاشة، بالعربية والإنجليزية" },
+      "text": {
+        "en": "Press ? at the top of any screen, or the ? or F1 key, for the guides to that screen. Help and guides in your user menu opens all of help. Search works with English or Arabic words.",
+        "ar": "اضغط ? أعلى أي شاشة، أو مفتاح ? أو F1، لتظهر أدلة تلك الشاشة. ويفتح «المساعدة والأدلة» في قائمة المستخدم المساعدة كاملةً، ويعمل البحث بكلمات عربية أو إنجليزية."
+      },
+      "guide": "help-use-help"
+    },
+    {
+      "roles": ["technician", "storekeeper"],
+      "title": { "en": "Help on the phone, also without signal", "ar": "المساعدة على الهاتف، حتى دون شبكة" },
+      "text": {
+        "en": "Tap ? at the top for the guides to the screen you are on. Guide pictures download to the phone after each sync, so help works without signal. The Sync page shows how many are there.",
+        "ar": "اضغط ? أعلى الشاشة لتظهر أدلة الشاشة التي أنت فيها. تُنزَّل صور الأدلة على الهاتف بعد كل مزامنة، فتعمل المساعدة دون شبكة، وتعرض صفحة «المزامنة» عدد الصور المحفوظة."
+      },
+      "guide": "tech-help"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "New to CMX on the phone? Start here", "ar": "جديد على CMX في الهاتف؟ ابدأ من هنا" },
+      "text": {
+        "en": "Start here walks through your day on the phone: open your jobs, do the work, scan labels and sync. Then follow the guides of your path, one task at a time.",
+        "ar": "يأخذك دليل «ابدأ من هنا» في يومك على الهاتف: افتح أعمالك، ونفّذها، وامسح الملصقات، ثم زامِن. بعدها تابع أدلة مسارك مهمةً بعد مهمة."
+      },
+      "guide": "start-technician"
+    },
+    {
+      "roles": ["engineer", "storekeeper", "admin", "requester", "technician"],
+      "title": { "en": "Go to the screen, or read in the other language", "ar": "انتقل إلى الشاشة، أو اقرأ باللغة الأخرى" },
+      "text": {
+        "en": "Do it now in a guide takes you to the screen it explains. A link under it shows the same guide in the other language, without changing the app's language.",
+        "ar": "يأخذك زر «نفّذ الآن» داخل الدليل إلى الشاشة التي يشرحها، ويعرض رابط تحته الدليلَ نفسه باللغة الأخرى دون أن يغيّر لغة التطبيق."
+      }
+    },
+    {
+      "roles": ["engineer", "storekeeper", "admin", "requester", "technician"],
+      "title": { "en": "See what changed in each release", "ar": "اطّلع على ما تغيّر في كل إصدار" },
+      "text": {
+        "en": "A dot on ? and on Help and guides means there is something new. What's new lists the changes of each release, with the ones for your role first.",
+        "ar": "تعني النقطة على ? وعلى «المساعدة والأدلة» أن هناك جديدًا. وتعرض «ما الجديد» تغييرات كل إصدار، وما يخص دورك أولًا."
+      }
+    },
+    {
+      "roles": ["engineer", "storekeeper", "admin", "requester"],
+      "title": { "en": "Guides for the desktop screens come in 0.44.0", "ar": "أدلة شاشات الحاسوب تأتي في الإصدار 0.44.0" },
+      "text": {
+        "en": "This release has 49 guides: the technician's full path, a start guide for each role and a guide to help itself. Other desktop screens say “No guide for this screen yet.” until 0.44.0.",
+        "ar": "يضم هذا الإصدار 49 دليلًا: مسار الفني كاملًا، ودليل «ابدأ من هنا» لكل دور، ودليلًا للمساعدة نفسها. وتعرض شاشات الحاسوب الأخرى «لا يوجد دليل لهذه الشاشة بعد.» حتى الإصدار 0.44.0."
+      }
+    }
+  ]
+}
