@@ -50,7 +50,7 @@
       { "id": "requests", "do": [["goto", "/work-requests"]] },
       { "id": "orders", "do": [["goto", "/work-orders"]] },
       { "id": "planning", "do": [["goto", "/planning"]] },
-      { "id": "pm", "do": [["goto", "/pm"]] },
+      { "id": "pm", "do": [["goto", "/pm?sort=code&dir=asc"]] },
       { "id": "reports", "do": [["goto", "/reports"]] },
       { "id": "bar", "do": [], "crop": "page" }
     ]
