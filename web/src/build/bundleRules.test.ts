@@ -140,8 +140,20 @@ describe('help bundle rules', () => {
     expect(read('src/help/content.ts')).toContain("lang === 'ar' ? import('virtual:cmx-help/ar') : import('virtual:cmx-help/en')");
   });
 
-  // Task 4 turns this into it(): App.tsx declares the desktop help routes with a lazy HelpPages (D1).
-  it.todo("App.tsx loads the help pages with lazy(() => import('./help/HelpPages')) and never imports them statically");
+  it("App.tsx loads the help pages with lazy(() => import('./help/HelpPages')) and never imports them statically", () => {
+    const app = read('src/App.tsx');
+    expect(app).toContain("const HelpPages = lazy(() => import('./help/HelpPages'));");
+    expect(staticImportsOf(app, `[^'"]*help/HelpPages[^'"]*`)).toEqual([]);
+    // D1: the five desktop help routes, each a lazy HelpPages in its own Suspense, inside the AppLayout route (so the guard's scan sees them).
+    const layout = app.slice(app.indexOf('<Route element={<AppLayout />}>'));
+    for (const [path, page] of [['help', 'home'], ['help/new', 'new'], ['help/path/:role', 'path'], ['help/module/:module', 'module'], ['help/:id', 'guide']])
+      expect(layout).toContain(`<Route path="${path}" element={<Suspense fallback={<Loader />}><HelpPages page="${page}" /></Suspense>} />`);
+    // The shell (the "?" button, the drawer's loader and the What's new dot) is in the frame every screen loads.
+    const frame = read('src/components/AppLayout.tsx');
+    expect(frame).toContain('<HelpProvider variant="desktop">');
+    expect(frame).toContain('<HelpButton />');
+    expect(read('src/help/shell/HelpProvider.tsx')).toContain("lazy(() => import('../HelpDrawer'))");
+  });
   // Task 5 turns this into it(): TechApp.tsx declares the phone help routes with a lazy TechHelpPages (D1).
   it.todo("TechApp.tsx loads the phone help pages with lazy(() => import('@/help/tech/TechHelpPages')) and never imports them statically");
 });

@@ -25,6 +25,9 @@ import { menuModule } from './menuModules';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
 import { NameplateTracker } from '@/components/nameplate/NameplateTracker';
 import { mapsOn } from '@/map/mapsOn';
+import { HelpProvider } from '@/help/shell/HelpProvider';
+import { HelpButton } from '@/help/shell/HelpButton';
+import { useHelpDot } from '@/help/shell/useHelpDot';
 
 type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; anyPerm?: string[]; soon?: boolean; module?: string; show?: boolean };
 
@@ -55,6 +58,7 @@ export function AppLayout() {
   const isPhone = useMediaQuery('(max-width: 48em)') ?? false;
   const mini = railOff && !isPhone;
   const toggleRail = () => { setRailOff(!railOff); setRailCollapsed(!railOff); };
+  const helpDot = useHelpDot();
 
   const roleHome = (me?.home?.cards.length ?? 0) > 0;
   const hidden = me?.home?.hiddenModules ?? [];
@@ -117,6 +121,8 @@ export function AppLayout() {
   const initials = (me?.user.fullName ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   return (
+    // 0.43.0: the help shell (the "?" key and button, and the drawer loaded the first time help opens) wraps the whole frame.
+    <HelpProvider variant="desktop">
     <AppShell header={{ height: 56 }} navbar={{ width: mini ? RAIL_WIDTH.collapsed : RAIL_WIDTH.full, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header className="cmx-topbar">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
@@ -130,12 +136,13 @@ export function AppLayout() {
           <Group gap="xs" wrap="nowrap">
             <SiteSwitch />
             <AlertBell />
+            <HelpButton />
             <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6}>
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
             <Menu position="bottom-end" width={220}>
               <Menu.Target>
-                <UnstyledButton>
+                <UnstyledButton data-help="shell.account">
                   <Group gap={8} wrap="nowrap">
                     <Avatar color="action" radius="xl" size={32}>{initials}</Avatar>
                     <Text fz="sm" fw={500} visibleFrom="sm" lineClamp={1} maw={160}>{me?.user.fullName}</Text>
@@ -144,7 +151,7 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId}
+                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId} helpDot={helpDot}
                   onPassword={pw.open} onEmail={mailPrefs.open} onDevices={devices.open} onLogout={logout} />
               </Menu.Dropdown>
             </Menu>
@@ -182,7 +189,7 @@ export function AppLayout() {
           {!mini && <Text fz="xs" className="cmx-rail-foot-text">{railOff ? t('nav.expand') : t('nav.collapse')}</Text>}
         </div>
       </AppShell.Navbar>
-      <AppShell.Main>
+      <AppShell.Main data-help-crop="main">
         <SupportLine support={me?.support} names={alerts?.supportVisits ?? me?.supportVisits} />
         <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} />
         <TwoStepNudge />
@@ -201,6 +208,7 @@ export function AppLayout() {
       <DevicesModal opened={devicesOpen} onClose={devices.close} />
       <NameplateTracker />
     </AppShell>
+    </HelpProvider>
   );
 }
 

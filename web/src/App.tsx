@@ -73,6 +73,8 @@ import { VerifyPage } from './pages/trust/VerifyPage';
 
 // 0.42.0 (D19): the map page loads on demand, so its code (and MapLibre behind it) never weighs on the first page.
 const MapPage = lazy(() => import('./pages/map/MapPage'));
+// 0.43.0 (D1, D2): the help centre loads on demand; only the help shell (src/help/shell) is in the first load.
+const HelpPages = lazy(() => import('./help/HelpPages'));
 
 export function App() {
   const { me, loading } = useAuth();
@@ -176,6 +178,11 @@ export function App() {
         <Route path="account/two-step" element={<AccountTwoStepPage />} />
         <Route path="settings/security/access-reviews/:id" element={<AccessReviewPage />} />
         <Route path="settings/*" element={<SettingsPage />} />
+        <Route path="help" element={<Suspense fallback={<Loader />}><HelpPages page="home" /></Suspense>} />
+        <Route path="help/new" element={<Suspense fallback={<Loader />}><HelpPages page="new" /></Suspense>} />
+        <Route path="help/path/:role" element={<Suspense fallback={<Loader />}><HelpPages page="path" /></Suspense>} />
+        <Route path="help/module/:module" element={<Suspense fallback={<Loader />}><HelpPages page="module" /></Suspense>} />
+        <Route path="help/:id" element={<Suspense fallback={<Loader />}><HelpPages page="guide" /></Suspense>} />
         <Route path="soon/:module" element={<ComingSoonPage />} />
         <Route path="login" element={<AfterLogin />} />
         <Route path="register" element={<AfterLogin />} />

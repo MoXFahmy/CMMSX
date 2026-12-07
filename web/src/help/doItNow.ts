@@ -1,0 +1,46 @@
+import { generatePath, matchPath } from 'react-router';
+import type { Guide } from './types';
+
+/**
+ * D30: where Do it now goes for a record route when no record is open (the part of the route before its first parameter), with the hint
+ * shown beside the button. A prefix not listed goes to itself with "Open the record first". Help 2 adds entries.
+ */
+export const RECORD_HINTS: Record<string, { to: string; hint: string }> = {
+  '/tech/jobs': { to: '/tech', hint: 'help.hint.job' },
+  '/tech/place': { to: '/tech/scan', hint: 'help.hint.place' },
+  '/tech/parts': { to: '/tech/stock', hint: 'help.hint.part' },
+  '/tech/counts': { to: '/tech/stock', hint: 'help.hint.count' },
+  '/tech/nameplate': { to: '/tech/scan', hint: 'help.hint.asset' },
+  '/tech/nameplate-reading': { to: '/tech/scan', hint: 'help.hint.asset' },
+  '/work-orders': { to: '/work-orders', hint: 'help.hint.workOrder' },
+};
+
+export type DoItNow =
+  | { kind: 'phone' } | { kind: 'blocked' } | { kind: 'none' }
+  | { kind: 'go'; to: string } | { kind: 'list'; to: string; hint: string };
+
+const isParam = (segment: string) => segment.startsWith(':');
+
+/**
+ * What Do it now does (spec §5, D24, D30, D36):
+ * - `phone`: a phone guide on the desktop (/tech leaves the desktop frame), so the page says to open it on the phone;
+ * - `blocked`: the role lacks one of the guide's permissions (unknown permissions, `null`, on the phone offline, count as allowed);
+ * - `go`: the target (`doItNow`, else the first route) has no parameters, or the current screen matches one of the guide's routes and gives them;
+ * - `list`: a record route with no record open goes to its list, with a hint (RECORD_HINTS);
+ * - `none`: the guide names no screen (the sign-in guide).
+ */
+export function doItNowTarget(guide: Pick<Guide, 'device' | 'routes' | 'doItNow' | 'permissions'>, here: string, perms: string[] | null, device: 'desktop' | 'phone'): DoItNow {
+  if (guide.device === 'phone' && device === 'desktop') return { kind: 'phone' };
+  if (perms !== null && guide.permissions.some((p) => !perms.includes(p))) return { kind: 'blocked' };
+  const target = guide.doItNow ?? guide.routes[0];
+  if (!target) return { kind: 'none' };
+  const segments = target.split('/');
+  const params = segments.filter(isParam).map((s) => s.slice(1).replace(/\?$/, ''));
+  if (params.length === 0) return { kind: 'go', to: target };
+  for (const route of new Set([target, ...guide.routes])) {
+    const m = matchPath(route, here);
+    if (m && params.every((p) => m.params[p] !== undefined && m.params[p] !== '')) return { kind: 'go', to: generatePath(target, m.params as Record<string, string>) };
+  }
+  const prefix = segments.slice(0, segments.findIndex(isParam)).join('/') || '/';
+  return { kind: 'list', ...(RECORD_HINTS[prefix] ?? { to: prefix, hint: 'help.hint.record' }) };
+}
