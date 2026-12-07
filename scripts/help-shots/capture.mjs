@@ -638,10 +638,23 @@ async function check(loc) {
   await loc.click();
 }
 
+/** The pad's box once it has stopped moving (a dialog closing or a list changing above it can still move it); null without a size. */
+async function stillBox(pad) {
+  let last = await pad.boundingBox();
+  for (let i = 0; i < 50; i++) {
+    await sleep(100);
+    const now = await pad.boundingBox();
+    if (!last || !now) return now;
+    if (Math.abs(now.x - last.x) < 0.5 && Math.abs(now.y - last.y) < 0.5 && Math.abs(now.width - last.width) < 0.5) return now;
+    last = now;
+  }
+  throw new Error('the signature pad kept moving for 5 s');
+}
+
 async function sign(g, loc) {
   const pad = (await loc.evaluate((el) => el.tagName)) === 'CANVAS' ? loc : loc.locator('canvas').first();
   await pad.scrollIntoViewIfNeeded();
-  const box = await pad.boundingBox();
+  const box = await stillBox(pad);
   if (!box) throw new Error('the signature pad has no size');
   const [first, ...rest] = lib.signaturePath(box);
   await g.page.mouse.move(first.x, first.y);
@@ -650,6 +663,19 @@ async function sign(g, loc) {
   await g.page.mouse.up();
   // A mouse drag also selects the page text it passes over (S10): a finger on a phone does not, so the picture must not show it.
   await g.page.evaluate(() => window.getSelection()?.removeAllRanges());
+  // Picture fix 1 (S10): the line must be on the pad, else the picture shows an empty pad and a sign-off button that stays off.
+  const inked = await pad.evaluate((c) => {
+    if (!c.width || !c.height) return false;
+    const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) return true;
+    return false;
+  });
+  if (!inked) {
+    const after = await pad.boundingBox();
+    const hit = await g.page.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? `.${e.className.split(' ')[0]}` : ''}` : 'nothing'; },
+      { x: first.x, y: first.y });
+    throw new Error(`the signature did not land on the pad: drawn from y ${Math.round(first.y)} (pad at y ${Math.round(box.y)}, now ${after ? Math.round(after.y) : '?'}; ${hit} is there)`);
+  }
 }
 
 /** The camera already shows the guide's code (its own browser): wait until the page has read it (a new address, or its camera stopped). */
