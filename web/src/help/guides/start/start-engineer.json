@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "start-engineer",
+  "kind": "start",
+  "device": "desktop",
+  "module": "help",
+  "roles": ["engineer"],
+  "since": "0.43.0",
+  "routes": ["/help/path/:role"],
+  "permissions": ["workorders.edit"],
+  "doItNow": "/help/path/engineer",
+  "title": { "en": "Start here: engineers and planners", "ar": "ابدأ من هنا: المهندسون والمخططون" },
+  "summary": {
+    "en": "Learn the screens you use every day, from requests to reports. Read this first if you plan or follow the work.",
+    "ar": "تعرّف على الشاشات التي تستخدمها كل يوم، من الطلبات إلى التقارير. اقرأ هذا أولًا إن كنت تخطط للعمل أو تتابعه."
+  },
+  "keywords": {
+    "en": ["start", "engineer", "planner", "supervisor", "first day", "overview", "work orders", "planning"],
+    "ar": ["البداية", "مهندس", "مخطط", "مشرف", "أول يوم", "نظرة عامة", "أوامر العمل", "التخطيط"]
+  },
+  "steps": [
+    { "shot": "home",
+      "text": { "en": "Start on the home page. It shows first what your role needs to see.",
+                "ar": "ابدأ من الصفحة الرئيسية؛ فهي تعرض أولًا ما يحتاج دورك إلى رؤيته." } },
+    { "shot": "requests",
+      "text": { "en": "Select **[[nav.workRequests]]** in the menu. Review each reported problem and turn it into a work order.",
+                "ar": "اختر **[[nav.workRequests]]** من القائمة، وراجع كل عطل مُبلَّغ عنه ثم حوّله إلى أمر عمل." } },
+    { "shot": "orders",
+      "text": { "en": "Select **[[nav.workOrders]]** to create jobs, assign them and follow them until they close.",
+                "ar": "اختر **[[nav.workOrders]]** لإنشاء الأعمال وتكليف الفنيين بها ومتابعتها حتى تُغلق." } },
+    { "shot": "planning",
+      "text": { "en": "Select **[[nav.planning]]** to give each person their jobs, day by day.",
+                "ar": "اختر **[[nav.planning]]** لتوزيع الأعمال على الأفراد يومًا بيوم." } },
+    { "shot": "pm",
+      "text": { "en": "Select **[[nav.preventive]]** to set up planned maintenance. CMX makes the work orders when they fall due.",
+                "ar": "اختر **[[nav.preventive]]** لإعداد الصيانة المخططة، وسينشئ CMX أوامر العمل عند حلول موعدها." } },
+    { "shot": "reports",
+      "text": { "en": "Select **[[nav.reports]]** to follow work, costs and assets over time.",
+                "ar": "اختر **[[nav.reports]]** لمتابعة الأعمال والتكاليف والأصول على مرّ الوقت." } },
+    { "shot": "bar", "anchor": "shell.help",
+      "text": { "en": "Press **?** at the top of any screen for the guides to that screen.",
+                "ar": "اضغط **?** أعلى أي شاشة لتظهر لك أدلة تلك الشاشة." } }
+  ],
+  "related": ["help-use-help"],
+  "capture": {
+    "user": "engineer",
+    "start": "/",
+    "shots": [
+      { "id": "home", "do": [] },
+      { "id": "requests", "do": [["goto", "/work-requests"]] },
+      { "id": "orders", "do": [["goto", "/work-orders"]] },
+      { "id": "planning", "do": [["goto", "/planning"]] },
+      { "id": "pm", "do": [["goto", "/pm"]] },
+      { "id": "reports", "do": [["goto", "/reports"]] },
+      { "id": "bar", "do": [], "crop": "page" }
+    ]
+  }
+}

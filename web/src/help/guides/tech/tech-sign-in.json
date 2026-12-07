@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "tech-sign-in",
+  "kind": "task",
+  "device": "phone",
+  "module": "tech",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": [],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Install the app and sign in", "ar": "ثبّت التطبيق وسجّل الدخول" },
+  "summary": {
+    "en": "Get CMX on your phone and sign in with your e-mail and password. Your jobs then load on the phone.",
+    "ar": "ثبّت CMX على هاتفك وسجّل الدخول ببريدك الإلكتروني وكلمة المرور، فتظهر أعمالك على الهاتف."
+  },
+  "keywords": {
+    "en": ["sign in", "log in", "login", "install", "download", "app", "password", "e-mail", "account"],
+    "ar": ["تسجيل الدخول", "دخول", "تثبيت", "تنزيل", "التطبيق", "كلمة المرور", "البريد الإلكتروني", "حساب", "لوجين"]
+  },
+  "steps": [
+    { "shot": null, "noShot": "Installing from the app store happens outside CMX.",
+      "text": { "en": "Install the CMX app on your phone, or open your CMX address in the phone's browser.",
+                "ar": "ثبّت تطبيق CMX على هاتفك، أو افتح عنوان CMX في متصفح الهاتف." } },
+    { "shot": "form", "anchor": "auth.login.email",
+      "text": { "en": "Type your e-mail in **[[auth.email]]**.",
+                "ar": "اكتب بريدك الإلكتروني في **[[auth.email]]**." } },
+    { "shot": "form", "anchor": "auth.login.password",
+      "text": { "en": "Type your password in **[[auth.password]]**.",
+                "ar": "اكتب كلمة المرور في **[[auth.password]]**." } },
+    { "shot": "form", "anchor": "auth.login.submit",
+      "text": { "en": "Tap **[[auth.signIn]]**. You stay signed in on this phone for 30 days.",
+                "ar": "اضغط **[[auth.signIn]]**، وستبقى مسجّلًا على هذا الهاتف 30 يومًا." } },
+    { "shot": "jobs", "anchor": "tech.jobs.first", "note": "info",
+      "text": { "en": "Your jobs appear under **[[tech.myJobs]]**. Your account must be linked to you in **[[nav.people]]**. If the app says it isn't linked, ask your administrator.",
+                "ar": "تظهر أعمالك في **[[tech.myJobs]]**. يجب أن يكون حسابك مرتبطًا باسمك في **[[nav.people]]**، فإذا أخبرك التطبيق أنه غير مرتبط فاطلب من مسؤول النظام ربطه." } }
+  ],
+  "related": ["tech-fingerprint", "tech-two-step", "start-technician", "tech-shared-phone"],
+  "capture": {
+    "user": "none",
+    "start": "/login?next=%2Ftech%2F",
+    "shots": [
+      { "id": "form", "do": [["fill", "auth.login.email", "{email}"], ["fill", "auth.login.password", "{password}"]] },
+      { "id": "jobs", "do": [["click", "auth.login.submit"], ["wait", "tech.jobs.first"]] }
+    ]
+  }
+}

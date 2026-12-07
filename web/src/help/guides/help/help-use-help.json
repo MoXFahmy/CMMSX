@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "help-use-help",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "help",
+  "roles": ["technician", "engineer", "storekeeper", "admin", "requester"],
+  "since": "0.43.0",
+  "routes": ["/help", "/help/:id", "/help/module/:module", "/help/new"],
+  "permissions": [],
+  "title": { "en": "Find help, search and see what's new", "ar": "اعثر على المساعدة وابحث فيها وتعرّف على الجديد" },
+  "summary": {
+    "en": "Get help on any screen, search every guide in English or Arabic, and see what changed in each release.",
+    "ar": "احصل على المساعدة في أي شاشة، وابحث في كل الأدلة بالعربية أو بالإنجليزية، واطّلع على ما تغيّر في كل إصدار."
+  },
+  "keywords": {
+    "en": ["help", "guides", "search", "what's new", "release notes", "how to", "manual", "question mark", "tutorial"],
+    "ar": ["مساعدة", "دليل", "بحث", "ما الجديد", "ملاحظات الإصدار", "كيف", "شرح", "علامة الاستفهام", "تعليمات"]
+  },
+  "steps": [
+    { "shot": "drawer", "anchor": "help.drawer.this-screen",
+      "text": { "en": "Press **?** at the top of any screen. The guides to that screen appear under **[[help.thisScreen]]**.",
+                "ar": "اضغط **?** أعلى أي شاشة، فتظهر أدلة تلك الشاشة تحت **[[help.thisScreen]]**." } },
+    { "shot": "menu", "anchor": "shell.help-menu",
+      "text": { "en": "Select your initials at the top, then **[[help.menuItem]]**, to open all of help.",
+                "ar": "اختر أحرف اسمك أعلى الشاشة، ثم **[[help.menuItem]]** لفتح المساعدة كاملةً." } },
+    { "shot": "home", "anchor": "help.search",
+      "text": { "en": "Type what you want to do in **[[help.search]]**. Words in English or Arabic both work.",
+                "ar": "اكتب ما تريد فعله في **[[help.search]]**، بالعربية أو بالإنجليزية." } },
+    { "shot": "home", "anchor": "help.start-cards",
+      "text": { "en": "Select your card under **[[help.startHere]]** to read the guides of your role in order.",
+                "ar": "اختر بطاقتك تحت **[[help.startHere]]** لتقرأ أدلة دورك بالترتيب." } },
+    { "shot": "home", "anchor": "help.whats-new",
+      "text": { "en": "Read **[[help.whatsNew]]** to see what changed. Select **[[help.allReleases]]** for earlier releases.",
+                "ar": "اطّلع على **[[help.whatsNew]]** لتعرف ما تغيّر، واختر **[[help.allReleases]]** لترى الإصدارات السابقة." } },
+    { "shot": "guide", "anchor": "help.do-it-now",
+      "text": { "en": "Press **[[help.doItNow]]** in a guide to go to the screen it explains.",
+                "ar": "اضغط **[[help.doItNow]]** داخل أي دليل للانتقال إلى الشاشة التي يشرحها." } },
+    { "shot": "guide", "anchor": "help.read-other",
+      "text": { "en": "Select **[[help.readInAr]]** to read the same guide in Arabic.",
+                "ar": "اختر **[[help.readInEn]]** لقراءة الدليل نفسه بالإنجليزية." } }
+  ],
+  "related": ["start-engineer", "start-storekeeper", "start-admin", "start-technician", "tech-help"],
+  "capture": {
+    "user": "engineer",
+    "start": "/help",
+    "shots": [
+      { "id": "menu", "do": [["open", "shell.account"]], "crop": "page" },
+      { "id": "home", "do": [["goto", "/help"]] },
+      { "id": "drawer", "do": [["open", "shell.help"]], "crop": "drawer" },
+      { "id": "guide", "do": [["goto", "/help/start-engineer"]] }
+    ]
+  }
+}

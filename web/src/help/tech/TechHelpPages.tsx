@@ -12,6 +12,7 @@ import { phonePaths } from '../paths';
 import { HelpPlaceContext, PHONE } from '../place';
 import { useReadIds } from '../reads';
 import { SearchBox } from '../SearchBox';
+import { plainHelpText, type TFn } from '../text';
 import type { HelpContent } from '../types';
 import { WhatsNewList } from '../WhatsNewList';
 
@@ -22,13 +23,14 @@ import { WhatsNewList } from '../WhatsNewList';
 export function TechHelpHome({ content, perms }: { content: HelpContent; perms: string[] | null }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const tf: TFn = (key) => t(key);
   const read = useReadIds();
   const release = content.whatsNew[0];
   const phone = content.guides.filter((g) => g.device === 'phone');
   // Modules in modules.json's order; a guide's module missing from it still gets its group, under its key.
   const keys = [...new Set([...content.modules.map((m) => m.key), ...phone.map((g) => g.module)])];
   const groups = keys
-    .map((key) => ({ key, title: content.modules.find((m) => m.key === key)?.title ?? key, guides: moduleGuides(content, key).filter((g) => g.device === 'phone') }))
+    .map((key) => ({ key, title: plainHelpText(content.modules.find((m) => m.key === key)?.title ?? key, tf), guides: moduleGuides(content, key).filter((g) => g.device === 'phone') }))
     .filter((m) => m.guides.length > 0);
   return (
     <Stack gap="xl">

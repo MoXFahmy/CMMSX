@@ -17,5 +17,21 @@
     "pick": "first",
     "field": "id"
   },
-  "job-first-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "sort": "number", "pick": "first", "field": "id" }
+  "job-first-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "sort": "number", "pick": "first", "field": "id" },
+  "job-open-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "where": { "status": "Open" }, "sort": "number", "pick": "first", "field": "id" },
+  "site-alx": { "lookup": "/api/sites", "as": "admin", "where": { "code": "ALX" }, "pick": "first", "field": "id" },
+  "employee-t001": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T001" }, "pick": "first", "field": "id" },
+  "tech-offline-job": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the workshop lights", "ar": "افحص إنارة الورشة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  }
 }

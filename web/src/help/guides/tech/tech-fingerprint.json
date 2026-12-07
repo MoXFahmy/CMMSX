@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "tech-fingerprint",
+  "kind": "task",
+  "device": "phone",
+  "module": "tech",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/sync"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Turn on fingerprint unlock and job alerts", "ar": "فعّل الفتح بالبصمة وتنبيهات الأعمال" },
+  "summary": {
+    "en": "Open the app with your fingerprint or face. Get an alert on the phone when you have a new job.",
+    "ar": "افتح التطبيق ببصمة إصبعك أو وجهك، واستقبل تنبيهًا على الهاتف عندما يصلك عمل جديد."
+  },
+  "keywords": {
+    "en": ["fingerprint", "face", "unlock", "biometric", "lock", "notifications", "alerts", "push", "android"],
+    "ar": ["البصمة", "بصمة الوجه", "فتح القفل", "قفل", "الإشعارات", "التنبيهات", "إشعار", "أندرويد", "نوتيفيكيشن"]
+  },
+  "steps": [
+    { "shot": "sync", "anchor": "tech.shell.sync",
+      "text": { "en": "Tap the arrows at the top to open **[[tech.sync]]**.",
+                "ar": "اضغط السهمين أعلى الشاشة لفتح **[[tech.sync]]**." } },
+    { "shot": null, "noShot": "The fingerprint switch shows only in the Android app.", "note": "info",
+      "text": { "en": "Tap **[[techLock.setting]]** to turn it on, then confirm with your fingerprint once. The setting stays on this phone only.",
+                "ar": "اضغط **[[techLock.setting]]** لتفعيله، ثم أكّد ببصمتك مرة واحدة. يبقى هذا الإعداد على هذا الهاتف وحده." } },
+    { "shot": null, "noShot": "Android asks for alert permission outside CMX.",
+      "text": { "en": "When Android asks to send you notifications, tap Allow. New jobs then reach you as alerts.",
+                "ar": "عندما يستأذنك أندرويد في إرسال الإشعارات، اضغط «السماح»، فتصلك الأعمال الجديدة في صورة تنبيهات." } },
+    { "shot": null, "noShot": "Both prompts belong to Android, which the browser capture cannot show.",
+      "text": { "en": "From now on, the app asks for your fingerprint when it opens and after 5 minutes away. Tap an alert to open its job.",
+                "ar": "من الآن فصاعدًا يطلب التطبيق بصمتك عند فتحه وبعد 5 دقائق من الغياب. واضغط أي تنبيه لفتح العمل الخاص به." } }
+  ],
+  "related": ["tech-two-step", "tech-sign-in", "tech-shared-phone"],
+  "capture": {
+    "user": "technician",
+    "start": "/tech/sync",
+    "shots": [
+      { "id": "sync", "do": [["wait", "tech.sync.refresh"]] }
+    ]
+  }
+}

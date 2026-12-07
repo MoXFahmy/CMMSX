@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "start-admin",
+  "kind": "start",
+  "device": "desktop",
+  "module": "help",
+  "roles": ["admin"],
+  "since": "0.43.0",
+  "routes": ["/help/path/:role"],
+  "permissions": ["users.manage"],
+  "doItNow": "/help/path/admin",
+  "title": { "en": "Start here: administrators", "ar": "ابدأ من هنا: مسؤولو النظام" },
+  "summary": {
+    "en": "Set up CMX for your organization: settings, users, roles and people. Read this first if you run CMX.",
+    "ar": "جهّز CMX لمؤسستك: الإعدادات والمستخدمون والأدوار والأفراد. اقرأ هذا أولًا إن كنت تدير CMX."
+  },
+  "keywords": {
+    "en": ["start", "admin", "administrator", "setup", "users", "roles", "permissions", "first day"],
+    "ar": ["البداية", "المسؤول", "مسؤول النظام", "الإعداد", "المستخدمون", "الأدوار", "الصلاحيات", "أول يوم"]
+  },
+  "steps": [
+    { "shot": "settings",
+      "text": { "en": "Select **[[nav.settings]]** in the menu. Its tabs hold everything you set up for the organization.",
+                "ar": "اختر **[[nav.settings]]** من القائمة؛ ففي تبويباتها كل ما تُعدّه للمؤسسة." } },
+    { "shot": "users",
+      "text": { "en": "Select **[[settings.users]]** to give people their sign-in. Press **[[settings.newUser]]** for each new person.",
+                "ar": "اختر **[[settings.users]]** لمنح الأشخاص بيانات الدخول، واضغط **[[settings.newUser]]** لكل شخص جديد." } },
+    { "shot": "roles",
+      "text": { "en": "Select **[[settings.roles]]** to decide what each role can see and do.",
+                "ar": "اختر **[[settings.roles]]** لتحدد ما يراه كل دور وما يستطيع فعله." } },
+    { "shot": "people",
+      "text": { "en": "Select **[[nav.people]]** in the menu to add your technicians and their trades.",
+                "ar": "اختر **[[nav.people]]** من القائمة لإضافة الفنيين وتخصصاتهم." } },
+    { "shot": "people",
+      "text": { "en": "Link the person to their user, so they can use the phone app. Select the person and choose the user under **[[people.login]]**.",
+                "ar": "اربط كل فرد بمستخدمه ليتمكن من استخدام تطبيق الهاتف: اختر الفرد، ثم اختر المستخدم في **[[people.login]]**." } },
+    { "shot": "settings",
+      "text": { "en": "Select **[[settings.organization]]** to set the name, currency, time zone and default language.",
+                "ar": "اختر **[[settings.organization]]** لضبط اسم المؤسسة وعملتها ومنطقتها الزمنية ولغتها الافتراضية." } },
+    { "shot": "bar", "anchor": "shell.help",
+      "text": { "en": "Press **?** at the top of any screen for the guides to that screen.",
+                "ar": "اضغط **?** أعلى أي شاشة لتظهر لك أدلة تلك الشاشة." } }
+  ],
+  "related": ["help-use-help", "start-engineer", "start-storekeeper", "tech-sign-in"],
+  "capture": {
+    "user": "admin",
+    "start": "/settings/organization",
+    "shots": [
+      { "id": "settings", "do": [] },
+      { "id": "users", "do": [["goto", "/settings/users"]] },
+      { "id": "roles", "do": [["goto", "/settings/roles"]] },
+      { "id": "people", "do": [["goto", "/people"]] },
+      { "id": "bar", "do": [], "crop": "page" }
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "tech-help",
+  "kind": "task",
+  "device": "phone",
+  "module": "help",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech/help", "/tech/help/:id", "/tech/help/new"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Use help on your phone, also offline", "ar": "استخدم المساعدة على هاتفك حتى دون شبكة" },
+  "summary": {
+    "en": "Find the guide to the screen you are on, follow your path, and read guides with their pictures without signal.",
+    "ar": "اعثر على دليل الشاشة التي أنت فيها، وتابع مسارك، واقرأ الأدلة بصورها دون شبكة."
+  },
+  "keywords": {
+    "en": ["help", "guide", "how to", "search", "offline help", "pictures", "what's new", "question mark", "tutorial"],
+    "ar": ["مساعدة", "دليل", "كيف", "بحث", "مساعدة بدون شبكة", "صور", "ما الجديد", "علامة الاستفهام", "شرح"]
+  },
+  "steps": [
+    { "shot": "menu", "anchor": "tech.shell.help",
+      "text": { "en": "Tap **?** at the top for the guides to the screen you are on.",
+                "ar": "اضغط **?** أعلى الشاشة لتظهر لك أدلة الشاشة التي أنت فيها." } },
+    { "shot": "pictures", "anchor": "tech.sync.help",
+      "text": { "en": "Tap **[[help.menuItem]]** on **[[tech.sync]]** to see all the guides.",
+                "ar": "اضغط **[[help.menuItem]]** في صفحة **[[tech.sync]]** لترى كل الأدلة." } },
+    { "shot": "home", "anchor": "help.search",
+      "text": { "en": "Type what you want to do in **[[help.search]]**. Words in English or Arabic both work.",
+                "ar": "اكتب ما تريد فعله في **[[help.search]]**، بالعربية أو بالإنجليزية." } },
+    { "shot": "home", "anchor": "tech.help.paths",
+      "text": { "en": "Read the guides of your path in order. A tick marks each guide you have read on this phone.",
+                "ar": "اقرأ أدلة مسارك بالترتيب، وستظهر علامة صح بجوار كل دليل قرأته على هذا الهاتف." } },
+    { "shot": "guide", "anchor": "help.do-it-now",
+      "text": { "en": "Tap **[[help.doItNow]]** in a guide to go to the screen it explains.",
+                "ar": "اضغط **[[help.doItNow]]** داخل أي دليل للانتقال إلى الشاشة التي يشرحها." } },
+    { "shot": "pictures", "anchor": "tech.sync.help-pictures", "note": "info",
+      "text": { "en": "Pictures download to the phone after each sync, so guides work without signal. Tap **[[help.pictures.download]]** to get them now.",
+                "ar": "تُنزَّل الصور على الهاتف بعد كل مزامنة، فتعمل الأدلة دون شبكة. اضغط **[[help.pictures.download]]** لتنزيلها الآن." } },
+    { "shot": "pictures", "anchor": "tech.sync.whats-new",
+      "text": { "en": "Tap **[[help.whatsNew]]** to see what changed in the app. A red dot means there is something new.",
+                "ar": "اضغط **[[help.whatsNew]]** لترى ما تغيّر في التطبيق، وتعني النقطة الحمراء أن هناك جديدًا." } }
+  ],
+  "related": ["start-technician", "tech-offline", "help-use-help"],
+  "capture": {
+    "user": "technician",
+    "start": "/tech",
+    "shots": [
+      { "id": "menu", "do": [["wait", "tech.shell.help"]] },
+      { "id": "home", "do": [["goto", "/tech/help"], ["wait", "tech.help.paths"]] },
+      { "id": "guide", "do": [["goto", "/tech/help/start-technician"], ["wait", "help.do-it-now"]] },
+      { "id": "pictures", "do": [["goto", "/tech/sync"], ["wait", "tech.sync.help-pictures"]] }
+    ]
+  }
+}

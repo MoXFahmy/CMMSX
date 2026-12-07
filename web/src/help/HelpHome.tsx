@@ -7,6 +7,7 @@ import { startOrder } from './paths';
 import { SearchBox } from './SearchBox';
 import { useReadIds } from './reads';
 import { StartCard } from './StartCard';
+import { plainHelpText, type TFn } from './text';
 import { WhatsNewList } from './WhatsNewList';
 import type { HelpContent } from './types';
 
@@ -19,6 +20,7 @@ export default function HelpHome({ content }: { content: HelpContent }) {
   const { me } = useAuth();
   const navigate = useNavigate();
   const read = useReadIds();
+  const tf: TFn = (key) => t(key);
   const perms = me?.permissions ?? null;
   const release = content.whatsNew[0];
   return (
@@ -48,7 +50,7 @@ export default function HelpHome({ content }: { content: HelpContent }) {
                   <Group gap="sm" wrap="nowrap" align="flex-start">
                     <ThemeIcon variant="light" radius="md" size="lg"><Icon size={20} /></ThemeIcon>
                     <Stack gap={4} style={{ minWidth: 0 }}>
-                      <Text fw={600}>{m.title}</Text>
+                      <Text fw={600}>{plainHelpText(m.title, tf)}</Text>
                       <Text fz="sm" c="dimmed" lineClamp={2}>{m.text}</Text>
                       <Group gap="xs">
                         <Text fz="xs" c="dimmed">{t('help.guides', { count })}</Text>

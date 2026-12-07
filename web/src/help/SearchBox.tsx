@@ -7,7 +7,7 @@ import { suggestedPath } from './paths';
 import { buildIndex, timedSearch, type Hit } from './search';
 import { useReadIds } from './reads';
 import { StartCard } from './StartCard';
-import type { TFn } from './text';
+import { plainHelpText, type TFn } from './text';
 import type { Guide, HelpContent } from './types';
 
 function HitRow({ hit, guide, module, onOpen }: { hit: Hit; guide: Guide; module: string; onOpen: (id: string) => void }) {
@@ -41,7 +41,7 @@ export function SearchBox({ content, onOpen, perms, autoFocus, onLeave }: {
   const index = useMemo(() => buildIndex(content, tf), [content, tf]);
   const results = useMemo(() => (debounced.trim() ? timedSearch(index, debounced) : null), [index, debounced]);
   const guides = useMemo(() => new Map(content.guides.map((g) => [g.id, g])), [content]);
-  const moduleTitle = (key: string) => content.modules.find((m) => m.key === key)?.title ?? key;
+  const moduleTitle = (key: string) => { const m = content.modules.find((x) => x.key === key); return m ? plainHelpText(m.title, tf) : key; };
   const row = (hit: Hit) => {
     const guide = guides.get(hit.id);
     return guide ? <HitRow key={hit.id} hit={hit} guide={guide} module={moduleTitle(guide.module)} onOpen={onOpen} /> : null;

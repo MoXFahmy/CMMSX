@@ -100,6 +100,13 @@ describe('/tech/help (Task 5, D10)', () => {
     expect(html).toContain('data-help="help.search"');
   });
 
+  it('shows a module title written as a [[key]] label in the app\'s words (modules.json, Task 9)', () => {
+    const content = { ...CONTENT, modules: CONTENT.modules.map((m) => (m.key === 'stock' ? { ...m, title: '[[nav.inventory]]' } : m)) };
+    const html = renderHtml(<HelpPlaceContext.Provider value={PHONE}><TechHelpHome content={content} perms={null} /></HelpPlaceContext.Provider>);
+    expect(html).toContain('>Inventory<');
+    expect(html).not.toContain('[[nav.inventory]]');
+  });
+
   it('shows a guide with its steps, a grey box for a picture not on the phone, full-width pictures and Do it now for the phone', () => {
     const html = page('/tech/help/tech-job-start', 'guide');
     expect(html).toContain('Start a job');

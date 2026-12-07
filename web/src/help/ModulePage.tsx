@@ -4,6 +4,7 @@ import { Link, Navigate, useParams } from 'react-router';
 import { moduleIcon } from './moduleIcons';
 import { PATH_ORDER } from './paths';
 import { byId } from './screenGuides';
+import { plainHelpText, type TFn } from './text';
 import type { Guide, HelpContent } from './types';
 
 /** A module's guides in reading order: learn guides first, then tasks in the paths' order (paths.json), then the rest, each by id. */
@@ -20,6 +21,7 @@ export function moduleGuides(content: HelpContent, key: string): Guide[] {
 /** /help/module/:module: the module's text and its guides. */
 export default function ModulePage({ content }: { content: HelpContent }) {
   const { t } = useTranslation();
+  const tf: TFn = (k) => t(k);
   const { module: key = '' } = useParams();
   const mod = content.modules.find((m) => m.key === key);
   if (!mod) return <Navigate to="/help" replace />;
@@ -29,7 +31,7 @@ export default function ModulePage({ content }: { content: HelpContent }) {
       <Group gap="sm" wrap="nowrap" align="flex-start">
         <ThemeIcon variant="light" radius="md" size="lg"><Icon size={20} /></ThemeIcon>
         <Stack gap={4}>
-          <Title order={3}>{mod.title}</Title>
+          <Title order={3}>{plainHelpText(mod.title, tf)}</Title>
           <Text c="dimmed">{mod.text}</Text>
         </Stack>
       </Group>

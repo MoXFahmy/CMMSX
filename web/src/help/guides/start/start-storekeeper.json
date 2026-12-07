@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "start-storekeeper",
+  "kind": "start",
+  "device": "desktop",
+  "module": "help",
+  "roles": ["storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/help/path/:role"],
+  "permissions": ["inventory.transact"],
+  "doItNow": "/help/path/storekeeper",
+  "title": { "en": "Start here: store keepers", "ar": "ابدأ من هنا: أمناء المخازن" },
+  "summary": {
+    "en": "Learn the screens that keep the stores right: parts, receiving, counts and the phone app. Read this first.",
+    "ar": "تعرّف على الشاشات التي تحافظ على دقة المخازن: القطع والاستلام والجرد وتطبيق الهاتف. اقرأ هذا أولًا."
+  },
+  "keywords": {
+    "en": ["start", "store keeper", "storekeeper", "stores", "inventory", "stock", "warehouse", "first day"],
+    "ar": ["البداية", "أمين المخزن", "المخزن", "المخزون", "الرصيد", "مستودع", "قطع الغيار", "أول يوم"]
+  },
+  "steps": [
+    { "shot": "inventory", "note": "info",
+      "text": { "en": "Select **[[nav.inventory]]** in the menu. Your account must be linked to you in **[[nav.people]]** to use the phone app. If it isn't, ask your administrator.",
+                "ar": "اختر **[[nav.inventory]]** من القائمة. ولكي تستخدم تطبيق الهاتف يجب أن يكون حسابك مرتبطًا باسمك في **[[nav.people]]**، وإن لم يكن كذلك فاطلب ذلك من مسؤول النظام." } },
+    { "shot": "part",
+      "text": { "en": "Select a part to see its stock in each store and every movement.",
+                "ar": "اختر أي قطعة لترى رصيدها في كل مخزن وجميع حركاتها." } },
+    { "shot": "inventory",
+      "text": { "en": "Press **[[inv.stockMovement]]** and select **[[inv.tx.receive]]** to book parts into a store.",
+                "ar": "اضغط **[[inv.stockMovement]]** ثم اختر **[[inv.tx.receive]]** لإدخال القطع إلى المخزن." } },
+    { "shot": "counts",
+      "text": { "en": "Select **[[inv.tabs.counts]]** to start a stock count. Count on the phone, then review the differences here and post them.",
+                "ar": "اختر **[[inv.tabs.counts]]** لبدء جرد جديد. اجرد من الهاتف، ثم راجع الفروق هنا ورحّلها." } },
+    { "shot": null, "noShot": "The phone app runs on another device, so this desktop guide has no picture of it.",
+      "text": { "en": "Use the phone app on the store floor to issue, receive and count parts.",
+                "ar": "استخدم تطبيق الهاتف داخل المخزن لصرف القطع واستلامها وجردها." } },
+    { "shot": "bar", "anchor": "shell.help",
+      "text": { "en": "Press **?** at the top of any screen for the guides to that screen.",
+                "ar": "اضغط **?** أعلى أي شاشة لتظهر لك أدلة تلك الشاشة." } }
+  ],
+  "related": ["tech-sign-in", "help-use-help"],
+  "capture": {
+    "user": "storekeeper",
+    "fixtures": { "part": "part-first-in-stock" },
+    "start": "/inventory",
+    "shots": [
+      { "id": "inventory", "do": [] },
+      { "id": "part", "do": [["goto", "/inventory/parts/{part}"]] },
+      { "id": "counts", "do": [["goto", "/inventory/counts"]] },
+      { "id": "bar", "do": [], "crop": "page" }
+    ]
+  }
+}

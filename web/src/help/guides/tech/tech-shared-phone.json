@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "tech-shared-phone",
+  "kind": "task",
+  "device": "phone",
+  "module": "tech",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Share one phone between technicians", "ar": "شارك هاتفًا واحدًا بين الفنيين" },
+  "summary": {
+    "en": "Hand a phone to the next technician safely: send your changes, sign out, and let them sign in.",
+    "ar": "سلّم الهاتف للفني التالي بأمان: أرسل تغييراتك، وسجّل الخروج، ثم دعه يسجّل الدخول."
+  },
+  "keywords": {
+    "en": ["shared phone", "hand over", "sign out", "log out", "shift change", "next technician", "switch user"],
+    "ar": ["هاتف مشترك", "تسليم", "تسجيل الخروج", "خروج", "تغيير الوردية", "الفني التالي", "تبديل المستخدم", "شيفت"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.shell.sync",
+      "text": { "en": "Tap the arrows at the top to open **[[tech.sync]]**. Hand over the phone only when it shows **[[tech.allSent]]**",
+                "ar": "اضغط السهمين أعلى الشاشة لفتح **[[tech.sync]]**، ولا تسلّم الهاتف إلا عندما تظهر عبارة **[[tech.allSent]]**" } },
+    { "shot": "jobs", "anchor": "tech.shell.sign-out",
+      "text": { "en": "Tap the sign-out icon at the top.",
+                "ar": "اضغط أيقونة تسجيل الخروج أعلى الشاشة." } },
+    { "shot": "signout", "note": "warning",
+      "text": { "en": "Read the message. If it says changes have not been sent, tap **[[common.cancel]]** and sync first.",
+                "ar": "اقرأ الرسالة. إذا ذكرت أن هناك تغييرات لم تُرسل، فاضغط **[[common.cancel]]** وزامِن أولًا." } },
+    { "shot": "signout",
+      "text": { "en": "Tap **[[tech.signOut]]**. Your jobs leave the phone. Signing out needs signal.",
+                "ar": "اضغط **[[tech.signOut]]**، فتُحذف أعمالك من الهاتف. ويحتاج تسجيل الخروج إلى اتصال." } },
+    { "shot": null, "noShot": "Signing out would end the shared capture session.",
+      "text": { "en": "Give the phone to the next technician. They sign in with their own e-mail and password.",
+                "ar": "سلّم الهاتف للفني التالي، ليسجّل الدخول ببريده الإلكتروني وكلمة المرور الخاصة به." } }
+  ],
+  "related": ["tech-help", "tech-sign-in", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.first"]] },
+      { "id": "signout", "do": [["open", "tech.shell.sign-out"]], "crop": "modal" }
+    ]
+  }
+}

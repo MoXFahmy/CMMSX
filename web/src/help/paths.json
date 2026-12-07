@@ -1,1 +1,6 @@
-{"technician":[],"engineer":[],"storekeeper":[],"admin":[]}
+{
+  "technician": ["start-technician", "tech-sign-in", "tech-fingerprint", "tech-two-step", "tech-language", "tech-offline", "tech-shared-phone", "tech-help"],
+  "engineer": ["start-engineer", "help-use-help"],
+  "storekeeper": ["start-storekeeper", "tech-sign-in", "tech-two-step", "tech-language", "tech-offline", "tech-help"],
+  "admin": ["start-admin", "help-use-help"]
+}
