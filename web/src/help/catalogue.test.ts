@@ -71,6 +71,10 @@ describe('the guide catalogue (D41)', () => {
     expect([...guides.keys()].sort()).toEqual(CATALOGUE.map((r) => r.id).sort());
   });
 
+  it('has one file per guide name, so no folder hides a second copy', () => {
+    expect(guides.size, 'two guide files share a name in different folders').toBe(Object.keys(files).length);
+  });
+
   it('keeps guides 6 to 49 on the phone and offline, and leaves offline off the first five', () => {
     for (const row of CATALOGUE) {
       const guide = guides.get(row.id)?.guide;

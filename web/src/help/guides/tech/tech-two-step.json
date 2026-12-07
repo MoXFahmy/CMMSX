@@ -39,7 +39,7 @@
                 "ar": "حدّد **[[twoStepSetup.saved]]**، ثم اضغط **[[twoStepSetup.continue]]**." } },
     { "shot": "page", "anchor": "shell.account",
       "text": { "en": "Tap your initials at the top, then **[[tech.title]]**, to go back to your jobs.",
-                "ar": "اضغط أحرف اسمك أعلى الشاشة، ثم **[[tech.title]]** للعودة إلى أعمالك." } }
+                "ar": "اضغط الأحرف الأولى من اسمك أعلى الشاشة، ثم **[[tech.title]]** للعودة إلى أعمالك." } }
   ],
   "related": ["tech-language", "tech-fingerprint", "tech-sign-in"],
   "capture": {

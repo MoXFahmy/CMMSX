@@ -35,8 +35,8 @@
       "text": { "en": "Tap **[[help.doItNow]]** in a guide to go to the screen it explains.",
                 "ar": "اضغط **[[help.doItNow]]** داخل أي دليل للانتقال إلى الشاشة التي يشرحها." } },
     { "shot": "pictures", "anchor": "tech.sync.help-pictures", "note": "info",
-      "text": { "en": "Pictures download to the phone after each sync, so guides work without signal. Tap **[[help.pictures.download]]** to get them now.",
-                "ar": "تُنزَّل الصور على الهاتف بعد كل مزامنة، فتعمل الأدلة دون شبكة. اضغط **[[help.pictures.download]]** لتنزيلها الآن." } },
+      "text": { "en": "Pictures download to the phone after each sync, so guides work without signal. Tap **[[help.pictures.download]]** to get them.",
+                "ar": "تُنزَّل الصور على الهاتف بعد كل مزامنة، فتعمل الأدلة دون شبكة. اضغط **[[help.pictures.download]]** لتنزيلها." } },
     { "shot": "pictures", "anchor": "tech.sync.whats-new",
       "text": { "en": "Tap **[[help.whatsNew]]** to see what changed in the app. A red dot means there is something new.",
                 "ar": "اضغط **[[help.whatsNew]]** لترى ما تغيّر في التطبيق، وتعني النقطة الحمراء أن هناك جديدًا." } }

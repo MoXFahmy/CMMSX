@@ -27,7 +27,7 @@
                 "ar": "اضغط اللغة التي تريدها بجوار **[[common.language]]**، ولا يظهر هذا الخيار إلا عند وجود اتصال." } },
     { "shot": null, "noShot": "The capture does not press the switch, so its language stays the same.",
       "text": { "en": "The app changes at once, and your jobs refresh in the new language. Your account keeps the choice on every device.",
-                "ar": "يتغير التطبيق فورًا، وتتحدث أعمالك باللغة الجديدة، ويحتفظ حسابك باختيارك على كل أجهزتك." } }
+                "ar": "يتغير التطبيق فورًا، وتظهر أعمالك باللغة الجديدة، ويحتفظ حسابك باختيارك على كل أجهزتك." } }
   ],
   "related": ["tech-offline", "tech-two-step", "tech-help"],
   "capture": {

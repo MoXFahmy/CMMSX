@@ -27,7 +27,7 @@
   {
     "key": "planning", "icon": "IconCalendarWeek",
     "title": { "en": "[[nav.planning]]", "ar": "[[nav.planning]]" },
-    "text": { "en": "Who does what, day by day. Move jobs between days and people.", "ar": "من يعمل على ماذا يومًا بيوم. انقل الأعمال بين الأيام والأشخاص." }
+    "text": { "en": "Who does what, day by day. Move jobs between days and people.", "ar": "توزيع العمل على الأفراد يومًا بيوم. انقل الأعمال بين الأيام والأفراد." }
   },
   {
     "key": "availability", "icon": "IconBeach",

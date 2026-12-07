@@ -9,7 +9,7 @@ const TECH_ANCHORS = [
   // Login and the two-step page
   'auth.login.email', 'auth.login.password', 'auth.login.submit', 'account.two-step.start',
   // Phone shell
-  'tech.shell.status', 'tech.shell.full-app', 'tech.shell.sync', 'tech.shell.help', 'tech.shell.night', 'tech.shell.sign-out',
+  'tech.shell.status', 'tech.shell.strip', 'tech.shell.full-app', 'tech.shell.sync', 'tech.shell.help', 'tech.shell.night', 'tech.shell.sign-out',
   'tech.nav.jobs', 'tech.nav.scan', 'tech.nav.sync',
   // Sync page
   'tech.sync.fingerprint', 'tech.sync.two-step', 'tech.sync.help', 'tech.sync.whats-new', 'tech.sync.help-pictures', 'tech.sync.refresh', 'tech.sync.language', 'tech.sync.queue',

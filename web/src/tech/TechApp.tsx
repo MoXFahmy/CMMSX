@@ -262,7 +262,7 @@ function SyncStrip() {
   if (!kind) return null;
   const text = kind === 'waiting' ? t('tech.syncWaiting', { count: queue.length }) : queue.length > 0 ? t('tech.syncStrip', { count: queue.length }) : t('tech.noSignal');
   return (
-    <Group gap={8} wrap="nowrap" px={16} mih={32} className="tech-sync-strip" role="status">
+    <Group gap={8} wrap="nowrap" px={16} mih={32} className="tech-sync-strip" role="status" data-help="tech.shell.strip">
       {kind === 'offline' ? <IconCloudOff size={16} aria-hidden /> : <IconTransferVertical size={16} aria-hidden />}
       <Text fz={12} fw={500} truncate>{text}</Text>
     </Group>

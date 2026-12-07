@@ -22,12 +22,12 @@
     { "shot": "strip",
       "text": { "en": "Keep working without signal. Your jobs stay on the phone, so you can open them, start them, comment and log hours.",
                 "ar": "واصل العمل دون شبكة؛ فأعمالك محفوظة على الهاتف، وتستطيع أن تفتحها وتبدأها وتعلّق عليها وتسجّل ساعاتك." } },
-    { "shot": "strip", "anchor": "tech.shell.status",
-      "text": { "en": "Look at the badge at the top. It shows **[[tech.offline]]** while there is no signal.",
-                "ar": "انظر إلى الشارة أعلى الشاشة؛ فهي تعرض **[[tech.offline]]** ما دامت الشبكة مقطوعة." } },
-    { "shot": "strip", "anchor": "tech.job.comment", "note": "info",
-      "text": { "en": "Add a comment as usual. It is saved on the phone and syncs later.",
-                "ar": "أضف تعليقك كالمعتاد، فيُحفظ على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "strip", "anchor": "tech.shell.strip",
+      "text": { "en": "Look below the top bar. When the signal drops, a strip there says **[[tech.noSignal]]**.",
+                "ar": "انظر أسفل الشريط العلوي؛ فعند انقطاع الشبكة يظهر هناك سطر نصّه **[[tech.noSignal]]**." } },
+    { "shot": "comment", "anchor": "tech.job.comment", "note": "info",
+      "text": { "en": "Add a comment as usual. It is saved on the phone, and the strip counts it until it syncs.",
+                "ar": "أضف تعليقك كالمعتاد؛ فيُحفظ على الهاتف، ويعدّه السطر ضمن التغييرات المحفوظة حتى يُرسل." } },
     { "shot": "queue", "anchor": "tech.sync.queue",
       "text": { "en": "Tap **[[tech.sync]]** to see each change under **[[tech.waiting]]**.",
                 "ar": "اضغط **[[tech.sync]]** لترى كل تغيير تحت **[[tech.waiting]]**." } },
@@ -47,8 +47,12 @@
       { "id": "strip", "do": [
         ["goto", "/tech/jobs/{job}"],
         ["offline", true],
+        ["wait", "tech.shell.strip"]
+      ] },
+      { "id": "comment", "do": [
         ["fill", "tech.comment.text", { "en": "Lights checked: two tubes need changing.", "ar": "فُحصت الإنارة: أنبوبتان تحتاجان إلى تغيير." }],
-        ["click", "tech.comment.send"]
+        ["click", "tech.comment.send"],
+        ["wait", "tech.shell.strip"]
       ] },
       { "id": "queue", "do": [["click", "tech.nav.sync"], ["wait", "tech.sync.queue"]] },
       { "id": "back", "do": [["offline", false], ["click", "tech.sync.refresh"]] }
