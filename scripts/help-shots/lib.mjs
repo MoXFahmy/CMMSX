@@ -167,14 +167,24 @@ export function boxesFor(rects, crop, dpr) {
 }
 
 /**
- * The keep rule (Exact values): no old picture adds; an equal raw sha256 keeps; the same size with fewer than 0.2 % of the pixels changed
- * keeps; anything else rewrites. `changedRatio` is null when it was not measured (another size, or no old file to compare).
+ * The first half of the keep rule (D23): 'add' with no old picture, 'keep' when the raw sha256 (of the capture's RGBA, before WebP) is
+ * equal, 'measure' when the size is the same and the pixels need comparing, 'rewrite' when the size changed.
  */
-export function keepDecision(old, next, changedRatio) {
+export function keepPlan(old, next) {
   if (!old) return 'add';
   if (old.raw === next.raw) return 'keep';
-  if (old.w === next.w && old.h === next.h && changedRatio !== null && changedRatio < KEEP_RATIO) return 'keep';
-  return 'rewrite';
+  return old.w === next.w && old.h === next.h ? 'measure' : 'rewrite';
+}
+
+/**
+ * The keep rule (Exact values): keepPlan, then a measured picture keeps when fewer than 0.2 % of its pixels changed. `changedRatio` compares
+ * like with like: the committed WebP decoded against the new capture encoded with the same WEBP ladder and decoded (encoder ringing is
+ * then the same on both sides). It is null when it was not measured.
+ */
+export function keepDecision(old, next, changedRatio) {
+  const p = keepPlan(old, next);
+  if (p !== 'measure') return p;
+  return changedRatio !== null && changedRatio < KEEP_RATIO ? 'keep' : 'rewrite';
 }
 
 export function budgetCheck({ rewrittenMB, totalMB, allowChurn }) {
@@ -204,6 +214,29 @@ export function redact(text, secrets) {
   for (const f of [...new Set(forms)].sort((a, b) => b.length - a.length)) out = out.split(f).join('[redacted]');
   return out;
 }
+
+/**
+ * A run's password goes only into a password field (`input type=password`, which shows dots), so it can never be seen in a committed
+ * picture. `text` is a `fill` action's text (a string or `{ en, ar }`); `fieldType` is the field's input type, or its tag name in lower case
+ * for a textarea. The problem as a message, or null.
+ */
+export function passwordFillProblem(text, fieldType) {
+  const parts = typeof text === 'string' ? [text] : isBi(text) ? [text.en, text.ar] : [];
+  const wants = parts.some((p) => [...p.matchAll(TOKEN_RE)].some((m) => m[1] === 'password'));
+  return wants && fieldType !== 'password' ? `{password} goes only into a password field; this field is ${fieldType}.` : null;
+}
+
+/** The failure for the page errors (uncaught exceptions in the app) seen during `label`, or null when there were none. */
+export function pageErrorMessage(label, errors) {
+  if (errors.length === 0) return null;
+  return `${label}: the page failed: ${errors[0]}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ''}`;
+}
+
+/** The map style compose.yml's Maps__StyleUrl names; record-tiles.mjs records it, and a capture without it stops (map guides need it). */
+export const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+/** The recorded style under tiles/ (help-shots.sh checks this path before it builds anything). */
+export const mapStyleFile = () => tilePath(MAP_STYLE_URL);
+export const MAP_FILES_MISSING = 'Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header).';
 
 /**
  * A raw YUV4MPEG2 video for Chromium's fake camera (`--use-file-for-fake-video-capture`): `frames` copies of one RGBA picture, 4:2:0,
@@ -273,7 +306,10 @@ export function percentile(values, p) {
 
 // ---- fixtures (D21, D48; Task 8 "fixtures.json format")
 
-/** The fixture names a fixture's paths and bodies refer to with `{name}` (`{id}` in a `then` post is the record just made). */
+/**
+ * The fixture names a fixture refers to with `{name}`: in its lookup or create path, its body, its `where` values (plain or bilingual) and
+ * each `then` step's post or put path and body. `{id}` in a `then` step is the record just made, not a fixture.
+ */
 export function fixtureRefs(spec) {
   const out = new Set();
   const walk = (v) => {
@@ -282,7 +318,9 @@ export function fixtureRefs(spec) {
     else if (v && typeof v === 'object') Object.values(v).forEach(walk);
   };
   walk([spec.lookup, spec.create, spec.body, spec.where]);
-  for (const t of spec.then ?? []) for (const m of `${t.post} ${JSON.stringify(t.body ?? {})}`.matchAll(TOKEN_RE)) if (m[1] !== 'id') out.add(m[1]);
+  for (const t of spec.then ?? []) {
+    for (const m of `${t.post ?? ''} ${t.put ?? ''} ${JSON.stringify(t.body ?? {})}`.matchAll(TOKEN_RE)) if (m[1] !== 'id') out.add(m[1]);
+  }
   return out;
 }
 
@@ -355,6 +393,40 @@ export function fillValue(value, lang, values, owner) {
   return value;
 }
 
+/**
+ * A lookup fixture's value from the API's answer (D48): `where` is filled first (bilingual values by language, `{name}` from the fixtures
+ * already resolved, as strings), then the record is picked and its field read.
+ */
+export function lookupValue(answer, spec, lang, values, owner) {
+  const where = spec.where === undefined ? undefined : fillValue(spec.where, lang, values, owner);
+  const record = pickRecord(listOf(answer, spec.in), { where, pick: spec.pick, sort: spec.sort }, owner);
+  return fieldValue(record, spec.field, lang, owner);
+}
+
+/** A create fixture's `then` steps for the record `id`: `{ method, path, body }` each, paths and bodies filled (`{id}` and fixtures). */
+export function thenCalls(spec, lang, values, id, owner) {
+  return (spec.then ?? []).map((t) => {
+    if (Boolean(t.post) === Boolean(t.put)) throw new Error(`Fixture ${owner}: each "then" needs "post" or "put", not both.`);
+    const v = { ...values, id };
+    return { method: t.post ? 'POST' : 'PUT', path: fillValue(t.post ?? t.put, lang, v, owner), body: fillValue(t.body ?? {}, lang, v, owner) };
+  });
+}
+
+/**
+ * Task 8 "fixtures.json format": the shared lookups are for read-only guides only. A guide that changes data names only fixtures of its
+ * own, `<guide-id>-<thing>`; its fixtures may still refer to shared ones (`{site-cai}` in a body). One message per wrong name, sorted.
+ */
+export function ownFixtureProblems(guides) {
+  const out = [];
+  for (const g of guides) {
+    if (!g.mutating) continue;
+    for (const f of new Set(g.fixtures)) {
+      if (!f.startsWith(`${g.guide}-`)) out.push(`${g.guide} changes data, so it uses fixtures of its own (${g.guide}-…), not ${f}.`);
+    }
+  }
+  return out.sort();
+}
+
 // ---- shots
 
 /** The crop of a shot: its own, or the full phone screen, or the desktop's main area (Exact values "Pictures"). */
@@ -390,6 +462,32 @@ export function manifestText(m) {
 /** The manifest keys a run removes: a full run (scope null) every key it did not make; `--only` only those of its guides (D34). */
 export function staleKeys(oldShots, made, scope) {
   return Object.keys(oldShots).filter((k) => !made.has(k) && (scope === null || scope.includes(k.split('/')[0]))).sort();
+}
+
+/**
+ * One language's end of the run (D23, D34), touching nothing: from the old manifest's shots, the run's results (key → { entry, decision,
+ * bytes, replaces }), `only` (null for a full run) and the .webp files on disk (path under shots/<lang>/ → bytes), the new manifest's shots,
+ * the files to delete (sorted) and the counts and bytes. A full run deletes every file on disk the new manifest does not name; `--only`
+ * deletes only its guides' stale pictures and the files its pictures moved from. A file still named by a shot is never deleted.
+ */
+export function planLanguage({ old, results, only, onDisk }) {
+  const stale = staleKeys(old, new Set(results.keys()), only);
+  const shots = only ? Object.fromEntries(Object.entries(old).filter(([k]) => !stale.includes(k))) : {};
+  const out = { shots, remove: [], kept: 0, rewritten: 0, added: 0, writtenBytes: 0, totalBytes: 0 };
+  for (const [k, r] of results) {
+    shots[k] = r.entry;
+    if (r.decision === 'keep') out.kept += 1;
+    else {
+      out[r.decision === 'add' ? 'added' : 'rewritten'] += 1;
+      out.writtenBytes += r.bytes;
+    }
+  }
+  const used = new Set(Object.values(shots).map((e) => e.file));
+  const candidates = new Set([...stale.map((k) => old[k].file), ...[...results.values()].map((r) => r.replaces).filter(Boolean)]);
+  if (!only) for (const f of Object.keys(onDisk)) candidates.add(f);
+  out.remove = [...candidates].filter((f) => !used.has(f) && Object.prototype.hasOwnProperty.call(onDisk, f)).sort();
+  for (const [k, e] of Object.entries(shots)) out.totalBytes += results.get(k)?.bytes ?? onDisk[e.file] ?? 0;
+  return out;
 }
 
 /** A signature drawn on a pad (the `sign` action): the same stroke every run, inside the pad's middle. */

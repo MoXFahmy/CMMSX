@@ -81,9 +81,9 @@ services:
       - ./web/src/help:/help
       - ./web/src/locales:/locales:ro
       - ./scripts/help-shots:/opt/capture/src:ro
-    # SA_PASSWORD is not passed: the runner never needs the database.
+    # SA_PASSWORD is not passed: the runner never needs the database. The app's address is fixed (lib.APP_ORIGIN, http://localhost:8080):
+    # the request rule and D15 depend on it, so it is not set here.
     environment:
-      APP_URL: http://localhost:8080
       MAILPIT_URL: http://mailpit:8025
       MAP_HOSTS: https://tiles.openfreemap.org
       HELP_SHOTS_ALLOW_CHURN: ${HELP_SHOTS_ALLOW_CHURN:-}

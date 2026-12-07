@@ -92,6 +92,17 @@ test('boxesFor: CSS pixels to picture pixels from the crop corner (Review Focus 
   assert.throws(() => lib.boxesFor({ 'wo.away': { x: 10, y: 10, width: 100, height: 40 } }, main, 1), { message: 'Anchor wo.away is outside the picture.' });
 });
 
+test('keepPlan (I2): add, keep on an equal raw sha, measure the same size, rewrite another size', () => {
+  const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
+  assert.equal(lib.keepPlan(undefined, old), 'add');
+  assert.equal(lib.keepPlan(old, { ...old }), 'keep');
+  assert.equal(lib.keepPlan(old, { ...old, raw: 'b'.repeat(64) }), 'measure');
+  assert.equal(lib.keepPlan(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }), 'rewrite');
+  // A measured picture without a ratio (it could not be compared) rewrites; keepDecision follows keepPlan otherwise.
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, null), 'rewrite');
+  assert.equal(lib.keepDecision(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }, 0), 'rewrite');
+});
+
 test('keepDecision: equal sha or < 0.2 % changed keeps the old picture', () => {
   const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
   assert.equal(lib.keepDecision(old, { ...old }, null), 'keep');
@@ -179,6 +190,67 @@ test('fixtures: the order puts what a fixture names first, and refuses unknown o
   assert.throws(() => lib.fixtureOrder({ a: { lookup: '/x/{zz}' } }, new Set(['a'])), { message: 'Unknown fixture {zz} in a.' });
 });
 
+test('fixtures (I1): a then.put reference and a where reference are resolved first, even later in the file and not otherwise needed', () => {
+  const fx = {
+    'wo-x-order': {
+      create: '/api/work-orders', body: { title: 'x' },
+      then: [{ put: '/api/work-orders/{id}/assignee', body: { personId: '{z-tech}' } }, { post: '/api/work-orders/{id}/start', body: {} }],
+    },
+    'part-in-store': { lookup: '/api/parts', where: { storeId: '{z-store}', name: { en: '{z-name} bearing', ar: 'محمل {z-name}' } } },
+    'z-tech': { lookup: '/api/employees', where: { code: 'T001' } },
+    'z-store': { lookup: '/api/stores', where: { code: 'CAI-MAIN' } },
+    'z-name': { lookup: '/api/x', field: 'code' },
+  };
+  assert.deepEqual([...lib.fixtureRefs(fx['wo-x-order'])], ['z-tech']);
+  assert.deepEqual([...lib.fixtureRefs(fx['part-in-store'])].sort(), ['z-name', 'z-store']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['wo-x-order'])), ['z-tech', 'wo-x-order']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['part-in-store'])), ['z-store', 'z-name', 'part-in-store']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['part-in-store', 'wo-x-order'])), ['z-tech', 'wo-x-order', 'z-store', 'z-name', 'part-in-store']);
+  // then steps: {id} is the new record, other names are fixtures, bilingual bodies by language.
+  const calls = lib.thenCalls({ then: [{ put: '/api/work-orders/{id}/assignee', body: { personId: '{z-tech}', note: { en: 'Hi', ar: 'أهلا' } } }, { post: '/api/work-orders/{id}/start' }] }, 'ar', { 'z-tech': 'p7' }, 'w1', 'wo-x-order');
+  assert.deepEqual(calls, [
+    { method: 'PUT', path: '/api/work-orders/w1/assignee', body: { personId: 'p7', note: 'أهلا' } },
+    { method: 'POST', path: '/api/work-orders/w1/start', body: {} },
+  ]);
+  assert.throws(() => lib.thenCalls({ then: [{ body: {} }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: each "then" needs "post" or "put", not both.' });
+  assert.throws(() => lib.thenCalls({ then: [{ put: '/a/{nope}' }] }, 'en', {}, 'w1', 'f'), { message: 'Unknown fixture {nope} in f.' });
+});
+
+test('lookupValue (I1): where is filled before matching, plain and bilingual', () => {
+  const parts = { items: [
+    { id: 'p1', storeId: 's1', name: 'Pump bearing', nameAr: 'محمل المضخة' },
+    { id: 'p2', storeId: 's2', name: 'Pump bearing', nameAr: 'محمل المضخة' },
+    { id: 'p3', storeId: 's2', name: 'Fan belt', nameAr: 'سير المروحة' },
+  ] };
+  const values = { 'z-store': 's2', 'z-other': 's1', 'z-name': 'Pump' };
+  assert.equal(lib.lookupValue(parts, { where: { storeId: '{z-store}' } }, 'en', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue(parts, { where: { storeId: { ne: '{z-other}' } } }, 'en', values, 'f'), 'p2');
+  // A bilingual where value: each organization's language picks its side (the API answers an Arabic organization in Arabic).
+  const arParts = { items: parts.items.map((p) => ({ ...p, name: p.nameAr })) };
+  const bi = { where: { storeId: '{z-store}', name: { en: 'Fan belt', ar: 'سير المروحة' } } };
+  assert.equal(lib.lookupValue(parts, bi, 'en', values, 'f'), 'p3');
+  assert.equal(lib.lookupValue(arParts, bi, 'ar', values, 'f'), 'p3');
+  assert.throws(() => lib.lookupValue(parts, bi, 'ar', values, 'f'), { message: 'Fixture f: no record matches.' });
+  assert.equal(lib.lookupValue(arParts, { where: { name: { en: '{z-name} bearing', ar: 'محمل المضخة' } }, field: { en: 'name', ar: 'nameAr' } }, 'ar', values, 'f'), 'محمل المضخة');
+  assert.equal(lib.lookupValue(parts, { where: { nameAr: { en: 'unused', ar: 'محمل المضخة' }, storeId: { ne: '{z-other}' } } }, 'ar', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue(parts, { where: { name: '{z-name} bearing' }, pick: 2 }, 'en', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue({ jobs: [{ id: 'j2', number: 'WO-2' }, { id: 'j1', number: 'WO-1' }] }, { in: 'jobs', sort: 'number' }, 'en', {}, 'f'), 'j1');
+  assert.throws(() => lib.lookupValue(parts, { where: { storeId: '{z-nope}' } }, 'en', values, 'f'), { message: 'Unknown fixture {z-nope} in f.' });
+});
+
+test('ownFixtureProblems (M8): a guide that changes data names only its own <guide-id>-* fixtures', () => {
+  const claims = [
+    { guide: 'tech-close-job', fixtures: ['tech-close-job-wo', 'site-cai'], mutating: true },
+    { guide: 'tech-read', fixtures: ['site-cai', 'asset-first'], mutating: false },
+    { guide: 'tech-x', fixtures: ['tech-xy-wo', 'tech-x-wo', 'tech-x-wo'], mutating: true },
+  ];
+  assert.deepEqual(lib.ownFixtureProblems(claims), [
+    'tech-close-job changes data, so it uses fixtures of its own (tech-close-job-…), not site-cai.',
+    'tech-x changes data, so it uses fixtures of its own (tech-x-…), not tech-xy-wo.',
+  ]);
+  assert.deepEqual(lib.ownFixtureProblems([{ guide: 'tech-x', fixtures: ['tech-x-wo'], mutating: true }]), []);
+});
+
 test('fixtures: list, pick, where, sort and the bilingual field (E41)', () => {
   assert.deepEqual(lib.listOf([1, 2]), [1, 2]);
   assert.deepEqual(lib.listOf({ items: [3], total: 1 }), [3]);
@@ -235,6 +307,44 @@ test('manifests: file names, sorted text, and what a run deletes', () => {
   const made = new Set(['tech-a/y', 'tech-b/x']);
   assert.deepEqual(lib.staleKeys(old, made, null), ['tech-a/gone', 'tech-c/z']);
   assert.deepEqual(lib.staleKeys(old, made, ['tech-a']), ['tech-a/gone']);
+});
+
+test('planLanguage (M1): a full run sweeps every unnamed file; --only removes only its own; nothing in use is deleted', () => {
+  const e = (f) => ({ file: f, w: 1, h: 1, scale: 1, boxes: {}, raw: f });
+  const r = (f, decision, bytes, replaces = null) => ({ entry: e(f), decision, bytes, replaces });
+  const old = { 'tech-a/x': e('phone/tech-a/x.webp'), 'tech-a/gone': e('phone/tech-a/gone.webp'), 'tech-b/y': e('phone/tech-b/y.webp') };
+  const onDisk = { 'phone/tech-a/x.webp': 10, 'phone/tech-a/gone.webp': 7, 'phone/tech-b/y.webp': 30, 'phone/orphan/z.webp': 5 };
+
+  // A full run: tech-b was not captured (its guide is gone), the orphan is swept, the stale manifest key without a file is not "deleted".
+  const full = lib.planLanguage({
+    old: { ...old, 'tech-c/nofile': e('phone/tech-c/nofile.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'keep', 10)], ['tech-d/new', r('phone/tech-d/new.webp', 'add', 20)]]),
+    only: null, onDisk,
+  });
+  assert.deepEqual(Object.keys(full.shots).sort(), ['tech-a/x', 'tech-d/new']);
+  assert.deepEqual(full.remove, ['phone/orphan/z.webp', 'phone/tech-a/gone.webp', 'phone/tech-b/y.webp']);
+  assert.deepEqual([full.kept, full.added, full.rewritten, full.writtenBytes, full.totalBytes], [1, 1, 0, 20, 30]);
+
+  // --only tech-a: tech-a/gone is stale and removed; tech-b and the orphan stay; tech-b's file counts in the total.
+  const only = lib.planLanguage({ old, results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'rewrite', 15)]]), only: ['tech-a'], onDisk });
+  assert.deepEqual(Object.keys(only.shots).sort(), ['tech-a/x', 'tech-b/y']);
+  assert.equal(only.shots['tech-b/y'], old['tech-b/y']);
+  assert.deepEqual(only.remove, ['phone/tech-a/gone.webp']);
+  assert.deepEqual([only.kept, only.added, only.rewritten, only.writtenBytes, only.totalBytes], [0, 0, 1, 15, 45]);
+
+  // A picture that moved (desktop → phone) deletes the file it moved from, unless another shot still names that file.
+  const moved = lib.planLanguage({
+    old: { 'tech-a/x': e('desktop/tech-a/x.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'add', 12, 'desktop/tech-a/x.webp')]]),
+    only: ['tech-a'], onDisk: { 'desktop/tech-a/x.webp': 9 },
+  });
+  assert.deepEqual(moved.remove, ['desktop/tech-a/x.webp']);
+  const shared = lib.planLanguage({
+    old: { 'tech-a/x': e('desktop/tech-a/x.webp'), 'tech-b/y': e('desktop/tech-a/x.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'add', 12, 'desktop/tech-a/x.webp')]]),
+    only: ['tech-a'], onDisk: { 'desktop/tech-a/x.webp': 9 },
+  });
+  assert.deepEqual(shared.remove, []);
 });
 
 test('map tiles: recorded paths, content types and the tiles a view needs', () => {
@@ -329,5 +439,53 @@ test('source check: help-shots.sh never shows SA_PASSWORD, capture.mjs prints on
   for (const c of calls) assert.match(c, /^console\.(log|error)\(lib\.redact\(text, SECRETS\)\)/, c);
   assert.doesNotMatch(cap, /\b(say|fail)\([^;\n]*\b(passwords?|SA_PASSWORD)\b/);
   assert.doesNotMatch(cap, /process\.(stdout|stderr)\.write/);
+  // M2: Node's own report of an unhandled failure would print an unredacted stack; both go through fail().
+  assert.match(cap, /^process\.on\('unhandledRejection', \(e\) => fail\(\.\.\.failure\(e\)\)\);$/m);
+  assert.match(cap, /^process\.on\('uncaughtException', \(e\) => fail\(\.\.\.failure\(e\)\)\);$/m);
   for (const file of ['./record-tiles.mjs']) assert.doesNotMatch(source(file), /password|SA_PASSWORD/i);
+});
+
+test('passwordFillProblem (M4): {password} goes only into a password field', () => {
+  assert.equal(lib.passwordFillProblem('{password}', 'password'), null);
+  assert.equal(lib.passwordFillProblem('{password}', 'text'), '{password} goes only into a password field; this field is text.');
+  assert.equal(lib.passwordFillProblem({ en: 'x', ar: '{password}' }, 'textarea'), '{password} goes only into a password field; this field is textarea.');
+  assert.equal(lib.passwordFillProblem('{email}', 'email'), null);
+  assert.equal(lib.passwordFillProblem('Pump {passwordless}', 'text'), null);
+  assert.equal(lib.passwordFillProblem('', 'text'), null);
+});
+
+test('pageErrorMessage (M3): the label and the first error, with a count of the rest', () => {
+  assert.equal(lib.pageErrorMessage('tech-x shot list, action 2 (click a)', []), null);
+  assert.equal(lib.pageErrorMessage('tech-x shot list', ['Failed to fetch dynamically imported module']), 'tech-x shot list: the page failed: Failed to fetch dynamically imported module');
+  assert.equal(lib.pageErrorMessage('tech-x shot list', ['a', 'b', 'c']), 'tech-x shot list: the page failed: a (and 2 more)');
+});
+
+test('map files (T3): one recorded style path, the same in the library, help-shots.sh, compose.yml and capture.mjs', () => {
+  assert.equal(lib.mapStyleFile(), 'tiles.openfreemap.org/styles/liberty.body');
+  assert.equal(lib.MAP_FILES_MISSING, 'Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header).');
+  const sh = source('../help-shots.sh');
+  assert.ok(sh.includes(`"$ROOT/scripts/help-shots/tiles/${lib.mapStyleFile()}"`), 'help-shots.sh checks the recorded style');
+  assert.ok(sh.includes(`echo "${lib.MAP_FILES_MISSING}" >&2`), 'help-shots.sh gives the message');
+  assert.ok(sh.indexOf(lib.mapStyleFile()) < sh.indexOf('docker build'), 'the check comes before anything is built');
+  assert.match(source('./compose.yml'), new RegExp(`^\\s+Maps__StyleUrl: ${lib.MAP_STYLE_URL}$`, 'm'));
+  assert.match(source('./capture.mjs'), /existsSync\(join\(SRC, 'tiles', lib\.mapStyleFile\(\)\)\)\) throw new RunError\(lib\.MAP_FILES_MISSING\)/);
+  assert.match(source('./record-tiles.mjs'), /const STYLE_URL = lib\.MAP_STYLE_URL;/);
+  // T1: the recorded files stay out of git, the folder's .gitkeep stays in; T2: the app image's context leaves the capture out.
+  const gitignore = source('../../.gitignore');
+  assert.match(gitignore, /^scripts\/help-shots\/tiles\/\*$/m);
+  assert.match(gitignore, /^!scripts\/help-shots\/tiles\/\.gitkeep$/m);
+  assert.match(source('../../.dockerignore'), /^scripts\/help-shots$/m);
+});
+
+test('the capture image and container (M5, M6): only the package files in the build context, and every variable read is set', () => {
+  const ignore = source('./.dockerignore').split('\n').filter((l) => l && !l.startsWith('#'));
+  assert.deepEqual(ignore, ['*', '!package*.json']);
+  const copies = [...source('./Dockerfile').matchAll(/^COPY\s+(.+)\s+\S+$/gm)].flatMap((m) => m[1].split(/\s+/));
+  assert.deepEqual(copies, ['package.json', 'package-lock.json']);
+  // The capture service's environment and what capture.mjs reads from process.env are the same set.
+  const compose = source('./compose.yml');
+  const env = compose.slice(compose.lastIndexOf('\n  capture:')).split(/\n    environment:\n/)[1];
+  const set = [...env.matchAll(/^ {6}([A-Z_]+):/gm)].map((m) => m[1]).sort();
+  const read = [...new Set([...source('./capture.mjs').matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(set, read);
 });

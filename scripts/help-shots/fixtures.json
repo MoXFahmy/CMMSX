@@ -3,7 +3,8 @@
     "The records the help guides use (plan D21, D48), resolved per capture organization in this file's order by capture.mjs.",
     "A lookup: { \"lookup\": GET path, \"as\": user, \"in\": dot path of the list in the answer, \"where\": { field: value | { \"gt\" | \"gte\" | \"lt\" | \"lte\" | \"ne\": value } }, \"sort\": field, \"pick\": \"first\" | n (1-based), \"field\": \"id\" | name | { \"en\": name, \"ar\": Arabic name } }.",
     "A create: { \"create\": POST path, \"as\": user, \"body\": {...}, \"then\": [{ \"post\" | \"put\": path with {id}, \"body\": {...} }], \"field\": \"id\" }.",
-    "Paths and bodies may name other fixtures as {name}; a string may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin. A guide that changes data uses fixtures of its own, named <guide-id>-<thing>.",
+    "Paths, bodies, \"where\" values and \"then\" steps may name other fixtures as {name}: those are resolved first and filled in as strings. Any string, \"where\" values included, may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin.",
+    "A guide that changes data names only fixtures of its own, <guide-id>-<thing> (capture.mjs refuses others); those may still refer to the shared lookups.",
     "The lookups below are shared: read-only guides only."
   ],
   "site-cai": { "lookup": "/api/sites", "as": "admin", "where": { "code": "CAI" }, "pick": "first", "field": "id" },

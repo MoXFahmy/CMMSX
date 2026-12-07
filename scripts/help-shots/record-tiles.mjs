@@ -3,9 +3,10 @@
  * ranges and the vector tiles around the CAI, ALX and DXB demo sites, into tiles/<host>/<path> (lib.tilePath), where capture.mjs answers
  * the map host from. The style and TileJSON are kept as they are, attribution included, and tiles/attribution.txt lists it.
  *
- * Run once by the release controller, with a network, outside the capture stack (Node 22, no npm):
+ * Run by the release controller, with a network, outside the capture stack (Node 22, no npm):
  *   docker run --rm -v "$WT/scripts/help-shots":/w -w /w node:22 node record-tiles.mjs
- * Files already recorded are kept, so a second run only adds what is missing. The output is committed.
+ * Files already recorded are kept, so a second run only adds what is missing. The output (about 70 MB) is kept locally and git-ignored,
+ * not committed: run it once on each new machine before scripts/help-shots.sh, which stops without the recorded style.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,7 +15,7 @@ import * as lib from './lib.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'tiles');
 /** The style of compose.yml's Maps__StyleUrl. */
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const STYLE_URL = lib.MAP_STYLE_URL;
 /** The glyph ranges of Latin, Arabic and the punctuation the demo data's labels use. */
 const GLYPH_RANGES = ['0-255', '256-511', '512-767', '768-1023', '1536-1791', '1792-2047', '7680-7935', '8192-8447', '64256-64511', '64512-64767', '64768-65023', '65024-65279'];
 const SCREENS = { desktop: { w: 1280, h: 800 }, phone: { w: 360, h: 780 } };

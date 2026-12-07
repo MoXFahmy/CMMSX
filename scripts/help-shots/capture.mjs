@@ -51,6 +51,12 @@ class RunError extends Error {
   }
 }
 
+/** The message and exit code of anything that ends the run; a stack only for what is not a RunError. */
+const failure = (e) => [e instanceof RunError ? e.message : String(e?.stack ?? e), e instanceof RunError ? e.code : 1];
+// Node's own report of an unhandled failure prints the stack unredacted; these route it through fail() instead.
+process.on('unhandledRejection', (e) => fail(...failure(e)));
+process.on('uncaughtException', (e) => fail(...failure(e)));
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -107,7 +113,10 @@ function loadInputs() {
 }
 const manifestPath = (lang) => join(HELP, 'shots', `${lang}.json`);
 
-/** Checks that need no stack: fixture names, D21's claims by name, one code per scanning guide, scripts that exist. */
+/**
+ * Checks that need no stack: fixture names, a guide that changes data using only its own fixtures, D21's claims by name, one code per
+ * scanning guide, scripts that exist.
+ */
 function checkGuides(guides) {
   for (const g of guides.values()) {
     for (const f of Object.values(g.capture.fixtures ?? {})) {
@@ -116,8 +125,9 @@ function checkGuides(guides) {
     if (new Set(scanArgs(g)).size > 1) throw new RunError(`${g.id} scans more than one code; the camera of a guide shows one code.`);
     if (g.capture.script && !existsSync(join(SRC, g.capture.script))) throw new RunError(`${g.id}: ${g.capture.script} is missing.`);
   }
-  const clash = lib.claimCheck([...guides.values()].map((g) => ({ guide: g.id, fixtures: Object.values(g.capture.fixtures ?? {}), mutating: lib.guideMutates(g) })));
-  if (clash.length > 0) throw new RunError(clash.join('\n'));
+  const claims = [...guides.values()].map((g) => ({ guide: g.id, fixtures: Object.values(g.capture.fixtures ?? {}), mutating: lib.guideMutates(g) }));
+  const problems = [...lib.ownFixtureProblems(claims), ...lib.claimCheck(claims)];
+  if (problems.length > 0) throw new RunError(problems.join('\n'));
 }
 
 const scanArgs = (g) => g.capture.shots.flatMap((s) => s.do.filter((a) => a[0] === 'scan').map((a) => a[1]));
@@ -283,27 +293,26 @@ async function setUpOrganization(org, lang) {
 /** fixtures.json for one organization (D21, D48): in fixtures.json's order, what a fixture refers to first. */
 async function resolveFixtures(setup, needed) {
   const values = {};
-  for (const name of lib.fixtureOrder(FIXTURES, needed)) {
-    const spec = FIXTURES[name];
-    const as = spec.as ?? 'admin';
-    const api = setup.users[as]?.api;
-    if (!api) throw new RunError(`Fixture ${name}: there is no user ${as}.`);
-    const fill = (v, extra = {}) => lib.fillValue(v, setup.lang, { ...values, ...extra }, name);
-    if (spec.lookup) {
-      const record = lib.pickRecord(lib.listOf(await api.get(fill(spec.lookup)), spec.in), spec, name);
-      values[name] = lib.fieldValue(record, spec.field, setup.lang, name);
-    } else if (spec.create) {
-      const made = await api.post(fill(spec.create), fill(spec.body ?? {}));
-      if (!made?.id) throw new RunError(`Fixture ${name}: POST ${spec.create} gave no id.`);
-      for (const then of spec.then ?? []) {
-        const path = then.post ?? then.put;
-        if (!path) throw new RunError(`Fixture ${name}: each "then" needs "post" or "put".`);
-        await api.call(then.post ? 'POST' : 'PUT', fill(path, { id: made.id }), fill(then.body ?? {}, { id: made.id }));
+  try {
+    for (const name of lib.fixtureOrder(FIXTURES, needed)) {
+      const spec = FIXTURES[name];
+      const as = spec.as ?? 'admin';
+      const api = setup.users[as]?.api;
+      if (!api) throw new RunError(`Fixture ${name}: there is no user ${as}.`);
+      const fill = (v) => lib.fillValue(v, setup.lang, values, name);
+      if (spec.lookup) {
+        values[name] = lib.lookupValue(await api.get(fill(spec.lookup)), spec, setup.lang, values, name);
+      } else if (spec.create) {
+        const made = await api.post(fill(spec.create), fill(spec.body ?? {}));
+        if (!made?.id) throw new RunError(`Fixture ${name}: POST ${spec.create} gave no id.`);
+        for (const c of lib.thenCalls(spec, setup.lang, values, made.id, name)) await api.call(c.method, c.path, c.body);
+        values[name] = lib.fieldValue(made, spec.field, setup.lang, name);
+      } else {
+        throw new RunError(`Fixture ${name} has neither "lookup" nor "create".`);
       }
-      values[name] = lib.fieldValue(made, spec.field, setup.lang, name);
-    } else {
-      throw new RunError(`Fixture ${name} has neither "lookup" nor "create".`);
     }
+  } catch (e) {
+    throw e instanceof RunError ? e : new RunError(`${setup.org}: ${e.message}`);
   }
   return values;
 }
@@ -363,20 +372,28 @@ async function newContext(run, browser, device, lang, state, { clock = true } = 
   return context;
 }
 
-/** Requests in flight on a page, for "network idle": none for 500 ms. Still loading after 30 s fails, naming what is loading. */
-function trackNetwork(run, page, session) {
+/**
+ * Requests in flight on a page, for "network idle": none for 500 ms. Still loading after 30 s fails, naming what is loading. An uncaught
+ * error in the page since the last idle fails `label` (the guide, shot and action), for example a lazy part that does not load offline.
+ */
+function trackNetwork(page) {
   const inflight = new Map();
+  const errors = [];
   let last = Date.now();
   page.on('request', (r) => { inflight.set(r, r.url()); last = Date.now(); });
   const done = (r) => { inflight.delete(r); last = Date.now(); };
   page.on('requestfinished', done);
   page.on('requestfailed', done);
-  page.on('pageerror', (e) => { run.pageErrors += 1; say(`Page error (${session.label}): ${e.message}`); });
+  page.on('pageerror', (e) => errors.push(e.message));
   return {
     async idle(label) {
       const until = Date.now() + WAIT.loading;
       for (;;) {
-        if (inflight.size === 0 && Date.now() - last >= WAIT.quiet) return;
+        if (inflight.size === 0 && Date.now() - last >= WAIT.quiet) {
+          const failed = lib.pageErrorMessage(label, errors.splice(0));
+          if (failed) throw new RunError(failed);
+          return;
+        }
         if (Date.now() > until) throw new RunError(`${label}: the page was still loading after 30 s (${[...inflight.values()].slice(0, 3).join(', ')}).`);
         await sleep(50);
       }
@@ -390,7 +407,7 @@ async function openSession(run, browser, setup, device, user, { own = null } = {
   const context = await newContext(run, browser, device, setup.lang, state);
   const page = await context.newPage();
   const session = { context, page, state, device, user, label: `${setup.org} ${user} ${device}` };
-  session.net = trackNetwork(run, page, session);
+  session.net = trackNetwork(page);
   session.close = async () => {
     await context.close();
     if (own) await own.close();
@@ -406,8 +423,8 @@ async function signIn(session, user) {
   try {
     await page.goto(`${APP}/login${device === 'phone' ? '?next=%2Ftech%2F' : ''}`);
     await session.net.idle(label);
-    await fillField(await actionTarget(page, 'auth.login.email', label), user.email);
-    await fillField(await actionTarget(page, 'auth.login.password', label), user.pw);
+    await fillField(await actionTarget(page, 'auth.login.email', label), user.email, label);
+    await fillField(await actionTarget(page, 'auth.login.password', label), user.pw, label, '{password}');
     const synced = device === 'phone'
       ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/tech/bundle' && r.status() === 200, { timeout: 60_000 })
       : null;
@@ -454,10 +471,17 @@ async function visibleRect(page, anchor, message) {
 }
 const stepRect = (g, step, anchor) => visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
 
-async function fillField(loc, text) {
+/**
+ * Fills the anchor's input (or the input inside it) with `value`. `template` is the text before filling: when it names `{password}`, the
+ * field must be a password field (lib.passwordFillProblem), so a run's password never shows in a picture.
+ */
+async function fillField(loc, value, label, template = '') {
   const tag = await loc.evaluate((el) => el.tagName);
   const field = tag === 'INPUT' || tag === 'TEXTAREA' ? loc : loc.locator('input:not([type=hidden]), textarea').first();
-  await field.fill(text);
+  const type = await field.evaluate((el) => (el.tagName === 'INPUT' ? el.type : el.tagName.toLowerCase()));
+  const problem = lib.passwordFillProblem(template, type);
+  if (problem) throw new RunError(`${label}: ${problem}`);
+  await field.fill(value);
 }
 
 // ---- a guide
@@ -589,7 +613,7 @@ async function act(g, shotId, index, action) {
       case 'goto': await go(g, arg, label); return;
       case 'click':
       case 'open': await (await actionTarget(page, arg, label)).click(); break;
-      case 'fill': await fillField(await actionTarget(page, arg, label), actionText(g, text, true)); break;
+      case 'fill': await fillField(await actionTarget(page, arg, label), actionText(g, text, true), label, text); break;
       case 'select': await choose(g, await actionTarget(page, arg, label), actionText(g, text, false)); break;
       case 'check': await check(await actionTarget(page, arg, label)); break;
       case 'press': await page.keyboard.press(arg); break;
@@ -670,11 +694,20 @@ async function takeShot(run, g, shot) {
   await record(run, g, shot, img, sha256(img.data), boxes, dpr);
 }
 
-/** The share of pixels that differ between the old picture (decoded) and the new one, or null when the sizes differ. */
-async function changedRatio(oldFile, img) {
-  const { data, info } = await sharp(oldFile).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  if (info.width !== img.width || info.height !== img.height) return null;
-  return pixelmatch(data, img.data, null, img.width, img.height, { threshold: lib.PIXEL_THRESHOLD }) / (img.width * img.height);
+/** A WebP (a file or a buffer) decoded to RGBA. */
+async function decode(input) {
+  const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
+/**
+ * The share of pixels that differ between the committed WebP and the new capture's WebP, both decoded: like with like, so the encoder's
+ * ringing is on both sides and only a real change counts. Null when the sizes differ.
+ */
+async function changedRatio(oldFile, webp) {
+  const [a, b] = await Promise.all([decode(oldFile), decode(webp)]);
+  if (a.width !== b.width || a.height !== b.height) return null;
+  return pixelmatch(a.data, b.data, null, a.width, a.height, { threshold: lib.PIXEL_THRESHOLD }) / (a.width * a.height);
 }
 
 async function encode(img, key) {
@@ -694,10 +727,15 @@ async function record(run, g, shot, img, raw, boxes, dpr) {
   const dir = join(HELP, 'shots', g.lang);
   const before = run.manifests[g.lang].shots[key];
   const old = before && before.file === file && existsSync(join(dir, file)) ? before : undefined;
-  const ratio = old && old.raw !== raw && old.w === img.width && old.h === img.height ? await changedRatio(join(dir, file), img) : null;
-  const decision = lib.keepDecision(old, { raw, w: img.width, h: img.height }, ratio);
+  const next = { raw, w: img.width, h: img.height };
+  // D23: an equal raw sha256 (the capture's RGBA) keeps without encoding; otherwise the new WebP is made first, and a picture of the same
+  // size is measured against the committed one decoded against decoded (lib.keepDecision).
+  const step = lib.keepPlan(old, next);
+  const encoded = step === 'keep' ? null : await encode(img, key);
+  const ratio = step === 'measure' ? await changedRatio(join(dir, file), encoded) : null;
+  const decision = lib.keepDecision(old, next, ratio);
   const entry = { file, w: img.width, h: img.height, scale: dpr, boxes, raw: decision === 'keep' ? old.raw : raw };
-  const webp = decision === 'keep' ? null : await encode(img, key);
+  const webp = decision === 'keep' ? null : encoded;
   const bytes = webp ? webp.length : statSync(join(dir, file)).size;
   results.set(key, { entry, decision, webp, bytes, replaces: before && before.file !== file ? before.file : null });
 }
@@ -813,35 +851,16 @@ async function captureGuide(run, setup, guide, fixtureValues, sessions) {
 
 // ---- the end
 
-/** The written pictures, the new manifests and the files to delete; budgets from the in-memory results (nothing written yet). */
+/** The written pictures, the new manifests and the files to delete (lib.planLanguage); budgets from the in-memory results. */
 function plan(run, only) {
   const out = { langs: {}, kept: 0, rewritten: 0, added: 0, deleted: 0, writtenBytes: 0, totalBytes: 0 };
   for (const lang of LANGS) {
     const dir = join(HELP, 'shots', lang);
-    const old = run.manifests[lang].shots;
-    const results = run.results[lang];
-    const stale = lib.staleKeys(old, new Set(results.keys()), only);
-    const shots = only ? Object.fromEntries(Object.entries(old).filter(([k]) => !stale.includes(k))) : {};
-    for (const [k, r] of results) {
-      shots[k] = r.entry;
-      if (r.decision === 'keep') out.kept += 1;
-      else {
-        out[r.decision === 'add' ? 'added' : 'rewritten'] += 1;
-        out.writtenBytes += r.bytes;
-      }
-    }
-    const used = new Set(Object.values(shots).map((e) => e.file));
-    const remove = new Set([...stale.map((k) => old[k].file), ...[...results.values()].map((r) => r.replaces).filter(Boolean)].filter((f) => !used.has(f)));
-    if (!only) {
-      // A full run leaves only the pictures the manifest names.
-      for (const f of walk(dir).filter((p) => p.endsWith('.webp')).map((p) => relative(dir, p))) if (!used.has(f)) remove.add(f);
-    }
-    out.deleted += remove.size;
-    for (const [k, e] of Object.entries(shots)) {
-      const r = results.get(k);
-      out.totalBytes += r ? r.bytes : existsSync(join(dir, e.file)) ? statSync(join(dir, e.file)).size : 0;
-    }
-    out.langs[lang] = { dir, shots, remove: [...remove].sort() };
+    const onDisk = Object.fromEntries(walk(dir).filter((p) => p.endsWith('.webp')).map((p) => [relative(dir, p), statSync(p).size]));
+    const p = lib.planLanguage({ old: run.manifests[lang].shots, results: run.results[lang], only, onDisk });
+    for (const k of ['kept', 'rewritten', 'added', 'writtenBytes', 'totalBytes']) out[k] += p[k];
+    out.deleted += p.remove.length;
+    out.langs[lang] = { dir, shots: p.shots, remove: p.remove };
   }
   return out;
 }
@@ -877,7 +896,7 @@ async function speedProbe(run, orgs) {
     try {
       const page = await context.newPage();
       const session = { context, page, state, device: 'desktop', user: 'engineer', label: `${org} speed probe` };
-      session.net = trackNetwork(run, page, session);
+      session.net = trackNetwork(page);
       await signIn(session, setup.users.engineer);
       await page.goto(`${APP}/help`);
       await session.net.idle(session.label);
@@ -922,13 +941,15 @@ async function main() {
     }
   }
   if (MAP_HOSTS.length === 0) throw new RunError('MAP_HOSTS is empty: the compose file names the recorded map host.');
+  // The tiles are kept locally and git-ignored; without the recorded style every map guide would show a blank map.
+  if (!existsSync(join(SRC, 'tiles', lib.mapStyleFile()))) throw new RunError(lib.MAP_FILES_MISSING);
   checkGuides(guides);
 
   await waitForHealth();
   await serverTime(); // the clock check, before anything is made
   const run = {
     browser: await chromium.launch({ args: CHROMIUM_ARGS }), manifests, results: { en: new Map(), ar: new Map() },
-    refused: new Map(), missingTiles: new Set(), pageErrors: 0,
+    refused: new Map(), missingTiles: new Set(),
   };
   const orgs = {};
   try {
@@ -975,7 +996,6 @@ async function main() {
     if (speed.p95 > lib.PROBE_LIMIT_MS) say(`Release finding: help search p95 is ${Math.round(speed.p95)} ms at 4x throttling.`);
     if (run.missingTiles.size > 0) say(`Map files not recorded, answered empty (${run.missingTiles.size}): ${[...run.missingTiles].slice(0, 5).join(' ')}`);
     if (run.refused.size > 0) say(`Refused requests to other hosts: ${[...run.refused].map(([o, n]) => `${o} (${n})`).join(', ')}.`);
-    if (run.pageErrors > 0) say(`Page errors during the run: ${run.pageErrors} (above).`);
   } finally {
     await run.browser.close();
     for (const setup of Object.values(orgs)) for (const u of Object.values(setup.users)) await u.api?.dispose();
@@ -984,5 +1004,5 @@ async function main() {
 
 main().then(
   () => process.exit(0),
-  (e) => fail(e instanceof RunError ? e.message : String(e?.stack ?? e), e instanceof RunError ? e.code : 1),
+  (e) => fail(...failure(e)),
 );

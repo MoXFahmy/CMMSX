@@ -28,6 +28,12 @@ if (($# > 0)); then
   args+=(--only "$2")
 fi
 
+# The recorded map style (lib.mapStyleFile()); the map files are kept locally and git-ignored, so a new machine records them first.
+if [[ ! -s "$ROOT/scripts/help-shots/tiles/tiles.openfreemap.org/styles/liberty.body" ]]; then
+  echo "Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header)." >&2
+  exit 1
+fi
+
 # Compose 2.24 or newer: the override resets the base file's host ports with !reset.
 compose_version="$(docker compose version --short 2>/dev/null || true)"
 compose_version="${compose_version#v}"
