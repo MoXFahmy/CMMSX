@@ -78,7 +78,7 @@ Actions tab; the tag follows a successful deploy.
 
 1. **New screen or tab.** Every new route, `:tab` value or settings tab gets at least one guide in both languages, or an allowlist entry with a reason. The guard enforces this.
 2. **New or changed control a guide needs.** Add or move its `data-help` anchor. A removed control fails the guard until its guides are fixed.
-3. **Changed flow.** List the affected guides with `git diff --name-only <last tag> -- web/src | xargs grep -ho 'data-help="[^"]*"'`, matched against the guides' anchors. Check each one's text against the new behaviour, and update the text and `capture` actions.
+3. **Changed flow.** List the affected guides with `git diff --name-only --diff-filter=d <last tag> -- web/src | xargs grep -hoE "data-help=[{\"']+[a-z0-9.-]+|'data-help': '[a-z0-9.-]+'|helpFirst\([^,]+, '[a-z0-9.-]+'" | sed -E "s/'\$//; s/.*[\"'{]//" | sort -u`, which finds the anchors in all four forms (`docs/HELP.md` part 3), matched against the guides' anchors. Check each one's text against the new behaviour, and update the text and `capture` actions.
 4. **What's new.** Write `web/src/help/whats-new/X.Y.Z.json` (≤ 8 items, both languages, linked to guides) together with the CHANGELOG section.
 5. **Screenshots.** Run `scripts/help-shots.sh X.Y.Z` (about 20 minutes, unattended), read its summary (rewritten MB, budget, search p95), and commit the changed pictures and manifests.
 6. **Guard green.** Vitest passes, including the guard.

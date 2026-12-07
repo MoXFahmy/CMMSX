@@ -24,16 +24,16 @@
       "roles": ["engineer", "admin", "storekeeper", "requester"],
       "title": { "en": "The Map page", "ar": "صفحة الخريطة" },
       "text": {
-        "en": "Assets by status or health, today's, this week's and overdue work, and permits, all on one map, with counts of what is not on it. It shows only what you may see.",
-        "ar": "الأصول حسب الحالة أو الصحة، وأعمال اليوم وهذا الأسبوع والأعمال المتأخرة، والتصاريح، كلها على خريطة واحدة مع عدد ما ليس عليها. ولا تعرض إلا ما يحق لك رؤيته."
+        "en": "Once an administrator switches maps on, one map shows assets by status or health, today's, this week's and overdue work, and permits, with counts of what is not on it. It shows only what you may see.",
+        "ar": "بعد أن يشغّل المسؤول الخرائط، تعرض خريطة واحدة الأصول حسب الحالة أو الصحة، وأعمال اليوم وهذا الأسبوع والأعمال المتأخرة، والتصاريح، مع عدد ما ليس عليها. ولا تعرض إلا ما يحق لك رؤيته."
       }
     },
     {
       "roles": ["engineer"],
       "title": { "en": "Give the jobs in an area", "ar": "أسند أعمال منطقة كاملة" },
       "text": {
-        "en": "Select an area on the work layer and give its jobs to a person or a crew, up to 500 at a time. Use the right mouse button on the map to report a problem at that spot.",
-        "ar": "حدّد منطقة على طبقة الأعمال وأسند أعمالها إلى شخص أو طاقم، حتى 500 عمل في المرة. واستخدم زر الفأرة الأيمن على الخريطة للإبلاغ عن مشكلة في تلك النقطة."
+        "en": "Once an administrator switches maps on, select an area on the work layer and give its jobs to a person or a crew, up to 500 at a time. Use the right mouse button on the map to report a problem at that spot.",
+        "ar": "بعد أن يشغّل المسؤول الخرائط، حدّد منطقة على طبقة الأعمال وأسند أعمالها إلى شخص أو طاقم، حتى 500 عمل في المرة. واستخدم زر الفأرة الأيمن على الخريطة للإبلاغ عن مشكلة في تلك النقطة."
       }
     },
     {

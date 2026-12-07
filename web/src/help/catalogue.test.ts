@@ -162,17 +162,35 @@ describe('the guide catalogue (D41)', () => {
   // Every guide's module is in modules.json: the guard's (guard.ts checkLinks, help.test.ts), the one owner of the links across files.
 });
 
-/** §9: What's new for the four releases the help reaches back to, and the newest of them is what the app compares (D29). */
-const WHATS_NEW = ['0.40.0.json', '0.41.0.json', '0.42.0.json', '0.43.0.json'];
+/**
+ * §9: What's new for the four releases the help reaches back to. Each later release adds its own file, so this list is a floor, not the
+ * whole set; the newest file, compared as a version, is what the app compares (D29).
+ */
+const WHATS_NEW_SINCE = ['0.40.0', '0.41.0', '0.42.0', '0.43.0'];
+
+/** Below zero when a is the older version: 0.10.0 is newer than 0.9.0, which text order gets wrong. */
+const compareVersions = (a: string, b: string): number => {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+};
 
 describe('What\'s new (§9)', () => {
   const { sources } = readHelpSources(fileURLToPath(new URL('.', import.meta.url)));
 
-  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0 and 0.43.0, and no other', () => {
-    expect(sources.whatsNew.map((w) => w.name)).toEqual(WHATS_NEW);
+  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0 and 0.43.0, among any later ones', () => {
+    expect(sources.whatsNew.map((w) => w.name)).toEqual(expect.arrayContaining(WHATS_NEW_SINCE.map((v) => `${v}.json`)));
   });
 
-  it('gives 0.43.0 as the newest version', () => {
-    expect(metaModule(sources)).toBe("export const latest = '0.43.0';\n");
+  it('names each What\'s new file after the version it holds', () => {
+    for (const w of sources.whatsNew) expect(w.name).toBe(`${w.json.version}.json`);
+  });
+
+  it('gives the highest version, compared as a version and not as text, as the newest', () => {
+    expect(compareVersions('0.10.0', '0.9.0')).toBeGreaterThan(0);
+    expect(compareVersions('0.43.0', '0.43.0')).toBe(0);
+    const sorted = sources.whatsNew.map((w) => w.json.version).sort(compareVersions);
+    expect(sorted.length).toBeGreaterThanOrEqual(WHATS_NEW_SINCE.length);
+    expect(metaModule(sources)).toBe(`export const latest = '${sorted[sorted.length - 1]}';\n`);
   });
 });

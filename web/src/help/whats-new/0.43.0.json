@@ -49,8 +49,8 @@
       "roles": ["engineer", "storekeeper", "admin", "requester"],
       "title": { "en": "Guides for the desktop screens come in 0.44.0", "ar": "أدلة شاشات الحاسوب تأتي في الإصدار 0.44.0" },
       "text": {
-        "en": "This release has 49 guides: the technician's full path, a start guide for each role and a guide to help itself. Other desktop screens say “No guide for this screen yet.” until 0.44.0.",
-        "ar": "يضم هذا الإصدار 49 دليلًا: مسار الفني كاملًا، ودليل «ابدأ من هنا» لكل دور، ودليلًا للمساعدة نفسها. وتعرض شاشات الحاسوب الأخرى «لا يوجد دليل لهذه الشاشة بعد.» حتى الإصدار 0.44.0."
+        "en": "This release has 49 guides: the technician's full path, four “Start here” guides and a guide to help itself. Other desktop screens say “No guide for this screen yet.” until 0.44.0.",
+        "ar": "يضم هذا الإصدار 49 دليلًا: مسار الفني كاملًا، وأربعة أدلة «ابدأ من هنا»، ودليلًا للمساعدة نفسها. وتعرض شاشات الحاسوب الأخرى «لا يوجد دليل لهذه الشاشة بعد.» حتى الإصدار 0.44.0."
       }
     }
   ]

@@ -58,7 +58,7 @@
       "title": { "en": "Tools lent from the crib by the hour", "ar": "أدوات تُعار من المخزن بالساعة" },
       "text": {
         "en": "Mark a serial part as a tool with an hourly charge. Inventory › Tools checks units out and back in, and the hours are charged to the job. CMX warns when a day plans more units than a store has.",
-        "ar": "اجعل قطعة ذات رقم تسلسلي أداةً لها أجر بالساعة. من «المخزون › الأدوات» تُصرف الوحدات وتُعاد، وتُحمَّل الساعات على العمل. وينبّه CMX إذا خُطط في يوم واحد لوحدات أكثر مما في المخزن."
+        "ar": "اجعل قطعة ذات رقم تسلسلي أداةً، وحدّد لها «الرسم بالساعة». من «المخزون › الأدوات» تُصرف الوحدات وتُعاد، وتُحمَّل الساعات على العمل. وينبّه CMX إذا خُطط في يوم واحد لوحدات أكثر مما في المخزن."
       }
     },
     {

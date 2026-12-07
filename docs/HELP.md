@@ -185,7 +185,11 @@ Two more from the builds so far:
 4. Add it to `paths.json` where it belongs, and to an earlier guide's `related` as its "Next".
 5. Give its capture its own fixtures if it changes data (part 4).
 6. Remove the screen's allowlist entry if the guide covers it (the guard fails while the stale entry stays).
-7. Run the guard: `WT=$WT $H/cmx-web "src/help/catalogue src/help/help.test src/build/helpContent"` (the Docker test helper of cmx-helpers; npm never runs on the Mac).
+7. Run the guard and the help tests in Docker (npm never runs on the Mac). On the owner's Mac that is
+   `WT=<worktree> ~/Projects/cmx-helpers/cmx-web "src/help/catalogue src/help/help.test src/build/helpContent"`, where `WT` is the path of
+   the repository checkout (or worktree) to test and `~/Projects/cmx-helpers` is the owner's own helper folder, outside the repository,
+   whose `cmx-web` installs the packages and runs `npx vitest run` with those filters in a `node:22` container. Elsewhere, run the same
+   `npx vitest run …` in the `web` folder of any machine or container with Node.
 8. Take its pictures with `scripts/help-shots.sh X.Y.Z --only <id>` once a full capture of that version exists.
 
 ## 3. Anchors
@@ -207,11 +211,15 @@ Anything else (`data-help={name}`, a template string) fails the guard: "data-hel
 **Each anchor appears once in the whole source** (tests, `src/test/` and the guide files are not scanned). When two screens share a
 component, the anchor names the component (for example `wo.parts.add`), not a screen.
 
-**When a flow changes**, list the anchors of the changed files and compare them with the guides' anchors:
+**When a flow changes**, list the anchors of the changed files, in all four forms, and compare them with the guides' anchors:
 
 ```bash
-git diff --name-only <last tag> -- web/src | xargs grep -ho 'data-help="[^"]*"'
+git diff --name-only --diff-filter=d <last tag> -- web/src \
+  | xargs grep -hoE "data-help=[{\"']+[a-z0-9.-]+|'data-help': '[a-z0-9.-]+'|helpFirst\([^,]+, '[a-z0-9.-]+'" \
+  | sed -E "s/'\$//; s/.*[\"'{]//" | sort -u
 ```
+
+`--diff-filter=d` leaves out deleted files, which grep could not open. The `sed` keeps only the anchor names.
 
 Read each guide that uses one of them against the new behaviour, and update its text and its `capture` actions.
 
