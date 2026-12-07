@@ -260,6 +260,28 @@ describe('proof: the anchors (group 3)', () => {
       'src/a.tsx:12: data-help must be a literal string.',
     ]);
   });
+
+  it('flags steps of one shot that box the same anchor, each set once with all its step numbers (picture fix 1, S2)', () => {
+    const g = planted({
+      steps: [
+        step('Tap Start.', 'اضغط بدء.', { anchor: 'tech.one', shot: 'job', noShot: undefined }),
+        step('Read the status.', 'اقرأ الحالة.', { anchor: 'tech.one', shot: 'job', noShot: undefined }),
+        step('Read the time.', 'اقرأ الوقت.', { anchor: 'tech.two', shot: 'job', noShot: undefined }),
+        step('Stop if it ends.', 'توقّف إن انتهى.', { anchor: 'tech.one', shot: 'job', noShot: undefined }),
+        step('Tap Finish.', 'اضغط إنهاء.', { anchor: 'tech.two', shot: 'done', noShot: undefined }),
+        step('Read the time again.', 'اقرأ الوقت مرة أخرى.', { anchor: 'tech.two', shot: 'done', noShot: undefined }),
+        step('Only explains.', 'للشرح فقط.', { shot: 'done', noShot: undefined }),
+        step('Only explains too.', 'للشرح أيضًا.', { shot: 'done', noShot: undefined }),
+      ],
+    });
+    expect(checkAnchors([g], inSource('tech.one', 'tech.two'), [])).toEqual([
+      'tech-x steps 1, 2 and 4: shot job boxes anchor tech.one for each of them; box each step\'s own control, or name no anchor on a step that only explains.',
+      'tech-x steps 5 and 6: shot done boxes anchor tech.two for each of them; box each step\'s own control, or name no anchor on a step that only explains.',
+    ]);
+    // One anchor on two different shots is two boxes, one per picture: allowed.
+    const apart = planted({ steps: [step('Tap Start.', 'اضغط بدء.', { anchor: 'tech.one', shot: 'job', noShot: undefined }), step('Tap it again.', 'اضغط مرة أخرى.', { anchor: 'tech.one', shot: 'done', noShot: undefined })] });
+    expect(checkAnchors([apart], inSource('tech.one'), [])).toEqual([]);
+  });
 });
 
 describe('proof: the languages (group 4)', () => {
