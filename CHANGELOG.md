@@ -90,6 +90,10 @@ The 49 guides of this release, all new:
 - The sample data reads assets (by number), employees and failure codes (by code), and the sample permits' pump and work orders, in a fixed
   order.
 
+### Fixed
+- Confirming a new organization's sign-up e-mail now signs in that organization's owner; it could sign in a person of another
+  organization (since 0.29.0).
+
 ### Things to know
 - The read ticks and the What's new dot are kept in the browser, per device, not on the server.
 - The Arabic of the guides and of What's new was written for this release and is checked by the owner after it; fixes come in the next patch.
