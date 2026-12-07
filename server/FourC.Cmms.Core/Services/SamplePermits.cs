@@ -66,12 +66,14 @@ public static class SamplePermits
         foreach (var p in points) db.AssetSafetyItems.Add(new AssetSafetyItem { AssetId = pump.Id, Sequence = ++n, IsolationPointId = p.Id, AddedByName = Supervisor });
         db.AssetSafetyItems.Add(new AssetSafetyItem { AssetId = pump.Id, Sequence = ++n, PermitTypeId = elec.Id, AddedByName = Supervisor });
 
-        // The newest work order of the pump in each status, else the newest of its site.
+        // The newest work order of the pump in each status, else the newest of its site, else the newest anywhere.
         async Task<WorkOrder?> Newest(WorkOrderStatus status, params Guid?[] chosen)
         {
             var exclude = chosen.Where(x => x is not null).Select(x => x!.Value).ToList(); // no nulls: NOT IN (…, NULL) matches nothing
-            return await db.WorkOrders.Where(w => w.AssetId == pump.Id && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).FirstOrDefaultAsync(ct)
-                ?? await db.WorkOrders.Where(w => w.SiteId == pump.SiteId && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).FirstOrDefaultAsync(ct);
+            return await db.WorkOrders.Where(w => w.AssetId == pump.Id && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Number).FirstOrDefaultAsync(ct)
+                ?? await db.WorkOrders.Where(w => w.SiteId == pump.SiteId && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Number).FirstOrDefaultAsync(ct)
+                // The sample's recent open work is a handful of random picks and can miss the pump's site: take the newest of any site rather than skip the permit.
+                ?? await db.WorkOrders.Where(w => w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Number).FirstOrDefaultAsync(ct);
         }
         var open = await Newest(WorkOrderStatus.Open);
         // Running work: the sample's history has none in progress, so the next open work order is started two hours ago (written directly, as history is).
