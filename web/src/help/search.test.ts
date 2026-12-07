@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import synonyms from './synonyms.json';
+import { buildIndex, damerau1, normalize, searchHelp, stem, timedSearch, words, type HelpIndex } from './search';
+import type { Guide, HelpContent, Lang } from './types';
+
+const labels: Record<string, string> = { 'wo.new': 'New work order', 'store.issue': 'Issue part' };
+const t = (k: string): string => labels[k] ?? k;
+
+type Spec = { id: string; title: string; summary?: string; keywords?: string[]; steps?: string[]; other?: { title: string; keywords?: string[] } };
+const guide = (s: Spec): Guide => ({
+  id: s.id, kind: 'task', device: 'desktop', module: 'work', roles: ['engineer'], since: '0.43.0', routes: [], permissions: [],
+  title: s.title, summary: s.summary ?? 'A short summary.', keywords: s.keywords ?? [],
+  other: { title: s.other?.title ?? '', keywords: s.other?.keywords ?? [] },
+  steps: (s.steps ?? ['Open the page.']).map((text) => ({ text, shot: null })), related: [],
+});
+const content = (lang: Lang, specs: Spec[]): HelpContent => ({
+  lang, guides: specs.map(guide), modules: [], paths: { technician: [], engineer: [], storekeeper: [], admin: [] }, synonyms: synonyms as string[][], whatsNew: [],
+});
+const ids = (hits: { id: string }[]) => hits.map((h) => h.id);
+
+const EN: Spec[] = [
+  { id: 'work-order-create', title: 'Create a work order', summary: 'Raise a job for a broken pump.', steps: ['Tap [[wo.new]].'] },
+  { id: 'pm-schedule', title: 'Schedule preventive maintenance', summary: 'Plan routine tasks.' },
+  { id: 'lock-out-asset', title: 'Lock out an asset', summary: 'Isolate energy before work starts.' },
+  { id: 'store-issue-part', title: 'Issue a part from the store', steps: ['Open the list.', 'Read the meter first.'] },
+  { id: 'meter-reading', title: 'Record a meter reading', summary: 'Keep the maintenance history right.' },
+  { id: 'permit-request', title: 'Request a work permit', summary: 'Ask for approval to start.' },
+  { id: 'pump-overhaul', title: 'Pump overhaul', summary: 'Strip and rebuild.', steps: ['Isolate the valve.'] },
+  { id: 'seal-fit', title: 'Fit a shaft seal', steps: ['Order a new kit.', 'Check the gasket.'] },
+];
+const AR: Spec[] = [
+  { id: 'wo-ar', title: 'أمر عمل', other: { title: 'Work order' } },
+  { id: 'pm-ar', title: 'الصيانة الوقائية', other: { title: 'Preventive maintenance' } },
+  { id: 'store-ar', title: 'صرف قطعة من المخزن' },
+  { id: 'lockout-ar', title: 'عزل وقفل المعدة' },
+  { id: 'permit-ar', title: 'تصريح عمل' },
+  { id: 'pump-ar', title: 'إصلاح المضخة', other: { title: 'Pump overhaul', keywords: ['bearing'] } },
+];
+const en = buildIndex(content('en', EN), t);
+const ar = buildIndex(content('ar', AR), t);
+const find = (index: HelpIndex, q: string) => ids(searchHelp(index, q).full);
+
+describe('help search: normalization (test 7)', () => {
+  it('folds hamza, marks, tatweel, ta marbuta, digits and accents', () => {
+    expect(normalize('أوامر العمل')).toBe(normalize('اوامر العمل'));
+    expect(normalize('أوامرُ العمــل')).toBe('اوامر العمل');
+    expect(normalize('صيانة')).toBe(normalize('صيانه'));
+    expect(normalize('٣')).toBe('3');
+    expect(normalize('۳')).toBe('3');
+    expect(normalize('Café')).toBe('cafe');
+    expect(normalize('ىؤئ')).toBe('يوي');
+    expect(words('work-order')).toEqual(['work', 'order']);
+  });
+});
+
+describe('help search: stemming (test 8)', () => {
+  it('stems by script', () => {
+    expect(stem('boxes')).toBe('box');
+    expect(stem('batteries')).toBe('battery');
+    expect(stem('orders')).toBe('order');
+    expect(stem('class')).toBe('class');
+    expect(stem('gas')).toBe('gas');
+    expect(words('والصيانة')).toEqual(['صيانه']);
+    expect(words('بالمخزن')).toEqual(['مخزن']);
+    expect(stem('الله')).toBe('الله');
+    expect(stem('مهندسون')).toBe('مهندس');
+  });
+  it('finds across forms', () => {
+    expect(find(ar, 'والصيانة')).toEqual(['pm-ar']);
+    expect(find(ar, 'بالمخزن')).toEqual(['store-ar']);
+    expect(find(en, 'orders')).toContain('work-order-create');
+    expect(find(en, 'seals')).toEqual(['seal-fit']);
+  });
+});
+
+describe('help search: synonyms (test 9)', () => {
+  it('WO finds work order guides in both languages', () => {
+    expect(find(en, 'WO')[0]).toBe('work-order-create');
+    expect(find(en, 'WO')).toHaveLength(3); // 'wo' is also a prefix of 'work' (last word, x0.7)
+    expect(find(ar, 'WO')).toEqual(['wo-ar']);
+  });
+  it('loto finds lock-out guides', () => {
+    expect(find(en, 'loto')).toEqual(['lock-out-asset']);
+    expect(find(ar, 'loto')).toEqual(['lockout-ar']);
+  });
+  it('a phrase member matches as a phrase', () => {
+    expect(find(ar, 'امر شغل')).toEqual(['wo-ar']);
+    expect(find(ar, 'أمر شغل')).toEqual(['wo-ar']);
+  });
+  it('PTW finds permit guides', () => {
+    expect(find(en, 'PTW')).toEqual(['permit-request']);
+    expect(find(ar, 'PTW')).toEqual(['permit-ar']);
+  });
+  it('scores a synonym at 0.8 of the exact match', () => {
+    const exact = searchHelp(en, 'lock out').full[0].score;
+    const viaSynonym = searchHelp(en, 'loto').full[0].score;
+    expect(viaSynonym).toBeCloseTo(exact * 0.8);
+  });
+});
+
+describe('help search: prefix and typos (test 10)', () => {
+  it('a one-letter typo of a 5+ letter word matches at 0.6', () => {
+    expect(find(en, 'maintenence')).toEqual(expect.arrayContaining(['pm-schedule', 'meter-reading']));
+    expect(searchHelp(en, 'overhual').full[0]).toMatchObject({ id: 'pump-overhaul', score: 6 * 0.6 });
+  });
+  it('a 4-letter word gets no typo match', () => {
+    expect(searchHelp(en, 'pmpt')).toEqual({ full: [], partial: [] });
+    expect(searchHelp(en, 'pmup')).toEqual({ full: [], partial: [] });
+  });
+  it('damerau1 needs one edit and 5+ letters on both sides', () => {
+    expect(damerau1('valve', 'vavle')).toBe(true);
+    expect(damerau1('valve', 'valv')).toBe(false);
+    expect(damerau1('valves', 'valve')).toBe(true);
+    expect(damerau1('valve', 'vlave')).toBe(true);
+    expect(damerau1('valve', 'vilve')).toBe(true);
+    expect(damerau1('valve', 'valve')).toBe(false);
+    expect(damerau1('valve', 'vxlvx')).toBe(false);
+    expect(damerau1('pump', 'pumps')).toBe(false);
+  });
+  it('prefix works on the last word only, from 2 characters, at 0.7', () => {
+    expect(find(en, 'schedule maint')).toEqual(['pm-schedule']);
+    const early = searchHelp(en, 'maint schedule');
+    expect(early.full).toEqual([]);
+    expect(ids(early.partial)).toContain('pm-schedule');
+    expect(find(en, 'ove')).toEqual(['pump-overhaul']);
+    expect(searchHelp(en, 'pu').full[0].score).toBeCloseTo(6 * 0.7);
+    expect(searchHelp(en, 'p').full).toEqual([]);
+  });
+});
+
+describe('help search: ranking and results (test 11)', () => {
+  it('a title hit ranks above a step-text hit', () => {
+    const hits = searchHelp(en, 'meter').full;
+    expect(ids(hits).slice(0, 2)).toEqual(['meter-reading', 'store-issue-part']);
+    expect(hits[0].score).toBeGreaterThan(hits[1].score);
+  });
+  it('resolves labels and weighs them at 3', () => {
+    const hit = searchHelp(en, 'new').full.find((h) => h.id === 'work-order-create');
+    expect(hit?.score).toBe(3);
+  });
+  it('words that no single guide holds together give partial matches only', () => {
+    const r = searchHelp(en, 'pump seal');
+    expect(r.full).toEqual([]);
+    expect(ids(r.partial)).toEqual(expect.arrayContaining(['pump-overhaul', 'seal-fit']));
+  });
+  it('a full match leaves partial empty', () => {
+    const r = searchHelp(en, 'pump overhaul');
+    expect(ids(r.full)).toEqual(['pump-overhaul']);
+    expect(r.partial).toEqual([]);
+  });
+  it('an empty query finds nothing', () => {
+    expect(searchHelp(en, '  ')).toEqual({ full: [], partial: [] });
+  });
+  it('returns at most 20 hits, ties by title', () => {
+    const specs = Array.from({ length: 30 }, (_, i) => ({ id: `pump-${i}`, title: `Pump ${String.fromCharCode(122 - (i % 26))}${i}` }));
+    const EN_TITLE = (id: string) => specs.find((x) => x.id === id)?.title ?? '';
+    const many = buildIndex(content('en', specs), t);
+    const r = searchHelp(many, 'pump');
+    expect(r.full).toHaveLength(20);
+    const titles = r.full.map((h) => EN_TITLE(h.id));
+    expect(titles).toEqual([...titles].sort((x, y) => x.localeCompare(y)));
+    expect(searchHelp(many, 'pump', 5).full).toHaveLength(5);
+  });
+  it('marks the matched words in the best field', () => {
+    const hit = searchHelp(en, 'overhaul').full[0];
+    expect(hit.snippet).toEqual([{ text: 'Pump ', match: false }, { text: 'overhaul', match: true }]);
+    const step = searchHelp(en, 'gasket').full[0];
+    expect(step.snippet.map((s) => s.text).join('')).toBe('Check the gasket.');
+    expect(step.snippet.filter((s) => s.match).map((s) => s.text)).toEqual(['gasket.']);
+  });
+});
+
+describe('help search: the other language (C8)', () => {
+  it('an Arabic index finds an English title word at half weight', () => {
+    const hit = searchHelp(ar, 'overhaul').full[0];
+    expect(hit).toMatchObject({ id: 'pump-ar', score: 3 });
+    expect(searchHelp(ar, 'bearing').full[0].score).toBe(2);
+  });
+  it('an English index finds an Arabic title word through the synonyms', () => {
+    expect(find(en, 'أمر عمل')).toEqual(['work-order-create']);
+  });
+});
+
+describe('help search: speed (test 12)', () => {
+  const vocabulary = ['pump', 'valve', 'motor', 'seal', 'filter', 'oil', 'belt', 'meter', 'permit', 'stock', 'order', 'asset', 'crew', 'cost', 'photo', 'scan'];
+  const big = buildIndex(content('en', Array.from({ length: 160 }, (_, i) => ({
+    id: `guide-${i}`,
+    title: `${vocabulary[i % 16]} ${vocabulary[(i * 7) % 16]} guide ${i}`,
+    summary: `How to handle the ${vocabulary[(i * 3) % 16]} in the ${vocabulary[(i * 5) % 16]} routine.`,
+    keywords: [vocabulary[(i * 11) % 16], vocabulary[(i * 13) % 16], 'maintenance'],
+    steps: Array.from({ length: 6 }, (_, k) => `Step ${k}: check the ${vocabulary[(i + k) % 16]} and the ${vocabulary[(i * k) % 16]}, then confirm.`),
+    other: { title: 'العنوان', keywords: ['كلمة'] },
+  }))), t);
+  it('200 queries over 160 guides take under a second', () => {
+    const queries = ['pump', 'wo', 'maintenence valve', 'pum', 'work order', 'stock oil', 'loto', 'فحص', 'purchase order belt', 'asset cost'];
+    const start = performance.now();
+    for (let i = 0; i < 200; i++) searchHelp(big, queries[i % queries.length]);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+  it('timedSearch leaves a help-search measure', () => {
+    expect(timedSearch(big, 'pump').full.length).toBeGreaterThan(0);
+    expect(performance.getEntriesByName('help-search', 'measure').length).toBeGreaterThan(0);
+  });
+});
+
+describe('synonyms.json', () => {
+  it('holds 30 groups of non-empty members', () => {
+    expect(synonyms).toHaveLength(30);
+    for (const group of synonyms) {
+      expect(group.length).toBeGreaterThanOrEqual(2);
+      for (const m of group) expect(typeof m === 'string' && m.trim() !== '').toBe(true);
+    }
+  });
+});
