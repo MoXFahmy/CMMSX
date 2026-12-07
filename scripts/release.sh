@@ -45,8 +45,17 @@ if [ "$RELEASE_NO_SHOTS" -eq 1 ]; then
   PREV=$(prev_patch "$NEW") || die "--no-shots is only for patch releases (X.Y.Z with Z above 0)."
   no_shots_line_ok CHANGELOG.md "$NEW" || die "with --no-shots, the CHANGELOG section must hold the line: Help screenshots: unchanged from $PREV."
 else
-  shots_match web/src/help/shots "$NEW" || die "the help screenshots are for $(shots_version web/src/help/shots/en.json); run scripts/help-shots.sh $NEW and commit them first."
+  shots_match web/src/help/shots "$NEW" || die "the help screenshots are for $(shots_version web/src/help/shots/en.json | grep . || echo missing) (English) and $(shots_version web/src/help/shots/ar.json | grep . || echo missing) (Arabic); run scripts/help-shots.sh $NEW and commit them first."
 fi
+
+# The owner's check of the new and changed help (the Arabic above all): built now, so a malformed guide or What's new
+# file stops the release before anything is built or committed; written to the release folder at the end.
+if git rev-parse -q --verify "refs/tags/v$CURRENT" >/dev/null; then
+  PREV_TAG="v$CURRENT"
+else
+  PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+fi
+HELP_CHECK=$(help_check_list "$ROOT" web/src/help "$NEW" "$PREV_TAG") || die "could not list the help to check (a malformed guide or What's new file?)."
 
 DRIVE=$(find_drive_dir) || die "Drive folder not found; set RELEASE_DRIVE_DIR to the '1000 CMX' folder."
 SIGNING_DIR=${RELEASE_SIGNING_DIR:-$DRIVE/_private/android-signing}
@@ -102,13 +111,7 @@ cp "$APK" "$OUT/"
   echo "3. Open **CMX** and sign in with your usual account. A newer version installs over this one and keeps you signed in."
 } > "$OUT/RELEASE-NOTES.md"
 
-# The owner's check of the new and changed help (the Arabic above all).
-if git rev-parse -q --verify "refs/tags/v$CURRENT" >/dev/null; then
-  PREV_TAG="v$CURRENT"
-else
-  PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
-fi
-help_check_list "$ROOT" web/src/help "$NEW" "$PREV_TAG" > "$OUT/CMX $NEW help to check.md"
+printf '%s\n' "$HELP_CHECK" > "$OUT/CMX $NEW help to check.md"
 
 echo
 echo "Released CMX $NEW"

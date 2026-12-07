@@ -37,18 +37,18 @@ major × 1,000,000 + minor × 1,000 + patch + 1. For 0.0.0 it is 1, for 0.1.0 it
    - Offline work orders in the Android app.
    ```
 3. Write `web/src/help/whats-new/X.Y.Z.json` (the What's new in English and Arabic, matching the CHANGELOG section),
-   then run `scripts/help-shots.sh X.Y.Z` and commit the pictures. A patch release with no screen change skips the
-   pictures with `--no-shots`; its CHANGELOG section must then hold the line
-   `Help screenshots: unchanged from X.Y.(Z-1).`
+   then run `scripts/help-shots.sh X.Y.Z` and commit the What's new file and the pictures (`release.sh` refuses
+   uncommitted changes). A patch release with no screen change skips the pictures with `--no-shots`; commit the
+   What's new file and the CHANGELOG section, which must then hold the line `Help screenshots: unchanged from
+   X.Y.(Z-1).`
 4. Run, on the Mac, in the CMMSX folder (Docker Desktop running):
    ```bash
    scripts/release.sh 0.1.0
    ```
    It refuses to run with uncommitted changes, a version that isn't higher, a version already tagged (here or on
    GitHub), a missing changelog section, a missing What's new file or help screenshots made for another version
-   (with `--no-shots`: a missing CHANGELOG line, or a version ending in `.0`). It writes `VERSION`, builds and
-   signs the APK in Docker, commits
-   "Release v0.1.0", and copies to the Drive folder **01 CMMS › 1000 CMX › Releases › v0.1.0**:
+   (with `--no-shots`: a missing CHANGELOG line, or a version ending in `.0`). It writes `VERSION`,
+   builds and signs the APK in Docker, commits "Release v0.1.0", and copies to the Drive folder **01 CMMS › 1000 CMX › Releases › v0.1.0**:
    - `CMX-0.1.0.apk`
    - `RELEASE-NOTES.md` (the changelog section and install steps)
    - `CMX 0.1.0 help to check.md` (the new and changed guides and What's new items, with their Arabic titles, for

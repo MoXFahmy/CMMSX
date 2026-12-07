@@ -114,15 +114,16 @@ shots_match() {
 }
 
 # no_shots_line_ok <changelog> <v>: v is a patch release and its CHANGELOG section holds the exact line
-# "Help screenshots: unchanged from X.Y.(Z-1)."
+# "Help screenshots: unchanged from X.Y.(Z-1)." (grep reads all its input, never -q: under pipefail an early exit
+# would kill the writer with SIGPIPE and fail the pipeline.)
 no_shots_line_ok() {
   local prev
   prev=$(prev_patch "$2") || return 1
-  changelog_section "$1" "$2" | grep -qxF "Help screenshots: unchanged from $prev."
+  changelog_section "$1" "$2" | grep -xF "Help screenshots: unchanged from $prev." >/dev/null
 }
 
-# _md_cell: reads lines of tab-separated fields on stdin and prints them as Markdown table rows (pipes escaped).
-_md_cell() {
+# _md_rows: reads lines of tab-separated fields on stdin and prints them as Markdown table rows (pipes escaped).
+_md_rows() {
   awk -F'\t' '{ out = "|"; for (i = 1; i <= NF; i++) { gsub(/\|/, "\\|", $i); out = out " " $i " |" } print out }'
 }
 
@@ -130,7 +131,7 @@ _md_cell() {
 # check" file for the owner: guides that are new in v or changed since the tag (every guide without a tag) and the
 # items of What's new files new or changed since the tag. Read-only (git diff, jq).
 help_check_list() {
-  local repo=$1 help=$2 v=$3 tag=${4:-} changed_guides="" changed_wn="" f rel since guides="" items="" n_g n_i ver
+  local repo=$1 help=$2 v=$3 tag=${4:-} changed_guides="" changed_wn="" f rel row since guides="" items="" n_g n_i ver
   if [ -n "$tag" ] && git -C "$repo" rev-parse -q --verify "$tag^{commit}" >/dev/null 2>&1; then
     changed_guides=$(git -C "$repo" diff --name-only "$tag" HEAD -- "$help/guides")
     changed_wn=$(git -C "$repo" diff --name-only "$tag" HEAD -- "$help/whats-new")
@@ -141,9 +142,10 @@ help_check_list() {
   if [ -d "$repo/$help/guides" ]; then
     while IFS= read -r f; do
       rel=${f#"$repo"/}
-      since=$(jq -r '.since // empty' "$f")
-      if [ -z "$tag" ] || [ "$since" = "$v" ] || printf '%s\n' "$changed_guides" | grep -qxF "$rel"; then
-        guides="$guides$(jq -r '[.id, .title.en, .title.ar, "/help/" + .id] | @tsv' "$f")"$'\n'
+      since=$(jq -r '.since // empty' "$f") || return 1
+      if [ -z "$tag" ] || [ "$since" = "$v" ] || printf '%s\n' "$changed_guides" | grep -xF "$rel" >/dev/null; then
+        row=$(jq -r '[.id, .title.en, .title.ar, "/help/" + .id] | @tsv' "$f") || return 1
+        guides="$guides$row"$'\n'
       fi
     done < <(find "$repo/$help/guides" -type f -name '*.json' | sort)
     guides=$(printf '%s' "$guides" | sed '/^$/d' | sort -t$'\t' -k1,1)
@@ -153,8 +155,9 @@ help_check_list() {
     while IFS= read -r ver; do
       f="$repo/$help/whats-new/$ver.json"
       rel="$help/whats-new/$ver.json"
-      if [ -z "$tag" ] || printf '%s\n' "$changed_wn" | grep -qxF "$rel"; then
-        items="$items$(jq -r '.version as $v | .items[]? | [$v, .title.en, .title.ar] | @tsv' "$f")"$'\n'
+      if [ -z "$tag" ] || printf '%s\n' "$changed_wn" | grep -xF "$rel" >/dev/null; then
+        row=$(jq -r '.version as $v | .items[]? | [$v, .title.en, .title.ar] | @tsv' "$f") || return 1
+        items="$items$row"$'\n'
       fi
     done < <(find "$repo/$help/whats-new" -type f -name '*.json' | sed 's|.*/||; s|\.json$||' | sort -t. -k1,1n -k2,2n -k3,3n)
     items=$(printf '%s' "$items" | sed '/^$/d')
@@ -171,11 +174,11 @@ help_check_list() {
   echo
   echo "| Id | English title | Arabic title | Link |"
   echo "|---|---|---|---|"
-  [ -z "$guides" ] || printf '%s\n' "$guides" | _md_cell
+  [ -z "$guides" ] || printf '%s\n' "$guides" | _md_rows
   echo
   echo "## What's new ($n_i)"
   echo
   echo "| Release | English title | Arabic title |"
   echo "|---|---|---|"
-  [ -z "$items" ] || printf '%s\n' "$items" | _md_cell
+  [ -z "$items" ] || printf '%s\n' "$items" | _md_rows
 }
