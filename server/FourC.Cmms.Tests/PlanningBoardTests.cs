@@ -55,6 +55,28 @@ public class PlanningBoardTests(ApiFixture fx) : IClassFixture<ApiFixture>
     }
 
     [SkippableFact]
+    public async Task Jobs_that_tie_stay_in_work_order_number_order_on_every_read()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        // 0.43.0: ids are Guid v7, which SQL Server orders by its last bytes first, so an unordered read hands tied jobs back in a
+        // random order. Eight tied jobs in each of the board, the earlier tray and the unscheduled tray: all must come back by number.
+        var o = await SetupAsync();
+        for (var i = 0; i < 8; i++)
+        {
+            await JobAsync(o, $"Today {i}", [o.A], planned: Today.AddDays(1));
+            await JobAsync(o, $"Left over {i}", [o.A], planned: Today.AddDays(-3));
+            await JobAsync(o, $"No dates {i}", [o.A]);
+        }
+        var b = await BoardAsync(o.C, Today, Today.AddDays(6));
+        foreach (var list in new[] { "jobs", "earlier", "unscheduled" })
+        {
+            var numbers = b.GetProperty(list).EnumerateArray().Select(j => j.GetProperty("number").GetString()!).ToList();
+            Assert.Equal(8, numbers.Count);
+            Assert.Equal(numbers.OrderBy(n => n, StringComparer.Ordinal).ToList(), numbers);
+        }
+    }
+
+    [SkippableFact]
     public async Task Earlier_and_unscheduled_trays()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

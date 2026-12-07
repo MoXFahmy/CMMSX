@@ -94,6 +94,7 @@ The 49 guides of this release, all new:
 - On a narrow phone, the top bar no longer pushes your account menu off the screen; light and dark is in the account menu there.
 - Confirming a new organization's sign-up e-mail now signs in that organization's owner; it could sign in a person of another
   organization (since 0.29.0).
+- The planning board keeps jobs that fall on the same day in work-order number order, so cards no longer swap places when you refresh it.
 
 ### Things to know
 - The read ticks and the What's new dot are kept in the browser, per device, not on the server.
