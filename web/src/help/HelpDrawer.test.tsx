@@ -1,8 +1,13 @@
-import '@/i18n';
+import i18n from '@/i18n';
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
 import { HelpDrawerBody } from './HelpDrawer';
 import type { Guide, HelpContent, Kind } from './types';
+import enWords from './words/en.json';
+import { registerHelpWords } from './words';
+
+// B1: the help words load with help; the loader registers them before the drawer or a page renders, and here the test does.
+registerHelpWords(i18n, 'en', enWords);
 
 const guide = (id: string, title: string, routes: string[], kind: Kind = 'task'): Guide => ({
   id, kind, device: routes.some((r) => r.startsWith('/tech')) ? 'phone' : 'desktop', module: 'work-orders', roles: ['technician'], since: '0.43.0', routes,

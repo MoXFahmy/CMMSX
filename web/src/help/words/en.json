@@ -1,0 +1,80 @@
+{
+  "title": "Help and guides",
+  "search": "Search help",
+  "noResults": "No guide found. Try other words, for example 'work order' or 'أمر عمل'.",
+  "partial": "Partial matches",
+  "startHere": "Start here",
+  "path": {
+    "technician": "Technician",
+    "engineer": "Engineer / planner",
+    "storekeeper": "Store keeper",
+    "admin": "Administrator"
+  },
+  "purpose": {
+    "technician": "Do your jobs on the phone: start, log time, finish and sync.",
+    "engineer": "Plan and follow the work: requests, work orders, PM and reports.",
+    "storekeeper": "Keep the stores right: issue, receive, count and move parts.",
+    "admin": "Set up the organization: users, roles, settings and data."
+  },
+  "readCount": "{{read}} of {{total}} read",
+  "whatsNewIn": "What's new in {{version}}",
+  "allReleases": "All releases",
+  "modules": "Modules",
+  "guides": "Guides: {{count}}",
+  "notInRole": "Not in your role",
+  "needs": "Needs: {{name}}",
+  "doItNow": "Do it now",
+  "blocked": "Your role cannot do this. Ask your administrator.",
+  "openOnPhone": "Open this on your phone",
+  "readInAr": "Read in العربية",
+  "readInEn": "Read in English",
+  "related": "Related guides",
+  "thisScreen": "This screen",
+  "allHelp": "All help",
+  "noGuide": "No guide for this screen yet.",
+  "openFullPage": "Open full page",
+  "pictureMissing": "Picture not on this phone yet",
+  "requester": "Requester",
+  "hint": {
+    "job": "Open a job first",
+    "place": "Open the asset or place first",
+    "part": "Open the part first",
+    "count": "Open the count list first",
+    "asset": "Open the asset first",
+    "workOrder": "Open a work order first",
+    "record": "Open the record first"
+  },
+  "device": {
+    "phone": "Phone",
+    "desktop": "Computer"
+  },
+  "kind": {
+    "learn": "Learn",
+    "task": "Task",
+    "start": "Start here"
+  },
+  "note": {
+    "info": "Note",
+    "tip": "Tip",
+    "warning": "Warning"
+  },
+  "perm": {
+    "workorders": {
+      "execute": "Start work, log labour, tick tasks, complete work",
+      "close": "Close, cancel and reopen work orders"
+    },
+    "inventory": {
+      "transact": "Receive, issue, return, adjust, transfer and count stock"
+    },
+    "meters": {
+      "record": "Log meter readings"
+    },
+    "assets": {
+      "edit": "Edit assets",
+      "nameplate": "Record nameplates"
+    },
+    "users": {
+      "manage": "Manage users and roles"
+    }
+  }
+}

@@ -4,13 +4,15 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { validateGuide, validateManifest, validateModules, validatePaths, validateWhatsNew } from '../help/format';
 import { newer } from '../help/shell/version';
+import { validateWords, type HelpWords } from '../help/words';
 import type { Guide, GuideFile, HelpContent, Lang, Manifest, ModuleFile, PathRole, ShotRef, WhatsNewFile, WhatsNewRelease } from '../help/types';
 
 /**
  * 0.43.0 (spec §3): the help content plugin. It reads and checks every help file under src/help/ (guides, modules, paths, synonyms,
  * What's new and the two picture manifests) and serves three virtual modules:
  * - `virtual:cmx-help/en` and `virtual:cmx-help/ar`: one language's text with the other language's titles and keywords, and one import per
- *   picture of that language, so Vite emits the pictures as hashed assets (vite.config.ts sends them to assets/help/);
+ *   picture of that language, so Vite emits the pictures as hashed assets (vite.config.ts sends them to assets/help/); and, as `words`,
+ *   that language's help words (words/<lang>.json, B1), so they load with help and never with the first page;
  * - `virtual:cmx-help/meta`: the newest What's new version only, for the dot in the first load (D2).
  * Paths in messages are relative to the help folder, as the Task 1 validators write them ("modules.json", "shots/en.json").
  */
@@ -21,6 +23,8 @@ export type HelpSources = {
   synonyms: string[][];
   whatsNew: { name: string; json: WhatsNewFile }[];
   manifests: Record<Lang, Manifest>;
+  /** words/en.json and words/ar.json: the help's own labels, without the `help` level. */
+  words: Record<Lang, HelpWords>;
 };
 
 const LANGS: readonly Lang[] = ['en', 'ar'];
@@ -76,6 +80,7 @@ export function readHelpSources(helpDir: string): { sources: HelpSources; proble
       en: load<Manifest>('shots/en.json', { version: '0.0.0', frozenAt: '', shots: {} }),
       ar: load<Manifest>('shots/ar.json', { version: '0.0.0', frozenAt: '', shots: {} }),
     },
+    words: { en: load<HelpWords>('words/en.json', {}), ar: load<HelpWords>('words/ar.json', {}) },
   };
   return { sources, problems };
 }
@@ -106,6 +111,7 @@ export function validateHelp(s: HelpSources): string[] {
   problems.push(...validateModules(s.modules), ...validatePaths(s.paths), ...synonymProblems(s.synonyms));
   for (const w of s.whatsNew) problems.push(...validateWhatsNew(w.json, `whats-new/${w.name}`));
   for (const lang of LANGS) problems.push(...validateManifest(s.manifests[lang], lang));
+  problems.push(...validateWords(s.words));
   return problems;
 }
 
@@ -149,7 +155,10 @@ export function toContent(s: HelpSources, lang: Lang): HelpContent {
 const MARK = '\0help-picture:';
 const MARKED = /"\\u0000help-picture:(p\d+)"/g;
 
-/** The ES module of one language: an import per existing picture of that language, then the content with those imports as urls. */
+/**
+ * The ES module of one language: an import per existing picture of that language, that language's help words (`words`), then the content
+ * with those imports as urls.
+ */
 export function languageModule(s: HelpSources, lang: Lang, shotsDir: string): string {
   const imports = new Map<string, string>();
   const content = buildContent(s, lang, (file) => {
@@ -163,7 +172,11 @@ export function languageModule(s: HelpSources, lang: Lang, shotsDir: string): st
     return `${MARK}${name}`;
   });
   const body = JSON.stringify(content).replace(MARKED, '$1');
-  return [...[...imports].map(([path, name]) => `import ${name} from ${JSON.stringify(path)};`), `export default ${body};`, ''].join('\n');
+  return [
+    ...[...imports].map(([path, name]) => `import ${name} from ${JSON.stringify(path)};`),
+    `export const words = ${JSON.stringify(s.words[lang])};`,
+    `export default ${body};`, '',
+  ].join('\n');
 }
 
 /** `export const latest = '<the newest What's new version, or empty>';`, compared as numbers (D29). */

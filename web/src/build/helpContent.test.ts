@@ -43,6 +43,9 @@ const modules = [{ key: 'tech', icon: 'IconDeviceMobile', title: { en: 'Technici
 const whatsNew = (version: string, en: string, ar: string): WhatsNewFile => ({
   version, date: '2026-12-07', items: [{ roles: ['technician'], title: { en, ar }, text: { en: `${en}, explained.`, ar: `${ar}، بالتفصيل.` }, guide: 'tech-start-job' }],
 });
+/** The help's own words (B1), as in src/help/words/: no `help` level. */
+const WORDS_EN = { title: 'Help and guides', hint: { job: 'Open a job first' } };
+const WORDS_AR = { title: 'المساعدة والأدلة', hint: { job: 'افتح أمر العمل أولًا' } };
 const shot = (file: string) => ({ file, w: 720, h: 1560, scale: 2, boxes: { 'tech.jobs.first': [10, 20, 300, 48] }, raw: 'a'.repeat(64) });
 
 /** A help folder with two guides, both languages and one picture (the en picture of tech-start-job/list). */
@@ -61,6 +64,8 @@ function helpFolder(): string {
   write(dir, 'shots/en.json', { version: '0.43.0', frozenAt: '2026-05-12T07:00:00Z', shots: { 'tech-start-job/list': shot('phone/tech-start-job/list.webp'), 'tech-start-job/start': shot('phone/tech-start-job/start.webp') } });
   write(dir, 'shots/ar.json', { version: '0.43.0', frozenAt: '2026-05-12T07:00:00Z', shots: { 'tech-start-job/list': shot('phone/tech-start-job/list.webp') } });
   write(dir, 'shots/en/phone/tech-start-job/list.webp', 'RIFF-not-really-a-webp');
+  write(dir, 'words/en.json', WORDS_EN);
+  write(dir, 'words/ar.json', WORDS_AR);
   return dir;
 }
 
@@ -91,6 +96,7 @@ describe('readHelpSources', () => {
     expect(s.whatsNew.map((w) => w.name).sort()).toEqual(['0.43.0.json', '0.9.1.json']);
     expect(Object.keys(s.manifests.en.shots)).toEqual(['tech-start-job/list', 'tech-start-job/start']);
     expect(Object.keys(s.manifests.ar.shots)).toEqual(['tech-start-job/list']);
+    expect(s.words).toEqual({ en: WORDS_EN, ar: WORDS_AR });
   });
 
   it('names the file of a JSON error or a file it cannot read', () => {
@@ -144,6 +150,12 @@ describe('validateHelp', () => {
     expect(problems.some((p) => p.startsWith('shots/ar.json: frozenAt'))).toBe(true);
     expect(problems).toContain('synonyms.json: [0][1] is empty');
   });
+
+  it('checks the two word files: the same keys, and Arabic in the Arabic', () => {
+    const s = clone(read(helpFolder()));
+    s.words.ar = { title: 'Help and guides' };
+    expect(validateHelp(s)).toEqual(['words/ar.json: hint.job is missing', 'words/ar.json: title is mostly English (0 % Arabic letters)']);
+  });
 });
 
 describe('languageModule and toContent', () => {
@@ -160,6 +172,11 @@ describe('languageModule and toContent', () => {
     }
     for (const w of ['المساعدة على الهاتف', 'الأعمال على الهاتف.']) expect(en).not.toContain(w);
     for (const w of ['Help on the phone', 'Jobs on the phone.']) expect(ar).not.toContain(w);
+    // B1: each module carries its own language's help words, and never the other's.
+    expect(en).toContain(`export const words = ${JSON.stringify(WORDS_EN)};`);
+    expect(ar).toContain(`export const words = ${JSON.stringify(WORDS_AR)};`);
+    for (const w of [WORDS_AR.title, WORDS_AR.hint.job]) expect(en).not.toContain(w);
+    for (const w of [WORDS_EN.title, WORDS_EN.hint.job]) expect(ar).not.toContain(w);
     const enGuide = guideIn(toContent(s, 'en'), 'tech-start-job');
     expect(enGuide).toMatchObject({ title: 'Start a job', keywords: ['start', 'clock'], other: { title: 'بدء أمر عمل', keywords: ['بدء', 'وقت'] } });
     expect(guideIn(toContent(s, 'ar'), 'tech-start-job')).toMatchObject({ title: 'بدء أمر عمل', other: { title: 'Start a job', keywords: ['start', 'clock'] } });

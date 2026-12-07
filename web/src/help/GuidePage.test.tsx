@@ -1,8 +1,13 @@
-import '@/i18n';
+import i18n from '@/i18n';
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '@/test/render';
 import { GuideArticle } from './GuidePage';
 import type { Guide } from './types';
+import enWords from './words/en.json';
+import { registerHelpWords } from './words';
+
+// B1: the help words load with help; the loader registers them before the drawer or a page renders, and here the test does.
+registerHelpWords(i18n, 'en', enWords);
 
 const guide = (over: Partial<Guide>): Guide => ({
   id: 'wo-complete-job', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['technician', 'engineer'], since: '0.43.0',
