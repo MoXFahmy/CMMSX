@@ -10,6 +10,7 @@ import { normalRange } from './jobLayout';
 import type { TechBundle, TechJob, TechPlaces, TechStep } from './types';
 import { StatusChip } from '@/components/StatusChip';
 import { toneOfColor } from '@/components/tones';
+import { helpFirst } from '@/help/shell/anchor';
 
 type Payload = { isDone?: boolean; answer?: string; value?: number; text?: string; meterId?: string; reading?: string; remarks?: string };
 
@@ -35,15 +36,24 @@ export function Checklist({ job, bundle, meters, stepPhotos, onChange, onPhoto }
   const done = job.tasks.filter((s) => answered(state(s))).length;
   const sorted = (list: TechStep[]) => [...list].sort((a, b) => Number(!!b.beforeStart) - Number(!!a.beforeStart) || a.sequence - b.sequence);
   // Steps are numbered in the order they show, across the round's assets.
-  const numbers = new Map(groups.flatMap((g) => sorted(g.tasks)).map((s, i) => [s.id, i + 1]));
+  const shown = groups.flatMap((g) => sorted(g.tasks));
+  const numbers = new Map(shown.map((s, i) => [s.id, i + 1]));
+  // Help anchors sit on the first step of each kind that shows, so each is the index among steps of that kind (not the overall index).
+  const kindOf = (pick: (s: TechStep) => boolean) => new Map(shown.filter(pick).map((s, i) => [s.id, i]));
+  const kinds = {
+    ok: kindOf((s) => (s.type ?? 'Check') === 'Check' && !s.beforeStart),
+    safety: kindOf((s) => (s.type ?? 'Check') === 'Check' && !!s.beforeStart),
+    reading: kindOf((s) => s.type === 'Number' || s.type === 'Meter'),
+    photo: kindOf((s) => !!s.photoRequired),
+  };
   return (
-    <Card withBorder p={0} className="tech-steps">
+    <Card withBorder p={0} className="tech-steps" data-help="tech.job.checklist">
       <Group justify="space-between" px={14} py={12} className="tech-steps-head">
         <span className="cmx-label">{t('tech.checklist')}</span>
         <Text fz={13} fw={600}>{t('tech.stepsDone', { done, total: job.tasks.length })}</Text>
       </Group>
       {safetyOpen(job.tasks, null).some((s) => !s.assetId) && (
-        <div className="tech-safety tech-safety-inline">
+        <div className="tech-safety tech-safety-inline" data-help="tech.safety.steps">
           <div className="cmx-hazard" />
           <Group gap={8} wrap="nowrap" px={14} py={10}><IconLock size={18} style={{ flexShrink: 0 }} /><Text fz={14}>{t('checklist.safetyFirstBody')}</Text></Group>
         </div>
@@ -61,7 +71,7 @@ export function Checklist({ job, bundle, meters, stepPhotos, onChange, onPhoto }
               </Group>
             )}
             {sorted(g.tasks).map((s) => (
-              <PhoneStep key={s.id} n={numbers.get(s.id) ?? 0} s={s} locked={!s.beforeStart && blocked} bundle={bundle} meters={meters} job={job} photos={(stepPhotos[s.id] ?? 0) + job.files.filter((f) => f.workOrderTaskId === s.id).length}
+              <PhoneStep key={s.id} n={numbers.get(s.id) ?? 0} marks={{ ok: kinds.ok.get(s.id) ?? -1, safety: kinds.safety.get(s.id) ?? -1, reading: kinds.reading.get(s.id) ?? -1, photo: kinds.photo.get(s.id) ?? -1 }} s={s} locked={!s.beforeStart && blocked} bundle={bundle} meters={meters} job={job} photos={(stepPhotos[s.id] ?? 0) + job.files.filter((f) => f.workOrderTaskId === s.id).length}
                 onChange={(p) => onChange(s.id, p)} onPhoto={(f) => onPhoto(s.id, f)} />
             ))}
           </div>
@@ -72,8 +82,8 @@ export function Checklist({ job, bundle, meters, stepPhotos, onChange, onPhoto }
 }
 
 /** One step as a large numbered row (0.29.3): a 32 px number (a check once answered), 15 px text, 48 px inputs and answer buttons. */
-function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onChange, onPhoto }: {
-  n: number; s: TechStep; locked: boolean; bundle?: TechBundle; meters: TechPlaces['meters']; job: TechJob; photos: number; onChange: (p: Payload) => void; onPhoto: (f: File) => void;
+function PhoneStep({ n, marks, s, locked, bundle, meters: allMeters, job, photos, onChange, onPhoto }: {
+  n: number; marks: { ok: number; safety: number; reading: number; photo: number }; s: TechStep; locked: boolean; bundle?: TechBundle; meters: TechPlaces['meters']; job: TechJob; photos: number; onChange: (p: Payload) => void; onPhoto: (f: File) => void;
 }) {
   const { t } = useTranslation();
   const camera = useRef<HTMLInputElement>(null);
@@ -110,16 +120,16 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
             {s.followUpNumber && <span style={{ marginTop: 6 }}><StatusChip tone="warning" label={t('checklist.followUp', { number: s.followUpNumber })} /></span>}
           </Group>
           <Stack gap={8} mt={8}>
-            {type === 'Check' && (s.type === undefined
+            {type === 'Check' && <div {...helpFirst(marks.ok, 'tech.checklist.first-ok')} {...helpFirst(marks.safety, 'tech.safety.first-ok')}>{s.type === undefined
               ? <Checkbox size="md" label={t('checklist.ok')} checked={s.isDone} disabled={locked} onChange={(e) => onChange({ isDone: e.currentTarget.checked })} />
-              : <AnswerButtons value={st.answer} disabled={locked} fullWidth large onChange={onChange} />)}
+              : <AnswerButtons value={st.answer} disabled={locked} fullWidth large onChange={onChange} />}</div>}
             {(type === 'Number' || type === 'Meter') && (
               <Stack gap={4}>
                 <Group gap="xs" wrap="nowrap">
                   {type === 'Meter' && !s.meterId && (
                     <Select size="lg" w={150} placeholder={t('checklist.chooseMeter')} data={meters.map((m) => ({ value: m.id, label: `${m.name} (${m.unit})` }))} value={meterId} onChange={setMeterId} disabled={locked} />
                   )}
-                  <NumberInput key={`v:${s.value ?? ''}`} size="lg" className="tech-value" style={{ flex: 1 }} inputMode="decimal" disabled={locked} defaultValue={s.value ?? ''} decimalScale={s.decimals ?? point?.decimals ?? 2}
+                  <NumberInput {...helpFirst(marks.reading, 'tech.checklist.reading')} key={`v:${s.value ?? ''}`} size="lg" className="tech-value" style={{ flex: 1 }} inputMode="decimal" disabled={locked} defaultValue={s.value ?? ''} decimalScale={s.decimals ?? point?.decimals ?? 2}
                     suffix={unit ? ` ${unit}` : undefined} placeholder={t('checklist.value')} aria-label={s.description} onBlur={(e) => saveValue(e.currentTarget.value.replace(unit, ''))} />
                   {st.level && st.level !== 'Normal' && <StatusChip size="md" tone={toneOfColor(levelColor(st.level))} label={t(`checklist.levels.${st.level}`)} />}
                 </Group>
@@ -136,7 +146,7 @@ function PhoneStep({ n, s, locked, bundle, meters: allMeters, job, photos, onCha
             <Group gap="xs" wrap="nowrap">
               <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} placeholder={t('tech.reading')} maxLength={100} value={reading} onChange={(e) => setReading(e.currentTarget.value)}
                 onBlur={() => { if (reading.trim() !== (s.reading ?? '')) onChange({ reading: reading.trim() }); }} />
-              <ActionIcon size={50} variant={s.photoRequired && photos === 0 ? 'filled' : 'default'} color={s.photoRequired && photos === 0 ? 'orange' : undefined} aria-label={t('checklist.addPhoto')}
+              <ActionIcon {...helpFirst(marks.photo, 'tech.checklist.photo')} size={50} variant={s.photoRequired && photos === 0 ? 'filled' : 'default'} color={s.photoRequired && photos === 0 ? 'orange' : undefined} aria-label={t('checklist.addPhoto')}
                 onClick={() => camera.current?.click()}><IconCamera size={22} /></ActionIcon>
               {photos > 0 && <Badge size="md" variant="light">{photos}</Badge>}
               <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) onPhoto(f); e.currentTarget.value = ''; }} />

@@ -9,6 +9,7 @@ import type { WorkPriority } from '@/api/types';
 import { WoStatusBadge } from '@/components/WorkBadges';
 import { fmtDate, fmtDateTime, fmtQty } from '@/components/utils';
 import { useTech } from './useTech';
+import { helpFirst } from '@/help/shell/anchor';
 import { placeText } from '@/components/place/placeText';
 import { requestPlace } from './requestPlace';
 import type { LatLng } from '@/map/geo';
@@ -73,17 +74,17 @@ export function PlacePage() {
       {meters.length > 0 && (
         <Card withBorder p="sm">
           <Text fw={600} mb={6}>{t('tech.meters')}</Text>
-          {meters.map((m) => (
+          {meters.map((m, n) => (
             <Group key={m.id} justify="space-between" py={4}>
               <div><Text fz="sm">{m.name}</Text><Text fz="xs" c="dimmed">{m.currentReading != null ? `${fmtQty(m.currentReading)} ${m.unit} · ${fmtDateTime(m.lastReadAt)}` : t('tech.noReading')}</Text></div>
-              <Button size="compact-xs" variant="light" leftSection={<IconGauge size={12} />} onClick={() => setMeter(m.id)}>{t('tech.enterReading')}</Button>
+              <Button {...helpFirst(n, 'tech.place.meter')} size="compact-xs" variant="light" leftSection={<IconGauge size={12} />} onClick={() => setMeter(m.id)}>{t('tech.enterReading')}</Button>
             </Group>
           ))}
         </Card>
       )}
       {mapsOn && map && <PositionCard kind={asset ? 'asset' : 'location'} id={asset ? asset.id : location!.id}
         may={asset ? map.can.assetPosition : map.can.locationPosition} changes={[...sent, ...queue.filter((c) => c.state !== 'failed')]} />}
-      <Button variant="light" leftSection={<IconMessageReport size={16} />} onClick={() => setRequestOpen(true)}>{t('tech.raiseRequest')}</Button>
+      <Button data-help="tech.place.report" variant="light" leftSection={<IconMessageReport size={16} />} onClick={() => setRequestOpen(true)}>{t('tech.raiseRequest')}</Button>
       {/* 0.32.0: shown only while readings are available and the person may record nameplates. */}
       {asset && bundle?.nameplate?.enabled && (
         <Button variant="light" leftSection={<IconId size={16} />} onClick={() => navigate(`/tech/nameplate/${asset.id}`)}>{t('nameplate.read')}</Button>
@@ -109,7 +110,7 @@ function ReadingModal({ meter, onClose, onSave }: { meter?: { name: string; unit
         <NumberInput label={`${t('tech.reading')} (${meter?.unit ?? ''})`} decimalScale={3} value={value} onChange={setValue} data-autofocus />
         <TextInput label={t('common.notes')} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
         <Checkbox label={t('tech.meterReset')} checked={confirm} onChange={(e) => setConfirm(e.currentTarget.checked)} />
-        <Button disabled={value === ''} onClick={() => { onSave({ value: Number(value), note: note.trim() || null, confirm }); setValue(''); setNote(''); setConfirm(false); onClose(); }}>{t('common.save')}</Button>
+        <Button data-help="tech.place.meter-save" disabled={value === ''} onClick={() => { onSave({ value: Number(value), note: note.trim() || null, confirm }); setValue(''); setNote(''); setConfirm(false); onClose(); }}>{t('common.save')}</Button>
       </Stack>
     </Modal>
   );
@@ -132,14 +133,14 @@ function RequestModal({ opened, onClose, onSave, withAsset, spot, onRemoveSpot, 
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.raiseRequest')}>
       <Stack>
-        <TextInput label={t('tech.whatsWrong')} required maxLength={300} value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
+        <TextInput data-help="tech.place.report-text" label={t('tech.whatsWrong')} required maxLength={300} value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
         <Textarea label={t('common.description')} autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
         <Select label={t('priority.label')} data={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))} value={priority} onChange={(v) => setPriority((v as WorkPriority) ?? 'Medium')} />
         {(bundle?.symptoms ?? []).length > 0 && <Select label={t('codes.symptom')} description={t('codes.symptomHint')} clearable searchable
           data={(bundle?.symptoms ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={symptom} onChange={setSymptom} />}
         {withAsset && <Checkbox color="red" label={t('downtime.assetIsDown')} description={t('tech.assetIsDownHint')} checked={down} onChange={(e) => setDown(e.currentTarget.checked)} />}
         <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spot} onRemoveSpot={onRemoveSpot} />
-        <Button disabled={!title.trim()} onClick={() => {
+        <Button data-help="tech.place.report-send" disabled={!title.trim()} onClick={() => {
           onSave({ title: title.trim(), description: description.trim() || null, priority, ...(withAsset && down ? { assetIsDown: true } : {}), ...(symptom ? { symptomId: symptom } : {}),
             ...spotFields({ spot, from: linear ? from : '', to: linear ? to : '' }) });
           setTitle(''); setDescription(''); setDown(false); setSymptom(null); setFrom(''); setTo(''); onRemoveSpot(); onClose();
@@ -180,7 +181,7 @@ function PositionCard({ kind, id, may, changes }: { kind: 'asset' | 'location'; 
           {words && <Text fz="xs" c="dimmed">{words.line}</Text>}
           {words?.rough && <Text fz="xs" c="orange">{words.rough}</Text>}
         </div>
-        {may && <Button size="xs" variant="light" leftSection={<IconCurrentLocation size={14} />} loading={busy} onClick={press}>{t('techMap.setMyPosition')}</Button>}
+        {may && <Button data-help="tech.place.gps" size="xs" variant="light" leftSection={<IconCurrentLocation size={14} />} loading={busy} onClick={press}>{t('techMap.setMyPosition')}</Button>}
       </Group>
     </Card>
   );

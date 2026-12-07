@@ -13,6 +13,7 @@ import { queuedHolder, unitsWithQueued } from './overlay';
 import { checkoutPayload, defaultHours, isOverdue, needsHours, pickUnits, returnHoursBad, returnPayload } from './tools';
 import { useTech } from './useTech';
 import { useOrgZone } from './zone';
+import { helpFirst } from '@/help/shell/anchor';
 import type { StockUnit, TechJob } from './types';
 
 /** The most days ahead a tool may be due back, as the server allows. */
@@ -55,7 +56,7 @@ function ReturnForm({ row, onClose }: { row: ReturnRow; onClose: () => void }) {
       {asks
         ? <NumberInput label={t('qual.tools.hours')} description={t('qual.tools.hoursHint', { max })} min={0} max={max} step={0.25} decimalScale={2} value={hours} onChange={setHours} data-autofocus />
         : <Text fz="sm" c="dimmed">{t('tech.tools.noHours')}</Text>}
-      <Button loading={saving} disabled={bad} onClick={() => void submit()}>{t('qual.tools.return')}</Button>
+      <Button data-help="tech.tools.return-save" loading={saving} disabled={bad} onClick={() => void submit()}>{t('qual.tools.return')}</Button>
     </Stack>
   );
 }
@@ -97,9 +98,9 @@ export function ToolsSection({ job }: { job: TechJob }) {
     } catch (e) { notifyError(e); }
   };
   return (
-    <Card><Stack gap="xs">
+    <Card data-help="tech.job.tools"><Stack gap="xs">
       <Group justify="space-between"><Title order={6}>{t('qual.tools.tab')}</Title>
-        {canAct && tools.planned.length > 0 && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setChecking(true)} disabled={!stock} data-in-crib={crib.length}>{t('qual.tools.checkout')}</Button>}</Group>
+        {canAct && tools.planned.length > 0 && <Button data-help="tech.tools.checkout" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setChecking(true)} disabled={!stock} data-in-crib={crib.length}>{t('qual.tools.checkout')}</Button>}</Group>
       {tools.planned.length > 0 && <Stack gap={2}>
         <Text fz="xs" c="dimmed">{t('qual.tools.planned')}</Text>
         {tools.planned.map((p) => (
@@ -109,7 +110,7 @@ export function ToolsSection({ job }: { job: TechJob }) {
       <Stack gap={4}>
         <Text fz="xs" c="dimmed">{t('qual.tools.out')}</Text>
         {tools.out.length === 0 && <Text fz="sm" c="dimmed">{t('qual.tools.noOut')}</Text>}
-        {tools.out.map((o) => (
+        {tools.out.map((o, n) => (
           <Group key={o.checkoutId} justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
               <Text fz="sm" fw={500} truncate>{o.unitNumber} · {o.partName}</Text>
@@ -117,7 +118,7 @@ export function ToolsSection({ job }: { job: TechJob }) {
               {o.dueBackAt && <Text fz="xs" c="dimmed">{t('qual.tools.dueBack')}: {fmtZoned(o.dueBackAt, zone)}</Text>}
               {isOverdue(o, nowDate) && <Badge size="xs" color="red" variant="light">{t('qual.tools.state.overdue')}</Badge>}
             </div>
-            {canAct && <Button size="xs" variant="subtle" onClick={() => setReturning({ checkoutId: o.checkoutId, unitId: o.unitId, unitNumber: o.unitNumber, partName: o.partName, outAt: o.outAt, workOrderId: job.id })}>{t('qual.tools.return')}</Button>}
+            {canAct && <Button {...helpFirst(n, 'tech.tools.return-job')} size="xs" variant="subtle" onClick={() => setReturning({ checkoutId: o.checkoutId, unitId: o.unitId, unitNumber: o.unitNumber, partName: o.partName, outAt: o.outAt, workOrderId: job.id })}>{t('qual.tools.return')}</Button>}
           </Group>
         ))}
       </Stack>
@@ -129,8 +130,8 @@ export function ToolsSection({ job }: { job: TechJob }) {
           {!code.trim() && crib.length > 0 && (
             <Stack gap={4}>
               <Text fz="sm">{t('qual.tools.checkoutUnit')}</Text>
-              {crib.map((u) => (
-                <Card key={u.id} withBorder p="xs" onClick={() => setUnitId(u.id)} style={{ cursor: 'pointer' }} data-picked={u.id === chosen?.id ? 'true' : 'false'}>
+              {crib.map((u, n) => (
+                <Card key={u.id} {...helpFirst(n, 'tech.tools.crib-first')} withBorder p="xs" onClick={() => setUnitId(u.id)} style={{ cursor: 'pointer' }} data-picked={u.id === chosen?.id ? 'true' : 'false'}>
                   <Text fz="sm" fw={u.id === chosen?.id ? 700 : 500}>{unitLabel(u.serialNumber ?? '', null) || u.assetNumber} · {partName(u.partId)} · {storeCode(u.storeId)}</Text>
                 </Card>
               ))}
@@ -139,7 +140,7 @@ export function ToolsSection({ job }: { job: TechJob }) {
           {chosen && <Text fz="sm" fw={600}>{chosen.assetNumber} · {partName(chosen.partId)}</Text>}
           <DateInput label={t('qual.tools.dueBack')} description={t('qual.tools.dueBackHint')} value={due} onChange={setDue} clearable valueFormat="DD MMM YYYY"
             minDate={dayjs().toDate()} maxDate={dayjs().add(MAX_DUE_DAYS, 'day').toDate()} />
-          <Button disabled={!chosen} onClick={() => void checkOut()}>{t('qual.tools.checkout')}</Button>
+          <Button data-help="tech.tools.checkout-save" disabled={!chosen} onClick={() => void checkOut()}>{t('qual.tools.checkout')}</Button>
         </Stack>
       </Modal>
       <ReturnToolModal row={returning} onClose={() => setReturning(null)} />

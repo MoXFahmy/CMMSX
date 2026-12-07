@@ -8,6 +8,7 @@ import { unitsWithQueued } from './overlay';
 import { fitCandidates } from './tools';
 import { parseCode } from './scan';
 import { useTech } from './useTech';
+import { helpFirst } from '@/help/shell/anchor';
 import type { StockUnit, TechJob, TechUnit } from './types';
 
 type Outcome = 'Store' | 'Repair' | 'Scrap';
@@ -60,26 +61,26 @@ export function JobUnits({ job }: { job: TechJob }) {
   return (
     <Card><Stack gap="xs">
       <Group justify="space-between"><Title order={6}>{t('units.tab')}</Title>
-        {canAct && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFitting(true)} disabled={!stock} data-spares={spares.length}>{t('units.fit')}</Button>}</Group>
+        {canAct && <Button data-help="tech.units.fit" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setFitting(true)} disabled={!stock} data-spares={spares.length}>{t('units.fit')}</Button>}</Group>
       {(job.units ?? []).length === 0 && <Text fz="sm" c="dimmed">{t('units.noneFitted')}</Text>}
-      {(job.units ?? []).map((u) => (
+      {(job.units ?? []).map((u, n) => (
         <Group key={u.id} justify="space-between" wrap="nowrap">
           <div style={{ minWidth: 0 }}>
             <Text fz="sm" fw={500} truncate>{u.serialNumber} · {u.partName ?? partName(u.partId)}</Text>
             <Text fz="xs" c="dimmed">{assets.find((a) => a.id === u.fittedToId)?.assetNumber ?? ''}</Text>
           </div>
-          {canAct && <Button size="xs" variant="subtle" onClick={() => setRemoving(u)}>{t('units.action.remove')}</Button>}
+          {canAct && <Button {...helpFirst(n, 'tech.units.remove')} size="xs" variant="subtle" onClick={() => setRemoving(u)}>{t('units.action.remove')}</Button>}
         </Group>
       ))}
       <Modal opened={fitting} onClose={() => setFitting(false)} title={t('units.fit')}>
         <Stack>
-          <TextInput leftSection={<IconScan size={16} />} label={t('techUnits.scan')} placeholder={t('techUnits.scanHint')} value={code} onChange={(e) => setCode(e.currentTarget.value)} data-autofocus />
+          <TextInput data-help="tech.units.scan" leftSection={<IconScan size={16} />} label={t('techUnits.scan')} placeholder={t('techUnits.scanHint')} value={code} onChange={(e) => setCode(e.currentTarget.value)} data-autofocus />
           {code.trim() && !scanned && <Text fz="sm" c="orange">{t('techUnits.notHere')}</Text>}
-          {!code.trim() && <Select label={t('techUnits.orPick')} searchable value={unitId} onChange={setUnitId} nothingFoundMessage={t('units.noneInStore')}
+          {!code.trim() && <Select data-help="tech.units.pick" label={t('techUnits.orPick')} searchable value={unitId} onChange={setUnitId} nothingFoundMessage={t('units.noneInStore')}
             data={spares.map((u) => ({ value: u.id, label: `${serialOf(u)} · ${partName(u.partId)} · ${storeCode(u.storeId)}` }))} />}
           {chosen && <Text fz="sm" fw={600}>{serialOf(chosen)} · {partName(chosen.partId)}</Text>}
           {assets.length > 1 && <Select label={t('units.fitTo')} value={assetId} onChange={setAssetId} data={assets.map((a) => ({ value: a.id, label: `${a.assetNumber} · ${a.name}` }))} />}
-          <Button disabled={!chosen || !target} onClick={fit}>{t('units.fit')}</Button>
+          <Button data-help="tech.units.fit-save" disabled={!chosen || !target} onClick={fit}>{t('units.fit')}</Button>
         </Stack>
       </Modal>
       <Modal opened={!!removing} onClose={() => setRemoving(null)} title={`${t('units.action.remove')} · ${removing?.serialNumber ?? ''}`}>

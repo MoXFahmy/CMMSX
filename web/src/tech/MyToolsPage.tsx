@@ -9,6 +9,7 @@ import { ReturnToolModal, type ReturnRow } from './ToolsSection';
 import { isOverdue } from './tools';
 import { useTech } from './useTech';
 import { useOrgZone } from './zone';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** My tools (0.41.0): every tool out to me, from the phone's copy with my waiting checkouts and returns on top, so it reads right offline. */
 export function MyToolsPage() {
@@ -23,9 +24,9 @@ export function MyToolsPage() {
   return (
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
-      <Title order={4}>{t('tech.tools.mine')}</Title>
+      <Title order={4} data-help="tech.tools.mine">{t('tech.tools.mine')}</Title>
       {tools.length === 0 && <Text c="dimmed">{t('tech.tools.noneMine')}</Text>}
-      {tools.map((x) => (
+      {tools.map((x, n) => (
         <Card key={x.checkoutId} withBorder p="sm"><Group justify="space-between" wrap="nowrap" align="flex-start">
           <div style={{ minWidth: 0 }}>
             <Text fz="sm" fw={600} truncate>{x.unitNumber} · {x.partName}</Text>
@@ -34,7 +35,7 @@ export function MyToolsPage() {
             {x.dueBackAt && <Text fz="xs" c="dimmed">{t('qual.tools.dueBack')}: {fmtZoned(x.dueBackAt, zone)}</Text>}
             {(x.overdue || isOverdue(x, now)) && <Badge size="xs" color="red" variant="light">{t('qual.tools.state.overdue')}</Badge>}
           </div>
-          {canAct && <Button size="xs" variant="light" onClick={() => setReturning({ checkoutId: x.checkoutId, unitId: x.unitId, unitNumber: x.unitNumber, partName: x.partName, outAt: x.outAt, workOrderId: x.workOrderId })}>{t('qual.tools.return')}</Button>}
+          {canAct && <Button {...helpFirst(n, 'tech.tools.return')} size="xs" variant="light" onClick={() => setReturning({ checkoutId: x.checkoutId, unitId: x.unitId, unitNumber: x.unitNumber, partName: x.partName, outAt: x.outAt, workOrderId: x.workOrderId })}>{t('qual.tools.return')}</Button>}
         </Group></Card>
       ))}
       <ReturnToolModal row={returning} onClose={() => setReturning(null)} />

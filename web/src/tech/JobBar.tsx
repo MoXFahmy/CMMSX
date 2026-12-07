@@ -21,14 +21,14 @@ export function JobBar({ status, onStart, onHold, onFinish }: { status: WorkOrde
     <div className="tech-bar" style={{ height: TECH_BAR_HEIGHT, bottom: `calc(${TECH_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))` }}>
       <Group gap={8} wrap="nowrap" maw={720} mx="auto" h="100%" px={16}>
         {secondary && (
-          <Button variant="default" h={look.h} size={look.size} classNames={look.classNames} style={look.style(1)} onClick={onHold}>{t(secondary === 'pause' ? 'tech.pause' : 'tech.hold')}</Button>
+          <Button variant="default" data-help="tech.job.hold" h={look.h} size={look.size} classNames={look.classNames} style={look.style(1)} onClick={onHold}>{t(secondary === 'pause' ? 'tech.pause' : 'tech.hold')}</Button>
         )}
         {primary && (
-          <Button h={look.h} size={look.size} classNames={look.classNames} style={look.style(three ? 1.4 : 2)} onClick={primary === 'start' ? onStart : onFinish}
+          <Button {...(primary === 'start' ? { 'data-help': 'tech.job.start' } : { 'data-help': 'tech.job.finish' })} h={look.h} size={look.size} classNames={look.classNames} style={look.style(three ? 1.4 : 2)} onClick={primary === 'start' ? onStart : onFinish}
             leftSection={three ? undefined : primary === 'start' ? <IconPlayerPlay size={18} /> : <IconCheck size={18} />}>{t(primary === 'start' ? 'tech.startWork' : 'tech.finishJob')}</Button>
         )}
         {also && (
-          <Button variant="default" h={look.h} size={look.size} classNames={look.classNames} style={look.style(1)} onClick={onFinish}>{t('tech.complete')}</Button>
+          <Button variant="default" data-help="tech.job.complete" h={look.h} size={look.size} classNames={look.classNames} style={look.style(1)} onClick={onFinish}>{t('tech.complete')}</Button>
         )}
       </Group>
     </div>

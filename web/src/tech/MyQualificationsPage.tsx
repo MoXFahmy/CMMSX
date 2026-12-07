@@ -16,7 +16,7 @@ export function MyQualificationsPage() {
   return (
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
-      <Title order={4}>{t('tech.qualifications.title')}</Title>
+      <Title order={4} data-help="tech.qualifications.list">{t('tech.qualifications.title')}</Title>
       {list.length === 0 && <Text c="dimmed">{t('tech.qualifications.none')}</Text>}
       {list.map((q) => (
         <Card key={q.qualificationId} withBorder p="sm"><Stack gap={4}>

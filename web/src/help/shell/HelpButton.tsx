@@ -16,7 +16,7 @@ export function HelpButton({ phone = false }: { phone?: boolean }) {
   const button = (
     <Indicator size={8} offset={phone ? 14 : 7} color="red" disabled={!dot}>
       <ActionIcon
-        variant="subtle" color="gray" size={phone ? 48 : 'lg'} data-help={phone ? 'tech.shell.help' : 'shell.help'}
+        variant="subtle" color="gray" size={phone ? 48 : 'lg'} {...(phone ? { 'data-help': 'tech.shell.help' } : { 'data-help': 'shell.help' })}
         aria-label={dot ? t('help.forThisScreenNew') : t('help.forThisScreen')} onClick={(e) => help.open(undefined, e.currentTarget)}
       >
         <IconHelp size={phone ? 20 : 18} />

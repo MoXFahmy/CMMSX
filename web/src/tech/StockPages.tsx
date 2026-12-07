@@ -9,6 +9,7 @@ import { RequestParts } from './RequestParts';
 import { available, canCancelRequest, canUseByQuantity, canUseStock, queuedCount, shortBy, stillReserved } from './stock';
 import { queuedHolder, unitsWithQueued } from './overlay';
 import { useTech } from './useTech';
+import { helpFirst } from '@/help/shell/anchor';
 import type { PlannedLine, StockPart, TechJob } from './types';
 
 const Back = ({ to, label }: { to: string; label: string }) => {
@@ -58,12 +59,12 @@ export function JobParts({ job }: { job: TechJob }) {
       {job.plannedParts.map((p) => <Text key={p.partNumber} fz="sm">{fmtQty(p.quantity)} {p.unitOfMeasure} · {p.partNumber} {p.partName}</Text>)}</Stack></Card>;
   }
   return (
-    <Card><Stack gap="xs">
+    <Card data-help="tech.job.parts"><Stack gap="xs">
       <Group justify="space-between"><Title order={6}>{t('techStock.parts')}</Title>
         <Group gap={4} wrap="nowrap">
           <Button size="xs" variant="light" leftSection={<IconSend size={14} />} onClick={() => setRequesting(true)} disabled={!stock}>{t('techStock.requestParts')}</Button>
           <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => { setPicked(null); setAdding(true); }} disabled={!stock}>{t('techStock.addPart')}</Button></Group></Group>
-      {lines.map((l) => {
+      {lines.map((l, n) => {
         const p = partOf(l.partId);
         const left = stillReserved(l);
         return (
@@ -75,7 +76,7 @@ export function JobParts({ job }: { job: TechJob }) {
               </div>
               <Group gap={4} wrap="nowrap">
                 {p && !canUseByQuantity(p) && <Text fz="xs" c="dimmed">{t('techStock.fitInstead')}</Text>}
-                {left > 0 && p && canUseByQuantity(p) && <Button size="xs" onClick={() => setUsing(l)}>{t('techStock.markUsed')}</Button>}
+                {left > 0 && p && canUseByQuantity(p) && <Button {...helpFirst(n, 'tech.parts.use')} size="xs" onClick={() => setUsing(l)}>{t('techStock.markUsed')}</Button>}
                 {l.issued > 0 && p && canIssue && canUseByQuantity(p) && <Button size="xs" variant="subtle" onClick={() => setReturning(l)}>{t('techStock.giveBack')}</Button>}
               </Group>
             </Group>
@@ -164,7 +165,7 @@ export function PartPage() {
       <Title order={4}>{part.partNumber}</Title>
       <Text>{part.name}</Text>
       {part.photoId && online && <Image src={`/api/attachments/${part.photoId}/content`} alt={part.name} radius="sm" mah={220} fit="contain" />}
-      <Card><Stack gap={4}>
+      <Card data-help="tech.part.stock"><Stack gap={4}>
         {part.levels.map((l) => {
           const s = stock?.stores.find((x) => x.id === l.storeId);
           return <Group key={l.storeId} justify="space-between"><Text fz="sm">{s?.code ?? ''}{l.bin ? ` · ${t('techStock.bin')} ${l.bin}` : ''}</Text>
@@ -179,7 +180,7 @@ export function PartPage() {
           ))}
         </Stack></Card>
       )}
-      {canUseStock(bundle) && jobs.length > 0 && canUseByQuantity(part) && <Button onClick={() => setIssuing(true)}>{t('techStock.issueToJob')}</Button>}
+      {canUseStock(bundle) && jobs.length > 0 && canUseByQuantity(part) && <Button data-help="tech.part.issue" onClick={() => setIssuing(true)}>{t('techStock.issueToJob')}</Button>}
       {!canUseByQuantity(part) && toolUnits.length === 0 && <Text fz="sm" c="dimmed">{t('techStock.fitInstead')}</Text>}
       <Modal opened={issuing} onClose={() => setIssuing(false)} title={t('techStock.issueToJob')}>
         {!job ? (
@@ -229,8 +230,8 @@ export function CountPage() {
             ? <Text fz="sm" c="orange">{t('techStock.serialCount')}</Text>
             : part.isShelfItem
             ? <Text fz="sm" c="orange">{t('techStock.shelfCount')}</Text>
-            : <NumberInput label={`${t('techStock.countedQty')} (${part.unitOfMeasure})`} min={0} decimalScale={3} value={qty} onChange={(v) => setQty(v === '' ? '' : Number(v))} data-autofocus />}
-          <Group>{!part.isShelfItem && !part.isSerialTracked && <Button onClick={save} disabled={qty === '' || Number(qty) < 0}>{t('techStock.saveCount')}</Button>}<Button variant="subtle" onClick={() => setPart(null)}>{t('common.cancel')}</Button></Group>
+            : <NumberInput data-help="tech.count.qty" label={`${t('techStock.countedQty')} (${part.unitOfMeasure})`} min={0} decimalScale={3} value={qty} onChange={(v) => setQty(v === '' ? '' : Number(v))} data-autofocus />}
+          <Group>{!part.isShelfItem && !part.isSerialTracked && <Button data-help="tech.count.save" onClick={save} disabled={qty === '' || Number(qty) < 0}>{t('techStock.saveCount')}</Button>}<Button variant="subtle" onClick={() => setPart(null)}>{t('common.cancel')}</Button></Group>
         </Stack></Card>
       )}
       {!part && listed.length > 0 && (
@@ -276,11 +277,11 @@ export function ReceivePage() {
       <Back to="/tech/stock" label={t('techStock.stock')} />
       <Title order={4}>{t('techStock.receive')}</Title>
       {orders.length === 0 && <Text c="dimmed">{t('techStock.noOrders')}</Text>}
-      <Select label={t('techStock.order')} data={orders.map((o) => ({ value: o.id, label: `${o.number} · ${o.supplier}` }))} value={po} onChange={(v) => { setPo(v); setLine(null); }} searchable />
-      {order && <Select label={t('techStock.line')} data={order.lines.map((x) => ({ value: x.id, label: `${x.lineNumber}. ${x.description} · ${t('techStock.outstanding', { qty: fmtQty(x.outstanding) })}` }))} value={line} onChange={setLine} />}
+      <Select data-help="tech.receive.order" label={t('techStock.order')} data={orders.map((o) => ({ value: o.id, label: `${o.number} · ${o.supplier}` }))} value={po} onChange={(v) => { setPo(v); setLine(null); }} searchable />
+      {order && <Select data-help="tech.receive.line" label={t('techStock.line')} data={order.lines.map((x) => ({ value: x.id, label: `${x.lineNumber}. ${x.description} · ${t('techStock.outstanding', { qty: fmtQty(x.outstanding) })}` }))} value={line} onChange={setLine} />}
       {l && <NumberInput label={`${t('techStock.quantity')}${l.unitOfMeasure ? ` (${l.unitOfMeasure})` : ''}`} min={0.001} max={l.outstanding} decimalScale={3} value={qty} onChange={(v) => setQty(v === '' ? '' : Number(v))}
         description={(l.packSize ?? 1) !== 1 ? t('techStock.piecesPerPack', { count: l.packSize ?? 1, pieces: fmtQty((Number(qty) || 0) * (l.packSize ?? 1)) }) : undefined} />}
-      {l && <Button onClick={save} disabled={qty === '' || Number(qty) <= 0 || Number(qty) > l.outstanding}>{t('techStock.receiveButton')}</Button>}
+      {l && <Button data-help="tech.receive.save" onClick={save} disabled={qty === '' || Number(qty) <= 0 || Number(qty) > l.outstanding}>{t('techStock.receiveButton')}</Button>}
     </Stack>
   );
 }

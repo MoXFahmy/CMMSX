@@ -103,11 +103,11 @@ export function JobPage() {
           <Text fz={12} c="var(--cmx-label)" truncate>{t(`workType.${job.type}`)}</Text>
         </div>
       </Group>
-      <Group gap={8}>
+      <Group gap={8} data-help="tech.job.status">
         {due && <StatusChip size="md" tone={dueTone(job.dueDate, job.dueAt, new Date())} label={t('tech.dueChip', { date: due })} />}
         <PriorityBadge value={job.priority} />
         <WoStatusBadge status={job.status} />
-        {job.partsReady && <StatusChip size="md" tone="running" label={t('techStock.partsReady')} />}
+        {job.partsReady && <span data-help="tech.parts.ready" style={{ display: 'inline-flex' }}><StatusChip size="md" tone="running" label={t('techStock.partsReady')} /></span>}
       </Group>
       <Title order={1} fz={22} lh="28px" fw={600}>{job.title}</Title>
       {hasInfo && (
@@ -151,7 +151,7 @@ export function JobPage() {
         </Card>
       )}
       {(job.asset?.notesToTechnician || job.location?.notesToTechnician) && (
-        <Alert color="yellow" title={t('tech.notesToTech')}>{[job.asset?.notesToTechnician, job.location?.notesToTechnician].filter(Boolean).join('\n\n')}</Alert>
+        <Alert color="yellow" data-help="tech.job.notes" title={t('tech.notesToTech')}>{[job.asset?.notesToTechnician, job.location?.notesToTechnician].filter(Boolean).join('\n\n')}</Alert>
       )}
 
       {job.group && job.group.comments.length > 0 && (
@@ -172,7 +172,7 @@ export function JobPage() {
       <ToolsSection job={job} />
       <JobActions job={job} />
 
-      <Card withBorder p="sm">
+      <Card withBorder p="sm" data-help="tech.job.hours">
         <Group justify="space-between" mb={6}>
           <Text fw={600}>{t('tech.myHours')} · {hoursText(job.myLabor.reduce((a, l) => a + l.hours + l.overtimeHours, 0))}</Text>
           <Button size="sm" variant="light" leftSection={<IconClock size={16} />} onClick={() => setHoursOpen(true)}>{t('tech.logHours')}</Button>
@@ -180,19 +180,19 @@ export function JobPage() {
         {job.myLabor.map((l, i) => <Text key={i} fz="sm">{fmtDate(l.workDate)} · {hoursText(l.hours)}{l.overtimeHours ? ` + ${hoursText(l.overtimeHours)} ${t('unit.overtime')}` : ''}{l.notes ? ` · ${l.notes}` : ''}</Text>)}
       </Card>
 
-      <Card withBorder p="sm">
+      <Card withBorder p="sm" data-help="tech.job.photos">
         <Group justify="space-between" mb={6}>
           <Text fw={600}>{t('tech.photos')}</Text>
           <Group gap={6}>
             {/* The camera, or photos already on the phone (capture alone opens only the camera on Android). */}
-            <Button size="sm" variant="light" leftSection={<IconCamera size={16} />} onClick={() => photoInput.current?.click()}>{t('tech.takePhoto')}</Button>
-            <Button size="sm" variant="default" leftSection={<IconPhoto size={16} />} onClick={() => galleryInput.current?.click()}>{t('tech.pickPhoto')}</Button>
+            <Button data-help="tech.job.camera" size="sm" variant="light" leftSection={<IconCamera size={16} />} onClick={() => photoInput.current?.click()}>{t('tech.takePhoto')}</Button>
+            <Button data-help="tech.job.pick-photo" size="sm" variant="default" leftSection={<IconPhoto size={16} />} onClick={() => galleryInput.current?.click()}>{t('tech.pickPhoto')}</Button>
           </Group>
           <input ref={photoInput} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void addPhoto(e.currentTarget.files)} />
           <input ref={galleryInput} type="file" accept="image/*" multiple hidden onChange={(e) => void addPhoto(e.currentTarget.files)} />
         </Group>
         {job.files.map((f) => <Text key={f.id} fz="sm">{f.isSignature ? `✍ ${f.signedBy ?? ''}` : f.fileName}</Text>)}
-        {(job.templateDocuments?.length ?? 0) > 0 && <Stack gap={2} mt={6}>
+        {(job.templateDocuments?.length ?? 0) > 0 && <Stack gap={2} mt={6} data-help="tech.job.docs">
           <Text fz="xs" c="dimmed">{online ? t('tech.templateDocs') : t('tech.templateDocsOffline')}</Text>
           {job.templateDocuments!.map((d) => online
             ? <Anchor key={d.id} fz="sm" href={`/api/attachments/${d.id}/content`} target="_blank" rel="noopener">{d.fileName}</Anchor>
@@ -201,11 +201,11 @@ export function JobPage() {
         {job.pendingPhotos + job.pendingSignatures > 0 && <StatusChip tone="warning" size="md" label={t('tech.photosWaiting', { count: job.pendingPhotos + job.pendingSignatures })} />}
       </Card>
 
-      <Card withBorder p="sm">
+      <Card withBorder p="sm" data-help="tech.job.comment">
         <Text fw={600} mb={6}>{t('tech.comments')}</Text>
         <Group align="flex-end" wrap="nowrap">
-          <Textarea size="lg" style={{ flex: 1 }} autosize minRows={1} placeholder={t('tech.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
-          <Button disabled={!comment.trim()} onClick={() => { void change('comment.add', { body: comment.trim() }); setComment(''); }}>{t('tech.send')}</Button>
+          <Textarea data-help="tech.comment.text" size="lg" style={{ flex: 1 }} autosize minRows={1} placeholder={t('tech.addComment')} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+          <Button data-help="tech.comment.send" disabled={!comment.trim()} onClick={() => { void change('comment.add', { body: comment.trim() }); setComment(''); }}>{t('tech.send')}</Button>
         </Group>
         <Stack gap={6} mt="sm">
           {job.comments.map((c, i) => <div key={i}><Text fz="xs" c="dimmed">{c.userName ?? t('tech.me')} · {fmtDateTime(c.createdAt)}</Text><Text fz="sm" style={{ whiteSpace: 'pre-wrap' }}>{c.body}</Text></div>)}
@@ -251,14 +251,14 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.logHours')}>
       <Stack>
-        {canWhole && rows.length > 0 && <Switch label={t('tech.crew.whole')} description={t('tech.crew.wholeHint')} checked={whole} onChange={(e) => setWhole(e.currentTarget.checked)} />}
+        {canWhole && rows.length > 0 && <Switch data-help="tech.hours.crew" label={t('tech.crew.whole')} description={t('tech.crew.wholeHint')} checked={whole} onChange={(e) => setWhole(e.currentTarget.checked)} />}
         {!whole && crew && crew.length > 0 && (
           <Select label={t('techJob.whoseHours')} data={[...(me && !crew.some((c) => c.employeeId === me) ? [{ value: me, label: t('tech.me') }] : []),
             ...crew.map((c) => ({ value: c.employeeId, label: c.employeeId === me ? `${c.name} (${t('tech.me')})` : c.name }))]} value={who} onChange={setWho} />
         )}
         <DateInput label={t('tech.date')} value={date} onChange={(v) => setDate(v ? new Date(v) : null)} minDate={dayjs().subtract(30, 'day').toDate()} maxDate={new Date()} valueFormat="DD MMM YYYY" />
         <Group grow>
-          <NumberInput label={t('tech.hours')} min={0} max={24} step={0.25} decimalScale={2} value={hours} onChange={setHours} data-autofocus />
+          <NumberInput data-help="tech.hours.hours" label={t('tech.hours')} min={0} max={24} step={0.25} decimalScale={2} value={hours} onChange={setHours} data-autofocus />
           <NumberInput label={t('tech.overtime')} min={0} max={24} step={0.25} decimalScale={2} value={ot} onChange={setOt} />
         </Group>
         {whole && (
@@ -275,6 +275,7 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job
           </Stack>
         )}
         <Textarea label={t('common.notes')} autosize value={notes} onChange={(e) => setNotes(e.currentTarget.value)} />
+        <Stack gap={0} data-help="tech.hours.save">
         {whole
           ? <Button disabled={!date || !wholeOk} onClick={() => { onSaveAll!(crewChanges(rows, ticked, { workDate: day, notes: notes.trim() || null }, me)); reset(); onClose(); }}>{t('tech.crew.save', { count: ticked.size })}</Button>
           : <Button disabled={!date || total <= 0 || total > 24} onClick={() => {
@@ -282,6 +283,7 @@ export function HoursModal({ opened, onClose, onSave, crew, me, initialDate, job
                 ...(who && who !== me ? { employeeId: who } : {}) });
               setNotes(''); onClose();
             }}>{t('common.save')}</Button>}
+        </Stack>
       </Stack>
     </Modal>
   );
@@ -294,9 +296,9 @@ function HoldModal({ opened, noteRequired, onClose, onSave }: { opened: boolean;
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.hold')}>
       <Stack>
-        <Select data-autofocus label={t('tech.holdReason')} data={HOLD_REASONS.map((r) => ({ value: r, label: t(`holdReason.${r}`) }))} value={reason} onChange={(v) => setReason(v as HoldReason)} />
+        <Select data-autofocus data-help="tech.hold.reason" label={t('tech.holdReason')} data={HOLD_REASONS.map((r) => ({ value: r, label: t(`holdReason.${r}`) }))} value={reason} onChange={(v) => setReason(v as HoldReason)} />
         <Textarea label={t('common.notes')} required={noteRequired} autosize value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-        <Button disabled={!reason || (noteRequired && !note.trim())} onClick={() => { onSave({ holdReason: reason!, note: note.trim() || null }); setNote(''); onClose(); }}>{t('tech.hold')}</Button>
+        <Button data-help="tech.hold.save" disabled={!reason || (noteRequired && !note.trim())} onClick={() => { onSave({ holdReason: reason!, note: note.trim() || null }); setNote(''); onClose(); }}>{t('tech.hold')}</Button>
       </Stack>
     </Modal>
   );
@@ -386,18 +388,18 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
   return (
     <Modal opened={opened} onClose={onClose} title={t('tech.complete')} fullScreen>
       <Stack maw={560} mx="auto">
-        <Textarea label={t('tech.workDone')} autosize minRows={3} required={rules?.notes} value={notes} onChange={(e) => setNotes(e.currentTarget.value)}
-          rightSection={canDictate ? <ActionIcon variant="subtle" size="lg" loading={listening} aria-label={t('tech.dictate')} onClick={() => void listen()}><IconMicrophone size={20} /></ActionIcon> : undefined} />
+        <Textarea data-help="tech.complete.work-done" label={t('tech.workDone')} autosize minRows={3} required={rules?.notes} value={notes} onChange={(e) => setNotes(e.currentTarget.value)}
+          rightSection={canDictate ? <ActionIcon data-help="tech.complete.dictate" variant="subtle" size="lg" loading={listening} aria-label={t('tech.dictate')} onClick={() => void listen()}><IconMicrophone size={20} /></ActionIcon> : undefined} />
         {aiEnabled(bundle) && (
           <Group justify="space-between" gap="xs">
             {ai ? <Badge variant="light" color="violet" leftSection={<IconSparkles size={12} />}>{t('ai.fromAi')}</Badge> : <span />}
-            <Button size="xs" variant="light" color="violet" leftSection={<IconSparkles size={14} />} loading={filling}
+            <Button data-help="tech.complete.ai" size="xs" variant="light" color="violet" leftSection={<IconSparkles size={14} />} loading={filling}
               disabled={!online || !notes.trim()} onClick={() => void fill()}>{t('tech.fillWithAi')}</Button>
           </Group>
         )}
         {aiEnabled(bundle) && !online && <Text fz="xs" c="dimmed">{t('tech.aiNeedsConnection')}</Text>}
         {ai && (ai.hours || ai.parts.length > 0) && (
-          <Card withBorder padding="sm"><Stack gap={6}>
+          <Card withBorder padding="sm" data-help="tech.complete.ai-ticks"><Stack gap={6}>
             {ai.hours ? <Checkbox label={t('tech.logHoursForMe', { hours: ai.hours })} checked={ticks.hours} onChange={(e) => { const on = e.currentTarget.checked; setTicks((x) => ({ ...x, hours: on })); }} /> : null}
             {ai.parts.map((p) => canIssue && partStore(job, p.partId)
               ? <Checkbox key={p.partId} label={t('ai.usePart', { qty: p.quantity, part: `${p.partNumber} · ${p.name}` })} checked={ticks.parts.includes(p.partId)}
@@ -405,14 +407,14 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
               : <Text key={p.partId} fz="sm" c="dimmed">{t('ai.usePart', { qty: p.quantity, part: `${p.partNumber} · ${p.name}` })}</Text>)}
           </Stack></Card>
         )}
-        <Textarea label={t('tech.cause')} autosize value={cause} onChange={(e) => setCause(e.currentTarget.value)} />
+        <Textarea data-help="tech.complete.cause" label={t('tech.cause')} autosize value={cause} onChange={(e) => setCause(e.currentTarget.value)} />
         <LastJobsStrip jobs={jobLastJobs(bundle, job)} folded plain />
         <CodeHints pick={aiPicks.symptomId} value={symptom} suggestions={chips.symptom} names={chipNames(bundle?.symptoms)} onPick={setSymptom}>
           <Select label={t('codes.symptom')} clearable searchable data={codeOptions(bundle?.symptoms ?? [], [], null, t)} value={symptom} onChange={setSymptom} required={need.symptom} />
         </CodeHints>
         {/* Causes most often found with the symptom picked here, and remedies most often used for the cause, come first (0.14.0). */}
         <CodeHints pick={aiPicks.failureCodeId} value={failure} suggestions={chips.cause} names={chipNames(bundle?.failureCodes)} onPick={setFailure}>
-          <Select label={t('tech.failureCode')} clearable searchable data={causeOptions(bundle, symptom, t)} value={failure} onChange={setFailure} required={need.cause} />
+          <Select data-help="tech.complete.code" label={t('tech.failureCode')} clearable searchable data={causeOptions(bundle, symptom, t)} value={failure} onChange={setFailure} required={need.cause} />
         </CodeHints>
         <CodeHints pick={aiPicks.remedyId} value={remedy} suggestions={chips.remedy} names={chipNames(bundle?.remedies)} onPick={setRemedy}>
           <Select label={t('codes.remedy')} clearable searchable data={codeOptions(bundle?.remedies ?? [], bundle?.codePairs?.causeRemedy ?? [], failure, t)}
@@ -429,13 +431,13 @@ function CompleteSheet({ opened, job, onClose, onDone }: { opened: boolean; job:
               {down && <NumberInput label={t('tech.downtime')} min={0} decimalScale={2} value={downtime} onChange={setDowntime} />}
             </>}
         <Divider />
-        <SignaturePad ref={mine} label={t('tech.mySignature')} />
-        <TextInput label={t('tech.signerName')} value={signer} onChange={(e) => setSigner(e.currentTarget.value)} maxLength={200} />
-        <SignaturePad ref={theirs} label={t('tech.theirSignature')} />
+        <div data-help="tech.complete.my-signature"><SignaturePad ref={mine} label={t('tech.mySignature')} /></div>
+        <TextInput data-help="tech.complete.signer" label={t('tech.signerName')} value={signer} onChange={(e) => setSigner(e.currentTarget.value)} maxLength={200} />
+        <div data-help="tech.complete.their-signature"><SignaturePad ref={theirs} label={t('tech.theirSignature')} /></div>
         {problems.length > 0 && <Alert color="orange">{problems.map((p) => <Text key={p} fz="sm">{p}</Text>)}</Alert>}
         <Group grow>
           <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button loading={saving} disabled={problems.length > 0} onClick={() => void submit()}>{t('tech.complete')}</Button>
+          <Button data-help="tech.complete.send" loading={saving} disabled={problems.length > 0} onClick={() => void submit()}>{t('tech.complete')}</Button>
         </Group>
       </Stack>
     </Modal>
