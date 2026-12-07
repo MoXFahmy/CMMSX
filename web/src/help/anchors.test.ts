@@ -98,6 +98,33 @@ describe('the anchor scanner', () => {
     ]);
     expect(kept.map((f) => f.path)).toEqual(['src/tech/JobPage.tsx', 'src/help/shell/HelpButton.tsx']);
   });
+
+  // Task 10 (Task 6 review minors): the four holes of the literal rule, each planted.
+  it('flags a helpFirst whose anchor is not one literal, and does not count it (fix 1)', () => {
+    const text = ['<A {...helpFirst(i, name)} />', '<B {...helpFirst(i, `tech.${x}`)} />', "<C {...helpFirst(i, p ? 'a.b' : 'a.c')} />", "<D {...helpFirst(i, 'ok.one')} />"].join('\n');
+    expect(nonLiteralAnchors(files(text, 'src/p.tsx'))).toEqual(['src/p.tsx:1', 'src/p.tsx:2', 'src/p.tsx:3']);
+    expect(found(text)).toEqual(['ok.one']);
+  });
+
+  it('takes a literal only when it is the whole value, so \'a\' + b is flagged and not counted (fix 2)', () => {
+    const text = ["<A {...{ 'data-help': 'tech.a' + b }} />", "<B {...helpFirst(i, 'tech.b' + c)} />", "<C data-help={'tech.c' + d} />", "<D {...{ 'data-help': 'ok.two' }} />"].join('\n');
+    expect(nonLiteralAnchors(files(text, 'src/p.tsx'))).toEqual(['src/p.tsx:1', 'src/p.tsx:2', 'src/p.tsx:3']);
+    expect(found(text)).toEqual(['ok.two']);
+    expect(found(`f({ 'data-help': 'ok.three' }); g({ "data-help": "ok.four", x: 1 })`)).toEqual(['ok.three', 'ok.four']);
+  });
+
+  it('counts a JSX attribute in single quotes as an anchor (fix 3)', () => {
+    expect(found("<Button data-help='tech.single'>x</Button>")).toEqual(['tech.single']);
+    expect(nonLiteralAnchors(files("<Button data-help='tech.single'>x</Button>"))).toEqual([]);
+    expect(nonLiteralAnchors(files('<Button data-help=x>y</Button>\n<C data-help="" />'))).toEqual(['src/x.tsx:1', 'src/x.tsx:2']);
+  });
+
+  it('ends a helpFirst call at its own ), so a later call\'s literal is no anchor (fix 4)', () => {
+    const text = ["const a = helpFirst(i); f(n, 'tech.not-an-anchor');", "<B {...helpFirst(rows.slice(0, k).length, 'ok.five')} />"].join('\n');
+    expect(found(text)).toEqual(['ok.five']);
+    expect(nonLiteralAnchors(files(text, 'src/p.tsx'))).toEqual(['src/p.tsx:1']);
+    expect(nonLiteralAnchors(files("<A {...helpFirst(i, 'never.closed'} />"))).toEqual(['src/x.tsx:1']);
+  });
 });
 
 describe('the real source', () => {
@@ -117,9 +144,10 @@ describe('the real source', () => {
     expect(new Set(TECH_ANCHORS).size).toBe(TECH_ANCHORS.length);
   });
 
-  it('has no anchor that is not one literal, and no anchor twice', () => {
-    expect(nonLiteralAnchors(real)).toEqual([]);
-    const twice = [...all].filter(([, where]) => where.length > 1).map(([a]) => a);
-    expect(twice).toEqual([]);
+  it('keeps none of the names Task 6 dropped, in the list or in the source', () => {
+    const dropped = ['tech.shell.menu', 'tech.menu.qualifications', 'tech.menu.tools', 'tech.jobs.view', 'tech.safety.steps-done', 'tech.parts.part', 'tech.stock.search', 'tech.stock.first', 'tech.place.gps-save'];
+    expect(dropped.filter((a) => TECH_ANCHORS.includes(a) || all.has(a))).toEqual([]);
   });
+
+  // "No anchor twice" and "every anchor one literal" over the real source are the guard's (help.test.ts, checkAnchors), with its messages.
 });

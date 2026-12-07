@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MENU_MODULES } from '@/components/menuModules';
+import { EXTRA_MODULES } from './guard';
 import { MODULE_ICONS } from './moduleIcons';
 import modules from './modules.json';
 import paths from './paths.json';
@@ -45,9 +46,6 @@ const PATHS: Record<PathRole, string[]> = {
   admin: ['start-admin', 'help-use-help'],
 };
 
-/** D27: the modules beyond the menu's 17, in this order after them. */
-const EXTRAS = ['failure-modes', 'asset-health', 'permits', 'maps', 'settings', 'account', 'tech', 'help'];
-
 const files = import.meta.glob<GuideFile>('./guides/**/*.json', { eager: true, import: 'default' });
 /** The guide files by id, with the folder each sits in. */
 const guides = new Map(Object.entries(files).map(([path, g]) => {
@@ -89,13 +87,10 @@ describe('the guide catalogue (D41)', () => {
   });
 
   it('lists the 25 modules: the menu\'s in menu order, then the extras, each with a menu icon', () => {
-    expect(moduleList.map((m) => m.key)).toEqual([...MENU_MODULES.map((m) => m.key), ...EXTRAS]);
+    expect(moduleList.map((m) => m.key)).toEqual([...MENU_MODULES.map((m) => m.key), ...EXTRA_MODULES]);
     expect(moduleList).toHaveLength(25);
     for (const m of moduleList) expect({ key: m.key, icon: Object.prototype.hasOwnProperty.call(MODULE_ICONS, m.icon) }).toEqual({ key: m.key, icon: true });
   });
 
-  it('gives every guide a module of modules.json', () => {
-    const keys = new Set(moduleList.map((m) => m.key));
-    for (const [id, { guide }] of guides) expect({ id, module: keys.has(guide.module) }).toEqual({ id, module: true });
-  });
+  // Every guide's module is in modules.json: the guard's (guard.ts checkLinks, help.test.ts), the one owner of the links across files.
 });

@@ -319,10 +319,9 @@ describe('modules, paths, allowlist and manifest validation', () => {
     expect(validatePaths({ ...ok, admin: 'x' })).toEqual(['paths.json: admin is not an array of guide ids']);
   });
 
-  it('checks the allowlist reasons', () => {
+  it('checks the allowlist entries (their reasons are checkScreens\', in guard.ts)', () => {
     expect(validateAllowlist([{ screen: '/login', reason: 'A redirect with nothing to explain.' }])).toEqual([]);
-    expect(validateAllowlist([{ screen: '/login', reason: 'too short' }])).toEqual(["allowlist.json: [0].reason 'too short' is shorter than 15 characters"]);
-    expect(validateAllowlist([{ screen: '/login', reason: 'nospacesinthisreasonatall' }])).toEqual(['allowlist.json: [0].reason has no space; write a sentence']);
+    expect(validateAllowlist([{ screen: '/login', reason: 'too short' }])).toEqual([]);
     expect(validateAllowlist([{ screen: '*', reason: 'A fallback with nothing to explain.' }])).toEqual(["allowlist.json: [0].screen '*' does not start with /"]);
     expect(validateAllowlist([{ screen: 'login', reason: 'A redirect with nothing to explain.' }])).toEqual(["allowlist.json: [0].screen 'login' does not start with /"]);
     expect(validateAllowlist([{ screen: '/a', reason: 'A reason that is long enough.' }, { screen: '/a', reason: 'A reason that is long enough.' }])).toEqual(["allowlist.json: [1].screen '/a' is listed twice"]);

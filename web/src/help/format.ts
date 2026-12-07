@@ -22,7 +22,7 @@ export const ACTIONS: Record<Action[0], number> = {
   goto: 1, click: 1, fill: 2, select: 2, check: 1, press: 1, wait: 1, scroll: 1, offline: 1, sign: 1, scan: 1, tab: 1, open: 1, back: 0,
 };
 /** Actions whose first argument is an anchor. */
-const ANCHOR_ACTIONS: ReadonlySet<string> = new Set(['click', 'fill', 'select', 'check', 'wait', 'scroll', 'sign', 'open']);
+export const ANCHOR_ACTIONS: ReadonlySet<string> = new Set(['click', 'fill', 'select', 'check', 'wait', 'scroll', 'sign', 'open']);
 /** Actions that can change data, so the guide must use fixtures of its own (D21). */
 export const MUTATING: readonly Action[0][] = ['click', 'fill', 'select', 'check', 'sign', 'scan', 'press'];
 
@@ -298,7 +298,10 @@ export const validatePaths = (json: unknown): string[] => {
   return c.errs;
 };
 
-/** `allowlist.json`: screens that need no guide, each with a reason of 15+ characters that has a space. */
+/**
+ * `allowlist.json`: an array of `{ screen, reason }`, each screen a path listed once. The reason rule (15+ characters with a space) is the
+ * guard's, with the screen rules it belongs to (guard.ts `checkScreens`).
+ */
 export const validateAllowlist = (json: unknown): string[] => {
   const c = ctx('allowlist.json');
   if (!Array.isArray(json)) { c.add('', 'is not an array'); return c.errs; }
@@ -312,9 +315,6 @@ export const validateAllowlist = (json: unknown): string[] => {
       if (seen.has(e.screen)) c.add(`${f}.screen`, `'${e.screen}' is listed twice`);
       seen.add(e.screen);
     }
-    if (!isText(e.reason)) c.add(`${f}.reason`, 'is empty');
-    else if (len(e.reason) < 15) c.add(`${f}.reason`, `'${e.reason}' is shorter than 15 characters`);
-    else if (!e.reason.includes(' ')) c.add(`${f}.reason`, 'has no space; write a sentence');
   });
   return c.errs;
 };
