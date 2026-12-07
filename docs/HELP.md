@@ -253,7 +253,9 @@ administrator, an engineer, a technician, a store keeper and a requester) are se
 **What it does.** For each organization: sign up through the public page (the confirmation read from Mailpit), load the sample data, set the
 Africa/Cairo time zone and the language, switch AI and maps on, add the five users, then resolve the fixtures. Each guide goes to one of its
 language's two organizations by a stable hash of its id and is captured in id order, so record numbers are the same every run. For each shot
-it runs the actions, waits for fonts, the network and the anchor, measures the box of each anchor a step names, and takes the crop.
+it runs the actions, waits for fonts, the network and the anchor, and for the page to stand still, measures the box of each anchor a step names,
+and takes the crop. When the page scrolled or changed height while it was measured and taken, it takes the shot again; three times in a row
+fails ("… the page kept moving while the picture was taken").
 
 **The summary** it prints at the end has this shape:
 
