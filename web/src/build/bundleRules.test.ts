@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -9,13 +10,19 @@ const sources = Object.entries(
   import.meta.glob(['/src/**/*.ts', '/src/**/*.tsx'], { query: '?raw', import: 'default', eager: true }),
 ) as [string, string][];
 
-/** Import statements that load maplibre-gl (or a file of it) when the code runs; `import type` is erased and allowed. */
-const runtimeImports = (text: string) => [
-  ...text.matchAll(/^\s*import\s+(?!type\s)[^;'"]*?from\s*['"](maplibre-gl[^'"]*)['"]/gm),
-  ...text.matchAll(/^\s*import\s*['"](maplibre-gl[^'"]*)['"]/gm),
-  ...text.matchAll(/^\s*export\s+[^;'"]*?from\s*['"](maplibre-gl[^'"]*)['"]/gm),
-  ...text.matchAll(/\bimport\s*\(\s*['"](maplibre-gl[^'"]*)['"]/g),
+/**
+ * The specifiers (matching the regex source `spec`) of a file's import statements that load a module when the code runs: static ones
+ * (`import … from`, `import '…'`, `export … from`) and dynamic `import('…')`. `import type` and `export type` are erased and allowed.
+ */
+const staticImportsOf = (text: string, spec: string) => [
+  ...text.matchAll(new RegExp(`^\\s*import\\s+(?!type\\s)[^;'"]*?from\\s*['"](${spec})['"]`, 'gm')),
+  ...text.matchAll(new RegExp(`^\\s*import\\s*['"](${spec})['"]`, 'gm')),
+  ...text.matchAll(new RegExp(`^\\s*export\\s+(?!type\\s)[^;'"]*?from\\s*['"](${spec})['"]`, 'gm')),
 ].map((m) => m[1]);
+const dynamicImportsOf = (text: string, spec: string) => [...text.matchAll(new RegExp(`\\bimport\\s*\\(\\s*['"](${spec})['"]`, 'g'))].map((m) => m[1]);
+
+/** Import statements that load maplibre-gl (or a file of it) when the code runs; `import type` is erased and allowed. */
+const runtimeImports = (text: string) => [...staticImportsOf(text, `maplibre-gl[^'"]*`), ...dynamicImportsOf(text, `maplibre-gl[^'"]*`)];
 
 describe('bundle rules', () => {
   it('loads the map page lazily: the first lazy route in App.tsx, inside a boundary for a file that fails to load', () => {
@@ -73,4 +80,68 @@ describe('bundle rules', () => {
     expect(forms.match(/closeOnEscape=\{!picking\}/g)).toHaveLength(2);
     expect(forms.match(/onPicking=\{setPicking\}/g)).toHaveLength(2);
   });
+});
+
+/**
+ * 0.43.0 (D2, Review Focus 1): only src/help/shell/ and virtual:cmx-help/meta may load with the first page. So outside src/help/, a static
+ * import of help is a shell file or the meta module; the pages, the sheet and the language modules load through import(). Task 2's own
+ * build files (src/build/, which run in Node), tests and `import type` are exempt (F21). The bundle guard checks the built result.
+ */
+const isTest = (path: string) => /\.test\.[^/]+$/.test(path);
+const exempt = (path: string) => path.startsWith('/src/help/') || path.startsWith('/src/build/') || isTest(path);
+/** Where an import lands: a /src path for `@/` and relative specifiers, else the specifier itself. */
+const target = (path: string, spec: string) =>
+  spec.startsWith('@/') ? `/src/${spec.slice(2)}` : spec.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), spec)) : spec;
+const isHelp = (to: string) => to === '/src/help' || to.startsWith('/src/help/');
+const helpImportProblems = (path: string, text: string) => staticImportsOf(text, `[^'"]+`)
+  .filter((spec) => {
+    const to = target(path, spec);
+    return (isHelp(to) && !to.startsWith('/src/help/shell/')) || (to.startsWith('virtual:cmx-help/') && to !== 'virtual:cmx-help/meta');
+  })
+  .map((spec) => `${path} imports ${spec} statically`);
+const LANGUAGE_MODULES = 'virtual:cmx-help/(?:en|ar)';
+
+describe('help bundle rules', () => {
+  it('imports help statically from outside src/help/ only from src/help/shell/ or virtual:cmx-help/meta', () => {
+    expect(sources.length).toBeGreaterThan(100); // the glob found the sources, so the scan is not vacuous
+    const problems = sources.filter(([path]) => !exempt(path)).flatMap(([path, text]) => helpImportProblems(path, text));
+    expect(problems).toEqual([]);
+  });
+
+  it('catches a static import of help code, and lets the shell, meta, types and lazy imports through', () => {
+    expect(helpImportProblems('/src/App.tsx', "import HelpPages from './help/HelpPages';")).toEqual(["/src/App.tsx imports ./help/HelpPages statically"]);
+    expect(helpImportProblems('/src/pages/assets/AssetPage.tsx', "import {\n  search,\n} from '../../help/search';\nexport { loadHelp } from '@/help/content';\nimport '@/help/print.css';"))
+      .toEqual([
+        '/src/pages/assets/AssetPage.tsx imports ../../help/search statically',
+        '/src/pages/assets/AssetPage.tsx imports @/help/print.css statically',
+        '/src/pages/assets/AssetPage.tsx imports @/help/content statically',
+      ]);
+    expect(helpImportProblems('/src/tech/TechApp.tsx', "import en from 'virtual:cmx-help/en';")).toEqual(['/src/tech/TechApp.tsx imports virtual:cmx-help/en statically']);
+    expect(helpImportProblems('/src/App.tsx', [
+      "import { HelpButton } from './help/shell/HelpButton';",
+      "import { latest } from 'virtual:cmx-help/meta';",
+      "import type { Guide } from '@/help/types';",
+      "export type { Guide } from '@/help/types';",
+      "const HelpPages = lazy(() => import('./help/HelpPages'));",
+      "import { pick } from '@/helpers/pick';",
+      "import x from './helpful';",
+    ].join('\n'))).toEqual([]);
+    expect(['/src/build/helpContent.ts', '/src/help/HelpPages.tsx', '/src/pages/x/Page.test.tsx'].map(exempt)).toEqual([true, true, true]);
+    expect(exempt('/src/App.tsx')).toBe(false);
+  });
+
+  it('imports the two language modules only in src/help/content.ts, once each, as literal dynamic imports (B2)', () => {
+    const uses = sources.filter(([path]) => !isTest(path)).flatMap(([path, text]) => [
+      ...staticImportsOf(text, LANGUAGE_MODULES).map((spec) => `${path}: static ${spec}`),
+      ...dynamicImportsOf(text, LANGUAGE_MODULES).map((spec) => `${path}: import('${spec}')`),
+      ...[...text.matchAll(/\bimport\s*\(\s*`virtual:cmx-help\//g)].map(() => `${path}: a template import`),
+    ]);
+    expect(uses.sort()).toEqual(["/src/help/content.ts: import('virtual:cmx-help/ar')", "/src/help/content.ts: import('virtual:cmx-help/en')"]);
+    expect(read('src/help/content.ts')).toContain("lang === 'ar' ? import('virtual:cmx-help/ar') : import('virtual:cmx-help/en')");
+  });
+
+  // Task 4 turns this into it(): App.tsx declares the desktop help routes with a lazy HelpPages (D1).
+  it.todo("App.tsx loads the help pages with lazy(() => import('./help/HelpPages')) and never imports them statically");
+  // Task 5 turns this into it(): TechApp.tsx declares the phone help routes with a lazy TechHelpPages (D1).
+  it.todo("TechApp.tsx loads the phone help pages with lazy(() => import('@/help/tech/TechHelpPages')) and never imports them statically");
 });

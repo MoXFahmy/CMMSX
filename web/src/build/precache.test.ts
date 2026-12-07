@@ -33,4 +33,11 @@ describe('precache list', () => {
   it('keeps the map page itself and every other file in order', () => {
     expect(precacheFiles(['assets/MapPage-D3.js', 'assets/mantine-E5.js', 'index.html'])).toEqual(['assets/MapPage-D3.js', 'assets/mantine-E5.js', 'index.html']);
   });
+
+  // 0.43.0 (D12, test 15): help pictures have their own cache on the phone; the help code and both language modules stay with the release.
+  it('leaves out every help picture under assets/help/ and keeps the help JS chunks', () => {
+    expect(precacheFiles([
+      'assets/help/job-AbC1.webp', 'assets/help/x/y.webp', 'assets/HelpPages-D4.js', 'assets/en-E5.js', 'assets/ar-F6.js', 'index.html',
+    ])).toEqual(['assets/HelpPages-D4.js', 'assets/en-E5.js', 'assets/ar-F6.js', 'index.html']);
+  });
 });

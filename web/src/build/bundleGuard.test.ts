@@ -1,5 +1,6 @@
+import { gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bundleGuard, checkBundle, checkWorker, MAP_WORKER_FILES, type GuardChunk } from './bundleGuard';
+import { bundleGuard, checkBundle, checkWorker, HELP_BUDGETS, MAP_WORKER_FILES, type GuardChunk } from './bundleGuard';
 
 /** 0.42.0 (D19): MapLibre never loads with the first page or the map page; the map chunk stays under 1,500 kB; its worker sits under /tech/ (F1). */
 const LIB = '/build/web/node_modules/maplibre-gl/dist/maplibre-gl.mjs';
@@ -63,6 +64,85 @@ describe('bundle guard', () => {
   });
 });
 
+/**
+ * 0.43.0 (D13, Review Focus 1): help never loads with the first page but for src/help/shell/ and virtual:cmx-help/meta; the two languages are in
+ * separate chunks; each language module is at most 40 KB gzip and the rest of the help code at most 25 KB gzip (1 KB = 1024 bytes, F23).
+ */
+describe('bundle guard: help', () => {
+  const HELP = '/build/web/src/help';
+  const EN = '\0virtual:cmx-help/en';
+  const AR = '\0virtual:cmx-help/ar';
+  const META = '\0virtual:cmx-help/meta';
+  const KB = 1024;
+  const helpEntry = (over: Partial<GuardChunk> = {}) => entry({
+    dynamicImports: ['assets/MapPage-D3.js', 'assets/HelpPages-H1.js'],
+    modules: ['/build/web/src/main.tsx', `${HELP}/shell/HelpButton.tsx`, `${HELP}/shell/version.ts`, META],
+    gzip: 300 * KB, ...over,
+  });
+  const helpPages = (over: Partial<GuardChunk> = {}) => chunk('assets/HelpPages-H1.js', {
+    imports: ['assets/mantine-M1.js'], dynamicImports: ['assets/en-E1.js', 'assets/ar-A1.js'],
+    modules: [`${HELP}/HelpPages.tsx`, `${HELP}/content.ts`, `${HELP}/search.ts`], gzip: 12 * KB, ...over,
+  });
+  const enChunk = (over: Partial<GuardChunk> = {}) => chunk('assets/en-E1.js', { modules: [EN, `${HELP}/shots/en/phone/tech-start-job/list.webp`], gzip: 30 * KB, ...over });
+  const arChunk = (over: Partial<GuardChunk> = {}) => chunk('assets/ar-A1.js', { modules: [AR, `${HELP}/shots/ar/phone/tech-start-job/list.webp`], gzip: 33 * KB, ...over });
+  const help = () => [mantine, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk()];
+
+  it('keeps the budgets Help 2 raises', () => {
+    expect(HELP_BUDGETS).toEqual({ codeKb: 25, languageKb: 40 });
+  });
+
+  it('passes help in lazy chunks, with only the shell and virtual:cmx-help/meta in the entry', () => {
+    expect(checkBundle([helpEntry(), ...help()])).toEqual([]);
+  });
+
+  it('refuses a help module in the entry', () => {
+    const problems = checkBundle([helpEntry({ modules: ['/build/web/src/main.tsx', `${HELP}/search.ts`, `${HELP}/shell/HelpButton.tsx`] }), ...help()]);
+    expect(problems).toEqual(['Help code src/help/search.ts is in the first load (assets/index-A1.js).']);
+  });
+
+  it('refuses a help module in a chunk the entry imports statically, however deep', () => {
+    const shared = chunk('assets/shared-S1.js', { modules: [`${HELP}/GuideView.tsx`] });
+    const problems = checkBundle([helpEntry(), { ...mantine, imports: ['assets/shared-S1.js'] }, shared, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk()]);
+    expect(problems).toEqual(['Help code src/help/GuideView.tsx is in the first load (assets/shared-S1.js).']);
+  });
+
+  it('refuses a language module in the first load', () => {
+    const problems = checkBundle([helpEntry({ modules: ['/build/web/src/main.tsx', EN] }), mantine, mapPage(), mapChunk(), helpPages(), arChunk()]);
+    expect(problems).toContain('Help code virtual:cmx-help/en is in the first load (assets/index-A1.js).');
+  });
+
+  it('refuses the English and Arabic help text in one chunk', () => {
+    const both = chunk('assets/en-E1.js', { modules: [EN, AR], gzip: 30 * KB });
+    const problems = checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), both]);
+    expect(problems).toEqual(['The English and Arabic help text are in one chunk (assets/en-E1.js).']);
+  });
+
+  it('refuses a language module over 40 KB gzip', () => {
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 40 * KB }), arChunk()])).toEqual([]);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: 41 * KB }), arChunk()]))
+      .toEqual(['The English help text is 41 KB gzip; the budget is 40 KB.']);
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk(), arChunk({ gzip: 41 * KB })]))
+      .toEqual(['The Arabic help text is 41 KB gzip; the budget is 40 KB.']);
+  });
+
+  it('refuses help code over 25 KB gzip, summed over the lazy chunks but for the first load and the two languages', () => {
+    const drawer = chunk('assets/HelpDrawer-R1.js', { modules: [`${HELP}/HelpDrawer.tsx`], gzip: 6 * KB });
+    expect(checkBundle([helpEntry(), ...help(), drawer])).toEqual([]); // 12 + 6
+    const problems = checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages({ gzip: 20 * KB }), drawer, enChunk(), arChunk()]);
+    expect(problems).toEqual(['Help code is 26 KB gzip; the budget is 25 KB.']);
+  });
+
+  it('measures the raw size when a chunk has no gzip figure', () => {
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), enChunk({ gzip: undefined, size: 41 * KB }), arChunk()]))
+      .toEqual(['The English help text is 41 KB gzip; the budget is 40 KB.']);
+  });
+
+  it('says when the English help text chunk is missing, but only once the bundle holds help code', () => {
+    expect(checkBundle([helpEntry(), mantine, mapPage(), mapChunk(), helpPages(), arChunk()])).toEqual(['The help text chunk is missing.']);
+    expect(checkBundle([entry(), mantine, mapPage(), mapChunk()])).toEqual([]);
+  });
+});
+
 describe('bundle guard plugin', () => {
   afterEach(() => vi.restoreAllMocks());
   type Out = { type: 'chunk'; fileName: string; isEntry: boolean; imports: string[]; dynamicImports: string[]; modules: Record<string, unknown>; code: string } | { type: 'asset'; fileName: string };
@@ -93,11 +173,32 @@ describe('bundle guard plugin', () => {
     expect(r.errors[0]).toContain('assets/maplibre-gl-worker-W1.js');
   });
 
-  it('logs the first load and the map sizes when all is well', () => {
+  const gz = (bytes: number) => gzipSync('x'.repeat(bytes)).length;
+
+  it('logs the first load, the map, the main chunk\'s gzip and the help figures when all is well', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const r = run(bundleOf(out(entry()), out(mantine), out(mapPage()), out(mapChunk()), worker));
     expect(r.thrown).toBeUndefined();
     (r.plugin.closeBundle as () => void)();
-    expect(log).toHaveBeenCalledWith('bundle-guard: first load 700 kB, map 1120 kB');
+    expect(log).toHaveBeenCalledWith(`bundle-guard: first load 700 kB, map 1120 kB, main ${(gz(400_000) / 1000).toFixed(2)} kB gzip, help code 0.0 kB gz, en 0.0 kB gz, ar 0.0 kB gz`);
+  });
+
+  it('measures each chunk\'s gzip: a language module of 100 kB that packs small passes', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const pages = chunk('assets/HelpPages-H1.js', { modules: ['/build/web/src/help/HelpPages.tsx'], size: 50_000 });
+    const en = chunk('assets/en-E1.js', { modules: ['\0virtual:cmx-help/en'], size: 100_000 });
+    const ar = chunk('assets/ar-A1.js', { modules: ['\0virtual:cmx-help/ar'], size: 120_000 });
+    const r = run(bundleOf(out(entry()), out(mantine), out(mapPage()), out(mapChunk()), out(pages), out(en), out(ar), worker));
+    expect(r.thrown).toBeUndefined();
+    (r.plugin.closeBundle as () => void)();
+    const kb1 = (bytes: number) => (bytes / 1000).toFixed(1);
+    expect(log).toHaveBeenCalledWith(`bundle-guard: first load 700 kB, map 1120 kB, main ${(gz(400_000) / 1000).toFixed(2)} kB gzip, help code ${kb1(gz(50_000))} kB gz, en ${kb1(gz(100_000))} kB gz, ar ${kb1(gz(120_000))} kB gz`);
+  });
+
+  it('fails the build on a help problem', () => {
+    const search = chunk('assets/index-A1.js', { isEntry: true, imports: ['assets/mantine-M1.js'], modules: ['/build/web/src/main.tsx', '/build/web/src/help/search.ts'], size: 400_000 });
+    const en = chunk('assets/en-E1.js', { modules: ['\0virtual:cmx-help/en'] });
+    const r = run(bundleOf(out(search), out(mantine), out(mapPage()), out(mapChunk()), out(en), worker));
+    expect(r.errors).toEqual(['bundle-guard: Help code src/help/search.ts is in the first load (assets/index-A1.js).']);
   });
 });
