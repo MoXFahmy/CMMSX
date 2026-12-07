@@ -23,6 +23,7 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
 import { menuModule } from './menuModules';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
+import { PHONE_QUERY } from './breakpoints';
 import { NameplateTracker } from '@/components/nameplate/NameplateTracker';
 import { mapsOn } from '@/map/mapsOn';
 import { HelpProvider } from '@/help/shell/HelpProvider';
@@ -55,7 +56,7 @@ export function AppLayout() {
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
   // The icon-only rail is a desktop feature: the phone's burger drawer always shows the full menu.
   const [railOff, setRailOff] = useState(railCollapsed);
-  const isPhone = useMediaQuery('(max-width: 48em)') ?? false;
+  const isPhone = useMediaQuery(PHONE_QUERY) ?? false;
   const mini = railOff && !isPhone;
   const toggleRail = () => { setRailOff(!railOff); setRailCollapsed(!railOff); };
   const helpDot = useHelpDot();

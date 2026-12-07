@@ -1,7 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import i18n from '@/i18n';
 import en from '@/locales/en.json';
-import { loadHelp } from './content';
+import { loadHelp, prefetchHelp, useRetryHelp } from './content';
 
 // Stand-ins for the two language modules (the real ones are the help plugin's; tests never load them).
 vi.mock('virtual:cmx-help/en', () => ({
@@ -28,5 +31,32 @@ describe('loadHelp (B1)', () => {
     await loadHelp('ar');
     expect(i18n.getResource('ar', 'translation', 'help.title')).toBe('المساعدة (اختبار)');
     expect(i18n.getResource('ar', 'translation', 'help.forThisScreen')).toBeDefined();
+  });
+});
+
+describe('loading help again (fix round 1)', () => {
+  const failed = (client: QueryClient, lang: string) =>
+    client.getQueryCache().build(client, { queryKey: ['help', lang] }).setState({ status: 'error', error: new Error('offline'), fetchStatus: 'idle' });
+
+  it('prefetchHelp loads the app\'s language when help opens, and tries again after a failure', async () => {
+    const client = new QueryClient();
+    await prefetchHelp(client, 'ar');
+    expect(client.getQueryData<{ lang: string }>(['help', 'ar'])?.lang).toBe('ar');
+    expect(client.getQueryData(['help', 'en'])).toBeUndefined();
+    failed(client, 'en');
+    await prefetchHelp(client, 'en-GB'); // any language but Arabic reads the English
+    expect(client.getQueryState(['help', 'en'])?.status).toBe('success');
+  });
+
+  it('useRetryHelp forgets a failed load of the app\'s language, so the next look loads it again', async () => {
+    const client = new QueryClient();
+    let retry = () => {};
+    const Probe = () => { retry = useRetryHelp(); return null; };
+    renderToStaticMarkup(createElement(QueryClientProvider, { client, children: createElement(Probe) }));
+    failed(client, 'en');
+    retry();
+    expect(client.getQueryState(['help', 'en'])).toMatchObject({ status: 'pending', error: null });
+    await prefetchHelp(client, 'en');
+    expect(client.getQueryState(['help', 'en'])?.status).toBe('success');
   });
 });

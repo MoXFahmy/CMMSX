@@ -1,10 +1,19 @@
+import { MantineProvider } from '@mantine/core';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createInstance } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { createElement, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router';
+import { afterAll, describe, expect, it } from 'vitest';
+import i18n from '@/i18n';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import enWords from './words/en.json';
 import arWords from './words/ar.json';
-import { flattenWords, registerHelpWords, validateWords, type HelpWords } from './words';
+import { HelpDrawerView } from './HelpDrawer';
+import HelpPages from './HelpPages';
+import { registerHelpWords } from './registerWords';
+import { flattenWords, validateWords, type HelpWords } from './words';
 
 /**
  * B1 (controller ruling on Task 4): the first page carries only the help words the first page shows. A `help.*` key is in src/locales only
@@ -62,6 +71,63 @@ describe('the help words split (B1)', () => {
       .toEqual(['help.title', 'help.a.b', 'help.loadFailed']);
     expect(builtKeys('t(`help.path.${role}`); t(`help.title`)')).toEqual(['`help.path.${']);
   });
+});
+
+/**
+ * Review fix round 1, item 2: what HelpPages and the drawer show before the content (and so the help words) has loaded, or after it failed,
+ * may use shell words only. How the check is made reliable:
+ * 1. Nothing in this file adds the help words to the app's i18n (no loadHelp, no registerHelpWords on it), so a help word renders as its raw
+ *    key here; the first test proves that, and that the scan below catches such a key.
+ * 2. Every state outside the content-loaded branch is rendered: all five help pages and the drawer, loading and failed, in both languages.
+ * 3. The markup is searched for a raw `help.` key (the data-help anchors taken out first), and must hold the shell words it is meant to
+ *    show, so a render that shows nothing fails as well.
+ */
+describe('help before its words are there (fix round 1)', () => {
+  type State = 'loading' | 'failed';
+  const client = (state: State) => {
+    const c = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
+    if (state === 'failed') {
+      for (const lang of ['en', 'ar']) {
+        c.getQueryCache().build(c, { queryKey: ['help', lang] }).setState({ status: 'error', error: new Error('offline'), fetchStatus: 'idle' });
+      }
+    }
+    return c;
+  };
+  const render = (node: ReactNode, state: State) => renderToStaticMarkup(createElement(MantineProvider, {
+    children: createElement(QueryClientProvider, { client: client(state), children: createElement(MemoryRouter, { children: node }) }),
+  }));
+  const rawKeys = (html: string) => [...html.replace(/\sdata-help(?:-[a-z]+)?="[^"]*"/g, '').matchAll(/\bhelp\.[A-Za-z][\w.]*/g)].map((m) => m[0]);
+  const PAGES = ['home', 'guide', 'path', 'module', 'new'] as const;
+  const noop = () => {};
+
+  afterAll(() => i18n.changeLanguage('en'));
+
+  it('has no help words in the app\'s i18n here, so a help word would show as its key and be caught', () => {
+    expect(i18n.exists('help.menuItem')).toBe(true);
+    expect(i18n.exists('help.thisScreen')).toBe(false);
+    expect(rawKeys(`<p data-help="help.search">${i18n.t('help.thisScreen')}</p>`)).toEqual(['help.thisScreen']);
+  });
+
+  for (const lang of ['en', 'ar'] as const) {
+    it(`shows only shell words on every help page and in the drawer while loading or failed (${lang})`, async () => {
+      await i18n.changeLanguage(lang);
+      const t = i18n.getFixedT(lang);
+      for (const state of ['loading', 'failed'] as const) {
+        const renders = [
+          ...PAGES.map((page) => [`page ${page}`, render(createElement(HelpPages, { page }), state)] as const),
+          ...[false, true].map((isPhone) => [`drawer${isPhone ? ' (phone)' : ''}`, render(createElement(HelpDrawerView, {
+            opened: true, onClose: noop, isPhone, failed: state === 'failed', onFailedClose: noop, inPlace: true,
+          }), state)] as const),
+        ];
+        for (const [what, html] of renders) {
+          expect(rawKeys(html), `${what}, ${state}`).toEqual([]);
+          expect(html, `${what}, ${state}`).toContain(t('help.menuItem'));
+          if (state === 'failed') expect(html, `${what}, ${state}`).toContain(t('help.loadFailed'));
+          else expect(html, `${what}, ${state}`).toContain('mantine-Loader');
+        }
+      }
+    });
+  }
 });
 
 describe('the help word files', () => {

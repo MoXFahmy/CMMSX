@@ -1,10 +1,10 @@
-import type { i18n as I18n } from 'i18next';
 import { ARABIC_MIN_SHARE, arabicShare } from './arabic';
 import type { Lang } from './types';
 
 /**
  * The help's own words (B1): the `help.*` labels that only help code shows, in src/help/words/<lang>.json, without the `help` level. They
  * travel in that language's help module (virtual:cmx-help/en|ar), so the first page carries only the shell's few words (src/locales).
+ * This file is the build's and the tests' check of them; the browser registers them with registerWords.ts.
  */
 export type HelpWords = { [key: string]: string | HelpWords };
 
@@ -57,12 +57,4 @@ export function validateWords(words: Record<Lang, unknown>): string[] {
     if (share !== null && share < ARABIC_MIN_SHARE) problems.push(`words/ar.json: ${k} is mostly English (${Math.round(share * 100)} % Arabic letters)`);
   }
   return problems;
-}
-
-/**
- * Adds one language's help words under `help`, deep-merged into the app's translations without overwriting a key that is already there
- * (the shell's own help words in src/locales). The help loader calls it before any help page or the drawer shows the content.
- */
-export function registerHelpWords(i18n: Pick<I18n, 'addResourceBundle'>, lang: Lang, words: HelpWords): void {
-  i18n.addResourceBundle(lang, 'translation', { help: words }, true, false);
 }

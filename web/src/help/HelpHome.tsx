@@ -5,7 +5,8 @@ import { useAuth } from '@/auth/AuthContext';
 import { moduleIcon, moduleOpen } from './moduleIcons';
 import { startOrder } from './paths';
 import { SearchBox } from './SearchBox';
-import { StartCard, useReadIds } from './StartCard';
+import { useReadIds } from './reads';
+import { StartCard } from './StartCard';
 import { WhatsNewList } from './WhatsNewList';
 import type { HelpContent } from './types';
 

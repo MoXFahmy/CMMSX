@@ -3,7 +3,7 @@ import { IconCircle, IconCircleCheck } from '@tabler/icons-react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 import { PATH_ORDER } from './paths';
-import { useReadIds } from './StartCard';
+import { useReadIds } from './reads';
 import type { Guide, HelpContent, PathRole } from './types';
 
 /** /help/path/:role: a path's guides in their order (paths.json), each ticked once read in this browser. */

@@ -15,10 +15,10 @@ export default function HelpPages({ page }: { page: 'home' | 'guide' | 'path' | 
   const { t } = useTranslation();
   const { id } = useParams();
   const { data: content, isError } = useHelpContent();
-  const crumbs = page === 'home' ? undefined : [{ label: t('help.title'), to: '/help' }];
+  const crumbs = page === 'home' ? undefined : [{ label: t('help.menuItem'), to: '/help' }];
   return (
     <>
-      <PageHeader title={t('help.title')} crumbs={crumbs} />
+      <PageHeader title={t('help.menuItem')} crumbs={crumbs} />
       {isError && <LazyFailed message="help.loadFailed" />}
       {!content && !isError && <Center py="xl"><Loader /></Center>}
       {content && page === 'home' && <HelpHome content={content} />}

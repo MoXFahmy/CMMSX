@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guidesForPath, routeMatches } from './screenGuides';
+import { byId, drawerGuides, guidesForPath } from './screenGuides';
 import type { Guide, Kind } from './types';
 
 const guide = (id: string, routes: string[], kind: Kind = 'task'): Guide => ({
@@ -50,11 +50,27 @@ describe('"This screen" (D25, Review Focus 2)', () => {
     expect(guidesForPath([], '/work-orders')).toEqual([]);
   });
 
-  it('keeps a pinned guide while one of its routes matches', () => {
-    const pinned = GUIDES.find((g) => g.id === 'tech-job-hold')!;
-    expect(routeMatches(pinned, '/tech/jobs/3')).toBe(true);
-    expect(routeMatches(pinned, '/tech')).toBe(false);
-    expect(routeMatches(pinned, '/tech/jobs/3/parts')).toBe(false);
-    expect(routeMatches(GUIDES.find((g) => g.id === 'tech-sign-in')!, '/tech')).toBe(false);
+  it('keeps a pinned guide on top while it is one of the screen\'s guides', () => {
+    const drawer = (pathname: string, pinned: string | null) => {
+      const { pin, here } = drawerGuides(GUIDES, pathname, pinned);
+      return { pin: pin?.id, here: here.map((g) => g.id) };
+    };
+    expect(drawer('/tech/jobs/3', 'tech-job-hold')).toEqual({ pin: 'tech-job-hold', here: ['tech-job-about', 'tech-job-finish'] });
+    expect(drawer('/work-orders/WO-5', 'wo-detail')).toEqual({ pin: 'wo-detail', here: ['wo-close'] });
+    expect(drawer('/tech', 'tech-job-hold')).toEqual({ pin: undefined, here: ['tech-home'] });
+    expect(drawer('/tech/jobs/3/parts', 'tech-job-hold')).toEqual({ pin: undefined, here: [] });
+    expect(drawer('/tech', 'tech-sign-in')).toEqual({ pin: undefined, here: ['tech-home'] });
+    expect(drawer('/tech/jobs/3', null)).toEqual({ pin: undefined, here: ['tech-job-about', 'tech-job-finish', 'tech-job-hold'] });
+  });
+
+  it('drops a pinned guide of a less specific route: a /work-orders/:id guide is not kept on /work-orders/new', () => {
+    // matchPath alone would keep it (":id" matches "new"); the route ranking does not.
+    const { pin, here } = drawerGuides(GUIDES, '/work-orders/new', 'wo-detail');
+    expect(pin).toBeUndefined();
+    expect(here.map((g) => g.id)).toEqual(['wo-new']);
+  });
+
+  it('orders guides by id with one comparator', () => {
+    expect([{ id: 'b' }, { id: 'c' }, { id: 'a' }, { id: 'b' }].sort(byId).map((g) => g.id)).toEqual(['a', 'b', 'b', 'c']);
   });
 });

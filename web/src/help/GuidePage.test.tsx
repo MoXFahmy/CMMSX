@@ -1,10 +1,11 @@
 import i18n from '@/i18n';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { LazyFailedInline } from '@/components/LazyBoundary';
 import { renderHtml } from '@/test/render';
-import { GuideArticle } from './GuidePage';
+import { GuideArticle, OtherLanguagePending } from './GuidePage';
 import type { Guide } from './types';
 import enWords from './words/en.json';
-import { registerHelpWords } from './words';
+import { registerHelpWords } from './registerWords';
 
 // B1: the help words load with help; the loader registers them before the drawer or a page renders, and here the test does.
 registerHelpWords(i18n, 'en', enWords);
@@ -75,5 +76,25 @@ describe('a guide page (test 19)', () => {
     expect(html).toContain('Warning');
     expect(html).toContain('Related guides');
     expect(html).toContain('href="/help/wo-close-job"');
+  });
+});
+
+describe('reading a guide in the other language (fix round 1)', () => {
+  it('shows the failure with Close when the other language cannot load, and Close goes back to the page\'s own language', () => {
+    const onBack = vi.fn();
+    const html = renderHtml(<OtherLanguagePending failed onBack={onBack} />);
+    expect(html).toContain('Help could not load. Check the connection and try again.');
+    expect(html).toMatch(/<button[^>]*>[\s\S]*?Close[\s\S]*?<\/button>/);
+    expect(html).not.toContain('mantine-Loader');
+    // The page passes () => setOther(false) as onBack; Close on the message calls exactly that.
+    const element = OtherLanguagePending({ failed: true, onBack });
+    expect(element.type).toBe(LazyFailedInline);
+    expect(element.props).toEqual({ message: 'help.loadFailed', onClose: onBack });
+  });
+
+  it('shows a loader while the other language loads', () => {
+    const html = renderHtml(<OtherLanguagePending failed={false} onBack={noop} />);
+    expect(html).toContain('mantine-Loader');
+    expect(html).not.toContain('Help could not load');
   });
 });

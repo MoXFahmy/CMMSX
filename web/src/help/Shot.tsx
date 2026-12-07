@@ -1,14 +1,19 @@
-import { Box, Center, Modal, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Box, Center, Modal, Text } from '@mantine/core';
 import { useElementSize } from '@mantine/hooks';
+import { IconArrowsMaximize } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { overlayFor } from './overlay';
 import type { ShotRef } from './types';
 
-type FrameProps = { shot: ShotRef & { url: string }; anchor?: string; n: number; alt: string; dir: 'ltr' | 'rtl' };
+type FrameProps = {
+  shot: ShotRef & { url: string }; anchor?: string; n: number; alt: string; dir: 'ltr' | 'rtl';
+  /** Given, a small button over the picture's top end corner opens it full size; its name is this, never the step's text. */
+  zoomLabel?: string; onZoom?: () => void;
+};
 
 /** The picture with its highlight and numbered badge, placed by the width the picture is shown at (measured after the first render). */
-function ShotFrame({ shot, anchor, n, alt, dir }: FrameProps) {
+function ShotFrame({ shot, anchor, n, alt, dir, zoomLabel, onZoom }: FrameProps) {
   const { ref, width } = useElementSize<HTMLDivElement>();
   const o = anchor && width > 0 ? overlayFor(shot, anchor, n, width, dir) : null;
   return (
@@ -23,14 +28,20 @@ function ShotFrame({ shot, anchor, n, alt, dir }: FrameProps) {
           }}>{o.n}</div>
         </div>
       )}
+      {onZoom && (
+        <ActionIcon variant="default" size="md" aria-label={zoomLabel} onClick={onZoom} style={{ position: 'absolute', top: 8, insetInlineEnd: 8 }}>
+          <IconArrowsMaximize size={16} />
+        </ActionIcon>
+      )}
     </Box>
   );
 }
 
 /**
  * A step's picture (spec §5): shown at most at its natural size (and `cap` CSS pixels wide, for a phone guide on the desktop), with the
- * highlight of the step's control. Pressing it opens the picture full size in a dialog with the same highlight. A picture not shipped with
- * this build (the phone keeps none offline, D11) is a grey box saying so.
+ * highlight of the step's control. The button in its corner opens the picture full size in a dialog with the same highlight (the picture
+ * itself is no button: its alt text is the step's, and a button's name would repeat it). A picture not shipped with this build (the
+ * phone keeps none offline, D11) is a grey box saying so.
  */
 export function Shot({ shot, anchor, n, alt, dir, cap }: { shot: ShotRef; anchor?: string; n: number; alt: string; dir: 'ltr' | 'rtl'; cap?: number }) {
   const { t } = useTranslation();
@@ -48,9 +59,9 @@ export function Shot({ shot, anchor, n, alt, dir, cap }: { shot: ShotRef; anchor
   const frame = { shot: { ...shot, url }, anchor, n, alt, dir };
   return (
     <>
-      <UnstyledButton onClick={() => setFull(true)} style={{ display: 'block', maxWidth, width: '100%', cursor: 'zoom-in' }}>
-        <ShotFrame {...frame} />
-      </UnstyledButton>
+      <Box maw={maxWidth} w="100%">
+        <ShotFrame {...frame} zoomLabel={t('help.fullSize')} onZoom={() => setFull(true)} />
+      </Box>
       {full && (
         <Modal opened onClose={() => setFull(false)} size={natural + 34} withCloseButton centered>
           <ShotFrame {...frame} />

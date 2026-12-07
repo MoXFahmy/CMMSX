@@ -1,5 +1,7 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LazyBoundary } from '@/components/LazyBoundary';
+import i18n from '@/i18n';
 import { shouldOpenHelp, type KeyTarget } from './keys';
 
 export type HelpApi = {
@@ -9,7 +11,7 @@ export type HelpApi = {
   opened: boolean;
   /** The guide shown in the drawer, or null for "This screen". */
   guideId: string | null;
-  /** The last guide opened, kept on top of the drawer while one of its routes matches. */
+  /** The last guide opened, kept on top of the drawer while it is one of the screen's guides. */
   pinned: string | null;
   variant: 'desktop' | 'phone';
 };
@@ -28,12 +30,16 @@ export function HelpProvider({ variant, children }: { variant: 'desktop' | 'phon
   const [guideId, setGuideId] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const client = useQueryClient();
   const open = useCallback((id?: string) => {
     setGuideId(id ?? null);
     if (id) setPinned(id);
     setOpened(true);
     setLoaded(true);
-  }, []);
+    // The help content starts downloading now, alongside the drawer's own file, not once the drawer has loaded and asks for it. Still only
+    // when help opens (D2): content.ts and the language module stay out of the first load. A failure here shows in the drawer.
+    void import('../content').then((m) => m.prefetchHelp(client, i18n.language)).catch(() => { /* the drawer's own query reports it */ });
+  }, [client]);
   const close = useCallback(() => setOpened(false), []);
   // Close on the failure alert also unloads the lazy part, so a file that failed is tried again only when help is opened again.
   const dismissFailure = useCallback(() => { setOpened(false); setLoaded(false); }, []);

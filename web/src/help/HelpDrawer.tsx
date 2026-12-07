@@ -1,27 +1,28 @@
 import { Anchor, Box, Button, Center, Divider, Drawer, Group, Loader, Paper, Stack, Text, Title, UnstyledButton } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { IconArrowLeft, IconArrowRight, IconChevronLeft, IconChevronRight, IconPin } from '@tabler/icons-react';
-import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '@/auth/AuthContext';
+import { PHONE_QUERY } from '@/components/breakpoints';
 import { LazyFailedInline } from '@/components/LazyBoundary';
-import { useHelpContent } from './content';
+import { useHelpContent, useRetryHelp } from './content';
 import { GuideView } from './GuideView';
 import { suggestedPath } from './paths';
-import { guidesForPath, routeMatches } from './screenGuides';
+import { useMarkRead, useReadIds } from './reads';
+import { drawerGuides } from './screenGuides';
 import { SearchBox } from './SearchBox';
 import { useHelp } from './shell/HelpProvider';
-import { markRead } from './shell/seen';
 import { useHelpDot } from './shell/useHelpDot';
-import { StartCard, useReadIds } from './StartCard';
+import { StartCard } from './StartCard';
 import type { TFn } from './text';
 import type { Guide, HelpContent } from './types';
 
 type BodyProps = {
   content: HelpContent;
   pathname: string;
-  /** The last guide opened (kept on top while one of its routes matches `pathname`). */
+  /** The last guide opened (kept on top while it is one of the guides for `pathname`). */
   pinned: string | null;
   /** The guide shown in the drawer, or null for the screen's list. */
   guideId: string | null;
@@ -77,8 +78,7 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
       </Box>
     );
   }
-  const pin = pinned ? content.guides.find((g) => g.id === pinned && routeMatches(g, pathname)) : undefined;
-  const here = guidesForPath(content.guides, pathname).filter((g) => g.id !== pin?.id);
+  const { pin, here } = drawerGuides(content.guides, pathname, pinned);
   const release = unseen ? content.whatsNew[0] : undefined;
   return (
     <Box data-help-crop="drawer">
@@ -112,35 +112,67 @@ export function HelpDrawerBody({ content, pathname, pinned, guideId, perms, onOp
   );
 }
 
-/** The "?" drawer (spec §6): on the end side of the screen (the left in Arabic), the whole width of a phone-sized window
- * (Mantine's Drawer has no fullScreen); Esc closes it. */
+/**
+ * The Drawer's props for the window. Always on the right: Mantine lays the drawer out with flexbox, which follows the page's dir="rtl", so
+ * "right" is the end side in both languages, as PmPage's drawer is. On a desktop it sits beside the page without taking it over (no
+ * overlay, no focus trap, the page scrolls and takes clicks), so someone can follow a guide on the screen it is about. On a phone-sized
+ * window it covers the whole width (Mantine's Drawer has no fullScreen) and stays modal. Esc closes it either way: Mantine listens for
+ * Escape on the window, focus trap or not (closeOnEscape is left on).
+ */
+export function drawerProps(isPhone: boolean) {
+  return isPhone
+    ? { position: 'right', size: '100%' } as const
+    : { position: 'right', size: 420, withOverlay: false, trapFocus: false, lockScroll: false, closeOnClickOutside: false } as const;
+}
+
+type ViewProps = {
+  opened: boolean;
+  onClose: () => void;
+  isPhone: boolean;
+  /** The help content could not load: the failure message with Close (`onFailedClose`) in place of the loader. */
+  failed: boolean;
+  onFailedClose: () => void;
+  /** The drawer's body once the content is there; a loader until then. */
+  children?: ReactNode;
+  /** For tests without a DOM: rendered in place, with no portal and no transition. */
+  inPlace?: boolean;
+};
+
+/**
+ * The drawer around its body: the title, and the loader or the failure message while there is no content. Only shell words show here
+ * (help.menuItem, help.loadFailed): the help words come with the content.
+ */
+export function HelpDrawerView({ opened, onClose, isPhone, failed, onFailedClose, children, inPlace = false }: ViewProps) {
+  const { t } = useTranslation();
+  return (
+    <Drawer
+      opened={opened} onClose={onClose} {...drawerProps(isPhone)} title={<Text fw={600}>{t('help.menuItem')}</Text>}
+      {...(inPlace ? { withinPortal: false, transitionProps: { duration: 0 } } : {})}
+    >
+      {failed && <LazyFailedInline message="help.loadFailed" onClose={onFailedClose} />}
+      {children ?? (!failed && <Center py="xl"><Loader size="sm" /></Center>)}
+    </Drawer>
+  );
+}
+
+/** The "?" drawer (spec §6), with the help content of the app's language. */
 export default function HelpDrawer() {
-  const { t, i18n } = useTranslation();
   const help = useHelp();
   const { pathname } = useLocation();
   const { me } = useAuth();
   const unseen = useHelpDot();
-  const isPhone = useMediaQuery('(max-width: 48em)') ?? false;
+  const isPhone = useMediaQuery(PHONE_QUERY) ?? false;
   const { data: content, isError } = useHelpContent();
+  const retry = useRetryHelp();
   const perms = me?.permissions ?? null;
-  const { guideId } = help;
-  useEffect(() => {
-    if (!guideId) return;
-    try {
-      markRead(guideId, window.localStorage);
-    } catch { /* no localStorage */ }
-  }, [guideId]);
+  useMarkRead(help.guideId);
   return (
-    <Drawer
-      opened={help.opened} onClose={help.close} position={i18n.dir() === 'rtl' ? 'left' : 'right'}
-      size={isPhone ? '100%' : 420}
-      title={<Text fw={600}>{t('help.title')}</Text>}
-    >
-      {isError && <LazyFailedInline message="help.loadFailed" onClose={help.close} />}
-      {content
-        ? <HelpDrawerBody content={content} pathname={pathname} pinned={help.pinned} guideId={guideId} perms={perms} unseen={unseen}
+    // Close on a failure forgets it, so the help loads again (the content never goes stale, so nothing else would try).
+    <HelpDrawerView opened={help.opened} onClose={help.close} isPhone={isPhone} failed={isError} onFailedClose={() => { retry(); help.close(); }}>
+      {content && (
+        <HelpDrawerBody content={content} pathname={pathname} pinned={help.pinned} guideId={help.guideId} perms={perms} unseen={unseen}
           onOpenGuide={(id) => help.open(id ?? undefined)} onClose={help.close} />
-        : !isError && <Center py="xl"><Loader size="sm" /></Center>}
-    </Drawer>
+      )}
+    </HelpDrawerView>
   );
 }

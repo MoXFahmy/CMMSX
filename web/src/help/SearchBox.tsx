@@ -5,7 +5,8 @@ import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { suggestedPath } from './paths';
 import { buildIndex, timedSearch, type Hit } from './search';
-import { StartCard, useReadIds } from './StartCard';
+import { useReadIds } from './reads';
+import { StartCard } from './StartCard';
 import type { TFn } from './text';
 import type { Guide, HelpContent } from './types';
 

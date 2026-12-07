@@ -1,5 +1,4 @@
 {
-  "title": "Help and guides",
   "search": "Search help",
   "noResults": "No guide found. Try other words, for example 'work order' or 'أمر عمل'.",
   "partial": "Partial matches",
@@ -34,6 +33,7 @@
   "noGuide": "No guide for this screen yet.",
   "openFullPage": "Open full page",
   "pictureMissing": "Picture not on this phone yet",
+  "fullSize": "Show the picture full size",
   "requester": "Requester",
   "hint": {
     "job": "Open a job first",

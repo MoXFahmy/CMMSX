@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 import { moduleIcon } from './moduleIcons';
 import { PATH_ORDER } from './paths';
+import { byId } from './screenGuides';
 import type { Guide, HelpContent } from './types';
-
-const byId = (a: Guide, b: Guide) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** A module's guides in reading order: learn guides first, then tasks in the paths' order (paths.json), then the rest, each by id. */
 function moduleGuides(content: HelpContent, key: string): Guide[] {

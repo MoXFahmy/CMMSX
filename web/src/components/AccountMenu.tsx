@@ -1,4 +1,4 @@
-import { Box, Indicator, Menu } from '@mantine/core';
+import { Box, Indicator, Menu, VisuallyHidden } from '@mantine/core';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconDeviceMobile, IconDevices, IconHelp, IconKey, IconLogout, IconMail, IconShieldLock } from '@tabler/icons-react';
@@ -29,8 +29,10 @@ export function AccountMenuItems({ email, inVisit, techView, helpDot, onPassword
         </>
       )}
       <Menu.Item component={Link} to="/help" data-help="shell.help-menu" leftSection={<IconHelp size={16} />}
-        rightSection={helpDot ? <Indicator inline size={8} color="red" position="middle-center"><Box w={8} h={8} /></Indicator> : undefined}>
+        rightSection={helpDot ? <Indicator inline size={8} color="red" position="middle-center" aria-hidden><Box w={8} h={8} /></Indicator> : undefined}>
         {t('help.menuItem')}
+        {/* The dot's words for a screen reader (the dot alone is only seen). */}
+        {helpDot && <VisuallyHidden>{t('help.newDot')}</VisuallyHidden>}
       </Menu.Item>
       {techView && (
         <Menu.Item leftSection={<IconDeviceMobile size={16} />} component="a" href="/tech/"

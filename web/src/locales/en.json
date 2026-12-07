@@ -6365,7 +6365,9 @@
   },
   "help": {
     "forThisScreen": "Help for this screen",
+    "forThisScreenNew": "Help for this screen, with something new in What's new",
     "menuItem": "Help and guides",
+    "newDot": "Something new in What's new",
     "loadFailed": "Help could not load. Check the connection and try again."
   }
 }

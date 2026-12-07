@@ -48,6 +48,10 @@ describe('the user menu\'s help item (0.43.0, test 18)', () => {
   it('carries the What\'s new dot only when there is something unseen', () => {
     expect(menu(false, 'sam@example.test', { helpDot: true })).toContain('mantine-Indicator-indicator');
     expect(menu(false, 'sam@example.test', { helpDot: false })).not.toContain('mantine-Indicator');
+    // The dot has words for a screen reader too (fix round 1), and the dot itself is hidden from it.
+    expect(menu(false, 'sam@example.test', { helpDot: true })).toMatch(/<span[^>]*mantine-VisuallyHidden[^>]*>Something new in What&#x27;s new<\/span>/);
+    expect(menu(false, 'sam@example.test', { helpDot: true })).toMatch(/<(?:div|span)[^>]*(?:aria-hidden="true"[^>]*mantine-Indicator-root|mantine-Indicator-root[^>]*aria-hidden="true")/);
+    expect(menu(false, 'sam@example.test', { helpDot: false })).not.toContain('Something new');
     expect(menu(false)).not.toContain('mantine-Indicator');
   });
 

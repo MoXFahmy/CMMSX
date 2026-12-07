@@ -1,14 +1,15 @@
 import { Anchor, Badge, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core';
 import { IconDeviceDesktop, IconDeviceMobile } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@/auth/AuthContext';
+import { LazyFailedInline } from '@/components/LazyBoundary';
 import { useHelpContent } from './content';
 import { doItNowTarget } from './doItNow';
 import { GuideView } from './GuideView';
+import { useMarkRead } from './reads';
 import { useHelp } from './shell/HelpProvider';
-import { markRead } from './shell/seen';
 import type { TFn } from './text';
 import type { Guide, HelpContent, Lang } from './types';
 
@@ -72,6 +73,14 @@ export function GuideArticle({ guide, lang, related, perms, here, onDoItNow, onR
   );
 }
 
+/**
+ * What the page shows in place of the guide while the other language loads, or after it failed to load: the failure message, whose Close
+ * goes back to the guide in the page's own language (`onBack`).
+ */
+export function OtherLanguagePending({ failed, onBack }: { failed: boolean; onBack: () => void }) {
+  return failed ? <LazyFailedInline message="help.loadFailed" onClose={onBack} /> : <Center py="xl"><Loader /></Center>;
+}
+
 /** The guide page at /help/:id: the app's language, or the other one after "Read in …"; an unknown id goes to the help centre. */
 export default function GuidePage({ content }: { content: HelpContent }) {
   const { id = '' } = useParams();
@@ -81,17 +90,13 @@ export default function GuidePage({ content }: { content: HelpContent }) {
   const { pathname } = useLocation();
   const [other, setOther] = useState(false);
   const lang: Lang = other ? (content.lang === 'ar' ? 'en' : 'ar') : content.lang;
-  const { data: otherContent } = useHelpContent(lang); // the page's own language is already loaded
+  // The page's own language is already loaded; this is the other one's query while "Read in …" is on.
+  const { data: otherContent, isError: otherFailed } = useHelpContent(lang);
   const shown = other ? otherContent : content;
   const known = content.guides.some((g) => g.id === id);
-  useEffect(() => {
-    if (!known) return;
-    try {
-      markRead(id, window.localStorage);
-    } catch { /* no localStorage */ }
-  }, [id, known]);
+  useMarkRead(known ? id : null);
   if (!known) return <Navigate to="/help" replace />;
-  if (!shown) return <Center py="xl"><Loader /></Center>;
+  if (!shown) return <OtherLanguagePending failed={otherFailed} onBack={() => setOther(false)} />;
   const guide = shown.guides.find((g) => g.id === id);
   if (!guide) return <Navigate to="/help" replace />;
   const related = guide.related.map((r) => shown.guides.find((g) => g.id === r)).filter((g): g is Guide => !!g);
