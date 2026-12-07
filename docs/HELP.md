@@ -330,7 +330,7 @@ shadow the first.
 
 The app starts at Tue 12 May 2026 07:00 UTC through `datefudge` (`compose.yml` runs the API as `datefudge "2026-05-12 07:00:00" dotnet
 FourC.Cmms.Api.dll`), and the browser's clock follows the app's `Date` header, so "today", due dates and health are the same every run.
-`datefudge` fixes its offset when it starts, so the clock starts at that instant and runs on; timers and monotonic time are untouched. Before
+`datefudge` fixes its offset when it starts, so the clock starts at that instant and runs on; timers and monotonic time are untouched. The runner and its Chromium also run under `datefudge` at the same instant (`entrypoint` of the `capture` service), because the app's cookies expire 12 h after its own clock and would otherwise already be expired in real time. Before
 anything is made, the capture checks the app's clock and stops with "The app's clock is not frozen (datefudge): it says …" when it is not.
 
 The LD_PRELOAD clock library tried first was dropped: on .NET 10 it made SqlClient connections and commands time out, so the app never started, and a

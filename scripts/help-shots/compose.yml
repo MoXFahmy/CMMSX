@@ -73,6 +73,10 @@ services:
     network_mode: "service:app"
     depends_on:
       app: { condition: service_started }
+    # The runner and the Chromium it starts run on the same faked date as the app: the app sets its cookies to expire 12 h after its own
+    # clock, so in real time they would already be expired. page.clock still follows the app's Date header. help-shots.sh passes
+    # `node /opt/capture/src/capture.mjs ...` as the command, which becomes datefudge's arguments.
+    entrypoint: ["datefudge", "2026-05-12 07:00:00"]
     init: true
     shm_size: 1gb
     volumes:
