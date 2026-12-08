@@ -112,6 +112,14 @@ public class LegacyImportRulesTests
     }
 
     [Fact]
+    public void The_open_window_opened_at_its_start()
+    {
+        Assert.Equal(Cairo(1, 22, 0), WindowOpenedAt(Cairo(1, 23, 0), Night));  // late evening: the window opened at 22:00 that day
+        Assert.Equal(Cairo(1, 22, 0), WindowOpenedAt(Cairo(2, 5, 59), Night)); // after midnight: still the one that opened the evening before
+        Assert.Equal(Cairo(1, 22, 0), WindowOpenedAt(Cairo(1, 22, 0), Night));
+    }
+
+    [Fact]
     public void A_window_inside_one_day()
     {
         var early = new ImportWindow(new TimeOnly(1, 0), new TimeOnly(5, 0), "Africa/Cairo", 200);

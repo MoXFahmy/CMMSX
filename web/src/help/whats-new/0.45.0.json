@@ -1,0 +1,30 @@
+{
+  "version": "0.45.0",
+  "date": "2026-12-08",
+  "items": [
+    {
+      "roles": ["admin", "engineer"],
+      "title": { "en": "Your data is copied from 4CSQL every night", "ar": "تُنسخ بياناتك من 4CSQL كل ليلة" },
+      "text": {
+        "en": "While CWorks copies your organization's data from 4CSQL every night, a banner at the top says so, with the time of the last copy. Keep working in 4CSQL; changes open in CMX on switch day.",
+        "ar": "ما دامت CWorks تنسخ بيانات مؤسستك من 4CSQL كل ليلة، يذكر شريط أعلى الصفحة ذلك مع وقت آخر نسخة. واصل العمل في 4CSQL؛ ستُتاح التعديلات في CMX يوم الانتقال."
+      }
+    },
+    {
+      "roles": ["admin", "engineer"],
+      "title": { "en": "See each night's copy and how it compares", "ar": "اطّلع على نسخة كل ليلة ومقارنتها" },
+      "text": {
+        "en": "Settings › Import shows the 4CSQL sync: the time of the last copy and, for each night, what was removed, what was kept and why, and 4CSQL's counts beside CMX's, from sites to purchase orders.",
+        "ar": "تعرض «الإعدادات › استيراد» المزامنة مع 4CSQL: وقت آخر نسخة، ولكل ليلة ما أُزيل وما أُبقي عليه وسببه، وأعداد 4CSQL بجانب أعداد CMX من المواقع حتى أوامر الشراء."
+      }
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "On the phone, your jobs are there to look at", "ar": "أعمالك على الهاتف للاطلاع" },
+      "text": {
+        "en": "While your data is copied from 4CSQL every night, the phone shows your jobs but takes no changes. It says: Changes open in CMX on switch day. Keep working in 4CSQL for now.",
+        "ar": "ما دامت بياناتك تُنسخ من 4CSQL كل ليلة، يعرض الهاتف أعمالك ولا يقبل تعديلات، ويقول: ستُتاح التعديلات في CMX يوم الانتقال. واصل العمل في 4CSQL حالياً."
+      }
+    }
+  ]
+}

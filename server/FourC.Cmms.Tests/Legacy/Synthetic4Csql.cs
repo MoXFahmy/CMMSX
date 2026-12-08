@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Microsoft.Data.SqlClient;
 
@@ -9,6 +10,11 @@ namespace FourC.Cmms.Tests;
 /// </summary>
 public static class Synthetic4Csql
 {
+    /// <summary>The server-level logins tests made for a database (by name), so <see cref="DropAsync"/> leaves none behind.</summary>
+    private static readonly ConcurrentDictionary<string, ConcurrentBag<string>> Logins = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void RememberLogin(string database, string login) => Logins.GetOrAdd(database, _ => []).Add(login);
+
     /// <summary>Creates a new, uniquely named database on <paramref name="serverConnectionString"/>'s server and returns its connection string.</summary>
     public static async Task<string> CreateAsync(string serverConnectionString)
     {
@@ -40,6 +46,18 @@ public static class Synthetic4Csql
             $"IF DB_ID(N'{name}') IS NOT NULL BEGIN ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}]; END", server)
             { CommandTimeout = 120 };
         await drop.ExecuteNonQueryAsync();
+        if (!Logins.TryRemove(name, out var logins)) return;
+        foreach (var login in logins)
+        {
+            // End the login's sessions first (a pooled connection of it may still be open), then drop it.
+            await using var gone = new SqlCommand(
+                "DECLARE @sql nvarchar(max) = N''; " +
+                "SELECT @sql += N'KILL ' + CAST(session_id AS nvarchar(10)) + N'; ' FROM sys.dm_exec_sessions WHERE login_name = @login; " +
+                "IF LEN(@sql) > 0 EXEC (@sql); " +
+                $"IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = @login) DROP LOGIN [{login}];", server) { CommandTimeout = 120 };
+            gone.Parameters.AddWithValue("@login", login);
+            await gone.ExecuteNonQueryAsync();
+        }
     }
 
     private static string Script()

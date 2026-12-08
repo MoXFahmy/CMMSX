@@ -17,6 +17,21 @@ namespace FourC.Cmms.Api.Features;
 public sealed record LegacyImportFacts(bool CheckPassed, bool IsActive, SubscriptionState State, DateTimeOffset? SetupSince, DateTimeOffset? WentLiveAt,
     bool HasWorkData, long DatabaseMb, long? MeasuredMb, long LimitMb);
 
+/// <summary>Where a 4CSQL job reads (0.45.0): an uploaded backup, or the client's live link. Exactly one is set, as on the job (D3).</summary>
+public readonly record struct LegacySource(Guid? BackupId, Guid? LinkId)
+{
+    public static LegacySource Of(LegacyImportJob job) => new(job.BackupId, job.LinkId);
+}
+
+/// <summary>What decides whether a sync of the live link may run (<see cref="LegacyImportRules.CanSync"/>, 0.45.0).</summary>
+/// <param name="ShadowSince">When shadow sync was started; null while it is off.</param>
+/// <param name="LinkSaved">The client has a live link (its own, or a practice copy's shared one).</param>
+/// <param name="UsedMb">The data the whole database holds now (<see cref="DatabaseSize.CurrentMbAsync"/>).</param>
+/// <param name="LimitMb">The most data an import may take the database to (<c>Import:DatabaseLimitMb</c>).</param>
+/// <param name="LastCheckMb">What the newest passed check of the link measured; 0 when none did.</param>
+public sealed record LegacySyncFacts(bool Active, SubscriptionState State, DateTimeOffset? WentLiveAt, DateTimeOffset? ShadowSince, bool LinkSaved, long UsedMb,
+    long LimitMb, long LastCheckMb);
+
 /// <summary>
 /// The night window large imports wait for: from <paramref name="Start"/> up to (not including) <paramref name="End"/>, in
 /// <paramref name="TimeZone"/>; across midnight when End comes before Start. A window whose Start equals its End is always open.
@@ -24,10 +39,13 @@ public sealed record LegacyImportFacts(bool CheckPassed, bool IsActive, Subscrip
 /// <param name="LargeMb">A check measuring more than this makes the import large.</param>
 public sealed record ImportWindow(TimeOnly Start, TimeOnly End, string TimeZone, long LargeMb)
 {
-    /// <summary><c>Import:NightStart</c>, <c>Import:NightEnd</c> (HH:mm), <c>Import:NightTimeZone</c> and <c>Import:LargeImportMb</c>: 22:00 to 06:00 Cairo time, 200 MB by default.</summary>
+    /// <summary>The window when the settings don't say: 22:00 to 06:00 Cairo time, 200 MB.</summary>
+    public static ImportWindow Default { get; } = new(new TimeOnly(22, 0), new TimeOnly(6, 0), "Africa/Cairo", 200);
+
+    /// <summary><c>Import:NightStart</c>, <c>Import:NightEnd</c> (HH:mm), <c>Import:NightTimeZone</c> and <c>Import:LargeImportMb</c>, else <see cref="Default"/>.</summary>
     public static ImportWindow From(IConfiguration config) => new(
-        Time(config["Import:NightStart"], new TimeOnly(22, 0)), Time(config["Import:NightEnd"], new TimeOnly(6, 0)),
-        config["Import:NightTimeZone"] is { Length: > 0 } zone ? zone : "Africa/Cairo", config.GetValue("Import:LargeImportMb", 200L));
+        Time(config["Import:NightStart"], Default.Start), Time(config["Import:NightEnd"], Default.End),
+        config["Import:NightTimeZone"] is { Length: > 0 } zone ? zone : Default.TimeZone, config.GetValue("Import:LargeImportMb", Default.LargeMb));
 
     private static TimeOnly Time(string? text, TimeOnly fallback) =>
         TimeOnly.TryParseExact(text, ["HH:mm", "H:mm"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : fallback;
@@ -66,6 +84,29 @@ public static class LegacyImportRules
         return null;
     }
 
+    /// <summary>
+    /// <see cref="CanImport"/> for an import from <paramref name="source"/>: an import from the live link that has no passed check since the link
+    /// was saved is told to check the link (D5), not the backup.
+    /// </summary>
+    public static string? CanImport(LegacyImportFacts f, LegacySource source) =>
+        CanImport(f) is var refusal && refusal == LegacyImportTexts.CheckFirst && source.LinkId is not null ? LegacyImportTexts.LinkNotChecked : refusal;
+
+    /// <summary>
+    /// Why a sync of the live link can't run, as the console says it; null when it may (0.45.0). In this order: the client must be active and not
+    /// read-only, suspended or due for deletion; it must not be live; shadow sync must be on; the link must be saved; and the database must have room
+    /// for the sync (D15, <see cref="ShadowRules.SyncRoomOk"/>), said in the import's words with what the sync needs.
+    /// </summary>
+    public static string? CanSync(LegacySyncFacts f)
+    {
+        if (!f.Active || f.State >= SubscriptionState.ReadOnly) return LegacyImportTexts.NotWritable;
+        if (f.WentLiveAt is not null) return LegacyImportTexts.AlreadyLive;
+        if (f.ShadowSince is null) return LegacyImportTexts.NotShadow;
+        if (!f.LinkSaved) return LegacyImportTexts.NoLink;
+        if (!ShadowRules.SyncRoomOk(f.UsedMb, f.LimitMb, f.LastCheckMb))
+            return string.Format(CultureInfo.InvariantCulture, LegacyImportTexts.NoRoom, Gb(Math.Max(50, f.LastCheckMb / 10)), Gb(Math.Max(0, f.LimitMb - f.UsedMb)));
+        return null;
+    }
+
     /// <summary>Megabytes as gigabytes, one decimal (the console's numbers are English).</summary>
     private static string Gb(long mb) => (mb / 1024d).ToString("0.0", CultureInfo.InvariantCulture);
 
@@ -97,6 +138,19 @@ public static class LegacyImportRules
         // Outside: the window opens later today, or (a window within one day, already closed today) tomorrow.
         var day = DateOnly.FromDateTime(local.DateTime);
         if (time >= w.Start) day = day.AddDays(1);
+        return At(day, w.Start, zone);
+    }
+
+    /// <summary>
+    /// When the night window that is open at <paramref name="now"/> opened: today at its start once the start has passed, else yesterday's (a window
+    /// across midnight opened the evening before). Meaningful only while <see cref="InWindow"/> holds.
+    /// </summary>
+    public static DateTimeOffset WindowOpenedAt(DateTimeOffset now, ImportWindow w)
+    {
+        var zone = Sla.Zone(w.TimeZone);
+        var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var day = DateOnly.FromDateTime(local);
+        if (TimeOnly.FromDateTime(local) < w.Start) day = day.AddDays(-1);
         return At(day, w.Start, zone);
     }
 
@@ -139,10 +193,17 @@ public static class LegacyImportRules
         clientDb.LegacyBackups.AsNoTracking().Where(b => b.Status == LegacyBackupStatus.Ready)
             .OrderByDescending(b => b.ReadyAt).ThenByDescending(b => b.StartedAt).FirstOrDefaultAsync(ct);
 
-    /// <summary>The newest check of one backup, whatever became of it; null when it was never checked.</summary>
-    public static Task<LegacyImportJob?> LastCheckAsync(CmmsDbContext clientDb, Guid backupId, CancellationToken ct) =>
-        clientDb.LegacyImportJobs.AsNoTracking().Where(j => j.BackupId == backupId && j.Kind == LegacyJobKind.Check)
-            .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).FirstOrDefaultAsync(ct);
+    /// <summary>
+    /// The newest check of one backup or of the live link (<paramref name="source"/>), whatever became of it; null when there was none. With
+    /// <paramref name="since"/>, only a check created then or later counts: a link saved again asks for a new check (D5).
+    /// </summary>
+    public static Task<LegacyImportJob?> LastCheckAsync(CmmsDbContext clientDb, LegacySource source, DateTimeOffset? since, CancellationToken ct)
+    {
+        var checks = clientDb.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Check);
+        checks = source.LinkId is { } link ? checks.Where(j => j.LinkId == link) : checks.Where(j => j.BackupId == source.BackupId && j.BackupId != null);
+        if (since is { } from) checks = checks.Where(j => j.CreatedAt >= from);
+        return checks.OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).FirstOrDefaultAsync(ct);
+    }
 
     /// <summary>
     /// The facts for <see cref="CanImport"/> about the organization <paramref name="clientDb"/> is bound to, now: its state and stage, its work data,
@@ -155,5 +216,22 @@ public static class LegacyImportRules
             .Select(x => new { x.IsActive, x.State, x.SetupSince, x.WentLiveAt }).FirstAsync(ct);
         return new LegacyImportFacts(check?.Status == LegacyJobStatus.Done, t.IsActive, t.State, t.SetupSince, t.WentLiveAt,
             await HasWorkDataAsync(clientDb, ct), await DatabaseSize.CurrentMbAsync(clientDb, ct) ?? 0, check?.MeasuredMb, limitMb);
+    }
+
+    /// <summary>
+    /// The facts for <see cref="CanSync"/> about the organization <paramref name="clientDb"/> is bound to, now: its state and stage, whether shadow
+    /// sync is on, its link, the database's size, and what the newest passed check of the link measured (D15).
+    /// </summary>
+    public static async Task<LegacySyncFacts> SyncFactsAsync(CmmsDbContext clientDb, long limitMb, CancellationToken ct)
+    {
+        var tenantId = clientDb.CurrentTenantId ?? throw new InvalidOperationException("No organization in context.");
+        var t = await clientDb.Tenants.AsNoTracking().Where(x => x.Id == tenantId)
+            .Select(x => new { x.IsActive, x.State, x.WentLiveAt, x.ShadowSince }).FirstAsync(ct);
+        var link = await clientDb.LegacyLinks.AsNoTracking().Select(l => (Guid?)l.Id).FirstOrDefaultAsync(ct);
+        var lastCheckMb = link is null ? null : await clientDb.LegacyImportJobs.AsNoTracking()
+            .Where(j => j.LinkId == link && j.Kind == LegacyJobKind.Check && j.Status == LegacyJobStatus.Done)
+            .OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Select(j => j.MeasuredMb).FirstOrDefaultAsync(ct);
+        return new LegacySyncFacts(t.IsActive, t.State, t.WentLiveAt, t.ShadowSince, link is not null,
+            await DatabaseSize.CurrentMbAsync(clientDb, ct) ?? 0, limitMb, lastCheckMb ?? 0);
     }
 }

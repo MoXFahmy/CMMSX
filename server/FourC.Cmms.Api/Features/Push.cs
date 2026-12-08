@@ -203,11 +203,12 @@ public sealed class PushOutbox(IConfiguration config, AccessService access)
     private async Task QueueAsync(CmmsDbContext db, ITenantContext ctx, IReadOnlyCollection<Guid> userIds, Guid? siteId, string? locationPath,
         Func<(string Title, string Body)> text, string link, string entityType, Guid entityId, CancellationToken ct)
     {
+        var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct);
+        if (tenant.Practice) return; // a practice copy sends nothing, to nobody's phone (D20)
         var now = DateTimeOffset.UtcNow;
         var withPhone = await db.UserSessions.IgnoreQueryFilters()
             .Where(s => userIds.Contains(s.UserId) && s.TenantId == db.CurrentTenantId && s.PushToken != null && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
             .Select(s => s.UserId).Distinct().ToListAsync(ct);
-        var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct);
         foreach (var userId in withPhone.Where(u => u != ctx.UserId))
         {
             var user = await db.Users.AsNoTracking().Where(u => u.Id == userId && u.IsActive).Select(u => new { u.Language }).FirstOrDefaultAsync(ct);
@@ -258,8 +259,17 @@ public sealed class PushSenderService(IServiceScopeFactory scopes, IConfiguratio
         if (ids.Count == 0) return 0;
         await all.Where(p => ids.Contains(p.Id) && (p.LockedUntil == null || p.LockedUntil < at)).ExecuteUpdateAsync(s => s.SetProperty(p => p.LockedUntil, claim), ct);
         var rows = await all.Where(p => ids.Contains(p.Id) && p.LockedUntil == claim).ToListAsync(ct);
+        var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
+        var practice = (await db.Tenants.Where(t => tenantIds.Contains(t.Id) && t.Practice).Select(t => t.Id).ToListAsync(ct)).ToHashSet();
         foreach (var row in rows)
         {
+            // A practice copy sends nothing (D20): what was queued before it was marked is failed, never sent.
+            if (practice.Contains(row.TenantId))
+            {
+                row.Attempts++; row.LockedUntil = null;
+                row.Status = EmailStatus.Failed; row.LastError = EmailOutbox.PracticeNotSent;
+                continue;
+            }
             var sessions = await db.UserSessions.IgnoreQueryFilters()
                 .Where(s => s.UserId == row.UserId && s.TenantId == row.TenantId && s.PushToken != null && s.RevokedAt == null && (s.ExpiresAt == null || s.ExpiresAt > at)).ToListAsync(ct);
             var sent = 0; var failed = false;

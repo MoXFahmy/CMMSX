@@ -110,6 +110,8 @@ switch (builder.Configuration["Storage:Provider"]?.ToLowerInvariant())
 
 // Uploaded 4CSQL backups (0.29.7): the imports bucket when Import:Bucket is set, else the app's own disk (local development and tests).
 FourC.Cmms.Api.Features.BackupStoreSetup.AddBackupStore(services, builder.Configuration);
+// The live 4CSQL link's details (0.45.0): Secrets Manager on AWS, a folder next to the uploaded backups locally and in tests.
+FourC.Cmms.Api.Features.LegacyLinkSecretsSetup.AddLegacyLinkSecrets(services, builder.Configuration);
 // The 4CSQL import machine (0.29.7): a Fargate task per job on AWS (Import:Runner = Ecs); locally the compose import service polls for the
 // jobs the scheduler marks Starting. The scheduler starts one check or import at a time and watches it; a singleton so the console can
 // wake it and tests can run it.

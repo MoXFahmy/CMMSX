@@ -143,6 +143,26 @@ public class ConsoleExcelImportTests(ManualImportFixture fx) : IClassFixture<Man
     }
 
     [SkippableFact]
+    public async Task Refused_for_a_shadow_client()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        await DrainAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        await DbAsync(fx, db => db.Tenants.Where(t => t.Id == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(t => t.ShadowSince, DateTimeOffset.UtcNow)));
+        ForgetGate(org.Tenant);
+        var console = await ConsoleAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await console.GetAsync($"{Base(org.Tenant)}/template")).StatusCode);
+        foreach (var action in new[] { "check", "run" })
+        {
+            var r = await PostAsync(console, $"{Base(org.Tenant)}/{action}", Symptoms("NO"));
+            Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+            Assert.Equal(LegacyImportTexts.ShadowNoExcel, JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement.GetProperty("title").GetString());
+        }
+        Assert.Empty(await DbAsync(fx, db => db.ImportJobs.IgnoreQueryFilters().Where(j => j.TenantId == org.Tenant).ToListAsync()));
+    }
+
+    [SkippableFact]
     public async Task The_client_sees_the_run_in_its_history()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

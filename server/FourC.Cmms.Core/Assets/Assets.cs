@@ -125,7 +125,7 @@ public class AssetPart : TenantEntity
 }
 
 /// <summary>History of asset moves between sites/locations (legacy assetstransfer).</summary>
-public class AssetTransfer : Entity, ITenantOwned
+public class AssetTransfer : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid AssetId { get; set; }

@@ -105,5 +105,8 @@ public static class NameColumns
         // 0.29.7: CWorks operators' names on the console's 4CSQL backups and jobs, not the client's people.
         (typeof(FourC.Cmms.Core.Imports.LegacyBackup), nameof(FourC.Cmms.Core.Imports.LegacyBackup.UploadedBy)),
         (typeof(FourC.Cmms.Core.Imports.LegacyImportJob), nameof(FourC.Cmms.Core.Imports.LegacyImportJob.StartedBy)),
+        // 0.45.0: the operators on the live link (who saved it, who started shadow sync).
+        (typeof(FourC.Cmms.Core.Imports.LegacyLink), nameof(FourC.Cmms.Core.Imports.LegacyLink.SavedBy)),
+        (typeof(FourC.Cmms.Core.Imports.LegacyLink), nameof(FourC.Cmms.Core.Imports.LegacyLink.ShadowStartedByName)),
     ];
 }

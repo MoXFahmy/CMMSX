@@ -108,6 +108,28 @@ public class SupportRulesTests(OrgNetworkFixture fx) : IClassFixture<OrgNetworkF
         await Problem(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site)), (HttpStatusCode)423, "organization-setup");
     }
 
+    [SkippableFact]
+    public async Task Shadow_blocks_support_changes_to_work_data()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var org = await OrgAsync(fx, emailOn: false);
+        await MoveAsync(org.Tenant, t => { t.ShadowSince = DateTimeOffset.UtcNow; t.SetupSince = DateTimeOffset.UtcNow; });
+        var c = await VisitAsync(org.Tenant);
+
+        var refused = await c.PostAsJsonAsync("/api/work-orders", new { title = "Leak", siteId = org.Site, type = "Corrective", priority = "Medium" });
+
+        var json = await Problem(refused, (HttpStatusCode)423, "organization-shadow");
+        Assert.Equal("shadow", refused.Headers.GetValues("X-Subscription").Single());
+        Assert.Equal("This client's data comes from 4CSQL until switch day, so work data can't be changed here. Add it in 4CSQL.", json.GetProperty("title").GetString());
+        // The client's own people get the first text; support can still manage people.
+        Assert.Equal("Changes open in CMX on switch day. Keep working in 4CSQL for now.",
+            (await Problem(await org.Admin.PostAsJsonAsync("/api/assets", Asset(org.Site)), (HttpStatusCode)423, "organization-shadow")).GetProperty("title").GetString());
+        var role = (await Ok(await c.GetAsync("/api/roles"))).EnumerateArray().First(r => r.GetProperty("name").GetString() == "Technician").GetProperty("id").GetGuid();
+        var created = await c.PostAsJsonAsync("/api/users", new { fullName = "By support", email = $"{Guid.NewGuid():N}@test.local", isActive = true, roleIds = new[] { role }, password = "Passw0rd!u" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.GetAsync("/api/work-orders")).StatusCode);
+    }
+
     [SkippableTheory]
     [InlineData(LegacyJobStatus.Starting)]
     [InlineData(LegacyJobStatus.Running)]

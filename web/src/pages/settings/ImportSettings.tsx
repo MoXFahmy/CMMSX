@@ -6,7 +6,9 @@ import { useSearchParams } from 'react-router';
 import { DataTable } from 'mantine-datatable';
 import { IconAlertTriangle, IconCheck, IconDownload, IconFileSpreadsheet, IconUpload } from '@tabler/icons-react';
 import { api, apiBlob, get, getBackground } from '@/api/client';
-import type { Category, ImportJob, ImportResult, LegacyImport, RowResult, SheetResult } from '@/api/types';
+import type { Category, ImportJob, ImportResult, LegacyImport, LegacyImportsAnswer, RowResult, SheetResult } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
+import { bannerDateTime } from '@/subscription';
 import { pick } from '@/components/bilingual';
 import { fmtDateTime, fromNow, notifyError } from '@/components/utils';
 import { anyActive, canImport, fileKey, jobLabel, refreshesAll, totals, type Checked } from './importView';
@@ -26,6 +28,8 @@ export function saveBlob(blob: Blob, name: string) {
 /** At most this many of a 4CSQL import's warnings are listed; the rest are counted. */
 const WARNINGS_SHOWN = 200;
 const LEGACY_COLOR: Record<LegacyImport['status'], string> = { Done: 'teal', Failed: 'red', Stopped: 'gray' };
+/** The twelve keys of a sync's comparison, in the server's order (LegacyComparison, 0.45.0); each has a label under import.legacy.sync.rows. */
+const COMPARISON_KEYS = ['sites', 'locations', 'assets', 'people', 'requests', 'workOrders', 'openWorkOrders', 'pmSchedules', 'parts', 'stockOnHand', 'suppliers', 'purchaseOrders'];
 
 /** The warnings of a 4CSQL import to list (the first 200) and how many more there were. */
 export function legacyWarnings(job: Pick<LegacyImport, 'warnings' | 'warningCount'>): { shown: string[]; more: number } {
@@ -37,6 +41,7 @@ export function legacyWarnings(job: Pick<LegacyImport, 'warnings' | 'warningCoun
 export function LegacyReportView({ job }: { job: LegacyImport }) {
   const { t } = useTranslation();
   const kinds = Object.entries(job.counts);
+  const removedShown = kinds.some(([, c]) => (c.removed ?? 0) > 0); // a sync's removals (0.45.0)
   const { shown, more } = legacyWarnings(job);
   return (
     <Stack gap="md">
@@ -44,10 +49,10 @@ export function LegacyReportView({ job }: { job: LegacyImport }) {
         <Text fw={600} mb={4}>{t('import.legacy.counts')}</Text>
         {kinds.length === 0 ? <Text fz="sm" c="dimmed">{t('import.legacy.noCounts')}</Text> : (
           <Table striped withTableBorder>
-            <Table.Thead><Table.Tr><Table.Th>{t('import.legacy.kind')}</Table.Th><Table.Th ta="end">{t('import.legacy.created')}</Table.Th><Table.Th ta="end">{t('import.legacy.updated')}</Table.Th></Table.Tr></Table.Thead>
+            <Table.Thead><Table.Tr><Table.Th>{t('import.legacy.kind')}</Table.Th><Table.Th ta="end">{t('import.legacy.created')}</Table.Th><Table.Th ta="end">{t('import.legacy.updated')}</Table.Th>{removedShown && <Table.Th ta="end">{t('import.legacy.removed')}</Table.Th>}</Table.Tr></Table.Thead>
             <Table.Tbody>
               {kinds.map(([kind, c]) => (
-                <Table.Tr key={kind}><Table.Td>{kind}</Table.Td><Table.Td ta="end">{c.created.toLocaleString('en-US')}</Table.Td><Table.Td ta="end">{c.updated.toLocaleString('en-US')}</Table.Td></Table.Tr>
+                <Table.Tr key={kind}><Table.Td>{kind}</Table.Td><Table.Td ta="end">{c.created.toLocaleString('en-US')}</Table.Td><Table.Td ta="end">{c.updated.toLocaleString('en-US')}</Table.Td>{removedShown && <Table.Td ta="end">{(c.removed ?? 0).toLocaleString('en-US')}</Table.Td>}</Table.Tr>
               ))}
             </Table.Tbody>
           </Table>
@@ -67,9 +72,10 @@ export function LegacyReportView({ job }: { job: LegacyImport }) {
 }
 
 /** "Moved from 4CSQL" (0.29.7): the imports CWorks ran into this organization, each with its report. Nothing is shown when there were none. */
-export function LegacyImportsList({ items }: { items: LegacyImport[] | undefined }) {
+export function LegacyImportsList({ items: all }: { items: LegacyImport[] | undefined }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<LegacyImport | null>(null);
+  const items = all?.filter((j) => j.kind !== 'Sync'); // the nightly syncs have their own card
   if (!items || items.length === 0) return null;
   return (
     <Card withBorder p={0}>
@@ -90,6 +96,84 @@ export function LegacyImportsList({ items }: { items: LegacyImport[] | undefined
       <Modal opened={open !== null} onClose={() => setOpen(null)} size="lg" title={open ? `${t('import.legacy.title')} · ${fmtDateTime(open.startedAt)}` : ''}>
         {open && <LegacyReportView job={open} />}
       </Modal>
+    </Card>
+  );
+}
+
+/** One sync's comparison (0.45.0): what 4CSQL has next to what CMX has for each of the twelve keys, with Matches or Differs. */
+export function LegacyComparisonTable({ rows }: { rows: LegacyImport['comparison'] }) {
+  const { t } = useTranslation();
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const shown = [...COMPARISON_KEYS.filter((k) => byKey.has(k)), ...rows.map((r) => r.key).filter((k) => !COMPARISON_KEYS.includes(k))];
+  if (shown.length === 0) return null;
+  return (
+    <Table striped withTableBorder>
+      <Table.Thead><Table.Tr><Table.Th /><Table.Th ta="end">{t('import.legacy.sync.inSource')}</Table.Th><Table.Th ta="end">{t('import.legacy.sync.inCmx')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
+      <Table.Tbody>
+        {shown.map((k) => {
+          const r = byKey.get(k)!;
+          return (
+            <Table.Tr key={k}>
+              <Table.Td>{COMPARISON_KEYS.includes(k) ? t(`import.legacy.sync.rows.${k}`) : k}</Table.Td>
+              <Table.Td ta="end">{r.source.toLocaleString('en-US')}</Table.Td><Table.Td ta="end">{r.cmx.toLocaleString('en-US')}</Table.Td>
+              <Table.Td><Badge variant="light" color={r.matches ? 'teal' : 'orange'}>{r.matches ? t('import.legacy.sync.matches') : t('import.legacy.sync.differs')}</Badge></Table.Td>
+            </Table.Tr>
+          );
+        })}
+      </Table.Tbody>
+    </Table>
+  );
+}
+
+/** What one nightly sync did: the comparison, the stock line (a warning only), and what it removed or held back. */
+function LegacySyncDetail({ job }: { job: LegacyImport }) {
+  const { t } = useTranslation();
+  return (
+    <Stack gap="md">
+      <LegacyComparisonTable rows={job.comparison} />
+      {job.stockDiffCount > 0 && <Alert color="orange" icon={<IconAlertTriangle size={18} />}>{t('import.legacy.sync.stockDiffers', { count: job.stockDiffCount })}</Alert>}
+      {job.removed > 0 && <Text fz="sm">{t('import.legacy.sync.removedCount', { count: job.removed })}</Text>}
+      {job.held.length > 0 && (
+        <div>
+          <Text fw={600} mb={4}>{t('import.legacy.sync.heldTitle')}</Text>
+          <List size="sm" spacing={2}>{job.held.map((h, i) => <List.Item key={i}>{h.kind} ({h.wouldRemove.toLocaleString('en-US')}): {t(`import.legacy.sync.held.${h.reason}`)}</List.Item>)}</List>
+        </div>
+      )}
+      <LegacyReportView job={job} />
+    </Stack>
+  );
+}
+
+/**
+ * "4CSQL sync" (0.45.0): while the organization is in shadow sync, when the last nightly copy ended and each sync with its result and
+ * its morning comparison. Nothing is shown outside shadow sync. <c>startedBy</c> is shown as the server gives it.
+ */
+export function ShadowSyncCard({ shadow, jobs, timeZone }: { shadow: LegacyImportsAnswer['shadow'] | undefined; jobs: LegacyImport[] | undefined; timeZone?: string }) {
+  const { t } = useTranslation();
+  const syncs = (jobs ?? []).filter((j) => j.kind === 'Sync');
+  if (!shadow) return null;
+  return (
+    <Card withBorder>
+      <Group justify="space-between" mb="sm">
+        <Title order={5}>{t('import.legacy.sync.title')}</Title>
+        <Text fz="sm" c="dimmed">{t('import.legacy.sync.lastCopy')}: {shadow.lastCopyAt ? bannerDateTime(shadow.lastCopyAt, timeZone) : t('import.legacy.sync.noCopy')}</Text>
+      </Group>
+      {syncs.length === 0 ? <Text fz="sm" c="dimmed">{t('import.legacy.sync.empty')}</Text> : (
+        <Accordion variant="separated" defaultValue={syncs[0].id}>
+          {syncs.map((j) => (
+            <Accordion.Item key={j.id} value={j.id}>
+              <Accordion.Control>
+                <Group gap="sm">
+                  <Text fz="sm" fw={500}>{bannerDateTime(j.startedAt, timeZone)}</Text>
+                  <Text fz="sm" c="dimmed">{j.startedBy}</Text>
+                  <Badge variant="light" color={LEGACY_COLOR[j.status]}>{t(`import.legacy.statuses.${j.status}`)}</Badge>
+                </Group>
+              </Accordion.Control>
+              <Accordion.Panel><LegacySyncDetail job={j} /></Accordion.Panel>
+            </Accordion.Item>
+          ))}
+        </Accordion>
+      )}
     </Card>
   );
 }
@@ -122,7 +206,9 @@ export function ImportSettings() {
   const { data: history, isFetching: historyLoading } = useQuery({
     queryKey: ['import-jobs'], queryFn: () => getBackground<ImportJob[]>('/import/jobs'), refetchInterval: (q) => (anyActive(q.state.data) ? 3000 : false),
   });
-  const { data: legacy } = useQuery({ queryKey: ['import-legacy'], queryFn: () => get<LegacyImport[]>('/import/legacy') });
+  const { me } = useAuth();
+  // 0.45.0: { shadow, jobs }; shadow is null unless the organization is in shadow sync.
+  const { data: legacy } = useQuery({ queryKey: ['import-legacy'], queryFn: () => get<LegacyImportsAnswer>('/import/legacy') });
   // The job this page saw waiting or running: only its finish refreshes every screen.
   const watched = useRef<string | null>(null);
   useEffect(() => { if (job && (job.status === 'Queued' || job.status === 'Running')) watched.current = job.id; }, [job?.id, job?.status]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -252,7 +338,8 @@ export function ImportSettings() {
           </Group>
         </Card>
       )}
-      <LegacyImportsList items={legacy} />
+      <ShadowSyncCard shadow={legacy?.shadow} jobs={legacy?.jobs} timeZone={me?.tenant.settings.timeZone} />
+      <LegacyImportsList items={legacy?.jobs} />
       <Card withBorder p={0}>
         <Title order={5} p="md">{t('import.history')}</Title>
         <DataTable minHeight={120} fetching={historyLoading} records={history ?? []} noRecordsText={t('import.noHistory')}

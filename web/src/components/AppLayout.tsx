@@ -192,7 +192,7 @@ export function AppLayout() {
       </AppShell.Navbar>
       <AppShell.Main data-help-crop="main">
         <SupportLine support={me?.support} names={alerts?.supportVisits ?? me?.supportVisits} />
-        <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} />
+        <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} timeZone={me?.tenant.settings.timeZone} />
         <TwoStepNudge />
         {!online && (
           <Alert color="orange" icon={<IconCloudOff size={18} />} mb="md" title={t('offline.title')}>

@@ -13,6 +13,8 @@ public static class PeopleEndpoints
     /// <param name="NameAr">0.28.0: the Arabic name, for the lists that have one (symptoms, causes, remedies, cancel reasons); left out = kept, blank = cleared.</param>
     /// <param name="IsCatchAll">0.31.0: the catch-all tick, for the symptom, cause and remedy lists; left out = kept.</param>
     public sealed record LookupInput(string Code, string Name, string? Color, bool IsActive = true, string? NameAr = null, bool? IsCatchAll = null);
+    /// <summary>0.45.0: the login a person is linked to (null unlinks); the one change to an employee that a client in shadow sync may make.</summary>
+    public sealed record EmployeeLoginInput(Guid? UserId);
     public sealed record EmployeeInput(string Code, string FullName, string? JobTitle, string? Email, string? Phone, List<Guid>? TradeIds, List<Guid>? SiteIds,
         decimal? HourlyRate, decimal? OvertimeRate, bool IsContractor, string? Company, Guid? UserId, string? Notes, bool IsActive = true, string? RowVersion = null,
         List<WorkingDay>? WorkingHours = null, Guid? CompanyId = null);
@@ -84,6 +86,19 @@ public static class PeopleEndpoints
             return Results.Ok(new { e.Id });
         }).RequirePermission(Permissions.PeopleManage);
 
+        // Links one login to one employee (0.45.0), the only change to an employee a client in shadow sync may make (SubscriptionGate.ShadowAllowed): the
+        // same check as the full edit, so a login already linked to another person is refused.
+        g.MapPut("/{id:guid}/login", async (Guid id, EmployeeLoginInput input, CmmsDbContext db, CancellationToken ct) =>
+        {
+            var e = await db.Employees.FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (e is null) return Results.NotFound();
+            var v = await ValidateLoginAsync(input.UserId, id, db, new Validator(), ct);
+            if (!v.IsValid) return v.Problem();
+            e.UserId = input.UserId;
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        }).RequirePermission(Permissions.PeopleManage);
+
         g.MapDelete("/{id:guid}", async (Guid id, CmmsDbContext db, CancellationToken ct) =>
         {
             var e = await db.Employees.FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -136,7 +151,13 @@ public static class PeopleEndpoints
         if (!string.IsNullOrWhiteSpace(i.Code) && await db.Employees.AnyAsync(e => e.Code == i.Code.Trim() && e.Id != id, ct)) v.Add("code", "Another person already uses this number.");
         var trades = i.TradeIds ?? [];
         if (trades.Count > 0 && await db.Trades.CountAsync(t => trades.Contains(t.Id), ct) != trades.Distinct().Count()) v.Add("tradeIds", "Unknown trade.");
-        if (i.UserId is { } uid)
+        return await ValidateLoginAsync(i.UserId, id, db, v, ct);
+    }
+
+    /// <summary>The login of a person must be one of this organization's people, and not linked to anyone else (shared by the full edit and the login link).</summary>
+    private static async Task<Validator> ValidateLoginAsync(Guid? userId, Guid? id, CmmsDbContext db, Validator v, CancellationToken ct)
+    {
+        if (userId is { } uid)
         {
             if (!await db.Users.People().AnyAsync(u => u.Id == uid && u.TenantId == db.CurrentTenantId, ct)) v.Add("userId", "Unknown user.");
             else if (await db.Employees.AnyAsync(e => e.UserId == uid && e.Id != id, ct)) v.Add("userId", "This login is already linked to another person.");

@@ -28,35 +28,14 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
     /// <summary>The app's options for the test database (scoped: the test keeps <paramref name="scope"/> open while it uses them).</summary>
     private static DbContextOptions<CmmsDbContext> Options(IServiceScope scope) => scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>();
 
-    /// <summary>A new, empty organization to import into, made the way the command line's --create-tenant makes one.</summary>
-    private static async Task<Guid> TenantAsync(DbContextOptions<CmmsDbContext> options, string? adminEmail = null)
-    {
-        var tenantId = Guid.CreateVersion7();
-        await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
-        await TenantProvisioning.CreateAsync(db, new PasswordHasher<AppUser>(), tenantId, "Synthetic Co", "Admin", adminEmail ?? Addr("admin"), AdminPassword, seedCategories: false);
-        // Into setup, as the import machine puts an organization before it imports: the test server's automatic jobs (PM generation, notices)
-        // leave it alone, so only the import writes to it (on CI the PM job once ran mid-test and added 83 activity lines).
-        await db.Tenants.Where(t => t.Id == tenantId).ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow));
-        return tenantId;
-    }
-
-    /// <summary>One import of the 4CSQL database at <paramref name="source"/> into <paramref name="tenantId"/>.</summary>
-    private static async Task<LegacyReport> ImportAsync(string source, DbContextOptions<CmmsDbContext> options, Guid tenantId, int batchSize = ImportBatch.Size,
-        IProgress<LegacyProgress>? progress = null, CancellationToken ct = default)
-    {
-        await using var legacy = new SqlConnection(source);
-        await legacy.OpenAsync(ct);
-        return await LegacyImporter.RunAsync(legacy, options, tenantId, new LegacyImportOptions("Test import", batchSize), progress, ct);
-    }
-
     /// <summary>Builds the synthetic database, imports it into a new organization and drops it again.</summary>
     private static async Task<(Guid Tenant, LegacyReport Report)> ImportAsync(DbContextOptions<CmmsDbContext> options, IProgress<LegacyProgress>? progress = null)
     {
-        var tenantId = await TenantAsync(options);
+        var tenantId = await LegacyKit.TenantAsync(options);
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            return (tenantId, await ImportAsync(source, options, tenantId, progress: progress));
+            return (tenantId, await LegacyKit.ImportAsync(source, options, tenantId, progress: progress));
         }
         finally
         {
@@ -173,7 +152,7 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.Equal(150, report.Counts["Work request"].Created);
         Assert.Equal("6.108.1.1", report.LegacyVersion);
         // Every table and column the importer reads is there, so no query was skipped.
-        Assert.DoesNotContain(report.Warnings, w => w.Contains("Legacy query skipped"));
+        Assert.DoesNotContain(report.Warnings, w => w.StartsWith("Legacy query of ", StringComparison.Ordinal));
         // The round across both sites became one schedule per site.
         Assert.Contains(report.Warnings, w => w.Contains("its assets are in 2 sites"));
 
@@ -211,11 +190,12 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         foreach (var p in progress.Seen)
             if (stages.Count == 0 || stages[^1] != p.Stage) stages.Add(p.Stage);
         Assert.Equal(["Reading 4CSQL", "Sites and locations", "Assets", "Transfers", "People and requests", "Work orders", "Work order details",
-            "PM", "PM steps", "Parts and stock", "PM parts", "Lists"], LegacyImporter.Stages);
-        Assert.Equal(LegacyImporter.Stages, stages);
+            "PM", "PM steps", "Parts and stock", "PM parts", "Lists", "Removing what 4CSQL no longer has"], LegacyImporter.Stages);
+        // A normal import goes through every stage but a mirror sync's last one (0.45.0).
+        Assert.Equal(LegacyImporter.Stages.SkipLast(1), stages);
         Assert.All(progress.Seen, p =>
         {
-            Assert.Equal(12, p.Steps);
+            Assert.Equal(13, p.Steps);
             Assert.Equal(LegacyImporter.Stages[p.Step - 1], p.Stage);
             Assert.True(p.Done >= 0 && (p.Total == 0 || p.Done <= p.Total), $"{p.Stage}: {p.Done} of {p.Total}");
         });
@@ -228,14 +208,14 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         using var scope = fx.Factory!.Services.CreateScope();
-        var tenantId = await TenantAsync(Options(scope));
+        var tenantId = await LegacyKit.TenantAsync(Options(scope));
         var saves = new SaveCounter();
         var statements = new StatementCounter();
         var counted = new DbContextOptionsBuilder<CmmsDbContext>(Options(scope)).AddInterceptors(saves, statements).Options;
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            var report = await ImportAsync(source, counted, tenantId, batchSize: 50);
+            var report = await LegacyKit.ImportAsync(source, counted, tenantId, o: new LegacyImportOptions("Test import", 50));
             Assert.Equal(300, report.Counts["Work order"].Created);
         }
         finally
@@ -267,8 +247,8 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
-        var mine = await TenantAsync(options);
-        var other = await TenantAsync(options);
+        var mine = await LegacyKit.TenantAsync(options);
+        var other = await LegacyKit.TenantAsync(options);
         var day = new DateOnly(2025, 3, 1);
         foreach (var tenant in new[] { mine, other })
         {
@@ -308,16 +288,16 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             // A round work order's assets are one group: a re-run takes a round work order with any of them to have them all. With batches
             // of 1, its 2 assets are more than a batch, so they are saved in one save; the import is stopped right after it.
-            var stopped = await TenantAsync(options);
+            var stopped = await LegacyKit.TenantAsync(options);
             using var stop = new CancellationTokenSource();
             var stopping = new DbContextOptionsBuilder<CmmsDbContext>(options).AddInterceptors(new StopAfterSaveOf<WorkOrderAsset>(stop)).Options;
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ImportAsync(source, stopping, stopped, batchSize: 1, ct: stop.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => LegacyKit.ImportAsync(source, stopping, stopped, o: new LegacyImportOptions("Test import", 1), ct: stop.Token));
             Assert.Equal(2, (await CountsAsync(options, stopped))["WorkOrderAsset"]);
 
             // Run again: it ends as one clean run, whose report says which groups were bigger than a batch (kind and size, no record numbers).
-            await ImportAsync(source, options, stopped);
-            var clean = await TenantAsync(options);
-            var report = await ImportAsync(source, options, clean, batchSize: 1);
+            await LegacyKit.ImportAsync(source, options, stopped);
+            var clean = await LegacyKit.TenantAsync(options);
+            var report = await LegacyKit.ImportAsync(source, options, clean, o: new LegacyImportOptions("Test import", 1));
             Assert.Equal(3, report.Warnings.Count(w => w == "Assets of one round work order: 2 rows, more than one save's 1, were saved together."));
             Assert.Equal(await CountsAsync(options, clean), await CountsAsync(options, stopped));
         }
@@ -338,9 +318,9 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             // 0.37.0 CI: another test server started mid-import, its due-time pass gave the imported work orders their due time and so
             // changed their row versions, and the import's next save of a work order failed as "changed since loaded".
-            var tenantId = await TenantAsync(options);
+            var tenantId = await LegacyKit.TenantAsync(options);
             var busy = new DbContextOptionsBuilder<CmmsDbContext>(options).AddInterceptors(new DuePassAfterSaveOf<WorkOrderStatusChange>(options)).Options;
-            await ImportAsync(source, busy, tenantId, batchSize: 1);
+            await LegacyKit.ImportAsync(source, busy, tenantId, o: new LegacyImportOptions("Test import", 1));
 
             // The import finished and gave its own due dates their due time when it ended.
             await using var check = new CmmsDbContext(options, new FixedTenantContext(null));
@@ -363,10 +343,10 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         try
         {
             // Stopped part-way through the work orders' details, after their first batch was saved.
-            var stopped = await TenantAsync(options);
+            var stopped = await LegacyKit.TenantAsync(options);
             using var stop = new CancellationTokenSource();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                ImportAsync(source, options, stopped, batchSize: 50, progress: new StopIn("Work order details", stop), ct: stop.Token));
+                LegacyKit.ImportAsync(source, options, stopped, o: new LegacyImportOptions("Test import", 50), progress: new StopIn("Work order details", stop), ct: stop.Token));
             // What was saved stays: every work order, and some of their details but not all.
             var partial = await CountsAsync(options, stopped);
             Assert.Equal(300, partial["WorkOrder"]);
@@ -374,9 +354,9 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.False(partial.ContainsKey("WorkOrderLabor"));
 
             // Run again into the same organization: it ends exactly as one clean run into another.
-            await ImportAsync(source, options, stopped, batchSize: 50);
-            var clean = await TenantAsync(options);
-            await ImportAsync(source, options, clean);
+            await LegacyKit.ImportAsync(source, options, stopped, o: new LegacyImportOptions("Test import", 50));
+            var clean = await LegacyKit.TenantAsync(options);
+            await LegacyKit.ImportAsync(source, options, clean);
 
             Assert.Equal(await CountsAsync(options, clean), await CountsAsync(options, stopped));
         }
@@ -395,10 +375,10 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            var tenantId = await TenantAsync(options);
-            var first = await ImportAsync(source, options, tenantId);
+            var tenantId = await LegacyKit.TenantAsync(options);
+            var first = await LegacyKit.ImportAsync(source, options, tenantId);
             var before = await CountsAsync(options, tenantId);
-            var again = await ImportAsync(source, options, tenantId);
+            var again = await LegacyKit.ImportAsync(source, options, tenantId);
             var after = await CountsAsync(options, tenantId);
 
             // The second run added only its own activity line.
@@ -422,12 +402,12 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
-        var tenantId = await TenantAsync(options);
+        var tenantId = await LegacyKit.TenantAsync(options);
         var started = DateTimeOffset.UtcNow;
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            await ImportAsync(source, options, tenantId);
+            await LegacyKit.ImportAsync(source, options, tenantId);
         }
         finally
         {
@@ -451,11 +431,11 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
         var email = Addr("admin");
-        var tenantId = await TenantAsync(options, email);
+        var tenantId = await LegacyKit.TenantAsync(options, email);
         var source = await Synthetic4Csql.CreateAsync(Sql);
         try
         {
-            await ImportAsync(source, options, tenantId);
+            await LegacyKit.ImportAsync(source, options, tenantId);
         }
         finally
         {

@@ -100,7 +100,7 @@ export type Me = {
   /** The home page cards of all the person's roles and the menu items they hide (0.22.0). */
   home?: { cards: HomeCard[]; hiddenModules: string[] };
   /** The organization's subscription (0.29.4); the app shows a banner while it is read-only. */
-  subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null; setup?: boolean };
+  subscription?: { state: string; endsOn: string | null; readOnlyUntil: string | null; setup?: boolean; shadow?: boolean; lastCopyAt?: string | null; practice?: boolean };
   /** 0.30.1: set only on a CWorks operator's own support session. */
   support?: Support | null;
   /** 0.30.1: the operators of CWorks support visits open in this organization now (everyone signed in gets it). */
@@ -805,10 +805,17 @@ export type SheetResult = { sheet: string; new: number; changed: number; unchang
 export type ImportResult = { saved: boolean; sheets: SheetResult[]; newLookups: string[]; notes: string[]; stopped: string | null };
 /** A check or import running in the background (0.26.0). `result` comes with one job, not in the history list. */
 /** A 4CSQL import CWorks ran into this organization (0.29.7), as `/import/legacy` lists it; only a first slice of the warnings comes with it. */
+export type LegacyComparisonRow = { key: string; source: number; cmx: number; matches: boolean };
+/** A kind whose removals a sync held back, and why (0.45.0). */
+export type LegacyHeld = { kind: string; wouldRemove: number; reason: 'skipped' | 'empty' | 'tooMany' | 'inUse' };
 export type LegacyImport = {
-  id: string; status: 'Done' | 'Failed' | 'Stopped'; startedBy: string; startedAt: string; finishedAt: string | null;
-  counts: Record<string, { created: number; updated: number }>; warnings: string[]; warningCount: number;
+  id: string; kind: 'Import' | 'Sync'; status: 'Done' | 'Failed' | 'Stopped'; startedBy: string; startedAt: string; finishedAt: string | null;
+  counts: Record<string, { created: number; updated: number; removed?: number }>; warnings: string[]; warningCount: number;
+  /** A sync's report (0.45.0): 4CSQL's count next to CMX's for twelve keys, the parts whose stock differs, and what was removed and held back. */
+  comparison: LegacyComparisonRow[]; stockDiffCount: number; removed: number; held: LegacyHeld[];
 };
+/** `GET /import/legacy` (0.45.0): shadow is null unless the organization is in shadow sync. */
+export type LegacyImportsAnswer = { shadow: { since: string; lastCopyAt: string | null } | null; jobs: LegacyImport[] };
 export type ImportJob = {
   id: string; save: boolean; status: 'Queued' | 'Running' | 'Done' | 'Failed'; fileName: string; userName?: string | null;
   createdAt: string; startedAt?: string | null; finishedAt?: string | null; sheet?: string | null; rowsDone: number; rowsTotal: number;

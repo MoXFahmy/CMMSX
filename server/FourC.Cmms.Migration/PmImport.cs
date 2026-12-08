@@ -10,10 +10,20 @@ namespace FourC.Cmms.Migration;
 /// <summary>
 /// Imports PM tasks (checklists), time and meter schedules, multiple-PM rules, meters, readings and links PM work orders.
 /// The "PM" stage: it saves in batches (0.29.7) and lets go of everything at its end.
+/// <para>
+/// A mirror sync (0.45.0) follows 4CSQL. Schedules take 4CSQL's timing, dates and counters, as an import does, and the Remove stage removes
+/// those 4CSQL deleted: a round split by site is seen part by part, and every part of a round this run could not rebuild (its task or assets
+/// not found, or the round column not read) is seen as it is. A task's steps are matched with 4CSQL's by sequence (R19): a matched step takes
+/// 4CSQL's text and keeps what only CMX holds, one 4CSQL no longer has is marked doomed, and a new one waits for the Remove stage (R15).
+/// A reading follows 4CSQL's meter, value and date.
+/// </para>
 /// </summary>
 static class PmImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b,
+    /// <summary>The most keys one query of a mirror sync lists (SQL Server takes at most 2,100 parameters).</summary>
+    private const int MirrorPage = 1000;
+
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b, MirrorBook book,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber,
         Func<string?, string?, Location?> section)
     {
@@ -54,12 +64,23 @@ static class PmImport
         var taskByCode = new Dictionary<string, PmTask>(ci);
         foreach (var t in tasks) taskByCode.TryAdd(t.Code, t);
         var steps = w.ChecklistSteps.GroupBy(s => K(s.ChecklistNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(s => s.SeqNo).ThenBy(s => s.ElementId).ToList(), ci);
+        foreach (var st in w.ChecklistSteps) book.Seen("PM step", $"pmstep:{st.ElementId}"); // before any rule below leaves one out
+        // A mirror sync's steps of a task by 4CSQL's sequence (R19): its SeqNo when each step has its own (as 4CSQL numbers them), else its
+        // place in 4CSQL's order, as an import numbers them.
+        List<(int Seq, string Text)> StepSet(string code)
+        {
+            var list = (steps.GetValueOrDefault(code) ?? []).Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)).ToList();
+            var bySeqNo = list.All(s => s.SeqNo is > 0 and <= int.MaxValue) && list.Select(s => s.SeqNo).Distinct().Count() == list.Count;
+            return list.Select((s, i) => (bySeqNo ? (int)s.SeqNo!.Value : i + 1, Trunc(s.TaskDesc!.Trim(), 2000)!)).ToList();
+        }
+        var stepSets = new Dictionary<Guid, (PmTask Task, List<(int Seq, string Text)> Want)>(); // a mirror sync: the tasks 4CSQL lists, with its steps
         foreach (var c in w.Checklists.Where(c => !string.IsNullOrWhiteSpace(c.ChecklistNo)))
         {
             var code = Trunc(K(c.ChecklistNo), 50)!;
+            book.Seen("PM task", $"pmtask:{code}");
             var isNew = !taskByCode.TryGetValue(code, out var task);
-            // A new task's steps are saved with it (a re-run adds steps only to a new task).
-            var rows = 1 + (isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count(s => !string.IsNullOrWhiteSpace(s.TaskDesc)) : 0);
+            // A new task's steps are saved with it (a re-run adds steps only to a new task). A mirror sync compares every task's steps below.
+            var rows = 1 + (!book.Mirror && isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count(s => !string.IsNullOrWhiteSpace(s.TaskDesc)) : 0);
             await b.StartGroupAsync(rows, "A new PM task and its steps");
             if (isNew) { task = new PmTask { Code = code, Name = "" }; db.PmTasks.Add(task); taskByCode[code] = task; report.Created("PM task"); }
             else report.Updated("PM task");
@@ -67,7 +88,8 @@ static class PmImport
             task!.Name = name; task.Description = rest ?? (string.IsNullOrWhiteSpace(c.Tasks) ? null : Trunc(c.Tasks.Trim(), 8000));
             task.EstimatedHours = c.EstimatedLaborHours is > 0 and < 100000 ? Math.Round((decimal)c.EstimatedLaborHours.Value, 2) : null;
             task.IsActive = Active(c.Active); task.LegacyRef = $"pmtask:{code}";
-            if (isNew && steps.TryGetValue(code, out var list))
+            if (book.Mirror) stepSets.TryAdd(task.Id, (task, StepSet(code)));
+            else if (isNew && steps.TryGetValue(code, out var list))
             {
                 var seq = 0;
                 foreach (var st in list.Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)))
@@ -80,6 +102,42 @@ static class PmImport
             await b.EndGroupAsync();
         }
         await b.FlushAsync();
+        foreach (var (task, want) in stepSets.Values) await MirrorStepsAsync(task, want);
+        await b.FlushAsync();
+        // A mirror sync (R19): a task's steps are matched with 4CSQL's by sequence. A matched step takes 4CSQL's text in place and keeps all
+        // that only CMX holds (Arabic text, type, unit, decimals, measurement point, photo, safety, follow-up); a step whose sequence 4CSQL no
+        // longer has (or a second step with one sequence) is marked doomed; a sequence new in 4CSQL waits for the Remove stage (R15).
+        async Task MirrorStepsAsync(PmTask task, List<(int Seq, string Text)> want)
+        {
+            var have = task.Steps.OrderBy(s => s.Sequence).ThenBy(s => s.Id).ToList();
+            book.Managed("PM step", have.Count);
+            var texts = want.ToDictionary(x => x.Seq, x => x.Text);
+            var matched = new HashSet<int>();
+            foreach (var step in have)
+            {
+                if (!texts.TryGetValue(step.Sequence, out var text) || !matched.Add(step.Sequence)) { book.Doomed("PM step", step); continue; }
+                if (step.Description == text) continue;
+                b.Track(step);
+                step.Description = text;
+                report.Updated("PM step");
+                await b.KeepAsync();
+            }
+            var missing = want.Where(x => !matched.Contains(x.Seq)).ToList();
+            if (missing.Count == 0) return;
+            var taskId = task.Id;
+            book.Pending("PM step", missing.Count, async () =>
+            {
+                await b.StartGroupAsync(missing.Count, "A PM task's steps");
+                foreach (var (seq, text) in missing)
+                {
+                    var step = new PmTaskStep { PmTaskId = taskId, Sequence = seq, Description = text };
+                    db.PmTaskSteps.Add(step);
+                    report.Created("PM step");
+                    await b.ReleaseAsync(step);
+                }
+                await b.EndGroupAsync();
+            });
+        }
 
         // ---------- Meters (legacy pmmeters combine the meter and its PM) ----------
         var meters = await db.Meters.IgnoreQueryFilters().Where(m => m.TenantId == tenantId && !m.IsDeleted).ToListAsync(ct);
@@ -88,6 +146,7 @@ static class PmImport
         var lastReading = w.Readings.Where(r => r.Reading is not null).GroupBy(r => K(r.MeterNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Date).Last(), ci);
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {
+            book.Seen("Meter", $"meter:{Trunc(K(lm.MeterNo), 50)}");
             if (string.IsNullOrWhiteSpace(lm.AssetNo) || !assetByNumber.TryGetValue(K(lm.AssetNo), out var asset)) { report.Warn($"Meter {lm.MeterNo}: asset '{lm.AssetNo}' not found, skipped."); continue; }
             var code = Trunc(K(lm.MeterNo), 50)!;
             if (!meterByCode.TryGetValue(code, out var meter)) { meter = new Meter { Code = code, Name = "", Unit = "" }; db.Meters.Add(meter); meterByCode[code] = meter; report.Created("Meter"); }
@@ -100,15 +159,51 @@ static class PmImport
             await b.KeepAsync();
         }
         await b.FlushAsync();
-        var existingReadings = (await db.MeterReadings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.LegacyRef != null).Select(r => r.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
-        foreach (var r in w.Readings)
+        static DateTimeOffset? ReadAt(DateTime? d) => d is { } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
+        if (!book.Mirror)
         {
-            if (r.Reading is null || !meterByCode.TryGetValue(K(r.MeterNo), out var meter) || !existingReadings.Add($"reading:{r.ReadingID}")) continue;
-            var reading = new MeterReading { TenantId = tenantId, MeterId = meter.Id, Value = Dec(r.Reading) ?? 0, Source = ReadingSource.Import, LegacyRef = $"reading:{r.ReadingID}",
-                ReadAt = r.Date is { } d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : DateTimeOffset.UtcNow };
-            db.MeterReadings.Add(reading);
-            report.Created("Meter reading");
-            await b.ReleaseAsync(reading);
+            var existingReadings = (await db.MeterReadings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.LegacyRef != null).Select(r => r.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
+            foreach (var r in w.Readings)
+            {
+                book.Seen("Meter reading", $"reading:{r.ReadingID}");
+                if (r.Reading is null || !meterByCode.TryGetValue(K(r.MeterNo), out var meter) || !existingReadings.Add($"reading:{r.ReadingID}")) continue;
+                var reading = new MeterReading { TenantId = tenantId, MeterId = meter.Id, Value = Dec(r.Reading) ?? 0, Source = ReadingSource.Import, LegacyRef = $"reading:{r.ReadingID}",
+                    ReadAt = ReadAt(r.Date) ?? DateTimeOffset.UtcNow };
+                db.MeterReadings.Add(reading);
+                report.Created("Meter reading");
+                await b.ReleaseAsync(reading);
+            }
+        }
+        else
+        {
+            // A mirror sync: a reading CMX has follows 4CSQL's meter, value and date (a date 4CSQL doesn't give keeps CMX's); a new one is added.
+            // Compared a page of keys per query, read untracked, and tracked again only when it changes.
+            foreach (var r in w.Readings) book.Seen("Meter reading", $"reading:{r.ReadingID}");
+            foreach (var page in w.Readings.Where(r => r.Reading is not null && meterByCode.ContainsKey(K(r.MeterNo))).DistinctBy(r => r.ReadingID).Chunk(MirrorPage))
+            {
+                var keys = page.Select(r => $"reading:{r.ReadingID}").ToArray();
+                var have = (await db.MeterReadings.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && keys.Contains(x.LegacyRef!)).ToListAsync(ct))
+                    .GroupBy(x => x.LegacyRef!, ci).ToDictionary(g => g.Key, g => g.First(), ci);
+                foreach (var r in page)
+                {
+                    var key = $"reading:{r.ReadingID}";
+                    var (meterId, value, at) = (meterByCode[K(r.MeterNo)].Id, Dec(r.Reading) ?? 0, ReadAt(r.Date));
+                    if (!have.TryGetValue(key, out var reading))
+                    {
+                        reading = new MeterReading { TenantId = tenantId, MeterId = meterId, Value = value, Source = ReadingSource.Import, LegacyRef = key, ReadAt = at ?? DateTimeOffset.UtcNow };
+                        db.MeterReadings.Add(reading);
+                        report.Created("Meter reading");
+                    }
+                    else if (reading.MeterId != meterId || reading.Value != value || (at is { } t && reading.ReadAt != t))
+                    {
+                        b.Track(reading);
+                        (reading.MeterId, reading.Value, reading.ReadAt) = (meterId, value, at ?? reading.ReadAt);
+                        report.Updated("Meter reading");
+                    }
+                    else continue;
+                    await b.ReleaseAsync(reading);
+                }
+            }
         }
         await b.FlushAsync();
 
@@ -140,6 +235,7 @@ static class PmImport
             if (!schedByCode.TryGetValue(code, out var s)) { s = new PmSchedule { Code = code, Name = "" }; db.PmSchedules.Add(s); schedByCode[code] = s; report.Created("PM schedule"); }
             else report.Updated("PM schedule");
             s.LegacyRef = legacyRef;
+            book.Made("PM schedule", legacyRef);
             return s;
         }
         // Timing, task, multiple-PM rules: the same for single-target schedules and rounds.
@@ -175,16 +271,36 @@ static class PmImport
                 else existing.EveryNth = nth;
             }
         }
+        // The parts of the rounds split by site (pm:{PMNo}@{site}), by PM. A round this run can't rebuild (its task or all its assets not found,
+        // or the round column not read) has each part it had seen as it is, so a sync keeps them; one it rebuilds sees the parts it makes.
+        var splitRefs = schedules.Select(s => s.LegacyRef).OfType<string>().Where(r => r.StartsWith("pm:", StringComparison.OrdinalIgnoreCase) && r.Contains('@'))
+            .GroupBy(r => r[3..r.LastIndexOf('@')], ci).ToDictionary(g => g.Key, g => g.ToList(), ci);
+        void SeeSplits(string pmNo)
+        {
+            foreach (var r in splitRefs.GetValueOrDefault(pmNo) ?? [])
+            {
+                book.Seen("PM schedule", r);
+                book.Made("PM schedule", r); // the part stays as it is, standing for 4CSQL's round
+            }
+        }
+        var roundsUnknown = w.Skipped.Contains("pmschedule.ismultipleasset");
         foreach (var p in w.PmSchedules.Where(p => !string.IsNullOrWhiteSpace(p.PMNo)))
         {
-            if (string.IsNullOrWhiteSpace(p.ChecklistNo) || !taskByCode.TryGetValue(K(p.ChecklistNo), out var task)) { report.Warn($"PM {p.PMNo}: PM task '{p.ChecklistNo}' not found, skipped."); continue; }
+            book.Seen("PM schedule", $"pm:{K(p.PMNo)}");
+            if (string.IsNullOrWhiteSpace(p.ChecklistNo) || !taskByCode.TryGetValue(K(p.ChecklistNo), out var task))
+            {
+                SeeSplits(K(p.PMNo));
+                report.Warn($"PM {p.PMNo}: PM task '{p.ChecklistNo}' not found, skipped.");
+                continue;
+            }
+            if (roundsUnknown) SeeSplits(K(p.PMNo)); // which PMs are rounds is unknown: a part of a round may be read as a single PM below
             if (w.MultiAssetPmNos.Contains(K(p.PMNo)))
             {
                 // A round (multi-asset PM): one work order per cycle covering the listed assets, in order.
                 var listed = w.PmScheduleAssets.Where(a => ci.Equals(K(a.PMNo), K(p.PMNo))).OrderBy(a => a.SeqNo ?? 0).Select(a => K(a.AssetNo)).Where(a => a.Length > 0).Distinct(ci).ToList();
                 var known = listed.Where(a => assetByNumber.ContainsKey(a)).ToList();
                 if (known.Count < listed.Count) report.Warn($"PM {p.PMNo}: {listed.Count - known.Count} of its {listed.Count} assets were not found and are left out.");
-                if (known.Count == 0) { report.Warn($"PM {p.PMNo}: none of its assets were found, skipped."); continue; }
+                if (known.Count == 0) { SeeSplits(K(p.PMNo)); report.Warn($"PM {p.PMNo}: none of its assets were found, skipped."); continue; }
                 var splits = RoundImport.SplitBySite(Trunc(K(p.PMNo), 50)!, known.Select(a => (a, siteCodeById.GetValueOrDefault(assetByNumber[a].SiteId) ?? "")).ToList());
                 if (splits.Count > 1) report.Warn($"PM {p.PMNo}: its assets are in {splits.Count} sites; imported as {string.Join(", ", splits.Select(x => x.Code))}.");
                 var parts = new List<PmSchedule>();
@@ -194,7 +310,9 @@ static class PmImport
                     var rows = Rows(part.Code, p, part.AssetNos.Count);
                     await b.StartGroupAsync(rows, "A PM round, its rules and its assets");
                     anyNew |= !schedByCode.ContainsKey(part.Code);
-                    var rs = Upsert(part.Code, splits.Count == 1 ? $"pm:{K(p.PMNo)}" : $"pm:{K(p.PMNo)}@{part.SiteCode}");
+                    var partRef = splits.Count == 1 ? $"pm:{K(p.PMNo)}" : $"pm:{K(p.PMNo)}@{part.SiteCode}";
+                    book.Seen("PM schedule", partRef);
+                    var rs = Upsert(part.Code, partRef);
                     rs.SiteId = assetByNumber[part.AssetNos[0]].SiteId; rs.LocationId = null; rs.AssetId = null;
                     var ids = part.AssetNos.Select(a => assetByNumber[a].Id).ToList();
                     rs.Assets.RemoveAll(x => !ids.Contains(x.AssetId));
@@ -227,6 +345,7 @@ static class PmImport
         }
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {
+            book.Seen("PM schedule", $"meterpm:{Trunc(K(lm.MeterNo), 50)}");
             if (!meterByCode.TryGetValue(K(lm.MeterNo), out var meter)) continue;
             var taskCode = new[] { lm.PMIncTaskNo, lm.PMLowTaskNo, lm.PMUppTaskNo }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
             if (taskCode is null || !taskByCode.TryGetValue(K(taskCode), out var task)) { report.Warn($"Meter {lm.MeterNo}: no PM task found, meter imported without a schedule."); continue; }

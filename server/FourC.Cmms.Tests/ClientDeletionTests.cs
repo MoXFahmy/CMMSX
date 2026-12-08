@@ -259,6 +259,8 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
                 TenantId = org.Tenant, WorkOrderId = wo, EmployeeId = Guid.NewGuid(), EmployeeName = "Check In Tech", At = DateTimeOffset.UtcNow, DistanceM = 80, AccuracyM = 12,
                 Near = true, PointSource = FourC.Cmms.Core.Maps.MapPointSource.Asset, CreatedAt = DateTimeOffset.UtcNow,
             });
+            // 0.45.0: the client's live 4CSQL link row (its secret lives elsewhere) is a row of its own that the deletion must carry.
+            db.LegacyLinks.Add(new FourC.Cmms.Core.Imports.LegacyLink { TenantId = org.Tenant, SecretName = $"cmms/legacy-link/{org.Tenant}", SavedBy = "Op", SavedAt = DateTimeOffset.UtcNow });
             db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "WorkOrder", EntityId = wo, FileName = "y.bin", ContentType = "application/octet-stream", StorageKey = $"{org.Tenant:N}/../{climbedTo}" });
             return db.SaveChangesAsync();
         });
@@ -270,6 +272,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
 
         var before = await RowsOfAsync(org.Tenant);
         Assert.True(before.Count > 50, $"only {before.Count} tenant tables found");
+        Assert.Equal(1, before["FourC.Cmms.Core.Imports.LegacyLink"]);
         Assert.True(before.Count(kv => kv.Value > 0) >= 8, string.Join(", ", before.Where(kv => kv.Value > 0).Select(kv => kv.Key)));
         var linkedBefore = await LinkedRowsAsync(org.Tenant, other.Tenant);
         Assert.True(linkedBefore.Count(kv => kv.Value.Of[0] > 0) >= 1, "no rows without a TenantId of the organization");
@@ -355,6 +358,61 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
         // And the client is no longer a client.
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"/api/operator/clients/{org.Tenant}")).StatusCode);
         Assert.DoesNotContain((await Ok(await owner.GetAsync("/api/operator/clients"))).EnumerateArray(), c => Id(c) == org.Tenant);
+    }
+
+    /// <summary>0.45.0: a deleted client's own link secret goes before its rows, with the practice copies that shared it; a copy's deletion leaves the owner's secret.</summary>
+    [SkippableFact]
+    public async Task Deleting_a_client_deletes_its_secret()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await OwnerAsync();
+        var secrets = fx.Factory!.Services.GetRequiredService<ILegacyLinkSecrets>();
+        var details = new LegacyLinkDetails("10.9.8.7", 1433, "FourC", "ofoq_ro", "S3cret;x");
+        async Task<(Loop.Org Org, string Secret)> LinkedAsync()
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            var secret = await secrets.SaveAsync(org.Tenant, details, CancellationToken.None);
+            await DbAsync(fx, db => { db.LegacyLinks.Add(new LegacyLink { TenantId = org.Tenant, SecretName = secret, SavedBy = "Op", SavedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(); });
+            return (org, secret);
+        }
+        async Task<Loop.Org> SharingAsync(string secret, Guid from)
+        {
+            var org = await OrgAsync(fx, emailOn: false);
+            await DbAsync(fx, db => { db.LegacyLinks.Add(new LegacyLink { TenantId = org.Tenant, SecretName = secret, SharedFromTenantId = from, SavedBy = "Op", SavedAt = DateTimeOffset.UtcNow }); return db.SaveChangesAsync(); });
+            return org;
+        }
+        Task<bool> HasLinkAsync(Guid tenant) => DbAsync(fx, db => db.LegacyLinks.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenant));
+
+        var (gone, goneSecret) = await LinkedAsync();
+        var copy = await SharingAsync(goneSecret, gone.Tenant);
+        var (other, otherSecret) = await LinkedAsync(); // a client that stays, with its own secret
+        Assert.NotNull(await secrets.ReadAsync(goneSecret, CancellationToken.None));
+
+        await SuspendAsync(owner, gone.Tenant);
+        await DeletedAsync(await DeleteAsync(owner, gone.Tenant, Name, "Contract over"));
+
+        // Its secret, its row and the row of the copy that shared it are gone; the other client's are not.
+        Assert.Null(await secrets.ReadAsync(goneSecret, CancellationToken.None));
+        Assert.False(await HasLinkAsync(gone.Tenant));
+        Assert.False(await HasLinkAsync(copy.Tenant));
+        Assert.True(await TenantExistsAsync(copy.Tenant));
+        Assert.NotNull(await secrets.ReadAsync(otherSecret, CancellationToken.None));
+        Assert.True(await HasLinkAsync(other.Tenant));
+
+        // Deleting a copy leaves the secret it shared.
+        var (keeper, keeperSecret) = await LinkedAsync();
+        var practice = await SharingAsync(keeperSecret, keeper.Tenant);
+        await SuspendAsync(owner, practice.Tenant);
+        await DeletedAsync(await DeleteAsync(owner, practice.Tenant, Name, "Practice over"));
+        Assert.False(await HasLinkAsync(practice.Tenant));
+        Assert.NotNull(await secrets.ReadAsync(keeperSecret, CancellationToken.None));
+        Assert.True(await HasLinkAsync(keeper.Tenant));
+        // A secret that is already gone (an earlier run got that far) does not stop the deletion.
+        var (late, lateSecret) = await LinkedAsync();
+        await secrets.DeleteAsync(lateSecret, CancellationToken.None);
+        await SuspendAsync(owner, late.Tenant);
+        await DeletedAsync(await DeleteAsync(owner, late.Tenant, Name, "Contract over"));
+        Assert.False(await TenantExistsAsync(late.Tenant));
     }
 
     [SkippableFact]

@@ -142,6 +142,16 @@ describe('api', () => {
     expect(await sendChange(change())).toEqual({ kind: 'paused' });
   });
 
+  it('a change refused in shadow mode is rejected, not paused (0.45.0)', async () => {
+    const shadow = { status: 423, headers: { 'X-Subscription': 'shadow' } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ title: 'Changes open in CMX on switch day. Keep working in 4CSQL for now.', status: 423, code: 'organization-shadow' }), shadow));
+    const r = await sendChange(change());
+    expect(r).toEqual({ kind: 'rejected', message: 'Changes open in CMX on switch day. Keep working in 4CSQL for now.' });
+    expect(r.kind).not.toBe('paused');
+    // A photo upload is the same.
+    expect(await sendChange(change({ fileKey: 'f1', payload: { kind: 'photo' } }), new Blob(['x']))).toMatchObject({ kind: 'rejected' });
+  });
+
   it('who is signed in also carries the subscription, for the read-only banner (0.29.4)', async () => {
     const subscription = { state: 'ReadOnly', endsOn: '2027-03-01', readOnlyUntil: '2027-03-15' };
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user: { id: 'u1', fullName: 'Ann' }, employeeId: 'e1', subscription }), { status: 200 }));

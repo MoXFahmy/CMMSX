@@ -331,6 +331,17 @@ The phone has its own help, in English and Arabic, and it works without signal.
 
 How the guides are written, checked and photographed: [HELP.md](HELP.md).
 
+## Shadow sync (0.45.0)
+
+While CWorks keeps a client's data in step with 4CSQL every night (see [SHADOW_SYNC.md](SHADOW_SYNC.md)), the client's data comes from 4CSQL
+and the phone app is **look-only**. Jobs, assets, parts and stock show as usual, and the copy on the phone refreshes as always; a **change**
+(starting a job, ticking a step, hours, comments, photos, readings, completing, requesting parts, creating a work order) is refused at once
+with "Changes open in CMX on switch day. Keep working in 4CSQL for now." (Arabic: "ستُتاح التعديلات في CMX يوم الانتقال. واصل العمل في 4CSQL حالياً.").
+**Nothing waits in the offline queue**, so nothing is sent later on switch day on top of work already entered in 4CSQL. This differs from
+the setup stage of a first import (0.29.7), where changes wait and are sent after Go live. The banner on the phone shows when the data was last
+copied. A phone still showing an older copy of the page queues the change first; when it is sent the server refuses it, and it shows on the Sync
+page as refused, with the same words, to be discarded (only the setup stage's answer makes a phone pause and replay a change later). A **practice copy** is a separate organization where changes work normally.
+
 ## QR labels
 
 *Print labels* on the asset list and the parts list (select rows first; selecting needs permission to edit assets or
