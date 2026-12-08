@@ -9,22 +9,81 @@ namespace FourC.Cmms.Migration;
 
 /// <summary>Imports trades, failure codes, employees, work requests and work orders (with assignees, labour,
 /// direct costs, job tasks, notes and status history). Idempotent by LegacyRef / record number; a work order's details by their 4CSQL keys.
-/// Runs in the "People and requests" stage, and starts "Work orders" and "Work order details".</summary>
-static class WorkImport
+/// Runs in the "People and requests" stage, and starts "Work orders" and "Work order details". A mirror sync's details follow 4CSQL
+/// (WorkDetailMirror.cs).</summary>
+static partial class WorkImport
 {
     /// <summary>The author of a work order's 4CSQL notes (one comment per work order): a work order with a comment of theirs has its notes.</summary>
     private const string NotesAuthor = "4CSQL notes";
+
+    private static string K(string? s) => (s ?? "").Trim();
+    private static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
+    private static DateTimeOffset? Utc(DateTime? d) => d is { Year: > 1900 } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
+    private static DateOnly? Day(DateTime? d) => d is { Year: > 1900 } v ? DateOnly.FromDateTime(v) : null;
+    private static decimal Dec(double? v) => v is null || double.IsNaN(v.Value) || double.IsInfinity(v.Value) ? 0 : Math.Round((decimal)v.Value, 2);
+
+    /// <summary>What the detail passes need from the work order pass.</summary>
+    private sealed record DetailContext(CmmsDbContext Db, Guid TenantId, LegacyWork W, LegacyReport Report, ImportProgress Run, ImportBatcher B, MirrorBook Book,
+        IReadOnlyDictionary<string, WorkOrder> WoByNo, IReadOnlyDictionary<string, Employee> EmpByNo,
+        Func<int?, (WorkOrderStatus, HoldReason?)> MapStatus, Func<string?, string?> EmpName)
+    {
+        /// <summary>The work order with this 4CSQL number, if it came from 4CSQL (a work order made in CMX never gets 4CSQL details).</summary>
+        public WorkOrder? Wo(string? no) => !string.IsNullOrWhiteSpace(no) && WoByNo.TryGetValue(K(no), out var x) && x.LegacyRef is not null ? x : null;
+    }
+
+    /// <summary>
+    /// A 4CSQL labour row's hours and rate: overtime is the sum of its four kinds, the normal hours are the salary hours (else the total less the
+    /// overtime), and one rate for both keeps the legacy labour cost.
+    /// </summary>
+    private static (decimal Hours, decimal Overtime, decimal Rate) LabourOf(LLabor l)
+    {
+        var overtime = Dec(l.OverTime1) + Dec(l.OverTime2) + Dec(l.OverTime3) + Dec(l.OverTime4);
+        var normal = l.SalaryHours is > 0 ? Dec(l.SalaryHours) : Math.Max(Dec(l.TotHour) - overtime, 0);
+        var total = normal + overtime;
+        return (normal, overtime, total > 0 ? Math.Round(Dec(l.TotCost) / total, 2) : 0);
+    }
+
+    // The refs a mirror counts the 4CSQL rows of the keyless details by (MirrorBook.SourceCount): their CMX rows keep no key.
+    private static string AssigneeRef(LAssign a) => $"assign:{K(a.WorkorderNo)}|{K(a.EmployeeNo)}";
+    private static string DirectRef(LDirect d) => $"direct:{d.DirectID}";
+    private static string NotesRef(string? workOrderNo) => $"notes:{K(workOrderNo)}";
+
+    private static string? LabourNotes(LLabor l) => Trunc(l.Comment?.Trim(), 2000) is { Length: > 0 } c ? c : null;
+
+    /// <summary>The CMX direct cost of a 4CSQL direct issue row (a row without a date is dated now).</summary>
+    private static WorkOrderCost CostOf(Guid tenantId, Guid workOrderId, LDirect d) => new()
+    {
+        TenantId = tenantId, WorkOrderId = workOrderId, Description = Trunc(string.IsNullOrWhiteSpace(d.StockDesc) ? "Direct issue" : d.StockDesc.Trim(), 500)!,
+        Quantity = d.Qty is > 0 ? (decimal)d.Qty.Value : 1, UnitCost = Math.Max(Dec(d.Price), 0), Vendor = Trunc(d.supplier?.Trim(), 200),
+        Reference = Trunc(new[] { d.PRNo, d.invoicenumber }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim(), 100), CreatedAt = Utc(d.Date) ?? DateTimeOffset.UtcNow,
+    };
+
+    /// <summary>A work order's job tasks with a text, in order, each with its place in the work order's list.</summary>
+    private static IEnumerable<(LJobTask Row, int Sequence)> Ordered(IEnumerable<LJobTask> rows) =>
+        rows.OrderBy(t => t.SeqId).ThenBy(t => t.AutoId).Where(t => !string.IsNullOrWhiteSpace(t.Details)).Select((t, i) => (t, i + 1));
+
+    /// <summary>
+    /// A work order's 4CSQL status rows in order, each with the status it changed from. A row repeating the status before it is no change;
+    /// the history as a whole decides each change's "from".
+    /// </summary>
+    private static IEnumerable<(LStatusAudit Row, WorkOrderStatus? From, WorkOrderStatus To, HoldReason? Hold)> History(IEnumerable<LStatusAudit> rows,
+        Func<int?, (WorkOrderStatus, HoldReason?)> mapStatus)
+    {
+        WorkOrderStatus? prev = null;
+        foreach (var s in rows.OrderBy(s => s.DT).ThenBy(s => s.ID))
+        {
+            var (st, hr) = mapStatus(s.WOStatus);
+            if (prev == st) continue;
+            yield return (s, prev, st, hr);
+            prev = st;
+        }
+    }
 
     public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run, ImportBatcher b, MirrorBook book,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber)
     {
         var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
-        static string K(string? s) => (s ?? "").Trim();
-        static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
-        static DateTimeOffset? Utc(DateTime? d) => d is { Year: > 1900 } v ? new DateTimeOffset(DateTime.SpecifyKind(v, DateTimeKind.Utc)) : null;
-        static DateOnly? Day(DateTime? d) => d is { Year: > 1900 } v ? DateOnly.FromDateTime(v) : null;
-        static decimal Dec(double? v) => v is null || double.IsNaN(v.Value) || double.IsInfinity(v.Value) ? 0 : Math.Round((decimal)v.Value, 2);
 
         run.Expect(w.Employees.Count + w.Requests.Count);
 
@@ -209,10 +268,33 @@ static class WorkImport
         await b.EndAsync();
 
         // ---------- Work order details ----------
-        // Each detail a work order from 4CSQL doesn't have yet, found by its 4CSQL key (0.29.7): a run stopped part-way and run again ends
-        // as one clean run would, and a run with the same backup adds nothing. A detail already there is neither created nor updated.
         run.Start("Work order details", w.Assignments.Count + w.Labor.Count + w.Direct.Count + w.Tasks.Count + w.WorkOrders.Count + w.StatusAudit.Count + raised.Count);
-        WorkOrder? Wo(string? no) => !string.IsNullOrWhiteSpace(no) && woByNo.TryGetValue(K(no), out var x) && x.LegacyRef is not null ? x : null;
+        var details = new DetailContext(db, tenantId, w, report, run, b, book, woByNo, empByNo, MapStatus, EmpName);
+        if (book.Mirror) await MirrorDetailsAsync(details);
+        else await AddDetailsAsync(details);
+        await b.FlushAsync();
+
+        // ---------- Requests raised into work orders: both exist now, so link them both ways ----------
+        foreach (var (wr, no) in raised)
+        {
+            run.Advance();
+            var wo = woByNo[no];
+            if (wr.WorkOrderId != wo.Id) { b.Track(wr); wr.WorkOrderId = wo.Id; await b.ReleaseAsync(wr); }
+            if (wo.WorkRequestId is null) { b.Track(wo); wo.WorkRequestId = wr.Id; await b.ReleaseAsync(wo); } // the first request that raised it
+        }
+        await b.EndAsync();
+    }
+
+    /// <summary>
+    /// Adds each detail a work order from 4CSQL doesn't have yet, found by its 4CSQL key (0.29.7): a run stopped part-way and run again ends
+    /// as one clean run would, and a run with the same backup adds nothing. A detail already there is neither created nor updated.
+    /// </summary>
+    private static async Task AddDetailsAsync(DetailContext ctx)
+    {
+        var (db, tenantId, w, report, run, b, book, _, empByNo, MapStatus, EmpName) = ctx;
+        var ct = b.Token;
+        var ci = StringComparer.OrdinalIgnoreCase;
+        WorkOrder? Wo(string? no) => ctx.Wo(no);
         async Task<HashSet<string>> KeysAsync(IQueryable<string> keys) => (await keys.ToListAsync(ct)).ToHashSet(ci);
         var assigned = (await (from a in db.WorkOrderAssignees.IgnoreQueryFilters() join o in db.WorkOrders.IgnoreQueryFilters() on a.WorkOrderId equals o.Id
                                where o.TenantId == tenantId select new { a.WorkOrderId, a.EmployeeId }).ToListAsync(ct)).Select(a => (a.WorkOrderId, a.EmployeeId)).ToHashSet();
@@ -225,11 +307,12 @@ static class WorkImport
         foreach (var a in w.Assignments) // an assignee is the work order and the employee
         {
             run.Advance();
+            book.Seen("Assignee", AssigneeRef(a));
             if (Wo(a.WorkorderNo) is { } wo && empByNo.TryGetValue(K(a.EmployeeNo), out var e) && assigned.Add((wo.Id, e.Id)))
             {
-                var x = new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = e.Id };
-                db.WorkOrderAssignees.Add(x); report.Created("Assignee");
-                await b.ReleaseAsync(x);
+                var row = new WorkOrderAssignee { WorkOrderId = wo.Id, EmployeeId = e.Id };
+                db.WorkOrderAssignees.Add(row); report.Created("Assignee");
+                await b.ReleaseAsync(row);
             }
         }
         foreach (var l in w.Labor)
@@ -237,14 +320,11 @@ static class WorkImport
             run.Advance();
             book.Seen("Labour entry", $"labor:{l.WorkorderLaborID}");
             if (Wo(l.WorkorderNo) is not { } wo || !empByNo.TryGetValue(K(l.EmployeeNo), out var e) || !labourKeys.Add($"labor:{l.WorkorderLaborID}")) continue;
-            var overtime = Dec(l.OverTime1) + Dec(l.OverTime2) + Dec(l.OverTime3) + Dec(l.OverTime4);
-            var normal = l.SalaryHours is > 0 ? Dec(l.SalaryHours) : Math.Max(Dec(l.TotHour) - overtime, 0);
-            var total = normal + overtime;
-            var rate = total > 0 ? Math.Round(Dec(l.TotCost) / total, 2) : 0; // preserves the legacy labour cost
+            var (hours, overtime, rate) = LabourOf(l);
             var labor = new WorkOrderLabor
             {
                 TenantId = tenantId, WorkOrderId = wo.Id, EmployeeId = e.Id, WorkDate = Day(l.StartDate) ?? Day(l.LogDate) ?? DateOnly.FromDateTime(DateTime.UtcNow),
-                Hours = normal, OvertimeHours = overtime, Rate = rate, OvertimeRate = rate, Notes = Trunc(l.Comment?.Trim(), 2000) is { Length: > 0 } c ? c : null,
+                Hours = hours, OvertimeHours = overtime, Rate = rate, OvertimeRate = rate, Notes = LabourNotes(l), // one rate preserves the legacy labour cost
                 CreatedAt = Utc(l.LogDate) ?? Utc(l.StartDate) ?? DateTimeOffset.UtcNow, LegacyRef = $"labor:{l.WorkorderLaborID}",
             };
             db.WorkOrderLabor.Add(labor);
@@ -255,16 +335,12 @@ static class WorkImport
         foreach (var g in w.Direct.GroupBy(d => K(d.WONo), ci))
         {
             run.Advance(g.Count());
+            foreach (var d in g) book.Seen("Direct cost", DirectRef(d));
             if (Wo(g.Key) is not { } wo || !costed.Add(wo.Id)) continue;
             await b.StartGroupAsync(g.Count(), "Direct costs of one work order");
             foreach (var d in g)
             {
-                var cost = new WorkOrderCost
-                {
-                    TenantId = tenantId, WorkOrderId = wo.Id, Description = Trunc(string.IsNullOrWhiteSpace(d.StockDesc) ? "Direct issue" : d.StockDesc.Trim(), 500)!,
-                    Quantity = d.Qty is > 0 ? (decimal)d.Qty.Value : 1, UnitCost = Math.Max(Dec(d.Price), 0), Vendor = Trunc(d.supplier?.Trim(), 200),
-                    Reference = Trunc(new[] { d.PRNo, d.invoicenumber }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim(), 100), CreatedAt = Utc(d.Date) ?? DateTimeOffset.UtcNow,
-                };
+                var cost = CostOf(tenantId, wo.Id, d);
                 db.WorkOrderCosts.Add(cost);
                 report.Created("Direct cost");
                 await b.ReleaseAsync(cost);
@@ -276,10 +352,8 @@ static class WorkImport
             run.Advance(g.Count());
             foreach (var t in g) book.Seen("Task", $"jobtask:{t.AutoId}");
             if (Wo(g.Key) is not { } wo) continue;
-            var seq = 0;
-            foreach (var t in g.OrderBy(t => t.SeqId).ThenBy(t => t.AutoId).Where(t => !string.IsNullOrWhiteSpace(t.Details)))
+            foreach (var (t, seq) in Ordered(g)) // seq: its place in the work order's list, whether or not it is already there
             {
-                seq++; // its place in the work order's list, whether or not it is already there
                 var key = $"jobtask:{t.AutoId}";
                 if (!taskKeys.Add(key)) continue;
                 var task = new WorkOrderTask { TenantId = tenantId, WorkOrderId = wo.Id, Sequence = seq, Description = Trunc(t.Details!.Trim(), 1000)!,
@@ -292,6 +366,7 @@ static class WorkImport
         foreach (var r in w.WorkOrders) // one comment per work order, by the notes' author
         {
             run.Advance();
+            if (!string.IsNullOrWhiteSpace(r.Notes)) book.Seen("Notes", NotesRef(r.WorkorderNo));
             if (Wo(r.WorkorderNo) is { } wo && !string.IsNullOrWhiteSpace(r.Notes) && noted.Add(wo.Id))
             {
                 var c = new WorkOrderComment { TenantId = tenantId, WorkOrderId = wo.Id, Body = r.Notes.Trim(), UserName = NotesAuthor, CreatedAt = wo.CreatedAt };
@@ -304,13 +379,8 @@ static class WorkImport
             run.Advance(g.Count());
             foreach (var s in g) book.Seen("Status change", $"woaudit:{s.ID}");
             if (Wo(g.Key) is not { } wo) continue;
-            WorkOrderStatus? prev = null;
-            foreach (var s in g.OrderBy(s => s.DT).ThenBy(s => s.ID))
+            foreach (var (s, from, st, hr) in History(g, MapStatus)) // whether or not the change is already there
             {
-                var (st, hr) = MapStatus(s.WOStatus);
-                if (prev == st) continue;
-                var from = prev;
-                prev = st; // the history as a whole decides each change's "from", whether or not the change is already there
                 var key = $"woaudit:{s.ID}";
                 if (!statusKeys.Add(key)) continue;
                 var change = new WorkOrderStatusChange { TenantId = tenantId, WorkOrderId = wo.Id, FromStatus = from, ToStatus = st, HoldReason = hr,
@@ -320,16 +390,5 @@ static class WorkImport
                 await b.ReleaseAsync(change);
             }
         }
-        await b.FlushAsync();
-
-        // ---------- Requests raised into work orders: both exist now, so link them both ways ----------
-        foreach (var (wr, no) in raised)
-        {
-            run.Advance();
-            var wo = woByNo[no];
-            if (wr.WorkOrderId != wo.Id) { b.Track(wr); wr.WorkOrderId = wo.Id; await b.ReleaseAsync(wr); }
-            if (wo.WorkRequestId is null) { b.Track(wo); wo.WorkRequestId = wr.Id; await b.ReleaseAsync(wo); } // the first request that raised it
-        }
-        await b.EndAsync();
     }
 }

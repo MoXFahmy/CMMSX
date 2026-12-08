@@ -1,4 +1,5 @@
 using FourC.Cmms.Core.Assets;
+using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Locations;
 using FourC.Cmms.Core.People;
 using FourC.Cmms.Core.Work;
@@ -22,11 +23,28 @@ internal static class MirrorKinds
     {
         /// <summary>Whether <paramref name="legacyRef"/> belongs to this kind.</summary>
         public bool Owns(string legacyRef) => Prefixes is null || Prefixes.Any(p => legacyRef.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Whether its records keep their 4CSQL key (<see cref="ILegacyKeyed"/>): the Remove stage removes those it did not see. A work order's
+        /// assignees, direct costs, notes comment and round assets have no key: they count as seen through their work order, and only the rows
+        /// a pass marked doomed (<see cref="MirrorBook.Doomed"/>) are removed.
+        /// </summary>
+        public bool Keyed => typeof(ILegacyKeyed).IsAssignableFrom(Entity);
     }
 
     public static IReadOnlyList<MirrorKind> All { get; } = Checked(
     [
         new("Transfer", typeof(AssetTransfer), ["assetstransfer"], ["transfer:"]),
+        // A work order's details, before the work orders, employees and assets they point to (Task 5). The keyless ones also name the
+        // workorders table: a work order 4CSQL no longer has dooms them all.
+        new("Labour entry", typeof(WorkOrderLabor), ["workorderlabor"], ["labor:"]),
+        new("Task", typeof(WorkOrderTask), ["jobtask"], ["jobtask:"]),
+        new("Step result", typeof(WorkOrderTask), ["workorderelements"], ["step:"]),
+        new("Status change", typeof(WorkOrderStatusChange), ["wostatusaudit"], ["woaudit:"]),
+        new("Assignee", typeof(WorkOrderAssignee), ["assigntoworkorder", "workorders"]),
+        new("Direct cost", typeof(WorkOrderCost), ["direct", "workorders"]),
+        new("Notes", typeof(WorkOrderComment), ["workorders"]),
+        new("Round asset", typeof(WorkOrderAsset), ["workorderelements", "pmscheduleassets", "pmschedule.ismultipleasset", "workorders"]),
         new("Work order", typeof(WorkOrder), ["workorders"], ["wo:"]),
         new("Work request", typeof(WorkRequest), ["worequest"], ["wr:"]),
         new("Employee", typeof(Employee), ["employees"], ["employee:"]),

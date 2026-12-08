@@ -12,6 +12,7 @@ internal sealed class MirrorBook(bool mirror)
     private static readonly IReadOnlySet<string> NoRefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HashSet<string>> _seen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<object>> _doomed = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _managed = new(StringComparer.Ordinal);
 
     /// <summary>Whether the run is a mirror sync (<see cref="LegacyImportOptions.Mirror"/>).</summary>
     public bool Mirror => mirror;
@@ -30,6 +31,15 @@ internal sealed class MirrorBook(bool mirror)
         if (!_doomed.TryGetValue(kind, out var rows)) _doomed[kind] = rows = [];
         rows.Add(row);
     }
+
+    /// <summary>
+    /// A pass compared <paramref name="rows"/> CMX rows of a kind without a 4CSQL key (a work order's assignees, direct costs…) with 4CSQL:
+    /// the guard's count of what CMX has of that kind, as the Remove stage can't tell which of those rows came from 4CSQL.
+    /// </summary>
+    public void Managed(string kind, int rows) => _managed[kind] = _managed.GetValueOrDefault(kind) + rows;
+
+    /// <summary>How many CMX rows of <paramref name="kind"/> the passes compared (<see cref="Managed"/>).</summary>
+    public int ManagedCount(string kind) => _managed.GetValueOrDefault(kind);
 
     /// <summary>The refs of <paramref name="kind"/> read in this run.</summary>
     public IReadOnlySet<string> SeenOf(string kind) => _seen.TryGetValue(kind, out var refs) ? refs : NoRefs;

@@ -406,15 +406,23 @@ public static class LegacyImporter
     }
 
     private static readonly MethodInfo RemoveOfMethod = typeof(LegacyImporter).GetMethod(nameof(RemoveOfAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo RemoveDoomedRecordsMethod = typeof(LegacyImporter).GetMethod(nameof(RemoveDoomedRecordsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    private static readonly MethodInfo RemoveDoomedRowsMethod = typeof(LegacyImporter).GetMethod(nameof(RemoveDoomedRowsAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo ReferencedOfMethod = typeof(LegacyImporter).GetMethod(nameof(ReferencedOfAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
 
     /// <summary>The most ids one query of the Remove stage lists (R10): SQL Server takes at most 2,100 parameters.</summary>
     private const int MaxIds = 1000;
 
-    /// <summary>The Remove stage for one <paramref name="kind"/>, through its entity type.</summary>
+    /// <summary>
+    /// The Remove stage for one <paramref name="kind"/>, through its entity type: a kind with a 4CSQL key by what this run did not see, one without
+    /// (a work order's assignees, direct costs, notes comment and round assets) by what the passes marked doomed.
+    /// </summary>
     private static Task RemoveKindAsync(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
-        bool applyRemovals, bool sourceSkipped) =>
-        (Task)RemoveOfMethod.MakeGenericMethod(kind.Entity).Invoke(null, [db, tenantId, kind, book, report, b, applyRemovals, sourceSkipped])!;
+        bool applyRemovals, bool sourceSkipped)
+    {
+        var method = kind.Keyed ? RemoveOfMethod : typeof(Entity).IsAssignableFrom(kind.Entity) ? RemoveDoomedRecordsMethod : RemoveDoomedRowsMethod;
+        return (Task)method.MakeGenericMethod(kind.Entity).Invoke(null, [db, tenantId, kind, book, report, b, applyRemovals, sourceSkipped])!;
+    }
 
     /// <summary>
     /// Removes the organization's live records of <paramref name="kind"/> that came from 4CSQL (they have a ref) and that this run did not
@@ -434,10 +442,35 @@ public static class LegacyImporter
         var seen = book.SeenOf(kind.Kind);
         var doomed = book.DoomedOf(kind.Kind).Select(r => r as T ?? throw new InvalidOperationException($"A doomed {kind.Kind} row is a {r.GetType().Name}, not a {typeof(T).Name}."));
         var candidates = live.Where(x => !seen.Contains(x.Ref) && !MirrorKinds.Never(x.Ref)).Select(x => x.Id).Concat(doomed.Select(x => x.Id)).Distinct().ToList();
-        var inUse = await InUseAsync<T>(db, tenantId, candidates, ct);
+        await RemoveRecordsAsync<T>(db, tenantId, kind, book, report, b, applyRemovals, sourceSkipped, candidates, live.Count);
+    }
+
+    /// <summary>
+    /// The Remove stage for a kind of record without a 4CSQL key (a work order's direct costs and notes comment): only the records a pass
+    /// marked doomed go. The guard weighs them against the records of the kind the passes compared (<see cref="MirrorBook.ManagedCount"/>).
+    /// </summary>
+    private static Task RemoveDoomedRecordsAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
+        bool applyRemovals, bool sourceSkipped) where T : Entity
+    {
+        var candidates = book.DoomedOf(kind.Kind).Select(r => r as T ?? throw new InvalidOperationException($"A doomed {kind.Kind} row is a {r.GetType().Name}, not a {typeof(T).Name}."))
+            .Select(x => x.Id).Distinct().ToList();
+        return RemoveRecordsAsync<T>(db, tenantId, kind, book, report, b, applyRemovals, sourceSkipped, candidates, book.ManagedCount(kind.Kind));
+    }
+
+    /// <summary>
+    /// Removes the <paramref name="candidates"/> (ids of <typeparamref name="T"/>) of <paramref name="kind"/>: those a live record still points
+    /// to are kept and reported as in use (R10), then the guard decides on the rest against <paramref name="cmxCount"/>; a hold is reported and
+    /// nothing of the kind is removed. Removal goes through the batcher, each query listing at most <see cref="MaxIds"/> ids: soft for a
+    /// soft-deletable record, hard otherwise.
+    /// </summary>
+    private static async Task RemoveRecordsAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
+        bool applyRemovals, bool sourceSkipped, List<Guid> candidates, int cmxCount) where T : Entity
+    {
+        var ct = b.Token;
+        var inUse = await InUseAsync(db, typeof(T), tenantId, candidates, ct);
         if (inUse.Count > 0) report.Hold(kind.Kind, inUse.Count, MirrorHold.InUse);
         var ids = candidates.Where(id => !inUse.Contains(id)).ToList();
-        var hold = MirrorGuard.Decide(live.Count, book.SourceCount(kind.Kind), ids.Count, sourceSkipped, applyRemovals);
+        var hold = MirrorGuard.Decide(cmxCount, book.SourceCount(kind.Kind), ids.Count, sourceSkipped, applyRemovals);
         if (hold != MirrorHold.None) { report.Hold(kind.Kind, ids.Count, hold); return; }
         var removed = 0;
         foreach (var page in ids.Chunk(MaxIds))
@@ -451,20 +484,39 @@ public static class LegacyImporter
     }
 
     /// <summary>
-    /// The <paramref name="candidates"/> (ids of <typeparamref name="T"/>) a live record of the organization still points to (R10), found from
-    /// the model: every foreign key that targets <typeparamref name="T"/>, so kinds added to <see cref="MirrorKinds.All"/> are covered too.
+    /// The Remove stage for a kind of join row (a work order's assignees and round assets): no id, nothing points to them, and they count as
+    /// seen through their work order, so only the rows a pass marked doomed go, behind the guard (<see cref="MirrorBook.ManagedCount"/>).
+    /// The rows were read untracked in this run; each is removed by its key.
+    /// </summary>
+    private static async Task RemoveDoomedRowsAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
+        bool applyRemovals, bool sourceSkipped) where T : class
+    {
+        var rows = book.DoomedOf(kind.Kind).Select(r => r as T ?? throw new InvalidOperationException($"A doomed {kind.Kind} row is a {r.GetType().Name}, not a {typeof(T).Name}.")).ToList();
+        var hold = MirrorGuard.Decide(book.ManagedCount(kind.Kind), book.SourceCount(kind.Kind), rows.Count, sourceSkipped, applyRemovals);
+        if (hold != MirrorHold.None) { report.Hold(kind.Kind, rows.Count, hold); return; }
+        foreach (var row in rows)
+        {
+            db.Remove(row);
+            await b.ReleaseAsync(row);
+        }
+        if (rows.Count > 0) report.Removed(kind.Kind, rows.Count);
+    }
+
+    /// <summary>
+    /// The <paramref name="candidates"/> (ids of <paramref name="entity"/>) a live record of the organization still points to (R10), found from
+    /// the model: every foreign key that targets <paramref name="entity"/>, so kinds added to <see cref="MirrorKinds.All"/> are covered too.
     /// A dependent that belongs to the record (an owned type, or a cascade foreign key: it would go with it) does not count, nor does a row
     /// pointing to itself. "Live" is not soft-deleted; each query lists at most <see cref="MaxIds"/> ids.
     /// </summary>
-    private static async Task<HashSet<Guid>> InUseAsync<T>(CmmsDbContext db, Guid tenantId, List<Guid> candidates, CancellationToken ct) where T : Entity
+    private static async Task<HashSet<Guid>> InUseAsync(CmmsDbContext db, Type entity, Guid tenantId, List<Guid> candidates, CancellationToken ct)
     {
         var inUse = new HashSet<Guid>();
-        var references = db.Model.FindEntityType(typeof(T))!.GetReferencingForeignKeys()
+        var references = db.Model.FindEntityType(entity)!.GetReferencingForeignKeys()
             .Where(fk => !fk.IsOwnership && fk.DeleteBehavior is not (DeleteBehavior.Cascade or DeleteBehavior.ClientCascade)).ToList();
         foreach (var fk in references)
         {
             if (fk.Properties.Count != 1 || !fk.PrincipalKey.IsPrimaryKey() || (Nullable.GetUnderlyingType(fk.Properties[0].ClrType) ?? fk.Properties[0].ClrType) != typeof(Guid))
-                throw new NotSupportedException($"The Remove stage can't check the foreign key {fk.DeclaringEntityType.DisplayName()}.{string.Join(",", fk.Properties.Select(p => p.Name))} → {typeof(T).Name}.");
+                throw new NotSupportedException($"The Remove stage can't check the foreign key {fk.DeclaringEntityType.DisplayName()}.{string.Join(",", fk.Properties.Select(p => p.Name))} → {entity.Name}.");
             var open = candidates.Where(id => !inUse.Contains(id)).ToList();
             foreach (var page in open.Chunk(MaxIds))
                 inUse.UnionWith(await (Task<List<Guid>>)ReferencedOfMethod.MakeGenericMethod(fk.DeclaringEntityType.ClrType).Invoke(null, [db, tenantId, fk, page, ct])!);
