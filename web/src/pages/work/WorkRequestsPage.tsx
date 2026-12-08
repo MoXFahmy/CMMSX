@@ -38,6 +38,7 @@ import { dateTimeFormat, fmtDate, fmtDateTime, handleFormError, notifyError, not
 import { FilterChips, ListTools, useListColumns, useListParams, type FilterDef, type ListColumn } from '@/components/list';
 import { listDefault, listItems } from '@/components/listLabels';
 import { pick } from '@/components/bilingual';
+import { helpFirst } from '@/help/shell/anchor';
 import { CodeText } from '@/components/CodeText';
 
 export function WorkRequestsPage() {
@@ -67,7 +68,7 @@ export function WorkRequestsPage() {
   const setKeep = (k: 'open' | 'new', v: string | null) => set({ [k]: v, page: lp.p('page') || null });
 
   const allColumns: ListColumn<WorkRequestListItem>[] = [
-    { accessor: 'number', title: t('wr.number'), sortable: true, noWrap: true, render: (r) => <Text fw={600} fz="sm" c="action"><CodeText>{r.number}</CodeText></Text> },
+    { accessor: 'number', title: t('wr.number'), sortable: true, noWrap: true, render: (r, i) => <Text {...helpFirst(i, 'req.list.first')} fw={600} fz="sm" c="action"><CodeText>{r.number}</CodeText></Text> },
     { accessor: 'title', title: t('common.name'), sortable: true, width: 320,
       render: (r) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{r.title}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{[r.assetNumber && `${r.assetNumber} · ${r.assetName}`, r.locationName, r.siteName].filter(Boolean).join(' · ')}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (r) => <WrStatusBadge status={r.status} /> },
@@ -103,10 +104,10 @@ export function WorkRequestsPage() {
   return (
     <>
       <PageHeader title={t('wr.title')} subtitle={t('wr.subtitle')}
-        actions={can(P.requestsCreate) && <Button leftSection={<IconPlus size={16} />} onClick={newM.open}>{t('wr.new')}</Button>} />
+        actions={can(P.requestsCreate) && <Button data-help="req.list.new" leftSection={<IconPlus size={16} />} onClick={newM.open}>{t('wr.new')}</Button>} />
       <Card p="sm" mb="md">
         <Group gap="xs" align="flex-end" wrap="wrap">
-          <TextInput placeholder={t('wr.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
+          <TextInput data-help="req.list.search" placeholder={t('wr.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
           <Box w={{ base: '100%', xs: 200 }}>{place.site}</Box>
           <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
           <Box w={{ base: '100%', xs: 220 }}>{place.asset}</Box>
@@ -192,12 +193,12 @@ export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
     <Modal opened={opened} onClose={onClose} title={t('wr.new')} size="lg">
       <form onSubmit={submit}><Stack>
         {(types ?? []).some((x) => x.isActive) && (
-          <Select label={t('requestTypes.label')} clearable data={(types ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: pick(x.name, x.nameAr) }))}
+          <Select data-help="req.form.type" label={t('requestTypes.label')} clearable data={(types ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: pick(x.name, x.nameAr) }))}
             value={form.values.requestTypeId} onChange={chooseType} error={form.errors.requestTypeId} />
         )}
-        <TextInput label={t('wr.whatsWrong')} required data-autofocus {...form.getInputProps('title')} />
+        <TextInput data-help="req.form.what" label={t('wr.whatsWrong')} required data-autofocus {...form.getInputProps('title')} />
         <Textarea label={t('wr.details')} autosize minRows={3} {...form.getInputProps('description')} />
-        <PlacePicker mode="form" value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
+        <PlacePicker assetHelp={{ 'data-help': 'req.form.asset' }} mode="form" value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
           onChange={(pv) => form.setValues(pv)} errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId, assetId: form.errors.assetId }}
           assetLabel={t('wo.asset')} initialAsset={asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null} />
         <AssetCheck assetId={form.values.assetId} />
@@ -207,7 +208,7 @@ export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
           description={t('costCentres.overrideHint')} error={form.errors.costCentreId} />
         <CodeSelect path="/symptoms" label={t('codes.symptom')} description={t('codes.symptomHint')} value={form.values.symptomId}
           onChange={(v) => form.setFieldValue('symptomId', v)} error={form.errors.symptomId} />
-        {form.values.assetId && <Checkbox label={t('downtime.assetIsDown')} description={t('downtime.assetIsDownHint')} color="red"
+        {form.values.assetId && <Checkbox data-help="req.form.down" label={t('downtime.assetIsDown')} description={t('downtime.assetIsDownHint')} color="red"
           {...form.getInputProps('assetIsDown', { type: 'checkbox' })} />}
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
           <Select label={t('priority.label')} data={listItems('priority', t, form.values.priority)} {...form.getInputProps('priority')} />
@@ -218,10 +219,10 @@ export function RequestFormModal({ opened, onClose, assetId, place, spot }: {
           <TextInput label={t('wr.requester')} {...form.getInputProps('requesterName')} />
           <TextInput label={t('wr.phone')} {...form.getInputProps('requesterPhone')} />
         </SimpleGrid>
-        <MultiSelect label={t('requestLoop.keepInformed')} description={t('requestLoop.keepInformedHint')} searchable clearable maxValues={10} disabled={!form.values.siteId}
+        <MultiSelect data-help="req.form.keep-informed" label={t('requestLoop.keepInformed')} description={t('requestLoop.keepInformedHint')} searchable clearable maxValues={10} disabled={!form.values.siteId}
           data={(people ?? []).map((p) => ({ value: p.id, label: p.name }))} {...form.getInputProps('extraRecipientIds')} />
         <AccessWindowsEditor value={form.values.accessWindows} onChange={(v) => form.setFieldValue('accessWindows', v)} error={form.errors.accessWindows} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting} disabled={chosenLoading}>{t('wr.new')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="req.form.submit" type="submit" loading={form.submitting} disabled={chosenLoading}>{t('wr.new')}</Button></Group>
       </Stack></form>
     </Modal>
   );
@@ -274,7 +275,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
           {r.status !== 'New' && (
             <Alert color={r.status === 'Approved' ? 'teal' : 'gray'} title={`${t('wr.decision')}: ${t(`wrStatus.${r.status}`)}`}>
               <Stack gap={4}>{r.decisionNote && <Text fz="sm">{r.decisionNote}</Text>}<Text fz="xs" c="dimmed">{r.decidedBy} · {fmtDateTime(r.decidedAt)}</Text>
-                {r.workOrder && <Anchor component={Link} to={`/work-orders/${r.workOrder.id}`} fz="sm">{t('wr.workOrder')} {r.workOrder.number} ({t(`woStatus.${r.workOrder.status}`)})</Anchor>}</Stack>
+                {r.workOrder && <Anchor data-help="req.page.work-order" component={Link} to={`/work-orders/${r.workOrder.id}`} fz="sm">{t('wr.workOrder')} {r.workOrder.number} ({t(`woStatus.${r.workOrder.status}`)})</Anchor>}</Stack>
             </Alert>
           )}
           <Group justify="flex-end">
@@ -282,8 +283,8 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
           </Group>
           {r.status === 'New' && (
             <Group>
-              {can(P.requestsManage) && <Button leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
-              {can(P.requestsManage) && <Button variant="default" color="red" leftSection={<IconX size={16} />} onClick={reject.open}>{t('wr.reject')}</Button>}
+              {can(P.requestsManage) && <Button data-help="req.page.approve" leftSection={<IconCheck size={16} />} onClick={openApprove}>{t('wr.approve')}</Button>}
+              {can(P.requestsManage) && <Button data-help="req.page.reject" variant="default" color="red" leftSection={<IconX size={16} />} onClick={reject.open}>{t('wr.reject')}</Button>}
               {r.canCancel && !can(P.requestsManage) && <Button variant="default" onClick={cancel}>{t('wr.cancel')}</Button>}
             </Group>
           )}
@@ -296,7 +297,7 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
       <Modal opened={approveOpen} onClose={approve.close} title={t('wr.approveTitle')} size="lg">
         <form onSubmit={doApprove}><Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <Select label={t('priority.label')} data={listItems('priority', t, af.values.priority)} {...af.getInputProps('priority')} />
+            <Select data-help="req.approve.priority" label={t('priority.label')} data={listItems('priority', t, af.values.priority)} {...af.getInputProps('priority')} />
             <Select label={t('workType.label')} data={listItems('workType', t, af.values.type)} {...af.getInputProps('type')} />
             <Select label={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))} {...af.getInputProps('tradeId')} />
           </SimpleGrid>
@@ -308,12 +309,12 @@ function RequestDrawer({ id, onClose }: { id: string | null; onClose: () => void
               <Anchor fz="xs" onClick={() => af.setFieldValue('dueAt', `${r.requiredBy} 23:59:00`)}>{t('wr.useNeededBy', { date: fmtDate(r.requiredBy) })}</Anchor>
             )} />
           <Textarea label={t('wo.note')} autosize {...af.getInputProps('note')} />
-          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button type="submit" loading={af.submitting}>{t('wr.approve')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={approve.close}>{t('common.cancel')}</Button><Button data-help="req.approve.save" type="submit" loading={af.submitting}>{t('wr.approve')}</Button></Group>
         </Stack></form>
       </Modal>
       <Modal opened={rejectOpen} onClose={reject.close} title={t('wr.rejectTitle')}>
         <form onSubmit={doReject}><Stack>
-          <Textarea label={t('wr.reason')} required={rules.includes('reject')} autosize minRows={2} {...rf.getInputProps('note')} />
+          <Textarea data-help="req.reject.reason" label={t('wr.reason')} required={rules.includes('reject')} autosize minRows={2} {...rf.getInputProps('note')} />
           <Group justify="flex-end"><Button variant="default" onClick={reject.close}>{t('common.cancel')}</Button><Button type="submit" color="red" loading={rf.submitting}>{t('wr.reject')}</Button></Group>
         </Stack></form>
       </Modal>

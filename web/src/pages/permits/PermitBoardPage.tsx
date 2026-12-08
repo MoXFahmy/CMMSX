@@ -68,13 +68,13 @@ export function PermitBoardPage() {
   return (
     <>
       <PageHeader title={t('permits.board.title')} subtitle={t('permits.board.subtitle')}
-        actions={<Button variant="default" component={Link} to="/permits" leftSection={<IconList size={16} />}>{t('permits.list')}</Button>} />
+        actions={<Button data-help="permit.board.list" variant="default" component={Link} to="/permits" leftSection={<IconList size={16} />}>{t('permits.list')}</Button>} />
       <Group mb="md">
         <Select placeholder={terms.site} clearable w={220} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId}
           onChange={(v) => { const next = new URLSearchParams(params); if (v) next.set('site', v); else next.delete('site'); setParams(next, { replace: true }); }} />
       </Group>
       {!isLoading && (data?.sites.length ?? 0) === 0 && <Text c="dimmed">{t('permits.board.none')}</Text>}
-      <Stack gap="xl">
+      <Stack data-help="permit.board.columns" gap="xl">
         {(data?.sites ?? []).map((s) => (
           <Stack key={s.siteId} gap="md">
             <Title order={4}>{s.siteName}</Title>

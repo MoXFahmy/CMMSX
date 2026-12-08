@@ -203,30 +203,30 @@ export function WorkOrderFormPage() {
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${t('wo.edit')} · ${wo?.number}` : source ? t('wo.duplicateTitle', { number: source.number }) : t('wo.new')}
         crumbs={[{ label: t('wo.title'), to: '/work-orders' }, ...(editing ? [{ label: wo?.number ?? '', to: `/work-orders/${id}` }] : [])]}
-        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting} disabled={chosenLoading}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
+        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button data-help="wo.form.save" type="submit" loading={form.submitting} disabled={chosenLoading}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
             <Card><Stack gap="sm">
               {!editing && !source && (templates?.length ?? 0) > 0 && (
-                <Select label={t('pm12.fromTemplate')} placeholder={t('pm12.fromTemplatePlaceholder')} clearable searchable value={form.values.templateId} onChange={(x) => void applyTemplate(x)}
+                <Select data-help="wo.form.template" label={t('pm12.fromTemplate')} placeholder={t('pm12.fromTemplatePlaceholder')} clearable searchable value={form.values.templateId} onChange={(x) => void applyTemplate(x)}
                   data={(templates ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: `${x.code} · ${x.name}` }))} />
               )}
-              <TextInput label={t('wr.whatsWrong')} required data-autofocus {...form.getInputProps('title')} />
+              <TextInput data-help="wo.form.title" label={t('wr.whatsWrong')} required data-autofocus {...form.getInputProps('title')} />
               <TextInput label={t('bilingual.titleAr')} dir="rtl" maxLength={300} {...form.getInputProps('titleAr')} />
               <Textarea label={t('wo.description')} autosize minRows={3} {...form.getInputProps('description')} />
               <Textarea label={t('pm.safetyNotes')} autosize minRows={2} {...form.getInputProps('safetyNotes')} />
               <Textarea label={t('bilingual.safetyAr')} dir="rtl" autosize minRows={2} {...form.getInputProps('safetyNotesAr')} />
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <Select label={t('workType.label')} required data={listItems('workType', t, form.values.type)} {...form.getInputProps('type')} />
-                <Select label={t('priority.label')} required data={listItems('priority', t, form.values.priority)} {...form.getInputProps('priority')} />
-                <Select label={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive || x.id === form.values.tradeId).map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('tradeId')} />
+                <Select data-help="wo.form.type" label={t('workType.label')} required data={listItems('workType', t, form.values.type)} {...form.getInputProps('type')} />
+                <Select data-help="wo.form.priority" label={t('priority.label')} required data={listItems('priority', t, form.values.priority)} {...form.getInputProps('priority')} />
+                <Select data-help="wo.form.trade" label={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive || x.id === form.values.tradeId).map((x) => ({ value: x.id, label: x.name }))} {...form.getInputProps('tradeId')} />
               </SimpleGrid>
             </Stack></Card>
             <Card><Stack gap="sm">
               <Title order={5}>{t('assets.placement')}</Title>
               {siteLocked && <TextInput label={terms.site} value={wo?.site.name ?? ''} disabled description={t('safety.gate.siteLocked')} />}
-              <PlacePicker mode="form" fixedSiteId={siteLocked ? wo?.siteId : undefined} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
+              <PlacePicker assetHelp={{ 'data-help': 'wo.form.asset' }} mode="form" fixedSiteId={siteLocked ? wo?.siteId : undefined} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: form.values.assetId }}
                 onChange={(pv) => form.setValues(pv)} errors={{ siteId: err('siteId'), locationId: err('locationId'), assetId: err('assetId') }}
                 assetLabel={t('wo.asset')} initialAsset={wo?.asset ?? source?.asset ?? (asset ? { id: asset.id, assetNumber: asset.assetNumber, name: asset.name } : null)} />
               <AssetCheck assetId={form.values.assetId} excludeWorkOrderId={id} />
@@ -270,19 +270,19 @@ export function WorkOrderFormPage() {
           <Card><Stack gap="sm">
             <Title order={5}>{t('wo.details')}</Title>
             {(teams?.length ?? 0) > 0 && (
-              <Select label={t('teams.team')} description={t('teams.fieldHint')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />
+              <Select data-help="wo.form.team" label={t('teams.team')} description={t('teams.fieldHint')} clearable data={teamOptions(teams, form.values.teamId)} {...form.getInputProps('teamId')} />
             )}
-            <EmployeePicker label={t('wo.assignees')} value={form.values.assigneeIds} onChange={(v) => form.setFieldValue('assigneeIds', v)}
+            <EmployeePicker helpProps={{ 'data-help': 'wo.form.assignees' }} label={t('wo.assignees')} value={form.values.assigneeIds} onChange={(v) => form.setFieldValue('assigneeIds', v)}
               siteId={form.values.siteId} tradeId={form.values.tradeId} error={err('assigneeIds')} check={check} />
             {(teams?.length ?? 0) > 0 && (
-              <Button variant="subtle" size="compact-sm" w="fit-content" disabled={!form.values.teamId || checking} title={t('qual.wo.addTeamHint')} onClick={addTeamMembers}>{t('qual.wo.addTeam')}</Button>
+              <Button data-help="wo.form.team-members" variant="subtle" size="compact-sm" w="fit-content" disabled={!form.values.teamId || checking} title={t('qual.wo.addTeamHint')} onClick={addTeamMembers}>{t('qual.wo.addTeam')}</Button>
             )}
             <SimpleGrid cols={2}>
-              <DateInput label={t('wo.plannedStart')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('plannedStart')} />
+              <DateInput data-help="wo.form.planned-start" label={t('wo.plannedStart')} clearable valueFormat="DD MMM YYYY" {...form.getInputProps('plannedStart')} />
               <DateTimePicker label={t('wo.dueAt')} description={wo?.group ? t('groups.dueFromGroup', { number: wo.group.number }) : t('wo.dueAtHint')} clearable valueFormat={dateTimeFormat()} {...form.getInputProps('dueAt')}
                 disabled={!!wo?.group} error={err('dueDate')} />
             </SimpleGrid>
-            <NumberInput label={t('wo.estimatedHours')} min={0} decimalScale={2} {...form.getInputProps('estimatedHours')} />
+            <NumberInput data-help="wo.form.hours" label={t('wo.estimatedHours')} min={0} decimalScale={2} {...form.getInputProps('estimatedHours')} />
             <TextInput label={t('wo.requestedBy')} {...form.getInputProps('requestedBy')} />
           </Stack></Card>
         </Grid.Col>

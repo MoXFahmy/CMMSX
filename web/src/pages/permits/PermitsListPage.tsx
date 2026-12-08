@@ -18,6 +18,7 @@ import { pick } from '@/components/bilingual';
 import { useOrgTime } from '@/components/zoned';
 import { permitTone } from '@/pages/work/safetyTab';
 import { endsIn, shownStatus } from './permits';
+import { helpFirst } from '@/help/shell/anchor';
 
 const isoDay = (d: string | null) => (d ? dayjs(d).format('YYYY-MM-DD') : null);
 
@@ -44,7 +45,7 @@ export function PermitsListPage() {
   const now = new Date();
   const range: [string | null, string | null] = [params.get('from'), params.get('to')];
   const columns = useMemo(() => [
-    { accessor: 'number', title: t('permits.number'), width: 120, render: (p: PermitRow) => <Text fz="sm" fw={600}><CodeText>{p.number}</CodeText></Text> },
+    { accessor: 'number', title: t('permits.number'), width: 120, render: (p: PermitRow, i: number) => <Text {...helpFirst(i, 'permit.list.first')} fz="sm" fw={600}><CodeText>{p.number}</CodeText></Text> },
     { accessor: 'typeName', title: t('permits.type'), render: (p: PermitRow) => p.typeName },
     { accessor: 'workOrderNumber', title: t('permits.workOrder'), render: (p: PermitRow) => <Stack gap={0}><Text fz="sm">{p.workOrderNumber}</Text><Text fz="xs" c="dimmed">{p.workOrderTitle}</Text></Stack> },
     { accessor: 'siteName', title: terms.site, render: (p: PermitRow) => p.siteName },
@@ -61,9 +62,9 @@ export function PermitsListPage() {
   return (
     <>
       <PageHeader title={t('permits.title')} subtitle={t('permits.subtitle')}
-        actions={<Button variant="default" component={Link} to="/permits/board" leftSection={<IconLayoutKanban size={16} />}>{t('permits.boardLink')}</Button>} />
+        actions={<Button data-help="permit.list.board" variant="default" component={Link} to="/permits/board" leftSection={<IconLayoutKanban size={16} />}>{t('permits.boardLink')}</Button>} />
       <Card p={0}>
-        <Group p="md" gap="xs" wrap="wrap">
+        <Group data-help="permit.list.filters" p="md" gap="xs" wrap="wrap">
           <Select placeholder={t('common.status')} clearable w={170} data={[{ value: 'live', label: t('permits.live') }, ...PERMIT_STATUSES.map((s) => ({ value: s, label: t(`permitStatus.${s}`) }))]}
             value={params.get('status')} onChange={(v) => set({ status: v })} />
           <Select placeholder={t('permits.type')} clearable searchable w={200} data={(types ?? []).map((x) => ({ value: x.id, label: `${x.code} · ${pick(x.name, x.nameAr)}` }))}

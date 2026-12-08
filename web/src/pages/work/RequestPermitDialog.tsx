@@ -64,13 +64,13 @@ export function RequestPermitForm({ w, permitTypeId, permitTypeLabel, onClose, o
   return (
       <form onSubmit={submit}>
         <Stack gap="sm">
-          <Select label={t('safety.wo.permitType')} required searchable disabled={!!permitTypeId} nothingFoundMessage={t('common.noRecords')} error={form.errors.permitTypeId}
+          <Select data-help="permit.request.type" label={t('safety.wo.permitType')} required searchable disabled={!!permitTypeId} nothingFoundMessage={t('common.noRecords')} error={form.errors.permitTypeId}
             data={permitTypeOptions(types ?? [], permitTypeId, permitTypeLabel)} {...form.getInputProps('permitTypeId')} />
-          <Textarea label={t('safety.wo.permitDescription')} autosize minRows={2} maxLength={1000} {...form.getInputProps('description')} />
+          <Textarea data-help="permit.request.description" label={t('safety.wo.permitDescription')} autosize minRows={2} maxLength={1000} {...form.getInputProps('description')} />
           <Text fz="sm" fw={600}>{t('safety.wo.holder')}</Text>
           {/* A hint, not an alert: nothing has been tried yet (the Request button waits for a holder); the server's refusal shows on the person's field. */}
           {blocked && <Text fz="sm" c="dimmed">{t('qual.holder.choose')}</Text>}
-          <Select label={t('safety.wo.holderEmployee')} description={t('safety.wo.holderEmployeeHint')} clearable searchable nothingFoundMessage={t('common.noRecords')}
+          <Select data-help="permit.request.holder" label={t('safety.wo.holderEmployee')} description={t('safety.wo.holderEmployeeHint')} clearable searchable nothingFoundMessage={t('common.noRecords')}
             error={form.errors.holderEmployeeId} data={(employees ?? []).map((e) => ({ value: e.id, label: e.company ? `${e.fullName} (${e.company})` : e.fullName }))}
             value={form.values.holderEmployeeId} onChange={pickEmployee} />
           <Select label={t('safety.wo.holderCompany')} clearable searchable nothingFoundMessage={t('common.noRecords')} error={form.errors.holderCompanyId}
@@ -81,7 +81,7 @@ export function RequestPermitForm({ w, permitTypeId, permitTypeLabel, onClose, o
           <TextInput label={t('safety.wo.holderPhone')} maxLength={50} {...form.getInputProps('holderPhone')} />
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={busy} disabled={blocked}>{t('safety.wo.requestPermit')}</Button>
+            <Button data-help="permit.request.save" type="submit" loading={busy} disabled={blocked}>{t('safety.wo.requestPermit')}</Button>
           </Group>
         </Stack>
       </form>

@@ -22,6 +22,7 @@ import { useQualifications } from '@/components/QualificationSelect';
 import { qualificationOptions, showPicker } from '@/pages/people/qualifications';
 import { canAssignToMe, capacityOn, cellsByAsset, cellsByPerson, dayOf, days as dayList, groupByTeam, isPm, markFor, NO_ASSET, parseTeamDrop, plannedOn, planMove, teamDropBody, teamDropId, teamDropNotice, TRAY, UNASSIGNED, type Board, type BoardDay, type BoardJob, type BoardTeam, type ForecastRow, type Move } from './board';
 import { ContractorBoard } from './ContractorBoard';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** When the last drag ended: the click that ends a drag must not also open the work order. */
 let lastDragEnd = 0;
@@ -83,7 +84,7 @@ export function PlanningPage() {
         color: r.warning ? 'orange' : 'teal', message: (
           <Group gap="xs" justify="space-between" wrap="nowrap">
             <Text fz="sm">{r.warning ?? t('planning.moved')}</Text>
-            {undo && <Button size="compact-xs" variant="subtle" onClick={() => { notifications.hide(id); void send(undo); }}>{t('planning.undo')}</Button>}
+            {undo && <Button data-help="plan.board.undo" size="compact-xs" variant="subtle" onClick={() => { notifications.hide(id); void send(undo); }}>{t('planning.undo')}</Button>}
           </Group>
         ), autoClose: 6000,
       });
@@ -147,7 +148,7 @@ export function PlanningPage() {
               { value: 'contractor', label: t('planning.byContractor') }]} />
           <SegmentedControl size="xs" value={span} onChange={(v) => set({ span: v === 'month' ? 'month' : null })}
             data={[{ value: 'week', label: t('planning.week') }, { value: 'month', label: t('planning.month') }]} />
-          <Group gap={4}>
+          <Group data-help="plan.board.week" gap={4}>
             <ActionIcon variant="default" onClick={() => shift(-1)} aria-label={t('planning.previous')}><IconChevronLeft size={16} className="mirror-rtl" /></ActionIcon>
             <Button size="xs" variant="default" onClick={() => set({ from: null })}>{t('planning.today')}</Button>
             <ActionIcon variant="default" onClick={() => shift(1)} aria-label={t('planning.next')}><IconChevronRight size={16} className="mirror-rtl" /></ActionIcon>
@@ -155,17 +156,17 @@ export function PlanningPage() {
           <Text fw={600} fz="sm">{span === 'month' ? from.format('MMMM YYYY') : `${from.format('D MMM')} – ${to.format('D MMM YYYY')}`}</Text>
           <Box w={180}>{place.site}</Box>
           {view !== 'contractor' && <Box w={220}>{place.location}</Box>}
-          {view !== 'contractor' && <><Select size="xs" w={160} placeholder={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))}
+          {view !== 'contractor' && <><Select data-help="plan.board.trade" size="xs" w={160} placeholder={t('wo.trade')} clearable data={(trades ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))}
             value={tradeId} onChange={(v) => set({ tradeId: v })} />
           {(teams?.length ?? 0) > 0 && (
-            <Select size="xs" w={160} placeholder={t('teams.team')} clearable data={teamOptions(teams, teamId)} value={teamId} onChange={(v) => set({ teamId: v })} />
+            <Select data-help="plan.board.team" size="xs" w={160} placeholder={t('teams.team')} clearable data={teamOptions(teams, teamId)} value={teamId} onChange={(v) => set({ teamId: v })} />
           )}
           {view === 'person' && qualifications && showPicker(qualificationOptions(qualifications, qualificationId ? [qualificationId] : []), !!qualificationId) && (
             <Select size="xs" w={180} placeholder={t('planning.peopleWith')} aria-label={t('planning.peopleWith')} clearable searchable data={qualificationOptions(qualifications, qualificationId ? [qualificationId] : [])}
               value={qualificationId} onChange={(v) => set({ qualificationId: v })} />
           )}
           {view === 'person' && (data?.teams?.length ?? 0) > 0 && (
-            <Switch size="xs" label={t('planning.groupByTeam')} checked={groupTeams} onChange={(e) => set({ group: e.currentTarget.checked ? 'team' : null })} />
+            <Switch data-help="plan.board.group-team" size="xs" label={t('planning.groupByTeam')} checked={groupTeams} onChange={(e) => set({ group: e.currentTarget.checked ? 'team' : null })} />
           )}
           <Chip size="xs" checked={stoppedOnly} onChange={(v) => set({ stopped: v ? '1' : null })}>{t('accessWindows.onlyWhenStopped')}</Chip></>}
           {isFetching && <Loader size="xs" />}
@@ -185,10 +186,10 @@ export function PlanningPage() {
                     style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>{dayjs(d).format('ddd D MMM')}</Text>
                 ))}
                 {lines.map((l) => {
-                  if (l.kind === 'team') return <TeamHeader key={`team-${l.team.id}`} team={l.team} days={days} canEdit={canEdit} />;
+                  if (l.kind === 'team') return <TeamHeader key={`team-${l.team.id}`} team={l.team} days={days} canEdit={canEdit} teamIndex={lines.filter((x) => x.kind === 'team').indexOf(l)} />;
                   if (l.kind === 'noTeam') return <TeamHeader key="no-team" team={null} days={days} canEdit={false} />;
                   return (
-                    <Row key={`${l.scope}|${l.key}`} label={l.label} lead={l.lead} scope={l.scope} rowKey={l.key} days={days} cells={cells.get(l.key)} capacity={view === 'person' && l.key !== UNASSIGNED ? (d: string) => capacityOn(data, l.key, d) : undefined}
+                    <Row key={`${l.scope}|${l.key}`} personIndex={view === 'person' ? lines.filter((x) => x.kind === 'row' && x.key !== UNASSIGNED).indexOf(l) : -1} label={l.label} lead={l.lead} scope={l.scope} rowKey={l.key} days={days} cells={cells.get(l.key)} capacity={view === 'person' && l.key !== UNASSIGNED ? (d: string) => capacityOn(data, l.key, d) : undefined}
                       hours={view === 'person' && l.key !== UNASSIGNED ? (d: string) => plannedOn(data, l.key, d) : undefined}
                       day={view === 'person' && l.key !== UNASSIGNED ? (d: string) => dayOf(data, l.key, d) : undefined}
                       addAway={view === 'person' && l.key !== UNASSIGNED && canAddAway ? `/planning/availability?employeeId=${l.key}&add=1` : undefined}
@@ -197,9 +198,9 @@ export function PlanningPage() {
                 })}
               </Box>
             </ScrollArea>
-            <Stack w={260} gap="sm" style={{ flex: 'none' }}>
+            <Stack data-help="plan.board.jobs" w={260} gap="sm" style={{ flex: 'none' }}>
               <Tray title={t('planning.earlier')} hint={t('planning.earlierHint')} jobs={data.earlier} canEdit={canEdit} />
-              <Tray title={t('planning.unscheduled')} hint={t('planning.unscheduledHint')} jobs={data.unscheduled} canEdit={canEdit} />
+              <Tray title={t('planning.unscheduled')} hint={t('planning.unscheduledHint')} jobs={data.unscheduled} canEdit={canEdit} firstJobHelp />
             </Stack>
           </Group>
         </DndContext>
@@ -218,13 +219,13 @@ function assetRows(data: Board | undefined, noAsset: string) {
 }
 
 /** A team's header over its people (0.41.0): drop a card on it (on a day, or on the name) to add the team's members who work at the site to the work. */
-function TeamHeader({ team, days, canEdit }: { team: BoardTeam | null; days: string[]; canEdit: boolean }) {
+function TeamHeader({ team, days, canEdit, teamIndex = -1 }: { team: BoardTeam | null; days: string[]; canEdit: boolean; teamIndex?: number }) {
   const { t } = useTranslation();
   const style = { background: 'var(--mantine-color-default-hover)', borderBottom: '1px solid var(--mantine-color-default-border)' } as const;
   return (
     <>
       <TeamHeaderCell id={team ? teamDropId(team.id, null) : null} slot="label" canEdit={canEdit} style={style} hint={t('planning.teamDropHint')}>
-        <Group gap={4} wrap="nowrap" py={3} pe="xs"><IconUsersGroup size={14} /><Text fz="xs" fw={700} lineClamp={1}>{team ? team.name : t('planning.noTeam')}</Text></Group>
+        <Group {...helpFirst(teamIndex, 'plan.board.first-team')} gap={4} wrap="nowrap" py={3} pe="xs"><IconUsersGroup size={14} /><Text fz="xs" fw={700} lineClamp={1}>{team ? team.name : t('planning.noTeam')}</Text></Group>
       </TeamHeaderCell>
       {days.map((d) => <TeamHeaderCell key={d} id={team ? teamDropId(team.id, d) : null} slot={d} canEdit={canEdit} style={{ ...style, borderInlineStart: '1px solid var(--mantine-color-default-border)' }} />)}
     </>
@@ -236,8 +237,8 @@ function TeamHeaderCell({ id, slot, canEdit, style, hint, children }: { id: stri
   return <Box ref={setNodeRef} title={hint} style={{ ...style, background: isOver ? 'var(--cmx-selected)' : style.background, minHeight: 24 }}>{children}</Box>;
 }
 
-function Row({ label, lead, scope = '', rowKey, days, cells, capacity, hours, day, addAway, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
-  label: string; lead?: boolean; scope?: string; rowKey: string; days: string[]; cells?: Map<string, (BoardJob | ForecastRow)[]>; capacity?: (day: string) => number; hours?: (day: string) => number;
+function Row({ personIndex = -1, label, lead, scope = '', rowKey, days, cells, capacity, hours, day, addAway, canEdit, takeAs, onChanged, canGenerate, onGenerated, showStop }: {
+  personIndex?: number; label: string; lead?: boolean; scope?: string; rowKey: string; days: string[]; cells?: Map<string, (BoardJob | ForecastRow)[]>; capacity?: (day: string) => number; hours?: (day: string) => number;
   day?: (day: string) => BoardDay | undefined; addAway?: string; canEdit: boolean; takeAs: string | null; onChanged: () => void; canGenerate: boolean; onGenerated: () => void;
   showStop: boolean;
 }) {
@@ -245,9 +246,9 @@ function Row({ label, lead, scope = '', rowKey, days, cells, capacity, hours, da
   const navigate = useNavigate();
   return (
     <>
-      <Group gap={4} wrap="nowrap" justify="space-between" py={6} pe="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+      <Group {...helpFirst(personIndex, 'plan.board.first-person')} gap={4} wrap="nowrap" justify="space-between" py={6} pe="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Text fz="sm" fw={500} lineClamp={2}>{label}{lead && <Text span fz="xs" c="dimmed"> · {t('qual.team.leadCol')}</Text>}</Text>
-        {addAway && <Tooltip label={t('availability.addAway')}><ActionIcon size="xs" variant="subtle" aria-label={t('availability.addAway')} onClick={() => navigate(addAway)}><IconPlus size={12} /></ActionIcon></Tooltip>}
+        {addAway && <Tooltip label={t('availability.addAway')}><ActionIcon {...helpFirst(personIndex, 'plan.board.away')} size="xs" variant="subtle" aria-label={t('availability.addAway')} onClick={() => navigate(addAway)}><IconPlus size={12} /></ActionIcon></Tooltip>}
       </Group>
       {days.map((d) => (
         <Cell key={d} id={`${rowKey}|${d}|${scope}`} scope={scope} items={cells?.get(d) ?? []} rowKey={rowKey} capacity={capacity?.(d)} hours={hours?.(d)} day={day?.(d)}
@@ -284,13 +285,13 @@ function Cell({ id, scope, items, rowKey, capacity, hours, day, canEdit, takeAs,
   );
 }
 
-function JobCard({ job, row, scope = '', canEdit, canTake = false, onChanged, showStop = false }: { job: BoardJob; row: string; scope?: string; canEdit: boolean; canTake?: boolean; onChanged?: () => void; showStop?: boolean }) {
+function JobCard({ helpProps, job, row, scope = '', canEdit, canTake = false, onChanged, showStop = false }: { helpProps?: { 'data-help'?: string }; job: BoardJob; row: string; scope?: string; canEdit: boolean; canTake?: boolean; onChanged?: () => void; showStop?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: `${job.id}|${row}|${scope}`, data: { job, row } satisfies Dragged, disabled: !canEdit });
   const late = job.sla.completion === 'Late' || job.sla.response === 'Late';
   return (
-    <Paper ref={setNodeRef} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'xs' : undefined}
+    <Paper ref={setNodeRef} {...helpProps} {...listeners} {...attributes} withBorder p={4} radius="sm" shadow={isDragging ? 'xs' : undefined}
       onClick={() => { if (Date.now() - lastDragEnd > 300) navigate(`/work-orders/${job.id}`); }}
       // touch-action: a finger on a card drags it instead of scrolling the page (tablets).
       style={{ borderInlineStart: `3px solid var(--mantine-color-${priorityColors[job.priority]}-6)`, cursor: canEdit ? 'grab' : 'pointer', opacity: isDragging ? 0.8 : 1,
@@ -361,7 +362,7 @@ function PmCard({ pm, canGenerate, onGenerated }: { pm: ForecastRow; canGenerate
   );
 }
 
-function Tray({ title, hint, jobs, canEdit }: { title: string; hint: string; jobs: BoardJob[]; canEdit: boolean }) {
+function Tray({ title, hint, jobs, canEdit, firstJobHelp = false }: { firstJobHelp?: boolean; title: string; hint: string; jobs: BoardJob[]; canEdit: boolean }) {
   const { t } = useTranslation();
   return (
     <Card p="xs">
@@ -370,9 +371,9 @@ function Tray({ title, hint, jobs, canEdit }: { title: string; hint: string; job
       <ScrollArea.Autosize mah={360}>
         <Stack gap={4}>
           {jobs.length === 0 && <Text fz="xs" c="dimmed">{t('planning.trayEmpty')}</Text>}
-          {jobs.map((j) => (
+          {jobs.map((j, i) => (
             <Box key={j.id}>
-              <JobCard job={j} row={TRAY} canEdit={canEdit} />
+              <JobCard helpProps={firstJobHelp ? helpFirst(i, 'plan.board.first-job') : undefined} job={j} row={TRAY} canEdit={canEdit} />
               {j.day && <Text fz={10} c="dimmed" ps={4}>{t('planning.wasPlanned', { date: dayjs(j.day).format('D MMM') })}</Text>}
             </Box>
           ))}

@@ -42,7 +42,7 @@ export function WorkOrderTools({ w, onChange, currency }: Props) {
       <Card p={0}>
         <Group justify="space-between" p="md" wrap="wrap">
           <Text component="h3" fw={600}>{t('qual.tools.out')}</Text>
-          {canTransact && <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setCheckingOut(true)}>{t('qual.tools.checkout')}</Button>}
+          {canTransact && <Button data-help="wo.tools.checkout" size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setCheckingOut(true)}>{t('qual.tools.checkout')}</Button>}
         </Group>
         {tools.out.length === 0 ? <Text c="dimmed" fz="sm" p="md" pt={0}>{t('qual.tools.noOut')}</Text> : (
           <Table.ScrollContainer minWidth={560}><Table verticalSpacing="xs">
@@ -93,10 +93,10 @@ function PlannedTools({ w, lines, canPlan, currency, onEdit, onChange, onPlan }:
     try { await del(`/work-orders/${w.id}/tools/${l.id}`); notifySuccess(t('common.deleted')); await onChange(); } catch (e) { notifyError(e); }
   });
   return (
-    <Card p={0}>
+    <Card data-help="wo.tools.list" p={0}>
       <Group justify="space-between" p="md" wrap="wrap">
         <Text component="h3" fw={600}>{t('qual.tools.planned')}{lines.length > 0 && ` · ${fmtMoney(plannedToolCost(lines), currency)}`}</Text>
-        {canPlan && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={onPlan}>{t('qual.tools.plan')}</Button>}
+        {canPlan && <Button data-help="wo.tools.add" size="xs" leftSection={<IconPlus size={14} />} onClick={onPlan}>{t('qual.tools.plan')}</Button>}
       </Group>
       {lines.length === 0 ? <Text c="dimmed" fz="sm" p="md" pt={0}>{t('qual.tools.noPlanned')}</Text> : (
         <Table.ScrollContainer minWidth={620}><Table verticalSpacing="xs">

@@ -63,6 +63,47 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'fmea.manuals.upload', 'fmea.manuals.first', 'fmea.manual.add', 'fmea.proposals.review',
     'fmea.adopt.template', 'fmea.adopt.every', 'fmea.adopt.start', 'fmea.adopt.save',
   ],
+  req: [
+    'req.list.new', 'req.list.search', 'req.list.first',
+    'req.form.type', 'req.form.what', 'req.form.asset', 'req.form.down', 'req.form.keep-informed', 'req.form.submit',
+    'req.page.approve', 'req.page.reject', 'req.page.work-order', 'req.approve.priority', 'req.approve.save', 'req.reject.reason',
+    'req.loop.list', 'req.loop.comment', 'req.loop.send',
+  ],
+  wo: [
+    'wo.list.new', 'wo.list.search', 'wo.list.filters', 'wo.list.first', 'wo.list.select-first',
+    'wo.form.template', 'wo.form.title', 'wo.form.asset', 'wo.form.type', 'wo.form.priority', 'wo.form.trade', 'wo.form.team', 'wo.form.assignees',
+    'wo.form.team-members', 'wo.form.planned-start', 'wo.form.hours', 'wo.form.qualifications', 'wo.form.save',
+    'wo.page.status', 'wo.page.actions', 'wo.page.edit', 'wo.page.print', 'wo.page.pick-list', 'wo.page.reopen',
+    'wo.status.start', 'wo.status.hold', 'wo.status.complete', 'wo.status.close', 'wo.status.cancel',
+    'wo.tab.tasks', 'wo.tab.labor', 'wo.tab.contractors', 'wo.tab.parts', 'wo.tab.costs', 'wo.tab.safety', 'wo.tab.activity', 'wo.tab.files',
+    'wo.labor.add', 'wo.labor.who', 'wo.labor.hours', 'wo.labor.overtime', 'wo.labor.save',
+    'wo.parts.issue', 'wo.parts.order', 'wo.costs.totals', 'wo.costs.add', 'wo.comment.text', 'wo.comment.post',
+    'wo.complete.notes', 'wo.complete.cause', 'wo.complete.down', 'wo.complete.save',
+    'wo.hold.reason', 'wo.hold.save', 'wo.cancel.reason', 'wo.cancel.save',
+    'wo.qualifications.chips', 'wo.tools.add', 'wo.tools.list', 'wo.tools.checkout',
+    'wo.tasks.add', 'wo.tasks.first', 'wo.tasks.all-ok',
+    'wo.plan.part', 'wo.plan.issue', 'wo.plan.request-purchase', 'wo.plan.hours',
+    'wo.contractors.add', 'wo.contractors.company', 'wo.contractors.hours', 'wo.contractors.rate', 'wo.contractors.save',
+    'wo.safety.points', 'wo.safety.add-from-plan', 'wo.safety.request-permit', 'wo.safety.sign-off',
+    'wo.print.page',
+  ],
+  wg: [
+    'wg.list.search', 'wg.list.first', 'wg.page.progress', 'wg.page.assign', 'wg.page.report', 'wg.page.status', 'wg.page.due', 'wg.page.comment',
+  ],
+  permit: [
+    'permit.request.type', 'permit.request.description', 'permit.request.holder', 'permit.request.save',
+    'permit.list.board', 'permit.list.filters', 'permit.list.first',
+    'permit.page.status', 'permit.page.conditions', 'permit.page.approve', 'permit.page.issue', 'permit.page.suspend', 'permit.page.close',
+    'permit.page.cancel', 'permit.page.gas', 'permit.page.print',
+    'permit.dialog.reason', 'permit.dialog.hand-back', 'permit.dialog.save',
+    'permit.board.columns', 'permit.board.list', 'permit.print.page',
+  ],
+  plan: [
+    'plan.board.week', 'plan.board.trade', 'plan.board.team', 'plan.board.jobs', 'plan.board.first-job', 'plan.board.first-person',
+    'plan.board.group-team', 'plan.board.first-team', 'plan.board.away', 'plan.board.undo',
+    'plan.availability.add', 'plan.availability.person', 'plan.availability.type', 'plan.availability.from', 'plan.availability.to', 'plan.availability.save',
+    'plan.timesheet.tabs', 'plan.timesheet.me', 'plan.timesheet.add', 'plan.timesheet.hours', 'plan.timesheet.save', 'plan.timesheet.first',
+  ],
 };
 
 /** E38: the only anchors that may have a segment starting with `permit`, `lockout` or `safety`. */

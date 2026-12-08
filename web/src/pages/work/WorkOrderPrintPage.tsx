@@ -38,7 +38,7 @@ export function WorkOrderPrintPage() {
   const logoUrl = me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null;
   const assetFields = printedAssetFields(defs ?? [], asset?.customFields, i18n.language); // ratings with their unit (0.32.0)
   return (
-    <div className="print-doc">
+    <div data-help="wo.print.page" className="print-doc">
       <PageSize size={layout.paperSize} />
       <LayoutChooser layout={layout} matched={matched} layouts={layouts} onChange={choose} />
       <JobCardBody w={w} layout={layout} orgName={me?.tenant.name ?? ''} terms={terms} logoUrl={logoUrl} language={i18n.language} assetFields={assetFields} />

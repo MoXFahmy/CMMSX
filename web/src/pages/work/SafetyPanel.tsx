@@ -141,13 +141,13 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
             );
           })}
         </Stack>
-        {canExec && open && <Group mt="sm"><Button size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setRequest({})}>{t('safety.wo.requestPermit')}</Button></Group>}
+        {canExec && open && <Group mt="sm"><Button data-help="wo.safety.request-permit" size="xs" variant="default" leftSection={<IconPlus size={14} />} onClick={() => setRequest({})}>{t('safety.wo.requestPermit')}</Button></Group>}
       </Card>
 
-      <Card>
+      <Card data-help="wo.safety.points">
         <Group justify="space-between" mb="xs">
           <Title order={5}>{t('safety.wo.locks')}</Title>
-          {canExec && needsSignOff(data.isolations) && <Button size="compact-sm" onClick={() => setSigning(true)}>{t('safety.wo.signOff')}</Button>}
+          {canExec && needsSignOff(data.isolations) && <Button data-help="wo.safety.sign-off" size="compact-sm" onClick={() => setSigning(true)}>{t('safety.wo.signOff')}</Button>}
         </Group>
         {data.isolations.length === 0 && <Text fz="sm" c="dimmed">{t('safety.wo.noLocks')}</Text>}
         {data.isolations.length > 0 && (
@@ -213,7 +213,7 @@ export function SafetyTab({ w, canExec, canEdit, canManage, onChange, onShowStep
           <Group justify="space-between" mb="xs" wrap="wrap">
             <Title order={5}>{t('safety.wo.addItems')}</Title>
             <Group gap="xs">
-              {data.planHasMore && <Button size="xs" variant="light" onClick={fromPlanClick}>{t('safety.wo.addFromPlan')}</Button>}
+              {data.planHasMore && <Button data-help="wo.safety.add-from-plan" size="xs" variant="light" onClick={fromPlanClick}>{t('safety.wo.addFromPlan')}</Button>}
               {aiOn(ai) && <Button size="xs" variant="light" color="violet" leftSection={<IconSparkles size={14} />} onClick={() => setSuggest(true)}>{t('safety.suggest.button')}</Button>}
             </Group>
           </Group>
