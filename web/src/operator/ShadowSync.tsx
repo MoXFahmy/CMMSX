@@ -8,7 +8,7 @@ import {
 import { ConfirmModal, done } from './ui';
 import { SyncReport } from './SyncReport';
 
-type Act = (name: string, run: () => Promise<unknown>, ok?: string) => Promise<void>;
+type Act = (name: string, run: () => Promise<unknown>, ok?: string) => Promise<boolean>;
 const ended = (j: Pick<LegacyJob, 'status'>) => j.status === 'Done' || j.status === 'Failed' || j.status === 'Stopped';
 
 /** The last 30 syncs (when, what started it, how it went), the newest first; picking one shows its report below. */
