@@ -1,1 +1,2682 @@
-{"version":"0.0.0","frozenAt":"2026-05-12T07:00:00Z","shots":{}}
+{
+  "version": "0.43.0",
+  "frozenAt": "2026-05-12T07:00:00Z",
+  "shots": {
+    "help-use-help/drawer": {
+      "file": "desktop/help-use-help/drawer.webp",
+      "w": 388,
+      "h": 170,
+      "scale": 1,
+      "boxes": {
+        "help.drawer.this-screen": [
+          0,
+          0,
+          388,
+          59
+        ]
+      },
+      "raw": "3bcd0299e10dc25d6a52e6f190793aa0e67213d53607223ef4d4f87afc0470a7"
+    },
+    "help-use-help/guide": {
+      "file": "desktop/help-use-help/guide.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "help.do-it-now": [
+          932,
+          272,
+          80,
+          36
+        ],
+        "help.read-other": [
+          941,
+          328,
+          71,
+          21
+        ]
+      },
+      "raw": "de36a6e6f6927ed17f6181ccd04e73f040bdbb65b9aca0f0d727486512b453a7"
+    },
+    "help-use-help/home": {
+      "file": "desktop/help-use-help/home.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "help.search": [
+          20,
+          128,
+          992,
+          36
+        ],
+        "help.start-cards": [
+          20,
+          196,
+          992,
+          193
+        ],
+        "help.whats-new": [
+          20,
+          421,
+          992,
+          379
+        ]
+      },
+      "raw": "dbaacb2a21ce875b6d8ebfcfa5ad7ce2cca633f216f9d9f5808817b8294be619"
+    },
+    "help-use-help/menu": {
+      "file": "desktop/help-use-help/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.help-menu": [
+          21,
+          264,
+          210,
+          33
+        ]
+      },
+      "raw": "03a0a0d881bf43d56b23a688f9166bc12cc23b32d0de6825733fc6abb24fcf57"
+    },
+    "start-admin/bar": {
+      "file": "desktop/start-admin/bar.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.help": [
+          213,
+          11,
+          34,
+          34
+        ]
+      },
+      "raw": "ca2307dc053bcf79a941a4c14f9baf580c3647129e550ed4d3de98d0d3b3cea1"
+    },
+    "start-admin/people": {
+      "file": "desktop/start-admin/people.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "ca2307dc053bcf79a941a4c14f9baf580c3647129e550ed4d3de98d0d3b3cea1"
+    },
+    "start-admin/person": {
+      "file": "desktop/start-admin/person.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "people.form.login": [
+          16,
+          525,
+          588,
+          36
+        ]
+      },
+      "raw": "52b81740d6b0509049a8e116575de1bb40c9436402c12d1a3381ceacda21c13e"
+    },
+    "start-admin/roles": {
+      "file": "desktop/start-admin/roles.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "9cb277c7a5419c9ad7bd2601892598d066afe10c0c7220d893b096c5db0a00d2"
+    },
+    "start-admin/settings": {
+      "file": "desktop/start-admin/settings.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "ed17ac2ec5e01663d234e9ff7893235956e8eb2480fd94367755c49333321343"
+    },
+    "start-admin/users": {
+      "file": "desktop/start-admin/users.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "ea3369783fff2256af3f48ca72e7585a813c1e2ab91ce21b65b06525611fcd94"
+    },
+    "start-engineer/bar": {
+      "file": "desktop/start-engineer/bar.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.help": [
+          202,
+          11,
+          34,
+          34
+        ]
+      },
+      "raw": "165c26812a7a1a6d269df2061cc3f26cb995a7578ff52a9925d83762e0913fcc"
+    },
+    "start-engineer/home": {
+      "file": "desktop/start-engineer/home.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "e885d71b66a620588a1392fe51218a95d9ff8b9e8f45e832f14caa1517865953"
+    },
+    "start-engineer/orders": {
+      "file": "desktop/start-engineer/orders.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "89d9e18cac3aa66afe37b4680c3495601174ee7a4211a75126abbf2f1f03a0c5"
+    },
+    "start-engineer/planning": {
+      "file": "desktop/start-engineer/planning.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "56f6b58df8af5ec461c02f214dee120416a60f0b5bb9d7ba176e1eaf79eaee25"
+    },
+    "start-engineer/pm": {
+      "file": "desktop/start-engineer/pm.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "f5a6a64edf1e336d9e236fba99e522922d1742a4a1a2cf2333ab61afb7718a5e"
+    },
+    "start-engineer/reports": {
+      "file": "desktop/start-engineer/reports.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "165c26812a7a1a6d269df2061cc3f26cb995a7578ff52a9925d83762e0913fcc"
+    },
+    "start-engineer/requests": {
+      "file": "desktop/start-engineer/requests.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "a7b5ba3366f8674b21680963c88169bec9f12913b08e25df3a6f26585b8fd831"
+    },
+    "start-storekeeper/bar": {
+      "file": "desktop/start-storekeeper/bar.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.help": [
+          205,
+          11,
+          34,
+          34
+        ]
+      },
+      "raw": "7e0abd5d142e827ad1104deb7356eb3d0eb9574ccbab85f8c671a8027d3d07ef"
+    },
+    "start-storekeeper/counts": {
+      "file": "desktop/start-storekeeper/counts.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "7e0abd5d142e827ad1104deb7356eb3d0eb9574ccbab85f8c671a8027d3d07ef"
+    },
+    "start-storekeeper/inventory": {
+      "file": "desktop/start-storekeeper/inventory.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.page.stock-movement": [
+          127,
+          76,
+          125,
+          36
+        ]
+      },
+      "raw": "34ce66c65456cbe4b1c21996bbd640f3b23ad53b6ff2f13d2d6bfba53bf41f01"
+    },
+    "start-storekeeper/movement": {
+      "file": "desktop/start-storekeeper/movement.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.page.receive": [
+          132,
+          125,
+          147,
+          33
+        ]
+      },
+      "raw": "54060db10858e2a11bddd75dc86f169e44bc916defc93691bb55b25d3ac35d23"
+    },
+    "start-storekeeper/part": {
+      "file": "desktop/start-storekeeper/part.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "c190112b6394083110f043e0c718a6cec9b429f2177ba51887062ceac0912dc8"
+    },
+    "start-technician/job": {
+      "file": "phone/start-technician/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.start": [
+          236,
+          1309,
+          248,
+          104
+        ]
+      },
+      "raw": "976e441d3df42e46705af6cb902655439c4281ef04f5751e18e9cf54c0c7d0ac"
+    },
+    "start-technician/jobs": {
+      "file": "phone/start-technician/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nav.jobs": [
+          480,
+          1434,
+          240,
+          126
+        ],
+        "tech.jobs.first": [
+          24,
+          516,
+          672,
+          222
+        ],
+        "tech.nav.scan": [
+          240,
+          1434,
+          240,
+          126
+        ],
+        "tech.shell.sync": [
+          296,
+          7,
+          96,
+          96
+        ],
+        "tech.shell.help": [
+          200,
+          7,
+          96,
+          96
+        ]
+      },
+      "raw": "e205bc7751c9a9d29919a39cebc7646a301a094650751f7f4b8a2c86b06cf6f3"
+    },
+    "tech-add-steps/added": {
+      "file": "phone/tech-add-steps/added.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.checklist": [
+          24,
+          128,
+          672,
+          1160
+        ]
+      },
+      "raw": "8a152c39a362691805422d41c6ace9fd34b9d8ec7ac79d3e22979b1956696101"
+    },
+    "tech-add-steps/chosen": {
+      "file": "phone/tech-add-steps/chosen.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.add-steps.task": [
+          68,
+          673,
+          584,
+          72
+        ],
+        "tech.add-steps.save": [
+          68,
+          947,
+          584,
+          72
+        ]
+      },
+      "raw": "855f0faf21a7251299e64d3de056ef69a28a9765321e348c32207de578e4b0a0"
+    },
+    "tech-add-steps/job": {
+      "file": "phone/tech-add-steps/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.add-steps": [
+          405,
+          847,
+          291,
+          96
+        ]
+      },
+      "raw": "0d71c733aac877b2a95d8761685e94b45a8706e899dcb3a9cb14ced45c982f89"
+    },
+    "tech-ai-fill/filled": {
+      "file": "phone/tech-ai-fill/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.complete.work-done": [
+          32,
+          163,
+          656,
+          158
+        ],
+        "tech.complete.ai-ticks": [
+          32,
+          505,
+          656,
+          92
+        ]
+      },
+      "raw": "f81610c5e5769c4505a668f6f9bff26f452c712bf8ff8744545d437c8fc0166b"
+    },
+    "tech-ai-fill/job": {
+      "file": "phone/tech-ai-fill/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.finish": [
+          32,
+          1309,
+          415,
+          104
+        ]
+      },
+      "raw": "0425e5b9a315937692707ab625b0004b656ec56548e11282c1fa57d86e0e6efd"
+    },
+    "tech-ai-fill/notes": {
+      "file": "phone/tech-ai-fill/notes.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.complete.work-done": [
+          32,
+          163,
+          656,
+          158
+        ],
+        "tech.complete.ai": [
+          32,
+          353,
+          303,
+          60
+        ]
+      },
+      "raw": "557d97ad35102a77ad932745672c14dfd62f6eaf337d555cbd5e9f6bff763ba4"
+    },
+    "tech-cancel/cancelled": {
+      "file": "phone/tech-cancel/cancelled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.gone": [
+          24,
+          218,
+          672,
+          49
+        ]
+      },
+      "raw": "3b8512f86a0fad4d44c2b6ab23c28c44670e2ad23195bf45948935e7f5da1c1c"
+    },
+    "tech-cancel/form": {
+      "file": "phone/tech-cancel/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.cancel.reason": [
+          68,
+          684,
+          584,
+          72
+        ]
+      },
+      "raw": "170bf4b1b9dbea5a2e60f446548dd1c1c6163ee5289d833256bdc03d8b9be98e"
+    },
+    "tech-cancel/job": {
+      "file": "phone/tech-cancel/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.cancel": [
+          495,
+          1019,
+          201,
+          96
+        ]
+      },
+      "raw": "f9436b4cf318abef543669e46ff48818da03193784631e4589e50edffd752f1c"
+    },
+    "tech-cancel/reason": {
+      "file": "phone/tech-cancel/reason.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.cancel.save": [
+          68,
+          935,
+          584,
+          72
+        ]
+      },
+      "raw": "ddb1e8e7c7c94301e40dcc534eebea0aaa48ed4241bd5fc8cccf859f89f0c98d"
+    },
+    "tech-checklist/list": {
+      "file": "phone/tech-checklist/list.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.checklist.first-ok": [
+          54,
+          890,
+          524,
+          100
+        ]
+      },
+      "raw": "87f9339dcca49a342be2c79df5432b47cd00b34c71dce5a26d026c5818e85a13"
+    },
+    "tech-checklist/photo": {
+      "file": "phone/tech-checklist/photo.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.checklist.photo": [
+          54,
+          649,
+          100,
+          100
+        ]
+      },
+      "raw": "515af6f0e2d887ca4a156b281ac1261bf66ad703a94d2910094a05cb05036b28"
+    },
+    "tech-checklist/reading": {
+      "file": "phone/tech-checklist/reading.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.checklist.reading": [
+          54,
+          574,
+          524,
+          100
+        ],
+        "tech.checklist.range": [
+          54,
+          682,
+          524,
+          37
+        ]
+      },
+      "raw": "c3ac2efe4022c95c0f7a2acffcd08d8d6e593befbcedd71820962bc567910ce5"
+    },
+    "tech-comment/filled": {
+      "file": "phone/tech-comment/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.comment.text": [
+          220,
+          1005,
+          450,
+          154
+        ],
+        "tech.comment.send": [
+          50,
+          1063,
+          138,
+          96
+        ]
+      },
+      "raw": "f5531e290173e1a28ebda9f93056623d53e8c785b2ad9e100a5823b400bf81d8"
+    },
+    "tech-comment/form": {
+      "file": "phone/tech-comment/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.comment.text": [
+          220,
+          1005,
+          450,
+          100
+        ]
+      },
+      "raw": "2c3b7f5fec757163a5a5ea2c665afb6c1d97f0521ba428727eeda5f58d8c2f6d"
+    },
+    "tech-comment/sent": {
+      "file": "phone/tech-comment/sent.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.comment": [
+          24,
+          917,
+          672,
+          318
+        ]
+      },
+      "raw": "b38eb872ab474146ec7c47c0a4b789959615d942c959992b9e88a91cfd41b8c3"
+    },
+    "tech-complete/job": {
+      "file": "phone/tech-complete/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.finish": [
+          32,
+          1309,
+          415,
+          104
+        ]
+      },
+      "raw": "451ec7000435ea2bde4002bf3ac9cce84732272743f42329e6adc72caa549ef1"
+    },
+    "tech-complete/ready": {
+      "file": "phone/tech-complete/ready.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.complete.send": [
+          32,
+          1457,
+          312,
+          72
+        ]
+      },
+      "raw": "d28fa6bca09d5093e073bbafb9660378db0210175137a25f64577eb9f6fbec97"
+    },
+    "tech-complete/sent": {
+      "file": "phone/tech-complete/sent.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nav.jobs": [
+          480,
+          1434,
+          240,
+          126
+        ]
+      },
+      "raw": "37a49fcc372513428ef5dfa57488aa8d551d1c5009933450dcfc1b5286666e1d"
+    },
+    "tech-complete/sheet": {
+      "file": "phone/tech-complete/sheet.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.complete.work-done": [
+          32,
+          163,
+          656,
+          158
+        ],
+        "tech.complete.cause": [
+          32,
+          489,
+          656,
+          72
+        ],
+        "tech.complete.code": [
+          32,
+          784,
+          656,
+          72
+        ]
+      },
+      "raw": "882071556fc3786cfb3c12b272ca3354078d9117698274a911e30e0335234104"
+    },
+    "tech-count/count": {
+      "file": "phone/tech-count/count.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.part-search.input": [
+          24,
+          371,
+          672,
+          72
+        ]
+      },
+      "raw": "6cc8b9fbd93a107a77b437b86cfb8aa4514f219a72acdc921846e6e7c9175189"
+    },
+    "tech-count/found": {
+      "file": "phone/tech-count/found.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.part-search.first": [
+          24,
+          463,
+          672,
+          125
+        ]
+      },
+      "raw": "f3e7780a8dde7a905dbce7569c4e897a6a3932941ffa3bcb01369f3d4375ec4a"
+    },
+    "tech-count/qty": {
+      "file": "phone/tech-count/qty.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.count.qty": [
+          66,
+          667,
+          588,
+          72
+        ],
+        "tech.count.save": [
+          462,
+          771,
+          192,
+          96
+        ]
+      },
+      "raw": "f6bcae6f5ee4cac69e7d5628932ff799e879e5511c457887c5d7f5f96c89b02d"
+    },
+    "tech-count/saved": {
+      "file": "phone/tech-count/saved.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {},
+      "raw": "d935553f9f96a854f9b657cc901787185d4b1b60da7ab5695695325dc53d402f"
+    },
+    "tech-count/stock": {
+      "file": "phone/tech-count/stock.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.stock.count": [
+          66,
+          504,
+          588,
+          49
+        ]
+      },
+      "raw": "d37bb21004d229985cb26bdf1ae5c801c1b18c748aa25509e7ee8f2cf04ad136"
+    },
+    "tech-crew-hours/crew": {
+      "file": "phone/tech-crew-hours/crew.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.hours.hours": [
+          376,
+          729,
+          276,
+          72
+        ],
+        "tech.hours.save": [
+          68,
+          1177,
+          584,
+          72
+        ]
+      },
+      "raw": "5c2bb77ab4a7ff67111d30b117c88bc933a346edf463d628bb8c46e72afd75ca"
+    },
+    "tech-crew-hours/form": {
+      "file": "phone/tech-crew-hours/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.hours.crew": [
+          68,
+          423,
+          584,
+          108
+        ]
+      },
+      "raw": "3fffe03251d0002a40a1b64d46f73780b2dc0ab14e2a0ff2ad4a80dae5c4c185"
+    },
+    "tech-crew-hours/job": {
+      "file": "phone/tech-crew-hours/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.log-hours": [
+          50,
+          1146,
+          280,
+          96
+        ]
+      },
+      "raw": "d6d444bf5f0b27a958ce0a1d7b6f3c2836b1cd61cd7ad55222d0bd21867143f6"
+    },
+    "tech-crew-hours/saved": {
+      "file": "phone/tech-crew-hours/saved.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.hours": [
+          24,
+          1038,
+          672,
+          203
+        ]
+      },
+      "raw": "eb09cf4ce901a95c32520598dc72469254fa518db775b0995d3e2f680fc0f9db"
+    },
+    "tech-downtime/back": {
+      "file": "phone/tech-downtime/back.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.downtime.save": [
+          68,
+          862,
+          584,
+          72
+        ]
+      },
+      "raw": "87307a6bad144e283d98b992ed0202b6029a346a320cb4ca8cc2cbc8e702f3df"
+    },
+    "tech-downtime/card": {
+      "file": "phone/tech-downtime/card.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.downtime.stop": [
+          66,
+          950,
+          217,
+          96
+        ]
+      },
+      "raw": "672712ad809780b07e992a4a9af560dab3e9f8b85c0fc7087ed5dc2b0f138721"
+    },
+    "tech-downtime/down": {
+      "file": "phone/tech-downtime/down.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.downtime.back": [
+          459,
+          1145,
+          195,
+          96
+        ]
+      },
+      "raw": "cf72feef256232458e78a0f7693aed612a2cb9c0b6bd530bbccee58298a296ed"
+    },
+    "tech-downtime/running": {
+      "file": "phone/tech-downtime/running.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.downtime": [
+          24,
+          892,
+          672,
+          180
+        ]
+      },
+      "raw": "f4d712a222dc2b4ea3d578dde4d5f3aef0e22d3ee06b9621087c597c7d8fd5e9"
+    },
+    "tech-downtime/stop": {
+      "file": "phone/tech-downtime/stop.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.downtime.when": [
+          68,
+          758,
+          584,
+          72
+        ],
+        "tech.downtime.save": [
+          68,
+          862,
+          584,
+          72
+        ]
+      },
+      "raw": "bc60d517aa4ccee48f9bb62b88b34caa38baba62935fa32361b682717521dd91"
+    },
+    "tech-find-part/jobs": {
+      "file": "phone/tech-find-part/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.stock": [
+          24,
+          138,
+          208,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-find-part/part": {
+      "file": "phone/tech-find-part/part.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.part.stock": [
+          24,
+          377,
+          672,
+          128
+        ]
+      },
+      "raw": "5b4ddddcefe1eb5adcd059ad79188a69089c9b710b40a1dcee3e0e43bc627eb5"
+    },
+    "tech-find-part/search": {
+      "file": "phone/tech-find-part/search.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.part-search.input": [
+          24,
+          296,
+          672,
+          72
+        ],
+        "tech.part-search.first": [
+          24,
+          388,
+          672,
+          124
+        ]
+      },
+      "raw": "f4b2022c3d85af50cb586d544f4c83f512bce3c1eb8708bbb2511ef7e96862f9"
+    },
+    "tech-fingerprint/sync": {
+      "file": "phone/tech-fingerprint/sync.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.sync": [
+          296,
+          7,
+          96,
+          96
+        ],
+        "tech.sync.fingerprint": [
+          24,
+          136,
+          672,
+          108
+        ]
+      },
+      "raw": "122fe40054f273a34a384340cd4ff6130e3d7e688c0ea0894e5999c7a2cb66ab"
+    },
+    "tech-gps/place": {
+      "file": "phone/tech-gps/place.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.gps": [
+          50,
+          613,
+          273,
+          96
+        ]
+      },
+      "raw": "224565fe3445525b1cf70f2aa2f7e91660812a20c5d72c6a6d642976d9d0fc12"
+    },
+    "tech-gps/saved": {
+      "file": "phone/tech-gps/saved.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.position": [
+          336,
+          727,
+          334,
+          74
+        ],
+        "tech.place.gps": [
+          50,
+          677,
+          254,
+          96
+        ]
+      },
+      "raw": "71d5c72319f4090a219b9d782c4d0d4bd9cc7a473350271ca2ed616e12713948"
+    },
+    "tech-help/guide": {
+      "file": "phone/tech-help/guide.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "help.do-it-now": [
+          536,
+          504,
+          160,
+          96
+        ]
+      },
+      "raw": "0adbf42b4ae7eaa68d3ab87708fb9ca985deb181166a314c11e5795334bc9ecd"
+    },
+    "tech-help/home": {
+      "file": "phone/tech-help/home.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "help.search": [
+          24,
+          230,
+          672,
+          72
+        ],
+        "tech.help.paths": [
+          24,
+          366,
+          672,
+          1066
+        ]
+      },
+      "raw": "6320da5202ada4021ee2adea27ad85c92f105f5c48855364d5da2f7d8206e5cf"
+    },
+    "tech-help/menu": {
+      "file": "phone/tech-help/menu.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.help": [
+          200,
+          7,
+          96,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-help/pictures": {
+      "file": "phone/tech-help/pictures.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.sync.help": [
+          24,
+          203,
+          672,
+          44
+        ],
+        "tech.sync.help-pictures": [
+          24,
+          338,
+          672,
+          96
+        ],
+        "tech.sync.whats-new": [
+          600,
+          271,
+          96,
+          43
+        ]
+      },
+      "raw": "1fa7fef0dcd3f8442f458ce00c20108f046aaab25962d68028858d54812ffe2d"
+    },
+    "tech-hold-job/held": {
+      "file": "phone/tech-hold-job/held.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.status": [
+          24,
+          256,
+          672,
+          48
+        ],
+        "tech.job.start": [
+          273,
+          1309,
+          415,
+          104
+        ]
+      },
+      "raw": "5405069537657a52bdb1e4e9b9877b6cd8adddf850d20a004107d2bf946a860a"
+    },
+    "tech-hold-job/hold": {
+      "file": "phone/tech-hold-job/hold.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.hold.reason": [
+          68,
+          684,
+          584,
+          72
+        ]
+      },
+      "raw": "ee2d475e1d02aad05888fe3d8e2cda5f171afa1b547cad4140c9a67cf4cbbad4"
+    },
+    "tech-hold-job/job": {
+      "file": "phone/tech-hold-job/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.hold": [
+          463,
+          1309,
+          225,
+          104
+        ]
+      },
+      "raw": "4a2d7a3650afd681f1339c4c5af34698e50a08caa04b17c2fbb1182f5730c16e"
+    },
+    "tech-hold-job/reason": {
+      "file": "phone/tech-hold-job/reason.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.hold.save": [
+          68,
+          935,
+          584,
+          72
+        ]
+      },
+      "raw": "3ccdc2f1129052401c11b005229844816213f079233e0af27a091dc4ab0f693c"
+    },
+    "tech-hours/card": {
+      "file": "phone/tech-hours/card.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.log-hours": [
+          50,
+          993,
+          280,
+          96
+        ]
+      },
+      "raw": "f4d0e5df620c56cc7756c1ecf437873e72ef5895a9349360c33ecf63eeaa31bf"
+    },
+    "tech-hours/form": {
+      "file": "phone/tech-hours/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.hours.hours": [
+          376,
+          758,
+          276,
+          72
+        ],
+        "tech.hours.save": [
+          68,
+          1009,
+          584,
+          72
+        ]
+      },
+      "raw": "5356487dad7d13dcfffd2646ee9eb50247962aa409f91d7101d2f3a6121d166b"
+    },
+    "tech-hours/saved": {
+      "file": "phone/tech-hours/saved.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.hours": [
+          24,
+          967,
+          672,
+          204
+        ]
+      },
+      "raw": "00d1bc4a75bbe4e4fc55e6f5ffef8bd2d832d2f34310152dad5e88b9c50434f6"
+    },
+    "tech-language/sync": {
+      "file": "phone/tech-language/sync.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nav.sync": [
+          0,
+          1434,
+          240,
+          126
+        ],
+        "tech.sync.language": [
+          50,
+          600,
+          620,
+          68
+        ]
+      },
+      "raw": "9735a724f409e7e2d6d141b2160ff9dff4090a352abc57c8a16ca758f64f000f"
+    },
+    "tech-lock-apply/applied": {
+      "file": "phone/tech-lock-apply/applied.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.lock-state": [
+          50,
+          795,
+          118,
+          40
+        ]
+      },
+      "raw": "0cda7b69f130c2244d30dafab3b7f5c5ce809dea1eb17cfa7aabe8e0b0593962"
+    },
+    "tech-lock-apply/filled": {
+      "file": "phone/tech-lock-apply/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.apply-save": [
+          68,
+          862,
+          584,
+          72
+        ]
+      },
+      "raw": "a21a4131a0e374cbc6ad169673d0fe7ce70a26ee998aeb192ea7a6e73a6e925d"
+    },
+    "tech-lock-apply/form": {
+      "file": "phone/tech-lock-apply/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.lock-number": [
+          68,
+          758,
+          584,
+          72
+        ]
+      },
+      "raw": "6b97ceb0d434f0613e4ea5f8f482aea2350ed39f93c4f73209dfb7642068d92d"
+    },
+    "tech-lock-apply/points": {
+      "file": "phone/tech-lock-apply/points.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.section": [
+          24,
+          580,
+          672,
+          492
+        ],
+        "tech.safety.apply": [
+          502,
+          783,
+          168,
+          96
+        ]
+      },
+      "raw": "61f0791fda924ce1127627cb3d1dd8367b76cdec0c70cd57222d20f89a0cf1ed"
+    },
+    "tech-lock-check/verified": {
+      "file": "phone/tech-lock-check/verified.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.checked-at": [
+          230,
+          913,
+          440,
+          37
+        ]
+      },
+      "raw": "769c40eb0b7e24e26a6dc1aa90f8030075c50f1256021cad23f1f9beafed0aef"
+    },
+    "tech-lock-check/verify": {
+      "file": "phone/tech-lock-check/verify.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.verify": [
+          550,
+          894,
+          120,
+          96
+        ]
+      },
+      "raw": "6a4a80d54a311eddaa09df49b11b452a99caa3dee72e538e1415e7f04d1096c4"
+    },
+    "tech-lock-remove/confirm": {
+      "file": "phone/tech-lock-remove/confirm.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.remove-save": [
+          68,
+          826,
+          584,
+          72
+        ]
+      },
+      "raw": "52bea3f7426d0b073cca9fce3f7fd1c6812d76556e8796923154e559082c4359"
+    },
+    "tech-lock-remove/remove": {
+      "file": "phone/tech-lock-remove/remove.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.remove": [
+          514,
+          894,
+          156,
+          96
+        ]
+      },
+      "raw": "1de74a2489d0ffde6a0b07c6216ae79794b9257982946ab484852b15b7f8427a"
+    },
+    "tech-lock-remove/signoff": {
+      "file": "phone/tech-lock-remove/signoff.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.signature": [
+          50,
+          253,
+          620,
+          388
+        ],
+        "tech.safety.sign-off": [
+          50,
+          653,
+          620,
+          96
+        ]
+      },
+      "raw": "aabf7e3dfcb38bac1e87dfc425c77e55ca00a8eecad2334411ec16b5b6c5a3da"
+    },
+    "tech-map/hint": {
+      "file": "phone/tech-map/hint.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.map-hint": [
+          24,
+          1226,
+          672,
+          37
+        ]
+      },
+      "raw": "08b1b1552060d62d63177b17f251fc72fff78df4bafa9bafd373f35ad291a844"
+    },
+    "tech-map/jobs": {
+      "file": "phone/tech-map/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.map": [
+          153,
+          278,
+          86,
+          36
+        ]
+      },
+      "raw": "e205bc7751c9a9d29919a39cebc7646a301a094650751f7f4b8a2c86b06cf6f3"
+    },
+    "tech-map/list": {
+      "file": "phone/tech-map/list.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.list": [
+          494,
+          278,
+          60,
+          36
+        ]
+      },
+      "raw": "11aaac84526b63ad96066b9e5127913c362cc44f8842c5e255f9d2a3268dfe94"
+    },
+    "tech-map/map": {
+      "file": "phone/tech-map/map.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.map.drawn": [
+          24,
+          548,
+          672,
+          840
+        ],
+        "tech.jobs.nearest": [
+          24,
+          352,
+          672,
+          96
+        ]
+      },
+      "raw": "3ed836f0bdc4a62058fac52c452822921dde01d0e16056d2ed5f5f55240cf89c"
+    },
+    "tech-meter/place": {
+      "file": "phone/tech-meter/place.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.meter": [
+          50,
+          683,
+          189,
+          96
+        ]
+      },
+      "raw": "bf07bd43e00a332cf91d8239b616630a1193305a8cffcf56c90960a40455fe19"
+    },
+    "tech-meter/reading": {
+      "file": "phone/tech-meter/reading.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.meter-value": [
+          68,
+          628,
+          584,
+          72
+        ],
+        "tech.place.meter-save": [
+          68,
+          991,
+          584,
+          72
+        ]
+      },
+      "raw": "6f845dd7cae49c2a40dbc0ee530df74a79b48bf72cb2648ffd760f1f0368f2bf"
+    },
+    "tech-my-day/day": {
+      "file": "phone/tech-my-day/day.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.day.job": [
+          24,
+          382,
+          672,
+          185
+        ],
+        "tech.day.hours": [
+          50,
+          408,
+          163,
+          96
+        ],
+        "tech.day.prev": [
+          600,
+          136,
+          96,
+          96
+        ]
+      },
+      "raw": "7546e789a0e6db02e728f506aa0a067550c98f4de6af2330aa3e9b2ccb092492"
+    },
+    "tech-my-day/earlier": {
+      "file": "phone/tech-my-day/earlier.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.day.next": [
+          24,
+          136,
+          96,
+          96
+        ]
+      },
+      "raw": "1a50b07bbe0a646eaf15cfdd70654c927ce0d46bda2fb96c355becc1270ed1d4"
+    },
+    "tech-my-day/jobs": {
+      "file": "phone/tech-my-day/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.day": [
+          252,
+          138,
+          172,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-my-jobs/groups": {
+      "file": "phone/tech-my-jobs/groups.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.groups": [
+          24,
+          274,
+          672,
+          989
+        ]
+      },
+      "raw": "96e65431b36661c995591f271a6873ac02dd65a7bec42e491c63017c24f4ec48"
+    },
+    "tech-my-jobs/jobs": {
+      "file": "phone/tech-my-jobs/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.search": [
+          444,
+          136,
+          252,
+          100
+        ],
+        "tech.jobs.first": [
+          24,
+          636,
+          672,
+          222
+        ],
+        "tech.jobs.day": [
+          252,
+          138,
+          172,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-my-jobs/sync": {
+      "file": "phone/tech-my-jobs/sync.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.sync.refresh": [
+          50,
+          484,
+          217,
+          96
+        ]
+      },
+      "raw": "27e1e852e6e16068c81c8224e7aafd1135926bcb5daee4509c633a0ee9b793aa"
+    },
+    "tech-my-qualifications/jobs": {
+      "file": "phone/tech-my-qualifications/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.qualifications": [
+          494,
+          260,
+          202,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-my-qualifications/list": {
+      "file": "phone/tech-my-qualifications/list.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.qualifications.cards": [
+          24,
+          296,
+          672,
+          751
+        ]
+      },
+      "raw": "efb82ba445b209585e29c9c487453729c94d4e25d1188b9a6d079749b36c246e"
+    },
+    "tech-nameplate/photo": {
+      "file": "phone/tech-nameplate/photo.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nameplate.photo": [
+          480,
+          785,
+          190,
+          96
+        ],
+        "tech.nameplate.send": [
+          50,
+          901,
+          620,
+          96
+        ]
+      },
+      "raw": "87fcd41f98927aa9d579c994c096bd00968ee902ddd9c1ff1f2f924789f1569d"
+    },
+    "tech-nameplate/place": {
+      "file": "phone/tech-nameplate/place.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.nameplate": [
+          24,
+          707,
+          672,
+          96
+        ]
+      },
+      "raw": "e45e2be7860806d090c12dbe8bcde23d958f9c1a616d20d79339a8ed7be67315"
+    },
+    "tech-nameplate/review": {
+      "file": "phone/tech-nameplate/review.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nameplate.review": [
+          24,
+          328,
+          672,
+          1064
+        ]
+      },
+      "raw": "96059c174ed5ec5f428213a482fb37c95dcdaafe34c07abe7b39db6139b8d0b8"
+    },
+    "tech-nameplate/start": {
+      "file": "phone/tech-nameplate/start.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nameplate.photo": [
+          480,
+          573,
+          190,
+          96
+        ]
+      },
+      "raw": "c7cbfbb93b7000ad648be4f7214ff023be33abb4a3525ed5474af07998af9690"
+    },
+    "tech-new-wo/created": {
+      "file": "phone/tech-new-wo/created.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.first": [
+          24,
+          636,
+          672,
+          185
+        ]
+      },
+      "raw": "0453669e77c97ee6976ea67e7cb31356851c49516a3b649b0d62cbd5a54b6b65"
+    },
+    "tech-new-wo/filled": {
+      "file": "phone/tech-new-wo/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.new-wo.what": [
+          24,
+          343,
+          672,
+          72
+        ],
+        "tech.new-wo.asset": [
+          24,
+          797,
+          672,
+          72
+        ],
+        "tech.new-wo.create": [
+          24,
+          901,
+          672,
+          96
+        ]
+      },
+      "raw": "0efcf558dd3da45de600f7b1d161ffb8cfa4eea61ce9375d2bb34e7af14d89c6"
+    },
+    "tech-new-wo/jobs": {
+      "file": "phone/tech-new-wo/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.new": [
+          24,
+          1287,
+          672,
+          43
+        ]
+      },
+      "raw": "6dfbcfb33285e91c13e6a452ef9344ad4c425afcfc99c752ce067d64471b088b"
+    },
+    "tech-offline/back": {
+      "file": "phone/tech-offline/back.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.sync.refresh": [
+          50,
+          484,
+          217,
+          96
+        ],
+        "tech.shell.sign-out": [
+          8,
+          7,
+          96,
+          96
+        ]
+      },
+      "raw": "27e1e852e6e16068c81c8224e7aafd1135926bcb5daee4509c633a0ee9b793aa"
+    },
+    "tech-offline/comment": {
+      "file": "phone/tech-offline/comment.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.comment": [
+          24,
+          917,
+          672,
+          318
+        ]
+      },
+      "raw": "78787cba4b1ee9365cc41886d81877cbed715347e0fd99d5e4a4317f5880b43d"
+    },
+    "tech-offline/queue": {
+      "file": "phone/tech-offline/queue.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.sync.queue": [
+          24,
+          574,
+          672,
+          32
+        ]
+      },
+      "raw": "7d2f2b940cb2002f339f6b4262ae6182927b85caaeb5627a9a52ee28e1cc9adc"
+    },
+    "tech-offline/strip": {
+      "file": "phone/tech-offline/strip.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.strip": [
+          0,
+          112,
+          720,
+          64
+        ]
+      },
+      "raw": "a6b4346c41fd9a4f2ebbf27d6000fc659562cd8be9afc6aa104cdb883a06f376"
+    },
+    "tech-open-job/parts": {
+      "file": "phone/tech-open-job/parts.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.parts": [
+          24,
+          578,
+          672,
+          244
+        ]
+      },
+      "raw": "ab710ec2ac24a7e416de38a5275480a6062be2053231e0b676de02510163e151"
+    },
+    "tech-open-job/top": {
+      "file": "phone/tech-open-job/top.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.status": [
+          24,
+          256,
+          672,
+          104
+        ],
+        "tech.job.start": [
+          236,
+          1309,
+          248,
+          104
+        ]
+      },
+      "raw": "976e441d3df42e46705af6cb902655439c4281ef04f5751e18e9cf54c0c7d0ac"
+    },
+    "tech-parts-ready/done": {
+      "file": "phone/tech-parts-ready/done.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.parts": [
+          24,
+          708,
+          672,
+          296
+        ]
+      },
+      "raw": "46b6274e927dbe9234aa61eb1480b71164c1d49095436a5e05b9aae0621d4435"
+    },
+    "tech-parts-ready/parts": {
+      "file": "phone/tech-parts-ready/parts.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.parts.use": [
+          66,
+          802,
+          156,
+          96
+        ]
+      },
+      "raw": "9858355877e93911bdff51f4f076bf7acc7cee3b832c6c668c1921c67b1aa97a"
+    },
+    "tech-parts-ready/ready": {
+      "file": "phone/tech-parts-ready/ready.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.parts.ready": [
+          490,
+          320,
+          206,
+          48
+        ]
+      },
+      "raw": "9858355877e93911bdff51f4f076bf7acc7cee3b832c6c668c1921c67b1aa97a"
+    },
+    "tech-parts-ready/used": {
+      "file": "phone/tech-parts-ready/used.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.parts.use-save": [
+          68,
+          976,
+          584,
+          72
+        ]
+      },
+      "raw": "54c948fd0f90bf9b3d0420ae41a2aaba1860ac0a834dc7c4ac1a2abd7ee5bf5f"
+    },
+    "tech-permit/permit": {
+      "file": "phone/tech-permit/permit.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.section": [
+          24,
+          636,
+          672,
+          295
+        ],
+        "tech.safety.permit-status": [
+          50,
+          789,
+          110,
+          40
+        ],
+        "tech.safety.permit-until": [
+          50,
+          831,
+          620,
+          37
+        ],
+        "tech.job.start": [
+          236,
+          1309,
+          248,
+          104
+        ]
+      },
+      "raw": "88d1193fce0710dea3e81460ec1f88704111044aa58faa410fb9db1a01e4a454"
+    },
+    "tech-photos/added": {
+      "file": "phone/tech-photos/added.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.photos": [
+          24,
+          953,
+          672,
+          290
+        ]
+      },
+      "raw": "28f8519429f2f85ba98fbeea973865bf09a231eac032b231d24f47c50625b7a1"
+    },
+    "tech-photos/card": {
+      "file": "phone/tech-photos/card.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.photos": [
+          24,
+          1001,
+          672,
+          242
+        ],
+        "tech.job.camera": [
+          480,
+          1109,
+          190,
+          96
+        ],
+        "tech.job.pick-photo": [
+          262,
+          1109,
+          206,
+          96
+        ]
+      },
+      "raw": "78774c33512c08f721c88d64218032026b67bb72bda2b05c51b0e337004fdb72"
+    },
+    "tech-receive/filled": {
+      "file": "phone/tech-receive/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.receive.qty": [
+          24,
+          646,
+          672,
+          72
+        ],
+        "tech.receive.save": [
+          24,
+          750,
+          672,
+          96
+        ]
+      },
+      "raw": "c83324b2f5d1419d646d1b8492f795790017850c2ceae30b1cf04f9e8616fb46"
+    },
+    "tech-receive/order": {
+      "file": "phone/tech-receive/order.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.receive.line": [
+          24,
+          494,
+          672,
+          72
+        ]
+      },
+      "raw": "b59a12a49c5b960f10132128b8d09157aacbd42f2a1c3a8d0ffeae6cdf73d4cb"
+    },
+    "tech-receive/orders": {
+      "file": "phone/tech-receive/orders.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.receive.order": [
+          24,
+          343,
+          672,
+          72
+        ]
+      },
+      "raw": "2d730b83ff749c94658546cbf6d8586209702bb37fab767d7d4aa0bacebce553"
+    },
+    "tech-receive/saved": {
+      "file": "phone/tech-receive/saved.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.strip": [
+          0,
+          112,
+          720,
+          64
+        ]
+      },
+      "raw": "2125a745a8e2b8e696b9c05c18c5cc3f4b27538e0b10e567b94f7e0bfdfa27c7"
+    },
+    "tech-receive/stock": {
+      "file": "phone/tech-receive/stock.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.stock.receive": [
+          24,
+          627,
+          672,
+          96
+        ]
+      },
+      "raw": "d37bb21004d229985cb26bdf1ae5c801c1b18c748aa25509e7ee8f2cf04ad136"
+    },
+    "tech-report/filled": {
+      "file": "phone/tech-report/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.report-text": [
+          68,
+          520,
+          584,
+          72
+        ],
+        "tech.place.report-description": [
+          68,
+          667,
+          584,
+          114
+        ],
+        "tech.place.report-priority": [
+          68,
+          856,
+          584,
+          72
+        ],
+        "tech.place.report-down": [
+          612,
+          960,
+          40,
+          40
+        ],
+        "tech.place.report-send": [
+          68,
+          1100,
+          584,
+          72
+        ]
+      },
+      "raw": "7198515f5365e82f47bb2309192320b60594f6be4a09b71c4fb60a5a6fd6e16d"
+    },
+    "tech-report/place": {
+      "file": "phone/tech-report/place.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.place.report": [
+          24,
+          624,
+          672,
+          96
+        ]
+      },
+      "raw": "fd0db206392c5eaa3c20cab01a2d4e4a5f082e50d3397d33bff25bdc04e808e9"
+    },
+    "tech-report/sent": {
+      "file": "phone/tech-report/sent.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.strip": [
+          0,
+          112,
+          720,
+          64
+        ]
+      },
+      "raw": "823bd5d3b42fdb7c65601fd49e9697b3d59b6217fb7cfe12380c6f87afb95e6e"
+    },
+    "tech-request-parts/filled": {
+      "file": "phone/tech-request-parts/filled.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.parts.qty": [
+          68,
+          752,
+          584,
+          72
+        ],
+        "tech.parts.needed-by": [
+          68,
+          938,
+          584,
+          72
+        ],
+        "tech.parts.request-send": [
+          68,
+          1042,
+          584,
+          72
+        ]
+      },
+      "raw": "672bcb76f0711387c1b7206a10fd865b64431b3d6e970b7df4c4c292dabd283c"
+    },
+    "tech-request-parts/job": {
+      "file": "phone/tech-request-parts/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.request-parts": [
+          291,
+          678,
+          194,
+          96
+        ]
+      },
+      "raw": "116accd3a32138ca52ac6f71a3909fa046aa4be65d1ac17e945174c0da29feed"
+    },
+    "tech-request-parts/search": {
+      "file": "phone/tech-request-parts/search.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.part-search.input": [
+          68,
+          716,
+          584,
+          72
+        ],
+        "tech.part-search.first": [
+          68,
+          808,
+          584,
+          124
+        ]
+      },
+      "raw": "14c12d980e4bc2783a45ab79df95dfcf8b08efc386ee01b5e8153d5728d576b2"
+    },
+    "tech-request-parts/sent": {
+      "file": "phone/tech-request-parts/sent.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.parts": [
+          24,
+          700,
+          672,
+          344
+        ]
+      },
+      "raw": "80f2064bf5e4b6c4c9ee63a4b36ae850db0cec36ceececd05ee9182a17afd902"
+    },
+    "tech-safety-steps/done": {
+      "file": "phone/tech-safety-steps/done.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.start": [
+          236,
+          1309,
+          248,
+          104
+        ]
+      },
+      "raw": "d86b2e828fc78aa5e70e955d516e0c0a01d17786b6fb5be4ac85ef60933ac1b6"
+    },
+    "tech-safety-steps/steps": {
+      "file": "phone/tech-safety-steps/steps.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.safety.steps": [
+          26,
+          672,
+          668,
+          145
+        ],
+        "tech.safety.first-ok": [
+          54,
+          973,
+          524,
+          100
+        ]
+      },
+      "raw": "a0f8be9720103d00faea39fdb4410774c815fbbc362e5825343648418683f035"
+    },
+    "tech-scan/camera": {
+      "file": "phone/tech-scan/camera.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nav.scan": [
+          240,
+          1434,
+          240,
+          126
+        ],
+        "tech.scan.camera": [
+          50,
+          162,
+          620,
+          96
+        ]
+      },
+      "raw": "c65327d5be00cf6d3e992a8de64f931c2c8632c47271bf835301efb575ba8cb5"
+    },
+    "tech-scan/place": {
+      "file": "phone/tech-scan/place.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {},
+      "raw": "8deac301e9657df6aaaa6d8bce9ae0c3f0b9ee12c35c110329caa202b378c656"
+    },
+    "tech-scan/typed": {
+      "file": "phone/tech-scan/typed.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.scan.code": [
+          200,
+          381,
+          470,
+          72
+        ],
+        "tech.scan.open": [
+          50,
+          357,
+          118,
+          96
+        ]
+      },
+      "raw": "0c70acaa50aa5a956ae953712d6edc035ad88d45272a718145cdf991a75c16c1"
+    },
+    "tech-shared-phone/jobs": {
+      "file": "phone/tech-shared-phone/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.shell.sync": [
+          296,
+          7,
+          96,
+          96
+        ],
+        "tech.shell.sign-out": [
+          8,
+          7,
+          96,
+          96
+        ]
+      },
+      "raw": "e205bc7751c9a9d29919a39cebc7646a301a094650751f7f4b8a2c86b06cf6f3"
+    },
+    "tech-shared-phone/signout": {
+      "file": "phone/tech-shared-phone/signout.webp",
+      "w": 648,
+      "h": 344,
+      "scale": 2,
+      "boxes": {},
+      "raw": "0d99694a9574431bda934b50a4bd1d332348085f11c266e4742a0f65b8254c93"
+    },
+    "tech-sign-in/form": {
+      "file": "phone/tech-sign-in/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "auth.login.email": [
+          98,
+          519,
+          524,
+          72
+        ],
+        "auth.login.password": [
+          100,
+          669,
+          520,
+          68
+        ],
+        "auth.login.submit": [
+          98,
+          918,
+          524,
+          72
+        ]
+      },
+      "raw": "b0d29f119c269a9f7d469ffa8d4942e79ee318c541de471d731d086ac9324311"
+    },
+    "tech-sign-in/jobs": {
+      "file": "phone/tech-sign-in/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.first": [
+          24,
+          636,
+          672,
+          222
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-sign-off/job": {
+      "file": "phone/tech-sign-off/job.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.finish": [
+          32,
+          1309,
+          415,
+          104
+        ]
+      },
+      "raw": "c97b9608f579f6a66ac2c6f5c15bef38fd1a3e5c136b2c1f0b5d5a1989a3e0ae"
+    },
+    "tech-sign-off/sent": {
+      "file": "phone/tech-sign-off/sent.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.nav.jobs": [
+          480,
+          1434,
+          240,
+          126
+        ]
+      },
+      "raw": "ce624ec4d2dc1cf80a08e77a3ff17101b18e794aaf5a5bc6fa32eff029a529cc"
+    },
+    "tech-sign-off/signed": {
+      "file": "phone/tech-sign-off/signed.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.complete.my-signature": [
+          32,
+          573,
+          656,
+          336
+        ],
+        "tech.complete.signer": [
+          32,
+          985,
+          656,
+          72
+        ],
+        "tech.complete.their-signature": [
+          32,
+          1089,
+          656,
+          336
+        ],
+        "tech.complete.send": [
+          32,
+          1457,
+          312,
+          72
+        ]
+      },
+      "raw": "64a50bcb11b09aaf7161e4fa496b6230556c8b1374dcd354a1a10afa036c5328"
+    },
+    "tech-start-job/after": {
+      "file": "phone/tech-start-job/after.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.status": [
+          24,
+          256,
+          672,
+          48
+        ],
+        "tech.job.finish": [
+          32,
+          1309,
+          415,
+          104
+        ]
+      },
+      "raw": "19428a5d84247b4c051c1ed6b927e5aad0e7b3592f49956bba016937dcb247b2"
+    },
+    "tech-start-job/before": {
+      "file": "phone/tech-start-job/before.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.start": [
+          236,
+          1309,
+          248,
+          104
+        ]
+      },
+      "raw": "d8a1d96d2279a3338606cc801a190aa098f8ce66a4e17a1e782346617041cff1"
+    },
+    "tech-tool-out/chosen": {
+      "file": "phone/tech-tool-out/chosen.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.tools.checkout-save": [
+          68,
+          1100,
+          584,
+          72
+        ]
+      },
+      "raw": "589c488406fb8a0bada4f3f841dbba5ad8dcff79a6d0acd387b447f3ae040d91"
+    },
+    "tech-tool-out/out": {
+      "file": "phone/tech-tool-out/out.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.tools": [
+          24,
+          795,
+          672,
+          446
+        ]
+      },
+      "raw": "2777e80e42df406caf12071be5112c948b6548b9cdea51ad6b33c10d4192ab5b"
+    },
+    "tech-tool-out/pick": {
+      "file": "phone/tech-tool-out/pick.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.tools.crib-first": [
+          68,
+          713,
+          584,
+          131
+        ]
+      },
+      "raw": "df26092ef12177a8c48ce53e65b68375ed23dd39b984ddc23bafc1e7cfa6c853"
+    },
+    "tech-tool-out/tools": {
+      "file": "phone/tech-tool-out/tools.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.job.tools": [
+          24,
+          903,
+          672,
+          385
+        ],
+        "tech.tools.checkout": [
+          66,
+          945,
+          191,
+          96
+        ]
+      },
+      "raw": "98885101a636987cfc78bab37d0f0e1a4abe6065b29b149cc2eeaf36ec8a5ba5"
+    },
+    "tech-tool-return/form": {
+      "file": "phone/tech-tool-return/form.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.tools.return-save": [
+          68,
+          898,
+          584,
+          72
+        ]
+      },
+      "raw": "558a81cb908aba9c17df57df1aad9f4d881584b3030b4940278403971c7bad0e"
+    },
+    "tech-tool-return/jobs": {
+      "file": "phone/tech-tool-return/jobs.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.jobs.tools": [
+          296,
+          260,
+          178,
+          96
+        ]
+      },
+      "raw": "5c5b4bab3da214bb25f80a22431c020e4f514d785ff6e309d59fe6741c790bf2"
+    },
+    "tech-tool-return/mine": {
+      "file": "phone/tech-tool-return/mine.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.tools.return": [
+          50,
+          322,
+          110,
+          96
+        ]
+      },
+      "raw": "f030c4fd3e445190d80d86600ee9f49619199274f61b8db33eaf213e749fce86"
+    },
+    "tech-tool-return/returned": {
+      "file": "phone/tech-tool-return/returned.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.tools.list": [
+          24,
+          360,
+          672,
+          207
+        ]
+      },
+      "raw": "7c10bdf0a1622c177748d7afc3a4f73dd09f466458353a55c653e436c80cbb5b"
+    },
+    "tech-two-step/page": {
+      "file": "phone/tech-two-step/page.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "account.two-step.start": [
+          318,
+          572,
+          320,
+          72
+        ],
+        "shell.account": [
+          16,
+          23,
+          108,
+          64
+        ]
+      },
+      "raw": "b349752752cb9a4fb1f0317d6bda75bc2742b252b2480c4e544e7e0bc33df812"
+    },
+    "tech-two-step/sync": {
+      "file": "phone/tech-two-step/sync.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.sync.two-step": [
+          24,
+          136,
+          672,
+          43
+        ]
+      },
+      "raw": "0691d3e4f48b1388cfdd0d5e28d934ce089bc706e415b47c3140d0a05cd22221"
+    },
+    "tech-units/chosen": {
+      "file": "phone/tech-units/chosen.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.units.pick": [
+          68,
+          794,
+          584,
+          72
+        ],
+        "tech.units.fit-save": [
+          68,
+          973,
+          584,
+          72
+        ]
+      },
+      "raw": "27546076d4723c89e00fb361ed3fddd69e5ac3047aed91c652d0db672975ee07"
+    },
+    "tech-units/fitted": {
+      "file": "phone/tech-units/fitted.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.units.fitted": [
+          188,
+          775,
+          466,
+          80
+        ],
+        "tech.units.remove": [
+          66,
+          767,
+          90,
+          96
+        ]
+      },
+      "raw": "fb4d38ccaeed27f570f9523a5b9f343702ca27bfa1c9e91b4088a4044f3d1714"
+    },
+    "tech-units/modal": {
+      "file": "phone/tech-units/modal.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.units.scan": [
+          68,
+          684,
+          584,
+          72
+        ]
+      },
+      "raw": "07c0b3c40d0f8729f45d98ae33eb976607ec1c0c6c31fca9d78e0e5220e9d78a"
+    },
+    "tech-units/units": {
+      "file": "phone/tech-units/units.webp",
+      "w": 720,
+      "h": 1560,
+      "scale": 2,
+      "boxes": {
+        "tech.units.fit": [
+          66,
+          651,
+          211,
+          96
+        ]
+      },
+      "raw": "244290308cd0e1c4ad22a995304a11a54877b7a258b0da25f3bc3993ef5c557f"
+    }
+  }
+}
