@@ -21,10 +21,10 @@
     { "shot": "proposal", "anchor": "pur.proposal.tick",
       "text": { "en": "On **[[po.tabs.proposal]]**, tick each line to order. It lists the parts at or below their re-order point.",
                 "ar": "في تبويب **[[po.tabs.proposal]]**، ضع علامة على كل سطر تريد طلبه. ويعرض التبويب القطع التي بلغت نقطة إعادة الطلب أو نزلت عنها." } },
-    { "shot": "proposal", "anchor": "pur.proposal.qty",
+    { "shot": "supplier", "anchor": "pur.proposal.qty",
       "text": { "en": "Change the **[[po.orderQty]]** if needed. It starts at a suggested quantity.",
                 "ar": "عدّل حقل **[[po.orderQty]]** عند الحاجة. ويبدأ الحقل بكمية مقترحة." } },
-    { "shot": "proposal", "anchor": "pur.proposal.first",
+    { "shot": "supplier", "anchor": "pur.proposal.first",
       "text": { "en": "Select the **[[po.supplier]]** of each ticked line that has none.",
                 "ar": "اختر المورد من قائمة **[[po.supplier]]** لكل سطر محدد ليس له مورد." } },
     { "shot": "proposal", "anchor": "pur.proposal.order",
@@ -44,9 +44,9 @@
         ["wait", "pur.proposal.tick"],
         ["check", "pur.proposal.tick"],
         ["fill", "pur.proposal.qty", "10"],
-        ["scroll", "pur.proposal.first"],
         ["wait", "pur.proposal.order"]
-      ] }
+      ] },
+      { "id": "supplier", "do": [["scroll", "pur.proposal.first"]] }
     ]
   }
 }

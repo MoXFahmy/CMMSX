@@ -48,7 +48,7 @@
     "shots": [
       { "id": "board", "do": [["goto", "/planning"], ["wait", "plan.board.first-person"]] },
       { "id": "trays", "do": [["scroll", "plan.board.first-job"]] },
-      { "id": "people", "do": [["scroll", "plan.board.first-person"]] }
+      { "id": "people", "do": [["scroll", "plan.board.first-person"], ["scroll", "plan.board.away"]] }
     ]
   }
 }

@@ -770,7 +770,24 @@ async function scan(g) {
     }).catch(() => ({ path: '?', camera: null, alert: null }));
     throw new Error(lib.scanTimeoutMessage(WAIT.camera, seen));
   }
-  const problem = lib.scanLanding(await g.page.evaluate(() => location.pathname));
+  // Capture fix 2: ScanPage may start a full page load of the full app after reading the code, still in flight here, so the path read at
+  // once could be /tech/scan (passing) or the context could be destroyed under the read. Let the load and the network settle first, and
+  // read again if a load destroys the context mid-read.
+  const label = `${g.guide.id}: after the code was read`;
+  await g.session.net.idle(label);
+  await g.page.waitForLoadState('load');
+  await g.session.net.idle(label);
+  let path;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      path = await g.page.evaluate(() => location.pathname);
+      break;
+    } catch (e) {
+      if (attempt >= 4 || !/context was destroyed|navigation/i.test(String(e?.message))) throw e;
+      await g.page.waitForLoadState('load');
+    }
+  }
+  const problem = lib.scanLanding(path);
   if (problem) throw new Error(problem);
 }
 
