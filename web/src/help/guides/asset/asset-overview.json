@@ -35,10 +35,10 @@
                 "ar": "يعرض تبويب **[[assetParts.tab]]** قطع الغيار التي يحتاجها الأصل، وتظهر أولًا عند تخطيط القطع لأعماله." } },
     { "shot": "page", "anchor": "asset.tab.pm",
       "text": { "en": "**[[pm.maintenancePlan]]** holds the asset's **[[checklists.title]]**, **[[pm.schedules]]** and **[[pm.meters]]**.",
-                "ar": "يضم تبويب **[[pm.maintenancePlan]]** **[[checklists.title]]** و**[[pm.schedules]]** و**[[pm.meters]]** الخاصة بالأصل." } },
+                "ar": "يضم تبويب **[[pm.maintenancePlan]]** ما يخص الأصل من **[[checklists.title]]** و**[[pm.schedules]]** و**[[pm.meters]]**." } },
     { "shot": "health", "anchor": "asset.tab.health",
       "text": { "en": "**[[healthTab.tab]]** shows the **[[healthTab.score]]** and **[[healthTab.riskLabel]]** once they are worked out.",
-                "ar": "يعرض تبويب **[[healthTab.tab]]** **[[healthTab.score]]** و**[[healthTab.riskLabel]]** بعد حسابهما." } }
+                "ar": "يعرض تبويب **[[healthTab.tab]]** قيمتي **[[healthTab.score]]** و**[[healthTab.riskLabel]]** بعد حسابهما." } }
   ],
   "related": ["asset-history", "asset-specs", "asset-downtime", "asset-safety", "asset-edit-move"],
   "capture": {

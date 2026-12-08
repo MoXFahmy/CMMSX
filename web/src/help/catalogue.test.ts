@@ -145,7 +145,7 @@ const CATALOGUE: Row[] = [
     permissions: ['assets.view', 'workorders.view'], user: 'engineer',
   },
   {
-    n: 67, id: 'asset-parts-files', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer', 'storekeeper'], routes: ['/assets/:id'],
+    n: 67, id: 'asset-parts-files', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'],
     permissions: ['assets.edit'], user: 'engineer',
   },
   { n: 68, id: 'asset-compare', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/compare', '/assets'], permissions: ['assets.view'], user: 'engineer' },

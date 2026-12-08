@@ -26,7 +26,7 @@
                 "ar": "لملئها من اللوحة، اضغط **[[nameplate.read]]**." } },
     { "shot": "dialog", "anchor": "asset.nameplate.drop",
       "text": { "en": "Drop one to three photos of the plate in the box, or press it to choose them.",
-                "ar": "اسحب من صورة إلى ثلاث صور للوحة إلى المربع، أو اضغطه لاختيارها." } },
+                "ar": "أفلت في المربع من صورة واحدة إلى ثلاث صور للوحة، أو اضغطه لاختيارها." } },
     { "shot": "photo", "anchor": "asset.nameplate.send",
       "text": { "en": "Press **[[nameplate.send]]**. Reading takes up to a minute.",
                 "ar": "اضغط **[[nameplate.send]]**. تستغرق القراءة حتى دقيقة." } },
