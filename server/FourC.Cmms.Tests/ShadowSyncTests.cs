@@ -521,7 +521,7 @@ public class ShadowSyncTests(ShadowSyncFixture fx) : IClassFixture<ShadowSyncFix
         await DbAsync(fx, db => db.Tenants.Where(t => t.Id == practice.Tenant)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.Practice, true).SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow.AddDays(-1))));
         await SavedAsync(await owner.PutAsJsonAsync($"{Base(practice.Tenant)}/link/shared", new { fromClientId = client }));
-        // What the database says at the moment the secret is deleted: Go live must be saved by then, the sharer's row still there or gone only after.
+        // What the database says at the moment the secret is deleted: Go live must be saved by then, and the owner's row is still there (it goes last).
         var seen = new List<(bool Live, bool OwnRow)>();
         Spy.OnDelete = async _ =>
         {
@@ -532,8 +532,43 @@ public class ShadowSyncTests(ShadowSyncFixture fx) : IClassFixture<ShadowSyncFix
         finally { Spy.OnDelete = null; }
 
         var deleted = Assert.Single(seen);
-        Assert.Equal((true, false), deleted); // committed: the tenant is live and the owner's row is gone before the secret is
+        Assert.Equal((true, true), deleted); // saved: the tenant is live, and the owner's row still names the secret while it goes
+        Assert.Null(await LinkRowAsync(client)); // the owner's row goes after the secret
         Assert.Null(await LinkRowAsync(practice.Tenant)); // the sharer's row goes with the secret
+        Assert.Null(await Secrets.ReadAsync($"cmms/legacy-link/{client}", CancellationToken.None));
+    }
+
+    [SkippableFact]
+    public async Task Go_live_whose_secret_delete_fails_keeps_the_row_and_delete_link_finishes_it()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var (client, _, _) = await ShadowClientAsync(owner);
+        var practice = await OrgAsync(fx, emailOn: false);
+        await DbAsync(fx, db => db.Tenants.Where(t => t.Id == practice.Tenant)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Practice, true).SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow.AddDays(-1))));
+        await SavedAsync(await owner.PutAsJsonAsync($"{Base(practice.Tenant)}/link/shared", new { fromClientId = client }));
+        var failed = 0;
+        Spy.OnDelete = _ => { failed++; throw new IOException("the store is down"); };
+        try { Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"{Base(client)}/go-live", null)).StatusCode); }
+        finally { Spy.OnDelete = null; }
+
+        Assert.Equal(1, failed);
+        var tenant = await TenantAsync(client);
+        Assert.NotNull(tenant.WentLiveAt);
+        Assert.Null(tenant.ShadowSince);
+        Assert.NotNull(await LinkRowAsync(client)); // still the owner's: nothing is left without one
+        Assert.NotNull(await LinkRowAsync(practice.Tenant));
+        Assert.NotNull(await Secrets.ReadAsync($"cmms/legacy-link/{client}", CancellationToken.None));
+        var log = await LogAsync(client);
+        Assert.Single(log, e => e.Action == "LegacyLinkRemoveFailed");
+        Assert.DoesNotContain(log, e => e.Action == "LegacyLinkRemoved");
+        foreach (var x in Secret) Assert.DoesNotContain(x, string.Join('\n', log.Select(e => e.Changes)));
+
+        // The client is live, and DELETE /link still finishes it: the row, the secret and the practice copy's row.
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{Base(client)}/link")).StatusCode);
+        Assert.Null(await LinkRowAsync(client));
+        Assert.Null(await LinkRowAsync(practice.Tenant));
         Assert.Null(await Secrets.ReadAsync($"cmms/legacy-link/{client}", CancellationToken.None));
     }
 

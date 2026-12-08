@@ -507,41 +507,53 @@ public static class LegacyImportEndpoints
         new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
 
     /// <summary>
-    /// Go live's part of the live link (0.45.0), in two halves so nothing irreversible happens before Go live is saved. <see cref="StageLinkEnd"/>
-    /// adds to the save: the client's link row goes and the operator log records <c>LegacyLinkRemoved</c> with the reason "Go live" (and one line for each
-    /// organization that shared it). <see cref="FinishLinkEndAsync"/> runs only after that save has succeeded: a link that owned its secret
-    /// deletes it and the rows that shared it (<see cref="LegacyLinkRemoval"/>, D4), and a sync still waiting is stopped. A client without a link has nothing to do.
+    /// Go live's part of the live link (0.45.0), in two halves so nothing irreversible happens before Go live is saved and nothing is left without
+    /// an owner after it. <see cref="StageLinkEnd"/> runs before the save and only reads: who shared the link. The link row stays in Go live's save.
+    /// <see cref="FinishLinkEndAsync"/> runs after it, in one guarded block: stop the waiting syncs, delete the secret and the sharers' rows
+    /// (<see cref="LegacyLinkRemoval"/>, D4), then remove the owner's row and log <c>LegacyLinkRemoved</c> (reason "Go live") in a second save. If any
+    /// step throws, the owner's row stays (so <c>DELETE /link</c>, allowed now that shadow sync is off, or the client's deletion, finishes it) and
+    /// <c>LegacyLinkRemoveFailed</c> is logged. Go live stays applied either way. A client without a link has nothing to do.
     /// </summary>
-    private sealed record LinkEnd(Guid OwnerId, string? OwnedSecretName);
+    private sealed record LinkEnd(Guid LinkId, string SecretName, bool OwnsSecret, List<(Guid Id, string Name)> Sharers);
 
-    private static async Task<LinkEnd?> StageLinkEnd(CmmsDbContext db, ConsoleOperator me, Tenant t, CancellationToken ct)
+    private static async Task<LinkEnd?> StageLinkEnd(CmmsDbContext db, Tenant t, CancellationToken ct)
     {
-        var link = await db.LegacyLinks.FirstOrDefaultAsync(ct);
+        var link = await db.LegacyLinks.AsNoTracking().FirstOrDefaultAsync(ct);
         if (link is null) return null;
         var owns = link.SharedFromTenantId is null;
-        var sharers = owns ? await LegacyLinkRemoval.SharersOfAsync(db, t.Id, ct) : new List<(Guid Id, string Name)>();
-        db.LegacyLinks.Remove(link);
-        OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", t.Id, t.Name,
-            new { reason = "Go live", alsoRemovedFor = sharers.Count == 0 ? null : sharers.Select(x => x.Name).ToList() });
-        foreach (var (sharerId, sharerName) in sharers)
-            OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", sharerId, sharerName, new { because = "the link it used was removed (Go live)", ownerId = t.Id, ownerName = t.Name });
-        return new LinkEnd(t.Id, owns ? link.SecretName : null);
+        return new LinkEnd(link.Id, link.SecretName, owns, owns ? await LegacyLinkRemoval.SharersOfAsync(db, t.Id, ct) : new());
     }
 
-    /// <summary>
-    /// After Go live is saved. The secret is the one thing that cannot be put back, so a failure here (the store was down) is logged and does not
-    /// undo Go live: the client is live either way, and a secret left behind holds nothing a row points to any more.
-    /// </summary>
-    private static async Task FinishLinkEndAsync(CmmsDbContext db, IServiceProvider sp, LinkEnd? end, DateTimeOffset now, CancellationToken ct)
+    private static async Task FinishLinkEndAsync(IServiceProvider sp, ConsoleOperator me, Tenant t, LinkEnd? end, DateTimeOffset now, CancellationToken ct)
     {
-        await db.LegacyImportJobs.Where(j => j.Kind == LegacyJobKind.Sync && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting))
-            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, now), ct);
-        if (end?.OwnedSecretName is not { } secretName) return;
-        try { await LegacyLinkRemoval.DeleteSecretAndSharersAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), end.OwnerId, secretName, ct); }
-        catch (Exception ex)
+        try
+        {
+            await using var db = ClientDb(sp, t.Id);
+            await db.LegacyImportJobs.Where(j => j.Kind == LegacyJobKind.Sync && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting))
+                .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, now), ct);
+            if (end is null) return;
+            if (end.OwnsSecret) await LegacyLinkRemoval.DeleteSecretAndSharersAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), t.Id, end.SecretName, ct);
+            await db.LegacyLinks.Where(l => l.Id == end.LinkId).ExecuteDeleteAsync(ct);
+            OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", t.Id, t.Name,
+                new { reason = "Go live", alsoRemovedFor = end.Sharers.Count == 0 ? null : end.Sharers.Select(x => x.Name).ToList() });
+            foreach (var (sharerId, sharerName) in end.Sharers)
+                OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", sharerId, sharerName, new { because = "the link it used was removed (Go live)", ownerId = t.Id, ownerName = t.Name });
+            await ConsoleClientEndpoints.SavedAsync(db, t.Id, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             sp.GetRequiredService<ILoggerFactory>().CreateLogger("GoLive")
-                .LogError(ex, "Go live of {ClientId} is saved, but its link's secret and shared rows could not be deleted", end.OwnerId);
+                .LogError(ex, "Go live of {ClientId} is saved, but its link could not be removed; DELETE /link finishes it", t.Id);
+            try
+            {
+                await using var db = ClientDb(sp, t.Id);
+                OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoveFailed", t.Id, t.Name, new { reason = "Go live", error = ex.GetType().Name });
+                await ConsoleClientEndpoints.SavedAsync(db, t.Id, ct);
+            }
+            catch (Exception logEx) when (logEx is not OperationCanceledException)
+            {
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("GoLive").LogError(logEx, "The operator log line for the failed link removal of {ClientId} was not saved", t.Id);
+            }
         }
     }
 
@@ -566,12 +578,13 @@ public static class LegacyImportEndpoints
         t.ShadowSince = null; // 0.45.0: shadow sync ends with the setup stage
         AuditLog.Event(db, "Organization", id, "WentLive", new { setupSince = since, wentLiveAt = now });
         OperatorLog.Add(db, me.FullName, me.Id, "WentLive", id, t.Name, new { setupSince = since, wentLiveAt = now });
-        var linkEnd = await StageLinkEnd(db, me, t, ct);
+        var linkEnd = await StageLinkEnd(db, t, ct);
         // The schedules, the stage change and both log lines are saved together, once, under the client's row lock (a deletion that started
         // meanwhile stops all of it); the generator's own "today" (UTC), as for a resumed organization.
         var moved = await PmGenerator.LeaveOneDueAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct, save: false);
         if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
-        await FinishLinkEndAsync(db, sp, linkEnd, now, ct); // only now: nothing above can fail after the secret is gone
+        SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
+        await FinishLinkEndAsync(sp, me, t, linkEnd, now, ct); // only now, and it never throws: Go live is saved either way
         SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
         return Results.Ok(new { ok = true, wentLiveAt = now, schedulesMoved = moved.Count });
     }
