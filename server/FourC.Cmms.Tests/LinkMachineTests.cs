@@ -546,4 +546,48 @@ public class LinkMachineTests(ImportMachineFixture fx) : IClassFixture<ImportMac
         var logged = (await LogAsync(client)).Single(e => e.Action == "LegacyCheckQueued");
         Assert.DoesNotContain("10.9.8.7", logged.Changes ?? "");
     }
+
+    /// <summary>A secrets store whose reads fail as AWS's does when the role may not read the secret: its words name the secret and the account.</summary>
+    private sealed class UnreadableSecrets(ILegacyLinkSecrets inner) : ILegacyLinkSecrets
+    {
+        public const string Words = "User arn:aws:sts::000000000000:assumed-role/qz-task is not authorized to perform GetSecretValue on cmms/legacy-link/qz-words";
+        public Task<string> SaveAsync(Guid organizationId, LegacyLinkDetails details, CancellationToken ct) => inner.SaveAsync(organizationId, details, ct);
+        public Task<LegacyLinkDetails?> ReadAsync(string secretName, CancellationToken ct) => throw new Amazon.SecretsManager.AmazonSecretsManagerException(Words);
+        public Task DeleteAsync(string secretName, CancellationToken ct) => inner.DeleteAsync(secretName, ct);
+    }
+
+    /// <summary>The app's services with the secrets store swapped (keyed services, which the machine asks for, still reach the app's).</summary>
+    private sealed class SwappedSecrets(IServiceProvider inner, ILegacyLinkSecrets secrets) : IServiceProvider, IKeyedServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(ILegacyLinkSecrets) ? secrets : inner.GetService(serviceType);
+        public object? GetKeyedService(Type serviceType, object? serviceKey) => ((IKeyedServiceProvider)inner).GetKeyedService(serviceType, serviceKey);
+        public object GetRequiredKeyedService(Type serviceType, object? serviceKey) => ((IKeyedServiceProvider)inner).GetRequiredKeyedService(serviceType, serviceKey);
+    }
+
+    [SkippableFact]
+    public async Task A_secrets_store_that_fails_ends_the_job_with_a_fixed_text()
+    {
+        Skip.IfNot(fx.Enabled, NeedsSql);
+        var owner = await OwnerAsync();
+        var client = await BareClientAsync();
+        // The link is never opened: the read of its details fails first.
+        var link = await LinkAsync(owner, client, new Details("10.9.8.7", 1433, "FourC", "ofoq_ro", "S3cret;x"));
+        var id = await JobAsync(client, link, LegacyJobKind.TestLink);
+        var logged = fx.Logs.Count;
+
+        await ImportMachineWork.RunJobAsync(new SwappedSecrets(Services, new UnreadableSecrets(Services.GetRequiredService<ILegacyLinkSecrets>())), id, null, CancellationToken.None);
+
+        var job = await RowAsync(id);
+        Assert.Equal((LegacyJobStatus.Failed, LinkUnreadable), (job.Status, job.Error));
+        Assert.Equal("The link's saved details couldn't be read. Save the link again.", LinkUnreadable);
+        var shown = await (await owner.GetAsync($"{Base(client)}/jobs/{id}")).Content.ReadAsStringAsync() + await (await owner.GetAsync(Base(client))).Content.ReadAsStringAsync();
+        foreach (var text in new[] { job.Error!, shown })
+            Assert.DoesNotContain("qz-", text);
+        // The store's own words go to the server log only, with the exception's type.
+        var log = string.Join('\n', fx.Logs.Text.Split('\n').Skip(logged));
+        Assert.Contains("AmazonSecretsManagerException", log);
+        Assert.Contains(UnreadableSecrets.Words, log);
+        foreach (var secret in new[] { "10.9.8.7", "ofoq_ro", "S3cret;x" })
+            Assert.DoesNotContain(secret, log);
+    }
 }

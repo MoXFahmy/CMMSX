@@ -297,7 +297,20 @@ public static class ImportMachineWork
             LegacyLink? link;
             await using (var db = Root(_live))
                 link = await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(l => l.Id == _job.LinkId && l.TenantId == _job.TenantId, Token);
-            if (link is null || await _secrets.ReadAsync(link.SecretName, Token) is not { } details) throw new Refusal("link gone", LegacyImportTexts.LinkGone);
+            if (link is null) throw new Refusal("link gone", LegacyImportTexts.LinkGone);
+            LegacyLinkDetails? read;
+            try
+            {
+                read = await _secrets.ReadAsync(link.SecretName, Token);
+            }
+            catch (Exception e) when (!Token.IsCancellationRequested)
+            {
+                // M9-5: the store's words (an AWS error names the secret, the role and the account) go to the server log only; the operator reads
+                // a fixed text. The store never puts the details themselves in an exception (FromJson returns null rather than throw).
+                _log.LogWarning("4CSQL job {JobId}: the link's secret couldn't be read ({Error}: {Message})", _job.Id, e.GetType().Name, e.Message);
+                throw new Refusal("link secret unreadable", LegacyImportTexts.LinkUnreadable);
+            }
+            if (read is not { } details) throw new Refusal("link gone", LegacyImportTexts.LinkGone);
 
             _onLink = true;
             await using var legacy = new SqlConnection(LinkConnection.Build(details));

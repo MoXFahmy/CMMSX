@@ -47,6 +47,8 @@ public static class LegacyImportTexts
     public const string LinkTls = "The 4CSQL server's SQL Server can't make an encrypted connection with TLS 1.2. Update SQL Server on that server first.";
     public const string LinkCanWrite = "This login can change the 4CSQL database. Use a login that can only read (db_datareader).";
     public const string LinkGone = "The live link was removed.";
+    /// <summary>The secrets store failed to give the link's details back (M9-5); what it said stays in the server log.</summary>
+    public const string LinkUnreadable = "The link's saved details couldn't be read. Save the link again.";
     // The link's own routes.
     public const string NeedsPractice = "Only a practice copy can use another client's link.";
     public const string NoOwnLink = "That client has no live link of its own.";

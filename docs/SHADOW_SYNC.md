@@ -149,6 +149,7 @@ can name the server, the login or the database.
 | This login can change the 4CSQL database. Use a login that can only read (db_datareader). | The login is not the one in section 2: redo section 2 and its check. |
 | This backup doesn't look like a 4CSQL database. | The database name: it has no `workorders` and `assets` tables. |
 | The live link was removed. | The link or its secret is gone (it was removed while a job waited). Save the link again. |
+| The link's saved details couldn't be read. Save the link again. | Secrets Manager refused or failed the read. The server log has its own words ("the link's secret couldn't be read"); check that the app's role may read `cmms/legacy-link/*` ([DEPLOY_AWS.md](DEPLOY_AWS.md#4csql-shadow-sync-0450)), then save the link again. |
 
 A link lost **during** a sync (the server went down mid-run) ends that sync with "The 4CSQL server didn't answer…". Nothing is removed
 from CMX, because removals only run after every read finished. The next night tries again.
