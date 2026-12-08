@@ -4,6 +4,7 @@
 // Idempotent: every imported record carries a LegacyRef, so re-running updates instead of duplicating.
 // 0.29.7: it saves in small batches, a re-run finishes a stopped or failed run, and it writes one activity line per run.
 using System.Diagnostics;
+using System.Reflection;
 using FourC.Cmms.Core.Assets;
 using FourC.Cmms.Core.Auditing;
 using FourC.Cmms.Core.Common;
@@ -17,8 +18,11 @@ namespace FourC.Cmms.Migration;
 
 /// <summary>
 /// How an import runs. Its changes are recorded under <paramref name="ActorName"/>; no save writes more than <paramref name="BatchSize"/> rows.
+/// <paramref name="Mirror"/> (0.45.0 shadow sync) also removes, in a last stage, the records that came from 4CSQL and that 4CSQL no longer has,
+/// unless the removal guard holds their kind back (<see cref="MirrorGuard"/>); <paramref name="ApplyRemovals"/> lets the "none returned" and
+/// "more than 10 %" holds through, for this run only (D7). A normal import removes nothing.
 /// </summary>
-public sealed record LegacyImportOptions(string ActorName, int BatchSize = ImportBatch.Size);
+public sealed record LegacyImportOptions(string ActorName, int BatchSize = ImportBatch.Size, bool Mirror = false, bool ApplyRemovals = false);
 
 /// <summary>
 /// Where an import is: stage <paramref name="Step"/> of <paramref name="Steps"/> (<see cref="LegacyImporter.Stages"/>), and
@@ -38,12 +42,15 @@ public static class LegacyImporter
     /// <summary>The action of an import's activity line, and of the line a record it brought shows while it has no history of its own.</summary>
     public const string ImportedAction = "ImportedFrom4CSQL";
 
-    /// <summary>The stages an import reports, in the order it goes through them.</summary>
+    /// <summary>The stages an import reports, in the order it goes through them. The last runs only in a mirror sync (0.45.0).</summary>
     public static IReadOnlyList<string> Stages { get; } =
     [
         "Reading 4CSQL", "Sites and locations", "Assets", "Transfers", "People and requests", "Work orders", "Work order details",
-        "PM", "PM steps", "Parts and stock", "PM parts", "Lists",
+        "PM", "PM steps", "Parts and stock", "PM parts", "Lists", RemoveStage,
     ];
+
+    /// <summary>A mirror sync's last stage: it removes what 4CSQL no longer has, after every read pass of the run finished.</summary>
+    public const string RemoveStage = "Removing what 4CSQL no longer has";
 
     /// <summary>
     /// The context an import into <paramref name="tenantId"/> writes through: its changes come from "Import", under <paramref name="actorName"/>,
@@ -98,6 +105,9 @@ public static class LegacyImporter
         var report = new LegacyReport();
         var run = new ImportProgress(progress, log, ct);
         var b = new ImportBatcher(db, run, options.BatchSize, ct, report.Warn);
+        // Every 4CSQL key read, by kind (kept on every run; only a mirror sync removes by it).
+        var book = new MirrorBook(options.Mirror);
+        report.Mirror = options.Mirror;
         void Skipped(string message) { report.Warn(message); run.Log($"  ! {message}"); }
 
         run.Start("Reading 4CSQL");
@@ -150,6 +160,7 @@ public static class LegacyImporter
         }
         foreach (var s in data.Sites)
         {
+            book.Seen("Site", $"site:{K(s.SiteCode)}");
             UpsertSite(K(s.SiteCode), s.Sitename);
             await b.KeepAsync();
         }
@@ -190,6 +201,7 @@ public static class LegacyImporter
         var deptByCode = new Dictionary<string, Location>(ci);
         foreach (var d in data.Departments)
         {
+            book.Seen("Department", $"dept:{K(d.SiteCode)}|{K(d.DepartmentNo)}");
             var site = SiteFor(d.SiteCode);
             var node = UpsertLocation($"dept:{K(d.SiteCode)}|{K(d.DepartmentNo)}", site, null, UniqueCode(site, K(d.DepartmentNo), "Department"), d.DepartmentDescription ?? "", LocationType.Area,
                 l => { l.IsActive = d.Active ?? true; l.Latitude = ParseDouble(d.Latitude); l.Longitude = ParseDouble(d.Longitude); });
@@ -203,6 +215,7 @@ public static class LegacyImporter
         var locByCode = new Dictionary<string, Location>(ci);
         foreach (var l in data.Locations)
         {
+            book.Seen("Location", $"loc:{K(l.LocationNo)}");
             var dept = Dept(l.SiteCode, l.DeptNo);
             var site = string.IsNullOrWhiteSpace(l.SiteCode) && dept is not null ? sites.Concat(siteByRef.Values).First(s => s.Id == dept.SiteId) : SiteFor(l.SiteCode);
             if (dept is not null && dept.SiteId != site.Id) { report.Warn($"Location {l.LocationNo}: department {l.DeptNo} belongs to another site; placed at site root."); dept = null; }
@@ -224,6 +237,7 @@ public static class LegacyImporter
         foreach (var c in data.Categories)
         {
             var code = Trunc(K(c.AssetCatCode), 50)!;
+            book.Seen("Category", $"cat:{code}");
             if (!catByCode.TryGetValue(code, out var cat)) { cat = new AssetCategory { Code = code, Name = "" }; db.AssetCategories.Add(cat); catByCode[code] = cat; report.Created("Category"); }
             else report.Updated("Category");
             cat.LegacyRef = $"cat:{code}";
@@ -257,6 +271,7 @@ public static class LegacyImporter
         {
             run.Advance();
             var number = Trunc(K(r.AssetNumber), 100)!;
+            book.Seen("Asset", $"asset:{number}");
             if (number.Length == 0) { report.Warn("Skipped an asset with an empty asset number."); continue; }
             var loc = locByCode.GetValueOrDefault(K(r.LocationNo)) ?? Dept(r.SiteCode, r.DepartmentNo);
             var site = loc is not null ? siteByRef.Values.First(s => s.Id == loc.SiteId) : SiteFor(r.SiteCode);
@@ -311,6 +326,7 @@ public static class LegacyImporter
         // ---------- Transfer history ----------
         run.Start("Transfers", data.Transfers.Count);
         var existingTransfers = (await db.AssetTransfers.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && t.LegacyRef != null).Select(t => t.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
+        foreach (var t in data.Transfers) book.Seen("Transfer", $"transfer:{t.TransferId}");
         var orphanTransfers = data.Transfers.Count(t => !assetByNumber.ContainsKey(K(t.AssetNo)));
         if (orphanTransfers > 0) report.Warn($"{orphanTransfers} transfer(s) belong to assets that no longer exist in 4CSQL; skipped.");
         foreach (var group in data.Transfers.GroupBy(t => K(t.AssetNo), ci))
@@ -343,21 +359,21 @@ public static class LegacyImporter
         run.Start("People and requests");
         var work = await Legacy.LoadWorkAsync(legacy, Skipped, ct);
         run.Log($"Legacy work: {work.Employees.Count} employees, {work.Requests.Count} requests, {work.WorkOrders.Count} work orders, {work.Labor.Count} labour, {work.StatusAudit.Count} status changes");
-        await WorkImport.RunAsync(db, tenantId, work, report, run, b, SiteFor, locByCode, assetByNumber);
+        await WorkImport.RunAsync(db, tenantId, work, report, run, b, book, SiteFor, locByCode, assetByNumber);
         run.Start("PM", work.PmSchedules.Count);
         run.Log($"Legacy PM: {work.Checklists.Count} tasks, {work.PmSchedules.Count} schedules, {work.Meters.Count} meters, {work.Readings.Count} readings");
-        await PmImport.RunAsync(db, tenantId, work, report, b, SiteFor, locByCode, assetByNumber, Dept);
+        await PmImport.RunAsync(db, tenantId, work, report, b, book, SiteFor, locByCode, assetByNumber, Dept);
         await DueBackfill.RunAsync(db, tenantId, options.BatchSize, ct); // imported due dates get their due time (end of that day)
         run.Start("PM steps");
         run.Log("PM steps and round work orders…");
-        await StepImport.RunAsync(db, tenantId, legacy, report, run, b, assetByNumber, work.Skipped);
+        await StepImport.RunAsync(db, tenantId, legacy, report, run, b, book, assetByNumber, work.Skipped);
         run.Start("Parts and stock");
         var materials = await Legacy.LoadMaterialsAsync(legacy, Skipped, ct);
         await snapshot.EndAsync(); // the last read of 4CSQL: the snapshot (if any) ends here, not after the writes
         run.Log($"Legacy materials: {materials.Parts.Count} parts, {materials.Stores.Count} stores, {materials.Suppliers.Count} suppliers, {materials.Orders.Count} purchase orders, " +
             $"{materials.Receipts.Count + materials.Issues.Count + materials.Returns.Count + materials.Adjustments.Count} stock transactions");
         var baseCurrency = (await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.Settings).FirstAsync(ct)).Currency;
-        await InventoryImport.RunAsync(db, tenantId, materials, report, run, b, SiteFor, baseCurrency);
+        await InventoryImport.RunAsync(db, tenantId, materials, report, run, b, book, SiteFor, baseCurrency);
         run.Start("PM parts", work.ChecklistParts.Count);
         run.Log($"Legacy PM parts: {work.ChecklistParts.Count} rows");
         await PmPartsImport.RunAsync(db, tenantId, work, report, b);
@@ -366,11 +382,59 @@ public static class LegacyImporter
         var (newBrands, newModels, newUnits) = await ReferenceLists.ReconcileAsync(db, tenantId, ct, options.BatchSize);
         run.Log($"Lists: {newBrands} brands, {newModels} models, {newUnits} units added");
 
+        // ---------- Mirror: remove what 4CSQL no longer has (0.45.0), once every read pass finished ----------
+        // Nothing here is caught: a failure ends the run (the batches saved before it stay removed; the next sync finds the rest again).
+        if (options.Mirror)
+        {
+            run.Start(RemoveStage);
+            var skippedTables = data.Skipped.Concat(work.Skipped).Concat(materials.Skipped).ToHashSet(ci);
+            foreach (var kind in MirrorKinds.All)
+                await RemoveKindAsync(db, tenantId, kind, book, report, b, options.ApplyRemovals, kind.SourceTables.Any(skippedTables.Contains));
+            await b.EndAsync();
+        }
+
         // One activity line for the whole run (0.29.7): its records have none of their own, and show "Imported from 4CSQL" in their history.
         report.Seconds = sw.Elapsed.TotalSeconds;
         AuditLog.Event(db, "Organization", tenantId, ImportedAction, new { counts = report.Counts, by = options.ActorName, minutes = Math.Round(sw.Elapsed.TotalMinutes, 1) });
         await db.SaveChangesAsync(ct);
         return report;
+    }
+
+    private static readonly MethodInfo RemoveOfMethod = typeof(LegacyImporter).GetMethod(nameof(RemoveOfAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    /// <summary>The Remove stage for one <paramref name="kind"/>, through its entity type.</summary>
+    private static Task RemoveKindAsync(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
+        bool applyRemovals, bool sourceSkipped) =>
+        (Task)RemoveOfMethod.MakeGenericMethod(kind.Entity).Invoke(null, [db, tenantId, kind, book, report, b, applyRemovals, sourceSkipped])!;
+
+    /// <summary>
+    /// Removes the organization's live records of <paramref name="kind"/> that came from 4CSQL (they have a ref) and that this run did not
+    /// see, except the refs no 4CSQL row makes (<see cref="MirrorKinds.Never"/>), plus the rows a pass marked doomed. The guard decides first:
+    /// a hold is reported and nothing of the kind is removed. Removal goes through the batcher: soft for a soft-deletable record, hard otherwise.
+    /// </summary>
+    private static async Task RemoveOfAsync<T>(CmmsDbContext db, Guid tenantId, MirrorKinds.MirrorKind kind, MirrorBook book, LegacyReport report, ImportBatcher b,
+        bool applyRemovals, bool sourceSkipped) where T : Entity, ITenantOwned, ILegacyKeyed
+    {
+        var ct = b.Token;
+        var rows = db.Set<T>().IgnoreQueryFilters().AsNoTracking()
+            .Where(x => EF.Property<Guid>(x, nameof(ITenantOwned.TenantId)) == tenantId && EF.Property<string?>(x, nameof(ILegacyKeyed.LegacyRef)) != null);
+        if (typeof(ISoftDeletable).IsAssignableFrom(typeof(T))) rows = rows.Where(x => !EF.Property<bool>(x, nameof(ISoftDeletable.IsDeleted)));
+        var live = (await rows.Select(x => new { x.Id, Ref = EF.Property<string>(x, nameof(ILegacyKeyed.LegacyRef)) }).ToListAsync(ct))
+            .Where(x => kind.Owns(x.Ref)).ToList();
+        var seen = book.SeenOf(kind.Kind);
+        var doomed = book.DoomedOf(kind.Kind).Select(r => r as T ?? throw new InvalidOperationException($"A doomed {kind.Kind} row is a {r.GetType().Name}, not a {typeof(T).Name}."));
+        var ids = live.Where(x => !seen.Contains(x.Ref) && !MirrorKinds.Never(x.Ref)).Select(x => x.Id).Concat(doomed.Select(x => x.Id)).Distinct().ToList();
+        var hold = MirrorGuard.Decide(live.Count, book.SourceCount(kind.Kind), ids.Count, sourceSkipped, applyRemovals);
+        if (hold != MirrorHold.None) { report.Hold(kind.Kind, ids.Count, hold); return; }
+        var removed = 0;
+        foreach (var page in ids.Chunk(b.Size))
+            foreach (var row in await db.Set<T>().IgnoreQueryFilters().Where(x => EF.Property<Guid>(x, nameof(ITenantOwned.TenantId)) == tenantId && page.Contains(x.Id)).ToListAsync(ct))
+            {
+                db.Remove(row);
+                removed++;
+                await b.ReleaseAsync(row);
+            }
+        if (removed > 0) report.Removed(kind.Kind, removed);
     }
 
     private static string? Trunc(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];

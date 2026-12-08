@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace FourC.Cmms.Core.Identity;
 
-public class AppUser : IdentityUser<Guid>
+public class AppUser : IdentityUser<Guid>, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public required string FullName { get; set; }

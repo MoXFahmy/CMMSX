@@ -13,7 +13,7 @@ namespace FourC.Cmms.Migration;
 /// </summary>
 static class PmImport
 {
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b,
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b, MirrorBook book,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber,
         Func<string?, string?, Location?> section)
     {
@@ -57,6 +57,7 @@ static class PmImport
         foreach (var c in w.Checklists.Where(c => !string.IsNullOrWhiteSpace(c.ChecklistNo)))
         {
             var code = Trunc(K(c.ChecklistNo), 50)!;
+            book.Seen("PM task", $"pmtask:{code}");
             var isNew = !taskByCode.TryGetValue(code, out var task);
             // A new task's steps are saved with it (a re-run adds steps only to a new task).
             var rows = 1 + (isNew && steps.TryGetValue(code, out var stepList) ? stepList.Count(s => !string.IsNullOrWhiteSpace(s.TaskDesc)) : 0);
@@ -88,6 +89,7 @@ static class PmImport
         var lastReading = w.Readings.Where(r => r.Reading is not null).GroupBy(r => K(r.MeterNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Date).Last(), ci);
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {
+            book.Seen("Meter", $"meter:{Trunc(K(lm.MeterNo), 50)}");
             if (string.IsNullOrWhiteSpace(lm.AssetNo) || !assetByNumber.TryGetValue(K(lm.AssetNo), out var asset)) { report.Warn($"Meter {lm.MeterNo}: asset '{lm.AssetNo}' not found, skipped."); continue; }
             var code = Trunc(K(lm.MeterNo), 50)!;
             if (!meterByCode.TryGetValue(code, out var meter)) { meter = new Meter { Code = code, Name = "", Unit = "" }; db.Meters.Add(meter); meterByCode[code] = meter; report.Created("Meter"); }
@@ -103,6 +105,7 @@ static class PmImport
         var existingReadings = (await db.MeterReadings.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.LegacyRef != null).Select(r => r.LegacyRef!).ToListAsync(ct)).ToHashSet(ci);
         foreach (var r in w.Readings)
         {
+            book.Seen("Meter reading", $"reading:{r.ReadingID}");
             if (r.Reading is null || !meterByCode.TryGetValue(K(r.MeterNo), out var meter) || !existingReadings.Add($"reading:{r.ReadingID}")) continue;
             var reading = new MeterReading { TenantId = tenantId, MeterId = meter.Id, Value = Dec(r.Reading) ?? 0, Source = ReadingSource.Import, LegacyRef = $"reading:{r.ReadingID}",
                 ReadAt = r.Date is { } d ? new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)) : DateTimeOffset.UtcNow };
@@ -177,6 +180,7 @@ static class PmImport
         }
         foreach (var p in w.PmSchedules.Where(p => !string.IsNullOrWhiteSpace(p.PMNo)))
         {
+            book.Seen("PM schedule", $"pm:{K(p.PMNo)}");
             if (string.IsNullOrWhiteSpace(p.ChecklistNo) || !taskByCode.TryGetValue(K(p.ChecklistNo), out var task)) { report.Warn($"PM {p.PMNo}: PM task '{p.ChecklistNo}' not found, skipped."); continue; }
             if (w.MultiAssetPmNos.Contains(K(p.PMNo)))
             {
@@ -195,6 +199,7 @@ static class PmImport
                     await b.StartGroupAsync(rows, "A PM round, its rules and its assets");
                     anyNew |= !schedByCode.ContainsKey(part.Code);
                     var rs = Upsert(part.Code, splits.Count == 1 ? $"pm:{K(p.PMNo)}" : $"pm:{K(p.PMNo)}@{part.SiteCode}");
+                    book.Seen("PM schedule", rs.LegacyRef!);
                     rs.SiteId = assetByNumber[part.AssetNos[0]].SiteId; rs.LocationId = null; rs.AssetId = null;
                     var ids = part.AssetNos.Select(a => assetByNumber[a].Id).ToList();
                     rs.Assets.RemoveAll(x => !ids.Contains(x.AssetId));
@@ -227,6 +232,7 @@ static class PmImport
         }
         foreach (var lm in w.Meters.Where(m => !string.IsNullOrWhiteSpace(m.MeterNo)))
         {
+            book.Seen("PM schedule", $"meterpm:{Trunc(K(lm.MeterNo), 50)}");
             if (!meterByCode.TryGetValue(K(lm.MeterNo), out var meter)) continue;
             var taskCode = new[] { lm.PMIncTaskNo, lm.PMLowTaskNo, lm.PMUppTaskNo }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
             if (taskCode is null || !taskByCode.TryGetValue(K(taskCode), out var task)) { report.Warn($"Meter {lm.MeterNo}: no PM task found, meter imported without a schedule."); continue; }

@@ -1,7 +1,13 @@
 namespace FourC.Cmms.Migration;
 
-/// <summary>How many records of one kind an import created and updated.</summary>
-public sealed record LegacyCount(int Created, int Updated);
+/// <summary>How many records of one kind an import created and updated, and (a mirror sync, 0.45.0) removed.</summary>
+public sealed record LegacyCount(int Created, int Updated, int Removed = 0);
+
+/// <summary>
+/// A kind whose removals a mirror sync held back (0.45.0): <paramref name="WouldRemove"/> records CMX has and 4CSQL no longer shows, and why
+/// (<paramref name="Reason"/>: "skipped", "empty" or "tooMany", the <see cref="MirrorHold"/> in camel case).
+/// </summary>
+public sealed record LegacyHeld(string Kind, int WouldRemove, string Reason);
 
 /// <summary>
 /// What a 4CSQL import did: counts per kind of record ("Asset", "Work order", …), every warning, the 4CSQL version and how long it
@@ -23,6 +29,10 @@ public sealed class LegacyReport
     public double Seconds { get; set; }
     /// <summary>Whether the import read 4CSQL in one snapshot (only when that database already allows snapshot isolation).</summary>
     public bool Snapshot { get; set; }
+    /// <summary>Whether the run was a mirror sync (0.45.0): it removed what 4CSQL no longer has, unless the guard held a kind back.</summary>
+    public bool Mirror { get; set; }
+    /// <summary>The kinds whose removals the guard held back (a mirror sync only), in the order the Remove stage met them.</summary>
+    public List<LegacyHeld> Held { get; init; } = [];
 
     public void Created(string kind)
     {
@@ -35,6 +45,22 @@ public sealed class LegacyReport
         var c = Counts.GetValueOrDefault(kind) ?? new LegacyCount(0, 0);
         Counts[kind] = c with { Updated = c.Updated + 1 };
     }
+
+    /// <summary><paramref name="n"/> records of <paramref name="kind"/> removed (a mirror sync's Remove stage).</summary>
+    public void Removed(string kind, int n)
+    {
+        var c = Counts.GetValueOrDefault(kind) ?? new LegacyCount(0, 0);
+        Counts[kind] = c with { Removed = c.Removed + n };
+    }
+
+    /// <summary>The guard held back the removal of <paramref name="n"/> records of <paramref name="kind"/> for <paramref name="reason"/>.</summary>
+    public void Hold(string kind, int n, MirrorHold reason) => Held.Add(new LegacyHeld(kind, n, reason switch
+    {
+        MirrorHold.Skipped => "skipped",
+        MirrorHold.Empty => "empty",
+        MirrorHold.TooMany => "tooMany",
+        _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a hold has a reason."),
+    }));
 
     public void Warn(string message) => Warnings.Add(message);
 }

@@ -15,7 +15,7 @@ static class WorkImport
     /// <summary>The author of a work order's 4CSQL notes (one comment per work order): a work order with a comment of theirs has its notes.</summary>
     private const string NotesAuthor = "4CSQL notes";
 
-    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run, ImportBatcher b,
+    public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run, ImportBatcher b, MirrorBook book,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber)
     {
         var ct = b.Token;
@@ -33,6 +33,7 @@ static class WorkImport
         var tradeById = new Dictionary<int, Trade>();
         foreach (var (id, name) in w.Trades)
         {
+            book.Seen("Trade", $"trade:{id}");
             var t = trades.FirstOrDefault(x => x.LegacyRef == $"trade:{id}") ?? trades.FirstOrDefault(x => ci.Equals(x.Name, name));
             if (t is null)
             {
@@ -52,6 +53,7 @@ static class WorkImport
         foreach (var f in w.FailureCodes.Where(f => !string.IsNullOrWhiteSpace(f.FailureCauseCode)))
         {
             var code = Trunc(K(f.FailureCauseCode), 50)!;
+            book.Seen("Failure code", $"failure:{code}");
             if (!failureByCode.TryGetValue(code, out var fc)) { fc = new FailureCode { Code = code, Name = "" }; db.FailureCodes.Add(fc); failureByCode[code] = fc; report.Created("Failure code"); }
             else report.Updated("Failure code");
             fc.Name = Trunc(string.IsNullOrWhiteSpace(f.FailureCauseDescription) ? code : f.FailureCauseDescription.Trim(), 200)!;
@@ -67,6 +69,7 @@ static class WorkImport
         foreach (var e in w.Employees)
         {
             run.Advance();
+            book.Seen("Employee", $"employee:{Trunc(K(e.EmployeeNO), 50)}");
             if (string.IsNullOrWhiteSpace(e.EmployeeNO)) continue;
             var code = Trunc(K(e.EmployeeNO), 50)!;
             if (!empByNo.TryGetValue(code, out var emp)) { emp = new Employee { Code = code, FullName = "" }; db.Employees.Add(emp); empByNo[code] = emp; report.Created("Employee"); }
@@ -147,6 +150,7 @@ static class WorkImport
         foreach (var r in w.Requests)
         {
             run.Advance();
+            book.Seen("Work request", $"wr:{Trunc(K(r.RequestNo), 50)}");
             if (string.IsNullOrWhiteSpace(r.RequestNo)) continue;
             var number = Trunc(K(r.RequestNo), 50)!;
             if (!requests.TryGetValue(number, out var wr)) { wr = new WorkRequest { Number = number, Title = "" }; db.WorkRequests.Add(wr); requests[number] = wr; report.Created("Work request"); }
@@ -174,6 +178,7 @@ static class WorkImport
         foreach (var r in w.WorkOrders)
         {
             run.Advance();
+            book.Seen("Work order", $"wo:{Trunc(K(r.WorkorderNo), 50)}");
             if (string.IsNullOrWhiteSpace(r.WorkorderNo)) continue;
             var number = Trunc(K(r.WorkorderNo), 50)!;
             if (!woByNo.TryGetValue(number, out var wo)) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; report.Created("Work order"); }
@@ -229,6 +234,7 @@ static class WorkImport
         foreach (var l in w.Labor)
         {
             run.Advance();
+            book.Seen("Labour entry", $"labor:{l.WorkorderLaborID}");
             if (Wo(l.WorkorderNo) is not { } wo || !empByNo.TryGetValue(K(l.EmployeeNo), out var e) || !labourKeys.Add($"labor:{l.WorkorderLaborID}")) continue;
             var overtime = Dec(l.OverTime1) + Dec(l.OverTime2) + Dec(l.OverTime3) + Dec(l.OverTime4);
             var normal = l.SalaryHours is > 0 ? Dec(l.SalaryHours) : Math.Max(Dec(l.TotHour) - overtime, 0);
@@ -267,6 +273,7 @@ static class WorkImport
         foreach (var g in w.Tasks.GroupBy(t => K(t.WoNo), ci))
         {
             run.Advance(g.Count());
+            foreach (var t in g) book.Seen("Task", $"jobtask:{t.AutoId}");
             if (Wo(g.Key) is not { } wo) continue;
             var seq = 0;
             foreach (var t in g.OrderBy(t => t.SeqId).ThenBy(t => t.AutoId).Where(t => !string.IsNullOrWhiteSpace(t.Details)))
@@ -294,6 +301,7 @@ static class WorkImport
         foreach (var g in w.StatusAudit.GroupBy(s => K(s.WONo), ci))
         {
             run.Advance(g.Count());
+            foreach (var s in g) book.Seen("Status change", $"woaudit:{s.ID}");
             if (Wo(g.Key) is not { } wo) continue;
             WorkOrderStatus? prev = null;
             foreach (var s in g.OrderBy(s => s.DT).ThenBy(s => s.ID))

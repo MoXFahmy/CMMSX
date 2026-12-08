@@ -16,7 +16,7 @@ namespace FourC.Cmms.Migration;
 static class InventoryImport
 {
     public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyMaterials m, LegacyReport report, ImportProgress run, ImportBatcher b,
-        Func<string?, Site> siteFor, string baseCurrency)
+        MirrorBook book, Func<string?, Site> siteFor, string baseCurrency)
     {
         var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
@@ -35,6 +35,7 @@ static class InventoryImport
         foreach (var s in m.Suppliers.Where(s => !string.IsNullOrWhiteSpace(s.SupplierNo)))
         {
             var code = Trunc(K(s.SupplierNo), 50)!;
+            book.Seen("Supplier", $"supplier:{code}");
             if (!suppliers.TryGetValue(code, out var x)) { x = new Supplier { TenantId = tenantId, Code = code, Name = "" }; db.Suppliers.Add(x); suppliers[code] = x; report.Created("Supplier"); }
             else report.Updated("Supplier");
             x.Name = Trunc(Clean(s.SupplierName) ?? code, 200)!; x.ContactName = Trunc(Clean(s.ContactName), 200); x.Email = Trunc(Clean(s.EmailAddress), 200);
@@ -51,6 +52,7 @@ static class InventoryImport
         foreach (var s in m.Stores.Where(s => !string.IsNullOrWhiteSpace(s.SubStoreCode)))
         {
             var code = Trunc(K(s.SubStoreCode), 50)!;
+            book.Seen("Store", $"store:{code}");
             if (!stores.TryGetValue(code, out var x)) { x = new Store { TenantId = tenantId, Code = code, Name = "" }; db.Stores.Add(x); stores[code] = x; report.Created("Store"); }
             else report.Updated("Store");
             x.Name = Trunc(Clean(s.SubStoreDesc) ?? code, 200)!; x.SiteId = siteFor(s.SiteCode).Id; x.LegacyRef = $"store:{code}";
@@ -91,6 +93,7 @@ static class InventoryImport
         foreach (var s in m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo)))
         {
             var no = Trunc(K(s.StockNo), 100)!;
+            book.Seen("Part", $"stock:{no}");
             if (!parts.TryGetValue(no, out var p)) { p = new Part { TenantId = tenantId, PartNumber = no, Name = "", UnitOfMeasure = "" }; db.Parts.Add(p); parts[no] = p; report.Created("Part"); }
             else report.Updated("Part");
             p.Name = Trunc(Clean(s.StockDescription) ?? no, 300)!; p.UnitOfMeasure = Trunc(Clean(s.UOM) ?? "EA", 30)!;
@@ -145,6 +148,7 @@ static class InventoryImport
         }
         foreach (var l in m.Levels.Where(l => !string.IsNullOrWhiteSpace(l.stock_no)))
         {
+            book.Seen("Stock level", $"level:{K(l.stock_no)}:{K(l.sub_store_code)}");
             if (!parts.TryGetValue(K(l.stock_no), out var p)) { report.Warn($"Store level for unknown part '{l.stock_no}' skipped."); continue; }
             await b.RoomForAsync(2); // the level, and a store made for it
             var lvl = Level(p, StoreFor(l.sub_store_code, null));
@@ -176,6 +180,7 @@ static class InventoryImport
         foreach (var r in m.Orders.Where(r => !string.IsNullOrWhiteSpace(r.pr_no)))
         {
             var key = $"pr:{K(r.pr_no)}";
+            book.Seen("Purchase order", key);
             if (Clean(r.supplier_no) is not { } sno || !suppliers.TryGetValue(sno, out var sup)) { report.Warn($"PR {r.pr_no}: supplier '{r.supplier_no}' not found, skipped."); continue; }
             if (!poByRef.TryGetValue(key, out var o))
             {
@@ -233,6 +238,7 @@ static class InventoryImport
         var pending = new List<StockTransaction>();
         void Post(string key, string? stockNo, StockTransactionType type, decimal qty, decimal cost, DateTime? date, string? storeCode, string? siteCode, Action<StockTransaction>? more = null)
         {
+            book.Seen("Stock movement", key);
             if (done.Contains(key)) { report.Updated("Stock movement"); return; }
             if (string.IsNullOrWhiteSpace(stockNo) || !parts.TryGetValue(K(stockNo), out var part)) { report.Warn($"{key}: unknown part '{stockNo}', skipped."); return; }
             if (qty == 0) return;
@@ -291,6 +297,7 @@ static class InventoryImport
         var withHistory = pending.Select(t => t.PartId).Concat(await db.StockTransactions.IgnoreQueryFilters().Where(t => t.TenantId == tenantId).Select(t => t.PartId).Distinct().ToListAsync(ct)).ToHashSet();
         foreach (var s in m.Parts.Where(s => !string.IsNullOrWhiteSpace(s.StockNo) && Num(s.StockBalance) != 0))
         {
+            book.Seen("Stock movement", $"open:{K(s.StockNo)}");
             var part = parts[Trunc(K(s.StockNo), 100)!];
             if (withHistory.Contains(part.Id)) continue;
             await b.RoomForAsync(2);

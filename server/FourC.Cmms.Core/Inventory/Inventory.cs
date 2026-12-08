@@ -70,7 +70,7 @@ public class Part : TenantEntity
 }
 
 /// <summary>A part's presence in a store: bin, re-order levels and the running balance.</summary>
-public class StockLevel : Entity, ITenantOwned
+public class StockLevel : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public Guid PartId { get; set; }
@@ -96,7 +96,7 @@ public class StockLevel : Entity, ITenantOwned
 }
 
 /// <summary>Immutable stock ledger entry. Quantity is signed: positive into the store, negative out of it.</summary>
-public class StockTransaction : Entity, ITenantOwned
+public class StockTransaction : Entity, ITenantOwned, ILegacyKeyed
 {
     public Guid TenantId { get; set; }
     public StockTransactionType Type { get; set; }

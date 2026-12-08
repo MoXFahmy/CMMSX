@@ -190,11 +190,12 @@ public class LegacyImporterTests(ApiFixture fx) : IClassFixture<ApiFixture>
         foreach (var p in progress.Seen)
             if (stages.Count == 0 || stages[^1] != p.Stage) stages.Add(p.Stage);
         Assert.Equal(["Reading 4CSQL", "Sites and locations", "Assets", "Transfers", "People and requests", "Work orders", "Work order details",
-            "PM", "PM steps", "Parts and stock", "PM parts", "Lists"], LegacyImporter.Stages);
-        Assert.Equal(LegacyImporter.Stages, stages);
+            "PM", "PM steps", "Parts and stock", "PM parts", "Lists", "Removing what 4CSQL no longer has"], LegacyImporter.Stages);
+        // A normal import goes through every stage but a mirror sync's last one (0.45.0).
+        Assert.Equal(LegacyImporter.Stages.SkipLast(1), stages);
         Assert.All(progress.Seen, p =>
         {
-            Assert.Equal(12, p.Steps);
+            Assert.Equal(13, p.Steps);
             Assert.Equal(LegacyImporter.Stages[p.Step - 1], p.Stage);
             Assert.True(p.Done >= 0 && (p.Total == 0 || p.Done <= p.Total), $"{p.Stage}: {p.Done} of {p.Total}");
         });

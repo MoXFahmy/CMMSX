@@ -17,7 +17,7 @@ static class StepImport
     private sealed record WoInfo(Guid Id, string Number, WorkOrderStatus Status, Guid? PmScheduleId);
 
     public static async Task RunAsync(CmmsDbContext db, Guid tenantId, SqlConnection legacy, LegacyReport report, ImportProgress run, ImportBatcher b,
-        IReadOnlyDictionary<string, Asset> assetByNumber, ISet<string> skippedTables)
+        MirrorBook book, IReadOnlyDictionary<string, Asset> assetByNumber, ISet<string> skippedTables)
     {
         var ct = b.Token;
         if (!await Legacy.HasStepsAsync(legacy, ct)) return;
@@ -70,6 +70,7 @@ static class StepImport
             await foreach (var r in Legacy.StreamStepsAsync(legacy, skippedTables).WithCancellation(ct))
             {
                 run.Advance();
+                book.Seen("Step result", $"step:{r.Woelementid}");
                 var no = K(r.WorkorderNo);
                 if (!ci.Equals(no, currentNo))
                 {
