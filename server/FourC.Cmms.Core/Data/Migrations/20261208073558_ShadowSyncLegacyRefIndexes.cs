@@ -21,6 +21,13 @@ namespace FourC.Cmms.Core.Data.Migrations
                 table: "WorkOrderLabor",
                 columns: new[] { "TenantId", "LegacyRef" },
                 filter: "[LegacyRef] IS NOT NULL");
+
+            // WorkOrderStatusChanges and WorkOrderLabor are in CmmsDbContext.CompressedTables: every index on them stays PAGE-compressed (rule from 0.29.7).
+            if (migrationBuilder.ActiveProvider == "Microsoft.EntityFrameworkCore.SqlServer")
+            {
+                migrationBuilder.Sql("ALTER INDEX [IX_WorkOrderStatusChanges_TenantId_LegacyRef] ON [WorkOrderStatusChanges] REBUILD WITH (DATA_COMPRESSION = PAGE);");
+                migrationBuilder.Sql("ALTER INDEX [IX_WorkOrderLabor_TenantId_LegacyRef] ON [WorkOrderLabor] REBUILD WITH (DATA_COMPRESSION = PAGE);");
+            }
         }
 
         /// <inheritdoc />
