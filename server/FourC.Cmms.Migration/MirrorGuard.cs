@@ -11,6 +11,11 @@ public enum MirrorHold
     Empty,
     /// <summary>More than 10 % of the CMX records (and more than 20) would go.</summary>
     TooMany,
+    /// <summary>
+    /// A live record of the organization still points to it through a foreign key (R10), so it is kept, even with apply removals. The Remove
+    /// stage sets these aside before the guard; <see cref="MirrorGuard.Decide"/> never returns it.
+    /// </summary>
+    InUse,
 }
 
 /// <summary>

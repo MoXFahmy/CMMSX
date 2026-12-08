@@ -5,7 +5,7 @@ public sealed record LegacyCount(int Created, int Updated, int Removed = 0);
 
 /// <summary>
 /// A kind whose removals a mirror sync held back (0.45.0): <paramref name="WouldRemove"/> records CMX has and 4CSQL no longer shows, and why
-/// (<paramref name="Reason"/>: "skipped", "empty" or "tooMany", the <see cref="MirrorHold"/> in camel case).
+/// (<paramref name="Reason"/>: "skipped", "empty", "tooMany" or "inUse", the <see cref="MirrorHold"/> in camel case).
 /// </summary>
 public sealed record LegacyHeld(string Kind, int WouldRemove, string Reason);
 
@@ -53,12 +53,13 @@ public sealed class LegacyReport
         Counts[kind] = c with { Removed = c.Removed + n };
     }
 
-    /// <summary>The guard held back the removal of <paramref name="n"/> records of <paramref name="kind"/> for <paramref name="reason"/>.</summary>
+    /// <summary>The removal of <paramref name="n"/> records of <paramref name="kind"/> was held back for <paramref name="reason"/> (by the guard, or because they are in use).</summary>
     public void Hold(string kind, int n, MirrorHold reason) => Held.Add(new LegacyHeld(kind, n, reason switch
     {
         MirrorHold.Skipped => "skipped",
         MirrorHold.Empty => "empty",
         MirrorHold.TooMany => "tooMany",
+        MirrorHold.InUse => "inUse",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "Only a hold has a reason."),
     }));
 

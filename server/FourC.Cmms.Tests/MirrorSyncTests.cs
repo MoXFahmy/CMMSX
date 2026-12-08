@@ -26,14 +26,17 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
         "INSERT INTO employees VALUES (N'E6', N'Spare Hand', N'Technician', NULL, NULL, NULL, 40, NULL, 1, N'S1', 1, 0);" +
         "INSERT INTO location VALUES (N'L6', N'Spare room', NULL, N'D1', NULL, N'S1');";
 
-    /// <summary>One record of each top-level kind gone from 4CSQL.</summary>
+    /// <summary>
+    /// Records of each top-level kind gone from 4CSQL, none of them still used by a record that stays (R10): asset A120 goes with the work
+    /// orders and the request that name it (W0120, W0240, R0120), and no parent link or transfer names it.
+    /// </summary>
     private const string Deletions =
         "DELETE FROM assets WHERE AssetNumber = N'A120'; DELETE FROM sibling WHERE AssetNo = N'A120' OR Sibling = N'A120';" +
-        "DELETE FROM assetstransfer WHERE AssetNo = N'A120'; DELETE FROM workorders WHERE WorkorderNo = N'W0300';" +
-        "DELETE FROM worequest WHERE RequestNo = N'R0150'; DELETE FROM employees WHERE EmployeeNO = N'E6'; DELETE FROM location WHERE LocationNo = N'L6';";
+        "DELETE FROM assetstransfer WHERE AssetNo = N'A120'; DELETE FROM workorders WHERE WorkorderNo IN (N'W0120', N'W0240', N'W0300');" +
+        "DELETE FROM worequest WHERE RequestNo IN (N'R0120', N'R0150'); DELETE FROM employees WHERE EmployeeNO = N'E6'; DELETE FROM location WHERE LocationNo = N'L6';";
 
-    private static readonly string[] Gone = ["asset:A120", "wo:W0300", "wr:R0150", "employee:E6", "loc:L6"];
-    private static readonly string[] GoneKinds = ["Asset", "Work order", "Work request", "Employee", "Location"];
+    private static readonly string[] Gone = ["asset:A120", "wo:W0120", "wo:W0240", "wo:W0300", "wr:R0120", "wr:R0150", "employee:E6", "loc:L6"];
+    private static readonly Dictionary<string, int> GoneKinds = new() { ["Asset"] = 1, ["Work order"] = 3, ["Work request"] = 2, ["Employee"] = 1, ["Location"] = 1 };
 
     private static int Removed(LegacyReport report, string kind) => report.Counts.GetValueOrDefault(kind)?.Removed ?? 0;
 
@@ -74,8 +77,8 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.Empty(report.Held);
             // Each is soft-deleted, and counted as removed under its kind; no other kind lost anything.
             Assert.Superset(new SortedSet<string>(Gone), await RefsAsync(options, tenantId, deleted: true));
-            foreach (var kind in GoneKinds) Assert.Equal(1, Removed(report, kind));
-            Assert.All(report.Counts.Where(c => !GoneKinds.Contains(c.Key)), c => Assert.Equal(0, c.Value.Removed));
+            foreach (var (kind, n) in GoneKinds) Assert.Equal(n, Removed(report, kind));
+            Assert.All(report.Counts.Where(c => !GoneKinds.ContainsKey(c.Key)), c => Assert.Equal(0, c.Value.Removed));
             // Every other record is still there.
             Assert.Equal(before.Except(Gone), await RefsAsync(options, tenantId));
         }
@@ -96,24 +99,23 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
         try
         {
             await LegacyKit.ImportAsync(source, options, tenantId);
-            // Every request, and 30 of the 120 assets (A091-A120, with their parent links and transfers: they have none).
-            await LegacyKit.ExecAsync(source, "DELETE FROM worequest; DELETE FROM assets WHERE AssetNumber >= N'A091';" +
-                "DELETE FROM sibling WHERE AssetNo >= N'A091' OR Sibling >= N'A091'; DELETE FROM assetstransfer WHERE AssetNo >= N'A091';");
+            // Every request, and 31 of the 300 work orders (W0170-W0200: nothing that stays uses them; the requests raised into them go too).
+            await LegacyKit.ExecAsync(source, "DELETE FROM worequest; DELETE FROM workorders WHERE WorkorderNo BETWEEN N'W0170' AND N'W0200';");
 
             var held = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
             Assert.Contains(new LegacyHeld("Work request", 150, "empty"), held.Held);
-            Assert.Contains(new LegacyHeld("Asset", 30, "tooMany"), held.Held);
+            Assert.Contains(new LegacyHeld("Work order", 31, "tooMany"), held.Held);
             Assert.Equal(0, Removed(held, "Work request"));
-            Assert.Equal(0, Removed(held, "Asset"));
+            Assert.Equal(0, Removed(held, "Work order"));
             var live = await RefsAsync(options, tenantId);
-            Assert.Equal((150, 120), (Count(live, "wr:"), Count(live, "asset:")));
+            Assert.Equal((150, 300), (Count(live, "wr:"), Count(live, "wo:")));
 
             // Applied once, for this sync: both go.
             var applied = await LegacyKit.ImportAsync(source, options, tenantId, SyncApplying);
             Assert.Empty(applied.Held);
-            Assert.Equal((150, 30), (Removed(applied, "Work request"), Removed(applied, "Asset")));
+            Assert.Equal((150, 31), (Removed(applied, "Work request"), Removed(applied, "Work order")));
             live = await RefsAsync(options, tenantId);
-            Assert.Equal((0, 90), (Count(live, "wr:"), Count(live, "asset:")));
+            Assert.Equal((0, 269), (Count(live, "wr:"), Count(live, "wo:")));
         }
         finally
         {
@@ -226,8 +228,9 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
         try
         {
             await LegacyKit.ImportAsync(source, options, tenantId);
-            // A119 has no parent link and no transfer; its row is kept aside to be put back.
-            await LegacyKit.ExecAsync(source, "SELECT * INTO kept_asset FROM assets WHERE AssetNumber = N'A119'; DELETE FROM assets WHERE AssetNumber = N'A119';");
+            // A119 has no parent link and no transfer; its row is kept aside to be put back. The work orders and the request that name it go (R10).
+            await LegacyKit.ExecAsync(source, "SELECT * INTO kept_asset FROM assets WHERE AssetNumber = N'A119'; DELETE FROM assets WHERE AssetNumber = N'A119';" +
+                "DELETE FROM workorders WHERE WorkorderNo IN (N'W0119', N'W0239'); DELETE FROM worequest WHERE RequestNo = N'R0119';");
             var removed = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
             Assert.Equal(1, Removed(removed, "Asset"));
             Guid oldId;
@@ -247,6 +250,57 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
                 Assert.NotEqual(oldId, live.Id);
                 Assert.True(both.Single(a => a.Id == oldId).IsDeleted);
                 Assert.Equal(120, await db.Assets.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenantId && !a.IsDeleted && a.LegacyRef != null));
+            }
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+    }
+
+    [SkippableFact]
+    public async Task In_use_parents_are_kept()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var tenantId = await LegacyKit.TenantAsync(options);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            await LegacyKit.ImportAsync(source, options, tenantId);
+            // Gone from 4CSQL but still used by what stays: employee E1 (labour on W0001), asset A110 (work orders W0110 and W0230), site S1.
+            // R0151 has no site code: it goes to a site this sync saw (S2), not to S1.
+            await LegacyKit.ExecAsync(source, "DELETE FROM employees WHERE EmployeeNO = N'E1'; DELETE FROM assets WHERE AssetNumber = N'A110'; DELETE FROM site WHERE SiteCode = N'S1';" +
+                "INSERT INTO worequest VALUES (N'R0151', NULL, 1, '2024-06-01', N'No site given', '2024-06-04', 1, 2, NULL, NULL, NULL, NULL, NULL, N'Operator 151', N'1234');");
+
+            foreach (var o in new[] { Sync, SyncApplying }) // in use is no guard hold: applying removals keeps them too
+            {
+                var report = await LegacyKit.ImportAsync(source, options, tenantId, o);
+
+                Assert.Superset(new HashSet<LegacyHeld> { new("Employee", 1, "inUse"), new("Asset", 1, "inUse"), new("Site", 1, "inUse") }, report.Held.ToHashSet());
+                Assert.Equal((0, 0, 0), (Removed(report, "Employee"), Removed(report, "Asset"), Removed(report, "Site")));
+                await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
+                var e1 = await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.TenantId == tenantId && e.LegacyRef == "employee:E1");
+                var a110 = await db.Assets.IgnoreQueryFilters().SingleAsync(a => a.TenantId == tenantId && a.LegacyRef == "asset:A110");
+                var sites = await db.Sites.IgnoreQueryFilters().Where(s => s.TenantId == tenantId && s.LegacyRef != null).ToDictionaryAsync(s => s.LegacyRef!, s => s);
+                Assert.Equal((false, true, false, false), (e1.IsDeleted, e1.IsActive, a110.IsDeleted, sites["site:S1"].IsDeleted));
+                // The work orders still show that asset and that employee's labour.
+                var w0110 = await db.WorkOrders.IgnoreQueryFilters().SingleAsync(w => w.TenantId == tenantId && w.Number == "W0110");
+                Assert.Equal(a110.Id, w0110.AssetId);
+                var w0001 = await db.WorkOrders.IgnoreQueryFilters().SingleAsync(w => w.TenantId == tenantId && w.Number == "W0001");
+                Assert.Contains(e1.Id, await db.WorkOrderLabor.IgnoreQueryFilters().Where(l => l.WorkOrderId == w0001.Id).Select(l => l.EmployeeId).ToListAsync());
+                // No live record points to a removed employee or asset.
+                var goneEmployees = db.Employees.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && e.IsDeleted).Select(e => e.Id);
+                var goneAssets = db.Assets.IgnoreQueryFilters().Where(a => a.TenantId == tenantId && a.IsDeleted).Select(a => a.Id);
+                var live = db.WorkOrders.IgnoreQueryFilters().Where(w => w.TenantId == tenantId && !w.IsDeleted).Select(w => w.Id);
+                Assert.False(await db.WorkOrderLabor.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && live.Contains(l.WorkOrderId) && goneEmployees.Contains(l.EmployeeId)));
+                Assert.False(await db.WorkOrderAssignees.IgnoreQueryFilters().AnyAsync(x => live.Contains(x.WorkOrderId) && goneEmployees.Contains(x.EmployeeId)));
+                Assert.False(await db.WorkOrders.IgnoreQueryFilters().AnyAsync(w => w.TenantId == tenantId && !w.IsDeleted && w.AssetId != null && goneAssets.Contains(w.AssetId.Value)));
+                Assert.False(await db.WorkRequests.IgnoreQueryFilters().AnyAsync(r => r.TenantId == tenantId && !r.IsDeleted && r.AssetId != null && goneAssets.Contains(r.AssetId.Value)));
+                // The request with no site code is on S2.
+                var r0151 = await db.WorkRequests.IgnoreQueryFilters().SingleAsync(r => r.TenantId == tenantId && r.Number == "R0151");
+                Assert.Equal(sites["site:S2"].Id, r0151.SiteId);
             }
         }
         finally
