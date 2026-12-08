@@ -1,5 +1,5 @@
 {
-  "version": "0.43.0",
+  "version": "0.45.0",
   "frozenAt": "2026-05-12T07:00:00Z",
   "shots": {
     "help-use-help/drawer": {
@@ -60,10 +60,10 @@
           20,
           421,
           992,
-          379
+          294
         ]
       },
-      "raw": "dbaacb2a21ce875b6d8ebfcfa5ad7ce2cca633f216f9d9f5808817b8294be619"
+      "raw": "7b5969ceb3d672773e17a6ffbaa8dd549d40f2ef62f482a5e0a831c6c9154c31"
     },
     "help-use-help/menu": {
       "file": "desktop/help-use-help/menu.webp",
@@ -78,7 +78,7 @@
           33
         ]
       },
-      "raw": "03a0a0d881bf43d56b23a688f9166bc12cc23b32d0de6825733fc6abb24fcf57"
+      "raw": "91703862343889ce12d4c7a359a89d641db3efa038d1e8b374fd53777043b384"
     },
     "start-admin/bar": {
       "file": "desktop/start-admin/bar.webp",
