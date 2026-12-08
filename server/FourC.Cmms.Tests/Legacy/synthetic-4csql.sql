@@ -110,7 +110,7 @@ CREATE TABLE purchase_req_master (pr_no nvarchar(20) NOT NULL, pr_date datetime 
     supplier_no nvarchar(50) NULL, exp_del_date datetime NULL, order_notes nvarchar(4000) NULL, cancel_date datetime NULL, cancel_notes nvarchar(4000) NULL,
     po_no nvarchar(50) NULL, sitecode nvarchar(10) NULL, quote_ref nvarchar(50) NULL, ship_id bigint NULL, freight float NULL, currency_id bigint NULL,
     conv_rate float NULL, gst_percent float NULL, LumpDiscount float NULL, TaxRate float NULL, MiscValue float NULL);
-CREATE TABLE purchase_req_details (pr_id nvarchar(20) NOT NULL, po_req_no nvarchar(20) NULL, part_no nvarchar(255) NULL, part_desc nvarchar(4000) NULL,
+CREATE TABLE purchase_req_details (pr_id nvarchar(20) NOT NULL PRIMARY KEY, po_req_no nvarchar(20) NULL, part_no nvarchar(255) NULL, part_desc nvarchar(4000) NULL,
     qty decimal(18,2) NULL, unit_price decimal(18,3) NULL, disc decimal(18,3) NULL, uom nvarchar(50) NULL, wo_no nvarchar(20) NULL,
     received_qty decimal(18,0) NULL, SubStoreCode nvarchar(10) NULL);
 CREATE TABLE payment_term (pay_term_id int NOT NULL, pay_term_desc nvarchar(50) NULL);
@@ -295,8 +295,8 @@ INSERT INTO ship_via VALUES (1, 'Road');
 INSERT INTO currency_rate VALUES (1, N'EGP');
 INSERT INTO purchase_req_master VALUES (N'PR1', '2024-02-01', '2024-02-03', 3, 2, N'Sara Hany', N'Ahmed Ali', N'Main store', 50, 1, N'SUP1', '2024-02-15',
     N'Urgent seals', NULL, NULL, N'PO1', N'S1', N'Q-77', 1, 20, 1, 1, 14, 0, 0, 0);
-INSERT INTO purchase_req_details VALUES (N'PR1', N'PR1', N'P001', N'Bearing 621', 10, 12.5, 0, N'EA', NULL, 10, N'MS1'),
-    (N'PR1', N'PR1', N'P002', N'Seal kit 2', 10, 8, 5, N'EA', N'W0001', 10, N'MS1');
+INSERT INTO purchase_req_details VALUES (N'PRD1', N'PR1', N'P001', N'Bearing 621', 10, 12.5, 0, N'EA', NULL, 10, N'MS1'),
+    (N'PRD2', N'PR1', N'P002', N'Seal kit 2', 10, 8, 5, N'EA', N'W0001', 10, N'MS1');
 -- 99 receipts (every part once, P001-P019 twice) and the transfer's receiving half.
 SET @i = 1;
 WHILE @i <= 99

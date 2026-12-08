@@ -13,8 +13,9 @@ namespace FourC.Cmms.Migration;
 /// <para>
 /// A mirror sync (0.45.0) follows 4CSQL. Schedules take 4CSQL's timing, dates and counters, as an import does, and the Remove stage removes
 /// those 4CSQL deleted: a round split by site is seen part by part, and every part of a round this run could not rebuild (its task or assets
-/// not found, or the round column not read) is seen as it is. A task's steps are 4CSQL's set: when they differ, the steps CMX has are marked
-/// doomed and 4CSQL's wait in the book for the Remove stage (R15). A reading follows 4CSQL's meter, value and date.
+/// not found, or the round column not read) is seen as it is. A task's steps are matched with 4CSQL's by sequence (R19): a matched step takes
+/// 4CSQL's text and keeps what only CMX holds, one 4CSQL no longer has is marked doomed, and a new one waits for the Remove stage (R15).
+/// A reading follows 4CSQL's meter, value and date.
 /// </para>
 /// </summary>
 static class PmImport
@@ -64,9 +65,15 @@ static class PmImport
         foreach (var t in tasks) taskByCode.TryAdd(t.Code, t);
         var steps = w.ChecklistSteps.GroupBy(s => K(s.ChecklistNo), ci).ToDictionary(g => g.Key, g => g.OrderBy(s => s.SeqNo).ThenBy(s => s.ElementId).ToList(), ci);
         foreach (var st in w.ChecklistSteps) book.Seen("PM step", $"pmstep:{st.ElementId}"); // before any rule below leaves one out
-        List<string> StepTexts(string code) =>
-            (steps.GetValueOrDefault(code) ?? []).Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)).Select(s => Trunc(s.TaskDesc!.Trim(), 2000)!).ToList();
-        var stepSets = new Dictionary<Guid, (PmTask Task, List<string> Want)>(); // a mirror sync: the tasks 4CSQL lists, with its steps
+        // A mirror sync's steps of a task by 4CSQL's sequence (R19): its SeqNo when each step has its own (as 4CSQL numbers them), else its
+        // place in 4CSQL's order, as an import numbers them.
+        List<(int Seq, string Text)> StepSet(string code)
+        {
+            var list = (steps.GetValueOrDefault(code) ?? []).Where(s => !string.IsNullOrWhiteSpace(s.TaskDesc)).ToList();
+            var bySeqNo = list.All(s => s.SeqNo is > 0 and <= int.MaxValue) && list.Select(s => s.SeqNo).Distinct().Count() == list.Count;
+            return list.Select((s, i) => (bySeqNo ? (int)s.SeqNo!.Value : i + 1, Trunc(s.TaskDesc!.Trim(), 2000)!)).ToList();
+        }
+        var stepSets = new Dictionary<Guid, (PmTask Task, List<(int Seq, string Text)> Want)>(); // a mirror sync: the tasks 4CSQL lists, with its steps
         foreach (var c in w.Checklists.Where(c => !string.IsNullOrWhiteSpace(c.ChecklistNo)))
         {
             var code = Trunc(K(c.ChecklistNo), 50)!;
@@ -81,7 +88,7 @@ static class PmImport
             task!.Name = name; task.Description = rest ?? (string.IsNullOrWhiteSpace(c.Tasks) ? null : Trunc(c.Tasks.Trim(), 8000));
             task.EstimatedHours = c.EstimatedLaborHours is > 0 and < 100000 ? Math.Round((decimal)c.EstimatedLaborHours.Value, 2) : null;
             task.IsActive = Active(c.Active); task.LegacyRef = $"pmtask:{code}";
-            if (book.Mirror) stepSets.TryAdd(task.Id, (task, StepTexts(code)));
+            if (book.Mirror) stepSets.TryAdd(task.Id, (task, StepSet(code)));
             else if (isNew && steps.TryGetValue(code, out var list))
             {
                 var seq = 0;
@@ -95,23 +102,35 @@ static class PmImport
             await b.EndGroupAsync();
         }
         await b.FlushAsync();
-        foreach (var (task, want) in stepSets.Values) MirrorSteps(task, want);
-        // A mirror sync: a task's steps are 4CSQL's, in its order. When they differ, CMX's are doomed and 4CSQL's are staged (R15), together.
-        void MirrorSteps(PmTask task, List<string> want)
+        foreach (var (task, want) in stepSets.Values) await MirrorStepsAsync(task, want);
+        await b.FlushAsync();
+        // A mirror sync (R19): a task's steps are matched with 4CSQL's by sequence. A matched step takes 4CSQL's text in place and keeps all
+        // that only CMX holds (Arabic text, type, unit, decimals, measurement point, photo, safety, follow-up); a step whose sequence 4CSQL no
+        // longer has (or a second step with one sequence) is marked doomed; a sequence new in 4CSQL waits for the Remove stage (R15).
+        async Task MirrorStepsAsync(PmTask task, List<(int Seq, string Text)> want)
         {
-            var have = task.Steps.OrderBy(s => s.Sequence).ToList();
+            var have = task.Steps.OrderBy(s => s.Sequence).ThenBy(s => s.Id).ToList();
             book.Managed("PM step", have.Count);
-            if (have.Select(s => (s.Sequence, s.Description)).SequenceEqual(want.Select((d, i) => (i + 1, d)))) return;
-            foreach (var s in have) book.Doomed("PM step", s);
-            if (want.Count == 0) return;
-            var taskId = task.Id;
-            book.Pending("PM step", want.Count, async () =>
+            var texts = want.ToDictionary(x => x.Seq, x => x.Text);
+            var matched = new HashSet<int>();
+            foreach (var step in have)
             {
-                await b.StartGroupAsync(want.Count, "A PM task's steps");
-                var seq = 0;
-                foreach (var text in want)
+                if (!texts.TryGetValue(step.Sequence, out var text) || !matched.Add(step.Sequence)) { book.Doomed("PM step", step); continue; }
+                if (step.Description == text) continue;
+                b.Track(step);
+                step.Description = text;
+                report.Updated("PM step");
+                await b.KeepAsync();
+            }
+            var missing = want.Where(x => !matched.Contains(x.Seq)).ToList();
+            if (missing.Count == 0) return;
+            var taskId = task.Id;
+            book.Pending("PM step", missing.Count, async () =>
+            {
+                await b.StartGroupAsync(missing.Count, "A PM task's steps");
+                foreach (var (seq, text) in missing)
                 {
-                    var step = new PmTaskStep { PmTaskId = taskId, Sequence = ++seq, Description = text };
+                    var step = new PmTaskStep { PmTaskId = taskId, Sequence = seq, Description = text };
                     db.PmTaskSteps.Add(step);
                     report.Created("PM step");
                     await b.ReleaseAsync(step);

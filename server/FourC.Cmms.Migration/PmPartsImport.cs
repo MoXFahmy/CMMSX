@@ -9,8 +9,8 @@ namespace FourC.Cmms.Migration;
 /// The "PM parts" stage: it saves in batches (0.29.7) and lets go of everything at its end.
 /// <para>
 /// A mirror sync (0.45.0): the parts of each task 4CSQL lists (and CMX has from it) are 4CSQL's set. A changed quantity is updated in place;
-/// a part 4CSQL no longer lists is marked doomed, and a new one waits in the book for the Remove stage (R15). A task made in CMX, or one this
-/// run did not read, is left as it is.
+/// a part from 4CSQL that 4CSQL no longer lists is marked doomed (a part made in CMX stays, R19), and a new one waits in the book for the
+/// Remove stage (R15). A task made in CMX, or one this run did not read, is left as it is.
 /// </para>
 /// </summary>
 internal static class PmPartsImport
@@ -24,11 +24,12 @@ internal static class PmPartsImport
         var lines = PmPartsRules.Lines(rows);
         var tasks = await db.PmTasks.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && !t.IsDeleted).Select(t => new { t.Id, t.Code }).ToListAsync(ct);
         var taskByCode = tasks.GroupBy(t => t.Code, ci).ToDictionary(g => g.Key, g => g.First().Id, ci);
-        var parts = await db.Parts.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && !p.IsDeleted).Select(p => new { p.Id, p.PartNumber }).ToListAsync(ct);
+        var parts = await db.Parts.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && !p.IsDeleted).Select(p => new { p.Id, p.PartNumber, p.LegacyRef }).ToListAsync(ct);
         var partByNo = parts.GroupBy(p => p.PartNumber, ci).ToDictionary(g => g.Key, g => g.First().Id, ci);
         if (book.Mirror)
         {
-            await MirrorAsync(db, tenantId, w, report, b, book, lines, taskByCode, partByNo);
+            var fromLegacy = parts.Where(p => p.LegacyRef is { } r && r.StartsWith("stock:", StringComparison.OrdinalIgnoreCase)).Select(p => p.Id).ToHashSet();
+            await MirrorAsync(db, tenantId, w, report, b, book, lines, taskByCode, partByNo, fromLegacy);
             return;
         }
         var taskIds = taskByCode.Values.ToList();
@@ -58,7 +59,8 @@ internal static class PmPartsImport
     /// once, untracked; a row is tracked again only when its quantity changes.
     /// </summary>
     private static async Task MirrorAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportBatcher b, MirrorBook book,
-        IReadOnlyList<(string TaskCode, string PartNo, decimal Quantity)> lines, Dictionary<string, Guid> taskByCode, Dictionary<string, Guid> partByNo)
+        IReadOnlyList<(string TaskCode, string PartNo, decimal Quantity)> lines, Dictionary<string, Guid> taskByCode, Dictionary<string, Guid> partByNo,
+        HashSet<Guid> fromLegacy)
     {
         var ct = b.Token;
         var ci = StringComparer.OrdinalIgnoreCase;
@@ -81,7 +83,11 @@ internal static class PmPartsImport
             book.Managed("PM task part", rows.Count);
             foreach (var row in rows)
             {
-                if (!wanted.TryGetValue(row.PartId, out var qty)) { book.Doomed("PM task part", row); continue; }
+                if (!wanted.TryGetValue(row.PartId, out var qty))
+                {
+                    if (fromLegacy.Contains(row.PartId)) book.Doomed("PM task part", row); // a part made in CMX was never 4CSQL's to list (R19)
+                    continue;
+                }
                 if (row.Quantity == qty) continue;
                 b.Track(row);
                 row.Quantity = qty;

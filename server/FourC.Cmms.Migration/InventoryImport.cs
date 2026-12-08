@@ -263,18 +263,20 @@ static partial class InventoryImport
             var source = lines.GetValueOrDefault(K(r.pr_no)) ?? [];
             if (book.Mirror)
             {
-                // A mirror sync: the order's saved lines against 4CSQL's, by line number (4CSQL's read order). A changed line is updated in
-                // place; a line past 4CSQL's last, or a second line with one number, is marked doomed; a new line waits for the Remove stage (R15).
+                // A mirror sync (R20): the order's saved lines against 4CSQL's (read in pr_id order, 4CSQL's line key), matched by part, then
+                // by place among the lines of that part (CMX's by line number), so a deleted line takes no other line's place. A matched line
+                // takes 4CSQL's values and place in place; a saved line left over is marked doomed; a 4CSQL line left over waits for the Remove
+                // stage (R15).
                 var saved = o.Lines.ToList();
                 book.Managed("PO line", saved.Count);
-                var byNumber = new Dictionary<int, PurchaseOrderLine>();
-                foreach (var l in saved.OrderBy(l => l.LineNumber))
-                    if (l.LineNumber < 1 || l.LineNumber > source.Count || !byNumber.TryAdd(l.LineNumber, l)) { book.Doomed("PO line", l); doomedLines.Add(l.Id); }
+                var savedByPart = saved.OrderBy(l => l.LineNumber).ThenBy(l => l.Id).GroupBy(l => l.PartId ?? Guid.Empty)
+                    .ToDictionary(g => g.Key, g => new Queue<PurchaseOrderLine>(g));
                 var added = new List<PurchaseOrderLine>();
                 for (var i = 0; i < source.Count; i++)
                 {
                     await b.RoomForAsync(2); // the line, and a store made for it
-                    if (byNumber.TryGetValue(i + 1, out var line))
+                    var partKey = Clean(source[i].part_no) is { } no && parts.TryGetValue(no, out var known) ? known.Id : Guid.Empty;
+                    if (savedByPart.TryGetValue(partKey, out var same) && same.TryDequeue(out var line))
                     {
                         var was = LineState(line);
                         FillLine(line, i + 1, source[i], r.sitecode, lump);
@@ -287,6 +289,7 @@ static partial class InventoryImport
                     added.Add(line);
                     await b.KeepAsync(Made());
                 }
+                foreach (var l in savedByPart.Values.SelectMany(q => q)) { book.Doomed("PO line", l); doomedLines.Add(l.Id); }
                 if (added.Count > 0)
                     book.Pending("PO line", added.Count, async () =>
                     {

@@ -1,6 +1,7 @@
 using FourC.Cmms.Core.Common;
 using FourC.Cmms.Core.Data;
 using FourC.Cmms.Core.Pm;
+using FourC.Cmms.Core.Purchasing;
 using FourC.Cmms.Migration;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -10,9 +11,10 @@ namespace FourC.Cmms.Tests;
 
 /// <summary>
 /// Mirror mode (0.45.0 shadow sync): PM, the stock ledger and purchasing follow 4CSQL. PM schedules take 4CSQL's dates, counters and timing
-/// and go when 4CSQL deletes them; a PM task's steps are 4CSQL's set. Ledger rows follow 4CSQL's quantities and go with it, and every store
-/// level's balance is its ledger total again afterwards. Purchase order lines, the supplier catalogue and store levels follow too. Each test
-/// imports the synthetic 4CSQL database (after <c>setup</c>, when given), changes it, and syncs.
+/// and go when 4CSQL deletes them; a PM task's steps are matched with 4CSQL's by sequence and keep what only CMX holds. Ledger rows follow
+/// 4CSQL's quantities and go with it, and every store level's balance is its ledger total again afterwards. Purchase order lines (matched by
+/// part, not by number), the supplier catalogue (4CSQL's suppliers only) and store levels follow too. Each test imports the synthetic 4CSQL
+/// database (after <c>setup</c>, when given), changes it, and syncs.
 /// </summary>
 public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
 {
@@ -31,12 +33,12 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
     private static LegacyCount Count(LegacyReport report, string kind) => report.Counts.GetValueOrDefault(kind) ?? new LegacyCount(0, 0);
 
     /// <summary>
-    /// Imports the synthetic 4CSQL database (after <paramref name="setup"/>, when given) into a new organization, applies
-    /// <paramref name="change"/> to 4CSQL and syncs. <paramref name="inSource"/> reads 4CSQL after the sync; the synthetic database is dropped
-    /// before the checks.
+    /// Imports the synthetic 4CSQL database (after <paramref name="setup"/>, when given) into a new organization, lets
+    /// <paramref name="inCmx"/> change CMX, applies <paramref name="change"/> to 4CSQL and syncs. <paramref name="inSource"/> runs after the
+    /// sync, while 4CSQL is still there (to read it, or to sync again); the synthetic database is dropped before the checks.
     /// </summary>
     private static async Task<(LegacyReport Report, Guid TenantId)> SyncAfterAsync(DbContextOptions<CmmsDbContext> options, string? setup, string change,
-        Func<string, Task>? inSource = null)
+        Func<string, Guid, Task>? inSource = null, Func<Guid, Task>? inCmx = null)
     {
         var tenantId = await LegacyKit.TenantAsync(options);
         var source = await Synthetic4Csql.CreateAsync(Sql);
@@ -44,10 +46,11 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         {
             if (setup is not null) await LegacyKit.ExecAsync(source, setup);
             await LegacyKit.ImportAsync(source, options, tenantId);
+            if (inCmx is not null) await inCmx(tenantId);
             await LegacyKit.ExecAsync(source, change);
             var report = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
             Assert.True(report.Mirror);
-            if (inSource is not null) await inSource(source);
+            if (inSource is not null) await inSource(source, tenantId);
             return (report, tenantId);
         }
         finally
@@ -63,11 +66,22 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
 
+        // Before the sync CMX gives C1's last step an Arabic text, which 4CSQL does not have.
+        var stepIds = new Dictionary<int, Guid>();
         var (report, tenantId) = await SyncAfterAsync(options, null,
             "UPDATE pmschedule SET NextDate = '2027-02-15', PMCounter = 11 WHERE PMNo = N'PM01';" +
             "UPDATE pmschedule SET Frequency = 2 WHERE PMNo = N'PM02';" +
             "DELETE FROM PMScheduleAssets WHERE PMNo = N'PM10'; DELETE FROM pmschedule WHERE PMNo = N'PM10';" +
-            "DELETE FROM checklistelements WHERE ElementId = 2;");
+            "DELETE FROM checklistelements WHERE ElementId = 2;",
+            inCmx: async tenant =>
+            {
+                await using var cmx = new CmmsDbContext(options, new FixedTenantContext(tenant));
+                var pump = await cmx.PmTasks.IgnoreQueryFilters().SingleAsync(t => t.TenantId == tenant && t.Code == "C1");
+                var steps = await cmx.PmTaskSteps.IgnoreQueryFilters().Where(s => s.PmTaskId == pump.Id).ToListAsync();
+                foreach (var s in steps) stepIds[s.Sequence] = s.Id;
+                steps.Single(s => s.Sequence == 3).DescriptionAr = "سجل الضغط";
+                await cmx.SaveChangesAsync();
+            });
 
         Assert.Empty(report.Held);
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
@@ -81,13 +95,17 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         Assert.True(schedules["pm:PM10@S2"].IsDeleted);
         Assert.All(schedules.Values.Where(s => !s.LegacyRef!.StartsWith("pm:PM10")), s => Assert.False(s.IsDeleted));
         Assert.Equal(2, Count(report, "PM schedule").Removed);
-        // C1's steps are 4CSQL's set again, without the bearings; C2's are left as they were.
+        // C1 loses exactly the bearings step (sequence 2); the other two keep their sequence, their ids and, on the last, CMX's Arabic text.
+        // C2's steps are left as they were.
         var tasks = await db.PmTasks.IgnoreQueryFilters().Where(t => t.TenantId == tenantId).ToDictionaryAsync(t => t.Code, t => t.Id);
-        async Task<List<(int, string)>> StepsAsync(string code) =>
-            (await db.PmTaskSteps.IgnoreQueryFilters().Where(s => s.PmTaskId == tasks[code]).OrderBy(s => s.Sequence).ToListAsync()).Select(s => (s.Sequence, s.Description)).ToList();
-        Assert.Equal([(1, "Check the seals"), (2, "Record the pressure")], await StepsAsync("C1"));
-        Assert.Equal([(1, "Measure the current"), (2, "Clean the fan")], await StepsAsync("C2"));
-        Assert.Equal(new LegacyCount(2, 0, 3), Count(report, "PM step"));
+        async Task<List<PmTaskStep>> StepsAsync(string code) =>
+            await db.PmTaskSteps.IgnoreQueryFilters().Where(s => s.PmTaskId == tasks[code]).OrderBy(s => s.Sequence).ToListAsync();
+        var c1 = await StepsAsync("C1");
+        Assert.Equal([(1, "Check the seals"), (3, "Record the pressure")], c1.Select(s => (s.Sequence, s.Description)).ToList());
+        Assert.Equal([stepIds[1], stepIds[3]], c1.Select(s => s.Id).ToList());
+        Assert.Equal("سجل الضغط", c1[1].DescriptionAr);
+        Assert.Equal([(1, "Measure the current"), (2, "Clean the fan")], (await StepsAsync("C2")).Select(s => (s.Sequence, s.Description)).ToList());
+        Assert.Equal(new LegacyCount(0, 0, 1), Count(report, "PM step"));
         Assert.Equal(0, Count(report, "PM task").Removed);
     }
 
@@ -102,7 +120,7 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         var balances = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         var (report, tenantId) = await SyncAfterAsync(options, null,
             "UPDATE receive SET QtyRec = 25 WHERE ReceiveID = 5; DELETE FROM issue WHERE IssueID = 7; DELETE FROM receive WHERE ReceiveID = 80;" + Rebalance,
-            async source =>
+            async (source, _) =>
             {
                 await using var c = new SqlConnection(source);
                 await c.OpenAsync();
@@ -143,35 +161,55 @@ public class MirrorStockTests(ApiFixture fx) : IClassFixture<ApiFixture>
         using var scope = fx.Factory!.Services.CreateScope();
         var options = Options(scope);
 
-        // PR1 gets a third line before the import, and PR2 (nothing received) is an order of its own.
+        // PR1 gets a third line before the import, and PR2 (nothing received) is an order of its own. Each 4CSQL line has its own pr_id.
         const string setup =
-            "INSERT INTO purchase_req_details VALUES (N'PR1', N'PR1', N'P003', N'Bearing 623', 6, 9, 0, N'EA', NULL, 0, N'MS1');" +
+            "INSERT INTO purchase_req_details VALUES (N'PRD3', N'PR1', N'P003', N'Bearing 623', 6, 9, 0, N'EA', NULL, 0, N'MS1');" +
             "INSERT INTO purchase_req_master VALUES (N'PR2', '2024-03-01', '2024-03-02', 1, 1, N'Sara Hany', N'Ahmed Ali', N'Main store', 0, 1, N'SUP2'," +
             " '2024-03-20', N'Spare seals', NULL, NULL, N'PO2', N'S1', NULL, 1, 0, 1, 1, 14, 0, 0, 0);" +
-            "INSERT INTO purchase_req_details VALUES (N'PR2', N'PR2', N'P004', N'Seal kit 4', 4, 8, 0, N'EA', NULL, 0, N'MS1');";
+            "INSERT INTO purchase_req_details VALUES (N'PRD4', N'PR2', N'P004', N'Seal kit 4', 4, 8, 0, N'EA', NULL, 0, N'MS1');";
+        // Before the sync CMX adds a supplier of its own (no 4CSQL ref) to P001's catalogue.
+        var p003Line = Guid.Empty;
+        LegacyReport? again = null;
         var (report, tenantId) = await SyncAfterAsync(options, setup,
-            "UPDATE purchase_req_details SET qty = 12 WHERE pr_id = N'PR1' AND part_no = N'P001';" +
-            "DELETE FROM purchase_req_details WHERE pr_id = N'PR1' AND part_no = N'P003';" +
+            "UPDATE purchase_req_details SET qty = 12 WHERE pr_id = N'PRD1';" +
+            "DELETE FROM purchase_req_details WHERE pr_id = N'PRD2';" +
             "DELETE FROM stock_code_supplier WHERE stock_no = N'P002';" +
-            "DELETE FROM purchase_req_details WHERE pr_id = N'PR2'; DELETE FROM purchase_req_master WHERE pr_no = N'PR2';");
+            "DELETE FROM purchase_req_details WHERE po_req_no = N'PR2'; DELETE FROM purchase_req_master WHERE pr_no = N'PR2';",
+            async (source, tenant) => again = await LegacyKit.ImportAsync(source, options, tenant, Sync),
+            async tenant =>
+            {
+                await using var cmx = new CmmsDbContext(options, new FixedTenantContext(tenant));
+                var p001 = await cmx.Parts.IgnoreQueryFilters().SingleAsync(p => p.TenantId == tenant && p.PartNumber == "P001");
+                var own = new Supplier { TenantId = tenant, Code = "CMX1", Name = "Supplier made in CMX" };
+                cmx.Suppliers.Add(own);
+                cmx.SupplierParts.Add(new SupplierPart { TenantId = tenant, PartId = p001.Id, SupplierId = own.Id, PackName = "Box of 10", PackSize = 10, PackPrice = 100, Currency = "EGP" });
+                var pr1 = await cmx.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).SingleAsync(o => o.TenantId == tenant && o.LegacyRef == "pr:PR1");
+                p003Line = pr1.Lines.Single(l => l.LineNumber == 3).Id;
+                await cmx.SaveChangesAsync();
+            });
 
         Assert.Empty(report.Held);
         await using var db = new CmmsDbContext(options, new FixedTenantContext(tenantId));
         var orders = await db.PurchaseOrders.IgnoreQueryFilters().Include(o => o.Lines).Where(o => o.TenantId == tenantId).ToDictionaryAsync(o => o.LegacyRef!);
-        // PR1: line 1 is for 12 now, line 2 is as it was, line 3 is gone.
-        var lines = orders["pr:PR1"].Lines.OrderBy(l => l.LineNumber).Select(l => (l.LineNumber, l.Description, l.Quantity)).ToList();
-        Assert.Equal([(1, "Bearing 621", 12m), (2, "Seal kit 2", 10m)], lines);
-        Assert.Equal(new LegacyCount(0, 1, 1), Count(report, "PO line"));
+        // PR1: the middle line (P002) is gone; line 1 is for 12 now; P003's line keeps its id, part and quantity and is line 2 now.
+        var lines = orders["pr:PR1"].Lines.OrderBy(l => l.LineNumber).ToList();
+        Assert.Equal([(1, "Bearing 621", 12m), (2, "Bearing 623", 6m)], lines.Select(l => (l.LineNumber, l.Description, l.Quantity)).ToList());
+        Assert.Equal(p003Line, lines[1].Id);
+        Assert.Equal(new LegacyCount(0, 2, 1), Count(report, "PO line"));
+        // A second sync with nothing changed in 4CSQL changes no line.
+        Assert.NotNull(again);
+        Assert.Equal((0, 0, 0), (Count(again, "PO line").Created, Count(again, "PO line").Updated, Count(again, "PO line").Removed));
         // PR2 is removed; PR1 stays.
         Assert.True(orders["pr:PR2"].IsDeleted);
         Assert.False(orders["pr:PR1"].IsDeleted);
         Assert.Equal(1, Count(report, "Purchase order").Removed);
-        // The catalogue: P002's row with SUP2 goes; P001's (stock_code_supplier) and P003's (its own supplier) stay.
+        // The catalogue: P002's row with SUP2 goes; P001's (stock_code_supplier) and P003's (its own supplier) stay, and so does P001's row
+        // with the supplier CMX made.
         var catalogue = await (from r in db.SupplierParts.IgnoreQueryFilters()
                                join p in db.Parts.IgnoreQueryFilters() on r.PartId equals p.Id
                                join s in db.Suppliers.IgnoreQueryFilters() on r.SupplierId equals s.Id
-                               where r.TenantId == tenantId && !r.IsDeleted orderby p.PartNumber select p.PartNumber + "|" + s.Code).ToListAsync();
-        Assert.Equal(["P001|SUP1", "P003|SUP1"], catalogue);
+                               where r.TenantId == tenantId && !r.IsDeleted orderby p.PartNumber, s.Code select p.PartNumber + "|" + s.Code).ToListAsync();
+        Assert.Equal(["P001|CMX1", "P001|SUP1", "P003|SUP1"], catalogue);
         Assert.Equal(new LegacyCount(0, 0, 1), Count(report, "Catalogue row"));
     }
 
