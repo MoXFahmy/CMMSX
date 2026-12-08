@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { anchorsIn, nonLiteralAnchors, sourceFiles, type SourceFile } from './anchors';
+import { loadRealAnchors, notExactlyOnce } from '../test/realAnchors';
 
 const files = (text: string, path = 'src/x.tsx'): SourceFile[] => [{ path, text }];
 const found = (text: string) => [...anchorsIn(files(text)).keys()];
@@ -134,10 +135,7 @@ describe('the anchor scanner', () => {
 });
 
 describe('the real source', () => {
-  const sources = Object.entries(import.meta.glob(['/src/**/*.ts', '/src/**/*.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>)
-    .map(([path, text]) => ({ path, text }));
-  const real = sourceFiles(sources);
-  const all = anchorsIn(real);
+  const { real, all } = loadRealAnchors();
 
   it('reads the sources, not nothing', () => {
     expect(real.length).toBeGreaterThan(100);
@@ -145,7 +143,7 @@ describe('the real source', () => {
   });
 
   it('has every technician anchor exactly once', () => {
-    const wrong = TECH_ANCHORS.filter((a) => (all.get(a) ?? []).length !== 1).map((a) => `${a} x${(all.get(a) ?? []).length}`);
+    const wrong = notExactlyOnce(TECH_ANCHORS, all);
     expect(wrong).toEqual([]);
     expect(new Set(TECH_ANCHORS).size).toBe(TECH_ANCHORS.length);
   });
