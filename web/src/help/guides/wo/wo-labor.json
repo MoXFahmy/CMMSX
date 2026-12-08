@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "wo-labor",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.execute"],
+  "title": { "en": "Record labour hours", "ar": "سجّل ساعات العمل" },
+  "summary": {
+    "en": "Log the hours each person spent on a job. The hours count in the job's labour cost and on the timesheet.",
+    "ar": "سجّل الساعات التي قضاها كل شخص في العمل. وتُحتسب الساعات في تكلفة العمالة لأمر العمل وفي سجل الساعات."
+  },
+  "keywords": {
+    "en": ["labour", "labor", "hours", "log hours", "time", "overtime", "timesheet", "labour cost", "worked hours", "technician hours"],
+    "ar": ["ساعات العمل", "العمالة", "الساعات", "تسجيل الساعات", "الوقت", "ساعات إضافية", "سجل الساعات", "تكلفة العمالة", "الساعات المنفذة", "ساعات الفني"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.labor",
+      "text": { "en": "On the work order, select **[[wo.labor]]**.",
+                "ar": "في أمر العمل، اختر **[[wo.labor]]**." } },
+    { "shot": "tab", "anchor": "wo.labor.add",
+      "text": { "en": "Press **[[wo.logLabor]]**.",
+                "ar": "اضغط **[[wo.logLabor]]**." } },
+    { "shot": "filled", "anchor": "wo.labor.who",
+      "text": { "en": "In **[[wo.who]]**, pick the person who did the work. The **[[wo.date]]** is today unless you change it.",
+                "ar": "في **[[wo.who]]**، اختر الشخص الذي نفّذ العمل. ويكون **[[wo.date]]** هو اليوم ما لم تغيّره." } },
+    { "shot": "filled", "anchor": "wo.labor.hours",
+      "text": { "en": "Type the **[[wo.hours]]** worked in normal time.",
+                "ar": "أدخل **[[wo.hours]]** المنفذة في الوقت العادي." } },
+    { "shot": "filled", "anchor": "wo.labor.overtime",
+      "text": { "en": "Put any hours beyond the normal day in **[[wo.overtime]]**.",
+                "ar": "ضع أي ساعات تتجاوز اليوم العادي في **[[wo.overtime]]**." } },
+    { "shot": "filled", "anchor": "wo.labor.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "wo.tab.labor", "note": "info",
+      "text": { "en": "The line joins the list, and the tab shows the total hours. They also show on the **[[timesheet.title]]**.",
+                "ar": "يظهر السطر في القائمة، ويعرض التبويب إجمالي الساعات. وتظهر الساعات أيضًا في **[[timesheet.title]]**." } }
+  ],
+  "related": ["wo-costs", "wo-contractors", "tech-hours"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-labor-wo", "person": "wo-labor-person" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "labor"], ["wait", "wo.labor.add"]] },
+      { "id": "filled", "do": [["open", "wo.labor.add"], ["select", "wo.labor.who", "{person}"], ["fill", "wo.labor.hours", "2.5"]], "crop": "modal" },
+      { "id": "saved", "do": [["click", "wo.labor.save"], ["gone", "wo.labor.save"]] }
+    ]
+  }
+}

@@ -117,7 +117,7 @@ export function ContractorsPanel({ w, canPlan, canExec, onChange, currency }: { 
             <DateInput label={t('contractors.visitOn')} description={t('contractors.visitOnHint')} clearable valueFormat="DD MMM YYYY" disabled={planOnly} {...form.getInputProps('plannedOn')} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 2, sm: 3 }}>
-            <NumberInput label={t('contractors.hoursDone')} min={0} decimalScale={2} disabled={!canExec && !canPlan} {...form.getInputProps('hoursDone')} />
+            <NumberInput data-help="wo.contractors.done" label={t('contractors.hoursDone')} min={0} decimalScale={2} disabled={!canExec && !canPlan} {...form.getInputProps('hoursDone')} />
             <DateInput label={t('contractors.doneOn')} description={t('contractors.doneOnHint')} clearable valueFormat="DD MMM YYYY" maxDate={dayjs().add(1, 'day').toDate()} {...form.getInputProps('doneOn')} />
           </SimpleGrid>
           <Textarea label={t('common.notes')} autosize disabled={planOnly} {...form.getInputProps('notes')} />

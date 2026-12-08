@@ -1283,5 +1283,287 @@
     "pick": "first",
     "then": [{ "post": "/api/work-requests/{id}/approve", "body": {} }],
     "field": "id"
+  },
+  "wo-overview-part": {
+    "//": "Cogged V-belts XPA 1250 (SampleOperations.cs) in the Alexandria store, two of which the guide's own job has had issued; read-only.",
+    "lookup": "/api/parts/lookup?search=BELT-XPA-1250&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "BELT-XPA-1250", "onHand": { "gte": 2 } },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-overview-wo": {
+    "//": "The guide's own job in progress (WorkOrderEndpoints.cs): three tasks, two hours of Ahmed Hassan's labour and two belts issued (InventoryEndpoints.cs), so each tab has something.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the V-belts on supply fan AHU-2", "ar": "تغيير سيور مروحة الإمداد AHU-2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Remove the belt guard", "ar": "فك واقي السيور" },
+        { "en": "Fit the new belts and set the tension", "ar": "ركّب السيور الجديدة واضبط الشد" },
+        { "en": "Run the fan and listen for noise", "ar": "شغّل المروحة وتأكد من عدم وجود صوت" }
+      ]
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2, "overtimeHours": 0 } },
+      { "post": "/api/inventory/issue", "body": { "partId": "{wo-overview-part}", "storeId": "{store-alx}", "quantity": 2, "date": "2026-05-12", "workOrderId": "{id}" } }
+    ],
+    "field": "id"
+  },
+  "wo-create-asset": {
+    "//": "The guide's own pump in Cairo (AssetEndpoints.cs), found in the new work order's form by its number; the guide's picture creates the job.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09115",
+      "name": { "en": "Raw water pump P-102", "ar": "مضخة المياه الخام P-102" },
+      "siteId": "{site-cai}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "wo-create-site": {
+    "//": "The Cairo site (SampleData.cs), whose name shows under the asset in the form's list. Cairo, not Alexandria: req-submit (same worker) holds Alexandria's name.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "CAI" },
+    "pick": "first",
+    "field": "name"
+  },
+  "wo-assign-trade": {
+    "//": "The Mechanical trade (TenantProvisioning.cs), set on the guide's own job so the form shows it.",
+    "lookup": "/api/trades",
+    "as": "admin",
+    "where": { "code": "MECH" },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-assign-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs), Mechanical, with nobody on it yet; the guide's picture assigns Ahmed Hassan.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Realign the coupling on booster pump 2", "ar": "ضبط استقامة وصلة مضخة رفع الضغط 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "tradeId": "{wo-assign-trade}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-assign-person": {
+    "//": "Ahmed Hassan T001 (SampleOperations.cs), a Mechanical technician in Alexandria; the picker shows him as \"name · trade\".",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T001" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "wo-find-asset": {
+    "//": "The guide's own compressor (AssetEndpoints.cs); the guide searches the list for its number, AST-09116.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09116",
+      "name": { "en": "Air compressor C-4", "ar": "ضاغط الهواء C-4" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-find-wo": {
+    "//": "The guide's own open job on that compressor (WorkOrderEndpoints.cs), the one row the search finds.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Oil leak under air compressor C-4", "ar": "تسريب زيت أسفل ضاغط الهواء C-4" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-find-asset}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-tasks-wo": {
+    "//": "The guide's own open job (WorkOrderEndpoints.cs) with three open check tasks and no asset, so All OK shows; the guide's picture adds a fourth.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the workshop extraction fan", "ar": "صيانة مروحة الشفط في الورشة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Isolate the fan at the panel", "ar": "افصل المروحة من اللوحة" },
+        { "en": "Clean the blades and the guard", "ar": "نظّف الريش والواقي" },
+        { "en": "Check the belt tension", "ar": "افحص شد السير" }
+      ]
+    },
+    "field": "id"
+  },
+  "wo-parts-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs) with no parts yet; the guide's pictures plan and issue two bearings.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearings on conveyor drive CV-5", "ar": "تغيير محامل إدارة السير الناقل CV-5" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-parts-part": {
+    "//": "Ball bearing 6205-2RS (SampleOperations.cs), with at least 4 in the Alexandria store, so planning 2 reserves them there; no other guide uses it.",
+    "lookup": "/api/parts/lookup?search=BRG-6205-2RS&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6205-2RS", "onHand": { "gte": 4 } },
+    "pick": "first",
+    "field": "partNumber"
+  },
+  "wo-parts-stock": {
+    "//": "The same bearing's stock in all stores, as the part list in the plan dialog shows it after the name.",
+    "lookup": "/api/parts/lookup?search=BRG-6205-2RS",
+    "as": "admin",
+    "where": { "partNumber": "BRG-6205-2RS" },
+    "pick": "first",
+    "field": "onHand"
+  },
+  "wo-labor-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs), with nobody on it, so Who starts empty; the guide's picture logs 2.5 hours.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repair the leaking hose reel in the wash bay", "ar": "إصلاح بكرة الخرطوم المسرّبة في منطقة الغسيل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-labor-person": {
+    "//": "Omar Khaled T003 (SampleOperations.cs), a Mechanical technician in Alexandria, picked in the Who list by name.",
+    "lookup": "/api/employees/lookup",
+    "as": "admin",
+    "where": { "code": "T003" },
+    "pick": "first",
+    "field": "fullName"
+  },
+  "wo-contractors-company": {
+    "//": "The guide's own contractor company (PurchasingEndpoints.cs), no e-mail; the guide picks it by its name in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "HELP-NVM",
+      "name": { "en": "Nile Valley Mechanical Services", "ar": "وادي النيل للخدمات الميكانيكية" },
+      "isContractor": true,
+      "isSupplier": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-contractors-wo": {
+    "//": "The guide's own open job in Alexandria (WorkOrderEndpoints.cs); the guide's picture adds the contractor's line.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Re-weld the cracked pump base frame", "ar": "إعادة لحام قاعدة المضخة المشروخة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-costs-company": {
+    "//": "A contractor company of the guide's own (PurchasingEndpoints.cs), no e-mail, for the job's contractor line.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "HELP-HEC",
+      "name": { "en": "Horus Electrical Contracting", "ar": "حورس للمقاولات الكهربائية" },
+      "isContractor": true,
+      "isSupplier": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-costs-part": {
+    "//": "Thermal overload relay 12–18 A (SampleOperations.cs) in the Alexandria store; one is issued to the guide's own job.",
+    "lookup": "/api/parts/lookup?search=ELC-OLR-1218&storeId={store-alx}",
+    "as": "admin",
+    "where": { "partNumber": "ELC-OLR-1218", "onHand": { "gte": 1 } },
+    "pick": "first",
+    "field": "id"
+  },
+  "wo-costs-wo": {
+    "//": "The guide's own completed job (WorkOrderEndpoints.cs, ContractorEndpoints.cs, InventoryEndpoints.cs): 3 hours of labour, a part, a contractor and one other cost, so every cost line has a value; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the overload relay on cooling tower fan 1", "ar": "تغيير مرحّل الحمل الزائد لمروحة برج التبريد 1" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-11", "hours": 3, "overtimeHours": 0 } },
+      { "post": "/api/work-orders/{id}/contractors", "body": { "supplierId": "{wo-costs-company}", "plannedHours": 4, "rate": 300, "hoursDone": 4, "doneOn": "2026-05-11" } },
+      { "post": "/api/inventory/issue", "body": { "partId": "{wo-costs-part}", "storeId": "{store-alx}", "quantity": 1, "date": "2026-05-11", "workOrderId": "{id}" } },
+      { "post": "/api/work-orders/{id}/costs", "body": { "description": { "en": "Thermal camera inspection", "ar": "فحص بالكاميرا الحرارية" }, "quantity": 1, "unitCost": 250 } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "Completed", "completionNotes": { "en": "Relay replaced; the fan runs at normal current.", "ar": "تم تغيير المرحّل، والمروحة تعمل بتيارها الطبيعي." } } }
+    ],
+    "field": "id"
+  },
+  "wo-complete-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs), with no downtime log, so the completion form offers the out-of-service switch.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09117",
+      "name": { "en": "Cooling water pump P-201", "ar": "مضخة مياه التبريد P-201" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-complete-wo": {
+    "//": "The guide's own job in progress on that pump (WorkOrderEndpoints.cs), with 2.5 hours of Ahmed Hassan's labour; the guide's pictures complete it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the leaking seal on cooling water pump P-201", "ar": "تغيير الحشوة المسرّبة في مضخة مياه التبريد P-201" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-complete-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2.5, "overtimeHours": 0 } }
+    ],
+    "field": "id"
   }
 }

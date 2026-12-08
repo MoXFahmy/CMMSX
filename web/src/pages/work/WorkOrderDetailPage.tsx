@@ -578,7 +578,7 @@ function CompleteModal({ opened, onClose, w, onDone }: { opened: boolean; onClos
         )}
         {w.assetId && !w.downtime && <Group grow align="flex-end">
           <Switch data-help="wo.complete.down" label={t('wo.assetWasDown')} {...form.getInputProps('assetWasDown', { type: 'checkbox' })} />
-          {form.values.assetWasDown && <NumberInput label={t('wo.downtimeHours')} min={0} decimalScale={2} {...form.getInputProps('downtimeHours')}
+          {form.values.assetWasDown && <NumberInput data-help="wo.complete.hours" label={t('wo.downtimeHours')} min={0} decimalScale={2} {...form.getInputProps('downtimeHours')}
             rightSectionWidth={110} rightSection={<Button size="compact-xs" variant="subtle" onClick={calcDowntime}>{t('wo.calcDowntime')}</Button>} />}
         </Group>}
         <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="wo.complete.save" type="submit" leftSection={<IconCheck size={16} />} loading={form.submitting}>{t('transition.Completed')}</Button></Group>

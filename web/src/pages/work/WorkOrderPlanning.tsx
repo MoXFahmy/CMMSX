@@ -111,12 +111,12 @@ export function PlannedPartsCard({ w, canPlan, canIssue, onChange, onIssue, curr
         <form onSubmit={submit}>
           <Stack>
             {editing === 'new'
-              ? <PartPicker label={t('inv.part')} required value={form.getValues().partId} assetId={w.assetId} onChange={(id) => form.setFieldValue('partId', id)} error={form.errors.partId} />
+              ? <PartPicker helpProps={{ 'data-help': 'wo.plan.part-pick' }} label={t('inv.part')} required value={form.getValues().partId} assetId={w.assetId} onChange={(id) => form.setFieldValue('partId', id)} error={form.errors.partId} />
               : editing && <Text fw={600}>{editing.partNumber} · {editing.partName}</Text>}
             <Select label={t('inv.store')} data={storeOpts} searchable clearable={editing === 'new'} placeholder={t('plan.defaultStore')} {...form.getInputProps('storeId')} />
-            <NumberInput label={t('inv.quantity')} required min={0} decimalScale={3} {...form.getInputProps('quantity')} />
+            <NumberInput data-help="wo.plan.quantity" label={t('inv.quantity')} required min={0} decimalScale={3} {...form.getInputProps('quantity')} />
             <TextInput label={t('common.notes')} maxLength={500} {...form.getInputProps('notes')} />
-            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group justify="flex-end"><Button variant="default" onClick={() => setEditing(null)}>{t('common.cancel')}</Button><Button data-help="wo.plan.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Stack>
         </form>
       </Modal>

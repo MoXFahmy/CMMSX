@@ -83,7 +83,7 @@ export function ChecklistPanel({ w, canExec, canEdit = false, onChange }: { w: W
       {canExec && (
         <Group mt="md" gap="xs"><TextInput data-help="wo.tasks.add" style={{ flex: 1 }} placeholder={t('wo.addTask')} value={text} onChange={(e) => setText(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
           <TextInput style={{ flex: 1 }} dir="rtl" placeholder={t('bilingual.stepAr')} aria-label={t('bilingual.stepAr')} value={textAr} onChange={(e) => setTextAr(e.currentTarget.value)} />
-          <Button leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>
+          <Button data-help="wo.tasks.create" leftSection={<IconPlus size={14} />} onClick={add}>{t('common.create')}</Button></Group>
       )}
     </Card>
   );

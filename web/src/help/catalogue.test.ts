@@ -196,6 +196,46 @@ const CATALOGUE: Row[] = [
     n: 80, id: 'req-follow', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer'], routes: ['/work-requests'],
     permissions: ['requests.view'], user: 'engineer',
   },
+  {
+    n: 81, id: 'wo-overview', area: 'wo', kind: 'learn', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders', '/work-orders/:id'],
+    permissions: ['workorders.view'], user: 'engineer',
+  },
+  {
+    n: 82, id: 'wo-create', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/new', '/work-orders'],
+    permissions: ['workorders.create'], user: 'engineer',
+  },
+  {
+    n: 83, id: 'wo-assign', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id/edit', '/work-orders/:id'],
+    permissions: ['workorders.edit'], user: 'engineer',
+  },
+  {
+    n: 84, id: 'wo-find', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders'],
+    permissions: ['workorders.view'], user: 'engineer',
+  },
+  {
+    n: 85, id: 'wo-tasks', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.execute'], user: 'engineer',
+  },
+  {
+    n: 86, id: 'wo-parts', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.edit', 'inventory.transact'], user: 'engineer',
+  },
+  {
+    n: 87, id: 'wo-labor', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.execute'], user: 'engineer',
+  },
+  {
+    n: 88, id: 'wo-contractors', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.edit'], user: 'engineer',
+  },
+  {
+    n: 89, id: 'wo-costs', area: 'wo', kind: 'learn', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.view'], user: 'engineer',
+  },
+  {
+    n: 90, id: 'wo-complete', area: 'wo', kind: 'task', device: 'desktop', module: 'work-orders', roles: ['engineer'], routes: ['/work-orders/:id'],
+    permissions: ['workorders.execute', 'workorders.close'], user: 'engineer',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "wo-find",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/work-orders"],
+  "permissions": ["workorders.view"],
+  "title": { "en": "Find work with filters and views", "ar": "اعثر على العمل بعوامل التصفية وطرق العرض" },
+  "summary": {
+    "en": "Search the work order list by number, title or asset. Narrow it with filters, and keep a setup you use as a view.",
+    "ar": "ابحث في قائمة أوامر العمل بالرقم أو العنوان أو الأصل. وضيّقها بعوامل التصفية، واحفظ الإعداد الذي تستخدمه كطريقة عرض."
+  },
+  "keywords": {
+    "en": ["find work order", "search work orders", "filter", "assigned to me", "late", "overdue", "priority", "saved view", "views", "work order list"],
+    "ar": ["البحث عن أمر عمل", "بحث أوامر العمل", "تصفية", "المسندة إليّ", "المتأخرة", "متأخر", "الأولوية", "طريقة عرض محفوظة", "طرق العرض", "قائمة أوامر العمل"]
+  },
+  "steps": [
+    { "shot": "filters", "anchor": "wo.list.search",
+      "text": { "en": "Type a work order number, a title or an asset number in the search box.",
+                "ar": "اكتب رقم أمر عمل أو عنوانًا أو رقم أصل في مربع البحث." } },
+    { "shot": "filters", "anchor": "wo.list.filters",
+      "text": { "en": "Narrow the list with **[[wo.mine]]**, **[[sla.lateFilter]]**, **[[priority.label]]**, **[[workType.label]]** or **[[wo.trade]]**. **[[wo.moreFilters]]** holds the rest.",
+                "ar": "ضيّق القائمة بـ **[[wo.mine]]** أو **[[sla.lateFilter]]** أو **[[priority.label]]** أو **[[workType.label]]** أو **[[wo.trade]]**. وتجد الباقي في **[[wo.moreFilters]]**." } },
+    { "shot": "searched", "anchor": "wo.list.first",
+      "text": { "en": "The list keeps only the matching work orders. Select a number to open its work order.",
+                "ar": "تبقى في القائمة أوامر العمل المطابقة فقط. اختر رقمًا لفتح أمر العمل الخاص به." } },
+    { "shot": "views", "anchor": "list.views",
+      "text": { "en": "Press **[[list.views]]** to see your saved views. Select one to bring back its filters and columns.",
+                "ar": "اضغط **[[list.views]]** لترى طرق العرض التي حفظتها. واختر إحداها لاستعادة عوامل تصفيتها وأعمدتها." } },
+    { "shot": "views", "anchor": "list.save-view", "note": "info",
+      "text": { "en": "To keep the list as it is, select **[[list.saveView]]** and name the view.",
+                "ar": "لحفظ القائمة كما هي، اختر **[[list.saveView]]** وسمِّ طريقة العرض." } }
+  ],
+  "related": ["wo-overview", "wo-assign", "home-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-find-wo" },
+    "start": "/work-orders",
+    "shots": [
+      { "id": "filters", "do": [["wait", "wo.list.search"]] },
+      { "id": "searched", "do": [["goto", "/work-orders?search=AST-09116"], ["wait", "wo.list.first"]] },
+      { "id": "views", "do": [["open", "list.views"], ["wait", "list.save-view"]], "crop": "page" }
+    ]
+  }
+}

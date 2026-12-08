@@ -96,9 +96,5 @@
   {"screen": "/settings/your-data", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/soon/:module", "reason": "A placeholder for modules not built yet; it has nothing to explain."},
   {"screen": "/work-groups", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-groups/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-orders", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-orders/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-orders/:id/edit", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-orders/new", "reason": "Help 2 (0.44.0) writes the guide for this screen."}
+  {"screen": "/work-groups/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."}
 ]
