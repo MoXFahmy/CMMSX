@@ -123,17 +123,20 @@ function buildContent(s: HelpSources, lang: Lang, url: (file: string) => string 
   const other: Lang = lang === 'en' ? 'ar' : 'en';
   const shots = s.manifests[lang].shots;
   // B14: a step without a manifest entry has no picture (null); an entry whose file is not there yet has url null. Neither fails the build.
-  const shotRef = (guideId: string, shotId: string | null): ShotRef | null => {
+  // Content size (110 KB gzip per language): a step carries only the box of its own anchor (the one help/overlay.ts reads), not every
+  // anchor of the shot; a step with no anchor, or an anchor with no box, gets {} (the overlay then shows no frame, as before).
+  const shotRef = (guideId: string, shotId: string | null, anchor: string | undefined): ShotRef | null => {
     const key = `${guideId}/${shotId}`;
     if (shotId === null || !Object.prototype.hasOwnProperty.call(shots, key)) return null;
     const e = shots[key];
-    return { url: url(e.file), w: e.w, h: e.h, scale: e.scale, boxes: e.boxes };
+    const own = anchor !== undefined && Object.prototype.hasOwnProperty.call(e.boxes, anchor) ? { [anchor]: e.boxes[anchor] } : {};
+    return { url: url(e.file), w: e.w, h: e.h, scale: e.scale, boxes: own };
   };
   const guides = [...s.guides].map((x) => x.json).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((g): Guide => compact({
     id: g.id, kind: g.kind, device: g.device, module: g.module, roles: g.roles, since: g.since, routes: g.routes, permissions: g.permissions,
     offline: g.offline, doItNow: g.doItNow,
     title: g.title[lang], summary: g.summary[lang], keywords: g.keywords[lang], other: { title: g.title[other], keywords: g.keywords[other] },
-    steps: g.steps.map((st) => compact({ text: st.text[lang], anchor: st.anchor, note: st.note, shot: shotRef(g.id, st.shot), noShot: st.noShot })),
+    steps: g.steps.map((st) => compact({ text: st.text[lang], anchor: st.anchor, note: st.note, shot: shotRef(g.id, st.shot, st.anchor) })),
     related: g.related,
   }));
   const modules = s.modules.map((m) => compact({ key: m.key, icon: m.icon, title: m.title[lang], text: m.text[lang], anyOf: m.anyOf, other: { title: m.title[other] } }));

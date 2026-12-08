@@ -25,7 +25,7 @@ export type Manifest = { version: string; frozenAt: string; shots: Record<string
 export type ShotRef = { url: string | null; w: number; h: number; scale: number; boxes: Record<string, Box> };
 export type Guide = Omit<GuideFile, 'title' | 'summary' | 'keywords' | 'steps' | 'capture' | 'schema'> & {
   title: string; summary: string; keywords: string[]; other: { title: string; keywords: string[] };
-  steps: { text: string; anchor?: string; note?: Note; shot: ShotRef | null; noShot?: string }[];
+  steps: { text: string; anchor?: string; note?: Note; shot: ShotRef | null }[];
 };
 export type ModuleFile = { key: string; icon: string; title: Bi; text: Bi; anyOf?: string[] };
 export type ModuleText = { key: string; icon: string; title: string; text: string; anyOf?: string[]; other: { title: string } };
