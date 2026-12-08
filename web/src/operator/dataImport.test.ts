@@ -152,7 +152,7 @@ describe('heldLines', () => {
 });
 
 describe('goLiveWarning', () => {
-  const view = (jobs: LegacyJobDetail[]) => ({ jobs });
+  const view = (syncs: LegacyJobDetail[]) => ({ syncs });
   it('is null when only the stock differs', () => {
     expect(goLiveWarning(view([syncJob({ report: reportWith({ comparison: rowsOf(['stockOnHand']) }) })]))).toBeNull();
   });
@@ -189,6 +189,7 @@ describe('canStartShadow', () => {
     expect(canStartShadow(v({ link: linkOf({ sharedFrom: { id: 'x', name: 'MEG' } }) }))).toBe(false);
     expect(canStartShadow(v({ shadow: { since: '2026-12-09T00:00:00Z', startedBy: 'Mohamed' } }))).toBe(false);
     expect(canStartShadow(v({ jobs: [job({ status: 'Running' })] }))).toBe(false);
+    expect(canStartShadow(v({ syncs: [syncJob({ status: 'Running' })] }))).toBe(false);
     expect(canStartShadow(v({ wentLiveAt: '2026-12-09T00:00:00Z' }))).toBe(false);
   });
 });
@@ -203,7 +204,7 @@ describe('the live link source', () => {
   });
   it('lists the syncs newest first, at most 30, and words every kind of job', () => {
     const many = Array.from({ length: 35 }, (_, i) => syncJob({ id: `s${i}`, createdAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString() }));
-    const listed = syncJobs({ jobs: [job(), ...many] });
+    const listed = syncJobs({ syncs: many });
     expect(listed).toHaveLength(30);
     expect(listed[0].id).toBe('s34');
     expect(kindWord(syncJob())).toBe('4CSQL sync');

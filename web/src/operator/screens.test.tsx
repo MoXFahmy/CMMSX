@@ -314,7 +314,7 @@ describe('the live link and shadow sync (0.45.0)', () => {
 
   it('shows a shadow client\'s controls, its state and the list of syncs', () => {
     const jobs = [sync(3), sync(2, { status: 'Failed', error: '4CSQL refused the login. Check the login and password saved in the link.' }), sync(1), linkCheck];
-    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs, setupSince: '2026-12-01T10:00:00Z' }), true);
+    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs: [linkCheck], syncs: jobs.filter((j) => j.kind === 'Sync'), setupSince: '2026-12-01T10:00:00Z' }), true);
     expect(html).toContain('Shadow since 1 Dec 2026, 12:00, started by Mohamed');
     for (const word of ['Sync now', 'Sync now and apply removals', 'Final sync', 'Stop shadow sync']) expect(html).toContain(word);
     expect(html).not.toContain('Start shadow sync');
@@ -324,7 +324,7 @@ describe('the live link and shadow sync (0.45.0)', () => {
   });
 
   it('lets Support see a shadow client\'s state and syncs, with no buttons to change them', () => {
-    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs: [sync(1)] }), false);
+    const html = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, syncs: [sync(1)] }), false);
     expect(html).toContain('Shadow since 1 Dec 2026, 12:00, started by Mohamed');
     expect(html).toContain('Nightly sync');
     for (const word of ['Sync now', 'Final sync', 'Stop shadow sync', 'Start shadow sync']) expect(html).not.toContain(word);
@@ -339,7 +339,7 @@ describe('the live link and shadow sync (0.45.0)', () => {
     };
     const detail: LegacyJobDetail = { ...sync(1), report };
     const html = renderSeeded(
-      <DataImportBody clientId="c1" clientName="OFOQ Midar" view={view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, jobs: [sync(1)] })} owner onChanged={async () => {}} />,
+      <DataImportBody clientId="c1" clientName="OFOQ Midar" view={view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' }, syncs: [sync(1)] })} owner onChanged={async () => {}} />,
       [[['operator', 'data-import-job', 'c1', 's1'], detail]]);
     expect(html).toContain('Removed');
     expect(html).toContain('Work request: 15 not removed (4CSQL returned none)');

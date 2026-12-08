@@ -103,6 +103,47 @@ public class LegacyLinkTests(LegacyLinkFixture fx) : IClassFixture<LegacyLinkFix
     });
 
     [SkippableFact]
+    public async Task The_view_keeps_syncs_in_their_own_list_so_they_never_push_an_import_out_of_the_jobs()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var org = await LinkedClientAsync(owner);
+        var link = (await RowAsync(org.Tenant))!.Id;
+        var start = DateTimeOffset.UtcNow.AddDays(-2);
+        var import = await DbAsync(fx, async db =>
+        {
+            for (var i = 0; i < 32; i++)
+                db.LegacyImportJobs.Add(new LegacyImportJob
+                {
+                    TenantId = org.Tenant, LinkId = link, Kind = LegacyJobKind.Sync, Status = LegacyJobStatus.Done, StartedBy = "Nightly sync",
+                    CreatedAt = start.AddMinutes(i), FinishedAt = start.AddMinutes(i).AddSeconds(30),
+                });
+            var j = new LegacyImportJob
+            {
+                TenantId = org.Tenant, LinkId = link, Kind = LegacyJobKind.Import, Status = LegacyJobStatus.Done, StartedBy = "Owner Person",
+                CreatedAt = start.AddMinutes(60), FinishedAt = start.AddMinutes(61),
+            };
+            db.LegacyImportJobs.Add(j);
+            await db.SaveChangesAsync();
+            return j.Id;
+        });
+
+        var view = await Ok(await owner.GetAsync(Base(org.Tenant)));
+        var jobs = view.GetProperty("jobs").EnumerateArray().ToList();
+        Assert.Equal(import, Id(Assert.Single(jobs)));
+        Assert.DoesNotContain(jobs, j => j.GetProperty("kind").GetString() == "Sync");
+        var syncs = view.GetProperty("syncs").EnumerateArray().ToList();
+        Assert.Equal(30, syncs.Count);
+        Assert.All(syncs, j => Assert.Equal("Sync", j.GetProperty("kind").GetString()));
+        // The newest 30 of the 32, newest first.
+        Assert.Equal(syncs.Select(j => j.GetProperty("createdAt").GetDateTimeOffset()).OrderByDescending(t => t), syncs.Select(j => j.GetProperty("createdAt").GetDateTimeOffset()));
+        Assert.Equal(start.AddMinutes(31), syncs[0].GetProperty("createdAt").GetDateTimeOffset());
+        Assert.Equal(start.AddMinutes(2), syncs[^1].GetProperty("createdAt").GetDateTimeOffset());
+        // What was last used still counts the syncs.
+        Assert.NotEqual(JsonValueKind.Null, view.GetProperty("link").GetProperty("lastUsedAt").ValueKind);
+    }
+
+    [SkippableFact]
     public async Task Owner_saves_support_sees_only_that_it_exists()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

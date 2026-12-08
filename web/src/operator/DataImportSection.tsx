@@ -7,7 +7,7 @@ import { errorText, operatorApi } from './api';
 import { uploadBackup } from './backupUpload';
 import { CLIENTS_KEY, clientKey, fmtDate, logKey } from './clients';
 import {
-  GO_LIVE_ASK, POLL_MS, backupLine, checkLine, dataImportKey, dataImportPath, duration, goLiveWarning, importBlocker, isOpen, jobLine, kindWord, linkImportBlocker, shortAt, syncJobs,
+  GO_LIVE_ASK, POLL_MS, backupLine, checkLine, dataImportKey, dataImportPath, duration, goLiveWarning, importBlocker, isOpen, jobLine, kindWord, linkImportBlocker, openJob, shortAt, syncJobs,
   type DataImportView, type LegacyJob,
 } from './dataImport';
 import { LiveLinkPart } from './LiveLink';
@@ -64,7 +64,7 @@ function ExcelRun({ clientId, jobId }: { clientId: string; jobId: string }) {
  */
 export function DataImportBody({ clientId, clientName, view, owner, practice = false, onChanged }: { clientId: string; clientName: string; view: DataImportView; owner: boolean; practice?: boolean; onChanged: () => Promise<unknown> }) {
   const tz = view.nightTimeZone;
-  const open = view.jobs.find(isOpen);
+  const open = openJob(view);
   const linkSaved = !!view.link?.saved;
   // The source of a check or import: the backup, or the live link (the only one while shadow sync is on, D6).
   const [chosen, setChosen] = useState<'backup' | 'link'>('backup');
@@ -113,15 +113,15 @@ export function DataImportBody({ clientId, clientName, view, owner, practice = f
   const uploading = upload != null;
   // Nothing new starts while a 4CSQL check or import is waiting or running, or a backup is uploading: neither the backup's buttons nor the workbook's.
   const can = owner && !open && !uploading;
-  // The syncs have a list of their own (Shadow sync); the history is the checks, imports and link tests.
-  const history = view.jobs.filter((j) => j.kind !== 'Sync');
+  // The syncs have a list of their own (`syncs`, in Shadow sync); the history is the checks, imports and link tests.
+  const history = view.jobs;
   const sourceCheck = fromLink ? view.linkCheck ?? null : view.lastCheck;
   const largeCheck = (sourceCheck?.measuredMb ?? 0) > view.largeMb;
   const sourceBody = fromLink ? { fromLink: true } : {};
   // Go live says when the last sync's comparison differs (its report is read for this; the list of jobs has none).
   const lastSync = syncJobs(view).find((j) => j.status === 'Done');
   const lastSyncDetail = useJobDetail(clientId, lastSync?.id ?? null, owner && !!view.setupSince);
-  const liveWarning = goLiveWarning({ jobs: view.jobs.map((j) => (lastSyncDetail.data && j.id === lastSyncDetail.data.id ? lastSyncDetail.data : j)) });
+  const liveWarning = goLiveWarning({ syncs: syncJobs(view).map((j) => (lastSyncDetail.data && j.id === lastSyncDetail.data.id ? lastSyncDetail.data : j)) });
 
   return (
     <Card withBorder p="md">
@@ -256,7 +256,7 @@ export function DataImport({ clientId, clientName, owner, practice = false, onCh
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: dataImportKey(clientId), queryFn: () => operatorApi<DataImportView>(dataImportPath(clientId)),
-    refetchInterval: (query) => (query.state.data?.jobs.some(isOpen) ? POLL_MS : false),
+    refetchInterval: (query) => (query.state.data && openJob(query.state.data) ? POLL_MS : false),
   });
   if (q.isLoading) return <Card withBorder p="md"><Loader size="sm" /></Card>;
   if (!q.data) return <Alert color="red">{errorText(q.error)}</Alert>;

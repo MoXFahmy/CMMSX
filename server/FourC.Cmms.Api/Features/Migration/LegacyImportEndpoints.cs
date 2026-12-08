@@ -27,6 +27,8 @@ public static class LegacyImportEndpoints
 
     /// <summary>The jobs the section lists, newest first.</summary>
     private const int JobsShown = 20;
+    /// <summary>The syncs the view lists, in a list of their own so nightly syncs never push checks and imports out of <c>jobs</c>; D18 keeps this many.</summary>
+    private const int SyncsShown = 30;
 
     /// <param name="console">The console group from <see cref="OperatorAuth.MapConsole"/>.</param>
     public static void MapLegacyImportEndpoints(this RouteGroupBuilder console)
@@ -270,7 +272,7 @@ public static class LegacyImportEndpoints
 
     /// <summary>
     /// The Data import section of a client's page, for any operator: the setup stage, the backup (the ready one, else one still being uploaded), the
-    /// newest check of the ready backup, the newest <see cref="JobsShown"/> checks and imports, the database's data size against the limit, the night
+    /// newest check of the ready backup, the newest <see cref="JobsShown"/> checks, imports and link tests (<c>jobs</c>), the newest <see cref="SyncsShown"/> syncs (<c>syncs</c>), the database's data size against the limit, the night
     /// window, and why an import of the backup can't start now (<c>importBlocker</c>, the words an Import button shows; null when it can; while
     /// shadow sync is on, D6). 0.45.0: the live link, shadow sync, and the newest check of the link since it was last saved (<c>linkCheck</c>, D5).
     /// </summary>
@@ -284,7 +286,8 @@ public static class LegacyImportEndpoints
         var ready = await LegacyImportRules.ReadyBackupAsync(db, ct);
         var backup = ready ?? await db.LegacyBackups.AsNoTracking().Where(b => b.Status == LegacyBackupStatus.Uploading).OrderByDescending(b => b.StartedAt).FirstOrDefaultAsync(ct);
         var lastCheck = ready is null ? null : await LegacyImportRules.LastCheckAsync(db, new LegacySource(ready.Id, null), null, ct);
-        var jobs = await db.LegacyImportJobs.AsNoTracking().OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(JobsShown).ToListAsync(ct);
+        var jobs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind != LegacyJobKind.Sync).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(JobsShown).ToListAsync(ct);
+        var syncs = await db.LegacyImportJobs.AsNoTracking().Where(j => j.Kind == LegacyJobKind.Sync).OrderByDescending(j => j.CreatedAt).ThenByDescending(j => j.Id).Take(SyncsShown).ToListAsync(ct);
         var limitMb = LegacyImportRules.LimitMb(config);
         var window = ImportWindow.From(config);
         var facts = await LegacyImportRules.FactsAsync(db, limitMb, lastCheck, ct);
@@ -301,6 +304,7 @@ public static class LegacyImportEndpoints
             LastCheck = lastCheck is null ? null : ViewOf(lastCheck),
             LinkCheck = linkCheck is null ? null : ViewOf(linkCheck),
             Jobs = jobs.Select(j => ViewOf(j)),
+            Syncs = syncs.Select(j => ViewOf(j)),
             facts.DatabaseMb, LimitMb = limitMb,
             NightStart = window.Start.ToString("HH:mm", CultureInfo.InvariantCulture), NightEnd = window.End.ToString("HH:mm", CultureInfo.InvariantCulture),
             NightTimeZone = window.TimeZone, LargeMb = window.LargeMb,

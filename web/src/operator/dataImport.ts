@@ -25,6 +25,8 @@ export type DataImportView = {
   databaseMb: number; limitMb: number; nightStart: string; nightEnd: string; nightTimeZone: string; largeMb: number; importBlocker: string | null;
   /** 0.45.0. Absent from an older server: read as "no link" and "no shadow sync". */
   link?: LegacyLinkView; linkCheck?: LegacyJob | null; shadow?: ShadowView | null;
+  /** The newest 30 syncs, newest first (`jobs` holds no sync). Absent from an older server. */
+  syncs?: LegacyJob[];
 };
 export type LegacyCount = { created: number; updated: number; removed?: number };
 /** A kind whose removals a sync held back: how many records, and why (`reason` is "empty", "skipped", "tooMany" or "inUse"). */
@@ -98,6 +100,8 @@ export function kindWord(j: Pick<LegacyJob, 'kind' | 'linkId' | 'backupId'>): st
 
 const OPEN: LegacyJobStatus[] = ['Queued', 'Waiting', 'Starting', 'Running', 'Stopping'];
 export const isOpen = (j: Pick<LegacyJob, 'status'>): boolean => OPEN.includes(j.status);
+/** The check, import, link test or sync that is waiting or running, if any: one at a time per client. */
+export const openJob = (view: Pick<DataImportView, 'jobs' | 'syncs'>): LegacyJob | undefined => view.jobs.find(isOpen) ?? view.syncs?.find(isOpen);
 
 const pad = (n: number) => String(n).padStart(2, '0');
 function parts(iso: string, timeZone?: string) {
@@ -218,16 +222,16 @@ export function heldLines(report: Pick<LegacyReport, 'held'>): string[] {
 }
 
 /** The syncs a section lists, newest first, at most 30. */
-export function syncJobs(view: Pick<DataImportView, 'jobs'>): LegacyJob[] {
-  return view.jobs.filter((j) => j.kind === 'Sync').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, SYNCS_SHOWN);
+export function syncJobs(view: Pick<DataImportView, 'syncs'>): LegacyJob[] {
+  return [...(view.syncs ?? [])].filter((j) => j.kind === 'Sync').sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, SYNCS_SHOWN);
 }
 
 /**
  * What Go live warns of: the newest Done sync's comparison, without the stock row (a stock difference is a warning of its own), differs on these rows.
  * Null when it matches, or when there is no finished sync or its report isn't there (the section reads the newest one's report for this).
  */
-export function goLiveWarning(view: { jobs: (LegacyJob & { report?: LegacyReport | null })[] }): string | null {
-  const last = view.jobs.filter((j) => j.kind === 'Sync' && j.status === 'Done').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+export function goLiveWarning(view: { syncs?: (LegacyJob & { report?: LegacyReport | null })[] }): string | null {
+  const last = (view.syncs ?? []).filter((j) => j.kind === 'Sync' && j.status === 'Done').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (!last?.report) return null;
   const differing = comparisonRows(last.report).filter((r) => r.key !== 'stockOnHand' && !r.matches).map((r) => r.label);
   return differing.length === 0 ? null : `The last sync's comparison differs on: ${differing.join(', ')}.`;
@@ -241,15 +245,15 @@ export function hasLinkCheck(view: Pick<DataImportView, 'link' | 'linkCheck'>): 
 }
 
 /** Whether Start shadow sync is open: an own link, checked since it was saved, nothing running, not on yet, not live. The server asks again. */
-export function canStartShadow(view: Pick<DataImportView, 'link' | 'linkCheck' | 'shadow' | 'jobs' | 'wentLiveAt'>): boolean {
-  return !!view.link?.saved && !view.link.sharedFrom && !view.shadow && !view.wentLiveAt && !view.jobs.some(isOpen) && hasLinkCheck(view);
+export function canStartShadow(view: Pick<DataImportView, 'link' | 'linkCheck' | 'shadow' | 'jobs' | 'syncs' | 'wentLiveAt'>): boolean {
+  return !!view.link?.saved && !view.link.sharedFrom && !view.shadow && !view.wentLiveAt && !openJob(view) && hasLinkCheck(view);
 }
 
 /** Why Start shadow sync can't be pressed, as the line beside it says; null when it can. */
-export function startShadowBlocker(view: Pick<DataImportView, 'link' | 'linkCheck' | 'shadow' | 'jobs' | 'wentLiveAt'>): string | null {
+export function startShadowBlocker(view: Pick<DataImportView, 'link' | 'linkCheck' | 'shadow' | 'jobs' | 'syncs' | 'wentLiveAt'>): string | null {
   if (!view.link?.saved) return NoLink;
   if (view.shadow) return ShadowAlready;
-  if (view.jobs.some(isOpen)) return AlreadyQueued;
+  if (openJob(view)) return AlreadyQueued;
   if (view.wentLiveAt) return AlreadyLive;
   if (!hasLinkCheck(view)) return LinkNotChecked;
   return null;
