@@ -25,7 +25,7 @@ and look (the phone app too); a separate **practice copy** is where they try cha
   import; **Sync now**, **Sync now and apply removals** (lets through "4CSQL returned none" and "more than 10 % at once" for that sync only; a
   table that could not be read is never removed, and records other records still use stay), **Final sync** (runs at any hour) and **Stop shadow
   sync**. A sync runs every night in the night window (22:00 to 06:00 Cairo); a large link waits for it. The console lists the newest 30 syncs,
-  and the newest 20 checks and imports.
+  and the newest 20 checks, imports and link tests.
 - **The report** adds what a sync removed, what it left in CMX and why, a **twelve-row comparison** (sites, locations, assets, people, work
   requests, work orders, open work orders, PM schedules, parts, stock on hand, suppliers, purchase orders) and a **stock warning** (4CSQL's
   stored balance against CMX's, listed per part; a warning, not a blocker). **Go live** warns when the last comparison differs and **removes the

@@ -157,8 +157,9 @@ from CMX, because removals only run after every read finished. The next night tr
 ## 4. Check the data from the link
 
 In **Move from 4CSQL** choose **Live link**, then **Check**. The check reads the live database into an empty database of the import
-machine's own, measures the room the data takes, and writes a report. **Nothing is written to the client's organization.** It needs a saved
-and tested link.
+machine's own, measures the room the data takes, and writes a report. **Nothing is written to the client's organization.** It needs only a
+saved link. Running **Test link** first is good practice: it finds a wrong login or a closed network path in seconds. **Start shadow sync**
+(section 5) is the step that needs a check of the link that passed.
 
 - The result is the same as for a backup: the size measured and the report's warnings. A check that measures more than **200 MB** makes
   the first import and any later sync wait for the night window (**22:00 to 06:00 Cairo time**); a **Final sync** is the one exception.
@@ -188,7 +189,7 @@ While it is on:
 - **Stop shadow sync** ends the schedule and stops a sync still waiting; one already running goes on. Everything stays: the copied data,
   the setup stage and the link.
 - A sync needs room: the database's used size plus the larger of 50 MB and a tenth of the last check's size must fit under the limit.
-- The console lists the **newest 30 syncs**, and separately the newest 20 checks and imports. The history keeps 30 syncs; older ones are
+- The console lists the **newest 30 syncs**, and separately the newest 20 checks, imports and link tests. The history keeps 30 syncs; older ones are
   deleted after the night's announcement.
 - **E-mail.** A sync does not e-mail per job (no "done" mail each night). When syncs fail two nights in a row, the Owner who started
   shadow sync gets **one** e-mail for that streak; the next one comes only after a sync has succeeded and failed twice again.
@@ -309,6 +310,10 @@ real client removes its link, and with it the link of every practice copy that s
 - **Attachments, logins and passwords** do not come across.
 - **Only records with a 4CSQL key** are ever changed or removed by a sync.
 - A sync reads the whole database each night; it does not read only what changed.
+- **Rolling CMX back past 0.45.0.** Press **Stop shadow sync** on every client in shadow sync first. Versions before 0.45.0 do not know
+  shadow mode, and 0.45.0 changed the database, so the database is also restored to a point before the 0.45.0 deployment, as *Roll back*
+  in [DEPLOY_AWS.md](DEPLOY_AWS.md#day-to-day-operations) says. The links' secrets (`cmms/legacy-link/…`) stay in Secrets Manager: delete
+  them there if the rollback is for good.
 
 ## 11. When something goes wrong
 
