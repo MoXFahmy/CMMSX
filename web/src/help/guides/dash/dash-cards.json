@@ -10,8 +10,8 @@
   "permissions": ["dashboards.manage"],
   "title": { "en": "Add, move and resize dashboard cards", "ar": "أضف عناصر لوحة المتابعة ورتّبها وغيّر عرضها" },
   "summary": {
-    "en": "Edit a dashboard: add a widget, make it full or half width, move it up or down, then send the dashboard by e-mail or copy it.",
-    "ar": "عدّل لوحة المتابعة: أضف عنصرًا، واجعله بعرض كامل أو بنصف العرض، وانقله لأعلى أو لأسفل، ثم أرسل اللوحة بالبريد الإلكتروني أو انسخها."
+    "en": "Edit a dashboard: add widgets, set their width and order. Then send it by e-mail or copy it.",
+    "ar": "عدّل لوحة المتابعة: أضف عناصر، وحدّد عرضها وترتيبها. ثم أرسلها بالبريد الإلكتروني أو انسخها."
   },
   "keywords": {
     "en": ["dashboard", "widget", "card", "add widget", "move", "resize", "width", "kpi trends", "chart", "copy dashboard", "email dashboard"],
@@ -22,8 +22,11 @@
       "text": { "en": "Press **[[common.edit]]** on the dashboard.",
                 "ar": "اضغط **[[common.edit]]** في صفحة اللوحة." } },
     { "shot": "pick", "anchor": "dash.widget.type",
-      "text": { "en": "Press **[[dashboards.addWidget]]**, then select what it shows, such as **[[dashboards.types.kpi-trend]]**. Check its settings and press **[[common.add]]**.",
-                "ar": "اضغط **[[dashboards.addWidget]]**، ثم اختر ما يعرضه، مثل **[[dashboards.types.kpi-trend]]**. راجع إعداداته واضغط **[[common.add]]**." } },
+      "text": { "en": "Press **[[dashboards.addWidget]]** and select what it shows, such as **[[dashboards.types.kpi-trend]]**.",
+                "ar": "اضغط **[[dashboards.addWidget]]** واختر ما يعرضه، مثل **[[dashboards.types.kpi-trend]]**." } },
+    { "shot": "settings", "anchor": "dash.widget.save",
+      "text": { "en": "Check its settings, then press **[[common.add]]**.",
+                "ar": "راجع إعداداته، ثم اضغط **[[common.add]]**." } },
     { "shot": "added", "anchor": "dash.edit.width",
       "text": { "en": "Press **[[dashboards.makeFull]]** or **[[dashboards.makeHalf]]** to set how wide a widget is.",
                 "ar": "اضغط **[[dashboards.makeFull]]** أو **[[dashboards.makeHalf]]** لتحدد عرض العنصر." } },
@@ -34,11 +37,8 @@
       "text": { "en": "Press **[[common.save]]** to keep the changes.",
                 "ar": "اضغط **[[common.save]]** لحفظ التغييرات." } },
     { "shot": "done", "anchor": "dash.page.email", "note": "tip",
-      "text": { "en": "Press **[[rep.schedule.sendByEmail]]** to send the dashboard to people on a schedule.",
-                "ar": "اضغط **[[rep.schedule.sendByEmail]]** لإرسال اللوحة إلى الآخرين وفق جدول زمني." } },
-    { "shot": "done", "anchor": "dash.page.copy",
-      "text": { "en": "Press **[[dashboards.copy]]** to start a new dashboard from this one.",
-                "ar": "اضغط **[[dashboards.copy]]** لتبدأ لوحة جديدة انطلاقًا من هذه اللوحة." } }
+      "text": { "en": "Press **[[rep.schedule.sendByEmail]]** to send the dashboard to people on a schedule. **[[dashboards.copy]]** starts a new dashboard from this one.",
+                "ar": "اضغط **[[rep.schedule.sendByEmail]]** لإرسال اللوحة إلى الآخرين وفق جدول زمني، أما **[[dashboards.copy]]** فيبدأ لوحة جديدة انطلاقًا من هذه اللوحة." } }
   ],
   "related": ["dash-make", "home-overview"],
   "capture": {
@@ -48,7 +48,8 @@
     "shots": [
       { "id": "page", "do": [["wait", "dash.page.edit"]] },
       { "id": "pick", "do": [["click", "dash.page.edit"], ["click", "dash.edit.add"]], "crop": "modal" },
-      { "id": "added", "do": [["click", "dash.widget.kpi-trend"], ["click", "dash.widget.save"], ["gone", "dash.widget.save"]] },
+      { "id": "settings", "do": [["click", "dash.widget.kpi-trend"], ["scroll", "dash.widget.save"]], "crop": "modal" },
+      { "id": "added", "do": [["click", "dash.widget.save"], ["gone", "dash.widget.save"]] },
       { "id": "done", "do": [["click", "dash.edit.done"], ["wait", "dash.page.email"]] }
     ]
   }

@@ -9,10 +9,10 @@
   "routes": ["/account/two-step"],
   "permissions": [],
   "doItNow": "/account/two-step",
-  "title": { "en": "Change your password, two-step sign-in and devices", "ar": "غيّر كلمة المرور، وفعّل الدخول بخطوتين، وراجع أجهزتك" },
+  "title": { "en": "Change your password, two-step sign-in and devices", "ar": "غيّر كلمة المرور، وفعّل تسجيل الدخول بخطوتين، وراجع أجهزتك" },
   "summary": {
-    "en": "Keep your account safe: change your password, add two-step sign-in or a passkey, and sign out devices you no longer use.",
-    "ar": "حافظ على أمان حسابك: غيّر كلمة المرور، وأضف تسجيل الدخول بخطوتين أو مفتاح مرور، وسجّل خروج الأجهزة التي لم تعد تستخدمها."
+    "en": "Keep your account safe. Change your password, add two-step sign-in or a passkey, and sign out devices you no longer use.",
+    "ar": "حافظ على أمان حسابك. غيّر كلمة المرور، وأضف تسجيل الدخول بخطوتين أو مفتاح مرور، وسجّل خروج الأجهزة التي لم تعد تستخدمها."
   },
   "keywords": {
     "en": ["password", "change password", "two-step", "2fa", "authenticator", "passkey", "fingerprint", "devices", "sign out", "security", "lost phone", "account"],
@@ -38,8 +38,8 @@
       "text": { "en": "Select **[[devices.title]]** in the account menu to see every phone and browser signed in to your account.",
                 "ar": "اختر **[[devices.title]]** من قائمة الحساب لترى كل هاتف ومتصفح مسجَّل الدخول إلى حسابك." } },
     { "shot": "devices", "anchor": "account.devices.sign-out-others", "note": "warning",
-      "text": { "en": "Press **[[devices.signOutOthers]]** at once if you lose a phone or leave your account open on a shared computer.",
-                "ar": "اضغط **[[devices.signOutOthers]]** فورًا إذا فقدت هاتفًا أو تركت حسابك مفتوحًا على جهاز مشترك." } }
+      "text": { "en": "Lost a phone or left your account open on a shared computer? Press **[[devices.signOutOthers]]** at once.",
+                "ar": "هل فقدت هاتفًا أو تركت حسابك مفتوحًا على جهاز مشترك؟ اضغط **[[devices.signOutOthers]]** فورًا." } }
   ],
   "related": ["tech-two-step", "acct-language", "tech-fingerprint"],
   "capture": {

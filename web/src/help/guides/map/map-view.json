@@ -10,8 +10,8 @@
   "permissions": ["assets.view"],
   "title": { "en": "See locations, assets and work on the map", "ar": "اعرض الأماكن والأصول والأعمال على الخريطة" },
   "summary": {
-    "en": "Find assets, work orders and live permits on the map, site by site, and colour the assets by status or by health.",
-    "ar": "اعثر على الأصول وأوامر العمل والتصاريح السارية على الخريطة موقعًا بموقع، ولوّن الأصول حسب الحالة أو حسب الصحة."
+    "en": "Find assets, work orders and live permits on the map, site by site. Colour the assets by status or by health.",
+    "ar": "اعثر على الأصول وأوامر العمل والتصاريح السارية على الخريطة موقعًا بموقع. ولوّن الأصول حسب الحالة أو حسب الصحة."
   },
   "keywords": {
     "en": ["map", "maps", "where", "pins", "site", "asset health", "status", "work on the map", "permits", "nearby", "location"],
@@ -38,7 +38,7 @@
                 "ar": "اختر **[[nav.permits]]** لترى أماكن تصاريح العمل السارية الآن." } },
     { "shot": null, "noShot": "Every record in the sample data has a place on the map, so the count does not show.", "note": "tip",
       "text": { "en": "Look under the filters for a count of records not on the map. Give them a position so they show here.",
-                "ar": "ابحث أسفل عوامل التصفية عن عدد السجلات غير الظاهرة على الخريطة، وحدّد مواقعها لتظهر هنا." } }
+                "ar": "ابحث أسفل عوامل التصفية عن عدد السجلات غير الظاهرة على الخريطة، وحدّد أماكنها على الخريطة لتظهر هنا." } }
   ],
   "related": ["map-place", "loc-overview", "tech-map"],
   "capture": {

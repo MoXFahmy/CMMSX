@@ -32,13 +32,13 @@
                 "ar": "اضغط **[[common.create]]**، فتُفتح اللوحة الجديدة جاهزة للتعديل." } },
     { "shot": "editor", "anchor": "dash.form.share", "note": "info",
       "text": { "en": "Select roles in **[[dashboards.shareWith]]** to share it. People in those roles see it with their own sites and permissions, but only you and administrators can change it.",
-                "ar": "اختر أدوارًا في **[[dashboards.shareWith]]** لمشاركتها. يراها أصحاب هذه الأدوار بمواقعهم وصلاحياتهم، ولا يعدّلها إلا أنت ومسؤولو النظام." } },
+                "ar": "اختر أدوارًا في **[[dashboards.shareWith]]** لمشاركتها. يراها أصحاب هذه الأدوار، كلٌّ بحسب مواقعه وصلاحياته، ولا يعدّلها إلا أنت ومسؤولو النظام." } },
     { "shot": "editor", "anchor": "dash.edit.add",
       "text": { "en": "Press **[[dashboards.addWidget]]** to choose what the dashboard shows.",
                 "ar": "اضغط **[[dashboards.addWidget]]** لتختار ما تعرضه اللوحة." } },
     { "shot": "editor", "anchor": "dash.edit.done",
-      "text": { "en": "Press **[[common.save]]** to keep the dashboard.",
-                "ar": "اضغط **[[common.save]]** لحفظ اللوحة." } }
+      "text": { "en": "Press **[[common.save]]** to keep its widgets and sharing.",
+                "ar": "اضغط **[[common.save]]** لحفظ عناصرها وإعدادات المشاركة." } }
   ],
   "related": ["dash-cards", "home-overview"],
   "capture": {

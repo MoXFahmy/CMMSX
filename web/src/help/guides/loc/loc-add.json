@@ -37,8 +37,8 @@
       "text": { "en": "Press **[[common.save]]**.",
                 "ar": "اضغط **[[common.save]]**." } },
     { "shot": "saved",
-      "text": { "en": "Check the new place. It opens beside the tree, under the place it belongs to.",
-                "ar": "راجع المكان الجديد؛ إذ يُفتح بجوار الشجرة تحت المكان الذي يتبعه." } }
+      "text": { "en": "Check the new place. Its page opens beside the tree, and the path at the top names the place it belongs to.",
+                "ar": "راجع المكان الجديد؛ إذ تُفتح صفحته بجوار الشجرة، ويعرض المسار أعلاها المكان الذي يتبعه." } }
   ],
   "related": ["loc-overview", "map-place"],
   "capture": {

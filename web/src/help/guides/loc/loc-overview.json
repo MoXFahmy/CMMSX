@@ -10,8 +10,8 @@
   "permissions": ["locations.view"],
   "title": { "en": "Locations: sites, buildings and areas", "ar": "الأماكن: المواقع والمباني والمناطق" },
   "summary": {
-    "en": "Learn how places are arranged, from sites down to rooms, and what each place shows: its assets, its map and its QR label.",
-    "ar": "تعرّف على ترتيب الأماكن من المواقع وصولًا إلى الغرف، وعلى ما يعرضه كل مكان: أصوله وموقعه على الخريطة وملصق QR الخاص به."
+    "en": "Learn how places are arranged, from sites down to rooms. See what each place shows: its assets, its map and its QR label.",
+    "ar": "تعرّف على ترتيب الأماكن من المواقع وصولًا إلى الغرف. واعرف ما يعرضه كل مكان: أصوله ومكانه على الخريطة وملصق QR الخاص به."
   },
   "keywords": {
     "en": ["locations", "sites", "buildings", "areas", "rooms", "hierarchy", "tree", "plant", "floor", "qr label", "where is"],
@@ -31,11 +31,11 @@
       "text": { "en": "Press the QR button, **[[labels.printLabels]]**, to print a label to stick up at the place.",
                 "ar": "اضغط زر QR، **[[labels.printLabels]]**، لطباعة ملصق تثبّته في المكان." } },
     { "shot": "panel",
-      "text": { "en": "Read the place's **[[criticality.label]]** and **[[locations.notesToTechnician]]** below. Technicians see those notes on the phone, in each job here.",
-                "ar": "راجع **[[criticality.label]]** و**[[locations.notesToTechnician]]** في الأسفل؛ إذ يرى الفنيون هذه الملاحظات على الهاتف في كل عمل يخص هذا المكان." } },
+      "text": { "en": "Read the place's **[[criticality.label]]**. **[[locations.notesToTechnician]]** that you add show here and on the phone.",
+                "ar": "راجع **[[criticality.label]]** للمكان. وتظهر **[[locations.notesToTechnician]]** التي تضيفها هنا وعلى الهاتف." } },
     { "shot": "menu", "anchor": "loc.menu.add-child",
-      "text": { "en": "Press **⋯** at the top of the place's page, then select **[[locations.addChild]]** to add a room or area inside it.",
-                "ar": "اضغط **⋯** أعلى صفحة المكان، ثم اختر **[[locations.addChild]]** لإضافة غرفة أو منطقة داخله." } }
+      "text": { "en": "Press **⋯** at the top of the place's page. Then select **[[locations.addChild]]** to add a room or area inside it.",
+                "ar": "اضغط **⋯** أعلى صفحة المكان. ثم اختر **[[locations.addChild]]** لإضافة غرفة أو منطقة داخله." } }
   ],
   "related": ["loc-add", "map-view", "map-place"],
   "capture": {
