@@ -391,3 +391,63 @@ public class LegacyLinkTests(LegacyLinkFixture fx) : IClassFixture<LegacyLinkFix
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
     }
 }
+
+/// <summary>The secrets store with a hook that runs just before each save: a client's deletion that starts while an Owner's save is under way.</summary>
+public sealed class RacingSecrets(ILegacyLinkSecrets inner) : ILegacyLinkSecrets
+{
+    public Func<Guid, Task>? BeforeSave { get; set; }
+
+    public async Task<string> SaveAsync(Guid organizationId, LegacyLinkDetails details, CancellationToken ct)
+    {
+        if (BeforeSave is { } hook) await hook(organizationId);
+        return await inner.SaveAsync(organizationId, details, ct);
+    }
+
+    public Task<LegacyLinkDetails?> ReadAsync(string secretName, CancellationToken ct) => inner.ReadAsync(secretName, ct);
+    public Task DeleteAsync(string secretName, CancellationToken ct) => inner.DeleteAsync(secretName, ct);
+}
+
+public sealed class RacingLinkFixture : ApiFixture
+{
+    protected override void Configure(IWebHostBuilder b) => b.ConfigureTestServices(s =>
+    {
+        var real = s.Single(d => d.ServiceType == typeof(ILegacyLinkSecrets));
+        s.Remove(real);
+        s.AddSingleton<ILegacyLinkSecrets>(sp => new RacingSecrets((ILegacyLinkSecrets)real.ImplementationFactory!(sp)));
+    });
+}
+
+/// <summary>I8-1: a save that races a client's deletion must not leave the credentials in the secrets store.</summary>
+public class LegacyLinkRaceTests(RacingLinkFixture fx) : IClassFixture<RacingLinkFixture>
+{
+    [SkippableFact]
+    public async Task A_save_that_meets_a_deletion_leaves_no_secret()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var secrets = (RacingSecrets)fx.Factory!.Services.GetRequiredService<ILegacyLinkSecrets>();
+        var owner = await SignedInAsync(fx, await OperatorAsync(fx, OperatorRole.Owner));
+        var org = await OrgAsync(fx, emailOn: false);
+        var url = $"/api/operator/clients/{org.Tenant}/data-import/link";
+        var details = new { server = "10.9.8.7", port = 1433, database = "FourC", login = "ofoq_ro", password = "S3cret;x" };
+        var name = $"cmms/legacy-link/{org.Tenant}";
+
+        // The client already owns a link; the deletion starts, and its worker deletes the secret, after the save began and before it writes.
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(url, details)).StatusCode);
+        secrets.BeforeSave = async id =>
+        {
+            await DbAsync(fx, db =>
+            {
+                db.ClientDeletions.Add(new ClientDeletion { ClientId = id, ClientName = "Loop Co", Slug = "loop", DeletedAt = DateTimeOffset.UtcNow, DeletedBy = "Owner Person", Counts = "{}" });
+                return db.SaveChangesAsync();
+            });
+            await secrets.DeleteAsync(name, CancellationToken.None);
+        };
+        try
+        {
+            var r = await owner.PutAsJsonAsync(url, details with { password = "n3w;pass" });
+            Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        }
+        finally { secrets.BeforeSave = null; }
+        Assert.Null(await secrets.ReadAsync(name, CancellationToken.None));
+    }
+}

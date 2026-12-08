@@ -113,7 +113,6 @@ public static class LegacyLinkEndpoints
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var link = await db.LegacyLinks.FirstOrDefaultAsync(ct);
-        var ownedBefore = link is { SharedFromTenantId: null };
 
         var name = await secrets.SaveAsync(id, details, ct);
         if (link is null)
@@ -135,7 +134,9 @@ public static class LegacyLinkEndpoints
         {
             if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct))
             {
-                if (!ownedBefore) await secrets.DeleteAsync(name, ct); // nothing names the secret just made
+                // The client is being deleted. Its worker may already have deleted the secret before this save wrote it again, so the secret
+                // just written is deleted whatever the row said before (the worker's own delete is idempotent).
+                await secrets.DeleteAsync(name, ct);
                 return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
             }
         }
