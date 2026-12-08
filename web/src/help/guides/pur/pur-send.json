@@ -19,8 +19,8 @@
   },
   "steps": [
     { "shot": "page", "anchor": "pur.order.send",
-      "text": { "en": "On an approved order, press **[[po.sendToSupplier]]** to e-mail the order to its supplier.",
-                "ar": "في أمر شراء معتمد، اضغط زر **[[po.sendToSupplier]]** لإرسال الأمر إلى مورده بالبريد الإلكتروني." } },
+      "text": { "en": "Once an order is approved, press **[[po.sendToSupplier]]** to e-mail it to its supplier.",
+                "ar": "بعد اعتماد أمر الشراء، اضغط زر **[[po.sendToSupplier]]** لإرسال الأمر إلى مورده بالبريد الإلكتروني." } },
     { "shot": "send", "anchor": "pur.send.to",
       "text": { "en": "Check the supplier's e-mail address in the message. To change it, edit the company under **[[po.tabs.companies]]**.",
                 "ar": "تحقق من عنوان البريد الإلكتروني للمورد في الرسالة. ولتغييره، عدّل بيانات الشركة في تبويب **[[po.tabs.companies]]**." } },

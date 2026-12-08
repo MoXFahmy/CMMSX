@@ -31,8 +31,8 @@
       "text": { "en": "Press **[[common.save]]**.",
                 "ar": "اضغط زر **[[common.save]]**." } },
     { "shot": "catalogue", "anchor": "pur.company.catalogue",
-      "text": { "en": "Select the company again in the list. **[[catalogue.partsSupplied]]** lists its parts, packs and prices, added on each part's **[[catalogue.title]]** tab.",
-                "ar": "اختر الشركة مرة أخرى من القائمة. يعرض قسم **[[catalogue.partsSupplied]]** قطعها وعبواتها وأسعارها، وتُضاف من تبويب **[[catalogue.title]]** في صفحة كل قطعة." } },
+      "text": { "en": "Select the company again in the list. **[[catalogue.partsSupplied]]** is empty at first. Its parts, packs and prices are added on each part's **[[catalogue.title]]** tab.",
+                "ar": "اختر الشركة مرة أخرى من القائمة. يكون قسم **[[catalogue.partsSupplied]]** فارغًا في البداية، وتُضاف قطعها وعبواتها وأسعارها من تبويب **[[catalogue.title]]** في صفحة كل قطعة." } },
     { "shot": "categories", "anchor": "settings.contractor-categories.new",
       "text": { "en": "In **[[nav.settings]]** › **[[contractorCategories.title]]**, press **[[contractorCategories.new]]** to add a kind of contractor work.",
                 "ar": "من صفحة **[[nav.settings]]**، تبويب **[[contractorCategories.title]]**، اضغط زر **[[contractorCategories.new]]** لإضافة نوع من أعمال المقاولين." } },
@@ -51,8 +51,7 @@
         ["wait", "pur.company.name"],
         ["fill", "pur.company.code", "DSEAL"],
         ["fill", "pur.company.name", { "en": "Delta Seals (sample)", "ar": "دلتا للحشوات (عينة)" }],
-        ["fill", "pur.company.email", "sales@demo-suit.example"],
-        ["check", "pur.company.roles"]
+        ["fill", "pur.company.email", "sales@demo-suit.example"]
       ], "crop": "modal" },
       { "id": "save", "do": [["scroll", "pur.company.save"]], "crop": "modal" },
       { "id": "catalogue", "do": [
