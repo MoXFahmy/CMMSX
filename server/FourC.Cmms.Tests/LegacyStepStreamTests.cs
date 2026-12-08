@@ -135,6 +135,16 @@ public class LegacyStepStreamTests(ApiFixture fx) : IClassFixture<ApiFixture>
             await c.OpenAsync();
             var spid = await c.ExecuteScalarAsync<int>("SELECT @@SPID");
             await ExecAsync(source, $"KILL {spid}");
+            // KILL returns before the session is gone: wait until the server no longer lists it, so the stream meets a dead connection.
+            var gone = false;
+            for (var waited = 0; waited < 200 && !gone; waited++)
+            {
+                await using var other = new SqlConnection(source);
+                await other.OpenAsync();
+                gone = await other.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = @spid", new { spid }) == 0;
+                if (!gone) await Task.Delay(50);
+            }
+            Assert.True(gone, $"Session {spid} was still listed 10 s after KILL.");
             var skipped = new HashSet<string>();
             var ex = await Record.ExceptionAsync(async () => { await foreach (var _ in Legacy.StreamStepsAsync(c, skipped, 3)) { } });
             Assert.True(ex is SqlException or InvalidOperationException, $"Expected a thrown error, got {ex?.GetType().Name ?? "none"}.");
