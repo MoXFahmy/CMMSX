@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "fmea-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "failure-modes",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/failure-modes"],
+  "permissions": ["assets.view"],
+  "title": { "en": "Failure modes (FMEA): what they are for", "ar": "أنماط الفشل (FMEA): الغرض منها" },
+  "summary": {
+    "en": "Each asset category lists how its assets can fail, rated by risk, with tasks that prevent each failure.",
+    "ar": "تسرد كل فئة أصول الطرق التي قد تفشل بها أصولها، مرتبةً حسب المخاطرة، مع مهام تمنع كل فشل."
+  },
+  "keywords": {
+    "en": ["FMEA", "failure mode", "failure modes", "RPN", "risk priority number", "severity", "occurrence", "detection", "asset category", "effect", "causes", "manuals"],
+    "ar": ["FMEA", "نمط فشل", "أنماط الفشل", "رقم الأولوية", "أولوية المخاطرة", "الشدة", "الحدوث", "الاكتشاف", "فئة الأصول", "التأثير", "الأسباب", "الأدلة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "fmea.list.first",
+      "text": { "en": "Each asset category has its own failure modes, highest risk first. Select a category's name to open them.",
+                "ar": "لكل فئة أصول أنماط فشل خاصة بها، والأعلى خطرًا أولًا. اختر اسم فئة لفتحها." } },
+    { "shot": "modes", "anchor": "fmea.modes.first",
+      "text": { "en": "Each row is one way the assets can fail. Select a row to see its effect and causes.",
+                "ar": "يمثل كل صف طريقة قد تفشل بها الأصول. اختر صفًا لترى تأثيره وأسبابه." } },
+    { "shot": "modes", "anchor": "fmea.modes.rpn", "note": "info",
+      "text": { "en": "**[[fmea.rpn]]** is severity × occurrence × detection, each rated from 1 to 10. The riskiest modes come first.",
+                "ar": "يساوي **[[fmea.rpn]]** الشدة × الحدوث × الاكتشاف، ويُقدَّر كل منها من 1 إلى 10. وتظهر الأنماط الأعلى خطرًا أولًا." } },
+    { "shot": "modes", "anchor": "fmea.page.tabs",
+      "text": { "en": "**[[fmea.tab.manuals]]** holds the makers' manuals. **[[fmea.tab.proposals]]** holds what the AI drafted or read, for a person to check.",
+                "ar": "يضم تبويب **[[fmea.tab.manuals]]** أدلة الشركات المصنّعة. ويضم تبويب **[[fmea.tab.proposals]]** ما صاغه الذكاء الاصطناعي أو قرأه، ليراجعه شخص." } },
+    { "shot": "modes",
+      "text": { "en": "Each mode's **[[fmea.tasks]]** can become PM work. The **[[fmea.tasksAdopted]]** column counts those already made into work templates.",
+                "ar": "يمكن أن تصبح **[[fmea.tasks]]** لكل نمط أعمال صيانة وقائية. ويَعُدّ عمود **[[fmea.tasksAdopted]]** ما صار منها قوالب عمل." } }
+  ],
+  "related": ["fmea-rate", "fmea-template", "fmea-ai", "fmea-manual", "health-read"],
+  "capture": {
+    "user": "engineer",
+    "start": "/failure-modes",
+    "shots": [
+      { "id": "list", "do": [["wait", "fmea.list.first"]] },
+      { "id": "modes", "do": [["open", "fmea.list.first"], ["wait", "fmea.modes.first"]] }
+    ]
+  }
+}

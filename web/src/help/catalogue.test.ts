@@ -154,6 +154,47 @@ const CATALOGUE: Row[] = [
     permissions: ['assets.edit'], user: 'engineer',
   },
   { n: 70, id: 'asset-safety', area: 'asset', kind: 'task', device: 'desktop', module: 'assets', roles: ['engineer'], routes: ['/assets/:id'], permissions: ['permits.manage'], user: 'engineer' },
+  {
+    n: 71, id: 'health-read', area: 'health', kind: 'learn', device: 'desktop', module: 'asset-health', roles: ['engineer'], routes: ['/assets/health', '/assets/:id'],
+    permissions: ['assets.view'], user: 'engineer',
+  },
+  {
+    n: 72, id: 'fmea-overview', area: 'fmea', kind: 'learn', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes'],
+    permissions: ['assets.view'], user: 'engineer',
+  },
+  {
+    n: 73, id: 'fmea-rate', area: 'fmea', kind: 'task', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes/:categoryId'],
+    permissions: ['fmea.manage'], user: 'engineer',
+  },
+  {
+    n: 74, id: 'fmea-ai', area: 'fmea', kind: 'task', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes/:categoryId'],
+    permissions: ['fmea.manage'], user: 'engineer',
+  },
+  {
+    n: 75, id: 'fmea-template', area: 'fmea', kind: 'task', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes/:categoryId'],
+    permissions: ['fmea.manage', 'pm.manage'], user: 'engineer',
+  },
+  {
+    n: 76, id: 'fmea-manual', area: 'fmea', kind: 'task', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes/:categoryId'],
+    permissions: ['fmea.manage', 'pm.manage'], user: 'engineer',
+  },
+  // Rows 77 and 80: requests.create, not requests.view, so the requester's capture role holds it (the menu shows Work Requests with requests.create).
+  {
+    n: 77, id: 'req-overview', area: 'req', kind: 'learn', device: 'desktop', module: 'work-requests', roles: ['engineer', 'requester'], routes: ['/work-requests'],
+    permissions: ['requests.create'], user: 'engineer',
+  },
+  {
+    n: 78, id: 'req-submit', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['requester', 'engineer'], routes: ['/work-requests'],
+    permissions: ['requests.create'], user: 'requester',
+  },
+  {
+    n: 79, id: 'req-review', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer'], routes: ['/work-requests'],
+    permissions: ['requests.manage'], user: 'engineer',
+  },
+  {
+    n: 80, id: 'req-follow', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer', 'requester'], routes: ['/work-requests'],
+    permissions: ['requests.create'], user: 'engineer',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */
@@ -231,6 +272,16 @@ describe('the guide catalogue (D41)', () => {
     }
     const pdf = shots('files/pump-datasheet.pdf');
     expect(existsSync(pdf), 'scripts/help-shots/files/pump-datasheet.pdf is missing').toBe(true);
+    expect(readFileSync(pdf).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
+  it('finds fmea-manual\'s capture script and the sample manual it uploads (Task 8, E10, E11)', () => {
+    const shots = (p: string) => fileURLToPath(new URL(`../../../scripts/help-shots/${p}`, import.meta.url));
+    const script = guides.get('fmea-manual')?.guide.capture.script;
+    expect(script).toBe('scenarios/fmea-manual.mjs');
+    expect(existsSync(shots(script!)), `scripts/help-shots/${script} is missing`).toBe(true);
+    const pdf = shots('files/pump-manual.pdf');
+    expect(existsSync(pdf), 'scripts/help-shots/files/pump-manual.pdf is missing').toBe(true);
     expect(readFileSync(pdf).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
 

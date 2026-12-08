@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "id": "fmea-manual",
+  "kind": "task",
+  "device": "desktop",
+  "module": "failure-modes",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/failure-modes/:categoryId"],
+  "permissions": ["fmea.manage", "pm.manage"],
+  "title": { "en": "Read a maker's manual into work templates", "ar": "حوّل دليل الشركة المصنّعة إلى قوالب عمل" },
+  "summary": {
+    "en": "Upload a maker's manual as a PDF and let the AI read it. Then add the work templates it proposes.",
+    "ar": "ارفع دليل الشركة المصنّعة بصيغة PDF ودع الذكاء الاصطناعي يقرؤه، ثم أضف قوالب العمل التي يقترحها."
+  },
+  "keywords": {
+    "en": ["manual", "maker's manual", "PDF", "read with AI", "work templates", "maintenance manual", "upload manual", "proposals", "add ticked", "FMEA"],
+    "ar": ["دليل", "دليل الشركة المصنّعة", "PDF", "القراءة بالذكاء الاصطناعي", "قوالب العمل", "دليل الصيانة", "رفع دليل", "المقترحات", "إضافة المحدد", "FMEA"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "fmea.page.tabs",
+      "text": { "en": "Open the asset category, then select **[[fmea.tab.manuals]]**.",
+                "ar": "افتح فئة الأصول، ثم اختر **[[fmea.tab.manuals]]**." } },
+    { "shot": "tab", "anchor": "fmea.manuals.upload",
+      "text": { "en": "Press **[[fmea.manuals.upload]]**, then choose the manual's PDF file, up to 20 MB.",
+                "ar": "اضغط **[[fmea.manuals.upload]]**، ثم اختر ملف PDF للدليل، بحجم 20 ميجابايت كحد أقصى." } },
+    { "shot": "uploaded", "anchor": "fmea.manuals.first",
+      "text": { "en": "On the manual's card, press **[[fmea.manuals.readWithAi]]**.",
+                "ar": "في بطاقة الدليل، اضغط **[[fmea.manuals.readWithAi]]**." } },
+    { "shot": "read", "anchor": "fmea.proposals.review",
+      "text": { "en": "The reading shows on the card after a short wait. When it is **[[fmea.proposals.status.Ready]]**, press **[[fmea.proposals.review]]**.",
+                "ar": "تظهر القراءة على البطاقة بعد انتظار قصير. وعندما تصبح حالتها **[[fmea.proposals.status.Ready]]**، اضغط **[[fmea.proposals.review]]**." } },
+    { "shot": "review", "anchor": "fmea.manual.add",
+      "text": { "en": "Check each template against the manual, then press **[[fmea.draftReview.addTicked]]**. Untick a template to leave it out.",
+                "ar": "راجع كل قالب مقابل الدليل، ثم اضغط **[[fmea.draftReview.addTicked]]**. وأزل التحديد عن أي قالب لتستبعده." } },
+    { "shot": "proposals", "anchor": "fmea.proposals.review", "note": "info",
+      "text": { "en": "Readings and AI drafts also wait under **[[fmea.tab.proposals]]**. Nothing changes until someone presses **[[fmea.draftReview.addTicked]]**.",
+                "ar": "تنتظر القراءات ومسودات الذكاء الاصطناعي أيضًا في **[[fmea.tab.proposals]]**. ولا يتغير شيء حتى يضغط أحد **[[fmea.draftReview.addTicked]]**." } }
+  ],
+  "related": ["fmea-template", "fmea-ai", "fmea-overview"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "fmea-manual-category" },
+    "start": "/failure-modes/{category}",
+    "script": "scenarios/fmea-manual.mjs",
+    "shots": [
+      { "id": "tab", "do": [["tab", "manuals"], ["wait", "fmea.manuals.upload"]] },
+      { "id": "uploaded", "do": [["wait", "fmea.manuals.first"]] },
+      { "id": "read", "do": [["wait", "fmea.proposals.review"]] },
+      { "id": "review", "do": [["click", "fmea.proposals.review"], ["scroll", "fmea.manual.add"]], "crop": "modal" },
+      { "id": "proposals", "do": [["press", "Escape"], ["gone", "fmea.manual.add"], ["tab", "proposals"], ["wait", "fmea.proposals.review"]] }
+    ]
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "req-review",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-requests",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/work-requests"],
+  "permissions": ["requests.manage"],
+  "title": { "en": "Approve a request and make a work order", "ar": "اعتمد طلبًا وأنشئ أمر عمل" },
+  "summary": {
+    "en": "Open a new request and approve it with a priority. The work order is then made for you.",
+    "ar": "افتح طلبًا جديدًا واعتمده مع تحديد الأولوية، فيُنشأ أمر العمل تلقائيًا."
+  },
+  "keywords": {
+    "en": ["approve request", "work request", "create work order", "reject request", "priority", "new requests", "request approval", "work type", "trade", "assign"],
+    "ar": ["اعتماد طلب", "طلب عمل", "إنشاء أمر عمل", "رفض طلب", "الأولوية", "الطلبات الجديدة", "اعتماد الطلبات", "نوع العمل", "التخصص", "إسناد"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "req.list.first",
+      "text": { "en": "Under **[[wrStatus.New]]**, select a request to open it.",
+                "ar": "في **[[wrStatus.New]]**، اختر طلبًا لفتحه." } },
+    { "shot": "open", "anchor": "req.page.approve",
+      "text": { "en": "Read the request, then press **[[wr.approve]]**.",
+                "ar": "اقرأ الطلب، ثم اضغط **[[wr.approve]]**." } },
+    { "shot": "approve", "anchor": "req.approve.priority",
+      "text": { "en": "Set the **[[priority.label]]**, then the **[[workType.label]]** and **[[wo.trade]]** if they need changing.",
+                "ar": "اضبط **[[priority.label]]**، ثم **[[workType.label]]** و**[[wo.trade]]** إن احتاجا إلى تغيير." } },
+    { "shot": "approve", "anchor": "req.approve.save",
+      "text": { "en": "Press **[[wr.approve]]** at the bottom.",
+                "ar": "اضغط **[[wr.approve]]** في الأسفل." } },
+    { "shot": "done", "anchor": "req.page.work-order",
+      "text": { "en": "The new work order opens. The request now links to it, with the order's status.",
+                "ar": "يُفتح أمر العمل الجديد. ويعرض الطلب الآن رابطًا إليه مع حالته." } },
+    { "shot": "open", "anchor": "req.page.reject", "note": "info",
+      "text": { "en": "To turn a request down, press **[[wr.reject]]** and give a reason. The requester sees it.",
+                "ar": "لرفض طلب، اضغط **[[wr.reject]]** واذكر السبب. ويراه مقدم الطلب." } }
+  ],
+  "related": ["req-overview", "req-follow", "req-submit"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "request": "req-review-request" },
+    "start": "/work-requests",
+    "shots": [
+      { "id": "list", "do": [["wait", "req.list.first"]] },
+      { "id": "open", "do": [["goto", "/work-requests?open={request}"], ["scroll", "req.page.approve"]], "crop": "drawer" },
+      { "id": "approve", "do": [["open", "req.page.approve"], ["wait", "req.approve.save"]], "crop": "modal" },
+      { "id": "done", "do": [
+        ["select", "req.approve.priority", "[[priority.High]]"],
+        ["click", "req.approve.save"],
+        ["gone", "req.approve.save"],
+        ["goto", "/work-requests?open={request}"],
+        ["scroll", "req.page.work-order"]
+      ], "crop": "drawer" }
+    ]
+  }
+}

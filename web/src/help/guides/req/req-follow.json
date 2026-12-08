@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "req-follow",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-requests",
+  "roles": ["engineer", "requester"],
+  "since": "0.44.0",
+  "routes": ["/work-requests"],
+  "permissions": ["requests.create"],
+  "title": { "en": "Follow a request and read the requester's feedback", "ar": "تابع طلبًا واقرأ ملاحظات مقدم الطلب" },
+  "summary": {
+    "en": "See a request's work order, read the requester's messages and answer them. Their feedback on the finished work shows here too.",
+    "ar": "اطّلع على أمر عمل الطلب، واقرأ رسائل مقدم الطلب وأجب عنها. ويظهر هنا أيضًا رأيه في العمل المنجز."
+  },
+  "keywords": {
+    "en": ["follow request", "work request", "requester", "comments", "reply", "feedback", "finished work", "request status", "work order", "message"],
+    "ar": ["متابعة طلب", "طلب عمل", "مقدم الطلب", "التعليقات", "رد", "ملاحظات", "العمل المنجز", "حالة الطلب", "أمر عمل", "رسالة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "req.list.first",
+      "text": { "en": "Select **[[wrStatus.Approved]]**, then select a request to open it.",
+                "ar": "اختر **[[wrStatus.Approved]]**، ثم اختر طلبًا لفتحه." } },
+    { "shot": "open", "anchor": "req.page.work-order",
+      "text": { "en": "Under **[[wr.decision]]**, the request shows its work order and that order's status.",
+                "ar": "في **[[wr.decision]]**، يعرض الطلب أمر العمل الناتج عنه وحالته." } },
+    { "shot": "thread", "anchor": "req.loop.list",
+      "text": { "en": "Read the messages under **[[requestLoop.comments]]**. The requester's messages are shaded.",
+                "ar": "اقرأ الرسائل في **[[requestLoop.comments]]**. ورسائل مقدم الطلب مظللة." } },
+    { "shot": "reply", "anchor": "req.loop.comment",
+      "text": { "en": "Type your answer in the box below the messages.",
+                "ar": "اكتب ردك في المربع أسفل الرسائل." } },
+    { "shot": "reply", "anchor": "req.loop.send", "note": "info",
+      "text": { "en": "Press **[[requestLoop.send]]**. The requester also gets your answer by e-mail.",
+                "ar": "اضغط **[[requestLoop.send]]**. ويصل ردك إلى مقدم الطلب بالبريد الإلكتروني أيضًا." } },
+    { "shot": "sent", "anchor": "req.loop.list",
+      "text": { "en": "Your answer joins the thread, under your name.",
+                "ar": "يُضاف ردك إلى المحادثة باسمك." } }
+  ],
+  "related": ["req-overview", "req-review", "req-submit"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "request": "req-follow-approved" },
+    "start": "/work-requests",
+    "shots": [
+      { "id": "list", "do": [["tab", "Approved"], ["wait", "req.list.first"]] },
+      { "id": "open", "do": [["goto", "/work-requests?tab=Approved&open={request}"], ["scroll", "req.page.work-order"]], "crop": "drawer" },
+      { "id": "thread", "do": [["scroll", "req.loop.comment"]], "crop": "drawer" },
+      { "id": "reply", "do": [["fill", "req.loop.comment", { "en": "Seal ordered, fitting on Thursday.", "ar": "طلبنا الحشوة، والتركيب يوم الخميس." }]], "crop": "drawer" },
+      { "id": "sent", "do": [["click", "req.loop.send"], ["scroll", "req.loop.comment"]], "crop": "drawer" }
+    ]
+  }
+}

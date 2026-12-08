@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "fmea-ai",
+  "kind": "task",
+  "device": "desktop",
+  "module": "failure-modes",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/failure-modes/:categoryId"],
+  "permissions": ["fmea.manage"],
+  "title": { "en": "Draft failure modes with AI", "ar": "صُغ أنماط الفشل بالذكاء الاصطناعي" },
+  "summary": {
+    "en": "Ask the AI to draft a category's failure modes, then check them and add the ones you agree with.",
+    "ar": "اطلب من الذكاء الاصطناعي صياغة أنماط فشل فئة، ثم راجعها وأضف ما توافق عليه منها."
+  },
+  "keywords": {
+    "en": ["AI draft", "artificial intelligence", "draft failure modes", "FMEA", "proposals", "review", "add ticked", "suggested failure modes", "RPN"],
+    "ar": ["مسودة بالذكاء الاصطناعي", "الذكاء الاصطناعي", "صياغة أنماط الفشل", "FMEA", "المقترحات", "مراجعة", "إضافة المحدد", "أنماط فشل مقترحة", "رقم الأولوية"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "fmea.page.ai-draft",
+      "text": { "en": "Open the asset category, then press **[[fmea.aiDraft]]**.",
+                "ar": "افتح فئة الأصول، ثم اضغط **[[fmea.aiDraft]]**." } },
+    { "shot": "proposals", "anchor": "fmea.proposals.review",
+      "text": { "en": "The draft appears under **[[fmea.tab.proposals]]** after a short wait. When it shows **[[fmea.proposals.status.Ready]]**, press **[[fmea.proposals.review]]**.",
+                "ar": "تظهر المسودة في **[[fmea.tab.proposals]]** بعد انتظار قصير. وعندما تظهر حالة **[[fmea.proposals.status.Ready]]**، اضغط **[[fmea.proposals.review]]**." } },
+    { "shot": "review", "anchor": "fmea.draft.first",
+      "text": { "en": "Check each mode, its ratings and the reason the AI gives. Untick any mode you don't want.",
+                "ar": "راجع كل نمط وتقديراته والسبب الذي يذكره الذكاء الاصطناعي. وأزل التحديد عن أي نمط لا تريده." } },
+    { "shot": "add", "anchor": "fmea.draft.add-ticked",
+      "text": { "en": "Press **[[fmea.draftReview.addTicked]]**. Nothing is added until you do.",
+                "ar": "اضغط **[[fmea.draftReview.addTicked]]**. ولا يُضاف شيء قبل ذلك." } },
+    { "shot": null, "note": "info", "noShot": "Nothing is added in the pictures, so the category's list stays as it was.",
+      "text": { "en": "The added modes join the category's list. Treat them as a starting point, and check each rating yourself.",
+                "ar": "تنضم الأنماط المضافة إلى قائمة الفئة. اعتبرها نقطة بداية، وراجع كل تقدير بنفسك." } }
+  ],
+  "related": ["fmea-rate", "fmea-overview", "fmea-manual"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "fmea-ai-category" },
+    "start": "/failure-modes/{category}",
+    "script": "scenarios/fmea-ai.mjs",
+    "shots": [
+      { "id": "page", "do": [["wait", "fmea.page.ai-draft"]] },
+      { "id": "proposals", "do": [["click", "fmea.page.ai-draft"], ["wait", "fmea.proposals.review"]] },
+      { "id": "review", "do": [["click", "fmea.proposals.review"], ["wait", "fmea.draft.first"]], "crop": "modal" },
+      { "id": "add", "do": [["scroll", "fmea.draft.add-ticked"]], "crop": "modal" }
+    ]
+  }
+}

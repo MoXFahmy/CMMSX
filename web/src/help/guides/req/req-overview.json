@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "req-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "work-requests",
+  "roles": ["engineer", "requester"],
+  "since": "0.44.0",
+  "routes": ["/work-requests"],
+  "permissions": ["requests.create"],
+  "title": { "en": "Work requests: from a problem to a work order", "ar": "طلبات العمل: من المشكلة إلى أمر العمل" },
+  "summary": {
+    "en": "Anyone can report a problem as a work request. A manager approves it into a work order, or rejects it.",
+    "ar": "يمكن لأي شخص الإبلاغ عن مشكلة عبر طلب عمل. ويعتمده المدير ليصبح أمر عمل، أو يرفضه."
+  },
+  "keywords": {
+    "en": ["work request", "request work", "report a problem", "approve request", "reject request", "work order", "requester", "request status", "new request", "maintenance request"],
+    "ar": ["طلب عمل", "طلبات العمل", "الإبلاغ عن مشكلة", "اعتماد طلب", "رفض طلب", "أمر عمل", "مقدم الطلب", "حالة الطلب", "طلب جديد", "طلب صيانة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "req.list.new",
+      "text": { "en": "Whoever sees a problem presses **[[wr.new]]** and describes it.",
+                "ar": "يضغط من يرى مشكلة **[[wr.new]]** ويصفها." } },
+    { "shot": "list", "anchor": "req.list.first",
+      "text": { "en": "Select a request to open it. Its status is **[[wrStatus.New]]**, **[[wrStatus.Approved]]**, **[[wrStatus.Closed]]**, **[[wrStatus.Rejected]]** or **[[wrStatus.Cancelled]]**.",
+                "ar": "اختر طلبًا لفتحه. وتكون حالته **[[wrStatus.New]]** أو **[[wrStatus.Approved]]** أو **[[wrStatus.Closed]]** أو **[[wrStatus.Rejected]]** أو **[[wrStatus.Cancelled]]**." } },
+    { "shot": "open", "anchor": "req.page.approve",
+      "text": { "en": "A manager presses **[[wr.approve]]**. The request then becomes a work order.",
+                "ar": "يضغط المدير **[[wr.approve]]**، فيصبح الطلب أمر عمل." } },
+    { "shot": "open", "anchor": "req.page.reject",
+      "text": { "en": "Or the manager presses **[[wr.reject]]** and gives a reason. The requester sees that reason.",
+                "ar": "أو يضغط المدير **[[wr.reject]]** ويذكر السبب. ويرى مقدم الطلب هذا السبب." } },
+    { "shot": null, "noShot": "The requester's own view is the subject of the guide on following a request.",
+      "text": { "en": "The requester follows the request and its work order. Both sides can write under **[[requestLoop.comments]]**.",
+                "ar": "يتابع مقدم الطلب طلبه وأمر العمل الناتج عنه. ويمكن للطرفين الكتابة في **[[requestLoop.comments]]**." } }
+  ],
+  "related": ["req-submit", "req-review", "req-follow"],
+  "capture": {
+    "user": "engineer",
+    "start": "/work-requests",
+    "shots": [
+      { "id": "list", "do": [["wait", "req.list.first"]] },
+      { "id": "open", "do": [["open", "req.list.first"], ["scroll", "req.page.approve"]], "crop": "drawer" }
+    ]
+  }
+}

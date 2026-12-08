@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "fmea-rate",
+  "kind": "task",
+  "device": "desktop",
+  "module": "failure-modes",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/failure-modes/:categoryId"],
+  "permissions": ["fmea.manage"],
+  "title": { "en": "Add a failure mode and rate its risk", "ar": "أضف نمط فشل وقدّر مخاطرته" },
+  "summary": {
+    "en": "Add a way an asset category can fail, describe it, and rate its severity, occurrence and detection.",
+    "ar": "أضف طريقة قد تفشل بها فئة أصول، وصِفها، وقدّر شدتها وحدوثها واكتشافها."
+  },
+  "keywords": {
+    "en": ["new failure mode", "add failure mode", "FMEA", "RPN", "severity", "occurrence", "detection", "effect", "causes", "risk rating"],
+    "ar": ["نمط فشل جديد", "إضافة نمط فشل", "FMEA", "رقم الأولوية", "الشدة", "الحدوث", "الاكتشاف", "التأثير", "الأسباب", "تقدير المخاطرة"]
+  },
+  "steps": [
+    { "shot": "page", "anchor": "fmea.page.new-mode",
+      "text": { "en": "Open the asset category, then press **[[fmea.newMode]]**.",
+                "ar": "افتح فئة الأصول، ثم اضغط **[[fmea.newMode]]**." } },
+    { "shot": "editor", "anchor": "fmea.mode.name",
+      "text": { "en": "Type a short **[[fmea.name]]** for the failure, such as Seal leak.",
+                "ar": "اكتب **[[fmea.name]]** قصيرًا للفشل، مثل تسريب من الحشوة." } },
+    { "shot": "editor", "anchor": "fmea.mode.effect",
+      "text": { "en": "Under **[[fmea.effect]]**, say what happens when it fails.",
+                "ar": "في **[[fmea.effect]]**، اذكر ما يحدث عند الفشل." } },
+    { "shot": "editor", "anchor": "fmea.mode.causes",
+      "text": { "en": "Under **[[fmea.causes]]**, list what makes it fail.",
+                "ar": "في **[[fmea.causes]]**، اذكر ما يسبب الفشل." } },
+    { "shot": "rated", "anchor": "fmea.mode.severity",
+      "text": { "en": "Rate **[[fmea.severityLabel]]**, **[[fmea.occurrenceLabel]]** and **[[fmea.detectionLabel]]** from 1 to 10. Each choice says what its number means.",
+                "ar": "قدّر **[[fmea.severityLabel]]** و**[[fmea.occurrenceLabel]]** و**[[fmea.detectionLabel]]** من 1 إلى 10. ويوضح كل خيار معنى رقمه." } },
+    { "shot": "save", "anchor": "fmea.mode.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "saved", "anchor": "fmea.modes.rpn", "note": "info",
+      "text": { "en": "The new mode joins the list. Its **[[fmea.rpn]]** column shows 8 × 4 × 3 = 96.",
+                "ar": "ينضم النمط الجديد إلى القائمة، ويظهر له في عمود **[[fmea.rpn]]** الناتج 8 × 4 × 3 = 96." } }
+  ],
+  "related": ["fmea-overview", "fmea-ai", "fmea-template"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "category": "fmea-rate-category" },
+    "start": "/failure-modes/{category}",
+    "shots": [
+      { "id": "page", "do": [["wait", "fmea.page.new-mode"]] },
+      { "id": "editor", "do": [
+        ["open", "fmea.page.new-mode"],
+        ["fill", "fmea.mode.name", { "en": "Seal leak", "ar": "تسريب من الحشوة" }],
+        ["fill", "fmea.mode.effect", { "en": "Water leaks onto the floor; the pump must stop for repair.", "ar": "يتسرب الماء إلى الأرض، ويجب إيقاف المضخة لإصلاحها." }],
+        ["fill", "fmea.mode.causes", { "en": "Worn seal faces; running dry; shaft misalignment.", "ar": "تآكل أوجه الحشوة؛ التشغيل على الجاف؛ عدم محاذاة العمود." }]
+      ], "crop": "modal" },
+      { "id": "rated", "do": [
+        ["select", "fmea.mode.severity", "8 – [[fmea.severity.8]]"],
+        ["select", "fmea.mode.occurrence", "4 – [[fmea.occurrence.4]]"],
+        ["select", "fmea.mode.detection", "3 – [[fmea.detection.3]]"],
+        ["scroll", "fmea.mode.severity"]
+      ], "crop": "modal" },
+      { "id": "save", "do": [["scroll", "fmea.mode.save"]], "crop": "modal" },
+      { "id": "saved", "do": [["click", "fmea.mode.save"], ["gone", "fmea.mode.save"], ["wait", "fmea.modes.first"]] }
+    ]
+  }
+}

@@ -1190,5 +1190,98 @@
     "where": { "code": "MCC2-B14" },
     "pick": "first",
     "field": "assetId"
+  },
+  "fmea-rate-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs), empty, whose FMEA page gets one new mode in the pictures.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CWP", "name": { "en": "Cooling water pumps", "ar": "مضخات مياه التبريد" }, "isActive": true },
+    "field": "id"
+  },
+  "fmea-ai-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs); scenarios/fmea-ai.mjs answers the AI draft, so nothing is added to it.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-AIR", "name": { "en": "Air compressors", "ar": "ضواغط الهواء" }, "isActive": true },
+    "field": "id"
+  },
+  "fmea-template-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs) with two conveyors (AssetEndpoints.cs) and one mode with one task (FmeaEndpoints.cs); the adopt dialog is opened, never saved.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CV", "name": { "en": "Belt conveyors", "ar": "السيور الناقلة" }, "isActive": true },
+    "then": [
+      { "post": "/api/assets", "body": { "assetNumber": "AST-09112", "name": { "en": "Conveyor CV-1", "ar": "السير الناقل CV-1" }, "categoryId": "{id}", "siteId": "{site-alx}", "status": "Active", "criticality": "Medium", "warrantyType": "None" } },
+      { "post": "/api/assets", "body": { "assetNumber": "AST-09113", "name": { "en": "Conveyor CV-2", "ar": "السير الناقل CV-2" }, "categoryId": "{id}", "siteId": "{site-alx}", "status": "Active", "criticality": "Medium", "warrantyType": "None" } },
+      { "post": "/api/failure-modes", "body": {
+        "assetCategoryId": "{id}",
+        "name": { "en": "Belt misalignment", "ar": "انحراف السير" },
+        "effect": { "en": "The belt rubs the frame and spills material; the belt edge wears out.", "ar": "يحتك السير بالهيكل وتنسكب المواد، ويتآكل طرف السير." },
+        "causes": { "en": "Idlers out of line; uneven loading; a worn pulley.", "ar": "بكرات غير مستقيمة، أو تحميل غير متوازن، أو بكرة متآكلة." },
+        "severity": 6, "occurrence": 5, "detection": 4, "isActive": true, "failureCodeIds": [],
+        "tasks": [{ "description": { "en": "Check belt tracking and adjust the idlers", "ar": "افحص مسار السير واضبط البكرات" }, "strategy": "Inspect", "frequency": 1, "unit": "Month", "steps": [] }]
+      } }
+    ],
+    "field": "id"
+  },
+  "fmea-manual-category": {
+    "//": "The guide's own asset category (SupportEndpoints.cs); the sample manual is uploaded to it and scenarios/fmea-manual.mjs answers the reading.",
+    "create": "/api/asset-categories",
+    "as": "admin",
+    "body": { "code": "HELP-CIRC", "name": { "en": "Circulating pumps", "ar": "مضخات التدوير" }, "isActive": true },
+    "field": "id"
+  },
+  "req-submit-type": {
+    "//": "The guide's own request type (RequestTypeEndpoints.cs), chosen by its name in the request form.",
+    "create": "/api/request-types",
+    "as": "admin",
+    "body": { "code": "HELP-LEAK", "name": { "en": "Leak or spill", "ar": "تسريب أو انسكاب" }, "isActive": true, "defaultTradeId": null, "defaultPriority": null, "recipientIds": [], "autoApprove": false, "teamId": null },
+    "field": "id"
+  },
+  "req-submit-site": {
+    "//": "The Alexandria site (SampleData.cs), whose name shows under the asset in the form's list.",
+    "lookup": "/api/sites",
+    "as": "admin",
+    "where": { "code": "ALX" },
+    "pick": "first",
+    "field": "name"
+  },
+  "req-submit-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs), found in the request form by its number; no request is sent.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09114",
+      "name": { "en": "Process water pump P-101", "ar": "مضخة مياه العمليات P-101" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "assetNumber"
+  },
+  "req-review-request": {
+    "//": "A new request from the requester (WorkRequestEndpoints.cs), approved in the guide's pictures.",
+    "create": "/api/work-requests",
+    "as": "requester",
+    "body": { "title": { "en": "Workshop door does not close", "ar": "باب الورشة لا يُغلق" }, "siteId": "{site-alx}", "priority": "Medium", "type": "Corrective" },
+    "field": "id"
+  },
+  "req-follow-request": {
+    "//": "A request from the requester with one question in its thread (WorkRequestEndpoints.cs); req-follow-approved approves it.",
+    "create": "/api/work-requests",
+    "as": "requester",
+    "body": { "title": { "en": "Pump P-204 is leaking at the seal", "ar": "المضخة P-204 تسرّب من الحشوة" }, "siteId": "{site-alx}", "priority": "Medium", "type": "Corrective" },
+    "then": [{ "post": "/api/work-requests/{id}/comments", "body": { "body": { "en": "Is there a date for the repair? The floor near the pump stays wet.", "ar": "هل هناك موعد للإصلاح؟ الأرض قرب المضخة ما زالت مبتلة." } } }],
+    "field": "id"
+  },
+  "req-follow-approved": {
+    "//": "The same request, approved by the admin (WorkRequestEndpoints.cs) so it has a work order; the guide answers the requester's question.",
+    "lookup": "/api/work-requests?status=New&pageSize=100",
+    "as": "admin",
+    "where": { "id": "{req-follow-request}" },
+    "pick": "first",
+    "then": [{ "post": "/api/work-requests/{id}/approve", "body": {} }],
+    "field": "id"
   }
 }
