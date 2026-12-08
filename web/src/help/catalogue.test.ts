@@ -8,14 +8,28 @@ import modules from './modules.json';
 import paths from './paths.json';
 import type { CaptureUser, Device, GuideFile, Kind, ModuleFile, PathRole, Role } from './types';
 
+/** The folders under guides/: Help 1's `start`, `help` and `tech`, then Help 2's, each the first segment of its guides' ids (E4). */
+export const AREAS = ['start', 'help', 'tech', 'home', 'dash', 'acct', 'loc', 'map', 'asset', 'health', 'fmea', 'req', 'wo', 'wg', 'permit', 'plan', 'pm', 'inv', 'pur', 'con', 'rep', 'ppl', 'adm'] as const;
+
 /**
- * D41: the guides of Help 1 as the plan lists them. Each guide task adds its rows first (the guide-writing procedure, step 1), so it starts
- * from a failing test. `n` is the plan's number; `area` is the folder under guides/.
+ * D41: the guides as the plans list them, Help 1's rows 1–49, then Help 2's from row 50 (E5). Each guide task adds its rows first (the
+ * guide-writing procedure, step 1), so it starts from a failing test. `n` is the plan's number; `area` is the folder under guides/.
  */
 type Row = {
-  n: number; id: string; area: 'start' | 'help' | 'tech'; kind: Kind; device: Device; module: string; roles: Role[]; routes: string[];
+  n: number; id: string; area: (typeof AREAS)[number]; kind: Kind; device: Device; module: string; roles: Role[]; routes: string[];
   permissions: string[]; user: CaptureUser;
 };
+
+/** E4, E5: what a Help 2 row's guide file must be: a desktop guide of 0.44.0, without offline, filed under its id's first segment. */
+function help2Problems(row: Pick<Row, 'id'>, file: { area: string; guide: Pick<GuideFile, 'device' | 'offline' | 'since'> } | undefined): string[] {
+  if (!file) return [`${row.id}: the file is missing`];
+  const out: string[] = [];
+  if (file.guide.device !== 'desktop') out.push(`${row.id}: device is ${file.guide.device}, not desktop`);
+  if (file.guide.offline !== undefined) out.push(`${row.id}: offline is set; a desktop guide has none`);
+  if (file.guide.since !== '0.44.0') out.push(`${row.id}: since is ${file.guide.since}, not 0.44.0`);
+  if (file.area !== row.id.split('-')[0]) out.push(`${row.id}: it is in guides/${file.area}, not guides/${row.id.split('-')[0]}`);
+  return out;
+}
 
 const TECH_ROLES: Role[] = ['technician', 'storekeeper'];
 
@@ -128,8 +142,29 @@ describe('the guide catalogue (D41)', () => {
     }).toEqual(row);
   });
 
-  it('lists exactly the 49 guides of Help 1, numbered 1 to 49 in order', () => {
-    expect(CATALOGUE.map((r) => r.n)).toEqual(Array.from({ length: 49 }, (_, i) => i + 1));
+  it('numbers the rows 1..N in order, with no gap or repeat (E5)', () => {
+    expect(CATALOGUE.length).toBeGreaterThanOrEqual(49);
+    expect(CATALOGUE.map((r) => r.n)).toEqual(Array.from({ length: CATALOGUE.length }, (_, i) => i + 1));
+  });
+
+  it('files every row under one of the areas (E4)', () => {
+    for (const row of CATALOGUE) expect(AREAS, row.id).toContain(row.area);
+  });
+
+  it('keeps every Help 2 guide (row 50 on) on the desktop, without offline, since 0.44.0, under its id\'s first segment (E4)', () => {
+    expect(CATALOGUE.filter((r) => r.n >= 50).flatMap((r) => help2Problems(r, guides.get(r.id)))).toEqual([]);
+  });
+
+  it('proof: the Help 2 rule names a phone guide, an offline one, an older one and a misfiled one', () => {
+    const ok = { area: 'wo', guide: { device: 'desktop' as const, offline: undefined, since: '0.44.0' } };
+    expect(help2Problems({ id: 'wo-create' }, ok)).toEqual([]);
+    expect(help2Problems({ id: 'wo-create' }, undefined)).toEqual(['wo-create: the file is missing']);
+    expect(help2Problems({ id: 'wo-create' }, { area: 'tech', guide: { device: 'phone', offline: true, since: '0.43.0' } })).toEqual([
+      'wo-create: device is phone, not desktop',
+      'wo-create: offline is set; a desktop guide has none',
+      'wo-create: since is 0.43.0, not 0.44.0',
+      'wo-create: it is in guides/tech, not guides/wo',
+    ]);
   });
 
   it('has no guide file the catalogue does not list', () => {
@@ -144,8 +179,8 @@ describe('the guide catalogue (D41)', () => {
     for (const row of CATALOGUE) {
       const guide = guides.get(row.id)?.guide;
       if (!guide) continue;
-      if (row.n >= 6) expect({ id: row.id, device: guide.device, offline: guide.offline }).toEqual({ id: row.id, device: 'phone', offline: true });
-      else expect({ id: row.id, offline: guide.offline }).toEqual({ id: row.id, offline: undefined });
+      if (row.n >= 6 && row.n <= 49) expect({ id: row.id, device: guide.device, offline: guide.offline }).toEqual({ id: row.id, device: 'phone', offline: true });
+      else if (row.n <= 5) expect({ id: row.id, offline: guide.offline }).toEqual({ id: row.id, offline: undefined });
     }
   });
 

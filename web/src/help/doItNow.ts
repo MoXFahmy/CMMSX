@@ -3,7 +3,8 @@ import type { Guide } from './types';
 
 /**
  * D30: where Do it now goes for a record route when no record is open (the part of the route before its first parameter), with the hint
- * shown beside the button. A prefix not listed goes to itself with "Open the record first". Help 2 adds entries.
+ * shown beside the button. A prefix not listed goes to itself with "Open the record first". Help 1's entries, then Help 2's desktop record
+ * routes (E18).
  */
 export const RECORD_HINTS: Record<string, { to: string; hint: string }> = {
   '/tech/jobs': { to: '/tech', hint: 'help.hint.job' },
@@ -13,6 +14,20 @@ export const RECORD_HINTS: Record<string, { to: string; hint: string }> = {
   '/tech/nameplate': { to: '/tech/scan', hint: 'help.hint.asset' },
   '/tech/nameplate-reading': { to: '/tech/scan', hint: 'help.hint.asset' },
   '/work-orders': { to: '/work-orders', hint: 'help.hint.workOrder' },
+  '/assets': { to: '/assets', hint: 'help.hint.assetList' },
+  '/failure-modes': { to: '/failure-modes', hint: 'help.hint.category' },
+  '/work-groups': { to: '/work-groups', hint: 'help.hint.workGroup' },
+  '/permits': { to: '/permits', hint: 'help.hint.permit' },
+  '/pm/schedules': { to: '/pm/schedules', hint: 'help.hint.pmSchedule' },
+  '/pm/templates': { to: '/pm/tasks', hint: 'help.hint.template' },
+  '/inventory/parts': { to: '/inventory/parts', hint: 'help.hint.partList' },
+  '/inventory/stock-changes': { to: '/inventory/stock-levels', hint: 'help.hint.stockChange' },
+  '/purchasing/orders': { to: '/purchasing/orders', hint: 'help.hint.order' },
+  '/purchasing/requests': { to: '/purchasing/requests', hint: 'help.hint.purchaseRequest' },
+  '/contracts': { to: '/contracts', hint: 'help.hint.contract' },
+  '/dashboards': { to: '/dashboards', hint: 'help.hint.dashboard' },
+  '/reports': { to: '/reports', hint: 'help.hint.report' },
+  '/settings/security/access-reviews': { to: '/settings/security', hint: 'help.hint.accessReview' },
 };
 
 export type DoItNow =

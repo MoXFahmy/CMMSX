@@ -7,8 +7,8 @@
 export const APP_ORIGIN = 'http://localhost:8080';
 /** The instant the stack starts at (Exact values "Clock"); both manifests carry it. */
 export const FROZEN_AT = '2026-05-12T07:00:00Z';
-/** Exact values "Pictures": total ≤ 20 MB at 0.43.0; a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
-export const TOTAL_BUDGET_MB = 20;
+/** Exact values "Pictures": total ≤ 60 MB from 0.44.0 (E19; 20 MB at 0.43.0); a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
+export const TOTAL_BUDGET_MB = 60;
 export const WARN_REWRITTEN_MB = 15;
 export const STOP_REWRITTEN_MB = 40;
 /** The keep rule: fewer than 0.2 % of the pixels changed (pixelmatch threshold 0.1) keeps the old picture. */
@@ -38,17 +38,48 @@ export const USERS = {
 /** The custom role's name in each language (a role name is data: the Arabic organizations see it in Arabic). */
 export const STORE_KEEPER_ROLE = { en: 'Store keeper', ar: 'أمين المخزن' };
 
-/** A user's sign-in address: unique across the four organizations (sign-in looks the address up before it knows the organization). */
-export const emailFor = (user, org) => `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@${org}.demo-suit.test`;
+/**
+ * A user's sign-in address (carry-over 1, P21): `<name>@demo-suit-<n>.example`, n the organization's place in ORGS (1–4), so a picture
+ * shows no worker key; `.example` as the fixture addresses (E30). It must be unique across the four organizations: the server keeps one
+ * account per address in all organizations (Program.cs:39 RequireUniqueEmail; AppUser is not tenant-owned, Identity.cs:6), and sign-in
+ * looks the address up before it knows the organization.
+ */
+export function emailFor(user, org) {
+  const n = ORGS.indexOf(org) + 1;
+  if (n === 0) throw new Error(`${org} is not a capture organization.`);
+  return `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@demo-suit-${n}.example`;
+}
+
+/** E13: what the desktop store guides need (Help 2, 0.44.0), on top of what the phone's receive and count routes need. */
+const STORE_KEEPER_ADDS = ['inventory.view', 'inventory.manage', 'inventory.transact', 'purchasing.view', 'purchasing.create', 'purchasing.request',
+  'purchasing.receive', 'suppliers.manage', 'reports.view', 'dashboard.view', 'locations.view', 'assets.view', 'workorders.view'];
 
 /**
  * The Store keeper role (Task 8): the Technician role without doing or raising work, plus receiving, which the phone's receive route
  * checks (TechActions.cs:406 `po.receive`; TechEndpoints.cs:352 lists open purchase orders only with it). Counting needs
  * `inventory.transact` (TechActions.cs:450, TechEndpoints.cs:348) and the stock screen `workorders.view` (TechEndpoints.cs:365): both stay.
+ * Help 2 adds E13's list for the desktop store guides. It never holds editing work, doing it or managing users, even when the organization's
+ * Technician role does, so suggestedPath stays `storekeeper`.
  */
 export function storeKeeperPermissions(technician) {
-  const drop = new Set(['workorders.execute', 'workorders.create', 'requests.create']);
-  return [...new Set([...technician.filter((p) => !drop.has(p)), 'purchasing.receive'])].sort();
+  const drop = new Set(['workorders.execute', 'workorders.create', 'workorders.edit', 'requests.create', 'users.manage']);
+  return [...new Set([...technician.filter((p) => !drop.has(p)), ...STORE_KEEPER_ADDS])].sort();
+}
+
+/**
+ * The settings PUT that setUpOrganization makes after the sample data (Exact values "Capture organizations", F17, E42): Africa/Cairo, the
+ * organization's language, AI and maps on, and cycle counting on (the Demo Suit leaves it off, and InventoryPage.tsx then hides the Cycle
+ * counts tab). The rest stays as read, the way InventorySettings.tsx saves: the whole settings object, read, changed and written back.
+ */
+export function organizationSettings(current, lang) {
+  const s = current.settings;
+  return {
+    name: current.name,
+    settings: {
+      ...s, timeZone: 'Africa/Cairo', defaultLanguage: lang, aiEnabled: true, maps: { ...(s.maps ?? {}), on: true },
+      inventory: { ...(s.inventory ?? {}), cycleCounting: true },
+    },
+  };
 }
 
 const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -170,6 +201,69 @@ export function boxesFor(rects, crop, dpr) {
     out[anchor] = [left, top, Math.round((x1 - crop.x) * dpr) - left, Math.round((y1 - crop.y) * dpr) - top];
   }
   return out;
+}
+
+/**
+ * Picture fix 1 (M3, S13) and carry-over 7: of the fixed and sticky elements around an anchor (`barsAround` in capture.mjs), the bars that
+ * stay on the screen, as `{ y, height }`. A bar is on top (one under a dialog's overlay is not), on the screen, lower than half the screen,
+ * and at least half as wide as its box; a sticky one only while stuck to its box's top or bottom edge (`top` or `bottom` its CSS offset,
+ * null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays at the
+ * top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
+ * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop }`, viewport CSS pixels.
+ */
+export function stayingBars(candidates, vh) {
+  const near = (a, b) => Math.abs(a - b) <= 1;
+  return candidates
+    .filter((c) => {
+      if (!c.onTop || c.height <= 0 || c.height >= vh / 2 || c.y + c.height <= 0 || c.y >= vh || c.width < c.box.width / 2) return false;
+      if (c.position !== 'sticky') return true;
+      return (c.top !== null && near(c.y, c.box.top + c.top)) || (c.bottom !== null && near(c.box.bottom - (c.y + c.height), c.bottom));
+    })
+    .map((c) => ({ y: c.y, height: c.height }));
+}
+
+/**
+ * Carry-over 7: a modal dialog (Mantine 8's Modal content is role="dialog" with aria-modal), and what shows one is open or closing: it or a
+ * modal's or drawer's overlay. A Popover's dropdown (a menu, a date picker, a combobox list) is role="dialog" without aria-modal, so it is
+ * never taken for a dialog that is closing.
+ */
+export const MODAL_DIALOG = '[role="dialog"][aria-modal="true"]';
+export const OPEN_DIALOGS = `${MODAL_DIALOG}, .mantine-Modal-overlay, .mantine-Drawer-overlay`;
+
+/**
+ * Looks with `check` every `every` ms until it is true, at most `tries` waits, with a last look at the end: `{ done, ms }`, so a caller can
+ * say what really happened (carry-over 7: dialogsGone said "waited 2000 ms" both when the dialog went and when it never did). `sleep` is
+ * passed in, so the test needs no clock.
+ */
+export async function until(check, { tries, every, sleep }) {
+  for (let i = 0; ; i++) {
+    if (await check()) return { done: true, ms: i * every };
+    if (i === tries) return { done: false, ms: i * every };
+    await sleep(every);
+  }
+}
+
+/** The line dialogsGone's outcome prints before a scroll: nothing when no dialog was closing. */
+export function dialogWaitLine(label, { done, ms }) {
+  if (!done) return `${label}: a dialog was still open after ${ms} ms; scrolling anyway.`;
+  return ms > 0 ? `${label}: waited ${ms} ms for a closing dialog to go before scrolling.` : null;
+}
+
+/**
+ * Waits until `read` gives the same mark on `looks` looks in a row after the first, `every` ms apart, at most `tries` looks: `{ still, ms }`.
+ * layoutStill uses it (three looks 100 ms apart, at most 5 s) and says when the page never stood still (carry-over 7).
+ */
+export async function untilSteady(read, { tries, every, sleep, looks = 2 }) {
+  let last = await read();
+  let same = 0;
+  let i = 0;
+  for (; i < tries && same < looks; i++) {
+    await sleep(every);
+    const now = await read();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+  return { still: same >= looks, ms: i * every };
 }
 
 /**

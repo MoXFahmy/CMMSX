@@ -149,13 +149,14 @@ test('keepDecision: equal sha or < 0.2 % changed keeps the old picture', () => {
   assert.equal(lib.keepDecision(undefined, old, null), 'add');
 });
 
-test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 20 MB in all', () => {
+test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 60 MB in all (E19)', () => {
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 16, totalMB: 10, allowChurn: false }), { warn: true, stop: false, over: false });
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: false }), { warn: true, stop: true, over: false });
   assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: true }), { warn: true, stop: false, over: false });
-  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 1, totalMB: 21, allowChurn: false }), { warn: false, stop: false, over: true });
-  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 20, allowChurn: false }), { warn: false, stop: false, over: false });
-  assert.equal(lib.TOTAL_BUDGET_MB, 20);
+  assert.equal(lib.budgetCheck({ rewrittenMB: 0, totalMB: 59, allowChurn: false }).over, false);
+  assert.equal(lib.budgetCheck({ rewrittenMB: 0, totalMB: 61, allowChurn: false }).over, true);
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 60, allowChurn: false }), { warn: false, stop: false, over: false });
+  assert.equal(lib.TOTAL_BUDGET_MB, 60);
 });
 
 test('requestRule (D14): the app, the recorded map hosts, everything else aborted', () => {
@@ -477,11 +478,122 @@ test('users and the Store keeper role', () => {
   assert.deepEqual(Object.keys(lib.USERS), ['admin', 'engineer', 'technician', 'storekeeper', 'requester']);
   assert.equal(lib.USERS.technician.name, 'Ahmed Hassan');
   assert.equal(lib.USERS.technician.person.code, 'T001');
-  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@ar-2.demo-suit.test');
+  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@demo-suit-4.example');
   const tech = ['dashboard.view', 'requests.create', 'workorders.view', 'workorders.create', 'workorders.execute', 'inventory.view', 'inventory.transact'];
-  assert.deepEqual(lib.storeKeeperPermissions(tech), ['dashboard.view', 'inventory.transact', 'inventory.view', 'purchasing.receive', 'workorders.view']);
+  assert.deepEqual(lib.storeKeeperPermissions(tech), [
+    'assets.view', 'dashboard.view', 'inventory.manage', 'inventory.transact', 'inventory.view', 'locations.view', 'purchasing.create', 'purchasing.receive',
+    'purchasing.request', 'purchasing.view', 'reports.view', 'suppliers.manage', 'workorders.view',
+  ]);
   assert.deepEqual(lib.ORGS, ['en-1', 'en-2', 'ar-1', 'ar-2']);
   assert.equal(lib.orgLang('ar-2'), 'ar');
+});
+
+test('the Store keeper role holds what the desktop store guides need, and never doing work or managing users (E13)', () => {
+  // The default Technician role (TenantProvisioning.cs), and one an organization widened with editing and user management.
+  const technician = ['dashboard.view', 'locations.view', 'assets.view', 'people.view', 'requests.view', 'requests.create', 'workorders.view', 'workorders.create',
+    'workorders.execute', 'pm.view', 'meters.record', 'inventory.view', 'inventory.transact', 'purchasing.request', 'contracts.view', 'assets.nameplate'];
+  for (const tech of [technician, [...technician, 'workorders.edit', 'users.manage']]) {
+    const keeper = lib.storeKeeperPermissions(tech);
+    for (const p of ['inventory.view', 'inventory.manage', 'inventory.transact', 'purchasing.view', 'purchasing.create', 'purchasing.request', 'purchasing.receive',
+      'suppliers.manage', 'reports.view', 'dashboard.view', 'locations.view', 'assets.view', 'workorders.view']) assert.ok(keeper.includes(p), `holds ${p}`);
+    for (const p of ['workorders.edit', 'workorders.execute', 'workorders.create', 'requests.create', 'users.manage']) assert.ok(!keeper.includes(p), `never ${p}`);
+    assert.deepEqual(keeper, [...new Set(keeper)].sort(), 'sorted, once each');
+  }
+});
+
+test('emailFor (carry-over 1, P21): a neutral address per organization, no worker key, unique across the four organizations', () => {
+  const all = lib.ORGS.flatMap((org) => Object.keys(lib.USERS).map((user) => lib.emailFor(user, org)));
+  assert.equal(all.length, 20);
+  assert.equal(new Set(all).size, 20, 'unique across the organizations: the server keeps one account per address (Program.cs RequireUniqueEmail)');
+  for (const address of all) {
+    assert.match(address, /^[a-z]+\.[a-z]+@demo-suit-[1-4]\.example$/);
+    for (const org of lib.ORGS) assert.ok(!address.includes(org), `${address} names the worker key ${org}`);
+  }
+  assert.deepEqual(lib.ORGS.map((org) => lib.emailFor('admin', org)), [
+    'nadia.farouk@demo-suit-1.example', 'nadia.farouk@demo-suit-2.example', 'nadia.farouk@demo-suit-3.example', 'nadia.farouk@demo-suit-4.example',
+  ]);
+  assert.throws(() => lib.emailFor('admin', 'en-9'), { message: 'en-9 is not a capture organization.' });
+});
+
+test('organizationSettings (E42): the settings PUT after the sample data turns cycle counting on and keeps the rest', () => {
+  const current = {
+    name: 'Demo Suit',
+    settings: {
+      timeZone: 'UTC', defaultLanguage: 'en', aiEnabled: false, currency: 'EGP', maps: { on: false, style: 'liberty' },
+      inventory: { cycleCounting: false, abcShareA: 80, dailyLines: {} },
+    },
+  };
+  const body = lib.organizationSettings(current, 'ar');
+  assert.deepEqual(body, {
+    name: 'Demo Suit',
+    settings: {
+      timeZone: 'Africa/Cairo', defaultLanguage: 'ar', aiEnabled: true, currency: 'EGP', maps: { on: true, style: 'liberty' },
+      inventory: { cycleCounting: true, abcShareA: 80, dailyLines: {} },
+    },
+  });
+  assert.equal(current.settings.inventory.cycleCounting, false, 'the settings read are not changed in place');
+  // Settings without maps or inventory yet (a new organization's defaults are filled by the server).
+  assert.deepEqual(lib.organizationSettings({ name: 'Demo Suit', settings: {} }, 'en').settings,
+    { timeZone: 'Africa/Cairo', defaultLanguage: 'en', aiEnabled: true, maps: { on: true }, inventory: { cycleCounting: true } });
+  assert.match(source('capture.mjs'), /admin\.api\.put\('\/api\/settings', lib\.organizationSettings\(/, 'capture.mjs sends this body');
+});
+
+test('until (carry-over 7, dialogsGone): its real outcome, gone in time or still there at the end', async () => {
+  const waits = [];
+  const sleep = async (ms) => { waits.push(ms); };
+  let looks = 0;
+  assert.deepEqual(await lib.until(async () => ++looks >= 4, { tries: 20, every: 100, sleep }), { done: true, ms: 300 });
+  assert.deepEqual(waits, [100, 100, 100]);
+  assert.deepEqual(await lib.until(async () => true, { tries: 20, every: 100, sleep }), { done: true, ms: 0 });
+  looks = 0;
+  assert.deepEqual(await lib.until(async () => { looks++; return false; }, { tries: 20, every: 100, sleep }), { done: false, ms: 2000 });
+  assert.equal(looks, 21, 'a last look at 2000 ms');
+});
+
+test('dialogWaitLine (carry-over 7): says whether the closing dialog went, and nothing when there was none', () => {
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: true, ms: 0 }), null);
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: true, ms: 300 }), 'tech-x shot a action 2: waited 300 ms for a closing dialog to go before scrolling.');
+  assert.equal(lib.dialogWaitLine('tech-x shot a action 2', { done: false, ms: 2000 }), 'tech-x shot a action 2: a dialog was still open after 2000 ms; scrolling anyway.');
+});
+
+test('OPEN_DIALOGS (carry-over 7): modal dialogs and their overlays, never a popover', () => {
+  // Mantine 8: a Modal's content is role="dialog" aria-modal; a Popover's dropdown (menus, date pickers, comboboxes) is role="dialog" alone.
+  assert.equal(lib.MODAL_DIALOG, '[role="dialog"][aria-modal="true"]');
+  const parts = lib.OPEN_DIALOGS.split(',').map((s) => s.trim());
+  assert.deepEqual(parts, [lib.MODAL_DIALOG, '.mantine-Modal-overlay', '.mantine-Drawer-overlay']);
+  for (const p of parts) if (p.includes('role="dialog"')) assert.ok(p.includes('[aria-modal="true"]'), `${p} would match a popover`);
+});
+
+test('untilSteady (carry-over 7, layoutStill): three equal looks 100 ms apart, or says it gave up', async () => {
+  const sleep = async () => {};
+  const marks = (list) => { let i = 0; return async () => list[Math.min(i++, list.length - 1)]; };
+  assert.deepEqual(await lib.untilSteady(marks(['a', 'a', 'a']), { tries: 50, every: 100, sleep }), { still: true, ms: 200 });
+  assert.deepEqual(await lib.untilSteady(marks(['a', 'b', 'b', 'c', 'c', 'c']), { tries: 50, every: 100, sleep }), { still: true, ms: 500 });
+  let n = 0;
+  assert.deepEqual(await lib.untilSteady(async () => n++, { tries: 50, every: 100, sleep }), { still: false, ms: 5000 });
+});
+
+test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and sticky ones stuck to their own scroll box', () => {
+  const view = { top: 0, bottom: 780, width: 360 };
+  const bar = (over) => ({ position: 'fixed', top: null, bottom: null, y: 0, height: 56, width: 360, box: view, onTop: true, ...over });
+  // The phone: a fixed header, a bar stuck to the bottom of the screen and a tab strip stuck to its top (no scroll box: the box is the screen).
+  assert.deepEqual(lib.stayingBars([bar({}), bar({ position: 'sticky', bottom: 0, y: 716, height: 64 }), bar({ position: 'sticky', top: 0, y: 0, height: 40 })], 780),
+    [{ y: 0, height: 56 }, { y: 716, height: 64 }, { y: 0, height: 40 }]);
+  // Not bars: under a dialog's overlay, a sticky one not stuck (or with top: auto), too narrow, too tall, off the screen, no height.
+  assert.deepEqual(lib.stayingBars([
+    bar({ onTop: false }), bar({ position: 'sticky', top: 0, y: 300 }), bar({ position: 'sticky', y: 0 }), bar({ width: 170 }), bar({ height: 390 }),
+    bar({ y: 790 }), bar({ y: -60 }), bar({ height: 0 }),
+  ], 780), []);
+  // The desktop: a modal 620 px wide scrolls inside its own box (y 60 to 740); its sticky header stays at the box's top edge. It is a bar,
+  // though narrower than half the 1280 px screen and 60 px below the screen's top. Stuck at the box's bottom counts too.
+  const modal = { top: 60, bottom: 740, width: 620 };
+  assert.deepEqual(lib.stayingBars([
+    bar({ position: 'sticky', top: 0, y: 60, height: 60, width: 620, box: modal }),
+    bar({ position: 'sticky', bottom: 0, y: 676, height: 64, width: 620, box: modal }),
+    bar({ position: 'sticky', top: 0, y: 200, height: 60, width: 620, box: modal }),
+  ], 800), [{ y: 60, height: 60 }, { y: 676, height: 64 }]);
+  // A fixed bar's box is the screen: a 620 px toast on a 1280 px screen is no bar.
+  assert.deepEqual(lib.stayingBars([bar({ width: 620, box: { top: 0, bottom: 800, width: 1280 } })], 800), []);
 });
 
 test('signaturePath: a fixed stroke inside the pad', () => {

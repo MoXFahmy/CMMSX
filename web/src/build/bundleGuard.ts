@@ -22,8 +22,8 @@ const isMapChunk = (c: GuardChunk) => baseName(c.fileName).includes('maplibre') 
 const isMapPage = (c: GuardChunk) => baseName(c.fileName).startsWith('MapPage') || c.modules.some((m) => /\/pages\/map\/MapPage\.tsx?$/.test(m.split('\\').join('/')));
 const kB = (bytes: number) => Math.round(bytes / 1000);
 
-/** The help budgets in KB of gzip, 1 KB = 1024 bytes (F23); Help 2 (0.44.0) raises languageKb to 110. */
-export const HELP_BUDGETS = { codeKb: 25, languageKb: 40 } as const;
+/** The help budgets in KB of gzip, 1 KB = 1024 bytes (F23); languageKb is 110 from Help 2, 0.44.0 (E19). */
+export const HELP_BUDGETS = { codeKb: 25, languageKb: 110 } as const;
 const KiB = 1024;
 const LANGUAGE_MODULES = { en: '\0virtual:cmx-help/en', ar: '\0virtual:cmx-help/ar' } as const;
 const LANGUAGE_NAMES = { en: 'English', ar: 'Arabic' } as const;

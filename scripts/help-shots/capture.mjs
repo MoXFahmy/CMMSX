@@ -231,8 +231,9 @@ const employeeInput = (e) => ({
 
 /**
  * One capture organization (Exact values "Capture organizations"): "Demo Suit" signed up and confirmed, the sample data, Africa/Cairo and
- * the language, AI and maps on (F17), the five users with random passwords, the Store keeper role, the people linked to their users (B12),
- * and the administrator's two-step reminder marked seen (B15). Returns the users, each with an open API session.
+ * the language, AI, maps and cycle counting on (F17; cycle counting for Help 2's stock guides, lib.organizationSettings), the five users
+ * with random passwords, the Store keeper role, the people linked to their users (B12), and the administrator's two-step reminder marked
+ * seen (B15). Returns the users, each with an open API session.
  */
 async function setUpOrganization(org, lang) {
   const users = {};
@@ -253,10 +254,7 @@ async function setUpOrganization(org, lang) {
 
   await admin.api.post('/api/settings/sample-data', undefined, 300_000);
   const current = await admin.api.get('/api/settings');
-  await admin.api.put('/api/settings', {
-    name: current.name,
-    settings: { ...current.settings, timeZone: 'Africa/Cairo', defaultLanguage: lang, aiEnabled: true, maps: { ...(current.settings.maps ?? {}), on: true } },
-  });
+  await admin.api.put('/api/settings', lib.organizationSettings(current, lang));
 
   const roles = await admin.api.get('/api/roles');
   const role = (name) => roles.find((r) => r.name === name) ?? (() => { throw new RunError(`${org}: there is no role ${name}.`); })();
@@ -484,30 +482,42 @@ async function visibleRect(page, anchor, message) {
 }
 
 /**
- * Picture fix 1 (M3, S13): runs in the page on an anchor's element. Its rect, and the bars that stay on the screen around it: fixed, or
- * sticky and stuck, at least half the screen wide and under half its high, on the screen and on top (a bar under a dialog's overlay is
- * not), and neither holding the element nor held by it (a tab's own bar is no bar to it). Viewport CSS pixels.
+ * Picture fix 1 (M3, S13) and carry-over 7: runs in the page on an anchor's element. Its rect, and the fixed and sticky elements around it
+ * that could be bars staying on the screen, neither holding the element nor held by it (a tab's own bar is no bar to it), as candidates for
+ * lib.stayingBars, which decides. A sticky element's box is its scroll box (a modal's body, say), else the screen; `onTop` is whether the
+ * element is on top at its middle (a bar under a dialog's overlay is not). Viewport CSS pixels.
  */
 function barsAround(el) {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const bars = [];
+  const screen = { top: 0, bottom: vh, width: vw };
+  const offset = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+  const scrollBox = (b) => {
+    for (let s = b.parentElement; s && s !== document.body && s !== document.documentElement; s = s.parentElement) {
+      if (/(auto|scroll|overlay|hidden)/.test(getComputedStyle(s).overflowY)) { const r = s.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; }
+    }
+    return screen;
+  };
+  const candidates = [];
   for (const b of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(b);
     if ((cs.position !== 'fixed' && cs.position !== 'sticky') || cs.visibility === 'hidden' || b.contains(el) || el.contains(b)) continue;
     const r = b.getBoundingClientRect();
-    if (r.width < vw / 2 || r.height <= 0 || r.height >= vh / 2 || r.bottom <= 0 || r.top >= vh) continue;
-    if (cs.position === 'sticky') {
-      const top = parseFloat(cs.top);
-      const bottom = parseFloat(cs.bottom);
-      if (!(Math.abs(r.top - top) <= 1 || Math.abs(vh - r.bottom - bottom) <= 1)) continue;
-    }
+    if (r.width <= 0 || r.height <= 0) continue;
     const hit = document.elementFromPoint(Math.min(Math.max(r.left + r.width / 2, 0), vw - 1), Math.min(Math.max(r.top + r.height / 2, 0), vh - 1));
-    if (!hit || !b.contains(hit)) continue;
-    bars.push({ y: r.top, height: r.height });
+    candidates.push({
+      position: cs.position, top: offset(cs.top), bottom: offset(cs.bottom), y: r.top, height: r.height, width: r.width,
+      box: cs.position === 'sticky' ? scrollBox(b) : screen, onTop: !!hit && b.contains(hit),
+    });
   }
   const r = el.getBoundingClientRect();
-  return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, bars, vh };
+  return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, candidates, vh };
+}
+
+/** An anchor's rect and the bars that stay on the screen around it (barsAround in the page, lib.stayingBars here). */
+async function around(loc) {
+  const { rect, candidates, vh } = await loc.evaluate(barsAround);
+  return { rect, bars: lib.stayingBars(candidates, vh), vh };
 }
 
 /** Scrolls the element's own scroll box (else the page) down by `dy` CSS pixels; false when it could not move. Runs in the page. */
@@ -521,32 +531,30 @@ function scrollBoxBy(el, dy) {
 }
 
 /**
- * Before a `scroll` to an anchor outside any dialog: waits up to 2 s for a dialog that is closing to go (picture fix 1). A bar under a
- * dialog's overlay is no bar (barsAround), so a scroll right after a modal's Save, while its overlay was still fading out, put
- * tech-add-steps' checklist under the header. Returns how long it waited, in ms.
+ * Before a `scroll` to an anchor outside any modal dialog: waits up to 2 s for one that is closing to go (picture fix 1), and says what
+ * happened (carry-over 7: it said "waited 2000 ms" also when the dialog never went). A bar under a dialog's overlay is no bar (barsAround),
+ * so a scroll right after a modal's Save, while its overlay was still fading out, put tech-add-steps' checklist under the header. An open
+ * menu or date picker (a Popover, role="dialog" without aria-modal) is not waited for (lib.MODAL_DIALOG).
  */
-async function dialogsGone(target) {
-  for (let i = 0; i < 20; i++) {
-    const open = await target.evaluate((el) => {
-      if (el.closest('[role="dialog"]')) return false;
-      return [...document.querySelectorAll('[role="dialog"], .mantine-Modal-overlay, .mantine-Drawer-overlay')].some((d) => d.getClientRects().length > 0);
-    });
-    if (!open) return i * 100;
-    await sleep(100);
-  }
-  return 2000;
+async function dialogsGone(target, label) {
+  const outcome = await lib.until(() => target.evaluate((el, [modal, open]) => {
+    if (el.closest(modal)) return true;
+    return ![...document.querySelectorAll(open)].some((d) => d.getClientRects().length > 0);
+  }, [lib.MODAL_DIALOG, lib.OPEN_DIALOGS]), { tries: 20, every: 100, sleep });
+  const line = lib.dialogWaitLine(label, outcome);
+  if (line) say(line);
 }
 
 /**
  * The `scroll` action: into view, then clear of the bars that stay on the screen (picture fix 1, M3), so the control is not hidden under
- * the phone's header or its Pause / Finish bar. A few rounds, as a bar can come or go with the scrolling; at the page's end it stops.
+ * the phone's header or its Pause / Finish bar, or under a modal's sticky header. A few rounds, as a bar can come or go with the scrolling;
+ * at the page's end it stops.
  */
 async function scrollClear(target, label) {
-  const waited = await dialogsGone(target);
-  if (waited) say(`${label}: waited ${waited} ms for a closing dialog to go before scrolling.`);
+  await dialogsGone(target, label);
   await target.scrollIntoViewIfNeeded();
   for (let round = 0; round < 3; round++) {
-    const { rect, bars, vh } = await target.evaluate(barsAround);
+    const { rect, bars, vh } = await around(target);
     const dy = Math.round(lib.scrollIntoBand(rect, lib.freeBand(bars, vh)));
     if (dy === 0 || !(await target.evaluate(scrollBoxBy, dy))) return;
   }
@@ -558,7 +566,7 @@ async function scrollClear(target, label) {
  */
 async function stepRect(g, step, anchor) {
   await visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
-  const { rect, bars, vh } = await g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first().evaluate(barsAround);
+  const { rect, bars, vh } = await around(g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first());
   const clear = lib.clearOfBars(rect, lib.freeBand(bars, vh));
   if (!clear) throw new RunError(`${g.guide.id} step ${step}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`);
   return clear;
@@ -799,7 +807,7 @@ async function settle(g, label) {
   await g.page.evaluate(() => document.fonts.ready.then(() => undefined));
   await g.session.net.idle(label);
   await sleep(150);
-  await layoutStill(g.page);
+  await layoutStill(g.page, label);
 }
 
 /**
@@ -815,16 +823,13 @@ function layoutMark(page) {
   });
 }
 
-/** Waits until the page has stood still for three looks 100 ms apart (at most 5 s; then the shot's own check below catches a move). */
-async function layoutStill(page) {
-  let last = await layoutMark(page);
-  let same = 0;
-  for (let i = 0; i < 50 && same < 2; i++) {
-    await sleep(100);
-    const now = await layoutMark(page);
-    same = now === last ? same + 1 : 0;
-    last = now;
-  }
+/**
+ * Waits until the page has stood still for three looks 100 ms apart, at most 5 s; then it says so and goes on (carry-over 7: it gave up
+ * silently), and the shot's own check (takeShot) catches a move.
+ */
+async function layoutStill(page, label) {
+  const { still } = await lib.untilSteady(() => layoutMark(page), { tries: 50, every: 100, sleep });
+  if (!still) say(`${label}: the page did not stand still within 5 s; going on (the check around the picture catches a move).`);
 }
 
 /** The crop in viewport CSS pixels: the screen, the main area, the drawer, the modal, or an anchor's card plus 24 px (D37). */
@@ -866,7 +871,7 @@ async function takeShot(run, g, shot) {
     }
     if (attempt === 3) throw new RunError(`${id}: the page kept moving while the picture was taken (scroll, height, viewport: ${before} → ${after}).`);
     say(`${id}: the page moved while it was taken (${before} → ${after}); taking it again.`);
-    await layoutStill(g.page);
+    await layoutStill(g.page, id);
   }
 }
 

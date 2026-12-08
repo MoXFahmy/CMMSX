@@ -12,6 +12,7 @@ import { ApiKeysSettings } from './ApiKeysSettings';
 import { DevicesSettings } from './DevicesSettings';
 import { MapsSettings } from './MapsSettings';
 import { organizationBody, takeSaved } from './organizationBody';
+import { settingsTabRedirect } from './settingsTab';
 import { ServiceAccountModal } from './ServiceAccountModal';
 import { AccessAfterSave, removesLastDeletedPlace } from './userAccess';
 import { useEffect, useRef, useState } from 'react';
@@ -20,7 +21,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { modals } from '@mantine/modals';
 import { useForm, type UseFormReturnType } from '@mantine/form';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ChecklistsCard } from '@/pages/assets/AssetChecklists';
 import { DataTable } from 'mantine-datatable';
@@ -109,6 +110,8 @@ export function SettingsPage() {
     { value: 'import', label: t('settings.import'), show: can(P.settingsManage) },
     { value: 'ai-usage', label: t('ai.usageTab'), show: can(P.settingsManage) },
   ].filter((x) => x.show);
+  const redirect = settingsTabRedirect(sub, tabs.map((x) => x.value));
+  if (redirect) return <Navigate to={redirect} replace />;
   const current = tabs.some((x) => x.value === sub) ? sub! : 'organization';
   return (
     <>

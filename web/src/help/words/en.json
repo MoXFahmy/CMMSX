@@ -43,7 +43,21 @@
     "count": "Open the count list first",
     "asset": "Open the asset first",
     "workOrder": "Open a work order first",
-    "record": "Open the record first"
+    "record": "Open the record first",
+    "assetList": "Open an asset first.",
+    "category": "Open an asset category first.",
+    "workGroup": "Open a work group first.",
+    "permit": "Open a permit first.",
+    "pmSchedule": "Open a PM schedule first.",
+    "template": "Open a work template first.",
+    "partList": "Open a part first.",
+    "stockChange": "Open a stock change first.",
+    "order": "Open a purchase order first.",
+    "purchaseRequest": "Open a purchase request first.",
+    "contract": "Open a contract first.",
+    "dashboard": "Open a dashboard first.",
+    "report": "Open a report first.",
+    "accessReview": "Open an access review first."
   },
   "device": {
     "phone": "Phone",
