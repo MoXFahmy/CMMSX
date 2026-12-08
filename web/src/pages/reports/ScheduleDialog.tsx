@@ -57,24 +57,24 @@ export function ScheduleDialog({ opened, onClose, target, schedule }:
           </Stack>
           <Group grow align="flex-start">
             {draft.frequency === 'Weekly' && (
-              <Select label={t('rep.schedule.day')} data={WEEKDAYS.map((d) => ({ value: d, label: t(`pm.days.${d}`) }))} value={draft.dayOfWeek}
+              <Select data-help="rep.schedule.day" label={t('rep.schedule.day')} data={WEEKDAYS.map((d) => ({ value: d, label: t(`pm.days.${d}`) }))} value={draft.dayOfWeek}
                 onChange={(v) => set({ dayOfWeek: (v as Weekday | null) ?? null })} allowDeselect={false} />
             )}
             {draft.frequency === 'Monthly' && (
               <NumberInput label={t('rep.schedule.dayOfMonth')} description={t('rep.schedule.dayOfMonthHint')} min={1} max={LAST_DAY_OF_MONTH} allowDecimal={false}
                 value={draft.dayOfMonth ?? ''} onChange={(v) => set({ dayOfMonth: typeof v === 'number' ? v : null })} />
             )}
-            <Select label={t('rep.schedule.hour')} description={t('rep.schedule.zoneHint')} data={HOURS} value={String(draft.hour)}
+            <Select data-help="rep.schedule.hour" label={t('rep.schedule.hour')} description={t('rep.schedule.zoneHint')} data={HOURS} value={String(draft.hour)}
               onChange={(v) => set({ hour: v === null ? draft.hour : Number(v) })} allowDeselect={false} />
           </Group>
-          <MultiSelect label={t('rep.schedule.recipients')} description={t('rep.schedule.recipientsHint')} data={recipientOptions(people ?? [])}
+          <MultiSelect data-help="rep.schedule.recipients" label={t('rep.schedule.recipients')} description={t('rep.schedule.recipientsHint')} data={recipientOptions(people ?? [])}
             value={draft.recipientUserIds} onChange={(ids) => set({ recipientUserIds: ids })} searchable clearable maxValues={MAX_RECIPIENTS} />
           <Switch label={t('rep.schedule.active')} checked={draft.active} onChange={(e) => set({ active: e.currentTarget.checked })} />
           <Text fz="sm" c="dimmed">{describe(draft, t)}</Text>
           {tried && problem && <Text fz="sm" c="red">{t(problem, { max: MAX_RECIPIENTS })}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>
+            <Button data-help="rep.schedule.save" type="submit" loading={save.isPending}>{t('common.save')}</Button>
           </Group>
         </Stack>
       </form>

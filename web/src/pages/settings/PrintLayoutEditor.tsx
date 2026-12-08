@@ -121,7 +121,7 @@ export function PrintLayoutEditor({ initial, onClose }: { initial: PrintLayout; 
   };
 
   return (
-    <Modal opened onClose={onClose} size="90rem" title={l.id ? t('print.editLayout') : t('print.newLayout')}>
+    <Modal data-help="settings.print.editor" opened onClose={onClose} size="90rem" title={l.id ? t('print.editLayout') : t('print.newLayout')}>
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 6 }}>
           <Stack gap="sm">
@@ -185,7 +185,7 @@ export function PrintLayoutEditor({ initial, onClose }: { initial: PrintLayout; 
             )}
             <Group justify="flex-end" mt="sm">
               <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-              <Button onClick={() => void save()} loading={saving} disabled={!l.name.trim()}>{t('common.save')}</Button>
+              <Button data-help="settings.print.save" onClick={() => void save()} loading={saving} disabled={!l.name.trim()}>{t('common.save')}</Button>
             </Group>
           </Stack>
         </Grid.Col>

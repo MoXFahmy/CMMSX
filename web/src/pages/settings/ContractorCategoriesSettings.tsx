@@ -40,7 +40,7 @@ export function ContractorCategoriesSettings({ editable }: { editable: boolean }
     <Card>
       <Group justify="space-between" mb="xs">
         <div><Title order={5}>{t('contractorCategories.title')}</Title><Text fz="sm" c="dimmed">{t('contractorCategories.hint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('contractorCategories.new')}</Button>}
+        {editable && <Button data-help="settings.contractor-categories.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('contractorCategories.new')}</Button>}
       </Group>
       <Table striped>
         <Table.Thead><Table.Tr><Table.Th>{t('common.code')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th ta="end">{t('contractorCategories.defaultRate')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
@@ -66,7 +66,7 @@ export function ContractorCategoriesSettings({ editable }: { editable: boolean }
           <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
           <NumberInput label={t('contractorCategories.defaultRate')} description={t('contractorCategories.rateHint', { currency })} min={0} decimalScale={2} {...form.getInputProps('defaultRate')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.contractor-categories.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

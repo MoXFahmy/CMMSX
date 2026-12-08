@@ -68,17 +68,17 @@ export function BudgetsPage() {
     <>
       <PageHeader crumbs={[{ label: t('rep.title'), to: '/reports' }, { label: t('budgets.title') }]} title={t('budgets.title')} subtitle={t('budgets.subtitle', { currency })}
         actions={<>
-          <NumberInput aria-label={t('rep.year')} w={110} min={2000} max={2100} value={year} onChange={(v) => changeYear(Number(v))} />
-          <Button variant="default" leftSection={<IconChartBar size={16} />} component={Link} to="/reports/budget-vs-actual">{t('budgets.againstActual')}</Button>
-          {editable && <Button leftSection={<IconDeviceFloppy size={16} />} disabled={!dirty} loading={saving} onClick={save}>{t('common.save')}</Button>}
+          <NumberInput data-help="rep.budgets.year" aria-label={t('rep.year')} w={110} min={2000} max={2100} value={year} onChange={(v) => changeYear(Number(v))} />
+          <Button data-help="rep.budgets.actual" variant="default" leftSection={<IconChartBar size={16} />} component={Link} to="/reports/budget-vs-actual">{t('budgets.againstActual')}</Button>
+          {editable && <Button data-help="rep.budgets.save" leftSection={<IconDeviceFloppy size={16} />} disabled={!dirty} loading={saving} onClick={save}>{t('common.save')}</Button>}
         </>} />
       {error && <Alert color="red" mb="md">{(error as Error).message}</Alert>}
       {isLoading && <Center h={200}><Loader /></Center>}
       {data && rows.length === 0 && (
-        <Alert color="gray" variant="light">{t('budgets.noCostCentres')} {can(P.woView) && <Anchor component={Link} to="/settings/cost-centres" fz="sm">{t('costCentres.title')}</Anchor>}</Alert>
+        <Alert color="gray" variant="light">{t('budgets.noCostCentres')} {can(P.woView) && <Anchor data-help="rep.budgets.cost-centres" component={Link} to="/settings/cost-centres" fz="sm">{t('costCentres.title')}</Anchor>}</Alert>
       )}
       {data && rows.length > 0 && (
-        <Card p={0}>
+        <Card data-help="rep.budgets.grid" p={0}>
           <Text fz="sm" c="dimmed" p="sm">{t('budgets.hint')}</Text>
           <Table.ScrollContainer minWidth={1400}>
             <Table striped withColumnBorders verticalSpacing={4} horizontalSpacing={6}>

@@ -7,6 +7,7 @@ import { IconCopy, IconEdit, IconTrash } from '@tabler/icons-react';
 import { del, get } from '@/api/client';
 import { confirmDelete } from '@/components/confirm';
 import { notifyError } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { copyLayout } from '@/print/editor';
 import { builtInLayout, type Paper, type PrintLayout } from '@/print/layouts';
 import { PrintLayoutEditor } from './PrintLayoutEditor';
@@ -29,10 +30,10 @@ function PaperLayouts({ paper, onEdit }: { paper: Paper; onEdit: (l: PrintLayout
       { accessor: 'siteName', title: t('print.site'), render: (l) => l.siteName ?? '' },
       { accessor: 'kindKey', title: t(`print.kindLabel.${paper}`), render: kindText },
       { accessor: 'paperSize', title: paper === 'labels' ? t('print.labelSize') : t('print.paperSize'), render: (l) => (paper === 'labels' ? t(`print.sizes.${l.labelSize ?? 'a4-3x8'}`) : l.paperSize ?? 'A4') },
-      { accessor: 'actions', title: '', width: 150, render: (l) => (
+      { accessor: 'actions', title: '', width: 150, render: (l, i) => (
         <Group gap={4} justify="flex-end" wrap="nowrap">
           <Button size="compact-xs" variant="subtle" leftSection={<IconCopy size={12} />} onClick={() => onEdit(copyLayout(l, l.id === builtIn.id ? t('print.newLayoutName') : `${l.name} (2)`))}>{t('print.copy')}</Button>
-          {l.id !== builtIn.id && <ActionIcon variant="subtle" onClick={() => onEdit(l)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>}
+          {l.id !== builtIn.id && <ActionIcon {...helpFirst(i - 1, 'settings.print.first')} variant="subtle" onClick={() => onEdit(l)} aria-label={t('common.edit')}><IconEdit size={16} /></ActionIcon>}
           {l.id !== builtIn.id && <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')}
             onClick={() => confirmDelete(l.name, async () => { try { await del(`/print-layouts/${l.id}`); await qc.invalidateQueries({ queryKey: ['print-layouts'] }); } catch (e) { notifyError(e); } })}>
             <IconTrash size={16} /></ActionIcon>}

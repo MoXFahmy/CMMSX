@@ -45,7 +45,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
       <Group justify="space-between" p="md">
         <Text c="dimmed" fz="sm" maw={620}>{t('qual.crew.hint')}</Text>
         {editable && <Group gap="xs"><TranslateButton list="crew-types" refresh={[['crew-types']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.crew.new')}</Button></Group>}
+          <Button data-help="ppl.crew-types.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('qual.crew.new')}</Button></Group>}
       </Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover
         rowClassName={() => (editable ? 'clickable-row' : '')} onRowClick={({ record }) => editable && open(record)}
@@ -76,7 +76,7 @@ export function CrewTypesTab({ editable }: { editable: boolean }) {
             {editing ? <Button variant="subtle" color="red" onClick={() => confirmDelete(qualificationName(editing), async () => {
               try { await del(`/crew-types/${editing.id}`); await refresh(); m.close(); } catch (e) { notifyError(e); }
             })}>{t('common.delete')}</Button> : <span />}
-            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+            <Group><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.crew-type.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
           </Group>
         </Stack></form>
       </Modal>}

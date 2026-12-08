@@ -90,7 +90,7 @@ export function HealthSettingsView({ draft, errors, busy, outcome, onChange, onS
         {errors.weights && <Text fz="sm" c="red" mt="xs" role="alert">{errors.weights}</Text>}
       </Card>
 
-      <Card>
+      <Card data-help="settings.health.matrix">
         <Group justify="space-between" align="flex-start" wrap="wrap" mb="xs">
           <div>
             <Title order={5}>{t('healthSettings.matrixTitle')}</Title>
@@ -153,7 +153,7 @@ export function HealthSettingsView({ draft, errors, busy, outcome, onChange, onS
           <Button variant="default" onClick={onRecalculate} loading={busy === 'run'} disabled={busy === 'save'}>{t('healthSettings.recalculate')}</Button>
           <Text fz="xs" c="dimmed" maw={360}>{t('healthSettings.recalculateHint')}</Text>
         </Stack>
-        <Button onClick={onSave} loading={busy === 'save'} disabled={busy === 'run'}>{t('common.save')}</Button>
+        <Button data-help="settings.health.save" onClick={onSave} loading={busy === 'save'} disabled={busy === 'run'}>{t('common.save')}</Button>
       </Group>
     </Stack>
   );

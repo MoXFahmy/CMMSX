@@ -43,7 +43,7 @@ export function TwoStepRule({ editable }: { editable: boolean }) {
   const row = last?.[0];
   const counts = dirty ? preview : data;
   return (
-    <Card><Stack>
+    <Card data-help="settings.security.two-step"><Stack>
       <Title order={5}>{t('twoStep.title')}</Title>
       <Text c="dimmed" fz="sm">{t('twoStep.intro')}</Text>
       {TWO_STEP_GROUPS.map((g) => (

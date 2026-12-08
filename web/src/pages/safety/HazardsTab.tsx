@@ -47,7 +47,7 @@ export function HazardsTab({ editable }: { editable: boolean }) {
         {editable && <Group gap="xs">
           <StandardListButton />
           <TranslateButton list="hazards" refresh={[['hazards']]} />
-          <Button size="xs" leftSection={<IconPlus size={14} />} disabled={rows.length >= MAX_HAZARDS} onClick={() => open(null)}>{t('safety.hazards.new')}</Button>
+          <Button data-help="settings.safety.hazard-new" size="xs" leftSection={<IconPlus size={14} />} disabled={rows.length >= MAX_HAZARDS} onClick={() => open(null)}>{t('safety.hazards.new')}</Button>
         </Group>}
       </Group>
       <Table.ScrollContainer minWidth={520}>
@@ -80,7 +80,7 @@ export function HazardsTab({ editable }: { editable: boolean }) {
           <Textarea label={t('safety.hazards.precautions')} description={t('safety.hazards.precautionsHint')} autosize minRows={3} maxRows={8} maxLength={800} {...form.getInputProps('precautions')} />
           <Textarea label={t('safety.hazards.precautionsAr')} dir="rtl" autosize minRows={3} maxRows={8} maxLength={800} {...form.getInputProps('precautionsAr')} />
           <Switch label={t('common.active')} description={t('safety.inactiveHint')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.safety.hazard-save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

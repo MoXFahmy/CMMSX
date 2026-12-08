@@ -80,7 +80,7 @@ export function InventorySettingsView({ draft, stores, keepUp, editable, errors,
       <Card>
         <Title order={5}>{t('invSettings.cycleTitle')}</Title>
         <Text fz="sm" c="dimmed" mb="sm" maw={720}>{t('invSettings.cycleHint')}</Text>
-        <Switch label={t('invSettings.cycleCounting')} checked={draft.cycleCounting} disabled={disabled} onChange={(e) => onChange({ cycleCounting: e.currentTarget.checked })} />
+        <Switch data-help="settings.inventory.cycle" label={t('invSettings.cycleCounting')} checked={draft.cycleCounting} disabled={disabled} onChange={(e) => onChange({ cycleCounting: e.currentTarget.checked })} />
         <Text fw={600} fz="sm" mt="md">{t('invSettings.sharesTitle')}</Text>
         <Text fz="xs" c="dimmed" mb="xs">{t('invSettings.sharesHint')}</Text>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
@@ -127,7 +127,7 @@ export function InventorySettingsView({ draft, stores, keepUp, editable, errors,
         <TextInput label={t('invSettings.shipmentPrefix')} maxLength={10} w={200} disabled={disabled} value={draft.shipmentNumberPrefix}
           onChange={(e) => onChange({ shipmentNumberPrefix: e.currentTarget.value })} error={err('shipmentNumberPrefix')} />
       </Card>
-      {editable && <Group><Button loading={busy} onClick={onSave}>{t('common.save')}</Button></Group>}
+      {editable && <Group><Button data-help="settings.inventory.save" loading={busy} onClick={onSave}>{t('common.save')}</Button></Group>}
     </Stack>
   );
 }

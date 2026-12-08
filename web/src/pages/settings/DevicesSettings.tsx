@@ -14,6 +14,7 @@ import { fromNow, notifyError, notifySuccess } from '@/components/utils';
 import { useOrgTime } from '@/components/zoned';
 import { dateLocale } from '@/language';
 import { fullTime, gpsCapable, syncHealth, waitingLevel } from './devices';
+import { helpFirst } from '@/help/shell/anchor';
 
 const PAGE_SIZE = 50;
 const NOT_SYNCED = ['1', '2', '3', '4', '7', '14', '30'];
@@ -44,7 +45,7 @@ export function DevicesView({ rows, now, zone, oneSession, onSignOut, onEverywhe
         </Text>
       )}
       {rows.length === 0 ? <Text fz="sm" c="dimmed">{t('devices.none')}</Text> : (
-        <Card p={0}>
+        <Card data-help="settings.devices.list" p={0}>
           <div style={{ overflowX: 'auto' }}>
             <Table verticalSpacing="xs" highlightOnHover>
               <Table.Thead>
@@ -63,7 +64,7 @@ export function DevicesView({ rows, now, zone, oneSession, onSignOut, onEverywhe
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {rows.map((d) => {
+                {rows.map((d, i) => {
                   const sync = syncHealth(d.lastSyncAt, now);
                   return (
                     <Table.Tr key={d.id}>
@@ -94,7 +95,7 @@ export function DevicesView({ rows, now, zone, oneSession, onSignOut, onEverywhe
                       <Table.Td>{countryName(d.country, i18n.language) ?? '—'}</Table.Td>
                       <Table.Td>
                         <Group gap={4} wrap="nowrap">
-                          <Button size="compact-xs" variant="default" onClick={() => onSignOut(d)}>{t('devices.signOut')}</Button>
+                          <Button {...helpFirst(i, 'settings.devices.sign-out')} size="compact-xs" variant="default" onClick={() => onSignOut(d)}>{t('devices.signOut')}</Button>
                           <Button size="compact-xs" variant="subtle" color="red" onClick={() => onEverywhere(d)}>{t('forceOut.action')}</Button>
                         </Group>
                       </Table.Td>

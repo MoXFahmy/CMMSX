@@ -14,6 +14,7 @@ import { confirmDelete } from '@/components/confirm';
 import { handleFormError, notifyError, notifySuccess } from '@/components/utils';
 import type { HomeCard } from '@/pages/home/cards';
 import { dashboardsOk, RoleHomeEditor, tilesOk } from './RoleHomeEditor';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** Each hideable menu item's label, as the menu shows it. */
 function useModuleLabel() {
@@ -74,10 +75,10 @@ export function RoleSettings() {
 
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('settings.roles')}</Title><Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newRole')}</Button></Group>
+      <Group justify="space-between" p="md"><Title order={5}>{t('settings.roles')}</Title><Button data-help="settings.roles.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('settings.newRole')}</Button></Group>
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} columns={[
-        { accessor: 'name', title: t('common.name'), render: (r) => (
-          <Group gap={6}>
+        { accessor: 'name', title: t('common.name'), render: (r, i) => (
+          <Group {...helpFirst(i, 'settings.roles.first')} gap={6}>
             <Text fz="sm" fw={500}>{r.name}</Text>
             {r.isSystem && <Badge size="xs" variant="outline">{t('settings.systemRole')}</Badge>}
             {r.home && r.home.length > 0 && <Badge size="xs" variant="light">{t('roles.homeBadge')}</Badge>}
@@ -97,14 +98,14 @@ export function RoleSettings() {
           <TextInput label={t('common.name')} required disabled={editing?.isSystem} {...form.getInputProps('name')} />
           <Textarea label={t('common.description')} autosize {...form.getInputProps('description')} />
           <Tabs defaultValue="permissions" keepMounted={false}>
-            <Tabs.List mb="sm">
+            <Tabs.List data-help="settings.roles.tabs" mb="sm">
               <Tabs.Tab value="permissions">{t('settings.permissions')}</Tabs.Tab>
               <Tabs.Tab value="home">{t('roles.tabs.home')}</Tabs.Tab>
               <Tabs.Tab value="menu">{t('roles.tabs.menu')}</Tabs.Tab>
               <Tabs.Tab value="columns">{t('roles.tabs.columns')}</Tabs.Tab>
             </Tabs.List>
             <Tabs.Panel value="permissions">
-              <Table withTableBorder>
+              <Table data-help="settings.roles.permissions" withTableBorder>
                 <Table.Tbody>
                   {groups.map((g) => (
                     <Table.Tr key={g}>
@@ -142,7 +143,7 @@ export function RoleSettings() {
               </Stack>
             </Tabs.Panel>
           </Tabs>
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.roles.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

@@ -71,7 +71,7 @@ export function StockSettingsView({ draft, errors, busy, outcome, canRecalculate
       <Card>
         <Title order={5}>{t('stockSettings.serviceTitle')}</Title>
         <Text fz="sm" c="dimmed" mb="md">{t('stockSettings.serviceHint')}</Text>
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
+        <SimpleGrid data-help="settings.stock.service" cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
           {CLASS_ORDER.map((c: StockClass) => (
             <Select key={c} label={t(`criticality.${c}`)} aria-label={t('stockSettings.serviceFor', { class: t(`criticality.${c}`) })} data={choices} value={String(draft.serviceLevels[c])} allowDeselect={false}
               onChange={(v) => v && onChange({ serviceLevels: { ...draft.serviceLevels, [c]: Number(v) } })} />
@@ -124,7 +124,7 @@ export function StockSettingsView({ draft, errors, busy, outcome, canRecalculate
               <Text fz="xs" c="dimmed" maw={360}>{t('stockSettings.recalculateHint')}</Text>
             </Stack>
           ) : <span />}
-        <Button onClick={onSave} loading={busy === 'save'} disabled={busy === 'run'}>{t('common.save')}</Button>
+        <Button data-help="settings.stock.save" onClick={onSave} loading={busy === 'save'} disabled={busy === 'run'}>{t('common.save')}</Button>
       </Group>
     </Stack>
   );

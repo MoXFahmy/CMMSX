@@ -1,4 +1,4 @@
-import { useState } from 'react';
+<Button data-help="settings.asset-groups.save" loading={busy} disabled={!editing.code.trim() || !editing.name.trim()} onClick={save}>import { useState } from 'react';
 import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import { useHierarchy } from '@/components/LocationPicker';
 import { useAssetGroups } from '@/components/ReferencePickers';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { ActiveChip } from '@/components/ActiveChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 type Editing = { id?: string; code: string; name: string; siteId: string | null; isActive: boolean };
 const blank: Editing = { code: '', name: '', siteId: null, isActive: true };
@@ -46,21 +47,21 @@ export function AssetGroupsSettings({ editable }: { editable: boolean }) {
     <Card>
       <Group justify="space-between" mb="xs" wrap="wrap">
         <div><Title order={5}>{t('assetGroups.title')}</Title><Text fz="sm" c="dimmed">{t('assetGroups.hint')}</Text></div>
-        {editable && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('assetGroups.new')}</Button>}
+        {editable && <Button data-help="settings.asset-groups.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('assetGroups.new')}</Button>}
       </Group>
       <Table.ScrollContainer minWidth={520}>
         <Table striped>
           <Table.Thead><Table.Tr><Table.Th>{t('common.code')}</Table.Th><Table.Th>{t('common.name')}</Table.Th><Table.Th>{terms.site}</Table.Th><Table.Th ta="end">{t('assetGroups.members')}</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {(data ?? []).length === 0 && <Table.Tr><Table.Td colSpan={5}><Text fz="sm" c="dimmed">{t('assetGroups.none')}</Text></Table.Td></Table.Tr>}
-            {(data ?? []).map((g) => (
+            {(data ?? []).map((g, i) => (
               <Table.Tr key={g.id}>
                 <Table.Td><Text fz="sm" fw={600}>{g.code}</Text></Table.Td>
                 <Table.Td><Group gap={6}><Text fz="sm">{g.name}</Text>{!g.isActive && <ActiveChip active={false} />}</Group></Table.Td>
                 <Table.Td><Text fz="sm" c={g.siteName ? undefined : 'dimmed'}>{g.siteName ?? t('costCentres.allSites')}</Text></Table.Td>
                 <Table.Td ta="end">{g.memberCount}</Table.Td>
                 <Table.Td><Group gap={4} justify="flex-end" wrap="nowrap">
-                  <ActionIcon variant="subtle" aria-label={t('assetGroups.members')} onClick={() => setMembers(g)}><IconUsersGroup size={16} /></ActionIcon>
+                  <ActionIcon {...helpFirst(i, 'settings.asset-groups.members')} variant="subtle" aria-label={t('assetGroups.members')} onClick={() => setMembers(g)}><IconUsersGroup size={16} /></ActionIcon>
                   {editable && <>
                     <ActionIcon variant="subtle" aria-label={t('common.edit')} onClick={() => open(g)}><IconEdit size={16} /></ActionIcon>
                     <ActionIcon variant="subtle" color="red" aria-label={t('common.delete')} onClick={() => confirmDelete(g.name, async () => {

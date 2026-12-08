@@ -41,7 +41,7 @@ export function ApiKeysSettings({ account }: { account?: string | null }) {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <div><Title order={5}>{t('apiKeys.title')}</Title><Text c="dimmed" fz="sm">{t('apiKeys.intro')}</Text></div>
-        <Button size="xs" leftSection={<IconPlus size={14} />} onClick={open} disabled={accounts.length === 0}>{t('apiKeys.new')}</Button>
+        <Button data-help="settings.api-keys.new" size="xs" leftSection={<IconPlus size={14} />} onClick={open} disabled={accounts.length === 0}>{t('apiKeys.new')}</Button>
       </Group>
       {accounts.length === 0 && <Alert mx="md" mb="md" color="gray" variant="light">{t('apiKeys.noAccounts')}</Alert>}
       <DataTable minHeight={150} fetching={isFetching} records={shown} noRecordsText={t('common.noRecords')} columns={[
@@ -70,11 +70,11 @@ export function ApiKeysSettings({ account }: { account?: string | null }) {
         ) : (
           <form onSubmit={submit}><Stack>
             <Select label={t('apiKeys.account')} required data={accounts.map((a) => ({ value: a.id, label: a.fullName }))} {...form.getInputProps('serviceAccountId')} />
-            <TextInput label={t('common.name')} placeholder={t('apiKeys.namePlaceholder')} required {...form.getInputProps('name')} />
-            <Switch label={t('apiKeys.readOnly')} description={t('apiKeys.readOnlyHint')} {...form.getInputProps('readOnly', { type: 'checkbox' })} />
-            <DateInput label={t('apiKeys.expires')} placeholder={t('apiKeys.never')} clearable minDate={dayjs().add(1, 'day').toDate()} valueFormat="DD MMM YYYY"
+            <TextInput data-help="settings.api-keys.name" label={t('common.name')} placeholder={t('apiKeys.namePlaceholder')} required {...form.getInputProps('name')} />
+            <Switch data-help="settings.api-keys.read-only" label={t('apiKeys.readOnly')} description={t('apiKeys.readOnlyHint')} {...form.getInputProps('readOnly', { type: 'checkbox' })} />
+            <DateInput data-help="settings.api-keys.expires" label={t('apiKeys.expires')} placeholder={t('apiKeys.never')} clearable minDate={dayjs().add(1, 'day').toDate()} valueFormat="DD MMM YYYY"
               {...form.getInputProps('expiresAt')} />
-            <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button type="submit">{t('apiKeys.make')}</Button></Group>
+            <Group justify="flex-end"><Button variant="default" onClick={() => setOpened(false)}>{t('common.cancel')}</Button><Button data-help="settings.api-keys.make" type="submit">{t('apiKeys.make')}</Button></Group>
           </Stack></form>
         )}
       </Modal>

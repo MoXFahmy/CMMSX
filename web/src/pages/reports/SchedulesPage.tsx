@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { notifyError, notifySuccess } from '@/components/utils';
 import { ScheduleDialog } from './ScheduleDialog';
 import { deleteSchedule, describe, listSchedules, runText, sendScheduleNow, toInput, updateSchedule, type Schedule } from './schedule';
+import { helpFirst } from '@/help/shell/anchor';
 
 /**
  * Scheduled e-mails (0.36.0), linked from the reports page: a dashboard manager's own schedules, or every schedule for a settings manager, who may
@@ -37,6 +38,8 @@ export function SchedulesPage() {
   });
   const locale = i18n.language === 'ar' ? 'ar-EG' : 'en-GB';
   const what = (s: Schedule) => s.targetName ?? '…';
+  // The send-now button shows only on the person's own schedules, so the anchor goes on the first of those.
+  const firstMine = (data ?? []).findIndex((s) => s.mine);
 
   return (
     <>
@@ -60,8 +63,8 @@ export function SchedulesPage() {
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
-                {data.map((s) => (
-                  <Table.Tr key={s.id}>
+                {data.map((s, i) => (
+                  <Table.Tr key={s.id} {...helpFirst(i, 'rep.schedules.first')}>
                     <Table.Td>
                       <Stack gap={2}>
                         {s.dashboardId ? <Text fw={500} component={Link} to={`/dashboards/${s.dashboardId}`}>{what(s)}</Text> : <Text fw={500}>{what(s)}</Text>}
@@ -82,7 +85,7 @@ export function SchedulesPage() {
                       <Group gap={4} justify="flex-end" wrap="nowrap">
                         {s.mine && (
                           <Tooltip label={t('rep.schedule.sendNow')}>
-                            <ActionIcon variant="subtle" aria-label={t('rep.schedule.sendNow')} loading={sendNow.isPending && sendNow.variables?.id === s.id}
+                            <ActionIcon {...helpFirst(i === firstMine ? 0 : 1, 'rep.schedules.send-now')} variant="subtle" aria-label={t('rep.schedule.sendNow')} loading={sendNow.isPending && sendNow.variables?.id === s.id}
                               onClick={() => sendNow.mutate(s)}><IconMailForward size={16} /></ActionIcon>
                           </Tooltip>
                         )}

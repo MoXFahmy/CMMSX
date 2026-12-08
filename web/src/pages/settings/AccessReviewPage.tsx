@@ -18,7 +18,7 @@ const BASE = '/settings/security/access-reviews';
 const COLOR: Record<Decision, string> = { keep: 'teal', changed: 'blue', deactivated: 'red' };
 
 /** One person (or service account) in a review: what they can reach, and the reviewer's decision and note. */
-function RowCard({ row, editable, isMe, busy, onDecide }: { row: ReviewRow; editable: boolean; isMe: boolean; busy: boolean; onDecide: (row: ReviewRow, decision: Decision, note: string) => void }) {
+function RowCard({ row, editable, isMe, busy, onDecide, listHelp, keepHelp }: { row: ReviewRow; editable: boolean; listHelp?: boolean; keepHelp?: boolean; isMe: boolean; busy: boolean; onDecide: (row: ReviewRow, decision: Decision, note: string) => void }) {
   const { t } = useTranslation();
   const decision = decisionOf(row);
   const [note, setNote] = useState(row.note ?? '');
@@ -29,7 +29,7 @@ function RowCard({ row, editable, isMe, busy, onDecide }: { row: ReviewRow; edit
     onDecide(row, d, note);
   };
   return (
-    <Card>
+    <Card {...(listHelp ? { 'data-help': 'settings.review.list' } : {})}>
       <Stack gap="xs">
         <Group justify="space-between" align="flex-start" wrap="wrap">
           <div>
@@ -51,7 +51,7 @@ function RowCard({ row, editable, isMe, busy, onDecide }: { row: ReviewRow; edit
         {!locked && (
           <Group align="flex-end" wrap="wrap">
             <Button.Group>
-              <Button size="xs" variant={decision === 'keep' ? 'filled' : 'default'} color="teal" disabled={busy} aria-pressed={decision === 'keep'} onClick={() => choose('keep')}>{t('accessReviews.keep')}</Button>
+              <Button {...(keepHelp ? { 'data-help': 'settings.review.keep' } : {})} size="xs" variant={decision === 'keep' ? 'filled' : 'default'} color="teal" disabled={busy} aria-pressed={decision === 'keep'} onClick={() => choose('keep')}>{t('accessReviews.keep')}</Button>
               <Button size="xs" variant={decision === 'changed' ? 'filled' : 'default'} color="blue" disabled={busy} aria-pressed={decision === 'changed'} onClick={() => choose('changed')}>{t('accessReviews.changed')}</Button>
               <Button size="xs" variant="default" color="red" disabled={busy || isMe} onClick={() => confirmAction(t('accessReviews.deactivateQuestion', { name: row.name }), () => choose('deactivated'))}>{t('accessReviews.deactivate')}</Button>
             </Button.Group>
@@ -100,6 +100,8 @@ export function AccessReviewPage() {
   const rows = review.rows ?? [];
   const { decided, total } = progress(rows);
   const open = !review.signedOff;
+  // The Keep button is on the first person still to decide (a deactivated person is done and has none).
+  const firstKeep = open ? rows.findIndex((r) => decisionOf(r) !== 'deactivated') : -1;
   return (
     <>
       <PageHeader title={`${t('accessReviews.title')} · ${fmtDate(review.startedAt)}`} crumbs={crumbs}
@@ -132,8 +134,8 @@ export function AccessReviewPage() {
           )}
         </Stack></Card>
         <SupportVisitsSection visits={review.supportVisits} when={fmtDateTime} />
-        {rows.map((r) => (
-          <RowCard key={r.personId} row={r} editable={open} isMe={r.personId === me?.user.id} busy={decide.isPending} onDecide={(row, decision, note) => decide.mutate({ row, decision, note })} />
+        {rows.map((r, i) => (
+          <RowCard key={r.personId} listHelp={i === 0} keepHelp={i === firstKeep} row={r} editable={open} isMe={r.personId === me?.user.id} busy={decide.isPending} onDecide={(row, decision, note) => decide.mutate({ row, decision, note })} />
         ))}
       </Stack>
     </>

@@ -122,7 +122,7 @@ export function PermitTypeEditor({ editing, onClose }: { editing: PermitTypeRow 
           <div><Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => form.insertListItem('extraSignatures', { name: '', nameAr: '' })}>{t('safety.types.addRole')}</Button></div>
         )}
 
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="settings.safety.type-save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
       </Stack></form>
     </Modal>
   );

@@ -9,5 +9,6 @@ import { linkedModesLine } from '@/pages/fmea/fmea';
 export function CausesSettings({ editable }: { editable: boolean }) {
   const { t } = useTranslation();
   const { data: linked } = useQuery({ queryKey: ['failure-codes-linked-modes'], queryFn: () => get<LinkedModesRow[]>('/failure-codes/linked-modes') });
-  return <LookupTable path="/failure-codes" bilingual="causes" title={t('settings.causes')} newLabel={t('settings.newCause')} editable={editable} extra={(x) => linkedModesLine(linked, x.id)} />;
+  return <LookupTable path="/failure-codes" bilingual="causes" title={t('settings.causes')} newLabel={t('settings.newCause')} editable={editable} extra={(x) => linkedModesLine(linked, x.id)}
+    newHelp={{ 'data-help': 'settings.causes.new' }} saveHelp={{ 'data-help': 'settings.causes.save' }} />;
 }

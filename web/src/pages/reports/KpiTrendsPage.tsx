@@ -43,9 +43,9 @@ export function KpiTrendsPage() {
       <PageHeader crumbs={[{ label: t('rep.title'), to: '/reports' }, { label: t('rep.kpis.title') }]} title={t('rep.kpis.title')} subtitle={t('rep.kpis.subtitle')} />
       <Card p="sm" mb="md">
         <Group gap="xs" wrap="wrap" align="flex-end">
-          <MultiSelect label={t('rep.kpis.choose')} w={460} searchable clearable maxValues={MAX_KPIS} placeholder={keys.length ? undefined : t('rep.kpis.choosePlaceholder')}
+          <MultiSelect data-help="rep.kpis.choose" label={t('rep.kpis.choose')} w={460} searchable clearable maxValues={MAX_KPIS} placeholder={keys.length ? undefined : t('rep.kpis.choosePlaceholder')}
             data={(defs ?? []).map((d) => ({ value: d.key, label: d.name }))} value={keys} onChange={(v) => set({ keys: v.join(',') })} />
-          <Select label={t('rep.kpis.period')} w={180} allowDeselect={false} value={String(months)} onChange={(v) => set({ months: v === '12' ? null : v })}
+          <Select data-help="rep.kpis.period" label={t('rep.kpis.period')} w={180} allowDeselect={false} value={String(months)} onChange={(v) => set({ months: v === '12' ? null : v })}
             data={MONTH_CHOICES.map((m) => ({ value: String(m), label: t(`rep.kpis.range.${m}`) }))} />
           <Select label={t('rep.kpis.site')} w={220} clearable placeholder={t('common.all')} value={siteId} onChange={(v) => set({ siteId: v })}
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} />
@@ -56,7 +56,7 @@ export function KpiTrendsPage() {
       {isLoading && <Center h={200}><Loader /></Center>}
       {error && <Alert color="red" mb="md">{(error as Error).message}</Alert>}
       {defs && keys.length === 0 && <Alert color="gray" variant="light">{t('rep.kpis.pickOne')}</Alert>}
-      {keys.length > 0 && data && <Card p="md"><KpiTrendChart trend={data} currency={currency} /></Card>}
+      {keys.length > 0 && data && <Card data-help="rep.kpis.chart" p="md"><KpiTrendChart trend={data} currency={currency} /></Card>}
     </>
   );
 }

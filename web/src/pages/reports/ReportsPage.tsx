@@ -31,6 +31,7 @@ import { SaveReportModal } from './SaveReportModal';
 import { SavedReportsSection } from './SavedReportsSection';
 import { choicesFromView, shownColumns } from './savedReports';
 import { choiceSelect, showEndedArg, showEndedTicked } from '../people/qualifications';
+import { helpFirst } from '@/help/shell/anchor';
 
 const CATEGORY_ICON: Record<string, typeof IconTool> = { Work: IconTool, Reliability: IconAlertTriangle, Costs: IconCoin, Assets: IconBox, Inventory: IconPackage, Purchasing: IconShoppingCart, Safety: IconShieldLock, People: IconUsers };
 
@@ -47,23 +48,23 @@ export function ReportsPage() {
     <>
       <PageHeader title={t('rep.title')} subtitle={t('rep.subtitle')}
         actions={<>
-          <Button component={Link} to="/reports/kpis" variant="default" leftSection={<IconChartLine size={16} />}>{t('rep.kpis.link')}</Button>
+          <Button data-help="rep.list.kpis" component={Link} to="/reports/kpis" variant="default" leftSection={<IconChartLine size={16} />}>{t('rep.kpis.link')}</Button>
           {(can(P.dashboardsManage) || can(P.settingsManage)) && (
-            <Button component={Link} to="/reports/schedules" variant="default" leftSection={<IconMailForward size={16} />}>{t('rep.schedule.link')}</Button>
+            <Button data-help="rep.list.schedules" component={Link} to="/reports/schedules" variant="default" leftSection={<IconMailForward size={16} />}>{t('rep.schedule.link')}</Button>
           )}
-          <TextInput placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />
+          <TextInput data-help="rep.list.find" placeholder={t('rep.find')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={240} />
         </>} />
       {isLoading && <Center h={200}><Loader /></Center>}
       <Stack gap="xl">
         <SavedReportsSection filter={filter} />
-        {groups.map(([cat, reports]) => {
+        {groups.map(([cat, reports], gi) => {
           const Icon = CATEGORY_ICON[cat] ?? IconChartBar;
           return (
             <div key={cat}>
               <Group gap="xs" mb="sm"><ThemeIcon variant="light" color="action" size="md"><Icon size={16} /></ThemeIcon><Title order={4}>{t(`rep.cat.${cat}`)}</Title></Group>
               <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-                {reports.map((r) => (
-                  <Card key={r.key} component={Link} to={`/reports/${r.key}`} className="hover-card" padding="lg">
+                {reports.map((r, ri) => (
+                  <Card key={r.key} {...helpFirst(gi === 0 ? ri : 1, 'rep.list.first')} component={Link} to={`/reports/${r.key}`} className="hover-card" padding="lg">
                     <Text fw={600}>{r.title}</Text>
                     <Text fz="sm" c="dimmed" mt={4}>{r.description}</Text>
                   </Card>
@@ -150,19 +151,19 @@ export function ReportViewPage() {
     <>
       <PageHeader crumbs={[{ label: t('rep.title'), to: '/reports' }, { label: def?.title ?? '…' }]} title={def?.title ?? '…'} subtitle={data?.subtitle ?? def?.description}
         actions={<>{data && <ReportColumnPicker columns={data.columns} chosen={chosenCols} onChange={(c) => set({ cols: c ? c.join(',') : null })} />}
-          <Button variant="default" leftSection={<IconDeviceFloppy size={16} />} onClick={() => setSaving(true)} disabled={!data || needsAsset}>{t('rep.saved.saveAs')}</Button>
-          <Button variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()} disabled={!data}>{t('rep.printPdf')}</Button>
-          <Button variant="default" leftSection={<IconDownload size={16} />} onClick={exportCsv} disabled={!data?.rows.length}>{t('common.export')}</Button></>} />
+          <Button data-help="rep.run.save" variant="default" leftSection={<IconDeviceFloppy size={16} />} onClick={() => setSaving(true)} disabled={!data || needsAsset}>{t('rep.saved.saveAs')}</Button>
+          <Button data-help="rep.run.print" variant="default" leftSection={<IconPrinter size={16} />} onClick={() => window.print()} disabled={!data}>{t('rep.printPdf')}</Button>
+          <Button data-help="rep.run.export" variant="default" leftSection={<IconDownload size={16} />} onClick={exportCsv} disabled={!data?.rows.length}>{t('common.export')}</Button></>} />
       {data && (
         <SaveReportModal opened={saving} onClose={() => setSaving(false)} reportKey={key} columns={chosenCols ? shownColumns(data.columns, chosenCols).map((c) => c.key) : null} total={data.columns.length} canShare={can(P.dashboardsManage)}
           choices={choicesFromView({ hasRange: has('range'), preset, from, to, siteId: has('siteId') ? p('siteId') : '', groupBy: q.groupBy, days: q.days, assetId: q.assetId, year: p('year'),
             components: q.components, costCentreId: q.costCentreId, assetGroupId: q.assetGroupId, categoryId: q.categoryId, tradeId: q.tradeId, showEnded: q.showEnded })} />
       )}
       {def && (def.params.length > 0) && (
-        <Card p="sm" mb="md" className="no-print">
+        <Card data-help="rep.run.filters" p="sm" mb="md" className="no-print">
           <Group gap="xs" wrap="wrap" align="flex-end">
             {has('range') && <>
-              <Select label={t('rep.period')} w={180} value={preset || 'custom'} onChange={(v) => v === 'custom' ? set({ preset: null, from, to }) : set({ preset: v === defaultPreset ? null : v, from: null, to: null })}
+              <Select data-help="rep.run.period" label={t('rep.period')} w={180} value={preset || 'custom'} onChange={(v) => v === 'custom' ? set({ preset: null, from, to }) : set({ preset: v === defaultPreset ? null : v, from: null, to: null })}
                 data={[...PRESETS.map((x) => ({ value: x.key, label: t(`rep.presets.${x.key}`) })), { value: 'custom', label: t('rep.presets.custom') }]} allowDeselect={false} />
               <DatePickerInput type="range" label={t('rep.dates')} w={260} valueFormat="DD MMM YYYY" value={[from || null, to || null]}
                 onChange={([a, b]) => { if (a && b) set({ preset: null, from: dayjs(a).format('YYYY-MM-DD'), to: dayjs(b).format('YYYY-MM-DD') }); }} />
@@ -208,7 +209,7 @@ export function ReportViewPage() {
               <ReportChart data={data} groupBy={q.groupBy} />
             </Card>
           )}
-          <Card p={0}>
+          <Card data-help="rep.run.table" p={0}>
             <DataTable<Record<string, unknown>>
               minHeight={rows.length ? undefined : 160} withTableBorder={false} striped highlightOnHover verticalSpacing="xs" records={rows} idAccessor={(r) => JSON.stringify(r)}
               noRecordsText={t('rep.noData')} sortStatus={sort} onSortStatusChange={setSort}

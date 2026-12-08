@@ -64,7 +64,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
   return (
     <Drawer opened={!!person} onClose={onClose} position="right" size="lg" title={person ? t('qual.person.title', { name: person.fullName }) : ''}>
       <Stack>
-        {canManage && <Group justify="flex-end"><Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open('new', null)}>{t('qual.person.add')}</Button></Group>}
+        {canManage && <Group justify="flex-end"><Button data-help="ppl.person-qualifications.add" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open('new', null)}>{t('qual.person.add')}</Button></Group>}
         {!isFetching && (data ?? []).length === 0 && <Text c="dimmed" fz="sm">{t('qual.person.empty')}</Text>}
         {(data ?? []).map((r) => (
           <Card key={r.id} withBorder p="sm">
@@ -104,7 +104,7 @@ export function PersonQualifications({ person, onClose, canManage }: { person: {
           </SimpleGrid>
           <TextInput label={t('qual.person.issuedBy')} maxLength={200} {...form.getInputProps('issuedBy')} />
           <Textarea label={t('common.notes')} autosize maxLength={500} {...form.getInputProps('notes')} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="ppl.person-qualifications.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Drawer>

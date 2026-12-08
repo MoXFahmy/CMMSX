@@ -78,7 +78,7 @@ export function RoleHomeEditor({ cards, onChange, permissions, permissionInfo, r
   const setTiles = (i: number, tiles: HomeTile[]) => onChange(cards.map((c, j) => (j === i ? { ...c, tiles } : c)));
 
   return (
-    <Stack gap="sm">
+    <Stack data-help="settings.roles.home" gap="sm">
       <Group gap="xs" wrap="wrap">
         <Select placeholder={t('roles.home.addCard')} data={addData} value={null} onChange={(v) => v && add(v as HomeCardType)} searchable leftSection={<IconPlus size={14} />} w={260} disabled={left.length === 0} />
         <Button variant="light" leftSection={<IconLayoutDashboard size={16} />} onClick={startClassic}>{t('roles.home.startClassic')}</Button>

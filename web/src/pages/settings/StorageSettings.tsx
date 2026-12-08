@@ -39,7 +39,7 @@ export function StorageSettings() {
   const typeLabel = (type: string) => t(`activity.types.${type}`, { defaultValue: humanizeField(type) });
   return (
     <Stack>
-      <SimpleGrid cols={{ base: 1, sm: 3 }}>
+      <SimpleGrid data-help="settings.storage.usage" cols={{ base: 1, sm: 3 }}>
         <Stat label={t('storage.total')} value={formatBytes(data.totalBytes)} hint={t('storage.files', { count: data.files })} />
         <Stat label={t('storage.deleted')} value={formatBytes(data.deletedBytes)} hint={t('storage.deletedHint')} />
         <Stat label={t('storage.limit')} value={t('storage.noLimit')} />
