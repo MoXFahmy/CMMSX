@@ -124,7 +124,9 @@ public sealed class LegacyWork
 {
     /// <summary>The 4CSQL tables (lower case) a read of this set skipped because the query failed on a connection that stayed open.</summary>
     public HashSet<string> Skipped { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Dictionary<int, string> WorkTypes = [], Priorities = [], Statuses = [], RequestStatuses = [], Trades = [];
+    public Dictionary<int, string> WorkTypes = [], Priorities = [], Statuses = [], RequestStatuses = [];
+    /// <summary>Every <c>worktrade</c> row, a NULL name included: the importer counts it as seen before it skips it, so a mirror sync never removes its trade.</summary>
+    public Dictionary<int, string?> Trades = [];
     public List<LFailure> FailureCodes = [];
     public List<LEmployee> Employees = [];
     public List<LRequest> Requests = [];
@@ -261,7 +263,7 @@ public static class Legacy
         w.Priorities = await Map("workpriority", "SELECT WorkPriorityID AS Id, CAST(WorkPriority AS nvarchar(200)) AS Name FROM workpriority");
         w.Statuses = await Map("workstatus", "SELECT WorkStatusID AS Id, CAST(WorkStatus AS nvarchar(200)) AS Name FROM workstatus");
         w.RequestStatuses = await Map("workrequeststatus", "SELECT Statusid AS Id, CAST(Description AS nvarchar(200)) AS Name FROM workrequeststatus");
-        w.Trades = await Map("worktrade", "SELECT WorkTradeID AS Id, CAST(WorkTrade AS nvarchar(200)) AS Name FROM worktrade");
+        w.Trades = (await Try(c, "worktrade", () => c.QueryAsync<LIdName>(Cmd("SELECT WorkTradeID AS Id, CAST(WorkTrade AS nvarchar(200)) AS Name FROM worktrade", ct)), sk, skipped, ct) ?? []).ToDictionary(x => x.Id, x => x.Name?.Trim());
         w.FailureCodes = (await Try(c, "failurecause", () => c.QueryAsync<LFailure>(Cmd("SELECT * FROM failurecause", ct)), sk, skipped, ct) ?? []).ToList();
         w.Employees = (await Try(c, "employees", () => c.QueryAsync<LEmployee>(Cmd("SELECT * FROM employees", ct)), sk, skipped, ct) ?? []).ToList();
         w.Requests = (await Try(c, "worequest", () => c.QueryAsync<LRequest>(Cmd("SELECT * FROM worequest", ct, 600)), sk, skipped, ct) ?? []).ToList();

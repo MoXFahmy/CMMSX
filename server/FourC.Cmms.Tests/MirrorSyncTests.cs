@@ -266,15 +266,16 @@ public class MirrorSyncTests(ApiFixture fx) : IClassFixture<ApiFixture>
         try
         {
             await LegacyKit.ImportAsync(source, options, tenantId);
-            Assert.Contains("transfer:2", await RefsAsync(options, tenantId));
+            Assert.Superset(new SortedSet<string> { "transfer:2", "trade:2" }, await RefsAsync(options, tenantId));
             // Transfer 2 now belongs to an asset 4CSQL doesn't have: the importer skips it with a warning, but its row was read.
-            await LegacyKit.ExecAsync(source, "UPDATE assetstransfer SET AssetNo = N'A999' WHERE TransferId = 2;");
+            // Trade 2 lost its name: the 4CSQL read keeps the row, and the importer skips it after counting it as seen.
+            await LegacyKit.ExecAsync(source, "UPDATE assetstransfer SET AssetNo = N'A999' WHERE TransferId = 2; UPDATE worktrade SET WorkTrade = NULL WHERE WorkTradeID = 2;");
 
             var report = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
 
             Assert.Contains("1 transfer(s) belong to assets that no longer exist in 4CSQL; skipped.", report.Warnings);
-            Assert.Equal(0, Removed(report, "Transfer"));
-            Assert.Contains("transfer:2", await RefsAsync(options, tenantId));
+            Assert.Equal((0, 0), (Removed(report, "Transfer"), Removed(report, "Trade")));
+            Assert.Superset(new SortedSet<string> { "transfer:2", "trade:2" }, await RefsAsync(options, tenantId));
         }
         finally
         {

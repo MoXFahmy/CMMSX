@@ -31,9 +31,10 @@ static class WorkImport
         // ---------- Trades & failure codes ----------
         var trades = await db.Trades.IgnoreQueryFilters().Where(t => t.TenantId == tenantId && !t.IsDeleted).ToListAsync(ct);
         var tradeById = new Dictionary<int, Trade>();
-        foreach (var (id, name) in w.Trades)
+        foreach (var (id, read) in w.Trades)
         {
             book.Seen("Trade", $"trade:{id}");
+            if (read is not { } name) continue; // a trade without a name is not imported, as before
             var t = trades.FirstOrDefault(x => x.LegacyRef == $"trade:{id}") ?? trades.FirstOrDefault(x => ci.Equals(x.Name, name));
             if (t is null)
             {
