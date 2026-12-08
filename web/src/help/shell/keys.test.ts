@@ -11,12 +11,22 @@ const el = (tagName: string, opts: { editable?: boolean; inField?: boolean; role
 const div = el('DIV');
 
 describe('the help key (D26, Review Focus 3)', () => {
-  it('opens for ?, the Arabic ؟, Shift+/ by its code and F1 outside a field', () => {
+  it('opens for ?, the Arabic ؟ and F1 outside a field', () => {
     expect(shouldOpenHelp({ key: '?', target: div })).toBe(true);
     expect(shouldOpenHelp({ key: '؟', target: div })).toBe(true);
-    expect(shouldOpenHelp({ key: '/', code: 'Slash', shiftKey: true, target: div })).toBe(true);
     expect(shouldOpenHelp({ key: 'F1', target: div })).toBe(true);
     expect(shouldOpenHelp({ key: '?', target: null })).toBe(true);
+  });
+
+  it('reads the character typed, not the key\'s place: ? on any layout, never Shift on the US slash key (carry-over 6)', () => {
+    // Real presses carry `code` too; the rule must not look at it. On a German keyboard ? is Shift+ß (code Minus), and Shift on the key
+    // where the US slash sits types _.
+    const german = { key: '?', code: 'Minus', shiftKey: true, target: div };
+    const germanSlashKey = { key: '_', code: 'Slash', shiftKey: true, target: div };
+    const arabic = { key: '؟', code: 'Slash', shiftKey: true, target: div };
+    expect(shouldOpenHelp(german)).toBe(true);
+    expect(shouldOpenHelp(germanSlashKey)).toBe(false);
+    expect(shouldOpenHelp(arabic)).toBe(true);
   });
 
   it('never takes the key from a field, an editable text, a combobox or the signature pad', () => {
@@ -35,9 +45,8 @@ describe('the help key (D26, Review Focus 3)', () => {
     expect(shouldOpenHelp({ key: 'F1', ctrlKey: true, target: div })).toBe(false);
   });
 
-  it('leaves / without Shift and other keys alone', () => {
-    expect(shouldOpenHelp({ key: '/', code: 'Slash', target: div })).toBe(false);
-    expect(shouldOpenHelp({ key: '/', code: 'Slash', shiftKey: false, target: div })).toBe(false);
+  it('leaves / and other keys alone', () => {
+    expect(shouldOpenHelp({ key: '/', target: div })).toBe(false);
     expect(shouldOpenHelp({ key: 'h', target: div })).toBe(false);
     expect(shouldOpenHelp({ key: 'Escape', target: div })).toBe(false);
   });
@@ -64,8 +73,10 @@ describe('the window\'s key handler (Task 5, ruling 5)', () => {
   };
 
   it('cancels the browser\'s own use of every key that opens help, not only F1', () => {
-    for (const e of [{ key: '?', target: div }, { key: '؟', target: div }, { key: '/', code: 'Slash', shiftKey: true, target: div }, { key: 'F1', target: div }])
+    for (const e of [{ key: '?', target: div }, { key: '؟', target: div }, { key: 'F1', target: div }])
       expect(press(e), e.key).toEqual({ prevented: 1, opened: 1 });
+    const germanSlashKey = { key: '_', code: 'Slash', shiftKey: true, target: div };
+    expect(press(germanSlashKey), 'Shift on the German slash key types _').toEqual({ prevented: 0, opened: 0 });
   });
 
   it('leaves a key that does not open help alone: typing in a field, a modifier held, another key', () => {

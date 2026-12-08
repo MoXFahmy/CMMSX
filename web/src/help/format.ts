@@ -50,15 +50,28 @@ const labelFormProblem = (text: string): boolean => {
   return bare.includes('[[') || bare.includes(']]');
 };
 
-/** Problems with the marks in a text: only `[[key]]` and paired `**` are allowed; no line breaks, HTML, links or images. */
-const markupProblems = (text: string): string[] => {
+/** Problems of any guide text: no line breaks, HTML, links or images. */
+const plainProblems = (text: string): string[] => {
   const out: string[] = [];
   if (/[\r\n]/.test(text)) out.push('has a line break');
   if (/[<>]/.test(text)) out.push('contains < or >');
   if (text.includes('](')) out.push('contains ](');
   if (/http/i.test(text)) out.push('contains http');
+  return out;
+};
+
+/** Problems with the marks in a text: only `[[key]]` and paired `**` are allowed, besides the plain rules. */
+const markupProblems = (text: string): string[] => {
+  const out = plainProblems(text);
   if (labelFormProblem(text)) out.push('has a [[label]] that is not [[key]]');
   else if ((text.replace(/\[\[[a-zA-Z0-9_.-]+\]\]/g, '').match(/\*\*/g) ?? []).length % 2 === 1) out.push('has an unpaired **');
+  return out;
+};
+
+/** Problems of a keyword (carry-over 4): plain words, as search reads them typed (search.ts), so no `[[label]]` and no `**` either. */
+const keywordProblems = (text: string): string[] => {
+  const out = plainProblems(text);
+  if (/\*\*|\[\[|\]\]/.test(text)) out.push('has [[ ]] or ** marks; keywords are plain words');
   return out;
 };
 
@@ -222,7 +235,7 @@ export const validateGuide = (json: unknown, path: string): string[] => {
         if (list.length > LIMITS.keywords) c.add(`keywords.${lang}`, `has ${list.length} entries; the limit is ${LIMITS.keywords}`);
         list.forEach((k: unknown, i) => {
           if (!isText(k)) c.add(`keywords.${lang}[${i}]`, 'is empty');
-          else for (const p of markupProblems(k)) c.add(`keywords.${lang}[${i}]`, p);
+          else for (const p of keywordProblems(k)) c.add(`keywords.${lang}[${i}]`, p);
         });
       }
     }
@@ -230,7 +243,8 @@ export const validateGuide = (json: unknown, path: string): string[] => {
 
   const shotIds = g.capture !== undefined ? checkCapture(c, g.capture) : null;
   if (g.steps !== undefined) {
-    if (!Array.isArray(g.steps) || g.steps.length === 0) c.add('steps', 'is empty');
+    if (!Array.isArray(g.steps)) c.add('steps', 'is not an array');
+    else if (g.steps.length === 0) c.add('steps', 'is empty');
     else {
       if (g.steps.length > LIMITS.steps) c.add('steps', `has ${g.steps.length} entries; the limit is ${LIMITS.steps}`);
       g.steps.forEach((s: unknown, i) => checkStep(c, i, s, shotIds));

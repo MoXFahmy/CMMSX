@@ -7,17 +7,17 @@ const TYPING_ROLES = new Set(['combobox', 'textbox']);
 /** A typing ancestor of the target (Mantine's comboboxes and rich text sit inside one). */
 const TYPING_ANCESTOR = '[role=combobox],[role=textbox],[contenteditable]';
 
-/** A key press as the help key rule reads it. */
-export type HelpKey = { key: string; code?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target: KeyTarget };
+/** A key press as the help key rule reads it: the character typed (`key`), never the key's place on the keyboard (`code`). */
+export type HelpKey = { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target: KeyTarget };
 
 /**
- * D26 (Review Focus 3): true when a key press opens help. `?`, the Arabic `؟` (Shift+/ on an Arabic keyboard), Shift+/ by its code (any
- * layout) or F1; never with Ctrl, Meta or Alt held, and never while the person is typing in a field, an editable text, a combobox or on the
- * signature pad.
+ * D26 (Review Focus 3): true when a key press opens help. `?`, the Arabic `؟` (Shift+/ on an Arabic keyboard) or F1, read from the character
+ * typed, so `?` works on any layout and Shift on the key where the US slash sits does not (it types `_` on a German keyboard; carry-over 6);
+ * never with Ctrl, Meta or Alt held, and never while the person is typing in a field, an editable text, a combobox or on the signature pad.
  */
 export function shouldOpenHelp(e: HelpKey): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
-  if (!(e.key === '?' || e.key === '؟' || (e.code === 'Slash' && !!e.shiftKey) || e.key === 'F1')) return false;
+  if (!(e.key === '?' || e.key === '؟' || e.key === 'F1')) return false;
   return !isTyping(e.target);
 }
 
