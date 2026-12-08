@@ -178,7 +178,8 @@ const CATALOGUE: Row[] = [
     n: 76, id: 'fmea-manual', area: 'fmea', kind: 'task', device: 'desktop', module: 'failure-modes', roles: ['engineer'], routes: ['/failure-modes/:categoryId'],
     permissions: ['fmea.manage', 'pm.manage'], user: 'engineer',
   },
-  // Rows 77 and 80: requests.create, not requests.view, so the requester's capture role holds it (the menu shows Work Requests with requests.create).
+  // Row 77: requests.create, not requests.view, so the requester's capture role holds it (the menu shows Work Requests with requests.create).
+  // Row 80 is maintenance-side: seeing other people's requests and posting on their threads needs requests.view (WorkRequestEndpoints.cs VisibleAsync).
   {
     n: 77, id: 'req-overview', area: 'req', kind: 'learn', device: 'desktop', module: 'work-requests', roles: ['engineer', 'requester'], routes: ['/work-requests'],
     permissions: ['requests.create'], user: 'engineer',
@@ -193,7 +194,7 @@ const CATALOGUE: Row[] = [
   },
   {
     n: 80, id: 'req-follow', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer'], routes: ['/work-requests'],
-    permissions: ['requests.create'], user: 'engineer',
+    permissions: ['requests.view'], user: 'engineer',
   },
 ];
 

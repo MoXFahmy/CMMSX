@@ -7,7 +7,7 @@
   "roles": ["engineer"],
   "since": "0.44.0",
   "routes": ["/work-requests"],
-  "permissions": ["requests.create"],
+  "permissions": ["requests.view"],
   "title": { "en": "Follow a request and read the requester's feedback", "ar": "تابع طلبًا واقرأ ملاحظات مقدم الطلب" },
   "summary": {
     "en": "See a request's work order, read the requester's messages and answer them. Their feedback on the finished work shows here too.",
