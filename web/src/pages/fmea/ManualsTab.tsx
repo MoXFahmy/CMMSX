@@ -106,7 +106,7 @@ function ManualCard({ file, canManage, onReview, onDeleted, index }: { index: nu
         {readings && readings.length > 0 && (
           <Stack gap={6}>
             <Text fz="xs" fw={600} c="dimmed">{t('fmea.manuals.readings')}</Text>
-            {readings.map((r) => <ProposalRow key={r.id} row={r} canManage={canManage} showFile={false} onReview={onReview} />)}
+            {readings.map((r, ri) => <ProposalRow key={r.id} index={index === 0 ? ri : 1} row={r} canManage={canManage} showFile={false} onReview={onReview} />)}
           </Stack>
         )}
       </Stack>

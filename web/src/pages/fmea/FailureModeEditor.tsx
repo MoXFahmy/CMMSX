@@ -17,6 +17,7 @@ import { DETECTION_HINTS, OCCURRENCE_HINTS, SEVERITY_HINTS, bandNameOf, blankInp
 import { AdoptDialog } from './AdoptDialog';
 import { RpnChip } from './ModesTable';
 import { TaskSteps } from './TaskSteps';
+import { helpFirst } from '@/help/shell/anchor';
 
 const MAX_TASKS = 5;
 const MAX_CODES = 20;
@@ -161,7 +162,7 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
             </Group>
             {errors.tasks && <Text c="red" fz="sm">{errors.tasks}</Text>}
             {tasks.map((k, i) => (
-              <TaskCard key={k.id ?? `new-${i}`} task={k} editable={editable} template={detail.data?.tasks.find((x) => x.id === k.id)?.template ?? null}
+              <TaskCard key={k.id ?? `new-${i}`} index={i} task={k} editable={editable} template={detail.data?.tasks.find((x) => x.id === k.id)?.template ?? null}
                 onAdopt={canAdopt && k.id && modeId ? () => { const saved = detail.data?.tasks.find((x) => x.id === k.id); if (saved) setAdopting(saved); } : undefined}
                 onChange={(patch) => setTask(i, patch)} onRemove={() => setField('tasks', tasks.filter((_, n) => n !== i))} />
             ))}
@@ -223,7 +224,8 @@ function CauseCodes({ value, saved, editable, onChange }: { value: string[]; sav
 }
 
 /** One recommended task: text, strategy, interval, trade, hours, steps and the work template it became. */
-function TaskCard({ task, editable, template, onAdopt, onChange, onRemove }: {
+function TaskCard({ task, editable, template, onAdopt, onChange, onRemove, index }: {
+  index: number;
   task: FailureModeTaskInput; editable: boolean; template: FmeaTemplateLink | null; onAdopt?: () => void; onChange: (patch: Partial<FailureModeTaskInput>) => void; onRemove: () => void;
 }) {
   const { t } = useTranslation();
@@ -262,7 +264,7 @@ function TaskCard({ task, editable, template, onAdopt, onChange, onRemove }: {
             <Text fz="sm">{t('fmea.template')}: {template
               ? <Anchor component={Link} to={`/pm/templates/${template.id}`}>{template.code} · {template.name}</Anchor>
               : <Text component="span" c="dimmed">{t('fmea.noTemplate')}</Text>}</Text>
-            {onAdopt && <Tooltip label={t('fmea.adopt.savedHint')} withArrow><Button data-help="fmea.mode.adopt" size="compact-sm" variant="light" onClick={onAdopt}>{t('fmea.adopt.button')}</Button></Tooltip>}
+            {onAdopt && <Tooltip label={t('fmea.adopt.savedHint')} withArrow><Button {...helpFirst(index, 'fmea.mode.adopt')} size="compact-sm" variant="light" onClick={onAdopt}>{t('fmea.adopt.button')}</Button></Tooltip>}
           </Group>
         )}
       </Stack>
