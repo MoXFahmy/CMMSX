@@ -35,7 +35,7 @@
                 "ar": "املأ حقل **[[kits.perKit]]** بعدد ما يدخل من القطعة في الطقم الواحد." } },
     { "shot": "edit", "anchor": "inv.kits.save",
       "text": { "en": "Check **[[kits.costOfOne]]**, then press **[[common.save]]**.",
-                "ar": "راجع قسم **[[kits.costOfOne]]**، ثم اضغط زر **[[common.save]]**." } },
+                "ar": "راجع قيمة **[[kits.costOfOne]]**، ثم اضغط زر **[[common.save]]**." } },
     { "shot": "ready", "anchor": "inv.kits.assemble",
       "text": { "en": "The kit's parts now show on the tab. Press **[[kits.assemble]]** to take the parts out of a store and put kits in.",
                 "ar": "تظهر قطع الطقم الآن في التبويب. واضغط زر **[[kits.assemble]]** لإخراج القطع من المخزن وإدخال الأطقم." } }

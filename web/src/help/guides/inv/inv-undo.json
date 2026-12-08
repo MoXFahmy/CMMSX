@@ -31,10 +31,13 @@
       "text": { "en": "Another person allowed to approve presses **[[stock.changes.approve]]** or **[[stock.changes.reject]]**. A rejection needs a reason.",
                 "ar": "يضغط شخص آخر له صلاحية الاعتماد زر **[[stock.changes.approve]]** أو زر **[[stock.changes.reject]]**. ويحتاج الرفض إلى سبب." } },
     { "shot": "change", "note": "tip",
-      "text": { "en": "Set the levels again on the part's page to undo an applied change. Or propose a new change.",
-                "ar": "اضبط المستويات من جديد في صفحة القطعة لإلغاء تغيير مُطبَّق، أو اقترح تغييرًا جديدًا." } }
+      "text": { "en": "To undo an applied change, set the levels again on the part's page, or propose a new change.",
+                "ar": "لإلغاء تغيير مُطبَّق، اضبط المستويات من جديد في صفحة القطعة، أو اقترح تغييرًا جديدًا." } },
+    { "shot": "change", "note": "info",
+      "text": { "en": "Correct a wrong stock quantity with a stock adjustment. This page changes only the levels.",
+                "ar": "صحّح الكمية الخاطئة بتسوية في المخزون، فهذه الصفحة لا تغيّر إلا المستويات." } }
   ],
-  "related": ["inv-levels", "inv-part"],
+  "related": ["inv-levels", "inv-part", "inv-count"],
   "capture": {
     "user": "storekeeper",
     "fixtures": { "rec": "inv-undo-rec", "change": "inv-undo-change" },

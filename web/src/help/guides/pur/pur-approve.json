@@ -35,7 +35,7 @@
                 "ar": "إذا ضُبطت مستويات الاعتماد، يعرض قسم **[[approvals.panelTitle]]** في صفحة الأمر كل خطوة ومن تنتظره." } },
     { "shot": "order", "note": "info",
       "text": { "en": "Nobody approves a request they raised. An order above your **[[settings.approvalLimit]]** waits for someone with a higher limit.",
-                "ar": "لا يعتمد أحد طلبًا قدّمه بنفسه. والأمر الذي يتجاوز حقل **[[settings.approvalLimit]]** لديك ينتظر من له حد أعلى." } }
+                "ar": "لا يعتمد أحد طلبًا قدّمه بنفسه. والأمر الذي تتجاوز قيمته الحدَّ المسجّل لك في حقل **[[settings.approvalLimit]]** ينتظر من له حد أعلى." } }
   ],
   "related": ["pur-request", "pur-overview", "pur-proposal", "inv-undo"],
   "capture": {

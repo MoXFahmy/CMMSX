@@ -205,7 +205,7 @@ function ProposalTab() {
         <DataTable<ProposalItem>
           minHeight={220} withTableBorder={false} striped verticalSpacing={6} fetching={isFetching} records={data ?? []} idAccessor={key}
           selectedRecords={picking ? selected : undefined} onSelectedRecordsChange={picking ? setSelected : undefined}
-          getRecordSelectionCheckboxProps={(_, i) => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'pur.proposal.tick') } as CheckboxProps)}
+          getRecordSelectionCheckboxProps={(_, i): CheckboxProps => ({ 'aria-label': `Select record ${i + 1}`, ...helpFirst(i, 'pur.proposal.tick') })}
           noRecordsText={t('po.proposalEmpty')}
           columns={[
             { accessor: 'partNumber', title: t('inv.part'), width: 260, render: (r) => <Stack gap={0}>

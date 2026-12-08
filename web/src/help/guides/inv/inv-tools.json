@@ -36,7 +36,7 @@
     { "shot": "back", "anchor": "inv.tools.return",
       "text": { "en": "Press **[[qual.tools.return]]** when the tool comes back.",
                 "ar": "اضغط زر **[[qual.tools.return]]** عند عودة الأداة." } },
-    { "shot": "back", "anchor": "inv.tools.lost", "note": "warning",
+    { "shot": "back", "anchor": "inv.tools.lost", "note": "info",
       "text": { "en": "Press **[[qual.tools.lost]]** only when a tool will not come back. The tool is then scrapped.",
                 "ar": "لا تضغط زر **[[qual.tools.lost]]** إلا إذا كانت الأداة لن تعود. فتُشطب الأداة عندئذٍ." } }
   ],

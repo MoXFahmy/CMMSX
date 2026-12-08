@@ -19,8 +19,8 @@
   },
   "steps": [
     { "shot": "proposal", "anchor": "pur.proposal.tick",
-      "text": { "en": "On **[[po.tabs.proposal]]**, tick each line to order. It lists the stock at or below its re-order point.",
-                "ar": "في تبويب **[[po.tabs.proposal]]**، ضع علامة على كل سطر تريد طلبه. ويعرض التبويب المخزون الذي بلغ نقطة إعادة الطلب أو نزل عنها." } },
+      "text": { "en": "On **[[po.tabs.proposal]]**, tick each line to order. It lists the parts at or below their re-order point.",
+                "ar": "في تبويب **[[po.tabs.proposal]]**، ضع علامة على كل سطر تريد طلبه. ويعرض التبويب القطع التي بلغت نقطة إعادة الطلب أو نزلت عنها." } },
     { "shot": "proposal", "anchor": "pur.proposal.qty",
       "text": { "en": "Change the **[[po.orderQty]]** if needed. It starts at a suggested quantity.",
                 "ar": "عدّل حقل **[[po.orderQty]]** عند الحاجة. ويبدأ الحقل بكمية مقترحة." } },

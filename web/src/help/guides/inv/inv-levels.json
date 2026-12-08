@@ -11,7 +11,7 @@
   "title": { "en": "Set min, max and reorder points", "ar": "اضبط الحد الأدنى والأقصى ونقطة إعادة الطلب" },
   "summary": {
     "en": "Set a part's min, re-order and max levels for each store, and check the levels worked out from past use.",
-    "ar": "اضبط مستويات القطعة الدنيا وإعادة الطلب والقصوى لكل مخزن، وراجع المستويات المحسوبة من الاستهلاك السابق."
+    "ar": "اضبط الحد الأدنى ومستوى إعادة الطلب والحد الأقصى للقطعة في كل مخزن، وراجع المستويات المحسوبة من الاستهلاك السابق."
   },
   "keywords": {
     "en": ["stock levels", "min", "max", "re-order point", "reorder level", "minimum stock", "maximum stock", "recommended levels", "stock optimisation", "propose levels", "explain"],
@@ -25,11 +25,8 @@
       "text": { "en": "Press **⋯**, then select **[[common.edit]]**.",
                 "ar": "اضغط زر **⋯**، ثم اختر خيار **[[common.edit]]**." } },
     { "shot": "edit", "anchor": "inv.part.min",
-      "text": { "en": "For each store, fill in **[[inv.min]]**, **[[inv.reorderAt]]** and **[[inv.max]]**. At or below **[[inv.reorderAt]]**, the part joins the re-order proposal.",
-                "ar": "املأ لكل مخزن حقول **[[inv.min]]** و**[[inv.reorderAt]]** و**[[inv.max]]**. وعندما يبلغ الرصيد قيمة حقل **[[inv.reorderAt]]** أو ينزل عنها، تدخل القطعة مقترح إعادة الطلب." } },
-    { "shot": "edit", "anchor": "inv.part.save",
-      "text": { "en": "Press **[[common.saveChanges]]**.",
-                "ar": "اضغط زر **[[common.saveChanges]]**." } },
+      "text": { "en": "For each store, fill in **[[inv.min]]**, **[[inv.reorderAt]]** and **[[inv.max]]**, then press **[[common.saveChanges]]**. At or below **[[inv.reorderAt]]**, the part joins the re-order proposal.",
+                "ar": "املأ لكل مخزن حقول **[[inv.min]]** و**[[inv.reorderAt]]** و**[[inv.max]]**، ثم اضغط زر **[[common.saveChanges]]**. وعندما يبلغ الرصيد قيمة حقل **[[inv.reorderAt]]** أو ينخفض عنها، تدخل القطعة في مقترح إعادة الطلب." } },
     { "shot": "all", "anchor": "inv.levels.table",
       "text": { "en": "On **[[inv.tabs.stock-levels]]**, compare **[[stock.col.now]]** with **[[stock.col.recommended]]**, the levels worked out from past use.",
                 "ar": "في تبويب **[[inv.tabs.stock-levels]]**، قارن عمود **[[stock.col.now]]** بعمود **[[stock.col.recommended]]**، أي المستويات المحسوبة من الاستهلاك السابق." } },
@@ -38,7 +35,10 @@
                 "ar": "اختر سطرًا لترى كيف حُسبت مستوياته. واضغط زر **[[stock.explain]]** لتحصل على شرح بكلمات بسيطة." } },
     { "shot": "all", "anchor": "inv.levels.propose",
       "text": { "en": "Tick the rows to change, then press the propose button. By default, another person allowed to approve decides each change.",
-                "ar": "ضع علامة على السطور التي تريد تغييرها، ثم اضغط زر الاقتراح. ويقرر كل تغيير افتراضيًا شخص آخر له صلاحية الاعتماد." } }
+                "ar": "ضع علامة على السطور التي تريد تغييرها، ثم اضغط زر الاقتراح. ويقرر كل تغيير افتراضيًا شخص آخر له صلاحية الاعتماد." } },
+    { "shot": "all", "anchor": "inv.levels.recalculate", "note": "info",
+      "text": { "en": "**[[stock.recalculate]]** works out the recommended levels again for every part in the organization.",
+                "ar": "يعيد زر **[[stock.recalculate]]** حساب المستويات الموصى بها لكل القطع في المؤسسة." } }
   ],
   "related": ["inv-undo", "inv-part", "pur-proposal", "inv-shortages"],
   "capture": {
