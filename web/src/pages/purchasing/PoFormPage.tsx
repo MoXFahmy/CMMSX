@@ -166,6 +166,8 @@ export function PoFormPage() {
   });
   if (editing && isLoading) return <Center h={300}><Loader /></Center>;
   // Drawn in the header and at the foot: only the header copy carries the help anchor, so it matches once.
+  // The part picker shows only on lines that are not repair lines: the first such line carries the anchor, once.
+  const firstPicker = v.lines.findIndex((l) => !l.unitId);
   const buttons = (helpProps?: { 'data-help'?: string }) => <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...helpProps} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('po.saveDraft')}</Button></>;
 
   return (
@@ -219,7 +221,7 @@ export function PoFormPage() {
                 <Table.Tr key={l.id ?? `new-${i}`} style={{ verticalAlign: 'top' }}>
                   <Table.Td pt={12}><Text fz="sm" c="dimmed">{i + 1}</Text></Table.Td>
                   <Table.Td>{l.unitId ? <Badge variant="light" color="orange" leftSection={<IconTool size={12} />}>{t('units.repairOf', { serial: l.unitLabel ?? '' })}</Badge>
-                  : <PartPicker helpProps={helpFirst(i, 'pur.order.line-part')} placeholder={t('po.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
+                  : <PartPicker helpProps={helpFirst(i === firstPicker ? 0 : 1, 'pur.order.line-part')} placeholder={t('po.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
                     form.setFieldValue(`lines.${i}.partId`, pid); form.setFieldValue(`lines.${i}.part`, p ? { id: p.id, partNumber: p.partNumber, name: p.name } : null);
                     if (p) { form.setFieldValue(`lines.${i}.description`, p.mainName ?? p.name); form.setFieldValue(`lines.${i}.unitOfMeasure`, p.unitOfMeasure); form.setFieldValue(`lines.${i}.unitPrice`, p.lastPurchasePrice ?? p.averageCost);
                       form.setFieldValue(`lines.${i}.partUnit`, p.unitOfMeasure); form.setFieldValue(`lines.${i}.packSize`, 1); form.setFieldValue(`lines.${i}.supplierPartNumber`, '');
