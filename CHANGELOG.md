@@ -43,8 +43,9 @@ and look (the phone app too); a separate **practice copy** is where they try cha
 ### For the client
 - **A banner** in shadow sync, in English and Arabic: "Your data is copied from 4CSQL every night (last copy: ...). Keep working in 4CSQL; changes
   open in CMX on switch day."
-- **Look, not change.** People browse, print, export, run reports and use the phone to look. A change is refused with "This client's data comes
-  from 4CSQL until switch day, so work data can't be changed here. Add it in 4CSQL." The client's administrators can still **manage their own
+- **Look, not change.** People browse, print, export, run reports and use the phone to look. A change is refused with "Changes open in CMX on
+  switch day. Keep working in 4CSQL for now." (a CWorks support visit is told "This client's data comes from 4CSQL until switch day, so work
+  data can't be changed here. Add it in 4CSQL."). The client's administrators can still **manage their own
   people**: invite people, change roles and site access, link a login to an employee, manage devices and their own notifications. They see the last
   sync's time and report in Settings > Import and cannot start a sync.
 

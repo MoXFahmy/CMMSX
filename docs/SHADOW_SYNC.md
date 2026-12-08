@@ -96,9 +96,10 @@ Why this form: `DENY VIEW ANY DATABASE` hides other clients' database names from
 makes writing impossible even if someone later grants the login more. `CHECK_EXPIRATION = OFF` keeps the password from expiring in the
 middle of a sync schedule.
 
-**Check it** before saving it in CMX, still on the client's server:
+**Check it** before saving it in CMX, still on the client's server, **in the 4CSQL database** (the `USE` line matters: in `master` the login has no user and the check can show 0 falsely):
 
 ```sql
+USE [<4CSQL database>];
 EXECUTE AS LOGIN = N'cmx_shadow_<client>';
 SELECT IS_SRVROLEMEMBER('sysadmin'),
        HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'INSERT'),
@@ -127,7 +128,10 @@ In the console, open the client, **Data import**, **Live link** (an Owner sees t
    4CSQL version, and whether snapshot isolation is on (see *Reading 4CSQL*).
 
 A change to the link, or a new link, needs a **new check** (below): a check older than the link's last save does not count.
-While shadow sync is on the link cannot be changed or removed; stop shadow sync first.
+While shadow sync is on, the link can be saved again, for example with a new password after the 4CSQL login's password was changed (this is
+the fix for "4CSQL refused the login…" during nightly syncs). The next sync uses it; run **Test link** after saving. It cannot be removed until
+shadow sync is stopped. To point the link at a different server or database, stop shadow sync first: CMX cannot check this for you, because the
+app never reads the saved details back.
 
 ### What the link's messages mean
 
@@ -244,9 +248,7 @@ While a client is in shadow sync:
 
 - **A banner** on every screen: "Your data is copied from 4CSQL every night (last copy: *date and time*). Keep working in 4CSQL;
   changes open in CMX on switch day." (the date is left out until the first copy ends). In Arabic too. The owner checks the Arabic.
-- **They look, not change.** A change to work data is refused with "This client's data comes from 4CSQL until switch day, so work data
-  can't be changed here. Add it in 4CSQL." For a CWorks support visit the text is "Changes open in CMX on switch day. Keep working in
-  4CSQL for now." Printing, exports and reports work.
+- **They look, not change.** A change to work data is refused with "Changes open in CMX on switch day. Keep working in 4CSQL for now." (Arabic too). For a CWorks support visit the text is "This client's data comes from 4CSQL until switch day, so work data can't be changed here. Add it in 4CSQL." Printing, exports and reports work.
 - **The client's administrators manage their own people**: invite people, change roles and site access, link a person's login to an
   employee record (on the People page the employee's own details are look-only, and only the sign-in link can be set), manage devices and their own notifications. This is so CWorks does not have to visit for every new user. Nothing else
   changes. A sync never touches these records, because they carry no 4CSQL key, and it keeps a login linked to an employee.
