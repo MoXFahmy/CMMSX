@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActionIcon, Anchor, Badge, Box, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Box, Button, Card, Group, Menu, Modal, MultiSelect, Select, Stack, Switch, Text, TextInput, Tooltip, type CheckboxProps } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -234,7 +234,7 @@ export function AssetsPage() {
           recordsPerPageOptions={PAGE_SIZES} recordsPerPageLabel={t('common.perPage')} onRecordsPerPageChange={(n) => set({ pageSize: String(n) })}
           sortStatus={sort} onSortStatusChange={lp.setSort}
           selectedRecords={selected} onSelectedRecordsChange={setSelected}
-          getRecordSelectionCheckboxProps={(_, i) => ({ ...helpFirst(i, 'asset.list.select-first') })}
+          getRecordSelectionCheckboxProps={(_, i) => ({ ...helpFirst(i, 'asset.list.select-first') } as CheckboxProps)}
           rowClassName={() => 'clickable-row'} onRowClick={({ record }) => navigate(`/assets/${record.id}`)}
           paginationText={({ from, to, totalRecords }) => `${from}–${to} / ${totalRecords}`}
         />
