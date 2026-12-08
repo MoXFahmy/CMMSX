@@ -381,13 +381,19 @@ async function newContext(run, browser, device, lang, state, { clock = true } = 
     // The phone's service worker would answer app files itself, out of the routes' sight: blocked, so every request meets the rules.
     serviceWorkers: 'block', acceptDownloads: false,
   });
-  context.setDefaultTimeout(30_000);
-  await context.addInitScript({ content: lib.captureInitSource() });
-  await context.addInitScript({ content: lib.languageInitSource(lang) });
-  await context.addInitScript({ content: lib.cameraTrackerSource() });
-  await routeContext(run, context, state, lang);
-  if (clock) await context.clock.install({ time: await serverTime() });
-  return context;
+  try {
+    context.setDefaultTimeout(30_000);
+    await context.addInitScript({ content: lib.captureInitSource() });
+    await context.addInitScript({ content: lib.languageInitSource(lang) });
+    await context.addInitScript({ content: lib.cameraTrackerSource() });
+    await routeContext(run, context, state, lang);
+    if (clock) await context.clock.install({ time: await serverTime() });
+    return context;
+  } catch (e) {
+    // Nobody else holds a context that could not be set up (keep-going mode goes on with the next guide).
+    await context.close().catch(() => {});
+    throw e;
+  }
 }
 
 /**
@@ -419,27 +425,33 @@ function trackNetwork(page) {
   };
 }
 
-/** A browser session: a context and its page, signed in as `user` unless user is "none". */
+/**
+ * A browser session: a context and its page, signed in as `user` unless user is "none". `own` is a browser the session owns (a scanning
+ * guide's): closing the session closes it too, even when closing the context fails.
+ */
 async function openSession(run, browser, setup, device, user, { own = null } = {}) {
   const state = { offline: false };
-  const context = await newContext(run, browser, device, setup.lang, state);
-  const page = await context.newPage();
-  const session = { context, page, state, device, user, label: `${setup.org} ${user} ${device}` };
-  session.net = trackNetwork(page);
-  session.close = async () => {
-    await context.close();
-    if (own) await own.close();
-  };
-  if (user !== 'none') {
+  let context = null;
+  const close = async () => {
     try {
-      await signIn(session, setup.users[user]);
-    } catch (e) {
-      // Nobody holds a session that could not sign in, so it is closed here (keep-going mode goes on with the next guide).
-      await session.close().catch(() => {});
-      throw e;
+      if (context) await context.close();
+    } finally {
+      if (own) await own.close();
     }
+  };
+  try {
+    context = await newContext(run, browser, device, setup.lang, state);
+    const page = await context.newPage();
+    const session = { context, page, state, device, user, label: `${setup.org} ${user} ${device}`, close };
+    session.net = trackNetwork(page);
+    if (user !== 'none') await signIn(session, setup.users[user]);
+    return session;
+  } catch (e) {
+    // Nobody holds a session that could not be opened (no context, no page, or no sign-in), so what it opened is closed here, its own
+    // browser included (keep-going mode goes on with the next guide).
+    await close().catch(() => {});
+    throw e;
   }
-  return session;
 }
 
 /** Through /login (phone: /login?next=%2Ftech%2F, then the first sync), as a person would. */
@@ -522,6 +534,15 @@ function barsAround(el) {
     return null;
   };
   const boxOf = (s) => { if (!s) return screen; const r = s.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, width: r.width }; };
+  // For a failure's message: the tag with its data-help, else with a class that names it (Mantine's own, not its m_ hash), else the first.
+  const nameOf = (b) => {
+    const tag = b.tagName.toLowerCase();
+    const help = b.getAttribute('data-help');
+    if (help) return `${tag}[data-help="${help}"]`;
+    const classes = [...b.classList];
+    const cls = classes.find((c) => !/^m_[0-9a-f]+$/.test(c)) ?? classes[0];
+    return cls ? `${tag}.${cls}` : tag;
+  };
   const candidates = [];
   for (const b of document.querySelectorAll('body *')) {
     const cs = getComputedStyle(b);
@@ -532,7 +553,7 @@ function barsAround(el) {
     const s = cs.position === 'sticky' ? scroller(b) : null;
     candidates.push({
       position: cs.position, top: offset(cs.top), bottom: offset(cs.bottom), y: r.top, height: r.height, width: r.width,
-      box: boxOf(s), onTop: !!hit && b.contains(hit), inBox: !s || s.contains(el),
+      box: boxOf(s), onTop: !!hit && b.contains(hit), inBox: !s || s.contains(el), name: nameOf(b),
     });
   }
   const r = el.getBoundingClientRect();
@@ -587,13 +608,13 @@ async function scrollClear(target, label) {
 
 /**
  * A step's box: the one visible element with the anchor, cut to the part not under a bar that stays on the screen (picture fix 1, S13), so
- * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one fails.
+ * a box never runs over the phone's Pause / Finish bar or its tabs. Wholly under one, or off the screen, fails, saying which (0.44.0).
  */
 async function stepRect(g, step, anchor) {
   await visibleRect(g.page, anchor, `${g.guide.id} step ${step}: anchor ${anchor} is not on the screen.`);
   const { rect, bars, vh } = await around(g.page.locator(anchorSelector(anchor)).filter({ visible: true }).first());
   const clear = lib.clearOfBars(rect, lib.freeBand(bars, vh));
-  if (!clear) throw new RunError(`${g.guide.id} step ${step}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`);
+  if (!clear) throw new RunError(lib.notClearMessage(`${g.guide.id} step ${step}`, anchor, rect, bars, vh));
   return clear;
 }
 
@@ -730,27 +751,53 @@ async function sign(g, loc) {
   }
 }
 
-/** The camera already shows the guide's code (its own browser): wait until the page has read it (a new address, or its camera stopped). */
+/**
+ * The camera already shows the guide's code (its own browser): wait until the page has read it (lib.cameraRead: its camera stopped, or the
+ * page left the address it opened at), then check that the phone opened its own page for it (lib.scanLanding).
+ * 0.44.0 fix 1 (tech-scan): the code can be read during the network idle of the click before, so the address the wait used to start from
+ * could already be the next page's; and when that was a full load of the full app, the camera's count had started again at 0, so the wait
+ * could never end. The tracker now keeps its count over a page load, and a timeout says what the camera and the page showed.
+ */
 async function scan(g) {
-  const before = g.page.url();
-  await g.page.waitForFunction(
-    (b) => location.href !== b || (globalThis.__cmxCamera?.opened > 0 && globalThis.__cmxCamera.live === 0),
-    before,
-    { timeout: WAIT.camera, polling: 100 },
-  );
+  try {
+    await g.page.waitForFunction(`(${lib.cameraRead})(globalThis.__cmxCamera, location.href)`, undefined, { timeout: WAIT.camera, polling: 100 });
+  } catch (e) {
+    if (e?.name !== 'TimeoutError') throw e;
+    const seen = await g.page.evaluate(() => {
+      const camera = globalThis.__cmxCamera;
+      const alert = document.querySelector('.mantine-Alert-root')?.textContent?.trim().slice(0, 160) || null;
+      return { path: location.pathname, camera: camera ? { opened: camera.opened, live: camera.live } : null, alert };
+    }).catch(() => ({ path: '?', camera: null, alert: null }));
+    throw new Error(lib.scanTimeoutMessage(WAIT.camera, seen));
+  }
+  const problem = lib.scanLanding(await g.page.evaluate(() => location.pathname));
+  if (problem) throw new Error(problem);
 }
 
-/** A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice. */
+/**
+ * A Mantine tab (`<id>-tab-<value>`) or a segmented control's choice, waited for as an anchor is (0.44.0 fix 1, lib.tabChoice): the
+ * network idle after a click that navigates, or opens a dialog, can come before the page has asked for anything, so the tabs of the
+ * page or dialog it brings may not be drawn yet (health-read's asset page, pm-calendars' dialog).
+ */
 async function tab(g, value) {
   const tabs = g.page.locator(`[role="tab"][id$=${JSON.stringify(`-tab-${value}`)}]`).filter({ visible: true });
-  if ((await tabs.count()) === 1) {
-    await tabs.click();
-    return;
-  }
   const inputs = g.page.locator(`.mantine-SegmentedControl-input[value=${JSON.stringify(value)}]`);
-  if ((await inputs.count()) !== 1) throw new Error(`there is no tab ${value}`);
-  const id = await inputs.getAttribute('id');
-  await g.page.locator(`label[for=${JSON.stringify(id)}]`).click();
+  const until = Date.now() + WAIT.anchor;
+  for (;;) {
+    const counts = [await tabs.count(), await inputs.count()];
+    const choice = lib.tabChoice(...counts);
+    if (choice === 'tab') {
+      await tabs.click();
+      return;
+    }
+    if (choice === 'segment') {
+      const id = await inputs.getAttribute('id');
+      await g.page.locator(`label[for=${JSON.stringify(id)}]`).click();
+      return;
+    }
+    if (Date.now() > until) throw new Error(lib.noTabMessage(value, ...counts, WAIT.anchor));
+    await sleep(100);
+  }
 }
 
 /**
@@ -1217,7 +1264,9 @@ async function main() {
             await captureGuide(run, setup, guides.get(id), fixtureValues, sessions);
           } catch (e) {
             if (!KEEP_GOING) throw e;
-            // captureGuide has closed the guide's session(s); the next guide opens fresh ones.
+            // Nothing of the failed guide is left open: captureGuide closed the session it used (a shared one is dropped from `sessions`, so
+            // the next guide of that user and device signs in afresh), and a session that failed to open closed what it had opened, a
+            // scanning guide's own Chromium included (openSession, newContext).
             const [message] = failure(e);
             FAILURES.push({ org, guide: id, message });
             say(lib.keepGoingLine(org, id, message));

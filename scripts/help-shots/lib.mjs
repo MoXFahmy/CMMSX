@@ -205,24 +205,32 @@ export function boxesFor(rects, crop, dpr) {
 
 /**
  * Picture fix 1 (M3, S13) and carry-over 7: of the fixed and sticky elements around an anchor (`barsAround` in capture.mjs), the bars that
- * stay on the screen, as `{ y, height }`. A bar is on top (one under a dialog's overlay is not), on the screen, lower than half the screen,
- * and at least half as wide as its box; a sticky one only while stuck to its box's top or bottom edge (`top` or `bottom` its CSS offset,
- * null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays at the
- * top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
+ * stay on the screen, as `{ y, height, side, name }`. A bar is on top (one under a dialog's overlay is not), on the screen, lower than half
+ * the screen, and at least half as wide as its box; a sticky one only while stuck to its box's top or bottom edge (`top` or `bottom` its CSS
+ * offset, null for auto). The box is the screen, but for a sticky element inside a scroll box it is that box: a modal's sticky header stays
+ * at the top of the modal's own scroll box, below the screen's top and, on the desktop, narrower than half the screen.
  * A sticky element covers only what scrolls in its own box, so one whose box does not hold the anchor (`inBox` false) is no bar to it
  * (0.44.0): a data table's header, sticky at the top of the table's own scroll area, never hides a tab above the table (asset-components).
- * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop, inBox }`, viewport CSS pixels.
+ * `side` is the edge a sticky bar is stuck to ('top' or 'bottom'; null for a fixed bar), which freeBand uses: a table's header stuck to the
+ * top of a table that starts in the screen's lower half still covers only what scrolls up under it (0.44.0 fix 1: asset-labels, wo-find).
+ * `name` is the candidate's, for the message of a step that is not clear of them (null when it has none).
+ * A candidate: `{ position, top, bottom, y, height, width, box: { top, bottom, width }, onTop, inBox, name }`, viewport CSS pixels.
  */
 export function stayingBars(candidates, vh) {
   const near = (a, b) => Math.abs(a - b) <= 1;
-  return candidates
-    .filter((c) => {
-      if (!c.onTop || c.height <= 0 || c.height >= vh / 2 || c.y + c.height <= 0 || c.y >= vh || c.width < c.box.width / 2) return false;
-      if (c.position !== 'sticky') return true;
-      if (c.inBox === false) return false;
-      return (c.top !== null && near(c.y, c.box.top + c.top)) || (c.bottom !== null && near(c.box.bottom - (c.y + c.height), c.bottom));
-    })
-    .map((c) => ({ y: c.y, height: c.height }));
+  const out = [];
+  for (const c of candidates) {
+    if (!c.onTop || c.height <= 0 || c.height >= vh / 2 || c.y + c.height <= 0 || c.y >= vh || c.width < c.box.width / 2) continue;
+    let side = null;
+    if (c.position === 'sticky') {
+      if (c.inBox === false) continue;
+      if (c.top !== null && near(c.y, c.box.top + c.top)) side = 'top';
+      else if (c.bottom !== null && near(c.box.bottom - (c.y + c.height), c.bottom)) side = 'bottom';
+      else continue;
+    }
+    out.push({ y: c.y, height: c.height, side, name: c.name ?? null });
+  }
+  return out;
 }
 
 /**
@@ -271,17 +279,23 @@ export async function untilSteady(read, { tries, every, sleep, looks = 2 }) {
 
 /**
  * Picture fix 1 (M3, S13, S15): the bars that stay on the screen while the page scrolls under them, such as the phone's header, its
- * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); one whose middle is in the screen's upper
- * half closes the free band from the top, any other from the bottom. The band is the part of the screen a control can be seen in.
+ * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); a sticky one (`side`, from stayingBars)
+ * closes the free band from the edge it is stuck to, any other from the top when its middle is in the screen's upper half, else from the
+ * bottom. The band is the part of the screen a control can be seen in.
  */
 export function freeBand(bars, vh) {
   let top = 0;
   let bottom = vh;
   for (const b of bars) {
-    if (b.y + b.height / 2 < vh / 2) top = Math.max(top, b.y + b.height);
+    if (fromTop(b, vh)) top = Math.max(top, b.y + b.height);
     else bottom = Math.min(bottom, b.y);
   }
   return { top, bottom };
+}
+
+/** Whether a bar closes the free band from the top (freeBand). */
+function fromTop(bar, vh) {
+  return bar.side ? bar.side === 'top' : bar.y + bar.height / 2 < vh / 2;
 }
 
 /** The part of `rect` in the band (its y and height cut to it, x and width kept), or null when all of it is under the bars. */
@@ -289,6 +303,42 @@ export function clearOfBars(rect, band) {
   const y0 = Math.max(rect.y, band.top);
   const y1 = Math.min(rect.y + rect.height, band.bottom);
   return y1 > y0 ? { ...rect, y: y0, height: y1 - y0 } : null;
+}
+
+/**
+ * The failure of a step whose anchor is not clear of the bars (stepRect; `label` is "<guide> step <n>"). It starts as it always did and
+ * goes on with why (0.44.0 fix 1), so a run's report says what to fix: the bar the anchor is under, by name (barsAround), with where both
+ * are; or, when no bar is to blame, that the anchor is below or above the screen (a `scroll` to it is missing). Viewport CSS pixels.
+ */
+export function notClearMessage(label, anchor, rect, bars, vh) {
+  const at = (y, height) => `y ${Math.round(y)} to ${Math.round(y + height)}`;
+  const head = `${label}: anchor ${anchor} is under a bar that stays on the screen; scroll to it first.`;
+  if (rect.y >= vh) return `${head} No bar covers it: it is below the screen (${at(rect.y, rect.height)}; the screen ends at ${Math.round(vh)}).`;
+  if (rect.y + rect.height <= 0) return `${head} No bar covers it: it is above the screen (${at(rect.y, rect.height)}).`;
+  const band = freeBand(bars, vh);
+  const top = rect.y + rect.height <= band.top;
+  const edge = bars.filter((b) => fromTop(b, vh) === top && (top ? b.y + b.height === band.top : b.y === band.bottom));
+  const under = edge.map((b) => `${b.name ?? 'a bar'} (${at(b.y, b.height)})`).join(' and ') || 'the bars';
+  return `${head} It is at ${at(rect.y, rect.height)}, under ${under}; the free band is ${at(band.top, band.bottom - band.top)}.`;
+}
+
+/**
+ * The `tab` action's choice (0.44.0 fix 1): 'tab' when one visible Mantine tab has the value, else 'segment' when one segmented control's
+ * choice has it, else null, to look again. A tab list drawn once the page's data is in, or a dialog's control while the dialog opens, is
+ * not there yet when the action before it returns (health-read, pm-calendars: "there is no tab").
+ */
+export function tabChoice(tabs, segments) {
+  if (tabs === 1) return 'tab';
+  if (segments === 1) return 'segment';
+  return null;
+}
+
+/** The `tab` action's failure after waiting `ms`: none to choose, or more than one (tabChoice). */
+export function noTabMessage(value, tabs, segments, ms) {
+  const waited = `after ${ms / 1000} s`;
+  if (tabs > 1) return `there are ${tabs} tabs ${value} on the screen ${waited}; there should be one`;
+  if (segments > 1) return `there are ${segments} segmented choices ${value} ${waited}; there should be one`;
+  return `there is no tab ${value} ${waited}`;
 }
 
 /**
@@ -824,16 +874,27 @@ export function languageInitSource(lang) {
 })();`;
 }
 
+/** Where the camera tracker keeps its count across the documents of one tab (cameraTrackerSource). */
+export const CAMERA_KEY = 'cmx.capture.camera';
+
 /**
  * The init script that lets the `scan` action know when the camera has read its code: it counts the camera streams the page opened
- * (`__cmxCamera.opened`) and how many are still running (`live`). The scan page stops the camera when it reads a code, so "opened, and
- * none live" (or a new address) means the code was read.
+ * (`__cmxCamera.opened`), how many are still running (`live`), and the address the last one opened at (`at`). The scan page stops the
+ * camera when it reads a code, so "opened, and none live" (or another address than the camera's) means the code was read.
+ * The count and the address outlive a full page load in the same tab (sessionStorage, CAMERA_KEY), and `live` starts at 0 in each document,
+ * as a page's camera stops when it is left (0.44.0 fix 1, tech-scan): a code that sends the phone to the full app loads a new document,
+ * which used to start the count again at 0, so the wait could never end, though the code had been read.
  */
 export function cameraTrackerSource() {
   return `(() => {
   const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
   if (!md || typeof md.getUserMedia !== 'function') return;
-  const state = { opened: 0, live: 0 };
+  const key = ${JSON.stringify(CAMERA_KEY)};
+  let store = null;
+  try { store = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { /* no storage here */ }
+  let kept = {};
+  try { kept = JSON.parse((store && store.getItem(key)) || '{}') || {}; } catch { kept = {}; }
+  const state = { opened: Number(kept.opened) || 0, live: 0, at: typeof kept.at === 'string' ? kept.at : null };
   Object.defineProperty(globalThis, '__cmxCamera', { value: state });
   const open = md.getUserMedia.bind(md);
   md.getUserMedia = async (constraints) => {
@@ -841,6 +902,8 @@ export function cameraTrackerSource() {
     const tracks = stream.getTracks();
     let left = tracks.length;
     state.opened += 1;
+    state.at = typeof location !== 'undefined' ? location.href : null;
+    try { if (store) store.setItem(key, JSON.stringify({ opened: state.opened, at: state.at })); } catch { /* best effort */ }
     state.live += left > 0 ? 1 : 0;
     for (const track of tracks) {
       const stop = track.stop.bind(track);
@@ -856,4 +919,28 @@ export function cameraTrackerSource() {
     return stream;
   };
 })();`;
+}
+
+/**
+ * Whether the page has read the code the camera shows (the `scan` action, from `__cmxCamera` and the page's address): a camera opened, and
+ * none running now or the page gone from where it opened. Self-contained, as capture.mjs runs its source in the page.
+ */
+export function cameraRead(camera, href) {
+  return !!camera && camera.opened > 0 && (camera.live === 0 || href !== camera.at);
+}
+
+/**
+ * After `scan` (0.44.0 fix 1, tech-scan): null when the phone stayed in its own view (/tech), else why the guide cannot go on. The scan
+ * page opens the full app when the record is not in the phone's copy (scan.ts placeTarget), which the guide's next step never shows.
+ */
+export function scanLanding(path) {
+  if (path === '/tech' || path.startsWith('/tech/')) return null;
+  return `the phone read the code but opened the full app at ${path}, not its own page: the record was not in the phone's copy (its places) when the code was read`;
+}
+
+/** The `scan` action's failure when the page did not read the code in `ms` (0.44.0 fix 1): what the camera and the page showed then. */
+export function scanTimeoutMessage(ms, seen) {
+  const camera = seen.camera ? `the camera opened ${seen.camera.opened} time(s), ${seen.camera.live} still running` : 'no camera tracker on the page';
+  const alert = seen.alert ? `; the page says "${seen.alert}"` : '';
+  return `the page did not read the code in ${ms / 1000} s (${camera}; at ${seen.path}${alert})`;
 }

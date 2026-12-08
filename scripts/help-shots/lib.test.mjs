@@ -476,14 +476,14 @@ test('the camera tracker counts the streams a page opens and stops', async () =>
   const ctx = { navigator };
   vm.runInNewContext(lib.cameraTrackerSource(), ctx);
   const state = vm.runInNewContext('__cmxCamera', ctx);
-  assert.deepEqual({ ...state }, { opened: 0, live: 0 });
+  assert.deepEqual({ ...state }, { opened: 0, live: 0, at: null });
   const s = await navigator.mediaDevices.getUserMedia({ video: true });
-  assert.deepEqual({ ...state }, { opened: 1, live: 1 });
+  assert.deepEqual({ ...state }, { opened: 1, live: 1, at: null });
   s.getTracks()[0].stop();
   assert.equal(state.live, 1, 'one track still runs');
   s.getTracks()[1].stop();
   s.getTracks()[1].stop(); // a second stop counts once
-  assert.deepEqual({ ...state }, { opened: 1, live: 0 });
+  assert.deepEqual({ ...state }, { opened: 1, live: 0, at: null });
   assert.equal(streams[0].tracks[1].stops, 2, 'the real stop still runs');
   vm.runInNewContext(lib.cameraTrackerSource(), { navigator: {} }); // no camera API: nothing to do
 });
@@ -592,7 +592,7 @@ test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and s
   const bar = (over) => ({ position: 'fixed', top: null, bottom: null, y: 0, height: 56, width: 360, box: view, onTop: true, ...over });
   // The phone: a fixed header, a bar stuck to the bottom of the screen and a tab strip stuck to its top (no scroll box: the box is the screen).
   assert.deepEqual(lib.stayingBars([bar({}), bar({ position: 'sticky', bottom: 0, y: 716, height: 64 }), bar({ position: 'sticky', top: 0, y: 0, height: 40 })], 780),
-    [{ y: 0, height: 56 }, { y: 716, height: 64 }, { y: 0, height: 40 }]);
+    [{ y: 0, height: 56, side: null, name: null }, { y: 716, height: 64, side: 'bottom', name: null }, { y: 0, height: 40, side: 'top', name: null }]);
   // Not bars: under a dialog's overlay, a sticky one not stuck (or with top: auto), too narrow, too tall, off the screen, no height.
   assert.deepEqual(lib.stayingBars([
     bar({ onTop: false }), bar({ position: 'sticky', top: 0, y: 300 }), bar({ position: 'sticky', y: 0 }), bar({ width: 170 }), bar({ height: 390 }),
@@ -605,7 +605,7 @@ test('stayingBars (picture fix 1, carry-over 7): fixed bars on the screen, and s
     bar({ position: 'sticky', top: 0, y: 60, height: 60, width: 620, box: modal }),
     bar({ position: 'sticky', bottom: 0, y: 676, height: 64, width: 620, box: modal }),
     bar({ position: 'sticky', top: 0, y: 200, height: 60, width: 620, box: modal }),
-  ], 800), [{ y: 60, height: 60 }, { y: 676, height: 64 }]);
+  ], 800), [{ y: 60, height: 60, side: 'top', name: null }, { y: 676, height: 64, side: 'bottom', name: null }]);
   // A fixed bar's box is the screen: a 620 px toast on a 1280 px screen is no bar.
   assert.deepEqual(lib.stayingBars([bar({ width: 620, box: { top: 0, bottom: 800, width: 1280 } })], 800), []);
 });
@@ -621,13 +621,102 @@ test('stayingBars (0.44.0): a sticky header covers only what is in its own scrol
   assert.equal(lib.clearOfBars(tab, lib.freeBand(lib.stayingBars([shell, tableHead(undefined)], 800), 800)), null);
   // Now: the tab is not in the table's scroll area, so only the shell's header counts and the tab shows in full.
   const forTab = lib.stayingBars([shell, tableHead(false)], 800);
-  assert.deepEqual(forTab, [{ y: 0, height: 56 }]);
+  assert.deepEqual(forTab, [{ y: 0, height: 56, side: null, name: null }]);
   assert.deepEqual(lib.clearOfBars(tab, lib.freeBand(forTab, 800)), tab);
   // A row inside the table still meets its header: a row scrolled half under it is cut to the part below it.
   const row = { x: 300, y: 322, width: 960, height: 40 };
   assert.deepEqual(lib.clearOfBars(row, lib.freeBand(lib.stayingBars([shell, tableHead(true)], 800), 800)), { ...row, y: 342, height: 20 });
   // A fixed bar has no scroll box of its own: inBox does not apply to it.
-  assert.deepEqual(lib.stayingBars([{ ...shell, inBox: false }], 800), [{ y: 0, height: 56 }]);
+  assert.deepEqual(lib.stayingBars([{ ...shell, inBox: false }], 800), [{ y: 0, height: 56, side: null, name: null }]);
+});
+
+test('stayingBars and freeBand (0.44.0 fix 1): a sticky bar closes the band from the edge it is stuck to (asset-labels, wo-find)', () => {
+  // The assets list with a row ticked: the bulk bar pushes the table down, so its sticky header (stuck to the top of the table's own
+  // scroll area, y 460 to 500) has its middle in the screen's lower half. The first row's tick box is just below it.
+  const screen = { top: 0, bottom: 800, width: 1280 };
+  const shell = { position: 'fixed', top: 0, bottom: null, y: 0, height: 56, width: 1280, box: screen, onTop: true, inBox: true, name: 'header.mantine-AppShell-header' };
+  const head = { position: 'sticky', top: 0, bottom: null, y: 460, height: 40, width: 960, box: { top: 460, bottom: 900, width: 960 }, onTop: true, inBox: true, name: 'thead.mantine-datatable-header' };
+  const tick = { x: 300, y: 512, width: 20, height: 20 };
+  const bars = lib.stayingBars([shell, head], 800);
+  assert.deepEqual(bars, [{ y: 0, height: 56, side: null, name: 'header.mantine-AppShell-header' }, { y: 460, height: 40, side: 'top', name: 'thead.mantine-datatable-header' }]);
+  // Before: by its middle the header was a bottom bar, so the band ended at 460 and the tick box was "under a bar that stays on the screen".
+  const byMiddle = bars.map(({ side, ...b }) => b);
+  assert.equal(lib.clearOfBars(tick, lib.freeBand(byMiddle, 800)), null);
+  // Now: it is stuck to the top of its box, so it closes the band from the top and the tick box below it shows in full.
+  assert.deepEqual(lib.freeBand(bars, 800), { top: 500, bottom: 800 });
+  assert.deepEqual(lib.clearOfBars(tick, lib.freeBand(bars, 800)), tick);
+  // A sticky bar stuck to the bottom of a box in the screen's upper half closes the band from the bottom; a fixed one goes by its middle.
+  const foot = { position: 'sticky', top: null, bottom: 0, y: 260, height: 40, width: 600, box: { top: 60, bottom: 300, width: 600 }, onTop: true, inBox: true };
+  assert.deepEqual(lib.freeBand(lib.stayingBars([foot], 800), 800), { top: 0, bottom: 260 });
+  assert.deepEqual(lib.freeBand(lib.stayingBars([{ ...shell, y: 744 }], 800), 800), { top: 0, bottom: 744 });
+});
+
+test('notClearMessage (0.44.0 fix 1): the start it always had, then the bar by name, or that the anchor is off the screen', () => {
+  const start = 'plan-board step 3: anchor plan.board.first-person is under a bar that stays on the screen; scroll to it first.';
+  const bars = [{ y: 0, height: 56, side: null, name: 'header.mantine-AppShell-header' }, { y: 716, height: 64, side: null, name: 'div.tech-bar' }];
+  const say = (rect, vh = 780, b = bars) => lib.notClearMessage('plan-board step 3', 'plan.board.first-person', { x: 0, width: 100, ...rect }, b, vh);
+  assert.equal(say({ y: 730, height: 30 }), `${start} It is at y 730 to 760, under div.tech-bar (y 716 to 780); the free band is y 56 to 716.`);
+  assert.equal(say({ y: 10, height: 30.4 }), `${start} It is at y 10 to 40, under header.mantine-AppShell-header (y 0 to 56); the free band is y 56 to 716.`);
+  assert.equal(say({ y: 912, height: 30 }, 800), `${start} No bar covers it: it is below the screen (y 912 to 942; the screen ends at 800).`);
+  assert.equal(say({ y: -80, height: 30 }, 800), `${start} No bar covers it: it is above the screen (y -80 to -50).`);
+  // A bar with no name, and a sticky one by the edge it is stuck to.
+  assert.equal(say({ y: 470, height: 20 }, 800, [{ y: 460, height: 40, side: 'top', name: null }]),
+    `${start} It is at y 470 to 490, under a bar (y 460 to 500); the free band is y 500 to 800.`);
+  for (const rect of [{ y: 730, height: 30 }, { y: 912, height: 30 }]) assert.ok(say(rect).startsWith(start));
+});
+
+test('tabChoice and noTabMessage (0.44.0 fix 1): one tab, else one segmented choice, else look again; then say what was there', () => {
+  assert.equal(lib.tabChoice(1, 0), 'tab');
+  assert.equal(lib.tabChoice(1, 1), 'tab');
+  assert.equal(lib.tabChoice(0, 1), 'segment');
+  assert.equal(lib.tabChoice(2, 1), 'segment');
+  assert.equal(lib.tabChoice(0, 0), null, 'not drawn yet: look again');
+  assert.equal(lib.tabChoice(2, 0), null);
+  assert.equal(lib.tabChoice(0, 2), null);
+  assert.equal(lib.noTabMessage('health', 0, 0, 15_000), 'there is no tab health after 15 s');
+  assert.equal(lib.noTabMessage('health', 2, 0, 15_000), 'there are 2 tabs health on the screen after 15 s; there should be one');
+  assert.equal(lib.noTabMessage('Interval', 0, 2, 15_000), 'there are 2 segmented choices Interval after 15 s; there should be one');
+});
+
+test('the camera tracker keeps its count over a full page load in the tab, and cameraRead (0.44.0 fix 1, tech-scan)', async () => {
+  const storage = () => ({ m: new Map(), getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }, setItem(k, v) { this.m.set(k, String(v)); } });
+  const camera = () => ({ mediaDevices: { async getUserMedia() { const t = { stop() {} }; return { getTracks: () => [t] }; } } });
+  const tab = storage();
+  // The scan page opens the camera.
+  const scanPage = { navigator: camera(), sessionStorage: tab, location: { href: 'http://localhost:8080/tech/scan' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), scanPage);
+  const before = vm.runInNewContext('__cmxCamera', scanPage);
+  await scanPage.navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...before }, { opened: 1, live: 1, at: 'http://localhost:8080/tech/scan' });
+  assert.deepEqual(JSON.parse(tab.getItem(lib.CAMERA_KEY)), { opened: 1, at: 'http://localhost:8080/tech/scan' });
+  assert.equal(lib.cameraRead(before, 'http://localhost:8080/tech/scan'), false, 'running: not read yet');
+  assert.equal(lib.cameraRead(before, 'http://localhost:8080/tech/place/asset/x'), true, 'the page went on (its camera stops as it goes)');
+  // The code sends the phone to the full app: a new document in the same tab keeps the count, and its camera runs no more.
+  const fullApp = { navigator: camera(), sessionStorage: tab, location: { href: 'http://localhost:8080/assets/x' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), fullApp);
+  const after = vm.runInNewContext('__cmxCamera', fullApp);
+  assert.deepEqual({ ...after }, { opened: 1, live: 0, at: 'http://localhost:8080/tech/scan' });
+  assert.equal(lib.cameraRead(after, 'http://localhost:8080/assets/x'), true);
+  // No camera yet, or no tracker: not read. A storage that fails leaves the count in the page only.
+  assert.equal(lib.cameraRead({ opened: 0, live: 0, at: null }, 'http://localhost:8080/tech/scan'), false);
+  assert.equal(lib.cameraRead(undefined, 'http://localhost:8080/tech/scan'), false);
+  const broken = { navigator: camera(), sessionStorage: { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } }, location: { href: 'h' } };
+  vm.runInNewContext(lib.cameraTrackerSource(), broken);
+  await broken.navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...vm.runInNewContext('__cmxCamera', broken) }, { opened: 1, live: 1, at: 'h' });
+});
+
+test('scanLanding and scanTimeoutMessage (0.44.0 fix 1, tech-scan): where the phone went, and what a timeout saw', () => {
+  assert.equal(lib.scanLanding('/tech/place/asset/0b6c'), null);
+  assert.equal(lib.scanLanding('/tech'), null);
+  assert.equal(lib.scanLanding('/assets/0b6c'),
+    "the phone read the code but opened the full app at /assets/0b6c, not its own page: the record was not in the phone's copy (its places) when the code was read");
+  assert.notEqual(lib.scanLanding('/technical'), null);
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '/tech/scan', camera: { opened: 1, live: 1 }, alert: null }),
+    'the page did not read the code in 30 s (the camera opened 1 time(s), 1 still running; at /tech/scan)');
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '/tech/scan', camera: { opened: 0, live: 0 }, alert: 'Camera problem (NotAllowedError)' }),
+    'the page did not read the code in 30 s (the camera opened 0 time(s), 0 still running; at /tech/scan; the page says "Camera problem (NotAllowedError)")');
+  assert.equal(lib.scanTimeoutMessage(30_000, { path: '?', camera: null, alert: null }), 'the page did not read the code in 30 s (no camera tracker on the page; at ?)');
 });
 
 test('keepGoingLine and keepGoingReport (0.44.0): one line per failure as it happens, then every failure grouped by organization', () => {
