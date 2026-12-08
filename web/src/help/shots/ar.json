@@ -917,6 +917,93 @@
       },
       "raw": "d22c79912e0905ac8544dcdcd0fe97a0b0bf943025c1c9c2c4b95b092891ba93"
     },
+    "con-add/form": {
+      "file": "desktop/con-add/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "con.form.title": [
+          53,
+          171,
+          938,
+          36
+        ],
+        "con.form.end": [
+          530,
+          588,
+          223,
+          36
+        ]
+      },
+      "raw": "eaa4057cda1e55b9443be3d34e125529825f40a41eed2a16f2de79e2b9d5477b"
+    },
+    "con-add/list": {
+      "file": "desktop/con-add/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "con.list.new": [
+          20,
+          76,
+          113,
+          36
+        ],
+        "con.list.attention": [
+          975,
+          220,
+          20,
+          20
+        ]
+      },
+      "raw": "cbd2a9985bfe2a9aae36e09dbf42d4f44bca4226e5fa8357634aff09dd04ca72"
+    },
+    "con-add/notice": {
+      "file": "desktop/con-add/notice.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "con.form.notice": [
+          371,
+          756,
+          302,
+          36
+        ]
+      },
+      "raw": "2aef5cdb9e31328b7f0555c7d77a355e6cdb624a1ae16e6b188f1faf9f14511f"
+    },
+    "con-add/save": {
+      "file": "desktop/con-add/save.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "con.form.save": [
+          32,
+          744,
+          65,
+          36
+        ]
+      },
+      "raw": "2826703be4f54be6058d0fab36b07d877eeb3bbd3d0e8ec051b1bcc966d6ce8e"
+    },
+    "con-add/types": {
+      "file": "desktop/con-add/types.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.new": [
+          37,
+          309,
+          117,
+          30
+        ]
+      },
+      "raw": "d6347b83948cf039499b227b43151486a97e4390d73bc7fe888a673d59f9d882"
+    },
     "dash-cards/added": {
       "file": "desktop/dash-cards/added.webp",
       "w": 1280,
@@ -4137,6 +4224,123 @@
       },
       "raw": "b34c745d140eee393175b2a23651ab078fd0be4095a322e8311f6a1b63840b96"
     },
+    "pur-levels/form": {
+      "file": "desktop/pur-levels/form.webp",
+      "w": 440,
+      "h": 616,
+      "scale": 1,
+      "boxes": {
+        "settings.purchasing.amount": [
+          16,
+          342,
+          408,
+          36
+        ],
+        "settings.purchasing.approver": [
+          51,
+          518,
+          258,
+          22
+        ],
+        "settings.purchasing.save": [
+          16,
+          563,
+          65,
+          36
+        ]
+      },
+      "raw": "894e3fad0a0a141f131715a028914a0b001943f5eacf2f64760866d1703d2cd3"
+    },
+    "pur-levels/levels": {
+      "file": "desktop/pur-levels/levels.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.purchasing.try": [
+          835,
+          585,
+          160,
+          36
+        ],
+        "settings.purchasing.new-level": [
+          37,
+          339,
+          112,
+          30
+        ]
+      },
+      "raw": "2b30cc2cd593e92dbba5df59a5209e2a4bc15ed4224099b2aa17783db06a30f2"
+    },
+    "pur-order/form": {
+      "file": "desktop/pur-order/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.supplier": [
+          692,
+          237,
+          299,
+          36
+        ],
+        "pur.order.expected": [
+          587,
+          306,
+          194,
+          36
+        ],
+        "pur.order.add-line": [
+          37,
+          466,
+          103,
+          30
+        ],
+        "pur.order.line-part": [
+          735,
+          549,
+          230,
+          36
+        ],
+        "pur.order.save": [
+          20,
+          98,
+          113,
+          36
+        ]
+      },
+      "raw": "434aaa7de69996d73cc6b2f928a3774e6582afee6d819315ed276c27a255eef3"
+    },
+    "pur-order/list": {
+      "file": "desktop/pur-order/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.new-order": [
+          20,
+          76,
+          131,
+          36
+        ]
+      },
+      "raw": "82daf2fecc377f4b045c1d651dd15098cce43a59f0be10c9681a35dcd26d8e3b"
+    },
+    "pur-order/saved": {
+      "file": "desktop/pur-order/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.submit": [
+          166,
+          98,
+          137,
+          36
+        ]
+      },
+      "raw": "3f578ce806b53e8ed70b74f486a122983e6ee57249e0a792fb78777135f01ffd"
+    },
     "pur-overview/orders": {
       "file": "desktop/pur-overview/orders.webp",
       "w": 1280,
@@ -4215,6 +4419,69 @@
       },
       "raw": "e0cac1f5201087de930d2025febc4b9ffdb0857dca6404b8a522264c3379ce6a"
     },
+    "pur-receive/form": {
+      "file": "desktop/pur-receive/form.webp",
+      "w": 780,
+      "h": 298,
+      "scale": 1,
+      "boxes": {
+        "pur.receive.date": [
+          398,
+          82,
+          366,
+          36
+        ],
+        "pur.receive.note": [
+          16,
+          82,
+          366,
+          36
+        ],
+        "pur.receive.qty": [
+          394,
+          176,
+          100,
+          30
+        ],
+        "pur.receive.post": [
+          16,
+          245,
+          136,
+          36
+        ]
+      },
+      "raw": "941c25e4ef19a9d21e5774f56a817cd59a76d58ea2bfd8b4ac01d504af151a9d"
+    },
+    "pur-receive/page": {
+      "file": "desktop/pur-receive/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.receive": [
+          274,
+          98,
+          141,
+          36
+        ]
+      },
+      "raw": "2a2d8a6847ed6871ae8771e9732b86c805b8a99a70179f4defa318fb8c41fd27"
+    },
+    "pur-receive/posted": {
+      "file": "desktop/pur-receive/posted.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.receive": [
+          274,
+          98,
+          141,
+          36
+        ]
+      },
+      "raw": "29402eeacc2d737c7b96607058d72461d91a0eaf5b4759de810a33aeb5da3218"
+    },
     "pur-request/form": {
       "file": "desktop/pur-request/form.webp",
       "w": 1280,
@@ -4283,6 +4550,159 @@
         ]
       },
       "raw": "8ce10376dbc5302755eab88be076f6f0c1cb7d3a5d277dc7ccd5704901568c66"
+    },
+    "pur-send/page": {
+      "file": "desktop/pur-send/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.send": [
+          122,
+          98,
+          142,
+          36
+        ],
+        "pur.order.print": [
+          20,
+          98,
+          92,
+          36
+        ]
+      },
+      "raw": "d1311e1499dbc194b4ad575b20bae6a4a5c210af5226880cab9c3152b3cd16af"
+    },
+    "pur-send/send": {
+      "file": "desktop/pur-send/send.webp",
+      "w": 440,
+      "h": 150,
+      "scale": 1,
+      "boxes": {
+        "pur.send.to": [
+          16,
+          61,
+          408,
+          20
+        ],
+        "pur.send.go": [
+          16,
+          97,
+          69,
+          36
+        ]
+      },
+      "raw": "88b554f9d6ef0fada077dd42b813a8f7ecc5a14937fab4f0602f549df590bd11"
+    },
+    "pur-send/sheet": {
+      "file": "desktop/pur-send/sheet.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.print.page": [
+          160,
+          0,
+          960,
+          800
+        ]
+      },
+      "raw": "41e5a91b506c764eaf5fdb2306a7146d6b6b9761b5b39d57a196e5a4d08296f3"
+    },
+    "pur-suppliers/catalogue": {
+      "file": "desktop/pur-suppliers/catalogue.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "pur.company.catalogue": [
+          16,
+          696,
+          748,
+          21
+        ]
+      },
+      "raw": "519d68ddf5636dad67971f91663fc125333f4c299c8b00271b8e18a30527bd66"
+    },
+    "pur-suppliers/categories": {
+      "file": "desktop/pur-suppliers/categories.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.contractor-categories.new": [
+          41,
+          321,
+          99,
+          30
+        ]
+      },
+      "raw": "8f92c816ca174b8b60082df5e3185411556b3f903f81c1411372084b7f5a2f32"
+    },
+    "pur-suppliers/category": {
+      "file": "desktop/pur-suppliers/category.webp",
+      "w": 440,
+      "h": 390,
+      "scale": 1,
+      "boxes": {
+        "settings.contractor-categories.save": [
+          16,
+          337,
+          65,
+          36
+        ]
+      },
+      "raw": "eae6554d18dbac641039efb7400b94bd8601e0720b458bd4d42c7fb4e7f45e2a"
+    },
+    "pur-suppliers/form": {
+      "file": "desktop/pur-suppliers/form.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "pur.company.name": [
+          16,
+          82,
+          493,
+          36
+        ],
+        "pur.company.roles": [
+          16,
+          134,
+          748,
+          45
+        ]
+      },
+      "raw": "9c680a15a4b14894c9f20e2ff7bbc9ad07983391e0809b9ced54f3d62fc4fc0e"
+    },
+    "pur-suppliers/list": {
+      "file": "desktop/pur-suppliers/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.companies.new": [
+          37,
+          224,
+          105,
+          30
+        ]
+      },
+      "raw": "00122070dcc68de49e639472a9c4f35c5bbd4d54ffe0ae0de029ff538cb06f8d"
+    },
+    "pur-suppliers/save": {
+      "file": "desktop/pur-suppliers/save.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "pur.company.save": [
+          16,
+          668,
+          65,
+          36
+        ]
+      },
+      "raw": "874b2ebc0497c94f14864343eb4f8280954761b9f038b3774c341031a5129a21"
     },
     "req-follow/list": {
       "file": "desktop/req-follow/list.webp",
