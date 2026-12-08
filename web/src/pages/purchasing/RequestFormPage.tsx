@@ -7,6 +7,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { get, post, put } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -82,16 +83,17 @@ export function RequestFormPage() {
     } catch (e) { handleFormError(form, e); }
   });
   if (editing && isLoading) return <Center h={300}><Loader /></Center>;
-  const buttons = <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('pr.saveDraft')}</Button></>;
+  // Drawn in the header and at the foot: only the header copy carries the help anchor, so it matches once.
+  const buttons = (helpProps?: { 'data-help'?: string }) => <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...helpProps} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('pr.saveDraft')}</Button></>;
 
   return (
     <form onSubmit={submit}>
       <PageHeader crumbs={[{ label: t('pr.title'), to: '/purchasing/requests' }, { label: editing ? r?.number ?? '' : t('pr.new') }]}
-        title={editing ? t('pr.editTitle', { number: r?.number }) : t('pr.new')} actions={buttons} />
+        title={editing ? t('pr.editTitle', { number: r?.number }) : t('pr.new')} actions={buttons({ 'data-help': 'pur.request.save' })} />
       <Card>
         <SimpleGrid cols={{ base: 1, sm: 3 }}>
           <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
-          <DateInput label={t('pr.neededBy')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('neededBy')} />
+          <DateInput data-help="pur.request.needed-by" label={t('pr.neededBy')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('neededBy')} />
           <MultiSelect label={t('pr.recipients')} description={t('pr.recipientsHint')} searchable clearable data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))}
             {...form.getInputProps('recipientIds')} />
         </SimpleGrid>
@@ -99,7 +101,7 @@ export function RequestFormPage() {
       </Card>
       <Card p={0} mt="md">
         <Group justify="space-between" p="md"><Title order={5}>{t('pr.lines')}</Title>
-          <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => form.insertListItem('lines', blankLine())}>{t('pr.addLine')}</Button></Group>
+          <Button data-help="pur.request.add-line" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => form.insertListItem('lines', blankLine())}>{t('pr.addLine')}</Button></Group>
         <Table.ScrollContainer minWidth={1200}>
           <Table verticalSpacing={6}>
             <Table.Thead><Table.Tr>
@@ -112,7 +114,7 @@ export function RequestFormPage() {
                 <Table.Tr key={l.id ?? `new-${i}`} style={{ verticalAlign: 'top' }}>
                   <Table.Td pt={12}><Text fz="sm" c="dimmed">{i + 1}</Text></Table.Td>
                   <Table.Td>
-                    <PartPicker placeholder={t('pr.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
+                    <PartPicker helpProps={helpFirst(i, 'pur.request.line-part')} placeholder={t('pr.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
                       form.setFieldValue(`lines.${i}.partId`, pid); form.setFieldValue(`lines.${i}.part`, p ? { id: p.id, partNumber: p.partNumber, name: p.name } : null);
                       if (p) {
                         form.setFieldValue(`lines.${i}.description`, p.mainName ?? p.name); form.setFieldValue(`lines.${i}.unitOfMeasure`, p.unitOfMeasure);
@@ -126,7 +128,7 @@ export function RequestFormPage() {
                     <TextInput aria-label={t('pr.description')} {...form.getInputProps(`lines.${i}.description`)} error={form.errors[`lines[${i}].description`]} />
                     <TextInput mt={4} size="xs" placeholder={t('pr.reason')} aria-label={t('pr.reason')} {...form.getInputProps(`lines.${i}.reason`)} />
                   </Table.Td>
-                  <Table.Td><NumberInput min={0} decimalScale={3} aria-label={t('pr.quantity')} {...form.getInputProps(`lines.${i}.quantity`)} error={form.errors[`lines[${i}].quantity`]} /></Table.Td>
+                  <Table.Td><NumberInput {...helpFirst(i, 'pur.request.line-qty')} min={0} decimalScale={3} aria-label={t('pr.quantity')} {...form.getInputProps(`lines.${i}.quantity`)} error={form.errors[`lines[${i}].quantity`]} /></Table.Td>
                   <Table.Td><TextInput aria-label={t('pr.unit')} {...form.getInputProps(`lines.${i}.unitOfMeasure`)} /></Table.Td>
                   <Table.Td><WorkOrderPicker placeholder={t('pr.workOrder')} value={l.workOrderId} initial={l.workOrder} onChange={(x) => form.setFieldValue(`lines.${i}.workOrderId`, x)} />
                     {form.errors[`lines[${i}].workOrderId`] && <Text c="red" fz="xs">{form.errors[`lines[${i}].workOrderId`]}</Text>}</Table.Td>
@@ -141,7 +143,7 @@ export function RequestFormPage() {
         {form.errors.lines && <Text c="red" fz="sm" px="md">{form.errors.lines}</Text>}
         <Text fz="xs" c="dimmed" p="md">{t('pr.linesHint')}</Text>
       </Card>
-      <Group justify="flex-end" mt="lg">{buttons}</Group>
+      <Group justify="flex-end" mt="lg">{buttons()}</Group>
     </form>
   );
 }

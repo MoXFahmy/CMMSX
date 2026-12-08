@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
 import { IconFilterOff, IconPlus, IconSearch, IconShoppingCartPlus } from '@tabler/icons-react';
 import { get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { PO_STATUSES, type Paged, type PoListItem, type ProposalItem, type SupplierLookup } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
@@ -33,11 +34,11 @@ export function PurchasingPage() {
     <>
       <PageHeader title={t('po.title')} subtitle={t('po.subtitle')}
         actions={<Group gap="xs">
-          {can(P.purchasingRequest) && <Button variant={can(P.purchasingCreate) ? 'default' : 'filled'} leftSection={<IconPlus size={16} />} component={Link} to="/purchasing/requests/new">{t('pr.new')}</Button>}
-          {can(P.purchasingCreate) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/purchasing/orders/new">{t('po.new')}</Button>}
+          {can(P.purchasingRequest) && <Button data-help="pur.new-request" variant={can(P.purchasingCreate) ? 'default' : 'filled'} leftSection={<IconPlus size={16} />} component={Link} to="/purchasing/requests/new">{t('pr.new')}</Button>}
+          {can(P.purchasingCreate) && <Button data-help="pur.new-order" leftSection={<IconPlus size={16} />} component={Link} to="/purchasing/orders/new">{t('po.new')}</Button>}
         </Group>} />
       <Tabs value={tab} onChange={(v) => navigate(v === 'orders' ? '/purchasing' : `/purchasing/${v}`)} mb="md" keepMounted={false}>
-        <Tabs.List>
+        <Tabs.List data-help="pur.tabs">
           {orders && <Tabs.Tab value="orders">{t('po.tabs.orders')}</Tabs.Tab>}
           {requests && <Tabs.Tab value="requests">{t('po.tabs.requests')}</Tabs.Tab>}
           {can(P.inventoryView) && <Tabs.Tab value="proposal">{t('po.tabs.proposal')}</Tabs.Tab>}
@@ -70,7 +71,7 @@ function OrdersTab() {
   const filtersActive = ['search', 'supplierId', 'siteId', 'overdue', 'orderTypeId'].some((k) => p(k));
   const allColumns: ListColumn<PoListItem>[] = [
     { accessor: 'number', title: t('po.number'), sortable: true, noWrap: true,
-      render: (x) => <Anchor component={Link} to={`/purchasing/orders/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.number}</CodeText></Anchor> },
+      render: (x, i) => <Anchor {...helpFirst(i, 'pur.orders.first')} component={Link} to={`/purchasing/orders/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.number}</CodeText></Anchor> },
     { accessor: 'supplier', title: t('po.supplier'), sortable: true, width: 260, export: [{ key: 'supplierName' }, { key: 'siteName', title: terms.site }, { key: 'requestedBy', title: t('po.requestedBy') }],
       render: (x) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{x.supplierName}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{x.siteName}{x.requestedBy && ` · ${x.requestedBy}`}</Text></Stack> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (x) => <PoStatusBadge status={x.status} /> },
@@ -97,7 +98,7 @@ function OrdersTab() {
     <>
       <Card p="sm" mb="md">
         <Group gap="xs" wrap="wrap">
-          <TextInput placeholder={t('po.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
+          <TextInput data-help="pur.orders.search" placeholder={t('po.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 240 }} />
           <Select placeholder={t('po.supplier')} data={(suppliers ?? []).map((x) => ({ value: x.id, label: x.name }))} value={p('supplierId') || null} onChange={(v) => set({ supplierId: v })} clearable searchable w={{ base: '100%', xs: 200 }} />
           <Select placeholder={terms.site} data={(h?.sites ?? []).map((x) => ({ value: x.id, label: x.name }))} value={p('siteId') || null} onChange={(v) => set({ siteId: v })} clearable w={{ base: '100%', xs: 180 }} />
           <Select placeholder={t('approvals.orderType')} data={(orderTypes ?? []).map((x) => ({ value: x.id, label: x.name }))} value={p('orderTypeId') || null} onChange={(v) => set({ orderTypeId: v })} clearable w={{ base: '100%', xs: 150 }} />
@@ -190,7 +191,7 @@ function ProposalTab() {
         <Group gap="xs" wrap="wrap">
           <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={setSiteId} clearable w={220} />
           <Text fz="sm" c="dimmed" style={{ flex: '1 1 300px' }}>{t(mode === 'request' ? 'po.proposalHintRequest' : 'po.proposalHint')}</Text>
-          {mode === 'order' && <Button leftSection={<IconShoppingCartPlus size={16} />} disabled={!selected.length || missingSupplier.length > 0} loading={busy} onClick={create}>
+          {mode === 'order' && <Button data-help="pur.proposal.order" leftSection={<IconShoppingCartPlus size={16} />} disabled={!selected.length || missingSupplier.length > 0} loading={busy} onClick={create}>
             {selected.length ? t('po.createOrders', { count: groups }) : t('po.selectLines')}</Button>}
           {mode === 'request' && <Button leftSection={<IconShoppingCartPlus size={16} />} disabled={!selected.length} loading={busy} onClick={requestIt}>
             {t('pr.requestSelected', { count: selected.length })}</Button>}
@@ -216,11 +217,11 @@ function ProposalTab() {
             { accessor: 'available', title: t('plan.available'), textAlign: 'right', noWrap: true, render: (r) => <Text fz="sm" c={r.available < 0 ? 'red' : undefined}>{fmtQty(r.available)}</Text> },
             { accessor: 'levels', title: t('po.minReorderMax'), noWrap: true, render: (r) => <Text fz="sm" c="dimmed">{fmtQty(r.minLevel)} / {fmtQty(r.reorderLevel)} / {fmtQty(r.maxLevel)}</Text> },
             { accessor: 'onOrder', title: t('inv.onOrder'), textAlign: 'right', render: (r) => r.onOrder ? fmtQty(r.onOrder) : '—' },
-            { accessor: 'qty', title: t('po.orderQty'), width: 130, render: (r) => { const c = option(r); return <Stack gap={2}>
-              <NumberInput size="xs" min={0} decimalScale={3} value={qty(r)} aria-label={`${t('po.orderQty')} ${r.partNumber}`}
+            { accessor: 'qty', title: t('po.orderQty'), width: 130, render: (r, i) => { const c = option(r); return <Stack gap={2}>
+              <NumberInput {...helpFirst(i, 'pur.proposal.qty')} size="xs" min={0} decimalScale={3} value={qty(r)} aria-label={`${t('po.orderQty')} ${r.partNumber}`}
                 onClick={(e) => e.stopPropagation()} onChange={(v) => setEdits((x) => ({ ...x, [key(r)]: { ...x[key(r)], qty: Number(v) || 0 } }))} />
               {c && c.packSize !== 1 && <Text fz="xs" c="dimmed">→ {fmtQty(packsFor(qty(r), c.packSize, c.minPacks))} {c.packName}</Text>}</Stack>; } },
-            { accessor: 'supplier', title: t('po.supplier'), width: 230, render: (r) => <Select size="xs" value={sup(r)} searchable
+            { accessor: 'supplier', title: t('po.supplier'), width: 230, render: (r, i) => <Select {...helpFirst(i, 'pur.proposal.first')} size="xs" value={sup(r)} searchable
               data={[...(r.catalogue ?? []).map((c) => ({ value: c.supplierId, label: `${c.isPreferred ? '★ ' : ''}${c.supplierName} · ${c.packName}${c.packPrice != null ? ` · ${fmtPrice(c.packPrice, c.currency)}` : ''}` })),
                 ...(suppliers ?? []).filter((s) => !(r.catalogue ?? []).some((c) => c.supplierId === s.id)).map((s) => ({ value: s.id, label: s.name }))]}
               aria-label={`${t('po.supplier')} ${r.partNumber}`} placeholder={t('po.chooseSupplier')} onClick={(e) => e.stopPropagation()}

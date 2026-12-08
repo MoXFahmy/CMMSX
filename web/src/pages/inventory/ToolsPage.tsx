@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { get } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { P, useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
 import { StatusChip } from '@/components/StatusChip';
@@ -38,12 +39,17 @@ function ToolsList() {
   const canTransact = can(P.inventoryTransact);
   const [checkingOut, setCheckingOut] = useState<ToolRow | null>(null);
   const [move, setMove] = useState<ToolMove | null>(null);
+  // Each action shows only on the rows that allow it: the first such row carries that anchor, once.
+  const firstFor = (a: 'checkout' | 'return' | 'lost') => rows.findIndex((r) => toolActions(r, canTransact).includes(a));
+  const firstCheckout = firstFor('checkout');
+  const firstReturn = firstFor('return');
+  const firstLost = firstFor('lost');
   return (
     <>
       <PageHeader crumbs={[{ label: t('inv.title'), to: '/inventory' }, { label: t('qual.tools.title') }]} title={t('qual.tools.title')} subtitle={t('qual.tools.subtitle')} />
       <Card p={0}>
         <Group p="md" gap="sm" wrap="wrap">
-          <Select size="xs" w={170} clearable placeholder={t('qual.tools.allStates')} aria-label={t('common.status')} value={state ?? null} onChange={(v) => set({ state: v })}
+          <Select data-help="inv.tools.overdue" size="xs" w={170} clearable placeholder={t('qual.tools.allStates')} aria-label={t('common.status')} value={state ?? null} onChange={(v) => set({ state: v })}
             data={TOOL_STATES.map((s) => ({ value: s, label: stateLabel(s, t) }))} />
           <Select size="xs" w={200} clearable searchable placeholder={t('qual.tools.allStores')} aria-label={t('inv.store')} value={storeId} onChange={(v) => set({ storeId: v })} data={stores} />
           <Select size="xs" w={220} clearable searchable placeholder={t('qual.tools.allTools')} aria-label={t('qual.tools.tool')} value={partId} onChange={(v) => set({ partId: v })} data={tools} />
@@ -58,12 +64,12 @@ function ToolsList() {
             </Table.Tr></Table.Thead>
             <Table.Tbody>
               {!isLoading && !isError && rows.length === 0 && <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">{t('qual.tools.noTools')}</Text></Table.Td></Table.Tr>}
-              {rows.map((r) => {
+              {rows.map((r, i) => {
                 const actions = toolActions(r, canTransact);
                 const held = r.state === 'out' || r.state === 'overdue';
                 return (
                   <Table.Tr key={r.unitId}>
-                    <Table.Td><Anchor component={Link} to={`/inventory/parts/${r.partId}`} fz="sm" fw={600}>{r.partNumber}</Anchor><Text fz="xs" c="dimmed">{r.partName}</Text></Table.Td>
+                    <Table.Td><Anchor {...helpFirst(i, 'inv.tools.first')} component={Link} to={`/inventory/parts/${r.partId}`} fz="sm" fw={600}>{r.partNumber}</Anchor><Text fz="xs" c="dimmed">{r.partName}</Text></Table.Td>
                     <Table.Td><Anchor component={Link} to={`/assets/${r.unitId}`} fz="sm" fw={600}>{r.serialNumber ?? r.unitNumber}</Anchor><Text fz="xs" c="dimmed">{r.unitNumber}</Text></Table.Td>
                     <Table.Td><StatusChip tone={stateTone(r.state)} label={stateLabel(r.state, t)} /></Table.Td>
                     <Table.Td>
@@ -77,10 +83,10 @@ function ToolsList() {
                     <Table.Td>{held ? <Text fz="sm" c={r.state === 'overdue' ? 'red' : undefined} fw={r.state === 'overdue' ? 600 : undefined}>{fmtDateTime(r.dueBackAt)}</Text>
                       : r.state === 'lost' ? <Text fz="sm" c="dimmed">{fmtDateTime(r.lostAt)}</Text> : '—'}</Table.Td>
                     <Table.Td>{actions.length > 0 && <Group gap={6} justify="flex-end" wrap="nowrap">
-                      {actions.includes('checkout') && <Button size="compact-xs" variant="light" onClick={() => setCheckingOut(r)}>{t('qual.tools.checkout')}</Button>}
-                      {actions.includes('return') && <Button size="compact-xs" variant="light"
+                      {actions.includes('checkout') && <Button {...helpFirst(i === firstCheckout ? 0 : 1, 'inv.tools.checkout')} size="compact-xs" variant="light" onClick={() => setCheckingOut(r)}>{t('qual.tools.checkout')}</Button>}
+                      {actions.includes('return') && <Button {...helpFirst(i === firstReturn ? 0 : 1, 'inv.tools.return')} size="compact-xs" variant="light"
                         onClick={() => setMove({ kind: 'return', line: { checkoutId: r.checkoutId!, unitNumber: r.unitNumber, outAt: r.outAt! } })}>{t('qual.tools.return')}</Button>}
-                      {actions.includes('lost') && <Button size="compact-xs" variant="light" color="red"
+                      {actions.includes('lost') && <Button {...helpFirst(i === firstLost ? 0 : 1, 'inv.tools.lost')} size="compact-xs" variant="light" color="red"
                         onClick={() => setMove({ kind: 'lost', line: { checkoutId: r.checkoutId!, unitNumber: r.unitNumber, outAt: r.outAt! } })}>{t('qual.tools.lost')}</Button>}
                     </Group>}</Table.Td>
                   </Table.Tr>

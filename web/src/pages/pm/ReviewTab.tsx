@@ -10,11 +10,14 @@ import { confirmAction } from '@/components/confirm';
 import { useHierarchy } from '@/components/LocationPicker';
 import { fmtNumber, notifyError, notifySuccess } from '@/components/utils';
 import { REVIEW_FILTERS, REVIEW_PAGE_SIZE, applyAsk, applyBody, canApply, compliancePercent, intervalLabel, reviewParams, suggestionColor, type ReviewFilter } from './review';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** The review's rows: the PM, its interval now and suggested, how it did over 12 months and why, with Apply and Open PM. */
 export function ReviewTable({ rows, canApply: mayApply, onApply }: { rows: PmReviewRow[]; canApply: boolean; onApply: (r: PmReviewRow) => void }) {
   const { t } = useTranslation();
   if (rows.length === 0) return <Text c="dimmed" py="md">{t('pmReview.none')}</Text>;
+  // Apply shows only on a PM with a suggestion the user may apply: the first of those rows carries the anchor, once.
+  const firstApply = rows.findIndex((r) => mayApply && canApply(r));
   return (
     <Table.ScrollContainer minWidth={980}>
       <Table verticalSpacing="xs" highlightOnHover>
@@ -33,13 +36,13 @@ export function ReviewTable({ rows, canApply: mayApply, onApply }: { rows: PmRev
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {rows.map((r) => {
+          {rows.map((r, i) => {
             const pct = compliancePercent(r.compliance);
             const suggested = r.suggestedFrequency != null && r.suggestedUnit != null;
             return (
               <Table.Tr key={r.scheduleId} style={{ verticalAlign: 'top' }}>
                 <Table.Td>
-                  <Text fw={600} fz="sm">{r.code}</Text>
+                  <Text {...helpFirst(i, 'pm.review.first')} fw={600} fz="sm">{r.code}</Text>
                   <Text fz="sm">{r.name}</Text>
                   <Text fz="xs" c="dimmed">{r.siteName}</Text>
                 </Table.Td>
@@ -58,7 +61,7 @@ export function ReviewTable({ rows, canApply: mayApply, onApply }: { rows: PmRev
                 <Table.Td><Stack gap={2}>{r.reasons.map((x, i) => <Text key={i} fz="xs">{x}</Text>)}</Stack></Table.Td>
                 <Table.Td>
                   <Group gap="xs" justify="flex-end" wrap="nowrap">
-                    {mayApply && canApply(r) && <Button size="xs" onClick={() => onApply(r)}>{t('pmReview.apply')}</Button>}
+                    {mayApply && canApply(r) && <Button {...helpFirst(i === firstApply ? 0 : 1, 'pm.review.apply')} size="xs" onClick={() => onApply(r)}>{t('pmReview.apply')}</Button>}
                     <Anchor component={Link} to={`/pm/schedules/${r.scheduleId}`} fz="sm" style={{ whiteSpace: 'nowrap' }}>{t('pmReview.open')}</Anchor>
                   </Group>
                 </Table.Td>
@@ -106,7 +109,7 @@ export function ReviewTab() {
       <Card p="sm">
         <Group gap="xs" align="flex-end" wrap="wrap">
           <Select label={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={setSiteId} clearable placeholder={t('common.all')} w={220} />
-          <Select label={t('pmReview.show')} data={REVIEW_FILTERS.map((f) => ({ value: f, label: t(`pmReview.filter.${f}`) }))} value={suggestion}
+          <Select data-help="pm.review.show" label={t('pmReview.show')} data={REVIEW_FILTERS.map((f) => ({ value: f, label: t(`pmReview.filter.${f}`) }))} value={suggestion}
             onChange={(v) => setSuggestion((v as ReviewFilter | null) ?? 'default')} allowDeselect={false} w={240} />
           <Group gap="xs" ms="auto" wrap="wrap">
             {badge('getDone', 'red')}{badge('shorten', 'orange')}{badge('lengthen', 'teal')}

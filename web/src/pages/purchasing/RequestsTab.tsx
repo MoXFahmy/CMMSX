@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconDownload, IconSearch, IconShoppingCartPlus } from '@tabler/icons-react';
 import { get } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { Paged } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { useHierarchy } from '@/components/LocationPicker';
@@ -95,7 +96,7 @@ function RequestList() {
   });
   const columns: ListColumn<PurchaseRequestListItem>[] = [
     { accessor: 'number', title: t('pr.number'), sortable: true, noWrap: true,
-      render: (r) => <Anchor component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{r.number}</CodeText></Anchor> },
+      render: (r, i) => <Anchor {...helpFirst(i, 'pur.requests.first')} component={Link} to={`/purchasing/requests/${r.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{r.number}</CodeText></Anchor> },
     { accessor: 'status', title: t('common.status'), sortable: true, noWrap: true, render: (r) => <RequestStatusBadge status={r.status} /> },
     { accessor: 'requestedBy', title: t('pr.requestedBy'), sortable: true, export: [{ key: 'requestedByName' }, { key: 'siteName', title: terms.site }],
       render: (r) => <Stack gap={0}><Text fz="sm">{r.requestedByName ?? '—'}</Text><Text fz="xs" c="dimmed">{r.siteName}</Text></Stack> },
@@ -114,7 +115,7 @@ function RequestList() {
           <Select placeholder={t('pr.anyStatus')} data={STATUSES.map((s) => ({ value: s, label: t(`prStatus.${s}`) }))} value={status} onChange={(v) => { setStatus(v); setPage(1); }} clearable w={{ base: '100%', xs: 180 }} />
           <Select placeholder={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={(v) => { setSiteId(v); setPage(1); }} clearable w={{ base: '100%', xs: 180 }} />
           {can(P.purchasingRequest) && <Checkbox label={t('pr.mine')} checked={mine} onChange={(e) => { setMine(e.currentTarget.checked); setPage(1); }} />}
-          {can(P.purchasingApproveRequests) && <Checkbox label={t('pr.waitingForMe')} checked={waiting} onChange={(e) => { setWaiting(e.currentTarget.checked); setPage(1); }} />}
+          {can(P.purchasingApproveRequests) && <Checkbox data-help="pur.requests.waiting" label={t('pr.waitingForMe')} checked={waiting} onChange={(e) => { setWaiting(e.currentTarget.checked); setPage(1); }} />}
           <Menu position="bottom-end">
             <Menu.Target><ActionIcon variant="default" size="lg" ms="auto" aria-label={t('list.export')}><IconDownload size={16} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>

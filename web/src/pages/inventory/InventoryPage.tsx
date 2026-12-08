@@ -36,6 +36,7 @@ import { CodeText } from '@/components/CodeText';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
 import { showToolsPage } from '@/pages/work/tools';
+import { helpFirst } from '@/help/shell/anchor';
 
 const ABC_CLASSES: AbcClass[] = ['A', 'B', 'C'];
 export const abcColor = (c?: AbcClass | null) => (c === 'A' ? 'red' : c === 'B' ? 'orange' : 'gray');
@@ -58,19 +59,19 @@ export function InventoryPage() {
               <Menu.Target><Button data-help="inv.page.stock-movement" variant="default" leftSection={<IconArrowsExchange size={16} />}>{t('inv.stockMovement')}</Button></Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item data-help="inv.page.receive" leftSection={<IconPackageImport size={16} />} onClick={() => setTxKind('receive')}>{t('inv.tx.receive')}</Menu.Item>
-                <Menu.Item leftSection={<IconPackageExport size={16} />} onClick={() => setTxKind('issue')}>{t('inv.tx.issue')}</Menu.Item>
-                <Menu.Item leftSection={<IconArrowBackUp size={16} />} onClick={() => setTxKind('return')}>{t('inv.tx.return')}</Menu.Item>
-                <Menu.Item leftSection={<IconArrowsExchange size={16} />} onClick={() => setTxKind('transfer')}>{t('inv.tx.transfer')}</Menu.Item>
-                <Menu.Item leftSection={<IconAdjustments size={16} />} onClick={() => setTxKind('adjust')}>{t('inv.tx.adjust')}</Menu.Item>
+                <Menu.Item data-help="inv.movement.issue" leftSection={<IconPackageExport size={16} />} onClick={() => setTxKind('issue')}>{t('inv.tx.issue')}</Menu.Item>
+                <Menu.Item data-help="inv.movement.return" leftSection={<IconArrowBackUp size={16} />} onClick={() => setTxKind('return')}>{t('inv.tx.return')}</Menu.Item>
+                <Menu.Item data-help="inv.movement.transfer" leftSection={<IconArrowsExchange size={16} />} onClick={() => setTxKind('transfer')}>{t('inv.tx.transfer')}</Menu.Item>
+                <Menu.Item data-help="inv.movement.adjust" leftSection={<IconAdjustments size={16} />} onClick={() => setTxKind('adjust')}>{t('inv.tx.adjust')}</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           )}
-          {can(P.inventoryView) && showToolsPage(me) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to="/inventory/tools">{t('qual.tools.title')}</Button>}
+          {can(P.inventoryView) && showToolsPage(me) && <Button data-help="inv.tools.link" variant="default" leftSection={<IconTool size={16} />} component={Link} to="/inventory/tools">{t('qual.tools.title')}</Button>}
           <TranslateButton list="parts" refresh={[['parts']]} />
-          {can(P.inventoryManage) && <Button leftSection={<IconPlus size={16} />} component={Link} to="/inventory/parts/new">{t('inv.newPart')}</Button>}
+          {can(P.inventoryManage) && <Button data-help="inv.parts.new" leftSection={<IconPlus size={16} />} component={Link} to="/inventory/parts/new">{t('inv.newPart')}</Button>}
         </>} />
       <Tabs value={tab} onChange={(v) => navigate(v === 'parts' ? '/inventory' : `/inventory/${v}`)} mb="md" keepMounted={false}>
-        <Tabs.List className="no-print">
+        <Tabs.List data-help="inv.tabs" className="no-print">
           {TABS.filter((x) => ((x !== 'stock-take' && x !== 'pick-lists') || can(P.inventoryTransact)) && (x !== 'cycle-counts' || cycleCounting) && (x !== 'stock-levels' || can(P.inventoryView))).map((x) => <Tabs.Tab key={x} value={x}>{t(`inv.tabs.${x}`)}</Tabs.Tab>)}
         </Tabs.List>
       </Tabs>
@@ -108,7 +109,7 @@ function PartsTab() {
   const filtersActive = ['search', 'groupId', 'storeId', 'abc', 'low', 'critical', 'inactive'].some((k) => p(k));
   const allColumns: ListColumn<PartListItem>[] = [
     { accessor: 'partNumber', title: t('inv.partNumber'), sortable: true, noWrap: true,
-      render: (x) => <Anchor component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.partNumber}</CodeText></Anchor> },
+      render: (x, i) => <Anchor {...helpFirst(i, 'inv.parts.first')} component={Link} to={`/inventory/parts/${x.id}`} fw={600} fz="sm" onClick={(e) => e.stopPropagation()}><CodeText>{x.partNumber}</CodeText></Anchor> },
     { accessor: 'name', title: t('common.description'), sortable: true, width: 320, export: [{ key: 'name' }, { key: 'groupName', title: t('inv.group') }, { key: 'manufacturer', title: t('inv.manufacturer') }],
       render: (x) => <Stack gap={0}><Group gap={6} wrap="nowrap"><Text fz="sm" lineClamp={1}>{x.name}</Text>{x.isCritical && <StatusChip tone="stopped" label={t('inv.critical')} />}{!x.isActive && <ActiveChip active={false} />}</Group>
         <Text fz="xs" c="dimmed" lineClamp={1}>{[x.groupName, x.manufacturer].filter(Boolean).join(' · ') || '—'}</Text></Stack> },
@@ -153,13 +154,13 @@ function PartsTab() {
   return (
     <>
       <Card p="sm" mb="md">
-        <Group gap="xs" wrap="wrap">
-          <TextInput placeholder={t('inv.searchParts')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
+        <Group data-help="inv.parts.filters" gap="xs" wrap="wrap">
+          <TextInput data-help="inv.parts.search" placeholder={t('inv.searchParts')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
           <Select placeholder={t('inv.group')} data={(groups ?? []).map((g) => ({ value: g.id, label: g.name }))} value={p('groupId') || null} onChange={(v) => set({ groupId: v })} clearable w={{ base: '100%', xs: 180 }} />
           <Select placeholder={t('inv.store')} data={(stores ?? []).map((st) => ({ value: st.id, label: `${st.code} · ${st.name}` }))} value={p('storeId') || null} onChange={(v) => set(v ? { storeId: v } : { storeId: null, abc: null })} clearable w={{ base: '100%', xs: 200 }} />
           {p('storeId') && <Select placeholder={t('inv.abc.anyClass')} aria-label={t('inv.abc.class')} data={ABC_CLASSES.map((c) => ({ value: c, label: `${t('inv.abc.class')} ${c}` }))} value={p('abc') || null} onChange={(v) => set({ abc: v })} clearable w={{ base: '100%', xs: 150 }} />}
-          {p('storeId') && canManage && <Button variant="default" loading={recalc.isPending} onClick={() => recalc.mutate()}>{t('inv.abc.recalculate')}</Button>}
-          <Checkbox label={t('inv.belowReorder')} checked={!!p('low')} onChange={(e) => set({ low: e.currentTarget.checked ? 'true' : null })} />
+          {p('storeId') && canManage && <Button data-help="inv.abc.recalculate" variant="default" loading={recalc.isPending} onClick={() => recalc.mutate()}>{t('inv.abc.recalculate')}</Button>}
+          <Checkbox data-help="inv.parts.below-reorder" label={t('inv.belowReorder')} checked={!!p('low')} onChange={(e) => set({ low: e.currentTarget.checked ? 'true' : null })} />
           <Checkbox label={t('inv.criticalOnly')} checked={!!p('critical')} onChange={(e) => set({ critical: e.currentTarget.checked ? 'true' : null })} />
           <Checkbox label={t('common.showInactive')} checked={!!p('inactive')} onChange={(e) => set({ inactive: e.currentTarget.checked ? '1' : null })} />
           {filtersActive && <Tooltip label={t('common.clear')}><ActionIcon variant="default" size="lg" aria-label={t('common.clear')} onClick={() => lp.replaceAll('')}><IconFilterOff size={16} /></ActionIcon></Tooltip>}
@@ -214,10 +215,10 @@ function StoresTab() {
     <Card p={0}>
       <Group justify="space-between" p="md">
         <Title order={5}>{t('inv.tabs.stores')} · {fmtPrice(total, currency)}</Title>
-        {can(P.inventoryManage) && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('inv.newStore')}</Button>}
+        {can(P.inventoryManage) && <Button data-help="inv.stores.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('inv.newStore')}</Button>}
       </Group>
       <DataTable minHeight={150} fetching={isFetching} records={data ?? []} noRecordsText={t('inv.noStores')} columns={[
-        { accessor: 'code', title: t('common.code'), width: 120, render: (s) => <Text fw={600} fz="sm">{s.code}</Text> },
+        { accessor: 'code', title: t('common.code'), width: 120, render: (s, i) => <Text {...helpFirst(i, 'inv.stores.first')} fw={600} fz="sm">{s.code}</Text> },
         { accessor: 'name', title: t('common.name') },
         { accessor: 'siteName', title: terms.site },
         { accessor: 'stagingBin', title: t('inv.stagingBin'), render: (s) => s.stagingBin ?? '—' },
@@ -232,12 +233,12 @@ function StoresTab() {
       ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? t('inv.editStore') : t('inv.newStore')}>
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <SimpleGrid cols={3}><TextInput data-help="inv.store.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="inv.store.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
           <Textarea label={t('common.description')} autosize minRows={2} {...form.getInputProps('description')} />
-          <TextInput label={t('inv.stagingBin')} description={t('inv.stagingBinHint')} maxLength={50} {...form.getInputProps('stagingBin')} />
+          <TextInput data-help="inv.store.staging" label={t('inv.stagingBin')} description={t('inv.stagingBinHint')} maxLength={50} {...form.getInputProps('stagingBin')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="inv.store.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>
@@ -311,7 +312,7 @@ export function TransactionsTable({ partId, workOrderId, purchaseOrderId, compac
           { accessor: 'date', title: t('inv.date'), noWrap: true, render: (x) => fmtDate(x.date) },
           { accessor: 'type', title: t('common.type'), noWrap: true, render: (x) => <TxTypeBadge type={x.type} /> },
           { accessor: 'partNumber', title: t('inv.part'), hidden: !!partId, width: 240,
-            render: (x) => <Stack gap={0}><Anchor component={Link} to={`/inventory/parts/${x.partId}`} fz="sm" fw={600}><CodeText>{x.partNumber}</CodeText></Anchor><Text fz="xs" c="dimmed" lineClamp={1}>{x.partName}</Text></Stack> },
+            render: (x, i) => <Stack gap={0}><Anchor {...helpFirst(i, 'inv.transactions.first')} component={Link} to={`/inventory/parts/${x.partId}`} fz="sm" fw={600}><CodeText>{x.partNumber}</CodeText></Anchor><Text fz="xs" c="dimmed" lineClamp={1}>{x.partName}</Text></Stack> },
           { accessor: 'storeCode', title: t('inv.store'), noWrap: true },
           { accessor: 'quantity', title: t('inv.quantity'), textAlign: 'right', noWrap: true, render: (x) => <Text fz="sm" c={x.quantity < 0 ? 'red' : 'teal'} fw={500}>{x.quantity > 0 ? '+' : ''}{fmtQty(x.quantity)} {x.unit}</Text> },
           { accessor: 'unitCost', title: t('inv.unitCost'), textAlign: 'right', noWrap: true, render: (x) => fmtPrice(x.unitCost, currency) },
@@ -346,6 +347,8 @@ function StockTakeTab() {
   const rows = useMemo(() => (data ?? []).filter((r) => !filter || `${r.partNumber} ${r.name} ${r.bin ?? ''}`.toLowerCase().includes(filter.toLowerCase())), [data, filter]);
   // Every line with a count goes, even one equal to the system quantity: that records the part as counted (0.34.0).
   const changed = entered((data ?? []).map((r) => ({ partId: r.partId, counted: counts[r.partId] ?? '' })));
+  // The counted-quantity box shows on a line that is not a shelf-life part: the first of those carries the anchor, once.
+  const firstCountable = rows.findIndex((r) => !r.isShelfItem);
   const postCount = async () => {
     if (!storeId) return;
     setSaving(true);
@@ -360,11 +363,11 @@ function StockTakeTab() {
   return (
     <Card p={0}>
       <Group p="md" gap="xs" wrap="wrap" className="no-print">
-        <Select placeholder={t('inv.chooseStore')} data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} w={260} />
+        <Select data-help="inv.stock-take.start" placeholder={t('inv.chooseStore')} data={(stores ?? []).filter((s) => s.isActive).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={setStoreId} w={260} />
         <TextInput placeholder={t('inv.filterRows')} leftSection={<IconSearch size={16} />} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} w={220} disabled={!storeId} />
         <Group ms="auto" gap="xs">
           <Button variant="default" onClick={printSheet} disabled={!data?.length}>{t('inv.printSheet')}</Button>
-          <Button leftSection={<IconClipboardCheck size={16} />} disabled={!changed.length} loading={saving} onClick={postCount}>{t('inv.postCount', { count: changed.length })}</Button>
+          <Button data-help="inv.stock-take.post" leftSection={<IconClipboardCheck size={16} />} disabled={!changed.length} loading={saving} onClick={postCount}>{t('inv.postCount', { count: changed.length })}</Button>
         </Group>
       </Group>
       <Text px="md" pb="sm" fz="sm" c="dimmed" className="no-print">{t('inv.stockTakeHint')}</Text>
@@ -375,9 +378,9 @@ function StockTakeTab() {
           { accessor: 'partNumber', title: t('inv.partNumber'), noWrap: true, render: (r) => <Text fz="sm" fw={600}>{r.partNumber}</Text> },
           { accessor: 'name', title: t('common.description') },
           { accessor: 'quantityOnHand', title: t('inv.systemQty'), textAlign: 'right', render: (r) => `${fmtQty(r.quantityOnHand)} ${r.unitOfMeasure}` },
-          { accessor: 'count', title: t('inv.counted'), width: 150, render: (r) => r.isShelfItem
+          { accessor: 'count', title: t('inv.counted'), width: 150, render: (r, i) => r.isShelfItem
             ? <Text fz="xs" c="dimmed">{t('inv.countPerBatch')}</Text>
-            : <NumberInput size="xs" min={0} decimalScale={3} value={counts[r.partId] ?? ''} aria-label={`${t('inv.counted')} ${r.partNumber}`}
+            : <NumberInput {...helpFirst(i === firstCountable ? 0 : 1, 'inv.counts.qty')} size="xs" min={0} decimalScale={3} value={counts[r.partId] ?? ''} aria-label={`${t('inv.counted')} ${r.partNumber}`}
                 onChange={(v) => setCounts((c) => ({ ...c, [r.partId]: v === '' ? '' : Number(v) }))} /> },
           { accessor: 'diff', title: t('inv.difference'), textAlign: 'right', width: 110, render: (r) => {
             const c = counts[r.partId];

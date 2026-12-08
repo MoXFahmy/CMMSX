@@ -7,6 +7,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { IconPlus, IconTool, IconTrash } from '@tabler/icons-react';
 import { get, post, put } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { FilledLine, PartDetail, PoDetail, SupplierLookup, UnitRow, WorkOrderDetail } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { PageHeader } from '@/components/PageHeader';
@@ -164,22 +165,23 @@ export function PoFormPage() {
     } catch (e) { handleFormError(form, e); }
   });
   if (editing && isLoading) return <Center h={300}><Loader /></Center>;
-  const buttons = <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('po.saveDraft')}</Button></>;
+  // Drawn in the header and at the foot: only the header copy carries the help anchor, so it matches once.
+  const buttons = (helpProps?: { 'data-help'?: string }) => <><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...helpProps} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('po.saveDraft')}</Button></>;
 
   return (
     <form onSubmit={submit}>
-      <PageHeader crumbs={[{ label: t('po.title'), to: '/purchasing' }, { label: editing ? po?.number ?? '' : t('po.new') }]} title={editing ? t('po.editTitle', { number: po?.number }) : t('po.new')} actions={buttons} />
+      <PageHeader crumbs={[{ label: t('po.title'), to: '/purchasing' }, { label: editing ? po?.number ?? '' : t('po.new') }]} title={editing ? t('po.editTitle', { number: po?.number }) : t('po.new')} actions={buttons({ 'data-help': 'pur.order.save' })} />
       <Grid>
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Card>
             <Title order={5} mb="md">{t('po.order')}</Title>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <Select label={t('po.supplier')} required searchable data={(suppliers ?? []).map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))} value={v.supplierId} onChange={onSupplier} error={form.errors.supplierId} />
+              <Select data-help="pur.order.supplier" label={t('po.supplier')} required searchable data={(suppliers ?? []).map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))} value={v.supplierId} onChange={onSupplier} error={form.errors.supplierId} />
               <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 3 }} mt="sm">
               <DateInput label={t('po.orderDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('orderDate')} />
-              <DateInput label={t('po.expected')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('expectedDate')} />
+              <DateInput data-help="pur.order.expected" label={t('po.expected')} valueFormat="DD MMM YYYY" clearable {...form.getInputProps('expectedDate')} />
               <TextInput label={t('po.requestedBy')} {...form.getInputProps('requestedBy')} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 3 }} mt="sm">
@@ -204,7 +206,7 @@ export function PoFormPage() {
         <Group justify="space-between" p="md"><Title order={5}>{t('po.lines')}</Title>
           <Group gap="xs">
             <Button size="xs" variant="default" leftSection={<IconTool size={14} />} onClick={() => setRepairPick(true)}>{t('units.addRepairLine')}</Button>
-            <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => form.insertListItem('lines', blankLine())}>{t('po.addLine')}</Button>
+            <Button data-help="pur.order.add-line" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => form.insertListItem('lines', blankLine())}>{t('po.addLine')}</Button>
           </Group></Group>
         <Table.ScrollContainer minWidth={1180}>
           <Table verticalSpacing={6}>
@@ -217,7 +219,7 @@ export function PoFormPage() {
                 <Table.Tr key={l.id ?? `new-${i}`} style={{ verticalAlign: 'top' }}>
                   <Table.Td pt={12}><Text fz="sm" c="dimmed">{i + 1}</Text></Table.Td>
                   <Table.Td>{l.unitId ? <Badge variant="light" color="orange" leftSection={<IconTool size={12} />}>{t('units.repairOf', { serial: l.unitLabel ?? '' })}</Badge>
-                  : <PartPicker placeholder={t('po.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
+                  : <PartPicker helpProps={helpFirst(i, 'pur.order.line-part')} placeholder={t('po.nonStock')} value={l.partId} initial={l.part} withStock={false} onChange={(pid, p) => {
                     form.setFieldValue(`lines.${i}.partId`, pid); form.setFieldValue(`lines.${i}.part`, p ? { id: p.id, partNumber: p.partNumber, name: p.name } : null);
                     if (p) { form.setFieldValue(`lines.${i}.description`, p.mainName ?? p.name); form.setFieldValue(`lines.${i}.unitOfMeasure`, p.unitOfMeasure); form.setFieldValue(`lines.${i}.unitPrice`, p.lastPurchasePrice ?? p.averageCost);
                       form.setFieldValue(`lines.${i}.partUnit`, p.unitOfMeasure); form.setFieldValue(`lines.${i}.packSize`, 1); form.setFieldValue(`lines.${i}.supplierPartNumber`, '');
@@ -230,10 +232,10 @@ export function PoFormPage() {
                   <Table.Td><TextInput aria-label={t('common.description')} {...form.getInputProps(`lines.${i}.description`)} error={form.errors[`lines[${i}].description`]} />
                     {l.supplierPartNumber && <Text fz="xs" c="dimmed" mt={2}>{t('catalogue.theirNumber', { number: l.supplierPartNumber })}</Text>}
                     <TextInput mt={4} size="xs" placeholder={t('po.accountCode')} aria-label={t('po.accountCode')} {...form.getInputProps(`lines.${i}.accountCode`)} /></Table.Td>
-                  <Table.Td><NumberInput min={0} decimalScale={3} aria-label={t('inv.quantity')} disabled={!!l.unitId} {...form.getInputProps(`lines.${i}.quantity`)} error={form.errors[`lines[${i}].quantity`]} /></Table.Td>
+                  <Table.Td><NumberInput {...helpFirst(i, 'pur.order.line-qty')} min={0} decimalScale={3} aria-label={t('inv.quantity')} disabled={!!l.unitId} {...form.getInputProps(`lines.${i}.quantity`)} error={form.errors[`lines[${i}].quantity`]} /></Table.Td>
                   <Table.Td><TextInput aria-label={t('inv.unit')} {...form.getInputProps(`lines.${i}.unitOfMeasure`)} />
                     {l.packSize !== 1 && <Text fz="xs" c="dimmed" mt={2}>= {fmtQty(piecesOf(n(l.quantity), l.packSize))} {l.partUnit}</Text>}</Table.Td>
-                  <Table.Td><NumberInput min={0} decimalScale={4} thousandSeparator aria-label={t('po.unitPrice')} {...form.getInputProps(`lines.${i}.unitPrice`)} error={form.errors[`lines[${i}].unitPrice`]} />
+                  <Table.Td><NumberInput {...helpFirst(i, 'pur.order.line-price')} min={0} decimalScale={4} thousandSeparator aria-label={t('po.unitPrice')} {...form.getInputProps(`lines.${i}.unitPrice`)} error={form.errors[`lines[${i}].unitPrice`]} />
                     {l.notCatalogue && <Text fz="xs" c="orange" mt={2}>{t('catalogue.notCataloguePrice')}</Text>}</Table.Td>
                   <Table.Td><NumberInput min={0} max={100} suffix="%" aria-label={t('po.discount')} {...form.getInputProps(`lines.${i}.discountPercent`)} /></Table.Td>
                   <Table.Td><WorkOrderPicker placeholder={t('po.forWorkOrder')} value={l.workOrderId} initial={l.workOrder} onChange={(x) => form.setFieldValue(`lines.${i}.workOrderId`, x)} /></Table.Td>
@@ -263,7 +265,7 @@ export function PoFormPage() {
         </SimpleGrid>
         <Textarea mt="sm" label={t('po.notesToSupplier')} autosize minRows={2} {...form.getInputProps('notes')} />
       </Card>
-      <Group justify="flex-end" mt="lg">{buttons}</Group>
+      <Group justify="flex-end" mt="lg">{buttons()}</Group>
       {repairPick && <RepairPickModal taken={v.lines.map((l) => l.unitId).filter((x): x is string => !!x)} onClose={() => setRepairPick(false)} onPick={(u) => {
         const line: Line = { ...blankLine(), unitId: u.id, unitLabel: u.serialNumber ?? u.assetNumber, quantity: 1,
           description: t('units.repairLineText', { part: u.partName ?? '', serial: u.serialNumber ?? '' }) };

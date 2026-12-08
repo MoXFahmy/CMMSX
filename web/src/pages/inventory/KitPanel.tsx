@@ -8,6 +8,7 @@ import { IconPlus, IconTrash } from '@tabler/icons-react';
 import { ApiError, get, post, put } from '@/api/client';
 import { useAuth, P } from '@/auth/AuthContext';
 import { PartPicker, useStores } from '@/components/PartPicker';
+import { helpFirst } from '@/help/shell/anchor';
 import { fmtDate, fmtPrice, fmtQty, notifyError, notifySuccess, toIsoDate } from '@/components/utils';
 
 export type KitComponentRow = { partId: string; partNumber: string; name: string; unit: string; quantityPerKit: number; averageCost: number };
@@ -55,9 +56,9 @@ export function KitPanelView({ kit, unit, currency, canManage, canTransact, onEd
             <Text fz="sm" c="dimmed" maw={720}>{kit.isKit ? t('kits.hint') : t('kits.notKit')}</Text>
           </div>
           <Group gap="xs">
-            {kit.isKit && canTransact && <Button size="xs" onClick={onAssemble}>{t('kits.assemble')}</Button>}
+            {kit.isKit && canTransact && <Button data-help="inv.kits.assemble" size="xs" onClick={onAssemble}>{t('kits.assemble')}</Button>}
             {kit.isKit && canTransact && <Button size="xs" variant="default" onClick={onBreak}>{t('kits.break')}</Button>}
-            {canManage && <Button size="xs" variant="default" onClick={onEdit}>{kit.isKit ? t('kits.edit') : t('kits.makeKit')}</Button>}
+            {canManage && <Button data-help="inv.kits.make" size="xs" variant="default" onClick={onEdit}>{kit.isKit ? t('kits.edit') : t('kits.makeKit')}</Button>}
           </Group>
         </Group>
         {kit.isKit && (
@@ -143,13 +144,13 @@ function KitEditor({ partId, kit, currency, onClose }: { partId: string; kit: Ki
     <Modal opened onClose={onClose} title={kit.isKit ? t('kits.edit') : t('kits.makeKit')} size="lg">
       <Stack>
         <Text fz="sm" c="dimmed">{t('kits.editHint')}</Text>
-        {lines.map((l) => (
+        {lines.map((l, li) => (
           <Group key={l.key} align="flex-end" wrap="nowrap">
             <div style={{ flex: 1 }}>
               <PartPicker value={l.partId} label={t('inv.part')} withStock={false} initial={l.part}
                 onChange={(id, part) => change(l.key, { partId: id, part: part ? { id: part.id, partNumber: part.partNumber, name: part.name } : null, averageCost: part?.averageCost ?? 0 })} />
             </div>
-            <NumberInput label={t('kits.perKit')} w={120} min={0} decimalScale={3} value={l.quantity} onChange={(v) => change(l.key, { quantity: v === '' ? '' : Number(v) })} />
+            <NumberInput {...helpFirst(li, 'inv.kits.per-kit')} label={t('kits.perKit')} w={120} min={0} decimalScale={3} value={l.quantity} onChange={(v) => change(l.key, { quantity: v === '' ? '' : Number(v) })} />
             <ActionIcon variant="subtle" color="red" mb={4} aria-label={t('common.delete')} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><IconTrash size={16} /></ActionIcon>
           </Group>
         ))}
@@ -158,7 +159,7 @@ function KitEditor({ partId, kit, currency, onClose }: { partId: string; kit: Ki
         {error && <Alert color="red" p="xs">{error}</Alert>}
         <Group justify="space-between">
           <div>{kit.isKit && <Button variant="subtle" color="red" loading={busy} onClick={() => send(false)}>{t('kits.stopKit')}</Button>}</div>
-          <Group><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button loading={busy} disabled={filled.length === 0} onClick={() => send(true)}>{t('common.save')}</Button></Group>
+          <Group><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="inv.kits.save" loading={busy} disabled={filled.length === 0} onClick={() => send(true)}>{t('common.save')}</Button></Group>
         </Group>
       </Stack>
     </Modal>
@@ -174,7 +175,7 @@ export function KitMoveFields({ stores, storeId, kits, date, onStore, onKits, on
   return (
     <>
       <Select label={t('inv.store')} required data={stores.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={storeId} onChange={onStore} />
-      <NumberInput label={t('kits.howMany')} required min={1} allowDecimal={false} value={kits} onChange={(v) => onKits(v === '' ? '' : Number(v))} />
+      <NumberInput data-help="inv.kits.how-many" label={t('kits.howMany')} required min={1} allowDecimal={false} value={kits} onChange={(v) => onKits(v === '' ? '' : Number(v))} />
       <DateInput label={t('inv.date')} required maxDate={new Date()} valueFormat="DD MMM YYYY" value={date} onChange={onDate} />
     </>
   );

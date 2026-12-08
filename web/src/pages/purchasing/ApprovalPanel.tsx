@@ -57,7 +57,7 @@ export function ApprovalPanel({ approval, canRestart, onRestart }: { approval: P
           {canRestart && <Button mt="xs" size="xs" leftSection={<IconRefresh size={14} />} onClick={() => askRestartApproval(onRestart)}>{t('approvals.restart')}</Button>}
         </Alert>
       )}
-      <Stack gap="sm">{approval.steps.map((s) => <Step key={s.step} s={s} />)}</Stack>
+      <Stack data-help="pur.approval.steps" gap="sm">{approval.steps.map((s) => <Step key={s.step} s={s} />)}</Stack>
       {!approval.nobodyCanSign && canRestart && approval.waiting && (
         <Button mt="sm" size="xs" variant="subtle" leftSection={<IconRefresh size={14} />} onClick={() => askRestartApproval(onRestart)}>{t('approvals.restart')}</Button>
       )}

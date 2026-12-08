@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
 import { IconEdit, IconPlus, IconSearch, IconTrash, IconX } from '@tabler/icons-react';
 import { del, get, post, put } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import type { ContractorCategory, Paged, SupplierAddress, SupplierContact, SupplierDetail, SupplierItem, SupplierRate } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
 import { confirmDelete } from '@/components/confirm';
@@ -77,14 +78,14 @@ export function CompaniesTab() {
           data={[{ value: 'all', label: t('companies.all') }, { value: 'supplier', label: t('companies.role.supplier') }, { value: 'contractor', label: t('companies.role.contractor') },
             { value: 'manufacturer', label: t('companies.role.manufacturer') }]} />
         <Checkbox label={t('common.showInactive')} checked={inactive} onChange={(e) => setInactive(e.currentTarget.checked)} />
-        {manage && <Button size="xs" ms="auto" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('companies.new')}</Button>}
+        {manage && <Button data-help="pur.companies.new" size="xs" ms="auto" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('companies.new')}</Button>}
       </Group>
       <DataTable<SupplierItem> minHeight={200} withTableBorder={false} striped highlightOnHover verticalSpacing="xs" fetching={isFetching} records={rows} noRecordsText={t('companies.none')}
         totalRecords={data?.total ?? 0} recordsPerPage={25} page={page} onPageChange={setPage}
         rowClassName={() => (manage ? 'clickable-row' : '')} onRowClick={manage ? ({ record }) => open(record.id) : undefined}
         columns={[
           { accessor: 'code', title: t('common.code'), width: 110, render: (s) => <Text fz="sm" fw={600}>{s.code}</Text> },
-          { accessor: 'name', title: t('common.name'), render: (s) => <Group gap={6} wrap="nowrap"><Text fz="sm">{s.name}</Text>
+          { accessor: 'name', title: t('common.name'), render: (s, i) => <Group {...helpFirst(i, 'pur.companies.first')} gap={6} wrap="nowrap"><Text fz="sm">{s.name}</Text>
             {companyRoles(s).map((r) => <Badge key={r} size="xs" variant="light" color={ROLE_COLOR[r]}>{t(`companies.role.${r}`)}</Badge>)}
             {!s.isActive && <ActiveChip active={false} />}</Group> },
           { accessor: 'contact', title: t('po.contact'), render: (s) => <Stack gap={0}><Text fz="sm">{s.contactName ?? '—'}</Text><Text fz="xs" c="dimmed">{[s.email, s.phone].filter(Boolean).join(' · ')}</Text></Stack> },
@@ -98,8 +99,8 @@ export function CompaniesTab() {
         ]} />
       <Modal opened={opened} onClose={m.close} title={editingId ? t('companies.edit') : t('companies.new')} size="xl">
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
-          <div>
+          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="pur.company.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <div data-help="pur.company.roles">
             <Text fz="sm" fw={500} mb={4}>{t('companies.roles')}</Text>
             <Group>
               <Checkbox label={t('companies.role.supplier')} {...form.getInputProps('isSupplier', { type: 'checkbox' })} />
@@ -156,7 +157,7 @@ export function CompaniesTab() {
           </>}
 
           {form.values.isSupplier && editingId && <>
-            <Title order={6}>{t('catalogue.partsSupplied')}</Title>
+            <Title data-help="pur.company.catalogue" order={6}>{t('catalogue.partsSupplied')}</Title>
             {(supplied ?? []).length === 0 ? <Text fz="sm" c="dimmed">{t('catalogue.noPartsSupplied')}</Text> : (
               <Stack gap={2}>
                 {(supplied ?? []).map((p) => (
@@ -171,7 +172,7 @@ export function CompaniesTab() {
           </>}
           <Textarea label={t('common.notes')} autosize minRows={2} {...form.getInputProps('notes')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="pur.company.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack></form>
       </Modal>
     </Card>

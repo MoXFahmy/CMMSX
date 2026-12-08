@@ -11,6 +11,7 @@ import { confirmAction } from '@/components/confirm';
 import { draftsFromShortages } from '@/pages/purchasing/purchaseRequests';
 import { fmtDate, fmtDateTime, fmtQty, notifyError, notifySuccess, notifyWarning } from '@/components/utils';
 import { StatusChip } from '@/components/StatusChip';
+import { helpFirst } from '@/help/shell/anchor';
 import { type Tone } from '@/components/tones';
 
 type Store = { id: string; code: string; name: string; siteId: string };
@@ -71,7 +72,7 @@ export function ShortagesTab() {
     } catch (e) { notifyError(e); } finally { setBusy(false); }
   };
   return (
-    <Stack>
+    <Stack data-help="inv.shortages.list">
       <Group justify="space-between">
         <Text c="dimmed" fz="sm">{t('invPhone.shortagesHint')}</Text>
         <Group gap="xs">
@@ -83,7 +84,7 @@ export function ShortagesTab() {
         selectedRecords={mayRequest ? selected : undefined} onSelectedRecordsChange={mayRequest ? setSelected : undefined} isRecordSelectable={(r) => !r.line.isKit || !!r.part}
         noRecordsText={t('invPhone.noShortages')}
         columns={[
-          { accessor: 'workOrderNumber', title: t('wo.number'), render: (r) => (r.part ? null : <Link to={`/work-orders/${r.line.workOrderId}`}>{r.line.workOrderNumber}</Link>) },
+          { accessor: 'workOrderNumber', title: t('wo.number'), render: (r, i) => (r.part ? null : <Link {...helpFirst(i, 'inv.shortages.first')} to={`/work-orders/${r.line.workOrderId}`}>{r.line.workOrderNumber}</Link>) },
           { accessor: 'dueDate', title: t('wo.due'), render: (r) => (r.part ? null : fmtDate(r.line.dueDate)) },
           { accessor: 'partNumber', title: t('inv.part'), render: (r) => r.part
             ? <Text fz="sm" ps="md">{r.part.partNumber} · {r.part.partName}</Text>
@@ -120,11 +121,11 @@ export function StockCountsTab() {
     <Stack>
       <Group justify="space-between">
         <Text c="dimmed" fz="sm">{t('invPhone.countsHint')}</Text>
-        {can(P.inventoryTransact) && <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('invPhone.newCount')}</Button>}
+        {can(P.inventoryTransact) && <Button data-help="inv.counts.new" leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>{t('invPhone.newCount')}</Button>}
       </Group>
       <DataTable withTableBorder borderRadius="sm" minHeight={140} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} onRowClick={({ record }) => setOpen(record.id)}
         columns={[
-          { accessor: 'name', title: t('common.name') },
+          { accessor: 'name', title: t('common.name'), render: (r, i) => <span {...helpFirst(i, 'inv.counts.first')}>{r.name}</span> },
           { accessor: 'storeCode', title: t('invPhone.store') },
           { accessor: 'lines', title: t('invPhone.partsCounted'), textAlign: 'right' },
           { accessor: 'status', title: t('common.status'), render: (r) => <StatusChip tone={countTone(r.status)} label={t(`invPhone.status.${r.status}`)} /> },
@@ -132,9 +133,9 @@ export function StockCountsTab() {
         ]} />
       <Modal opened={creating} onClose={() => setCreating(false)} title={t('invPhone.newCount')}>
         <Stack>
-          <Select label={t('invPhone.store')} required data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
-          <TextInput label={t('common.name')} placeholder={t('invPhone.countNameHint')} value={name} onChange={(e) => setName(e.currentTarget.value)} />
-          <Button disabled={!store} onClick={create}>{t('invPhone.openCount')}</Button>
+          <Select data-help="inv.counts.store" label={t('invPhone.store')} required data={(stores ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={store} onChange={setStore} />
+          <TextInput data-help="inv.counts.name" label={t('common.name')} placeholder={t('invPhone.countNameHint')} value={name} onChange={(e) => setName(e.currentTarget.value)} />
+          <Button data-help="inv.counts.open" disabled={!store} onClick={create}>{t('invPhone.openCount')}</Button>
         </Stack>
       </Modal>
       <CountDrawer id={open} onClose={() => setOpen(null)} />
@@ -168,7 +169,7 @@ export function CountDrawer({ id, onClose }: { id: string | null; onClose: () =>
             {c.status === 'Open' && can(P.inventoryTransact) && (
               <Group gap="xs">
                 <Button variant="default" color="red" onClick={() => act('cancel')}>{t('invPhone.cancelCount')}</Button>
-                <Button disabled={c.lines.length === 0} onClick={() => act('post')}>{t('invPhone.post', { count: changed })}</Button>
+                <Button data-help="inv.counts.post" disabled={c.lines.length === 0} onClick={() => act('post')}>{t('invPhone.post', { count: changed })}</Button>
               </Group>
             )}
           </Group>

@@ -95,26 +95,26 @@ export function TemplatePage() {
           {editing && <Button variant="subtle" color="red" onClick={() => confirmDelete(x!.code, async () => {
             try { await del(`/pm-tasks/${id}`); await qc.invalidateQueries({ queryKey: ['pm-tasks'] }); navigate('/pm/tasks'); } catch (e) { notifyError(e); }
           })}>{t('common.delete')}</Button>}
-          {editing && <Button variant="light" component={Link} to={`/work-orders/new?templateId=${id}`}>{t('pm12.newWorkOrderFromTemplate')}</Button>}
+          {editing && <Button data-help="pm.template.new-wo" variant="light" component={Link} to={`/work-orders/new?templateId=${id}`}>{t('pm12.newWorkOrderFromTemplate')}</Button>}
           <Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button>
-          <Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button>
+          <Button data-help="pm.template.save" type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button>
         </>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
             <Card><Stack gap="sm">
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <TextInput label={t('pm.taskCode')} required disabled={editing} {...form.getInputProps('code')} />
-                <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+                <TextInput data-help="pm.template.code" label={t('pm.taskCode')} required disabled={editing} {...form.getInputProps('code')} />
+                <TextInput data-help="pm.template.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
                 <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={300} style={{ gridColumn: 'span 2' }} {...form.getInputProps('nameAr')} />
               </SimpleGrid>
-              <TextInput label={t('pm12.woTitle')} description={t('pm12.woTitleHint')} {...form.getInputProps('title')} />
+              <TextInput data-help="pm.template.title" label={t('pm12.woTitle')} description={t('pm12.woTitleHint')} {...form.getInputProps('title')} />
               <TextInput label={t('bilingual.titleAr')} dir="rtl" maxLength={300} {...form.getInputProps('titleAr')} />
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
                 <Select label={t('workType.label')} data={listItems('workType', t, form.values.workType)} {...form.getInputProps('workType')} />
                 <Select label={t('priority.label')} clearable placeholder={t('pm12.priorityFromPm')} data={listItems('priority', t, form.values.priority)} {...form.getInputProps('priority')} />
-                <Select label={t('wo.trade')} clearable data={(trades ?? []).map((tr) => ({ value: tr.id, label: tr.name }))} {...form.getInputProps('tradeId')} />
-                <NumberInput label={t('pm.estimatedHours')} min={0} decimalScale={2} {...form.getInputProps('estimatedHours')} />
+                <Select data-help="pm.template.trade" label={t('wo.trade')} clearable data={(trades ?? []).map((tr) => ({ value: tr.id, label: tr.name }))} {...form.getInputProps('tradeId')} />
+                <NumberInput data-help="pm.template.hours" label={t('pm.estimatedHours')} min={0} decimalScale={2} {...form.getInputProps('estimatedHours')} />
                 <NumberInput label={t('pm12.expectedStop')} min={0} decimalScale={2} {...form.getInputProps('expectedStopHours')} />
               </SimpleGrid>
               <Textarea label={t('common.description')} autosize minRows={2} {...form.getInputProps('description')} />
@@ -127,7 +127,7 @@ export function TemplatePage() {
               <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
             </Stack></Card>
             <TemplateSteps value={v.steps} onChange={(x) => form.setFieldValue('steps', x)} editable={editable} error={form.errors.steps} selfId={editing ? id : undefined} />
-            <Card><Stack gap={4}>
+            <Card data-help="pm.template.parts"><Stack gap={4}>
               <Title order={5}>{t('pm.parts')} · {fmtMoney(v.parts.reduce((a, p) => a + Number(p.quantity || 0) * p.unitCost, 0), currency)}</Title>
               <Text fz="xs" c="dimmed">{t('pm.partsHint')}</Text>
               {v.parts.map((p, i) => (

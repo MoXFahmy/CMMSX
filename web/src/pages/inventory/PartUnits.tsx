@@ -16,6 +16,7 @@ import { openLabels } from '@/pages/labels/LabelsPage';
 import { UNIT_CONDITIONS, UNIT_STATES, UNIT_STATE_COLOR, parseSerials, type UnitCondition } from './units';
 import { StatusChip } from '@/components/StatusChip';
 import { toneOfColor } from '@/components/tones';
+import { helpFirst } from '@/help/shell/anchor';
 
 export function UnitStateBadge({ state }: { state: UnitState }) {
   const { t } = useTranslation();
@@ -247,7 +248,7 @@ export function PartUnits({ part }: { part: PartDetail }) {
           <Button size="xs" variant="default" leftSection={<IconTags size={14} />} disabled={selected.length === 0} onClick={() => openLabels('asset', selected)}>
             {t('units.printLabels')}{selected.length > 0 ? ` (${selected.length})` : ''}</Button>
           {transact && <Menu position="bottom-end">
-            <Menu.Target><Button size="xs" leftSection={<IconPlus size={14} />}>{t('units.register')}</Button></Menu.Target>
+            <Menu.Target><Button data-help="inv.part-units.add" size="xs" leftSection={<IconPlus size={14} />}>{t('units.register')}</Button></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item onClick={() => setRegister('found')}>{t('units.registerFound')}</Menu.Item>
               {/* A tool is never fitted to an asset (0.41.0): it is checked out instead. */}
@@ -266,13 +267,13 @@ export function PartUnits({ part }: { part: PartDetail }) {
           </Table.Tr></Table.Thead>
           <Table.Tbody>
             {!isLoading && shown.length === 0 && <Table.Tr><Table.Td colSpan={columns}><Text c="dimmed" ta="center" py="md">{t('units.none')}</Text></Table.Td></Table.Tr>}
-            {shown.map((r) => {
+            {shown.map((r, i) => {
               const ending = r.state !== 'Scrapped' && r.endOfLifeOn && r.endOfLifeOn <= soon;
               return (
                 <Table.Tr key={r.id}>
                   <Table.Td><Checkbox aria-label={r.serialNumber ?? r.assetNumber} checked={selected.includes(r.id)}
                     onChange={(e) => setSelected((s) => (e.currentTarget.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} /></Table.Td>
-                  <Table.Td><Anchor component={Link} to={`/assets/${r.id}`} fz="sm" fw={600}>{r.serialNumber}</Anchor><Text fz="xs" c="dimmed">{r.assetNumber}</Text></Table.Td>
+                  <Table.Td><Anchor {...helpFirst(i, 'inv.part-units.first')} component={Link} to={`/assets/${r.id}`} fz="sm" fw={600}>{r.serialNumber}</Anchor><Text fz="xs" c="dimmed">{r.assetNumber}</Text></Table.Td>
                   <Table.Td><UnitStateBadge state={r.state} /></Table.Td>
                   {trackCondition && <Table.Td><Text fz="sm">{conditionLabel(r.condition)}</Text></Table.Td>}
                   <Table.Td>{r.state === 'Fitted' && r.fittedToId

@@ -27,6 +27,7 @@ import { apiQuery } from '@/components/list/apiQueries';
 import { TranslateButton } from '@/components/TranslateButton';
 import { ActiveChip } from '@/components/ActiveChip';
 import { StatusChip } from '@/components/StatusChip';
+import { helpFirst } from '@/help/shell/anchor';
 
 const TABS = ['schedules', 'tasks', 'calendars', 'points', 'generate', 'forecast', 'review', 'meters'] as const;
 
@@ -39,9 +40,9 @@ export function PmPage() {
   return (
     <>
       <PageHeader title={t('pm.title')} subtitle={t('pm.subtitle')}
-        actions={can(P.pmManage) && current === 'schedules' && <Group gap="xs"><TranslateButton list="pm-schedules" refresh={[['pm-schedules']]} /><Button leftSection={<IconPlus size={16} />} component={Link} to="/pm/schedules/new">{t('pm.newSchedule')}</Button></Group>} />
+        actions={can(P.pmManage) && current === 'schedules' && <Group gap="xs"><TranslateButton list="pm-schedules" refresh={[['pm-schedules']]} /><Button data-help="pm.schedules.new" leftSection={<IconPlus size={16} />} component={Link} to="/pm/schedules/new">{t('pm.newSchedule')}</Button></Group>} />
       <Tabs value={current} onChange={(v) => navigate(`/pm/${v}`)} keepMounted={false}>
-        <Tabs.List mb="lg">{TABS.filter((x) => (x !== 'generate' || can(P.pmGenerate)) && (x !== 'review' || can(P.pmView))).map((x) => <Tabs.Tab key={x} value={x}>{t(`pm.${x}`)}</Tabs.Tab>)}</Tabs.List>
+        <Tabs.List data-help="pm.tabs" mb="lg">{TABS.filter((x) => (x !== 'generate' || can(P.pmGenerate)) && (x !== 'review' || can(P.pmView))).map((x) => <Tabs.Tab key={x} value={x}>{t(`pm.${x}`)}</Tabs.Tab>)}</Tabs.List>
         <Tabs.Panel value="schedules"><SchedulesTab /></Tabs.Panel>
         <Tabs.Panel value="tasks"><TasksTab /></Tabs.Panel>
         <Tabs.Panel value="calendars"><CalendarsTab /></Tabs.Panel>
@@ -76,7 +77,7 @@ function SchedulesTab() {
     queryFn: () => get<Paged<PmScheduleListItem>>('/pm-schedules', { ...listQuery, page: lp.page, pageSize: lp.pageSize }),
   });
   const allColumns: ListColumn<PmScheduleListItem>[] = [
-          { accessor: 'code', title: t('pm.code'), sortable: true, noWrap: true, render: (s) => <Text fw={600} fz="sm" c={s.isActive ? 'action' : 'dimmed'}>{s.code}</Text> },
+          { accessor: 'code', title: t('pm.code'), sortable: true, noWrap: true, render: (s, i) => <Text {...helpFirst(i, 'pm.schedules.first')} fw={600} fz="sm" c={s.isActive ? 'action' : 'dimmed'}>{s.code}</Text> },
           { accessor: 'name', title: t('common.name'), sortable: true, width: 260, export: [{ key: 'name' }, { key: 'taskCode', title: t('pm.task') }, { key: 'taskName', title: `${t('pm.task')} · ${t('common.name')}` }], render: (s) => <Stack gap={0}><Group gap={4} wrap="nowrap"><Text fz="sm" lineClamp={1}>{s.name}</Text><StoppedBadge show={s.onlyWhenStopped} size="xs" /></Group><Text fz="xs" c="dimmed" lineClamp={1}>{s.taskCode} · {s.taskName}{s.multipleTasks > 0 && ` +${s.multipleTasks}`}</Text></Stack> },
           { accessor: 'asset', title: t('pm.target'), sortable: true, width: 220, export: [{ key: 'assetNumber' }, { key: 'assetName', title: `${t('pm.target')} · ${t('common.name')}` }, { key: 'locationName', title: terms.location }, { key: 'assetCount', title: t('pm.assetsInRound') }], render: (s) => <Stack gap={0}><Text fz="sm" lineClamp={1}>{s.assetCount > 0 ? t('pm.assetCount', { count: s.assetCount }) : s.assetNumber ?? s.locationName}</Text><Text fz="xs" c="dimmed" lineClamp={1}>{s.assetCount > 0 ? s.locationName ?? s.siteName : s.assetName ?? s.siteName}</Text></Stack> },
           { accessor: 'schedule', title: t('pm.schedule'), export: [{ key: 'schedule' }, { key: 'type', title: t('pm.typeLabel') }], render: (s) => <Stack gap={0}><Text fz="sm">{s.schedule}{s.type === 'Meter' && s.meterUnit ? ` ${s.meterUnit}` : ''}</Text><Text fz="xs" c="dimmed">{t(`pm.types.${s.type}`)}</Text></Stack> },
@@ -113,7 +114,7 @@ function SchedulesTab() {
     <>
       <Card p="sm" mb="md">
         <Group gap="xs" align="flex-end" wrap="wrap">
-          <TextInput placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
+          <TextInput data-help="pm.schedules.search" placeholder={t('common.search')} leftSection={<IconSearch size={16} />} value={lp.search} onChange={(e) => lp.setSearch(e.currentTarget.value)} w={{ base: '100%', sm: 260 }} />
           <Box w={{ base: '100%', xs: 200 }}>{place.site}</Box>
           <Box w={{ base: '100%', xs: 220 }}>{place.location}</Box>
           <Box w={{ base: '100%', xs: 220 }}>{place.asset}</Box>
@@ -125,7 +126,7 @@ function SchedulesTab() {
         <FilterChips defs={chips} p={p} set={set} />
       </Card>
       <BulkBar count={selected.length} onClear={() => setSelected([])}>
-        <Button size="xs" variant="white" loading={bulk.isPending} onClick={() => bulk.mutate(false)}>{t('list.pause')}</Button>
+        <Button data-help="pm.schedules.pause" size="xs" variant="white" loading={bulk.isPending} onClick={() => bulk.mutate(false)}>{t('list.pause')}</Button>
         <Button size="xs" variant="white" loading={bulk.isPending} onClick={() => bulk.mutate(true)}>{t('list.resume')}</Button>
       </BulkBar>
       <Card p={0}>
@@ -150,10 +151,10 @@ function TasksTab() {
   return (
     <Card p={0}>
       <Group justify="space-between" p="md"><div><Title order={5}>{t('pm.tasks')}</Title><Text fz="sm" c="dimmed">{t('pm12.templatesHint')}</Text></div>
-        <Group gap="xs"><TranslateButton list="templates" refresh={[['pm-tasks']]} />{can(P.pmManage) && <Button size="xs" leftSection={<IconPlus size={14} />} component={Link} to="/pm/templates/new">{t('pm12.newTemplate')}</Button>}</Group></Group>
+        <Group gap="xs"><TranslateButton list="templates" refresh={[['pm-tasks']]} />{can(P.pmManage) && <Button data-help="pm.tasks.new" size="xs" leftSection={<IconPlus size={14} />} component={Link} to="/pm/templates/new">{t('pm12.newTemplate')}</Button>}</Group></Group>
       <DataTable minHeight={160} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')} highlightOnHover rowClassName={() => 'clickable-row'} onRowClick={({ record }) => navigate(`/pm/templates/${record.id}`)}
         columns={[
-          { accessor: 'code', title: t('pm.taskCode'), noWrap: true, render: (x) => <Text fw={600} fz="sm">{x.code}</Text> },
+          { accessor: 'code', title: t('pm.taskCode'), noWrap: true, render: (x, i) => <Text {...helpFirst(i, 'pm.tasks.first')} fw={600} fz="sm">{x.code}</Text> },
           { accessor: 'name', title: t('common.name') },
           { accessor: 'stepCount', title: t('pm.steps'), textAlign: 'right' },
           { accessor: 'estimatedHours', title: t('pm.estimatedHours'), textAlign: 'right' },
@@ -190,12 +191,12 @@ function GenerateTab() {
     <Stack>
       <Alert variant="light" color={me?.tenant.settings.autoGeneratePm ? 'teal' : 'gray'}>{t('pm.autoInfo', { state: t(me?.tenant.settings.autoGeneratePm ? 'pm.on' : 'pm.off') })}</Alert>
       <Card><Group align="flex-end" wrap="wrap">
-        <DateInput label={t('pm.generateUntil')} value={until} onChange={(v) => setUntil(v ? new Date(v) : null)} valueFormat="DD MMM YYYY" minDate={new Date()} maxDate={dayjs().add(1, 'year').toDate()} w={200} />
+        <DateInput data-help="pm.generate.until" label={t('pm.generateUntil')} value={until} onChange={(v) => setUntil(v ? new Date(v) : null)} valueFormat="DD MMM YYYY" minDate={new Date()} maxDate={dayjs().add(1, 'year').toDate()} w={200} />
         <Select label={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={setSiteId} clearable placeholder={t('common.all')} w={220} />
         <Button variant="default" onClick={() => refetch()} loading={isFetching}>{t('pm.viewPm')}</Button>
         <Button leftSection={<IconCalendarPlus size={16} />} disabled={due.length === 0} loading={busy} onClick={generate}>{t('pm.createWos')} ({due.length})</Button>
       </Group></Card>
-      <Card p={0}>
+      <Card data-help="pm.generate.list" p={0}>
         <Title order={5} p="md">{t('pm.previewTitle')}</Title>
         <DataTable<PmRunResult> minHeight={160} fetching={isFetching} records={data ?? []} idAccessor={(r) => `${r.scheduleId}-${r.dueDate ?? 'x'}`} noRecordsText={t('pm.nothingDue')}
           columns={[
@@ -232,7 +233,7 @@ function ForecastTab() {
   const total = (data ?? []).reduce((a, x) => a + x.cost, 0);
   return (
     <Stack>
-      <Card><Group align="flex-end" wrap="wrap">
+      <Card data-help="pm.forecast.range"><Group align="flex-end" wrap="wrap">
         <DateInput label={t('pm.from')} value={from} onChange={(v) => setFrom(v ? new Date(v) : null)} valueFormat="DD MMM YYYY" w={180} />
         <DateInput label={t('pm.to')} value={to} onChange={(v) => setTo(v ? new Date(v) : null)} valueFormat="DD MMM YYYY" w={180} />
         <Select label={terms.site} data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={siteId} onChange={setSiteId} clearable placeholder={t('common.all')} w={220} />
@@ -240,8 +241,8 @@ function ForecastTab() {
         {!isFetching && total > 0 && <Text fz="sm" fw={600}>{t('pm.forecastCost', { cost: fmtMoney(total, currency) })}</Text>}
       </Group></Card>
       {weeks.length === 0 && !isFetching && <Card><Text c="dimmed" ta="center">{t('pm.nothingDue')}</Text></Card>}
-      {weeks.map(([week, items]) => (
-        <Card key={week} p={0}>
+      {weeks.map(([week, items], wi) => (
+        <Card key={week} {...helpFirst(wi, 'pm.forecast.chart')} p={0}>
           <Group justify="space-between" px="md" py="xs" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
             <Text fw={600} c={week === 'overdue' ? 'red' : undefined}>{week === 'overdue' ? t('pm.overdue') : `${fmtDate(week)} – ${fmtDate(dayjs(week).add(6, 'day').format('YYYY-MM-DD'))}`}</Text>
             <Badge variant="default">{items.length}</Badge>
@@ -291,17 +292,17 @@ export function MetersTab({ assetId }: { assetId?: string }) {
   });
   return (
     <Card p={0}>
-      <Group justify="space-between" p="md"><Title order={5}>{t('pm.meters')}</Title>{can(P.pmManage) && <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('pm.newMeter')}</Button>}</Group>
+      <Group justify="space-between" p="md"><Title order={5}>{t('pm.meters')}</Title>{can(P.pmManage) && <Button data-help="pm.meters.new" size="xs" leftSection={<IconPlus size={14} />} onClick={() => open(null)}>{t('pm.newMeter')}</Button>}</Group>
       <DataTable<MeterItem> minHeight={140} fetching={isFetching} records={data ?? []} noRecordsText={t('common.noRecords')}
         columns={[
-          { accessor: 'code', title: t('pm.meterCode'), noWrap: true, render: (x) => can(P.pmManage) ? <Anchor fz="sm" onClick={() => open(x)}>{x.code}</Anchor> : x.code },
+          { accessor: 'code', title: t('pm.meterCode'), noWrap: true, render: (x, i) => can(P.pmManage) ? <Anchor {...helpFirst(i, 'pm.meters.first')} fz="sm" onClick={() => open(x)}>{x.code}</Anchor> : x.code },
           { accessor: 'name', title: t('common.name') },
           ...(assetId ? [] : [{ accessor: 'assetNumber', title: t('wo.asset'), render: (x: MeterItem) => <Anchor component={Link} to={`/assets/${x.assetId}`} fz="sm">{x.assetNumber}</Anchor> }]),
           { accessor: 'currentReading', title: t('pm.current'), textAlign: 'right', render: (x) => x.currentReading != null ? `${fmtNumber(x.currentReading)} ${x.unit}` : '—' },
           { accessor: 'lastReadAt', title: t('pm.lastRead'), noWrap: true, render: (x) => fmtDateTime(x.lastReadAt) },
           { accessor: 'schedules', title: t('pm.schedules'), textAlign: 'right' },
           { accessor: 'sourceCode', title: t('pm12.follows'), render: (x) => x.sourceCode ?? '' },
-          { accessor: 'actions', title: '', textAlign: 'right', render: (x) => <Button size="compact-xs" variant="light" leftSection={<IconGauge size={12} />} onClick={() => setReading(x)}>{can(P.metersRecord) ? t('pm.logReading') : t('pm.readings')}</Button> },
+          { accessor: 'actions', title: '', textAlign: 'right', render: (x, i) => <Button {...helpFirst(i, 'pm.meters.log')} size="compact-xs" variant="light" leftSection={<IconGauge size={12} />} onClick={() => setReading(x)}>{can(P.metersRecord) ? t('pm.logReading') : t('pm.readings')}</Button> },
         ]} />
       <Modal opened={opened} onClose={m.close} title={editing ? editing.code : t('pm.newMeter')}>
         <form onSubmit={submit}><Stack>
@@ -348,11 +349,11 @@ function ReadingDrawer({ meter, onClose }: { meter: MeterItem | null; onClose: (
         {can(P.metersRecord) && (
           <form onSubmit={submit}><Stack gap="xs">
             <SimpleGrid cols={2}>
-              <NumberInput label={`${t('pm.reading')} (${meter.unit})`} required decimalScale={3} {...form.getInputProps('value')} onChange={(v) => { setNeedsConfirm(false); form.setFieldValue('value', v === '' ? '' : Number(v)); }} />
+              <NumberInput data-help="pm.meters.reading" label={`${t('pm.reading')} (${meter.unit})`} required decimalScale={3} {...form.getInputProps('value')} onChange={(v) => { setNeedsConfirm(false); form.setFieldValue('value', v === '' ? '' : Number(v)); }} />
               <DateInput label={t('wo.date')} valueFormat="DD MMM YYYY" maxDate={new Date()} {...form.getInputProps('readAt')} />
             </SimpleGrid>
             <TextInput label={t('common.notes')} {...form.getInputProps('note')} />
-            <Button type="submit" color={needsConfirm ? 'orange' : undefined} loading={form.submitting}>{needsConfirm ? t('pm.confirmReading') : t('pm.logReading')}</Button>
+            <Button data-help="pm.meters.confirm" type="submit" color={needsConfirm ? 'orange' : undefined} loading={form.submitting}>{needsConfirm ? t('pm.confirmReading') : t('pm.logReading')}</Button>
           </Stack></form>
         )}
         <Title order={6} mt="md">{t('pm.readings')}</Title>
