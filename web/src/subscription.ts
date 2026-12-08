@@ -31,9 +31,21 @@ export function subscriptionBanner(s: Subscription | null | undefined, formatDat
   return s?.practice ? i18n.t('subscription.practiceBanner') : null;
 }
 
-/** "9 Dec 2026, 22:05": a moment in the organization's time zone (the browser's when none is given), Latin digits in Arabic too. */
+/** A formatter for the moment in `timeZone`; the browser's zone when it is empty or one this browser doesn't know (M13-1). */
+const momentFormat = (timeZone?: string): Intl.DateTimeFormat => {
+  const options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  const locale = numberLocale() ?? 'en-GB';
+  if (!timeZone) return new Intl.DateTimeFormat(locale, options);
+  try { return new Intl.DateTimeFormat(locale, { ...options, timeZone }); }
+  catch (e) {
+    if (e instanceof RangeError) return new Intl.DateTimeFormat(locale, options);
+    throw e;
+  }
+};
+
+/** "9 Dec 2026, 22:05": a moment in the organization's time zone (the browser's when none, or an unknown one, is given), Latin digits in Arabic too. */
 export const bannerDateTime = (iso: string, timeZone?: string): string => {
-  const parts = new Intl.DateTimeFormat(numberLocale() ?? 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(new Date(iso));
+  const parts = momentFormat(timeZone).formatToParts(new Date(iso));
   const p = (t: string) => parts.find((x) => x.type === t)?.value ?? '';
   return `${p('day')} ${p('month')} ${p('year')}${i18n.language === 'ar' ? '،' : ','} ${p('hour')}:${p('minute')}`;
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import en from '@/locales/en.json';
 import ar from '@/locales/ar.json';
 import i18n from '@/i18n';
-import { bannerDate, subscriptionBanner } from './subscription';
+import { bannerDate, bannerDateTime, subscriptionBanner } from './subscription';
 
 const sub = (state: string, setup = false) => ({ state, endsOn: '2027-03-01', readOnlyUntil: '2027-03-15', setup });
 const day = (iso: string) => ({ '2027-03-01': '1 Mar', '2027-03-15': '15 Mar' }[iso] ?? iso);
@@ -107,6 +107,17 @@ describe('shadow and practice banners (0.45.0)', () => {
   it('setup still wins over practice, and nothing is shown otherwise', () => {
     expect(inCairo({ ...shadow({ shadow: false }), practice: true } as never)).toContain('moving your data');
     expect(inCairo({ state: 'Active', endsOn: null, readOnlyUntil: null, practice: false })).toBeNull();
+  });
+
+  it('falls back to the browser\'s zone when the organization\'s is empty or unknown (M13-1)', () => {
+    const iso = '2026-12-09T20:05:00Z';
+    expect(bannerDateTime(iso, 'Africa/Cairo')).toBe('9 Dec 2026, 22:05');
+    const browser = bannerDateTime(iso);
+    expect(() => bannerDateTime(iso, 'Not/AZone')).not.toThrow();
+    expect(bannerDateTime(iso, 'Not/AZone')).toBe(browser);
+    expect(() => bannerDateTime(iso, '')).not.toThrow();
+    expect(bannerDateTime(iso, '')).toBe(browser);
+    expect(subscriptionBanner(shadow(), day, false, 'Not/AZone')).toContain(`last copy: ${browser}`);
   });
 
   it('has the exact words in both languages', () => {
