@@ -178,11 +178,11 @@ export function App() {
         <Route path="account/two-step" element={<AccountTwoStepPage />} />
         <Route path="settings/security/access-reviews/:id" element={<AccessReviewPage />} />
         <Route path="settings/*" element={<SettingsPage />} />
-        <Route path="help" element={<Suspense fallback={<Loader />}><HelpPages page="home" /></Suspense>} />
-        <Route path="help/new" element={<Suspense fallback={<Loader />}><HelpPages page="new" /></Suspense>} />
-        <Route path="help/path/:role" element={<Suspense fallback={<Loader />}><HelpPages page="path" /></Suspense>} />
-        <Route path="help/module/:module" element={<Suspense fallback={<Loader />}><HelpPages page="module" /></Suspense>} />
-        <Route path="help/:id" element={<Suspense fallback={<Loader />}><HelpPages page="guide" /></Suspense>} />
+        <Route path="help" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="home" /></Suspense></LazyBoundary>} />
+        <Route path="help/new" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="new" /></Suspense></LazyBoundary>} />
+        <Route path="help/path/:role" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="path" /></Suspense></LazyBoundary>} />
+        <Route path="help/module/:module" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="module" /></Suspense></LazyBoundary>} />
+        <Route path="help/:id" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="guide" /></Suspense></LazyBoundary>} />
         <Route path="soon/:module" element={<ComingSoonPage />} />
         <Route path="login" element={<AfterLogin />} />
         <Route path="register" element={<AfterLogin />} />

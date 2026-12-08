@@ -144,10 +144,10 @@ describe('help bundle rules', () => {
     const app = read('src/App.tsx');
     expect(app).toContain("const HelpPages = lazy(() => import('./help/HelpPages'));");
     expect(staticImportsOf(app, `[^'"]*help/HelpPages[^'"]*`)).toEqual([]);
-    // D1: the five desktop help routes, each a lazy HelpPages in its own Suspense, inside the AppLayout route (so the guard's scan sees them).
+    // D1: the five desktop help routes, each a lazy HelpPages in its own Suspense, inside a LazyBoundary (a tab kept open across a release asks for a file that is gone) and the AppLayout route (so the guard's scan sees them).
     const layout = app.slice(app.indexOf('<Route element={<AppLayout />}>'));
     for (const [path, page] of [['help', 'home'], ['help/new', 'new'], ['help/path/:role', 'path'], ['help/module/:module', 'module'], ['help/:id', 'guide']])
-      expect(layout).toContain(`<Route path="${path}" element={<Suspense fallback={<Loader />}><HelpPages page="${page}" /></Suspense>} />`);
+      expect(layout).toContain(`<Route path="${path}" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><HelpPages page="${page}" /></Suspense></LazyBoundary>} />`);
     // The shell (the "?" button, the drawer's loader and the What's new dot) is in the frame every screen loads.
     const frame = read('src/components/AppLayout.tsx');
     expect(frame).toContain('<HelpProvider variant="desktop">');
