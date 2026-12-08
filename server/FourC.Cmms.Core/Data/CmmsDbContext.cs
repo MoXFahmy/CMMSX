@@ -86,6 +86,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
     public DbSet<FourC.Cmms.Core.Platform.ClientDeletion> ClientDeletions => Set<FourC.Cmms.Core.Platform.ClientDeletion>();
     public DbSet<FourC.Cmms.Core.Imports.ImportJob> ImportJobs => Set<FourC.Cmms.Core.Imports.ImportJob>();
     public DbSet<FourC.Cmms.Core.Imports.LegacyBackup> LegacyBackups => Set<FourC.Cmms.Core.Imports.LegacyBackup>();
+    public DbSet<FourC.Cmms.Core.Imports.LegacyLink> LegacyLinks => Set<FourC.Cmms.Core.Imports.LegacyLink>();
     public DbSet<FourC.Cmms.Core.Imports.LegacyImportJob> LegacyImportJobs => Set<FourC.Cmms.Core.Imports.LegacyImportJob>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<NumberSequence> NumberSequences => Set<NumberSequence>();
@@ -523,6 +524,13 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.UploadedBy).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.StartedAt });
         });
+        b.Entity<FourC.Cmms.Core.Imports.LegacyLink>(e =>
+        {
+            e.Property(x => x.SecretName).HasMaxLength(200);
+            e.Property(x => x.SavedBy).HasMaxLength(200);
+            e.Property(x => x.ShadowStartedByName).HasMaxLength(200);
+            e.HasIndex(x => x.TenantId).IsUnique(); // one live link per client
+        });
         b.Entity<FourC.Cmms.Core.Imports.LegacyImportJob>(e =>
         {
             e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
@@ -532,6 +540,9 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.Error).HasMaxLength(1000);
             e.Property(x => x.TaskArn).HasMaxLength(300);
             e.HasIndex(x => new { x.Status, x.CreatedAt });
+            // A job reads a backup or the live link, never both and never neither.
+            e.ToTable(t => t.HasCheckConstraint("CK_LegacyImportJobs_Source",
+                "([BackupId] IS NULL AND [LinkId] IS NOT NULL) OR ([BackupId] IS NOT NULL AND [LinkId] IS NULL)"));
             // One check or import at a time for an organization.
             e.HasIndex(x => x.TenantId).IsUnique().HasFilter("[Status] IN ('Queued','Waiting','Starting','Running','Stopping')");
         });

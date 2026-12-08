@@ -233,7 +233,7 @@ public static class LegacyImportEndpoints
     // ---------------- Checks and imports ----------------
 
     /// <summary>A check or import as the section lists it; <c>report</c> only when one job is asked for.</summary>
-    private sealed record JobView(Guid Id, LegacyJobKind Kind, LegacyJobStatus Status, Guid BackupId, string StartedBy, DateTimeOffset CreatedAt,
+    private sealed record JobView(Guid Id, LegacyJobKind Kind, LegacyJobStatus Status, Guid? BackupId, string StartedBy, DateTimeOffset CreatedAt,
         DateTimeOffset? NotBefore, DateTimeOffset? StartedAt, DateTimeOffset? HeartbeatAt, DateTimeOffset? FinishedAt, string? Stage, int Step, int Steps,
         long Done, long Total, long? MeasuredMb, string? Error, int? Warnings,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LegacyReport? Report = null);

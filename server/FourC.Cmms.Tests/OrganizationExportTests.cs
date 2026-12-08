@@ -148,6 +148,7 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
                 UploadedBy = "Owner Person", StartedAt = DateTimeOffset.UtcNow, ReadyAt = DateTimeOffset.UtcNow,
             };
             db.LegacyBackups.Add(backup);
+            db.LegacyLinks.Add(new LegacyLink { TenantId = org.Tenant, SecretName = "cmms/legacy-link/qzsecretname", SavedBy = "Owner Person", SavedAt = DateTimeOffset.UtcNow });
             db.LegacyImportJobs.Add(new LegacyImportJob
             {
                 TenantId = org.Tenant, BackupId = backup.Id, Kind = LegacyJobKind.Check, Status = LegacyJobStatus.Failed, StartedBy = "Owner Person", CreatedAt = DateTimeOffset.UtcNow,
@@ -197,6 +198,7 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
         Assert.DoesNotContain("data/OrganizationExport.json", entries.Keys);
         Assert.DoesNotContain("data/LegacyImportJob.json", entries.Keys);
         Assert.DoesNotContain("data/LegacyBackup.json", entries.Keys);
+        Assert.DoesNotContain("data/LegacyLink.json", entries.Keys);
         Assert.Contains("CWorks' own records of moving your data from 4CSQL", Text(entries["README.txt"]));
         foreach (var (name, content) in entries.Where(e => !e.Key.StartsWith("files/", StringComparison.Ordinal)))
         {
@@ -207,7 +209,7 @@ public class OrganizationExportTests(OrganizationExportFixture fx) : IClassFixtu
             Assert.False(text.Contains(admin.PasswordHash!, StringComparison.Ordinal), $"{name} has the password hash's value");
             Assert.False(text.Contains(admin.SecurityStamp!, StringComparison.Ordinal), $"{name} has the security stamp's value");
             Assert.DoesNotContain("discount 7731", text);
-            foreach (var cworks in new[] { "qzkeep", "qzwhy", "qztask" }) Assert.DoesNotContain(cworks, text);
+            foreach (var cworks in new[] { "qzkeep", "qzwhy", "qztask", "qzsecretname" }) Assert.DoesNotContain(cworks, text);
             Assert.DoesNotContain("Someone Else's Pump 4419", text);
             Assert.DoesNotContain("Someone Else's Scrapped Pump 5520", text);
             Assert.DoesNotContain(other.AdminEmail, text);

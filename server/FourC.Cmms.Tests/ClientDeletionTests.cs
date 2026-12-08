@@ -259,6 +259,8 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
                 TenantId = org.Tenant, WorkOrderId = wo, EmployeeId = Guid.NewGuid(), EmployeeName = "Check In Tech", At = DateTimeOffset.UtcNow, DistanceM = 80, AccuracyM = 12,
                 Near = true, PointSource = FourC.Cmms.Core.Maps.MapPointSource.Asset, CreatedAt = DateTimeOffset.UtcNow,
             });
+            // 0.45.0: the client's live 4CSQL link row (its secret lives elsewhere) is a row of its own that the deletion must carry.
+            db.LegacyLinks.Add(new FourC.Cmms.Core.Imports.LegacyLink { TenantId = org.Tenant, SecretName = $"cmms/legacy-link/{org.Tenant}", SavedBy = "Op", SavedAt = DateTimeOffset.UtcNow });
             db.Attachments.Add(new Attachment { TenantId = org.Tenant, EntityType = "WorkOrder", EntityId = wo, FileName = "y.bin", ContentType = "application/octet-stream", StorageKey = $"{org.Tenant:N}/../{climbedTo}" });
             return db.SaveChangesAsync();
         });
@@ -270,6 +272,7 @@ public class ClientDeletionTests(ClientDeletionFixture fx) : IClassFixture<Clien
 
         var before = await RowsOfAsync(org.Tenant);
         Assert.True(before.Count > 50, $"only {before.Count} tenant tables found");
+        Assert.Equal(1, before["FourC.Cmms.Core.Imports.LegacyLink"]);
         Assert.True(before.Count(kv => kv.Value > 0) >= 8, string.Join(", ", before.Where(kv => kv.Value > 0).Select(kv => kv.Key)));
         var linkedBefore = await LinkedRowsAsync(org.Tenant, other.Tenant);
         Assert.True(linkedBefore.Count(kv => kv.Value.Of[0] > 0) >= 1, "no rows without a TenantId of the organization");

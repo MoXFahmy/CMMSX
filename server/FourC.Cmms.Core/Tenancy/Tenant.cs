@@ -38,6 +38,10 @@ public class Tenant : Entity
 
     /// <summary>0.29.7: set while CWorks moves the organization's data from 4CSQL (it can look around, nothing can be changed); null otherwise.</summary>
     public DateTimeOffset? SetupSince { get; set; }
+    /// <summary>0.45.0: set while the organization's data is copied from the live 4CSQL every night (look-only, like the setup stage); null otherwise.</summary>
+    public DateTimeOffset? ShadowSince { get; set; }
+    /// <summary>0.45.0: a practice copy for training: it sends no e-mail and no push.</summary>
+    public bool Practice { get; set; }
     /// <summary>When the organization went live after its setup; null if it never had a setup stage.</summary>
     public DateTimeOffset? WentLiveAt { get; set; }
     /// <summary>0.30.0: the first day of the month whose automatic export was last made; null = never.</summary>

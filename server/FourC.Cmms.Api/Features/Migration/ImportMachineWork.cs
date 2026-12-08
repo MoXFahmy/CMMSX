@@ -262,7 +262,7 @@ public static class ImportMachineWork
         private async Task RulesAsync()
         {
             await using var db = new CmmsDbContext(_live, new FixedTenantContext(_job.TenantId, source: "Import"));
-            var check = await LegacyImportRules.LastCheckAsync(db, _job.BackupId, Token);
+            var check = await LegacyImportRules.LastCheckAsync(db, _job.BackupId!.Value, Token);
             var facts = await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(_config), check, Token);
             if (LegacyImportRules.CanImport(facts) is { } refusal) throw new Refusal("refused by the import rules", refusal);
         }

@@ -84,7 +84,7 @@ public static class OrganizationExports
     /// </summary>
     private static readonly HashSet<Type> LeftOutTables =
         [typeof(PasswordHistory), typeof(PasswordLink), typeof(UserSession), typeof(KnownDevice), typeof(OrganizationExport), typeof(IdentityUserToken<Guid>),
-            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(SupportVisit),
+            typeof(IdentityUserPasskey<Guid>), typeof(LegacyImportJob), typeof(LegacyBackup), typeof(LegacyLink), typeof(SupportVisit),
             typeof(OutboundEmailAttachment), // report files sent by e-mail: the e-mail line is exported, its file is not
             typeof(FourC.Cmms.Core.Inventory.StockRecommendation)]; // 0.38.0: recalculated, not history (changes to levels and their lines are exported)
 

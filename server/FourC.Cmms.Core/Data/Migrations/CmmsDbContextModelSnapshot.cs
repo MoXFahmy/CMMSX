@@ -3285,7 +3285,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("BackupId")
+                    b.Property<bool>("ApplyRemovals")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("BackupId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -3298,6 +3301,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<bool>("Final")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -3308,6 +3314,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<Guid?>("LinkId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<long?>("MeasuredMb")
                         .HasColumnType("bigint");
@@ -3365,7 +3374,53 @@ namespace FourC.Cmms.Core.Data.Migrations
 
                     b.HasIndex("Status", "CreatedAt");
 
-                    b.ToTable("LegacyImportJobs");
+                    b.ToTable("LegacyImportJobs", t =>
+                        {
+                            t.HasCheckConstraint("CK_LegacyImportJobs_Source", "([BackupId] IS NULL AND [LinkId] IS NOT NULL) OR ([BackupId] IS NOT NULL AND [LinkId] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("FourC.Cmms.Core.Imports.LegacyLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SavedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("SavedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SecretName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("ShadowStartedById")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ShadowStartedByName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("SharedFromTenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("LegacyLinks");
                 });
 
             modelBuilder.Entity("FourC.Cmms.Core.Inventory.KitComponent", b =>
@@ -9441,6 +9496,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<bool>("Practice")
+                        .HasColumnType("bit");
+
                     b.Property<int?>("ReminderSent")
                         .HasColumnType("int");
 
@@ -9449,6 +9507,9 @@ namespace FourC.Cmms.Core.Data.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTimeOffset?>("SetupSince")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ShadowSince")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<DateTimeOffset?>("SignUpPendingSince")
