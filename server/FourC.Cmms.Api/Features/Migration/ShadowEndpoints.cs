@@ -41,10 +41,11 @@ public static class ShadowEndpoints
         await using var db = LegacyImportEndpoints.ClientDb(sp, id);
         var t = await ConsoleClientEndpoints.Clients(db).FirstOrDefaultAsync(x => x.Id == id, ct); // tracked: the import's save sets ShadowSince
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        // The brief's order: no link, practice, link not checked, CanImport, then an open job (409): ImportFromLinkAsync asks about the link and the
+        // check, then queues (the 409 is its last word). A practice copy and "already on" are asked here, after "no link" and before the rest.
+        if (!await db.LegacyLinks.AsNoTracking().AnyAsync(l => l.SharedFromTenantId == null, ct)) return OperatorAuth.Problem(LegacyImportTexts.NoLink);
         if (t.Practice) return OperatorAuth.Problem(LegacyImportTexts.PracticeNoShadow);
         if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.ShadowAlready);
-        if (await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => LegacyImportEndpoints.Open.Contains(j.Status), ct))
-            return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
         return await LegacyImportEndpoints.ImportFromLinkAsync(db, http, t, config, ct, startShadow: true);
     }
 

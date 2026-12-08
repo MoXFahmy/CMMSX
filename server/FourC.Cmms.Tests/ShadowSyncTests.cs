@@ -18,6 +18,19 @@ using static FourC.Cmms.Tests.Pm12;
 
 namespace FourC.Cmms.Tests;
 
+/// <summary>The secrets store with a hook on each delete: a test sees what the database says at the moment a secret goes.</summary>
+public sealed class SpySecrets(ILegacyLinkSecrets inner) : ILegacyLinkSecrets
+{
+    public Func<string, Task>? OnDelete { get; set; }
+    public Task<string> SaveAsync(Guid organizationId, LegacyLinkDetails details, CancellationToken ct) => inner.SaveAsync(organizationId, details, ct);
+    public Task<LegacyLinkDetails?> ReadAsync(string secretName, CancellationToken ct) => inner.ReadAsync(secretName, ct);
+    public async Task DeleteAsync(string secretName, CancellationToken ct)
+    {
+        if (OnDelete is { } hook) await hook(secretName);
+        await inner.DeleteAsync(secretName, ct);
+    }
+}
+
 /// <summary>
 /// The fake machine, and a night window (in UTC) that opens three hours after the class starts and lasts an hour: a sync queued by a request
 /// while these tests run is always outside it, and the nightly passes the tests run name instants inside it.
@@ -38,6 +51,9 @@ public sealed class ShadowSyncFixture : ApiFixture
         {
             s.RemoveAll<IImportMachine>();
             s.AddSingleton<IImportMachine>(Machine);
+            s.RemoveAll<ILegacyLinkSecrets>();
+            s.AddSingleton<ILegacyLinkSecrets>(sp => new SpySecrets(new FolderLegacyLinkSecrets(
+                Path.Combine(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["Import:LocalDir"]!, "links"))));
         });
     }
 }
@@ -55,6 +71,7 @@ public class ShadowSyncTests(ShadowSyncFixture fx) : IClassFixture<ShadowSyncFix
 
     private LegacyImportScheduler Scheduler => fx.Factory!.Services.GetRequiredService<LegacyImportScheduler>();
     private ILegacyLinkSecrets Secrets => fx.Factory!.Services.GetRequiredService<ILegacyLinkSecrets>();
+    private SpySecrets Spy => (SpySecrets)Secrets;
 
     /// <summary>The first night the window opens after the class started: tests name instants a few minutes into it.</summary>
     private DateTimeOffset Open => LegacyImportRules.NextNight(fx.Created, fx.Window);
@@ -157,6 +174,17 @@ public class ShadowSyncTests(ShadowSyncFixture fx) : IClassFixture<ShadowSyncFix
         var op = await OperatorAsync(fx, OperatorRole.Owner);
         var owner = await SignedInAsync(fx, op);
         var client = await BareClientAsync();
+
+        // A job waiting does not hide that there is no link: the link is asked about first.
+        await DbAsync(fx, async db =>
+        {
+            db.LegacyImportJobs.Add(new LegacyImportJob { TenantId = client, BackupId = Guid.NewGuid(), Kind = LegacyJobKind.Import, Status = LegacyJobStatus.Waiting,
+                NotBefore = DateTimeOffset.UtcNow.AddDays(30), StartedBy = "Owner Person", CreatedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        Assert.Equal(NoLink, await Refused(await owner.PostAsync($"{Base(client)}/shadow/start", null), HttpStatusCode.BadRequest));
+        await DbAsync(fx, db => db.LegacyImportJobs.IgnoreQueryFilters().Where(j => j.TenantId == client).ExecuteDeleteAsync());
 
         // No link, then a link nobody has checked.
         Assert.Equal(NoLink, await Refused(await owner.PostAsync($"{Base(client)}/shadow/start", null), HttpStatusCode.BadRequest));
@@ -481,6 +509,32 @@ public class ShadowSyncTests(ShadowSyncFixture fx) : IClassFixture<ShadowSyncFix
         // The PM rule of the setup stage still holds: one occurrence is due, not one per missed week.
         var schedule = await DbAsync(fx, db => db.PmSchedules.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == pm));
         Assert.Equal(Today.AddDays(-6), schedule.NextDueDate);
+    }
+
+    [SkippableFact]
+    public async Task Go_live_deletes_the_secret_only_after_it_is_saved()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var (client, _, _) = await ShadowClientAsync(owner);
+        var practice = await OrgAsync(fx, emailOn: false);
+        await DbAsync(fx, db => db.Tenants.Where(t => t.Id == practice.Tenant)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.Practice, true).SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow.AddDays(-1))));
+        await SavedAsync(await owner.PutAsJsonAsync($"{Base(practice.Tenant)}/link/shared", new { fromClientId = client }));
+        // What the database says at the moment the secret is deleted: Go live must be saved by then, the sharer's row still there or gone only after.
+        var seen = new List<(bool Live, bool OwnRow)>();
+        Spy.OnDelete = async _ =>
+        {
+            var t = await TenantAsync(client);
+            seen.Add((t.WentLiveAt is not null, await LinkRowAsync(client) is not null));
+        };
+        try { Assert.True((await owner.PostAsync($"{Base(client)}/go-live", null)).IsSuccessStatusCode); }
+        finally { Spy.OnDelete = null; }
+
+        var deleted = Assert.Single(seen);
+        Assert.Equal((true, false), deleted); // committed: the tenant is live and the owner's row is gone before the secret is
+        Assert.Null(await LinkRowAsync(practice.Tenant)); // the sharer's row goes with the secret
+        Assert.Null(await Secrets.ReadAsync($"cmms/legacy-link/{client}", CancellationToken.None));
     }
 
     [SkippableFact]

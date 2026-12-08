@@ -407,6 +407,9 @@ public static class LegacyImportEndpoints
         var check = await LegacyImportRules.LastCheckAsync(db, source, link.SavedAt, ct);
         if (LegacyImportRules.CanImport(await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(config), check, ct), source) is { } refusal)
             return OperatorAuth.Problem(refusal);
+        // Start shadow sync asks this last (the other callers asked it first, in ImportAsync): a client with no link or an unchecked one hears that, not a 409.
+        if (startShadow && await db.LegacyImportJobs.AsNoTracking().AnyAsync(j => Open.Contains(j.Status), ct))
+            return OperatorAuth.Problem(LegacyImportTexts.AlreadyQueued, StatusCodes.Status409Conflict);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var now = DateTimeOffset.UtcNow;
         var notBefore = LegacyImportRules.NextStart(now, check!.MeasuredMb, ImportWindow.From(config));
@@ -504,24 +507,42 @@ public static class LegacyImportEndpoints
         new(sp.GetRequiredService<DbContextOptions<CmmsDbContext>>(), new FixedTenantContext(tenantId, null, "CWorks", "CWorks"));
 
     /// <summary>
-    /// Go live's part of the live link (0.45.0), saved with the rest of Go live: a sync still waiting is stopped (the open-job check above has already
-    /// refused one, so this only closes a gap between that check and the save), and the client's link is removed as D4 says, with
-    /// <see cref="LegacyLinkRemoval"/> (the one removal: a link that owns its secret deletes the secret and every row that shared it, a link that
-    /// shares only goes). The operator log records <c>LegacyLinkRemoved</c> with the reason "Go live". A client without a link has nothing to do.
+    /// Go live's part of the live link (0.45.0), in two halves so nothing irreversible happens before Go live is saved. <see cref="StageLinkEnd"/>
+    /// adds to the save: the client's link row goes and the operator log records <c>LegacyLinkRemoved</c> with the reason "Go live" (and one line for each
+    /// organization that shared it). <see cref="FinishLinkEndAsync"/> runs only after that save has succeeded: a link that owned its secret
+    /// deletes it and the rows that shared it (<see cref="LegacyLinkRemoval"/>, D4), and a sync still waiting is stopped. A client without a link has nothing to do.
     /// </summary>
-    private static async Task EndLinkAsync(CmmsDbContext db, IServiceProvider sp, ConsoleOperator me, Tenant t, DateTimeOffset now, CancellationToken ct)
+    private sealed record LinkEnd(Guid OwnerId, string? OwnedSecretName);
+
+    private static async Task<LinkEnd?> StageLinkEnd(CmmsDbContext db, ConsoleOperator me, Tenant t, CancellationToken ct)
     {
-        await db.LegacyImportJobs.Where(j => j.Kind == LegacyJobKind.Sync && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting))
-            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, now), ct);
         var link = await db.LegacyLinks.FirstOrDefaultAsync(ct);
-        if (link is null) return;
-        var sharers = new List<(Guid Id, string Name)>();
-        if (link.SharedFromTenantId is null) sharers = await LegacyLinkRemoval.RemoveOwnedAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), t.Id, link.SecretName, ct);
+        if (link is null) return null;
+        var owns = link.SharedFromTenantId is null;
+        var sharers = owns ? await LegacyLinkRemoval.SharersOfAsync(db, t.Id, ct) : new List<(Guid Id, string Name)>();
         db.LegacyLinks.Remove(link);
         OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", t.Id, t.Name,
             new { reason = "Go live", alsoRemovedFor = sharers.Count == 0 ? null : sharers.Select(x => x.Name).ToList() });
         foreach (var (sharerId, sharerName) in sharers)
             OperatorLog.Add(db, me.FullName, me.Id, "LegacyLinkRemoved", sharerId, sharerName, new { because = "the link it used was removed (Go live)", ownerId = t.Id, ownerName = t.Name });
+        return new LinkEnd(t.Id, owns ? link.SecretName : null);
+    }
+
+    /// <summary>
+    /// After Go live is saved. The secret is the one thing that cannot be put back, so a failure here (the store was down) is logged and does not
+    /// undo Go live: the client is live either way, and a secret left behind holds nothing a row points to any more.
+    /// </summary>
+    private static async Task FinishLinkEndAsync(CmmsDbContext db, IServiceProvider sp, LinkEnd? end, DateTimeOffset now, CancellationToken ct)
+    {
+        await db.LegacyImportJobs.Where(j => j.Kind == LegacyJobKind.Sync && (j.Status == LegacyJobStatus.Queued || j.Status == LegacyJobStatus.Waiting))
+            .ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, LegacyJobStatus.Stopped).SetProperty(j => j.FinishedAt, now), ct);
+        if (end?.OwnedSecretName is not { } secretName) return;
+        try { await LegacyLinkRemoval.DeleteSecretAndSharersAsync(db, sp.GetRequiredService<ILegacyLinkSecrets>(), end.OwnerId, secretName, ct); }
+        catch (Exception ex)
+        {
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger("GoLive")
+                .LogError(ex, "Go live of {ClientId} is saved, but its link's secret and shared rows could not be deleted", end.OwnerId);
+        }
     }
 
     /// <summary>
@@ -545,11 +566,12 @@ public static class LegacyImportEndpoints
         t.ShadowSince = null; // 0.45.0: shadow sync ends with the setup stage
         AuditLog.Event(db, "Organization", id, "WentLive", new { setupSince = since, wentLiveAt = now });
         OperatorLog.Add(db, me.FullName, me.Id, "WentLive", id, t.Name, new { setupSince = since, wentLiveAt = now });
-        await EndLinkAsync(db, sp, me, t, now, ct);
+        var linkEnd = await StageLinkEnd(db, me, t, ct);
         // The schedules, the stage change and both log lines are saved together, once, under the client's row lock (a deletion that started
         // meanwhile stops all of it); the generator's own "today" (UTC), as for a resumed organization.
         var moved = await PmGenerator.LeaveOneDueAsync(db, DateOnly.FromDateTime(now.UtcDateTime), ct, save: false);
         if (!await ConsoleClientEndpoints.SavedAsync(db, id, ct)) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        await FinishLinkEndAsync(db, sp, linkEnd, now, ct); // only now: nothing above can fail after the secret is gone
         SubscriptionGate.Invalidate(sp.GetRequiredService<IMemoryCache>(), id);
         return Results.Ok(new { ok = true, wentLiveAt = now, schedulesMoved = moved.Count });
     }

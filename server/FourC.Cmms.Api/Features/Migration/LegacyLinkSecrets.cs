@@ -173,19 +173,35 @@ public static class LegacyLinkSecretsSetup
 /// <summary>What the link's secret and rows become when a client, or its link, goes (D4).</summary>
 public static class LegacyLinkRemoval
 {
-    /// <summary>
-    /// Removes a link that owns its secret: the secret first, then every row that shares it (the practice copies'), in any organization.
-    /// A secret that is already gone is not an error, so a run that stopped after the secret can run again. Never touches the owner's own row:
-    /// the caller removes it. The names of the sharers' organizations, with their ids, for the operator log.
-    /// </summary>
-    public static async Task<List<(Guid Id, string Name)>> RemoveOwnedAsync(CmmsDbContext db, ILegacyLinkSecrets secrets, Guid ownerId, string secretName, CancellationToken ct)
+    /// <summary>The organizations whose rows share the link of <paramref name="ownerId"/>, in any organization (read only), for the operator log.</summary>
+    public static async Task<List<(Guid Id, string Name)>> SharersOfAsync(CmmsDbContext db, Guid ownerId, CancellationToken ct)
     {
-        if (LegacyLinkSecretNames.IsLinkName(secretName)) await secrets.DeleteAsync(secretName, ct); // a row naming anything else holds no secret of ours
         var sharers = await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking()
             .Where(l => l.SharedFromTenantId == ownerId)
             .Join(db.Tenants.IgnoreQueryFilters(), l => l.TenantId, t => t.Id, (l, t) => new { t.Id, t.Name }).ToListAsync(ct);
-        await db.LegacyLinks.IgnoreQueryFilters().Where(l => l.SharedFromTenantId == ownerId).ExecuteDeleteAsync(ct);
         return sharers.Select(s => (s.Id, s.Name)).ToList();
+    }
+
+    /// <summary>
+    /// The irreversible half of removing a link that owns its secret: the secret, then every row that shares it. A secret that is already gone is not
+    /// an error, so a run that stopped after the secret can run again. Never touches the owner's own row: the caller removes it. A caller whose
+    /// removal is part of a save (Go live) calls this only after that save has succeeded.
+    /// </summary>
+    public static async Task DeleteSecretAndSharersAsync(CmmsDbContext db, ILegacyLinkSecrets secrets, Guid ownerId, string secretName, CancellationToken ct)
+    {
+        if (LegacyLinkSecretNames.IsLinkName(secretName)) await secrets.DeleteAsync(secretName, ct); // a row naming anything else holds no secret of ours
+        await db.LegacyLinks.IgnoreQueryFilters().Where(l => l.SharedFromTenantId == ownerId).ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>
+    /// Removes a link that owns its secret at once: <see cref="DeleteSecretAndSharersAsync"/>, and the names of the sharers' organizations, with
+    /// their ids, for the operator log.
+    /// </summary>
+    public static async Task<List<(Guid Id, string Name)>> RemoveOwnedAsync(CmmsDbContext db, ILegacyLinkSecrets secrets, Guid ownerId, string secretName, CancellationToken ct)
+    {
+        var sharers = await SharersOfAsync(db, ownerId, ct);
+        await DeleteSecretAndSharersAsync(db, secrets, ownerId, secretName, ct);
+        return sharers;
     }
 
     /// <summary>
