@@ -62,7 +62,9 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
             var rows = await all.Where(e => ids.Contains(e.Id) && e.LockedUntil == claim).OrderBy(e => e.NextAttemptAt).ThenBy(e => e.CreatedAt).ToListAsync(ct);
             var budget = System.Diagnostics.Stopwatch.StartNew();
             var tenantIds = rows.Select(r => r.TenantId).Distinct().ToList();
-            var orgNames = await db.Tenants.Where(t => tenantIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+            var orgs = await db.Tenants.Where(t => tenantIds.Contains(t.Id)).Select(t => new { t.Id, t.Name, t.Practice }).ToListAsync(ct);
+            var orgNames = orgs.ToDictionary(t => t.Id, t => t.Name);
+            var practice = orgs.Where(t => t.Practice).Select(t => t.Id).ToHashSet();
             // The files of the claimed e-mails, loaded once (a plain e-mail has none).
             var rowIds = rows.Select(r => r.Id).ToList();
             var files = (await db.OutboundEmailAttachments.AsNoTracking().Where(a => rowIds.Contains(a.OutboundEmailId)).OrderBy(a => a.Id).ToListAsync(ct))
@@ -81,6 +83,15 @@ public sealed class EmailSenderService(IServiceScopeFactory scopes, IOptions<Ema
                 }
                 row.Attempts++;
                 row.LockedUntil = null;
+                // A practice copy sends nothing (D20): what was queued before it was marked is failed, never sent.
+                if (practice.Contains(row.TenantId))
+                {
+                    row.Status = EmailStatus.Failed;
+                    row.LastError = EmailOutbox.PracticeNotSent;
+                    ForgetKeyText(row);
+                    await db.SaveChangesAsync(ct);
+                    continue;
+                }
                 try
                 {
                     // A platform e-mail (0.29.4) belongs to no organization: it is from CMX itself.

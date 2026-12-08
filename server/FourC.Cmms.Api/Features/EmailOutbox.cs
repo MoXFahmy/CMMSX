@@ -518,9 +518,16 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         return null;
     }
 
+    /// <summary>What "Send to supplier" and "Send test e-mail" answer in a practice copy (D20); the Arabic is in ar.json.</summary>
+    public const string PracticeCopyText = "This is a practice copy: nothing is sent to anyone.";
+
+    /// <summary>The error a practice copy's e-mail or push that was queued before the flag was set is failed with, by its sender (D20).</summary>
+    public const string PracticeNotSent = "Practice copy: not sent.";
+
     private async Task<string?> NotAllowedAsync(CmmsDbContext db, CancellationToken ct)
     {
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == db.CurrentTenantId, ct);
+        if (tenant.Practice) return PracticeCopyText;
         return AllowedFor(tenant) ? null
             : $"E-mail isn't available for this organization on this server yet. Ask the server's operator to allow organization \"{tenant.Slug}\".";
     }
@@ -537,8 +544,10 @@ public sealed class EmailOutbox(IOptions<EmailOptions> options, IConfiguration c
         if (!Available) return null;
         var tenantId = db.CurrentTenantId ?? ctx.TenantId;
         var tenant = await db.Tenants.AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+        // A practice copy sends no e-mail at all, account e-mails included (D20): this comes before the system clause, which lets those through.
+        if (tenant is null || tenant.Practice) return null;
         // A system e-mail (0.29.0: the sign-up link) is the platform's own: neither the operator's allow-list nor the organization's switch applies.
-        if (tenant is null || (!system && (!AllowedFor(tenant) || (!tenant.Settings.EmailEnabled && !ignoreEnabled)))) return null;
+        if ( (!system && (!AllowedFor(tenant) || (!tenant.Settings.EmailEnabled && !ignoreEnabled)))) return null;
         if (!ignoreToggles && (tenant.Settings.DisabledEmails ?? []).Contains(eventKey)) return null;
 
         var actorEmail = ctx.UserId is { } uid ? await db.Users.Where(u => u.Id == uid).Select(u => u.Email).FirstOrDefaultAsync(ct) : null;
