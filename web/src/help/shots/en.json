@@ -4173,6 +4173,200 @@
       },
       "raw": "ab3eefc372b47741307c1bf3844b99898975c5f2a315b48a5c3ecb282ba1ff50"
     },
+    "ppl-add/bottom": {
+      "file": "desktop/ppl-add/bottom.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "people.form.login": [
+          16,
+          443,
+          588,
+          36
+        ],
+        "ppl.form.save": [
+          534,
+          668,
+          70,
+          36
+        ]
+      },
+      "raw": "556a871f757a2d12f42f020d4b51edd982bc5c4be281e741c4720b6223db2c71"
+    },
+    "ppl-add/form": {
+      "file": "desktop/ppl-add/form.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "ppl.form.code": [
+          16,
+          82,
+          185,
+          36
+        ],
+        "ppl.form.trades": [
+          115,
+          236,
+          404,
+          22
+        ],
+        "ppl.form.sites": [
+          16,
+          322,
+          100,
+          1
+        ],
+        "ppl.form.rate": [
+          16,
+          396,
+          286,
+          36
+        ]
+      },
+      "raw": "d74ae166fc6092d4c5af21c1c0e97eca807359e4e2437b8892999427942e5567"
+    },
+    "ppl-add/list": {
+      "file": "desktop/ppl-add/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "people.list.new": [
+          1126,
+          228,
+          117,
+          30
+        ]
+      },
+      "raw": "7c08d17df6e739f01dd42eb49f6c4c51f30c5a02fd12533f2baa4754ca117b8c"
+    },
+    "ppl-qualifications/added": {
+      "file": "desktop/ppl-qualifications/added.webp",
+      "w": 440,
+      "h": 530,
+      "scale": 1,
+      "boxes": {
+        "ppl.person-qualifications.type": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "ppl.person-qualifications.until": [
+          228,
+          278,
+          196,
+          36
+        ],
+        "ppl.person-qualifications.save": [
+          354,
+          477,
+          70,
+          36
+        ]
+      },
+      "raw": "118906be7da2ab48cb51b468d7fc738e62311e8ea6e957fdee236e986da2fe0e"
+    },
+    "ppl-qualifications/drawer": {
+      "file": "desktop/ppl-qualifications/drawer.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "ppl.person-qualifications.add": [
+          1111,
+          60,
+          153,
+          30
+        ]
+      },
+      "raw": "e635bc3c83223c5c22ade472ba7c14a745b35aab2d07b3d385c45a00593a9abd"
+    },
+    "ppl-qualifications/row": {
+      "file": "desktop/ppl-qualifications/row.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "ppl.person-qualifications.open": [
+          1221,
+          322,
+          28,
+          28
+        ]
+      },
+      "raw": "d7ed21ed2587154bdd2b9ad8c265a380c60955692387b092cc9039195bbaf6f2"
+    },
+    "ppl-qualifications/saved": {
+      "file": "desktop/ppl-qualifications/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "1d93b1c01cf1d81d9f06b30cc88909f531252c280fae23ba94777723ae3e4097"
+    },
+    "ppl-teams/form": {
+      "file": "desktop/ppl-teams/form.webp",
+      "w": 620,
+      "h": 464,
+      "scale": 1,
+      "boxes": {
+        "ppl.team.name": [
+          217,
+          83,
+          387,
+          36
+        ],
+        "ppl.team.members": [
+          259,
+          236,
+          260,
+          23
+        ],
+        "ppl.team.lead": [
+          16,
+          323,
+          286,
+          36
+        ],
+        "ppl.team.crew-type": [
+          318,
+          323,
+          286,
+          36
+        ],
+        "ppl.team.save": [
+          534,
+          411,
+          70,
+          36
+        ]
+      },
+      "raw": "a200293782261f39003242459faac0b158ff11d9942435a2b0bc78ded92a133a"
+    },
+    "ppl-teams/tab": {
+      "file": "desktop/ppl-teams/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "ppl.tab.teams": [
+          344,
+          152,
+          73,
+          36
+        ],
+        "ppl.teams.new": [
+          1136,
+          225,
+          107,
+          30
+        ]
+      },
+      "raw": "d85de7b42ecd292dc9713462d5de04d426ee8a47c99bd450b538f260d3023680"
+    },
     "pur-approve/mine": {
       "file": "desktop/pur-approve/mine.webp",
       "w": 1280,
@@ -4703,6 +4897,318 @@
         ]
       },
       "raw": "261756fe0fb4b5f9d12c8e76bf735981624cf4cb2047aadae92adc1caee8271a"
+    },
+    "rep-budgets/budgets": {
+      "file": "desktop/rep-budgets/budgets.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.budgets.year": [
+          842,
+          98,
+          110,
+          36
+        ],
+        "rep.budgets.grid": [
+          268,
+          174,
+          992,
+          190
+        ],
+        "rep.budgets.save": [
+          1170,
+          98,
+          90,
+          36
+        ],
+        "rep.budgets.actual": [
+          962,
+          98,
+          198,
+          36
+        ]
+      },
+      "raw": "0bb99493bd928a357d6fd9f681b17cf4bfd9543fde5322bd67270dc041ac9e64"
+    },
+    "rep-budgets/form": {
+      "file": "desktop/rep-budgets/form.webp",
+      "w": 440,
+      "h": 496,
+      "scale": 1,
+      "boxes": {
+        "settings.cost-centres.parent": [
+          16,
+          229,
+          408,
+          36
+        ],
+        "settings.cost-centres.save": [
+          354,
+          444,
+          70,
+          36
+        ]
+      },
+      "raw": "9dcbf70dc9a9e4cfaba00770dcd26ed9a54828776dd9d5a1a8226b11cf9d1a5c"
+    },
+    "rep-budgets/list": {
+      "file": "desktop/rep-budgets/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.cost-centres.new": [
+          438,
+          411,
+          141,
+          30
+        ]
+      },
+      "raw": "cc9b0aa034f69eb016a0af83b27753aacf29a15902441dce526bc2dcd0175d97"
+    },
+    "rep-kpis/kpis": {
+      "file": "desktop/rep-kpis/kpis.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.kpis.choose": [
+          294,
+          245,
+          362,
+          22
+        ],
+        "rep.kpis.period": [
+          751,
+          238,
+          180,
+          36
+        ],
+        "rep.kpis.chart": [
+          268,
+          327,
+          992,
+          374
+        ]
+      },
+      "raw": "124e877d97d6cd67cce51a393fe11481c030f8e8b89950025ad40a6182c9edb7"
+    },
+    "rep-overview/list": {
+      "file": "desktop/rep-overview/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.list.find": [
+          1020,
+          76,
+          240,
+          36
+        ],
+        "rep.list.first": [
+          268,
+          409,
+          320,
+          136
+        ],
+        "rep.list.kpis": [
+          695,
+          76,
+          127,
+          36
+        ],
+        "rep.list.schedules": [
+          832,
+          76,
+          178,
+          36
+        ]
+      },
+      "raw": "81407cc672fa098381d39ff71243e087d2e98b0f7cb764a7f706b9165a3d69e8"
+    },
+    "rep-run/run": {
+      "file": "desktop/rep-run/run.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.period": [
+          281,
+          208,
+          180,
+          36
+        ],
+        "rep.run.filters": [
+          268,
+          174,
+          992,
+          83
+        ],
+        "rep.run.export": [
+          1129,
+          98,
+          131,
+          36
+        ],
+        "rep.run.print": [
+          931,
+          98,
+          188,
+          36
+        ],
+        "rep.run.save": [
+          801,
+          98,
+          120,
+          36
+        ]
+      },
+      "raw": "1f185a8bb427e4fd7b3d82df8d1a72e4f7d945dfb60113b1451631662c4b3af1"
+    },
+    "rep-run/table": {
+      "file": "desktop/rep-run/table.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.table": [
+          268,
+          197,
+          992,
+          595
+        ]
+      },
+      "raw": "a37610d2e5ade68df05b0d03db6dfa50ca035a1677c016d86c7bd3c3fe760b05"
+    },
+    "rep-safety-people/ending": {
+      "file": "desktop/rep-safety-people/ending.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.table": [
+          268,
+          373,
+          992,
+          297
+        ]
+      },
+      "raw": "04a0aa40c808aa764f29f6d4f87d7dadb21868bc4f995ef3dc95d44219a668e0"
+    },
+    "rep-safety-people/locks": {
+      "file": "desktop/rep-safety-people/locks.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.table": [
+          268,
+          373,
+          992,
+          427
+        ]
+      },
+      "raw": "bacaa243093ec17112d91425241ee575a8497c37ce7f6595bbf4dc575cb67dcc"
+    },
+    "rep-safety-people/permits": {
+      "file": "desktop/rep-safety-people/permits.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.period": [
+          281,
+          208,
+          180,
+          36
+        ],
+        "rep.run.table": [
+          268,
+          373,
+          992,
+          427
+        ]
+      },
+      "raw": "e1b4c80fe7803c2202c066e149f21688fbfb6b64c60ba710a49f76f5cea77dd8"
+    },
+    "rep-schedule/dialog": {
+      "file": "desktop/rep-schedule/dialog.webp",
+      "w": 620,
+      "h": 448,
+      "scale": 1,
+      "boxes": {
+        "rep.schedule.day": [
+          16,
+          158,
+          286,
+          36
+        ],
+        "rep.schedule.recipients": [
+          131,
+          277,
+          388,
+          22
+        ],
+        "rep.schedule.save": [
+          534,
+          396,
+          70,
+          36
+        ]
+      },
+      "raw": "1a4239f06fbbe6add6b1b01efa9f0812ca7d8a5c3b25709f59f3c39ff57a9aef"
+    },
+    "rep-schedule/list": {
+      "file": "desktop/rep-schedule/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.schedules.first": [
+          269,
+          217,
+          990,
+          70
+        ],
+        "rep.schedules.send-now": [
+          1125,
+          238,
+          28,
+          28
+        ]
+      },
+      "raw": "feaaba23218476f5259015fee166a89c08e268a4110b5b298dbef6b3926355e6"
+    },
+    "rep-schedule/report": {
+      "file": "desktop/rep-schedule/report.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.save": [
+          801,
+          98,
+          120,
+          36
+        ]
+      },
+      "raw": "1f185a8bb427e4fd7b3d82df8d1a72e4f7d945dfb60113b1451631662c4b3af1"
+    },
+    "rep-schedule/saved": {
+      "file": "desktop/rep-schedule/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "rep.run.schedule": [
+          509,
+          211,
+          28,
+          28
+        ]
+      },
+      "raw": "81407cc672fa098381d39ff71243e087d2e98b0f7cb764a7f706b9165a3d69e8"
     },
     "req-follow/list": {
       "file": "desktop/req-follow/list.webp",
