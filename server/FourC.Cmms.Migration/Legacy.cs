@@ -323,26 +323,100 @@ public static class Legacy
     public static async Task<long> CountStepsAsync(SqlConnection c, CancellationToken ct = default) =>
         await Must(() => c.ExecuteScalarAsync<long>(Cmd("SELECT COUNT_BIG(*) FROM workorderelements", ct, 600)), ct);
 
+    /// <summary>How many step rows one query of the second phase of <see cref="StreamStepsAsync(SqlConnection, ISet{string}, CancellationToken)"/> fetches.</summary>
+    private const int StepPage = 1000;
+
     /// <summary>
-    /// Streams PM step rows ordered by work order (MEG has 3.7 million), so they never sit in memory at once. A stop given with
+    /// Streams PM step rows grouped by work order (MEG has 3.7 million), so they never sit in memory at once. A stop given with
     /// <c>WithCancellation</c> ends the read. A failed read on a connection that stays open ends the stream and adds
     /// <c>workorderelements</c> to <paramref name="skippedTables"/> (the <see cref="LegacyWork.Skipped"/> set); a lost connection throws.
+    /// <para>
+    /// The read is in two phases because the wide columns (the task text, remarks, readings and findings are nvarchar(4000)) must never go
+    /// through a sort on the client's live server: sorting them made SQL Server ask for a 71 GB estimate at degree 18, wait for the memory grant
+    /// and hold every core (the 0.45.0 rehearsal on MEG). Phase 1 reads only <c>Woelementid</c> and <c>WorkorderNo</c> in the order of
+    /// the work order index, on one core, which needs no sort where that index exists and sorts only narrow rows elsewhere; it is read to the end
+    /// first (the connection has no MARS). Phase 2 fetches the full rows by primary key, a page of ids at a time, and a work order's rows
+    /// are yielded once all of them are fetched, sorted by AssetSeqNo, SeqNo and Woelementid with the empty values first, as SQL Server sorts them.
+    /// What the importer sees is what the one sorted query gave it. A work order is the one phase 1 saw, so a row that 4CSQL (live) moved to
+    /// another work order in between stays in its group and the next sync corrects it; a row deleted in between is not yielded.
+    /// </para>
     /// </summary>
-    public static async IAsyncEnumerable<LStep> StreamStepsAsync(SqlConnection c, ISet<string> skippedTables,
+    public static IAsyncEnumerable<LStep> StreamStepsAsync(SqlConnection c, ISet<string> skippedTables, CancellationToken ct = default) =>
+        StreamStepsAsync(c, skippedTables, StepPage, ct);
+
+    /// <summary><see cref="StreamStepsAsync(SqlConnection, ISet{string}, CancellationToken)"/> with a page of <paramref name="pageSize"/> ids (the tests use a small one).</summary>
+    internal static async IAsyncEnumerable<LStep> StreamStepsAsync(SqlConnection c, ISet<string> skippedTables, int pageSize,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
-        await using var rows = c.QueryUnbufferedAsync<LStep>("SELECT Woelementid, SeqNo, CAST(TaskDesc AS nvarchar(max)) AS TaskDesc, WorkorderNo, CAST(Remarks AS nvarchar(max)) AS Remarks, " +
-            "assetno, CAST(readings AS nvarchar(max)) AS readings, CAST(findings AS nvarchar(max)) AS findings, AssetSeqNo FROM workorderelements ORDER BY WorkorderNo, AssetSeqNo, SeqNo, Woelementid",
-            commandTimeout: 3600).GetAsyncEnumerator(ct);
-        while (true)
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        var order = await ReadStepOrderAsync(c, ct);
+        if (order is null) { skippedTables.Add("workorderelements"); yield break; }
+        var (ids, groups) = order.Value;
+
+        var current = new List<LStep>();
+        var group = 0;
+        for (var from = 0; from < ids.Count; from += pageSize)
         {
-            bool has;
-            try { has = await rows.MoveNextAsync(); }
-            catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
-            catch (SqlException) when (c.State == ConnectionState.Open) { skippedTables.Add("workorderelements"); yield break; }
-            if (!has) yield break;
-            yield return rows.Current;
+            var count = Math.Min(pageSize, ids.Count - from);
+            var rows = await ReadStepPageAsync(c, ids.GetRange(from, count), ct);
+            if (rows is null) { skippedTables.Add("workorderelements"); yield break; }
+            for (var i = from; i < from + count; i++)
+            {
+                if (rows.TryGetValue(ids[i], out var row)) { row.WorkorderNo = groups[group].No; current.Add(row); }
+                if (i + 1 < groups[group].End) continue;
+                current.Sort(StepOrder);
+                foreach (var r in current) yield return r;
+                current.Clear();
+                group++;
+            }
         }
+    }
+
+    /// <summary>The order of the rows within a work order: AssetSeqNo, SeqNo, Woelementid, empty values first (SQL Server's order).</summary>
+    private static int StepOrder(LStep a, LStep b)
+    {
+        var c = Comparer<int?>.Default.Compare(a.AssetSeqNo, b.AssetSeqNo);
+        if (c == 0) c = Comparer<long?>.Default.Compare(a.SeqNo, b.SeqNo);
+        return c != 0 ? c : a.Woelementid.CompareTo(b.Woelementid);
+    }
+
+    private sealed class StepKey { public long Woelementid { get; set; } public string? WorkorderNo { get; set; } }
+
+    /// <summary>
+    /// Phase 1: every step's id in the order of its work order, and where each work order's ids end (<c>End</c> is the position after the last).
+    /// Work orders are told apart as the importer tells them (trimmed, any case). Null when the read failed on a connection that is still open.
+    /// </summary>
+    private static async Task<(List<long> Ids, List<(string? No, int End)> Groups)?> ReadStepOrderAsync(SqlConnection c, CancellationToken ct)
+    {
+        var ids = new List<long>();
+        var groups = new List<(string? No, int End)>();
+        try
+        {
+            await foreach (var r in c.QueryUnbufferedAsync<StepKey>("SELECT Woelementid, WorkorderNo FROM workorderelements ORDER BY WorkorderNo, Woelementid OPTION (MAXDOP 1)",
+                commandTimeout: 3600).WithCancellation(ct))
+            {
+                if (groups.Count > 0 && string.Equals((groups[^1].No ?? "").Trim(), r.WorkorderNo?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)) groups[^1] = (groups[^1].No, ids.Count + 1);
+                else groups.Add((r.WorkorderNo, ids.Count + 1));
+                ids.Add(r.Woelementid);
+            }
+        }
+        catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+        catch (SqlException) when (c.State == ConnectionState.Open) { return null; }
+        return (ids, groups);
+    }
+
+    /// <summary>Phase 2: the full rows of <paramref name="ids"/>, by primary key. A row deleted since phase 1 is missing. Null when the read failed on a connection that is still open.</summary>
+    private static async Task<Dictionary<long, LStep>?> ReadStepPageAsync(SqlConnection c, List<long> ids, CancellationToken ct)
+    {
+        try
+        {
+            var rows = await c.QueryAsync<LStep>(new CommandDefinition("SELECT Woelementid, SeqNo, CAST(TaskDesc AS nvarchar(max)) AS TaskDesc, WorkorderNo, " +
+                "CAST(Remarks AS nvarchar(max)) AS Remarks, assetno, CAST(readings AS nvarchar(max)) AS readings, CAST(findings AS nvarchar(max)) AS findings, AssetSeqNo " +
+                "FROM workorderelements WHERE Woelementid IN @ids OPTION (MAXDOP 1)", new { ids }, commandTimeout: 3600, cancellationToken: ct));
+            return rows.ToDictionary(r => r.Woelementid);
+        }
+        catch (SqlException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+        catch (SqlException) when (c.State == ConnectionState.Open) { return null; }
     }
 
     /// <summary>A query that carries the import's stop (0.29.7), so a stop ends a long read at once.</summary>
