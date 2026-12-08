@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AlreadyLive, AlreadyQueued, CheckFirst, ChooseBackup, HasWorkData, NotWritable, backupLine, checkLine, countRows, importBlocker, isOpen, jobLine, nightNote, warningsFile, warningsShown,
-  COMPARISON_KEYS, LinkNotChecked, UseSyncNow, canStartShadow, comparisonRows, goLiveWarning, heldLines, kindWord, linkFormProblem, linkImportBlocker, syncJobs,
+  COMPARISON_KEYS, LinkNotChecked, UseSyncNow, canStartShadow, comparisonRows, goLiveWarning, heldLines, kindWord, linkFormProblem, linkImportBlocker, syncJobs, submitLink,
   type DataImportView, type LegacyJob, type LegacyJobDetail, type LegacyLinkView,
 } from './dataImport';
 
@@ -236,5 +236,25 @@ describe('the live link source', () => {
       expect(text(server), server).toBeTruthy();
       expect((mirror as Record<string, unknown>)[c], c).toBe(text(server));
     }
+  });
+});
+
+describe('submitLink (what the link form keeps after Save)', () => {
+  const typed = { server: 'db.example', port: '1433', database: 'FourCDB', login: 'sa', password: 'p' };
+  const NEW = { server: '', port: '1433', database: '', login: '', password: '' };
+  it('keeps every typed value when the server refuses the save', async () => {
+    const r = await submitLink(typed, async () => false);
+    expect(r).toEqual({ problem: null, form: typed });
+  });
+  it('clears the form once the save worked', async () => {
+    const r = await submitLink(typed, async () => true);
+    expect(r).toEqual({ problem: null, form: NEW });
+  });
+  it('keeps the form and sends nothing when a field is missing', async () => {
+    let sent = false;
+    const r = await submitLink({ ...typed, password: '' }, async () => { sent = true; return true; });
+    expect(sent).toBe(false);
+    expect(r.problem).not.toBeNull();
+    expect(r.form.server).toBe('db.example');
   });
 });

@@ -75,7 +75,7 @@ export const EnterDatabase = "Enter the database's name (up to 128 characters)."
 export const EnterLogin = 'Enter the login (up to 128 characters).';
 export const EnterPassword = 'Enter the password (up to 128 characters).';
 /** The hint under the password field of a saved link: the field itself is always empty, and the console never holds a saved password. */
-export const PASSWORD_SAVED = 'Saved; type a new one to change it';
+export const PASSWORD_SAVED = 'Saved. Type it again with any change.';
 export const REMOVALS_ASK = 'Records that 4CSQL no longer has will be removed from CMX this time, even past the safety limits.';
 export const FINAL_SYNC_ASK = 'Runs now, even at a busy hour. Stop entries in 4CSQL first.';
 /** The most syncs the section lists (the server keeps this many, D18). */
@@ -292,4 +292,16 @@ export function testLine(t: LegacyLinkTest, timeZone?: string): string {
   if (t.status === 'Failed') return `failed ${atOf(t.finishedAt ?? t.createdAt, timeZone)}`;
   if (t.status === 'Stopped') return 'stopped';
   return t.status === 'Running' || t.status === 'Starting' ? 'running…' : 'waiting…';
+}
+
+const EMPTY_LINK_FORM: LinkForm = { server: '', port: '1433', database: '', login: '', password: '' };
+/**
+ * Save the link form: the form is cleared only when the save worked (the server never shows these values again), and kept as typed when a
+ * field is missing or the server refuses, so nothing has to be retyped. `save` resolves true on success.
+ */
+export async function submitLink(form: LinkForm, save: (body: { server: string; port: number; database: string; login: string; password: string }) => Promise<boolean>): Promise<{ problem: string | null; form: LinkForm }> {
+  const problem = linkFormProblem(form);
+  if (problem) return { problem, form };
+  const ok = await save({ server: form.server.trim(), port: form.port.trim() === '' ? 1433 : Number(form.port), database: form.database.trim(), login: form.login.trim(), password: form.password });
+  return { problem: null, form: ok ? EMPTY_LINK_FORM : form };
 }

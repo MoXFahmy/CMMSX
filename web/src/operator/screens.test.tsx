@@ -251,10 +251,18 @@ describe('the live link and shadow sync (0.45.0)', () => {
     const html = render(view(), true);
     expect(html).toContain('Live link');
     for (const word of ['Server', 'Port', 'Database', 'Login', 'Password', 'Save', 'Test link', 'Remove']) expect(html).toContain(word);
-    expect(html).toContain('Saved; type a new one to change it');
+    expect(html).toContain('Saved. Type it again with any change.');
     expect(html).toContain('value="1433"');
     expect(html).toContain('FourCDB'); // the latest test's facts, Owner only
     expect(html).toContain('Last test: passed 8 Dec 2026, 12:06');
+  });
+
+  it('disables Save and says to stop the shadow sync first while one is on', () => {
+    const on = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' } }), true);
+    expect(on).toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Save/);
+    expect(on).toContain('Stop shadow sync first.');
+    const off = render(view(), true);
+    expect(off).not.toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Save/);
   });
 
   it('never puts a saved password (or any link detail) into the form', () => {
@@ -262,7 +270,7 @@ describe('the live link and shadow sync (0.45.0)', () => {
     expect(html).not.toMatch(/<input[^>]*type="password"[^>]*value="[^"]/);
     expect(html).not.toContain('value="db.');
     const fresh = render(view({ link: { ...link, saved: false, savedAt: null, savedBy: null, lastTest: null, lastUsedAt: null } }), true);
-    expect(fresh).not.toContain('Saved; type a new one to change it');
+    expect(fresh).not.toContain('Saved. Type it again with any change.');
     expect(fresh).not.toContain('Test link');
   });
 

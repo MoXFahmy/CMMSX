@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { operatorApi } from './api';
 import { CLIENTS_KEY, type ClientRow } from './clients';
 import {
-  PASSWORD_SAVED, StopShadowFirst, atOf, dataImportPath, dateOf, linkFormProblem, testLine,
+  PASSWORD_SAVED, StopShadowFirst, atOf, dataImportPath, dateOf, submitLink, testLine,
   type DataImportView, type LegacyLinkView, type LinkForm,
 } from './dataImport';
 import { ConfirmModal, done } from './ui';
 
-const EMPTY: LinkForm = { server: '', port: '1433', database: '', login: '', password: '' };
-type Act = (name: string, run: () => Promise<unknown>, ok?: string) => Promise<void>;
+/** Runs one action; resolves true when it worked, false when it failed (the failure has already been shown). */
+type Act = (name: string, run: () => Promise<unknown>, ok?: string) => Promise<boolean>;
 
 /** The latest test of the link, with its facts (the server's version, the database) for an Owner, or the fixed words of why it failed. */
 function LastTest({ link, tz }: { link: LegacyLinkView; tz: string }) {
@@ -28,17 +28,14 @@ function LastTest({ link, tz }: { link: LegacyLinkView; tz: string }) {
  * The link's details, typed fresh each time. Nothing here is ever filled from the server (it holds no copy to send), the password field is
  * always empty, and no value is logged. A new save asks for a new check of the link.
  */
-function LinkFormCard({ clientId, saved, disabled, act }: { clientId: string; saved: boolean; disabled: boolean; act: Act }) {
-  const [form, setForm] = useState<LinkForm>(EMPTY);
+function LinkFormCard({ clientId, saved, shadow, disabled, act }: { clientId: string; saved: boolean; shadow: boolean; disabled: boolean; act: Act }) {
+  const [form, setForm] = useState<LinkForm>({ server: '', port: '1433', database: '', login: '', password: '' });
   const [problem, setProblem] = useState<string | null>(null);
   const set = (k: keyof LinkForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.currentTarget.value }));
   const save = async () => {
-    const p = linkFormProblem(form);
-    setProblem(p);
-    if (p) return;
-    const body = { server: form.server.trim(), port: form.port.trim() === '' ? 1433 : Number(form.port), database: form.database.trim(), login: form.login.trim(), password: form.password };
-    await act('link-save', () => operatorApi(dataImportPath(clientId, '/link'), { method: 'PUT', json: body }), 'The live link is saved. Test it, then check the data.');
-    setForm(EMPTY); // saved: the server never shows these again
+    const r = await submitLink(form, (body) => act('link-save', () => operatorApi(dataImportPath(clientId, '/link'), { method: 'PUT', json: body }), 'The live link is saved. Test it, then check the data.'));
+    setProblem(r.problem);
+    setForm(r.form);
   };
   return (
     <Stack gap="xs">
@@ -50,7 +47,7 @@ function LinkFormCard({ clientId, saved, disabled, act }: { clientId: string; sa
         <PasswordInput label="Password" size="xs" autoComplete="new-password" description={saved ? PASSWORD_SAVED : undefined} value={form.password} onChange={set('password')} disabled={disabled} />
       </SimpleGrid>
       {problem && <Text c="red" fz="sm" role="alert">{problem}</Text>}
-      <Group gap="xs"><Button size="compact-sm" variant="default" onClick={() => void save()} disabled={disabled}>Save</Button></Group>
+      <Group gap="xs"><Button size="compact-sm" variant="default" onClick={() => void save()} disabled={disabled || shadow}>Save</Button>{shadow && <Text fz="sm" c="dimmed" role="status">{StopShadowFirst}</Text>}</Group>
     </Stack>
   );
 }
@@ -103,7 +100,7 @@ export function LiveLinkPart({ clientId, clientName, view, owner, practice, disa
       <Text fw={600} fz="sm">Live link</Text>
       {practice
         ? <UseLinkOf clientId={clientId} clientName={clientName} hasOwn={saved && !shared} disabled={disabled} act={act} onChanged={onChanged} />
-        : <LinkFormCard clientId={clientId} saved={saved} disabled={disabled} act={act} />}
+        : <LinkFormCard clientId={clientId} saved={saved} shadow={!!view.shadow} disabled={disabled} act={act} />}
       {saved && link && (
         <>
           <Text fz="sm">

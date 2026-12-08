@@ -88,7 +88,7 @@ export function DataImportBody({ clientId, clientName, view, owner, practice = f
 
   const act = async (name: string, run: () => Promise<unknown>, ok?: string) => {
     setBusy(name);
-    try { await run(); await onChanged(); if (ok) done(ok); } catch (e) { failed(e); } finally { setBusy(null); }
+    try { await run(); await onChanged(); if (ok) done(ok); return true; } catch (e) { failed(e); return false; } finally { setBusy(null); }
   };
 
   const send = async (file: File | null) => {
