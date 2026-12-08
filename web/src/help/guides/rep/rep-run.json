@@ -25,8 +25,8 @@
       "text": { "en": "Narrow it with the other filters, such as the site. Each report has its own.",
                 "ar": "ضيّق النتيجة ببقية المرشحات، مثل الموقع. ولكل تقرير مرشحاته الخاصة." } },
     { "shot": "table", "anchor": "rep.run.table",
-      "text": { "en": "Read the result: the totals on top, a chart for some reports, then the rows. Select a column heading to sort the rows.",
-                "ar": "اقرأ النتيجة: المجاميع في الأعلى، ثم رسم بياني لبعض التقارير، ثم الصفوف. اختر عنوان عمود لترتيب الصفوف حسبه." } },
+      "text": { "en": "Read the result in the table. Select a column heading to sort the rows by it.",
+                "ar": "اقرأ النتيجة في الجدول. اختر عنوان عمود لترتيب الصفوف حسبه." } },
     { "shot": "run", "anchor": "rep.run.export",
       "text": { "en": "Press **[[common.export]]** to download the rows as a spreadsheet file.",
                 "ar": "اضغط زر **[[common.export]]** لتنزيل الصفوف في ملف جدول بيانات." } },
@@ -34,8 +34,8 @@
       "text": { "en": "Press **[[rep.printPdf]]** to print it with the filters you set. For a PDF, select Save as PDF in the print window.",
                 "ar": "اضغط زر **[[rep.printPdf]]** لطباعته مع المرشحات التي ضبطتها. وللحصول على ملف PDF، اختر الحفظ بصيغة PDF في نافذة الطباعة." } },
     { "shot": "run", "anchor": "rep.run.save",
-      "text": { "en": "Press **[[rep.saved.saveAs]]** to keep these choices under a name. It shows under **[[rep.saved.title]]** on **[[rep.title]]**.",
-                "ar": "اضغط زر **[[rep.saved.saveAs]]** لحفظ هذه الاختيارات باسم. ويظهر التقرير في قسم **[[rep.saved.title]]** في صفحة **[[rep.title]]**." } }
+      "text": { "en": "Press **[[rep.saved.saveAs]]** to keep these choices under a name. It shows under **[[rep.saved.title]]** on **[[rep.title]]**, for you and the roles you share it with.",
+                "ar": "اضغط زر **[[rep.saved.saveAs]]** لحفظ هذه الاختيارات باسم. ويظهر التقرير في قسم **[[rep.saved.title]]** في صفحة **[[rep.title]]**، لك وللأدوار التي تشاركه معها." } }
   ],
   "related": ["rep-schedule", "rep-overview", "rep-kpis", "dash-cards"],
   "capture": {

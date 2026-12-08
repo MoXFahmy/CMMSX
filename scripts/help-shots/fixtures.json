@@ -2954,7 +2954,7 @@
     "field": "fullName"
   },
   "ppl-qualifications-type": {
-    "//": "The sample first aid certificate (SampleQualifications.cs), 24 months, its name in the organization's language; the form lists it as code · name. Issued 1 Dec 2024, it ends on 1 Dec 2026, outside the 60 days of rep-safety-people's picture.",
+    "//": "The sample first aid certificate (SampleQualifications.cs), 24 months, its name in the organization's language; the form lists it as code · name. Issued 1 Dec 2024, it ends on 30 Nov 2026, outside the 60 days of rep-safety-people's picture.",
     "lookup": "/api/qualifications",
     "as": "admin",
     "where": { "code": "FA" },

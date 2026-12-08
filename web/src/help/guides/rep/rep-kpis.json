@@ -25,8 +25,8 @@
       "text": { "en": "Select the **[[rep.kpis.period]]**: 3, 6, 12 or 24 months. Each month's figure matches its report run for that month.",
                 "ar": "اختر من قائمة **[[rep.kpis.period]]** مدة 3 أو 6 أو 12 أو 24 شهرًا. ويطابق رقم كل شهر تقريره عند تشغيله لذلك الشهر." } },
     { "shot": "kpis", "anchor": "rep.kpis.chart", "note": "info",
-      "text": { "en": "If completed stays below raised, open work grows. For on-time and PM compliance, higher is better; for breakdowns, repair time and downtime, lower is.",
-                "ar": "إذا بقيت الأعمال المكتملة دون المنشأة، تزايدت الأعمال المفتوحة. وفي الإنجاز في الموعد والالتزام بالصيانة الوقائية الأعلى أفضل، وفي الأعطال ووقت الإصلاح والتوقف الأقل أفضل." } }
+      "text": { "en": "Here, if completed stays below raised, open work grows. Each KPI you add in **[[rep.kpis.choose]]** gets its own line.",
+                "ar": "هنا، إذا بقيت الأعمال المكتملة دون المنشأة، تزايدت الأعمال المفتوحة. ولكل مؤشر تضيفه من قائمة **[[rep.kpis.choose]]** خط خاص به." } }
   ],
   "related": ["rep-overview", "dash-cards", "rep-run"],
   "capture": {
