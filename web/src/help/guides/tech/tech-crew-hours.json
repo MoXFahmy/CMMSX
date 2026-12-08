@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tech-crew-hours",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Log hours for your whole crew", "ar": "سجّل ساعات طاقمك كله" },
+  "summary": {
+    "en": "Log the same hours for everyone on the job's crew at once. Each person gets an entry of their own.",
+    "ar": "سجّل الساعات نفسها لكل أفراد طاقم العمل دفعة واحدة. يحصل كل شخص على سجل خاص به."
+  },
+  "keywords": {
+    "en": ["crew hours", "whole crew", "team hours", "log hours", "crew", "team", "labour", "crew lead", "hours for others"],
+    "ar": ["ساعات الطاقم", "الطاقم كله", "ساعات الفريق", "تسجيل ساعات", "طاقم", "فريق", "قائد الطاقم", "ساعات الآخرين"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.log-hours",
+      "text": { "en": "Tap **[[tech.logHours]]** on the job's **[[tech.myHours]]** card.",
+                "ar": "اضغط **[[tech.logHours]]** في بطاقة **[[tech.myHours]]** داخل العمل." } },
+    { "shot": "form", "anchor": "tech.hours.crew", "note": "info",
+      "text": { "en": "Turn on **[[tech.crew.whole]]**. It shows to the lead of the job's team, or to someone allowed to log for others.",
+                "ar": "فعّل **[[tech.crew.whole]]**. يظهر هذا الخيار لقائد فريق العمل، أو لمن يُسمح له بالتسجيل للآخرين." } },
+    { "shot": "crew", "anchor": "tech.hours.hours",
+      "text": { "en": "Type the hours in **[[tech.hours]]**. Each person ticked in the list gets these hours.",
+                "ar": "اكتب الساعات في خانة **[[tech.hours]]**. تُسجَّل هذه الساعات لكل شخص محدد في القائمة." } },
+    { "shot": "crew", "anchor": "tech.hours.save",
+      "text": { "en": "Tap **[[tech.logHours]]** for the people ticked, at the bottom of the form. It works while at least one person is ticked.",
+                "ar": "اضغط **[[tech.logHours]]** للأشخاص المحددين أسفل النموذج. يعمل الزر ما دام شخص واحد على الأقل محددًا." } },
+    { "shot": "saved", "anchor": "tech.job.hours", "note": "info",
+      "text": { "en": "Find your own hours on the **[[tech.myHours]]** card. Each entry is saved on the phone and syncs later.",
+                "ar": "ابحث عن ساعاتك في بطاقة **[[tech.myHours]]**. يُحفظ كل سجل على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-map", "tech-hours", "tech-my-day", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-crew-hours-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.job.log-hours"]] },
+      { "id": "form", "do": [["click", "tech.job.log-hours"], ["wait", "tech.hours.crew"]] },
+      { "id": "crew", "do": [["check", "tech.hours.crew"], ["fill", "tech.hours.hours", "3"]] },
+      { "id": "saved", "do": [["offline", true], ["click", "tech.hours.save"], ["scroll", "tech.job.hours"]] }
+    ]
+  }
+}

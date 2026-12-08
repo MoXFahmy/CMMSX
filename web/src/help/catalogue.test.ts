@@ -1,0 +1,196 @@
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { MENU_MODULES } from '@/components/menuModules';
+import { metaModule, readHelpSources } from '../build/helpContent';
+import { EXTRA_MODULES } from './guard';
+import { MODULE_ICONS } from './moduleIcons';
+import modules from './modules.json';
+import paths from './paths.json';
+import type { CaptureUser, Device, GuideFile, Kind, ModuleFile, PathRole, Role } from './types';
+
+/**
+ * D41: the guides of Help 1 as the plan lists them. Each guide task adds its rows first (the guide-writing procedure, step 1), so it starts
+ * from a failing test. `n` is the plan's number; `area` is the folder under guides/.
+ */
+type Row = {
+  n: number; id: string; area: 'start' | 'help' | 'tech'; kind: Kind; device: Device; module: string; roles: Role[]; routes: string[];
+  permissions: string[]; user: CaptureUser;
+};
+
+const TECH_ROLES: Role[] = ['technician', 'storekeeper'];
+
+const CATALOGUE: Row[] = [
+  { n: 1, id: 'start-technician', area: 'start', kind: 'start', device: 'phone', module: 'help', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 2, id: 'start-engineer', area: 'start', kind: 'start', device: 'desktop', module: 'help', roles: ['engineer'], routes: ['/help/path/:role'], permissions: ['workorders.edit'], user: 'engineer' },
+  { n: 3, id: 'start-storekeeper', area: 'start', kind: 'start', device: 'desktop', module: 'help', roles: ['storekeeper'], routes: ['/help/path/:role'], permissions: ['inventory.transact'], user: 'storekeeper' },
+  { n: 4, id: 'start-admin', area: 'start', kind: 'start', device: 'desktop', module: 'help', roles: ['admin'], routes: ['/help/path/:role'], permissions: ['users.manage'], user: 'admin' },
+  {
+    n: 5, id: 'help-use-help', area: 'help', kind: 'learn', device: 'desktop', module: 'help', roles: ['technician', 'engineer', 'storekeeper', 'admin', 'requester'],
+    routes: ['/help', '/help/:id', '/help/module/:module', '/help/new'], permissions: [], user: 'engineer',
+  },
+  { n: 6, id: 'tech-sign-in', area: 'tech', kind: 'task', device: 'phone', module: 'tech', roles: TECH_ROLES, routes: [], permissions: [], user: 'none' },
+  { n: 7, id: 'tech-fingerprint', area: 'tech', kind: 'task', device: 'phone', module: 'tech', roles: ['technician'], routes: ['/tech/sync'], permissions: [], user: 'technician' },
+  { n: 8, id: 'tech-two-step', area: 'tech', kind: 'task', device: 'phone', module: 'account', roles: TECH_ROLES, routes: ['/tech/sync', '/account/two-step'], permissions: [], user: 'technician' },
+  { n: 9, id: 'tech-language', area: 'tech', kind: 'task', device: 'phone', module: 'tech', roles: TECH_ROLES, routes: ['/tech/sync'], permissions: [], user: 'technician' },
+  { n: 10, id: 'tech-offline', area: 'tech', kind: 'learn', device: 'phone', module: 'tech', roles: TECH_ROLES, routes: ['/tech', '/tech/sync'], permissions: [], user: 'technician' },
+  { n: 11, id: 'tech-shared-phone', area: 'tech', kind: 'task', device: 'phone', module: 'tech', roles: ['technician'], routes: ['/tech'], permissions: [], user: 'technician' },
+  {
+    n: 12, id: 'tech-help', area: 'tech', kind: 'task', device: 'phone', module: 'help', roles: TECH_ROLES, routes: ['/tech/help', '/tech/help/:id', '/tech/help/new'],
+    permissions: [], user: 'technician',
+  },
+  { n: 13, id: 'tech-my-jobs', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 14, id: 'tech-open-job', area: 'tech', kind: 'learn', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 15, id: 'tech-start-job', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 16, id: 'tech-hold-job', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 17, id: 'tech-checklist', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 18, id: 'tech-meter', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['meters.record'], user: 'technician' },
+  { n: 19, id: 'tech-photos', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 20, id: 'tech-comment', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 21, id: 'tech-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 22, id: 'tech-downtime', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 23, id: 'tech-ai-fill', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 24, id: 'tech-complete', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 25, id: 'tech-sign-off', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 26, id: 'tech-cancel', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.close'], user: 'engineer' },
+  { n: 27, id: 'tech-add-steps', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 28, id: 'tech-new-wo', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/new-work-order'], permissions: ['workorders.create'], user: 'technician' },
+  { n: 29, id: 'tech-request-parts', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 30, id: 'tech-parts-ready', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 31, id: 'tech-find-part', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: TECH_ROLES, routes: ['/tech/stock', '/tech/parts/:id'], permissions: ['inventory.view'], user: 'technician' },
+  {
+    n: 32, id: 'tech-units', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'],
+    permissions: ['workorders.execute', 'inventory.transact'], user: 'technician',
+  },
+  {
+    n: 33, id: 'tech-receive', area: 'tech', kind: 'task', device: 'phone', module: 'purchasing', roles: ['storekeeper'], routes: ['/tech/receive'],
+    permissions: ['purchasing.receive'], user: 'storekeeper',
+  },
+  {
+    n: 34, id: 'tech-count', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['storekeeper', 'technician'], routes: ['/tech/counts/:id'],
+    permissions: ['inventory.transact'], user: 'storekeeper',
+  },
+  { n: 35, id: 'tech-scan', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'], routes: ['/tech/scan'], permissions: ['assets.view'], user: 'technician' },
+  {
+    n: 36, id: 'tech-report', area: 'tech', kind: 'task', device: 'phone', module: 'work-requests', roles: ['technician'], routes: ['/tech/place/:kind/:id'],
+    permissions: ['requests.create'], user: 'technician',
+  },
+  {
+    n: 37, id: 'tech-nameplate', area: 'tech', kind: 'task', device: 'phone', module: 'assets', roles: ['technician'],
+    routes: ['/tech/nameplate/:assetId', '/tech/nameplate-reading/:id'], permissions: ['assets.nameplate'], user: 'technician',
+  },
+  { n: 38, id: 'tech-my-day', area: 'tech', kind: 'task', device: 'phone', module: 'timesheet', roles: ['technician'], routes: ['/tech/day'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 39, id: 'tech-safety-steps', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 40, id: 'tech-permit', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 41, id: 'tech-lock-apply', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 42, id: 'tech-lock-check', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 43, id: 'tech-lock-remove', area: 'tech', kind: 'task', device: 'phone', module: 'permits', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 44, id: 'tech-my-qualifications', area: 'tech', kind: 'learn', device: 'phone', module: 'people', roles: ['technician'], routes: ['/tech/qualifications'], permissions: [], user: 'technician' },
+  { n: 45, id: 'tech-tool-out', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['inventory.transact'], user: 'technician' },
+  {
+    n: 46, id: 'tech-tool-return', area: 'tech', kind: 'task', device: 'phone', module: 'inventory', roles: ['technician'], routes: ['/tech/tools', '/tech/jobs/:id'],
+    permissions: ['inventory.transact'], user: 'technician',
+  },
+  { n: 47, id: 'tech-crew-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
+  { n: 48, id: 'tech-map', area: 'tech', kind: 'learn', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.view'], user: 'technician' },
+  { n: 49, id: 'tech-gps', area: 'tech', kind: 'task', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['assets.edit'], user: 'engineer' },
+];
+
+/** paths.json, in path order (D28). Later guide tasks append. */
+const PATHS: Record<PathRole, string[]> = {
+  technician: ['start-technician', 'tech-sign-in', 'tech-fingerprint', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-shared-phone', 'tech-help',
+    'tech-my-jobs', 'tech-open-job', 'tech-start-job', 'tech-hold-job', 'tech-checklist', 'tech-meter', 'tech-photos', 'tech-comment',
+    'tech-hours', 'tech-downtime', 'tech-ai-fill', 'tech-complete', 'tech-sign-off', 'tech-cancel', 'tech-add-steps', 'tech-new-wo',
+    'tech-request-parts', 'tech-parts-ready', 'tech-find-part', 'tech-units', 'tech-count', 'tech-scan', 'tech-report', 'tech-nameplate', 'tech-my-day',
+    'tech-safety-steps', 'tech-permit', 'tech-lock-apply', 'tech-lock-check', 'tech-lock-remove', 'tech-my-qualifications', 'tech-tool-out', 'tech-tool-return',
+    'tech-crew-hours', 'tech-map', 'tech-gps'],
+  engineer: ['start-engineer', 'help-use-help'],
+  storekeeper: ['start-storekeeper', 'tech-sign-in', 'tech-two-step', 'tech-language', 'tech-offline', 'tech-help',
+    'tech-find-part', 'tech-receive', 'tech-count'],
+  admin: ['start-admin', 'help-use-help'],
+};
+
+const files = import.meta.glob<GuideFile>('./guides/**/*.json', { eager: true, import: 'default' });
+/** The guide files by id, with the folder each sits in. */
+const guides = new Map(Object.entries(files).map(([path, g]) => {
+  const [, area, name] = /^\.\/guides\/([^/]+)\/([^/]+)\.json$/.exec(path) ?? [];
+  return [name, { area, guide: g }];
+}));
+const moduleList = modules as ModuleFile[];
+
+describe('the guide catalogue (D41)', () => {
+  it.each(CATALOGUE)('guide $n, $id, is in its folder with the catalogue\'s fields', (row) => {
+    const file = guides.get(row.id);
+    expect(file, `guides/${row.area}/${row.id}.json is missing`).toBeDefined();
+    const { area, guide } = file!;
+    expect({
+      n: row.n, id: guide.id, area, kind: guide.kind, device: guide.device, module: guide.module, roles: guide.roles, routes: guide.routes,
+      permissions: guide.permissions, user: guide.capture.user,
+    }).toEqual(row);
+  });
+
+  it('lists exactly the 49 guides of Help 1, numbered 1 to 49 in order', () => {
+    expect(CATALOGUE.map((r) => r.n)).toEqual(Array.from({ length: 49 }, (_, i) => i + 1));
+  });
+
+  it('has no guide file the catalogue does not list', () => {
+    expect([...guides.keys()].sort()).toEqual(CATALOGUE.map((r) => r.id).sort());
+  });
+
+  it('has one file per guide name, so no folder hides a second copy', () => {
+    expect(guides.size, 'two guide files share a name in different folders').toBe(Object.keys(files).length);
+  });
+
+  it('keeps guides 6 to 49 on the phone and offline, and leaves offline off the first five', () => {
+    for (const row of CATALOGUE) {
+      const guide = guides.get(row.id)?.guide;
+      if (!guide) continue;
+      if (row.n >= 6) expect({ id: row.id, device: guide.device, offline: guide.offline }).toEqual({ id: row.id, device: 'phone', offline: true });
+      else expect({ id: row.id, offline: guide.offline }).toEqual({ id: row.id, offline: undefined });
+    }
+  });
+
+  it('holds the role paths in path order', () => {
+    expect(paths).toEqual(PATHS);
+  });
+
+  it('lists the 25 modules: the menu\'s in menu order, then the extras, each with a menu icon', () => {
+    expect(moduleList.map((m) => m.key)).toEqual([...MENU_MODULES.map((m) => m.key), ...EXTRA_MODULES]);
+    expect(moduleList).toHaveLength(25);
+    for (const m of moduleList) expect({ key: m.key, icon: Object.prototype.hasOwnProperty.call(MODULE_ICONS, m.icon) }).toEqual({ key: m.key, icon: true });
+  });
+
+  // Every guide's module is in modules.json: the guard's (guard.ts checkLinks, help.test.ts), the one owner of the links across files.
+});
+
+/**
+ * §9: What's new for the four releases the help reaches back to. Each later release adds its own file, so this list is a floor, not the
+ * whole set; the newest file, compared as a version, is what the app compares (D29).
+ */
+const WHATS_NEW_SINCE = ['0.40.0', '0.41.0', '0.42.0', '0.43.0'];
+
+/** Below zero when a is the older version: 0.10.0 is newer than 0.9.0, which text order gets wrong. */
+const compareVersions = (a: string, b: string): number => {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+};
+
+describe('What\'s new (§9)', () => {
+  const { sources } = readHelpSources(fileURLToPath(new URL('.', import.meta.url)));
+
+  it('has a What\'s new file for 0.40.0, 0.41.0, 0.42.0 and 0.43.0, among any later ones', () => {
+    expect(sources.whatsNew.map((w) => w.name)).toEqual(expect.arrayContaining(WHATS_NEW_SINCE.map((v) => `${v}.json`)));
+  });
+
+  it('names each What\'s new file after the version it holds', () => {
+    for (const w of sources.whatsNew) expect(w.name).toBe(`${w.json.version}.json`);
+  });
+
+  it('gives the highest version, compared as a version and not as text, as the newest', () => {
+    expect(compareVersions('0.10.0', '0.9.0')).toBeGreaterThan(0);
+    expect(compareVersions('0.43.0', '0.43.0')).toBe(0);
+    const sorted = sources.whatsNew.map((w) => w.json.version).sort(compareVersions);
+    expect(sorted.length).toBeGreaterThanOrEqual(WHATS_NEW_SINCE.length);
+    expect(metaModule(sources)).toBe(`export const latest = '${sorted[sorted.length - 1]}';\n`);
+  });
+});

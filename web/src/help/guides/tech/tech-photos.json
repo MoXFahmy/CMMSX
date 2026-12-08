@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "tech-photos",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Add photos to a job", "ar": "أضف صورًا إلى العمل" },
+  "summary": {
+    "en": "Take a photo with the camera or pick one from the gallery. The phone keeps it and sends it when it syncs.",
+    "ar": "التقط صورة بالكاميرا أو اخترها من المعرض، فيحتفظ بها الهاتف ويرسلها عند المزامنة."
+  },
+  "keywords": {
+    "en": ["photo", "picture", "camera", "gallery", "attach", "image", "upload photo", "evidence"],
+    "ar": ["صورة", "صور", "الكاميرا", "المعرض", "إرفاق", "رفع صورة", "توثيق", "صوّر"]
+  },
+  "steps": [
+    { "shot": "card", "anchor": "tech.job.photos",
+      "text": { "en": "Scroll down the job to **[[tech.photos]]**.",
+                "ar": "مرّر شاشة العمل إلى الأسفل حتى **[[tech.photos]]**." } },
+    { "shot": "card", "anchor": "tech.job.camera",
+      "text": { "en": "Tap **[[tech.takePhoto]]** to take a new photo.",
+                "ar": "اضغط **[[tech.takePhoto]]** لالتقاط صورة جديدة." } },
+    { "shot": "card", "anchor": "tech.job.pick-photo",
+      "text": { "en": "Tap **[[tech.pickPhoto]]** to choose photos already on the phone. You can pick several at once.",
+                "ar": "اضغط **[[tech.pickPhoto]]** لاختيار صور موجودة على الهاتف، ويمكنك اختيار أكثر من صورة معًا." } },
+    { "shot": "added", "anchor": "tech.job.photos", "note": "info",
+      "text": { "en": "The photo is saved on the phone first. Without signal, a chip counts the photos waiting to send.",
+                "ar": "تُحفظ الصورة على الهاتف أولًا، وعند غياب الشبكة تعرض شارة عدد الصور التي تنتظر الإرسال." } }
+  ],
+  "related": ["tech-comment", "tech-checklist", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-photos-wo" },
+    "start": "/tech",
+    "script": "scenarios/tech-photos.mjs",
+    "shots": [
+      { "id": "card", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.job.photos"]] },
+      { "id": "added", "do": [["offline", true], ["click", "tech.job.pick-photo"], ["scroll", "tech.job.photos"]] }
+    ]
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "tech-hold-job",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Put a job on hold and carry on later", "ar": "علّق العمل وواصله لاحقًا" },
+  "summary": {
+    "en": "Stop work for a while when you wait for parts, access or approval. Say why, then carry on when you can.",
+    "ar": "أوقف العمل فترةً حين تنتظر قطع غيار أو إذنًا بالدخول أو موافقة، واذكر السبب، ثم واصل حين تستطيع."
+  },
+  "keywords": {
+    "en": ["hold", "on hold", "pause", "waiting for parts", "stop work", "resume", "carry on", "reason"],
+    "ar": ["تعليق", "معلّق", "إيقاف مؤقت", "بانتظار قطع الغيار", "إيقاف العمل", "استئناف", "متابعة", "السبب", "شغلانة واقفة"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.hold",
+      "text": { "en": "Tap **[[tech.pause]]** at the bottom of the job when you have to stop for a while.",
+                "ar": "اضغط **[[tech.pause]]** أسفل شاشة العمل عندما تضطر إلى التوقف فترةً." } },
+    { "shot": "hold", "anchor": "tech.hold.reason",
+      "text": { "en": "Choose a reason under **[[tech.holdReason]]**, for example **[[holdReason.WaitingForParts]]**.",
+                "ar": "اختر السبب تحت **[[tech.holdReason]]**، مثل **[[holdReason.WaitingForParts]]**." } },
+    { "shot": "hold",
+      "text": { "en": "Add a note under **[[common.notes]]** saying what you are waiting for. Your organization may require one.",
+                "ar": "أضف ملاحظة تحت **[[common.notes]]** تذكر فيها ما تنتظره، فقد تشترطها مؤسستك." } },
+    { "shot": "reason", "anchor": "tech.hold.save",
+      "text": { "en": "Tap **[[tech.hold]]** to save.",
+                "ar": "اضغط **[[tech.hold]]** للحفظ." } },
+    { "shot": "held", "anchor": "tech.job.status", "note": "info",
+      "text": { "en": "The status shows **[[woStatus.OnHold]]**. The change is saved on the phone and syncs later.",
+                "ar": "تظهر الحالة **[[woStatus.OnHold]]**، ويُحفظ التغيير على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "held", "anchor": "tech.job.start",
+      "text": { "en": "Tap **[[tech.startWork]]** when you can carry on.",
+                "ar": "اضغط **[[tech.startWork]]** عندما تستطيع المتابعة." } }
+  ],
+  "related": ["tech-checklist", "tech-start-job", "tech-open-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-hold-job-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.hold"]] },
+      { "id": "hold", "do": [["click", "tech.job.hold"], ["wait", "tech.hold.reason"]] },
+      { "id": "reason", "do": [["select", "tech.hold.reason", "[[holdReason.WaitingForParts]]"]] },
+      { "id": "held", "do": [["click", "tech.hold.save"], ["wait", "tech.job.start"]] }
+    ]
+  }
+}

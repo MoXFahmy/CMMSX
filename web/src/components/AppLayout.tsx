@@ -1,4 +1,4 @@
-import { ActionIcon, AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor } from '@mantine/core';
+import { ActionIcon, AppShell, Avatar, Badge, Box, Burger, Divider, Group, Menu, NavLink, ScrollArea, Text, Tooltip, UnstyledButton, useMantineColorScheme, Modal, PasswordInput, Button, Stack, Alert, Anchor } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
 import { useEffect, useState } from 'react';
 import { useForm } from '@mantine/form';
@@ -23,8 +23,12 @@ import { P, useAuth } from '@/auth/AuthContext';
 import { handleFormError, notifySuccess } from './utils';
 import { menuModule } from './menuModules';
 import { RAIL_WIDTH, railCollapsed, setRailCollapsed } from './rail';
+import { PHONE_QUERY } from './breakpoints';
 import { NameplateTracker } from '@/components/nameplate/NameplateTracker';
 import { mapsOn } from '@/map/mapsOn';
+import { HelpProvider } from '@/help/shell/HelpProvider';
+import { HelpButton } from '@/help/shell/HelpButton';
+import { useHelpDot } from '@/help/shell/useHelpDot';
 
 type Item = { label: string; to: string; icon: typeof IconBox; perm?: string; anyPerm?: string[]; soon?: boolean; module?: string; show?: boolean };
 
@@ -52,9 +56,10 @@ export function AppLayout() {
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
   // The icon-only rail is a desktop feature: the phone's burger drawer always shows the full menu.
   const [railOff, setRailOff] = useState(railCollapsed);
-  const isPhone = useMediaQuery('(max-width: 48em)') ?? false;
+  const isPhone = useMediaQuery(PHONE_QUERY) ?? false;
   const mini = railOff && !isPhone;
   const toggleRail = () => { setRailOff(!railOff); setRailCollapsed(!railOff); };
+  const helpDot = useHelpDot();
 
   const roleHome = (me?.home?.cards.length ?? 0) > 0;
   const hidden = me?.home?.hiddenModules ?? [];
@@ -117,12 +122,14 @@ export function AppLayout() {
   const initials = (me?.user.fullName ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
   return (
+    // 0.43.0: the help shell (the "?" key and button, and the drawer loaded the first time help opens) wraps the whole frame.
+    <HelpProvider variant="desktop">
     <AppShell header={{ height: 56 }} navbar={{ width: mini ? RAIL_WIDTH.collapsed : RAIL_WIDTH.full, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header className="cmx-topbar">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label={t('common.toggleNavigation')} />
-            <img src="/favicon.svg" width={28} height={28} alt="" />
+            <Box component="img" src="/favicon.svg" w={28} h={28} alt="" visibleFrom="xs" />
             <Text fw={600} visibleFrom="xs">{t('app.name')}</Text>
             <Divider orientation="vertical" visibleFrom="md" />
             <Text c="dimmed" fz="sm" visibleFrom="md" lineClamp={1} maw={260}>{me?.tenant.name}</Text>
@@ -130,12 +137,13 @@ export function AppLayout() {
           <Group gap="xs" wrap="nowrap">
             <SiteSwitch />
             <AlertBell />
-            <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6}>
+            <HelpButton />
+            <UnstyledButton onClick={() => toggleColorScheme()} aria-label={t('common.toggleColorScheme')} p={6} visibleFrom="xs">
               {colorScheme === 'dark' ? <IconSun size={18} /> : <IconMoon size={18} />}
             </UnstyledButton>
             <Menu position="bottom-end" width={220}>
               <Menu.Target>
-                <UnstyledButton>
+                <UnstyledButton data-help="shell.account">
                   <Group gap={8} wrap="nowrap">
                     <Avatar color="action" radius="xl" size={32}>{initials}</Avatar>
                     <Text fz="sm" fw={500} visibleFrom="sm" lineClamp={1} maw={160}>{me?.user.fullName}</Text>
@@ -144,7 +152,7 @@ export function AppLayout() {
                 </UnstyledButton>
               </Menu.Target>
               <Menu.Dropdown>
-                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId}
+                <AccountMenuItems email={me?.user.email} inVisit={!!me?.support} techView={!!me?.employeeId} helpDot={helpDot} colorScheme={colorScheme === 'dark' ? 'dark' : 'light'} onToggleColorScheme={() => toggleColorScheme()}
                   onPassword={pw.open} onEmail={mailPrefs.open} onDevices={devices.open} onLogout={logout} />
               </Menu.Dropdown>
             </Menu>
@@ -182,7 +190,7 @@ export function AppLayout() {
           {!mini && <Text fz="xs" className="cmx-rail-foot-text">{railOff ? t('nav.expand') : t('nav.collapse')}</Text>}
         </div>
       </AppShell.Navbar>
-      <AppShell.Main>
+      <AppShell.Main data-help-crop="main">
         <SupportLine support={me?.support} names={alerts?.supportVisits ?? me?.supportVisits} />
         <SubscriptionBanner subscription={me?.subscription} inVisit={!!me?.support} />
         <TwoStepNudge />
@@ -201,6 +209,7 @@ export function AppLayout() {
       <DevicesModal opened={devicesOpen} onClose={devices.close} />
       <NameplateTracker />
     </AppShell>
+    </HelpProvider>
   );
 }
 

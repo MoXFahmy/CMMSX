@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "start-technician",
+  "kind": "start",
+  "device": "phone",
+  "module": "help",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech"],
+  "permissions": ["workorders.execute"],
+  "title": { "en": "Start here: CMX on your phone", "ar": "ابدأ من هنا: CMX على هاتفك" },
+  "summary": {
+    "en": "Your day on the phone: open your jobs, do the work, scan labels and sync. Read this first if you are new.",
+    "ar": "يومك على الهاتف: افتح أعمالك، ونفّذها، وامسح الملصقات، ثم زامِن. اقرأ هذا أولًا إن كنت جديدًا."
+  },
+  "keywords": {
+    "en": ["start", "phone", "technician", "first day", "my jobs", "mobile", "app", "new user"],
+    "ar": ["البداية", "الهاتف", "فني", "أول يوم", "أعمالي", "الجوال", "التطبيق", "موبايل", "شغلانة"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.nav.jobs",
+      "text": { "en": "Tap **[[tech.myJobs]]** to see your jobs. Late jobs come first.",
+                "ar": "اضغط **[[tech.myJobs]]** لترى أعمالك، وتأتي الأعمال المتأخرة في أول القائمة." } },
+    { "shot": "jobs", "anchor": "tech.jobs.first",
+      "text": { "en": "Tap a job to open it.",
+                "ar": "اضغط أي عمل لفتحه." } },
+    { "shot": "job", "anchor": "tech.job.start", "note": "info",
+      "text": { "en": "Tap **[[tech.startWork]]** when you begin, then **[[tech.finishJob]]** when you are done. Each tap is saved on the phone and syncs later.",
+                "ar": "اضغط **[[tech.startWork]]** عندما تبدأ، ثم **[[tech.finishJob]]** عندما تنتهي. تُحفظ كل ضغطة على الهاتف وتُرسل لاحقًا." } },
+    { "shot": "jobs", "anchor": "tech.nav.scan",
+      "text": { "en": "Tap **[[tech.scan]]** to scan the label of an asset or a place and see its work.",
+                "ar": "اضغط **[[tech.scan]]** وامسح ملصق أي أصل أو مكان لترى أعماله." } },
+    { "shot": "jobs", "anchor": "tech.shell.sync",
+      "text": { "en": "Tap the arrows at the top to open **[[tech.sync]]**. It shows what is still waiting to send.",
+                "ar": "اضغط السهمين أعلى الشاشة لفتح صفحة **[[tech.sync]]**، وهي تعرض ما لم يُرسل بعد." } },
+    { "shot": "jobs", "anchor": "tech.shell.help",
+      "text": { "en": "Tap **?** at the top for the guides to the screen you are on.",
+                "ar": "اضغط **?** أعلى الشاشة لتظهر لك أدلة الشاشة التي أنت فيها." } }
+  ],
+  "related": ["tech-sign-in", "tech-offline", "tech-shared-phone", "tech-help"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "job-open-technician" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.first"]] },
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.start"]] }
+    ]
+  }
+}

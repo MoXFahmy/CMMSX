@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "id": "tech-gps",
+  "kind": "task",
+  "device": "phone",
+  "module": "maps",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/place/:kind/:id"],
+  "permissions": ["assets.edit"],
+  "offline": true,
+  "title": { "en": "Save an asset's position from the phone's GPS", "ar": "احفظ موقع الأصل من نظام GPS في الهاتف" },
+  "summary": {
+    "en": "Stand at an asset and save its position on the map from your phone's location.",
+    "ar": "قف عند الأصل واحفظ موقعه على الخريطة من موقع هاتفك."
+  },
+  "keywords": {
+    "en": ["GPS", "position", "location", "set position", "map", "coordinates", "where is", "asset location", "my position"],
+    "ar": ["GPS", "موقع", "الموقع", "ضبط الموقع", "خريطة", "إحداثيات", "أين", "موقع الأصل", "موقعي"]
+  },
+  "steps": [
+    { "shot": "place", "note": "tip",
+      "text": { "en": "Stand at the asset first. The position saved is where your phone is.",
+                "ar": "قف بجوار الأصل أولًا. الموقع الذي يُحفظ هو موقع هاتفك." } },
+    { "shot": "place", "anchor": "tech.place.gps",
+      "text": { "en": "Tap **[[techMap.setMyPosition]]** on the **[[map.position]]** card. It shows if you may edit assets.",
+                "ar": "اضغط **[[techMap.setMyPosition]]** في بطاقة **[[map.position]]**. يظهر الزر إذا كان مسموحًا لك بتعديل الأصول." } },
+    { "shot": "saved", "anchor": "tech.place.position", "note": "info",
+      "text": { "en": "Check the new line under **[[map.position]]**: it says the position came from the phone. It is saved and syncs later.",
+                "ar": "تحقّق من السطر الجديد تحت **[[map.position]]**، إذ يذكر أن الموقع من الهاتف. يُحفظ الموقع ويُرسل لاحقًا." } },
+    { "shot": "saved", "anchor": "tech.place.gps",
+      "text": { "en": "Tap the button again to move a saved position. The phone asks you first.",
+                "ar": "اضغط الزر مرة أخرى لنقل موقع محفوظ. يطلب منك الهاتف التأكيد أولًا." } }
+  ],
+  "related": ["tech-scan", "tech-report", "tech-map", "tech-offline"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "asset": "tech-gps-asset" },
+    "start": "/tech",
+    "shots": [
+      { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["wait", "tech.place.gps"]] },
+      { "id": "saved", "do": [["offline", true], ["click", "tech.place.gps"], ["wait", "tech.place.position"]] }
+    ]
+  }
+}

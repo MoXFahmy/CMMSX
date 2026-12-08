@@ -293,7 +293,7 @@ export function AccountTwoStepPage() {
             <Title order={5}>{t('myTwoStep.authenticatorTitle')}</Title>
             <Text fz="sm" c="dimmed">{state.authenticator ? t('myTwoStep.authenticatorOnHint') : t('myTwoStep.authenticatorOffHint')}</Text>
           </div>
-          <Button variant={state.authenticator ? 'default' : 'filled'} onClick={() => setDialog('authenticator')}>
+          <Button data-help="account.two-step.start" variant={state.authenticator ? 'default' : 'filled'} onClick={() => setDialog('authenticator')}>
             {state.authenticator ? t('myTwoStep.replaceAuthenticator') : t('myTwoStep.setUpAuthenticator')}
           </Button>
         </Group>

@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "tech-comment",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Comment on a job", "ar": "علّق على العمل" },
+  "summary": {
+    "en": "Write what you found or what is missing. Your comment reaches the office when the phone syncs.",
+    "ar": "اكتب ما وجدته أو ما ينقصك، ويصل تعليقك إلى المكتب عند مزامنة الهاتف."
+  },
+  "keywords": {
+    "en": ["comment", "note", "message", "write", "report a problem", "dictate", "voice typing", "office"],
+    "ar": ["تعليق", "ملاحظة", "رسالة", "اكتب", "إبلاغ عن مشكلة", "إملاء صوتي", "الكتابة بالصوت", "المكتب"]
+  },
+  "steps": [
+    { "shot": "form", "anchor": "tech.comment.text",
+      "text": { "en": "Tap the **[[tech.addComment]]** box under **[[tech.comments]]**.",
+                "ar": "اضغط مربع **[[tech.addComment]]** تحت **[[tech.comments]]**." } },
+    { "shot": "filled", "anchor": "tech.comment.text", "note": "tip",
+      "text": { "en": "Type what you found. To speak instead, tap the microphone on your phone's keyboard.",
+                "ar": "اكتب ما وجدته، وإن أردت أن تُملي بصوتك فاضغط الميكروفون في لوحة مفاتيح هاتفك." } },
+    { "shot": "filled", "anchor": "tech.comment.send",
+      "text": { "en": "Tap **[[tech.send]]**.",
+                "ar": "اضغط **[[tech.send]]**." } },
+    { "shot": "sent", "anchor": "tech.job.comment", "note": "info",
+      "text": { "en": "Your comment shows under the box. It is saved on the phone and syncs later.",
+                "ar": "يظهر تعليقك أسفل المربع، ويُحفظ على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-hours", "tech-photos", "tech-offline", "tech-open-job"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-comment-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "form", "do": [["goto", "/tech/jobs/{job}"], ["click", "tech.comment.text"]] },
+      { "id": "filled", "do": [
+        ["fill", "tech.comment.text", { "en": "The motor bearing is noisy. It needs a new bearing.", "ar": "صوت محمل المحرك مرتفع، ويحتاج إلى محمل جديد." }]
+      ] },
+      { "id": "sent", "do": [["click", "tech.comment.send"], ["wait", "tech.comment.send"]] }
+    ]
+  }
+}

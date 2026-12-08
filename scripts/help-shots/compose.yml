@@ -1,0 +1,91 @@
+# The help screenshot stack (0.43.0, plan D14–D18): an override of docker-compose.yml, used only by scripts/help-shots.sh as compose
+# project cmx-help. Everything sits on one internal network with no host ports, so nothing in it can reach the internet or be reached from
+# outside; `ports: !reset []` needs Docker Compose 2.24 or newer (help-shots.sh checks).
+networks:
+  capture:
+    internal: true
+
+services:
+  sql:
+    networks: [capture]
+    ports: !reset []
+
+  mailpit:
+    networks: [capture]
+    ports: !reset []
+
+  app:
+    # D16: the release image plus datefudge, so the server's clock starts at the fixed instant.
+    build:
+      context: .
+      dockerfile: scripts/help-shots/app.Dockerfile
+      args:
+        BASE: cmx-help-app:base
+    image: cmx-help-app:datefudge
+    entrypoint: ["datefudge", "2026-05-12 07:00:00", "dotnet", "FourC.Cmms.Api.dll"]
+    networks: [capture]
+    ports: !reset []
+    environment:
+      # Exact values "Clock": datefudge starts the clock at Tue 12 May 2026 07:00:00 UTC and it runs on from there; timers and monotonic time are untouched.
+      TZ: UTC
+      # D17, F17: AI counts as set up, so its controls show; the browser answers the AI calls from ai/*.json, and a server-side call fails
+      # on the internal network instead of leaving the machine.
+      Ai__ApiKey: capture-placeholder
+      # Maps (0.42.0): the recorded style; the browser answers its host from tiles/ (record-tiles.mjs).
+      Maps__StyleUrl: https://tiles.openfreemap.org/styles/liberty
+      Maps__Hosts: https://tiles.openfreemap.org
+      # D18 and F18: every worker that changes data on a timer is off, so the records a picture shows depend only on the run's own steps.
+      # Preventive maintenance would make work orders from the plans (PmGenerator.cs:508).
+      Pm__AutoGenerate: "false"
+      # Request limits: the run signs up four organizations and signs in many times from one address (AbuseLimits.cs:23).
+      Abuse__Enabled: "false"
+      # Permit sweep: expires and closes permits on a timer (PermitSweep.cs:20).
+      Permits__SweepAutoRun: "false"
+      # Overdue e-mails and the bell items they leave (OverdueNotifier.cs:20).
+      Email__OverdueAutoRun: "false"
+      # Contract renewal and expiry notices (ContractNotifier.cs:21).
+      Contracts__AutoRun: "false"
+      # The platform's daily jobs: subscription states and clean-ups (PlatformJobs.cs:29).
+      Platform__JobsAutoRun: "false"
+      # Qualification and tool notices in the bell (ReminderNotifier.cs:26).
+      Reminders__AutoRun: "false"
+      # Nameplate readings sent to the AI on a timer (NameplateReadingWorker.cs:34).
+      Nameplate__AutoRun: "false"
+      # FMEA proposals made on a timer (FmeaProposalWorker.cs:34).
+      Fmea__AutoRun: "false"
+      # Failure-code check runs (CodeCheckRunWorker.cs:26).
+      CodeCheck__AutoRun: "false"
+      # Organization exports (OrganizationExportWorker.cs:19).
+      Export__AutoRun: "false"
+      # Client deletions (ClientDeletionWorker.cs:52).
+      Deletion__AutoRun: "false"
+      # The 4CSQL import scheduler and the background import worker (LegacyImportScheduler.cs:58, ImportWorker.cs:22).
+      Import__SchedulerAutoRun: "false"
+      Import__RunInBackground: "false"
+      # Scheduled reports start a day after the app starts, long after the run ends (ReportScheduleWorker.cs:35; default 90 s).
+      Reports__ScheduleStartDelaySeconds: "86400"
+
+  capture:
+    # The runner (capture.mjs) in Playwright's Chromium, sharing the app's network (D15): it opens http://localhost:8080, a secure context.
+    profiles: [capture]
+    build:
+      context: scripts/help-shots
+    network_mode: "service:app"
+    depends_on:
+      app: { condition: service_started }
+    # The runner and the Chromium it starts run on the same faked date as the app: the app sets its cookies to expire 12 h after its own
+    # clock, so in real time they would already be expired. page.clock still follows the app's Date header. help-shots.sh passes
+    # `node /opt/capture/src/capture.mjs ...` as the command, which becomes datefudge's arguments.
+    entrypoint: ["datefudge", "2026-05-12 07:00:00"]
+    init: true
+    shm_size: 1gb
+    volumes:
+      - ./web/src/help:/help
+      - ./web/src/locales:/locales:ro
+      - ./scripts/help-shots:/opt/capture/src:ro
+    # SA_PASSWORD is not passed: the runner never needs the database. The app's address is fixed (lib.APP_ORIGIN, http://localhost:8080):
+    # the request rule and D15 depend on it, so it is not set here.
+    environment:
+      MAILPIT_URL: http://mailpit:8025
+      MAP_HOSTS: https://tiles.openfreemap.org
+      HELP_SHOTS_ALLOW_CHURN: ${HELP_SHOTS_ALLOW_CHURN:-}

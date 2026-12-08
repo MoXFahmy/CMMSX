@@ -80,14 +80,14 @@ export function ScanPage() {
       <Card withBorder p="sm">
         <video ref={video} playsInline muted style={{ width: '100%', borderRadius: 8, background: '#000', display: scanning ? 'block' : 'none' }} />
         {!scanning
-          ? <Button fullWidth leftSection={<IconCamera size={16} />} onClick={() => void start()}>{t('tech.scanLabel')}</Button>
+          ? <Button data-help="tech.scan.camera" fullWidth leftSection={<IconCamera size={16} />} onClick={() => void start()}>{t('tech.scanLabel')}</Button>
           : <Button fullWidth mt="xs" variant="default" leftSection={<IconCameraOff size={16} />} onClick={stop}>{t('tech.stopCamera')}</Button>}
       </Card>
       <Card withBorder p="sm">
         <form onSubmit={(e) => { e.preventDefault(); if (typed.trim()) void open(typed); }}>
           <Group align="flex-end" wrap="nowrap">
-            <TextInput style={{ flex: 1 }} label={t('tech.typeCode')} placeholder="AST-00012" value={typed} onChange={(e) => setTyped(e.currentTarget.value)} />
-            <Button type="submit" disabled={!typed.trim()}>{t('tech.open')}</Button>
+            <TextInput data-help="tech.scan.code" style={{ flex: 1 }} label={t('tech.typeCode')} placeholder="AST-00012" value={typed} onChange={(e) => setTyped(e.currentTarget.value)} />
+            <Button data-help="tech.scan.open" type="submit" disabled={!typed.trim()}>{t('tech.open')}</Button>
           </Group>
         </form>
       </Card>

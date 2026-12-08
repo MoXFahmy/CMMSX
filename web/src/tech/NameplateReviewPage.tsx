@@ -71,7 +71,7 @@ export function NameplateReviewPage() {
       )}
 
       {r.state === 'ready' && r.reading && (
-        <NameplateReview key={r.reading.id} reading={r.reading} compact onSave={save(r.reading)} onDiscard={drop(r.reading)} />
+        <div data-help="tech.nameplate.review"><NameplateReview key={r.reading.id} reading={r.reading} compact onSave={save(r.reading)} onDiscard={drop(r.reading)} /></div>
       )}
 
       {r.state === 'empty' && r.reading && (

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "tech-offline",
+  "kind": "learn",
+  "device": "phone",
+  "module": "tech",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech", "/tech/sync"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Work without signal and sync later", "ar": "اعمل دون شبكة وزامِن لاحقًا" },
+  "summary": {
+    "en": "Keep working where there is no signal. The phone saves your changes and sends them when the signal returns.",
+    "ar": "واصل العمل حيث لا توجد شبكة؛ إذ يحفظ الهاتف تغييراتك ويرسلها عند عودة الاتصال."
+  },
+  "keywords": {
+    "en": ["offline", "no signal", "no internet", "sync", "upload", "waiting to send", "connection", "network"],
+    "ar": ["بدون شبكة", "بدون إنترنت", "اوفلاين", "المزامنة", "إرسال", "بانتظار الإرسال", "الاتصال", "الشبكة", "نت"]
+  },
+  "steps": [
+    { "shot": "strip",
+      "text": { "en": "Keep working without signal. Your jobs stay on the phone, so you can open them, start them, comment and log hours.",
+                "ar": "واصل العمل دون شبكة؛ فأعمالك محفوظة على الهاتف، وتستطيع أن تفتحها وتبدأها وتعلّق عليها وتسجّل ساعاتك." } },
+    { "shot": "strip", "anchor": "tech.shell.strip",
+      "text": { "en": "Look below the top bar. When the signal drops, a strip there says **[[tech.noSignal]]**.",
+                "ar": "انظر أسفل الشريط العلوي؛ فعند انقطاع الشبكة يظهر هناك سطر نصّه **[[tech.noSignal]]**." } },
+    { "shot": "comment", "anchor": "tech.job.comment", "note": "info",
+      "text": { "en": "Add a comment as usual. It is saved on the phone, and the strip counts it until it syncs.",
+                "ar": "أضف تعليقك كالمعتاد؛ فيُحفظ على الهاتف، ويعدّه السطر ضمن التغييرات المحفوظة حتى يُرسل." } },
+    { "shot": "queue", "anchor": "tech.sync.queue",
+      "text": { "en": "Tap **[[tech.sync]]** to see each change under **[[tech.waiting]]**.",
+                "ar": "اضغط **[[tech.sync]]** لترى كل تغيير تحت **[[tech.waiting]]**." } },
+    { "shot": "back", "anchor": "tech.sync.refresh",
+      "text": { "en": "Wait for the signal: the phone then sends your changes by itself. Tap **[[tech.refreshNow]]** to send them at once.",
+                "ar": "انتظر عودة الاتصال، فيرسل الهاتف تغييراتك تلقائيًا. واضغط **[[tech.refreshNow]]** لإرسالها فورًا." } },
+    { "shot": "back", "anchor": "tech.shell.sign-out", "note": "warning",
+      "text": { "en": "Never sign out while changes are waiting. Sync first, or they stay on this phone until you sign in here again.",
+                "ar": "لا تسجّل الخروج وهناك تغييرات بانتظار الإرسال. زامِن أولًا، وإلا بقيت على هذا الهاتف حتى تسجّل الدخول عليه مرة أخرى." } }
+  ],
+  "related": ["tech-shared-phone", "tech-help", "start-technician"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-offline-job" },
+    "start": "/tech",
+    "shots": [
+      { "id": "strip", "do": [
+        ["goto", "/tech/jobs/{job}"],
+        ["offline", true],
+        ["wait", "tech.shell.strip"]
+      ] },
+      { "id": "comment", "do": [
+        ["fill", "tech.comment.text", { "en": "Lights checked: two tubes need changing.", "ar": "فُحصت الإنارة: أنبوبتان تحتاجان إلى تغيير." }],
+        ["click", "tech.comment.send"],
+        ["wait", "tech.shell.strip"]
+      ] },
+      { "id": "queue", "do": [["click", "tech.nav.sync"], ["wait", "tech.sync.queue"]] },
+      { "id": "back", "do": [["offline", false], ["click", "tech.sync.refresh"]] }
+    ]
+  }
+}

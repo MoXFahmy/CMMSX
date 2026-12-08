@@ -9,6 +9,7 @@ import { SIGN_OFF_FILE } from './outbox';
 import { SignaturePad, type SignatureHandle } from './SignaturePad';
 import { canApply, canRemoveOf, lockStateOf, nextActionOf, signOffChange, signOffDue } from './safety';
 import { useTech } from './useTech';
+import { helpFirst } from '@/help/shell/anchor';
 import type { TechIsolation, TechJob } from './types';
 
 /** The most a lock number may hold (the server refuses more). */
@@ -47,25 +48,25 @@ export function SafetySection({ job }: { job: TechJob }) {
   const lockNumber = number.trim();
 
   return (
-    <Card withBorder p="sm" className="tech-safety-section">
+    <Card withBorder p="sm" className="tech-safety-section" data-help="tech.safety.section">
       <Stack gap="xs">
         <Title order={6}>{t('tech.safety.title')}</Title>
         {permits.length > 0 && <Text fw={600} fz="sm">{t('tech.safety.permits')}</Text>}
-        {permits.map((p) => {
+        {permits.map((p, n) => {
           const shown = permitShown({ status: p.status, validTo: p.validTo ?? null }, now);
           return (
-            <div key={p.id}>
+            <div key={p.id} {...helpFirst(n, 'tech.safety.permit')}>
               <Group justify="space-between" wrap="nowrap" gap={8}>
                 <Text fz="sm" fw={500} style={{ minWidth: 0 }}><CodeText>{p.number}</CodeText>{p.typeName ? ` · ${p.typeName}` : ''}</Text>
-                <StatusChip tone={permitTone(shown)} label={shown === 'Expired' ? t('tech.safety.expired') : t(`permitStatus.${shown}`)} />
+                <span {...helpFirst(n, 'tech.safety.permit-status')} style={{ display: 'inline-flex', flexShrink: 0 }}><StatusChip tone={permitTone(shown)} label={shown === 'Expired' ? t('tech.safety.expired') : t(`permitStatus.${shown}`)} /></span>
               </Group>
-              {(p.status === 'Issued' || p.status === 'Suspended') && p.validTo && <Text fz="xs" c="dimmed">{t('tech.safety.validUntil', { time: fmtDateTime(p.validTo) })}</Text>}
+              {(p.status === 'Issued' || p.status === 'Suspended') && p.validTo && <Text {...helpFirst(n, 'tech.safety.permit-until')} fz="xs" c="dimmed">{t('tech.safety.validUntil', { time: fmtDateTime(p.validTo) })}</Text>}
               {p.holderName && <Text fz="xs" c="dimmed">{t('tech.safety.holder', { name: p.holderName })}</Text>}
             </div>
           );
         })}
         {rows.length > 0 && <Text fw={600} fz="sm">{t('tech.safety.locks')}</Text>}
-        {rows.map((i) => {
+        {rows.map((i, n) => {
           const state = lockStateOf(i);
           const next = nextActionOf(i);
           return (
@@ -76,18 +77,18 @@ export function SafetySection({ job }: { job: TechJob }) {
                   {i.lockNumber && state !== 'planned' && <Text fz="xs" c="dimmed">{t('tech.safety.lockNo', { number: i.lockNumber })}</Text>}
                   {i.verifyMethod && state === 'on' && <Text fz="xs" c="dimmed">{t('tech.safety.checkWith', { method: t(`safety.verify.${i.verifyMethod}`) })}</Text>}
                   {i.appliedAt && <Text fz="xs" c="dimmed">{i.appliedByName ? t('tech.safety.appliedBy', { name: i.appliedByName, time: fmtDateTime(i.appliedAt) }) : t('tech.safety.appliedAt', { time: fmtDateTime(i.appliedAt) })}</Text>}
-                  {i.verifiedAt && <Text fz="xs" c="dimmed">{t('tech.safety.checkedAt', { time: fmtDateTime(i.verifiedAt) })}</Text>}
+                  {i.verifiedAt && <Text {...helpFirst(n, 'tech.safety.checked-at')} fz="xs" c="dimmed">{t('tech.safety.checkedAt', { time: fmtDateTime(i.verifiedAt) })}</Text>}
                   {i.removedAt && <Text fz="xs" c="dimmed">{t('tech.safety.removedAt', { time: fmtDateTime(i.removedAt) })}</Text>}
                   {i.signedOffAt && <Text fz="xs" c="dimmed">{t('tech.safety.signedOffAt', { time: fmtDateTime(i.signedOffAt) })}</Text>}
                   {(i.sharedWith?.length ?? 0) > 0 && <Text fz="xs" c="orange">{t('tech.safety.alsoRelies', { numbers: i.sharedWith!.join(', ') })}</Text>}
                 </div>
-                <StatusChip tone={lockTone(state)} label={t(`tech.safety.state.${state}`)} />
+                <span {...helpFirst(n, 'tech.safety.lock-state')} style={{ display: 'inline-flex', flexShrink: 0 }}><StatusChip tone={lockTone(state)} label={t(`tech.safety.state.${state}`)} /></span>
               </Group>
               {can && (
                 <Group gap={6} mt={4}>
-                  {next === 'apply' && canApply(job, i) && <Button size="xs" variant="light" onClick={() => { setNumber(''); setPutting(i); }}>{t('tech.safety.apply')}</Button>}
-                  {next === 'verify' && <Button size="xs" variant="light" onClick={() => void send('lockout.verify', { isolationId: i.id })}>{t('tech.safety.verify')}</Button>}
-                  {canRemoveOf(i) && <Button size="xs" variant={next === 'remove' ? 'light' : 'subtle'} color="orange" onClick={() => setRemoving(i)}>{t('tech.safety.remove')}</Button>}
+                  {next === 'apply' && canApply(job, i) && <Button {...helpFirst(n, 'tech.safety.apply')} size="xs" variant="light" onClick={() => { setNumber(''); setPutting(i); }}>{t('tech.safety.apply')}</Button>}
+                  {next === 'verify' && <Button {...helpFirst(n, 'tech.safety.verify')} size="xs" variant="light" onClick={() => void send('lockout.verify', { isolationId: i.id })}>{t('tech.safety.verify')}</Button>}
+                  {canRemoveOf(i) && <Button {...helpFirst(n, 'tech.safety.remove')} size="xs" variant={next === 'remove' ? 'light' : 'subtle'} color="orange" onClick={() => setRemoving(i)}>{t('tech.safety.remove')}</Button>}
                   {next === null && canApply(job, i) && <Button size="xs" variant="subtle" onClick={() => { setNumber(''); setPutting(i); }}>{t('tech.safety.lockAgain')}</Button>}
                 </Group>
               )}
@@ -97,22 +98,22 @@ export function SafetySection({ job }: { job: TechJob }) {
         {can && signOffDue(job) && (
           <Stack gap={6} mt={4}>
             <Text fw={600} fz="sm">{t('tech.safety.signOffTitle')}</Text>
-            <SignaturePad ref={pad} label={t('tech.safety.signature')} onChange={setSignEmpty} />
-            <Button disabled={signEmpty} onClick={() => void signOff()}>{t('tech.safety.signOff')}</Button>
+            <div data-help="tech.safety.signature"><SignaturePad ref={pad} label={t('tech.safety.signature')} onChange={setSignEmpty} /></div>
+            <Button data-help="tech.safety.sign-off" disabled={signEmpty} onClick={() => void signOff()}>{t('tech.safety.signOff')}</Button>
           </Stack>
         )}
       </Stack>
 
       <Modal opened={!!putting} onClose={() => setPutting(null)} title={putting ? `${t('tech.safety.apply')} · ${putting.code}` : ''}>
         <Stack>
-          <TextInput data-autofocus label={t('tech.safety.lockNumber')} maxLength={MAX_LOCK_NUMBER} value={number} onChange={(e) => setNumber(e.currentTarget.value)} />
-          <Button disabled={!lockNumber} onClick={() => { void send('lockout.apply', { isolationId: putting!.id, lockNumber }); setPutting(null); }}>{t('tech.safety.apply')}</Button>
+          <TextInput data-autofocus data-help="tech.safety.lock-number" label={t('tech.safety.lockNumber')} maxLength={MAX_LOCK_NUMBER} value={number} onChange={(e) => setNumber(e.currentTarget.value)} />
+          <Button data-help="tech.safety.apply-save" disabled={!lockNumber} onClick={() => { void send('lockout.apply', { isolationId: putting!.id, lockNumber }); setPutting(null); }}>{t('tech.safety.apply')}</Button>
         </Stack>
       </Modal>
       <Modal opened={!!removing} onClose={() => setRemoving(null)} title={removing ? `${t('tech.safety.remove')} · ${removing.code}` : ''}>
         <Stack>
           <Text fz="sm">{t('tech.safety.removeSure')}</Text>
-          <Button color="orange" onClick={() => { void send('lockout.remove', { isolationId: removing!.id }); setRemoving(null); }}>{t('tech.safety.remove')}</Button>
+          <Button data-help="tech.safety.remove-save" color="orange" onClick={() => { void send('lockout.remove', { isolationId: removing!.id }); setRemoving(null); }}>{t('tech.safety.remove')}</Button>
         </Stack>
       </Modal>
     </Card>

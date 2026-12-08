@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tech-cancel",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.close"],
+  "offline": true,
+  "title": { "en": "Cancel a job you cannot do", "ar": "ألغِ عملًا لا يمكن تنفيذه" },
+  "summary": {
+    "en": "Cancel a job that is no longer needed or cannot be done, and record why.",
+    "ar": "ألغِ عملًا لم يعد مطلوبًا أو يتعذر تنفيذه، وسجّل السبب."
+  },
+  "keywords": {
+    "en": ["cancel", "cancel job", "not needed", "duplicate", "raised in error", "close", "reason", "remove job"],
+    "ar": ["إلغاء", "إلغاء العمل", "غير مطلوب", "مكرر", "خطأ", "إغلاق", "السبب", "شيل الشغلانة"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.cancel", "note": "info",
+      "text": { "en": "Tap **[[techJob.cancelJob]]** near the end of the job. Only roles that may close work orders see it.",
+                "ar": "اضغط **[[techJob.cancelJob]]** قرب نهاية شاشة العمل، ولا يظهر إلا للأدوار المسموح لها بإغلاق أوامر العمل." } },
+    { "shot": "form", "anchor": "tech.cancel.reason",
+      "text": { "en": "Choose a reason under **[[wo.cancelReason]]**.",
+                "ar": "اختر السبب من قائمة **[[wo.cancelReason]]**." } },
+    { "shot": "form",
+      "text": { "en": "Add a note under **[[common.notes]]** if the office needs to know more.",
+                "ar": "أضف ملاحظة في خانة **[[common.notes]]** إن احتاج المكتب إلى معرفة المزيد." } },
+    { "shot": "reason", "anchor": "tech.cancel.save",
+      "text": { "en": "Tap **[[techJob.cancelJob]]** in the window. It stays grey until you choose a reason.",
+                "ar": "اضغط **[[techJob.cancelJob]]** في النافذة، ويبقى الزر رماديًا حتى تختار السبب." } },
+    { "shot": "cancelled", "anchor": "tech.job.gone", "note": "info",
+      "text": { "en": "The change is saved on the phone and syncs later. Then the job leaves your list.",
+                "ar": "يُحفظ التغيير على الهاتف ويُرسل لاحقًا، ثم يختفي العمل من قائمتك." } }
+  ],
+  "related": ["tech-add-steps", "tech-hold-job", "tech-open-job", "tech-offline"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "job": "tech-cancel-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.job.cancel"]] },
+      { "id": "form", "do": [["click", "tech.job.cancel"], ["wait", "tech.cancel.reason"]] },
+      { "id": "reason", "do": [["select", "tech.cancel.reason", "No longer needed"]] },
+      { "id": "cancelled", "do": [["click", "tech.cancel.save"], ["wait", "tech.job.gone"]] }
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+# The capture image copies only the package files (Dockerfile); the scripts are mounted at run time, and tiles/ is large.
+*
+!package*.json

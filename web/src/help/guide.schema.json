@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cmx.cworks.com.eg/help/guide.schema.json",
+  "title": "CMX help guide",
+  "description": "One guide file (schema 1), both languages. Kept for Ask CMX and editors; nothing validates with it at run time. The rules in format.ts (validateGuide) are the ones that run, and a test keeps the required fields equal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "kind", "device", "module", "roles", "since", "routes", "permissions", "title", "summary", "keywords", "steps", "related", "capture"],
+  "properties": {
+    "schema": { "const": 1 },
+    "id": { "type": "string", "maxLength": 40, "pattern": "^[a-z]+(-[a-z0-9]+){1,5}$", "description": "Equals the file name." },
+    "kind": { "enum": ["start", "learn", "task"] },
+    "device": { "enum": ["phone", "desktop"] },
+    "module": { "type": "string", "minLength": 1, "description": "A key of modules.json." },
+    "roles": { "type": "array", "minItems": 1, "items": { "enum": ["technician", "engineer", "storekeeper", "admin", "requester"] } },
+    "since": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "routes": { "type": "array", "items": { "type": "string", "pattern": "^/" }, "description": "Empty only when capture.user is none." },
+    "permissions": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "offline": { "type": "boolean", "description": "Phone guides only." },
+    "doItNow": { "type": "string", "pattern": "^/" },
+    "title": { "$ref": "#/$defs/bi", "properties": { "en": { "maxLength": 60 }, "ar": { "maxLength": 70 } } },
+    "summary": { "$ref": "#/$defs/bi", "properties": { "en": { "maxLength": 180 }, "ar": { "maxLength": 180 } } },
+    "keywords": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "ar"],
+      "properties": {
+        "en": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/text" } },
+        "ar": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 7, "items": { "$ref": "#/$defs/step" } },
+    "related": { "type": "array", "maxItems": 5, "items": { "type": "string", "pattern": "^[a-z]+(-[a-z0-9]+){1,5}$" } },
+    "capture": { "$ref": "#/$defs/capture" }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1, "description": "Only [[key]] labels and paired ** bold. No line breaks, HTML, links or images." },
+    "bi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "ar"],
+      "properties": { "en": { "$ref": "#/$defs/text" }, "ar": { "$ref": "#/$defs/text" } }
+    },
+    "anchor": { "type": "string", "pattern": "^[a-z][a-z0-9]*(\\.[a-z0-9-]+){1,4}$" },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "shot"],
+      "properties": {
+        "text": { "$ref": "#/$defs/bi", "properties": { "en": { "maxLength": 220 }, "ar": { "maxLength": 220 } } },
+        "anchor": { "$ref": "#/$defs/anchor" },
+        "shot": { "type": ["string", "null"], "description": "A shot id of capture.shots, or null with noShot." },
+        "noShot": { "type": "string", "minLength": 15, "pattern": " ", "description": "Why a browser cannot show this screen." },
+        "note": { "enum": ["info", "tip", "warning"] }
+      },
+      "if": { "properties": { "shot": { "const": null } }, "required": ["shot"] },
+      "then": { "required": ["noShot"] }
+    },
+    "actionText": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["en", "ar"],
+          "properties": { "en": { "type": "string", "minLength": 1 }, "ar": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "action": {
+      "oneOf": [
+        { "prefixItems": [{ "enum": ["click", "check", "wait", "gone", "scroll", "sign", "open"] }, { "$ref": "#/$defs/anchor" }], "items": false, "minItems": 2 },
+        { "prefixItems": [{ "enum": ["goto", "press", "scan", "tab"] }, { "type": "string", "minLength": 1 }], "items": false, "minItems": 2 },
+        { "prefixItems": [{ "enum": ["fill", "select"] }, { "$ref": "#/$defs/anchor" }, { "$ref": "#/$defs/actionText" }], "items": false, "minItems": 3 },
+        { "prefixItems": [{ "const": "offline" }, { "type": "boolean" }], "items": false, "minItems": 2 },
+        { "prefixItems": [{ "const": "back" }], "items": false, "minItems": 1 }
+      ]
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user", "start", "shots"],
+      "properties": {
+        "user": { "enum": ["admin", "engineer", "technician", "storekeeper", "requester", "none"] },
+        "fixtures": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 } },
+        "start": { "type": "string", "minLength": 1 },
+        "script": { "type": "string", "pattern": "^scenarios/[a-z0-9-]+\\.mjs$" },
+        "shots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "do"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "do": { "type": "array", "items": { "$ref": "#/$defs/action" } },
+              "crop": { "type": "string", "pattern": "^(main|page|drawer|modal|region:[a-z][a-z0-9]*(\\.[a-z0-9-]+){1,4})$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "tech-report",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-requests",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/place/:kind/:id"],
+  "permissions": ["requests.create"],
+  "offline": true,
+  "title": { "en": "Report a problem at an asset or place", "ar": "أبلغ عن مشكلة في أصل أو مكان" },
+  "summary": {
+    "en": "Raise a work request from the page of an asset or place, even offline. The maintenance team reviews it.",
+    "ar": "قدّم طلب عمل من صفحة الأصل أو المكان، حتى بلا شبكة، ويراجعه فريق الصيانة."
+  },
+  "keywords": {
+    "en": ["report", "problem", "fault", "work request", "raise request", "breakdown", "asset down", "complaint"],
+    "ar": ["بلاغ", "مشكلة", "عطل", "طلب عمل", "تقديم طلب", "توقف", "الأصل متوقف", "شكوى"]
+  },
+  "steps": [
+    { "shot": "place", "anchor": "tech.place.report",
+      "text": { "en": "Tap **[[tech.raiseRequest]]** on the page of the asset or place.",
+                "ar": "اضغط **[[tech.raiseRequest]]** في صفحة الأصل أو المكان." } },
+    { "shot": "filled", "anchor": "tech.place.report-text",
+      "text": { "en": "Say what is wrong in a few words under **[[tech.whatsWrong]]**.",
+                "ar": "اكتب المشكلة بكلمات قليلة في خانة **[[tech.whatsWrong]]**." } },
+    { "shot": "filled", "anchor": "tech.place.report-description",
+      "text": { "en": "Add details under **[[common.description]]** if they help.",
+                "ar": "أضف التفاصيل في خانة **[[common.description]]** إن كانت مفيدة." } },
+    { "shot": "filled", "anchor": "tech.place.report-priority",
+      "text": { "en": "Choose a higher level under **[[priority.label]]** if it cannot wait.",
+                "ar": "اختر درجة أعلى من قائمة **[[priority.label]]** إن كان الأمر لا يحتمل التأجيل." } },
+    { "shot": "filled", "anchor": "tech.place.report-down",
+      "text": { "en": "Tick **[[downtime.assetIsDown]]** if the asset has stopped.",
+                "ar": "اختر **[[downtime.assetIsDown]]** إن كان الأصل قد توقف عن العمل." } },
+    { "shot": "filled", "anchor": "tech.place.report-send",
+      "text": { "en": "Tap **[[tech.send]]**.",
+                "ar": "اضغط **[[tech.send]]**." } },
+    { "shot": "sent", "anchor": "tech.shell.strip", "note": "info",
+      "text": { "en": "The request is saved on the phone and syncs later. The strip below the top bar counts it until then.",
+                "ar": "يُحفظ الطلب على الهاتف ويُرسل لاحقًا، ويعدّه السطر أسفل الشريط العلوي حتى يُرسل." } }
+  ],
+  "related": ["tech-nameplate", "tech-scan", "tech-new-wo", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "asset": "tech-report-asset" },
+    "start": "/tech",
+    "shots": [
+      { "id": "place", "do": [["goto", "/tech/place/asset/{asset}"], ["wait", "tech.place.report"]] },
+      { "id": "filled", "do": [
+        ["click", "tech.place.report"],
+        ["fill", "tech.place.report-text", { "en": "Loud noise and strong vibration since this morning", "ar": "صوت مرتفع واهتزاز قوي منذ الصباح" }]
+      ] },
+      { "id": "sent", "do": [["offline", true], ["click", "tech.place.report-send"], ["wait", "tech.shell.strip"]] }
+    ]
+  }
+}

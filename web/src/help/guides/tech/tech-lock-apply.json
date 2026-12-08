@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "tech-lock-apply",
+  "kind": "task",
+  "device": "phone",
+  "module": "permits",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Put your lock on (lock-out)", "ar": "ضع قفلك (عزل الطاقة)" },
+  "summary": {
+    "en": "Put your own lock on each isolation point before the work starts. The phone records the lock number and the time.",
+    "ar": "ضع قفلك الخاص على كل نقطة عزل قبل بدء العمل. يسجّل الهاتف رقم القفل ووقت وضعه."
+  },
+  "keywords": {
+    "en": ["lock", "lockout", "LOTO", "isolation", "isolation point", "lock number", "put lock on", "energy", "tagout", "padlock"],
+    "ar": ["قفل", "عزل", "نقطة عزل", "LOTO", "رقم القفل", "وضع القفل", "الطاقة", "قفل وبطاقة", "الأقفال"]
+  },
+  "steps": [
+    { "shot": "points", "anchor": "tech.safety.section", "note": "warning",
+      "text": { "en": "Scroll to **[[tech.safety.locks]]** on the job's **[[tech.safety.title]]** card. Each row is one isolation point.",
+                "ar": "انتقل إلى **[[tech.safety.locks]]** في بطاقة **[[tech.safety.title]]** داخل العمل. يمثّل كل سطر نقطة عزل واحدة." } },
+    { "shot": "points", "anchor": "tech.safety.apply", "note": "warning",
+      "text": { "en": "Isolate the energy at the point first. Then tap **[[tech.safety.apply]]** in its row.",
+                "ar": "اعزل مصدر الطاقة عند النقطة أولًا، ثم اضغط **[[tech.safety.apply]]** في سطرها." } },
+    { "shot": "form", "anchor": "tech.safety.lock-number", "note": "warning",
+      "text": { "en": "Type the number written on your lock in **[[tech.safety.lockNumber]]**.",
+                "ar": "اكتب الرقم المكتوب على قفلك في خانة **[[tech.safety.lockNumber]]**." } },
+    { "shot": "filled", "anchor": "tech.safety.apply-save", "note": "warning",
+      "text": { "en": "Tap **[[tech.safety.apply]]**. The button works once the lock number is typed.",
+                "ar": "اضغط **[[tech.safety.apply]]**. يعمل الزر بعد كتابة رقم القفل." } },
+    { "shot": "applied", "anchor": "tech.safety.lock-state", "note": "warning",
+      "text": { "en": "Check that the row shows **[[tech.safety.state.on]]**. The lock is saved on the phone and syncs later.",
+                "ar": "تأكّد من ظهور حالة **[[tech.safety.state.on]]** في السطر. يُحفظ القفل على الهاتف ويُرسل لاحقًا." } },
+    { "shot": "applied", "note": "warning",
+      "text": { "en": "Do the same for every point. Until each lock is on and checked, tapping **[[tech.startWork]]** shows which locks are left, and the job does not start.",
+                "ar": "كرّر ذلك لكل نقطة. وإلى أن يُوضع كل قفل ويُفحص، يُظهر الضغط على **[[tech.startWork]]** الأقفال المتبقية، ولا يبدأ العمل." } }
+  ],
+  "related": ["tech-lock-check", "tech-safety-steps", "tech-permit", "tech-start-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-lock-apply-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "points", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.safety.apply"]] },
+      { "id": "form", "do": [["click", "tech.safety.apply"], ["wait", "tech.safety.lock-number"]] },
+      { "id": "filled", "do": [["fill", "tech.safety.lock-number", "L-014"]] },
+      { "id": "applied", "do": [["offline", true], ["click", "tech.safety.apply-save"], ["wait", "tech.safety.verify"]] }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "tech-add-steps",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Add steps or a checklist to a job", "ar": "أضف خطوات أو قائمة فحص إلى العمل" },
+  "summary": {
+    "en": "Add the steps of a PM checklist to a job, then answer them like any checklist.",
+    "ar": "أضف خطوات قائمة صيانة وقائية إلى العمل، ثم أجب عنها كأي قائمة فحص."
+  },
+  "keywords": {
+    "en": ["add steps", "checklist", "PM checklist", "steps", "tasks", "template", "add a checklist", "procedure"],
+    "ar": ["إضافة خطوات", "قائمة خطوات", "قائمة الصيانة الوقائية", "خطوات", "مهام", "قالب", "إجراء", "تشيك ليست"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.add-steps",
+      "text": { "en": "Tap **[[techJob.addChecklist]]** near the end of the job. It shows when your organization has PM checklists.",
+                "ar": "اضغط **[[techJob.addChecklist]]** قرب نهاية شاشة العمل، ويظهر الزر حين تكون لدى مؤسستك قوائم صيانة وقائية." } },
+    { "shot": "chosen", "anchor": "tech.add-steps.task",
+      "text": { "en": "Choose a checklist under **[[techJob.pmTask]]**. Type part of its name to find it faster.",
+                "ar": "اختر القائمة المطلوبة في خانة **[[techJob.pmTask]]**، ويمكنك كتابة جزء من اسمها للبحث عنها." } },
+    { "shot": "chosen",
+      "text": { "en": "Read its steps, listed under the box, to make sure it is the right one.",
+                "ar": "راجع خطواتها المعروضة أسفل الخانة لتتأكد أنها القائمة الصحيحة." } },
+    { "shot": "chosen", "anchor": "tech.add-steps.save",
+      "text": { "en": "Tap **[[techJob.addSteps]]**.",
+                "ar": "اضغط **[[techJob.addSteps]]**." } },
+    { "shot": "added", "anchor": "tech.job.checklist", "note": "info",
+      "text": { "en": "The steps show under **[[tech.checklist]]** once the change syncs. Offline, it waits on the phone until then.",
+                "ar": "تظهر الخطوات تحت **[[tech.checklist]]** بعد إرسال التغيير، وإن كنت بلا شبكة فإنه ينتظر على الهاتف حتى يُرسل." } }
+  ],
+  "related": ["tech-new-wo", "tech-checklist", "tech-open-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-add-steps-wo", "task": "tech-add-steps-task" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.job.add-steps"]] },
+      { "id": "chosen", "do": [
+        ["click", "tech.job.add-steps"],
+        ["select", "tech.add-steps.task", { "en": "HELP-BELT · Conveyor belt check", "ar": "HELP-BELT · فحص سير الناقل" }]
+      ] },
+      { "id": "added", "do": [["click", "tech.add-steps.save"], ["scroll", "tech.job.checklist"]] }
+    ]
+  }
+}

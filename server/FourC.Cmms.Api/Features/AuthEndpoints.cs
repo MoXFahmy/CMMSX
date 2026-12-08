@@ -200,7 +200,9 @@ public static class AuthEndpoints
             if (tenant is null) return bad();
             tenant.SignUpPendingSince = null; tenant.SignUpTokenHash = null; tenant.SignUpTokenExpires = null;
             await db.SaveChangesAsync(ct);
-            var ownerId = await db.Users.People().OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
+            // 0.43.0: people are not filtered by organization (AppUser is not tenant-owned), so the owner is looked for in this one only;
+            // unscoped, the first person on the whole server was signed in, usually of another organization.
+            var ownerId = await db.Users.People().Where(u => u.TenantId == id).OrderBy(u => u.Id).Select(u => u.Id).FirstOrDefaultAsync(ct);
             var owner = await users.FindByIdAsync(ownerId.ToString());
             if (owner is null) return bad();
             // Through the gate (0.30.0): no requirement can exist yet for a brand-new organization, but the gate still decides.

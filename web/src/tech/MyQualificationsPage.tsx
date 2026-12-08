@@ -16,9 +16,9 @@ export function MyQualificationsPage() {
   return (
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
-      <Title order={4}>{t('tech.qualifications.title')}</Title>
+      <Title order={4} data-help="tech.qualifications.list">{t('tech.qualifications.title')}</Title>
       {list.length === 0 && <Text c="dimmed">{t('tech.qualifications.none')}</Text>}
-      {list.map((q) => (
+      {list.length > 0 && <Stack data-help="tech.qualifications.cards">{list.map((q) => (
         <Card key={q.qualificationId} withBorder p="sm"><Stack gap={4}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
@@ -33,7 +33,7 @@ export function MyQualificationsPage() {
             ? <Group gap={8}>{q.fileIds.map((id, i) => <Anchor key={id} fz="sm" href={`/api/attachments/${id}/content`} target="_blank" rel="noopener">{t('tech.qualifications.file', { n: i + 1 })}</Anchor>)}</Group>
             : <Text fz="xs" c="dimmed">{t('tech.qualifications.filesOffline')}</Text>)}
         </Stack></Card>
-      ))}
+      ))}</Stack>}
     </Stack>
   );
 }

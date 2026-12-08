@@ -4,6 +4,102 @@ All notable changes to CMX (formerly 4C CMMS) — the cloud app and the Android 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); numbering follows the rules in
 [docs/VERSIONING.md](docs/VERSIONING.md): a new feature raises the middle number, a fix or small task the last one.
 
+## [0.43.0] - 2026-12-08
+
+In-app help, in English and Arabic. Every screen has a **"?"** that opens the guides to that screen, **Help and guides** opens the **help
+centre** with **search in both languages**, the phone has **its own help that works offline**, and **What's new** shows what changed in each
+release. This release has the **first 49 guides**: the technician's full path on the phone, four "Start here" guides (technician, engineer,
+store keeper, administrator) and a guide to help itself. **Desktop screens say "No guide for this screen yet." until 0.44.0**, which writes
+their guides. There is **no migration, and no new permission, setting, secret or stack parameter**. The only server change is the **fixed
+order in which the sample data reads its lists**, so help pictures repeat from run to run: a Demo Suit seeded from now on may pick different
+demo records than before; customer data is untouched. Guide for writers: [docs/HELP.md](docs/HELP.md).
+
+### For everyone
+- **Help and guides** in the user menu opens the help centre: a search field, **Start here** cards for each role (yours first, with how many
+  of its guides you have read), What's new in this release, and every module with its guides. Modules you cannot open are shown too, marked
+  "Not in your role".
+- **"?"** in the top bar, or the **?** or **F1** key outside a text field, opens a side panel with the guides to the screen you are on, the
+  search and What's new. **Esc** closes it.
+- A guide shows its steps beside pictures of the real screen, each step's control outlined and numbered, in English and in Arabic.
+- **Do it now** opens the screen a guide explains, with the guide still open beside it. When your role lacks a permission the guide needs,
+  the button is off and says so.
+- **Read in العربية** / **Read in English** shows the same guide in the other language without changing the app's language.
+- **Search** finds a guide whichever language you type in: Arabic with or without diacritics and hamza forms, common shop-floor words, and
+  one typo.
+- **What's new** lists the last six releases, the items for your role first, and covers 0.40.0, 0.41.0 and 0.42.0 too. A dot on "?" and on
+  Help and guides shows until you open it.
+
+### For technicians
+- **Help on the phone:** the **"?"** in the header opens the guides to the screen you are on. **Help and guides** and **What's new** are on
+  the Sync page, and `/tech/help` has your path with a tick on each guide read, the search and every phone guide by subject. Store keepers
+  see the Store keeper path first.
+- **Offline:** the text of every guide, in both languages, is always on the phone. The pictures of the phone guides download after each
+  sync, in the app's language. The Sync page shows **Help pictures on this phone: … of … (… MB)** with **Download now**. Nothing downloads
+  while Data Saver is on. See [docs/TECHNICIAN_APP.md](docs/TECHNICIAN_APP.md#help-on-the-phone-0430).
+
+### Help
+The 49 guides of this release, all new:
+- **Start here and help (5):** `start-technician` Start here: CMX on your phone; `start-engineer` Start here: engineers and planners;
+  `start-storekeeper` Start here: store keepers; `start-admin` Start here: administrators; `help-use-help` Find help, search and see what's new.
+- **Getting going on the phone (7):** `tech-sign-in` Install the app and sign in; `tech-fingerprint` Turn on fingerprint unlock and job
+  alerts; `tech-two-step` Set up two-step sign-in; `tech-language` Switch the app to Arabic or English; `tech-offline` Work without signal
+  and sync later; `tech-shared-phone` Share one phone between technicians; `tech-help` Use help on your phone, also offline.
+- **My jobs (16):** `tech-my-jobs` Find today's jobs; `tech-open-job` Open a job and read what to do; `tech-start-job` Start a job;
+  `tech-hold-job` Put a job on hold and carry on later; `tech-checklist` Fill in the checklist and readings; `tech-meter` Record a meter
+  reading; `tech-photos` Add photos to a job; `tech-comment` Comment on a job; `tech-hours` Log your hours; `tech-downtime` Record when the
+  asset stopped and ran again; `tech-ai-fill` Fill the completion sheet with AI; `tech-complete` Complete a job and record the cause;
+  `tech-sign-off` Sign the job with the person who asked for it; `tech-cancel` Cancel a job you cannot do; `tech-add-steps` Add steps or a
+  checklist to a job; `tech-new-wo` Create a work order on the phone.
+- **Parts and stock on the phone (6):** `tech-request-parts` Request parts for a job; `tech-parts-ready` Collect parts that are ready;
+  `tech-find-part` Find a part and see its stock; `tech-units` Fit or remove a serial-numbered unit; `tech-receive` Receive delivered parts
+  on the phone; `tech-count` Count stock on a count list.
+- **Scan, places and my day (4):** `tech-scan` Scan a QR label; `tech-report` Report a problem at an asset or place; `tech-nameplate` Read
+  an asset's nameplate with the camera; `tech-my-day` Check your day and your hours.
+- **Safety: permits and lock-out (5):** `tech-safety-steps` Do the safety steps before you start; `tech-permit` Check the job's permit
+  before work; `tech-lock-apply` Put your lock on (lock-out); `tech-lock-check` Check the isolation before work; `tech-lock-remove` Remove
+  your lock and sign off.
+- **Qualifications, tools and crews (4):** `tech-my-qualifications` See your qualifications and when they end; `tech-tool-out` Check out a
+  tool for a job; `tech-tool-return` Return a tool; `tech-crew-hours` Log hours for your whole crew.
+- **Maps (2):** `tech-map` See your jobs on a map and open the nearest; `tech-gps` Save an asset's position from the phone's GPS.
+- **Renamed from the design (C34), 3 of 49:** the app does something other than the design's title says, so these guides follow the app.
+  - Guide 19, "Add photos and files to a job", is `tech-photos` **Add photos to a job**: the phone adds photos, not files.
+  - Guide 20, "Write or dictate a comment", is `tech-comment` **Comment on a job**: the comment box has no dictation of its own; the guide
+    points to the microphone on the phone's keyboard.
+  - Guide 24, "Complete a job: symptom, cause and remedy", is `tech-complete` **Complete a job and record the cause**: Demo Suit has failure
+    codes but no symptom or remedy lists, so the guide shows symptom and remedy as optional.
+
+### For administrators and developers
+- **`scripts/help-shots.sh X.Y.Z [--only id,…]`** takes the help pictures in English and Arabic in its own Docker copy of CMX (compose project
+  `cmx-help`: a fixed clock, no network, no host ports, passwords made at random each run) in about 20 minutes, and prints what changed,
+  the size budgets and the search speed. The pictures are committed as WebP under `web/src/help/shots/`. A new machine records the map
+  files once with `scripts/help-shots/record-tiles.mjs`.
+- **The guard** (`web/src/help/help.test.ts`, run by CI) fails when a screen has neither a guide nor an allowlist entry with a reason, when a
+  guide names a route, anchor, label or guide that does not exist, when a language is missing or the Arabic is mostly English, when a
+  writing rule or a safety warning is missing, when a picture is over 150 KB or all of them over 20 MB, or when a What's new item holds
+  `**` or `[[` (What's new shows plain text).
+- **`release.sh`** refuses a release without `web/src/help/whats-new/X.Y.Z.json` or with help pictures of another version. **`--no-shots`**
+  releases a patch with no screen change; its CHANGELOG section must then hold the line "Help screenshots: unchanged from X.Y.(Z-1)."
+- **The owner's help check:** `release.sh` writes "CMX X.Y.Z help to check.md" into the release's Drive folder, listing the new and changed
+  guides and What's new items with their English and Arabic titles.
+- **`docs/HELP.md`** is the guide for writers: the format, the writing rules, anchors, pictures, the guard and the release.
+  [docs/VERSIONING.md](docs/VERSIONING.md#definition-of-done-help) has the per-release "Definition of done: help".
+- **Repository growth:** the pictures are committed, so the repository grows by about 13 MB with this release and about 45 MB with 0.44.0,
+  then 2–8 MB per release. CI's security job fetches the whole history; watch its time after 0.44.0.
+- Help stays out of the first download: the "?", the menu item and the keys are in it; the help code and each language's text load when
+  help first opens. The phone's offline copy holds the help code and text but not the pictures.
+- The sample data reads assets (by number), employees and failure codes (by code), and the sample permits' pump and work orders, in a fixed
+  order.
+
+### Fixed
+- On a narrow phone, the top bar no longer pushes your account menu off the screen; light and dark is in the account menu there.
+- Confirming a new organization's sign-up e-mail now signs in that organization's owner; it could sign in a person of another
+  organization (since 0.29.0).
+- The planning board keeps jobs that fall on the same day in work-order number order, so cards no longer swap places when you refresh it.
+
+### Things to know
+- The read ticks and the What's new dot are kept in the browser, per device, not on the server.
+- The Arabic of the guides and of What's new was written for this release and is checked by the owner after it; fixes come in the next patch.
+
 ## [0.42.0] - 2026-12-06
 
 Maps and location-based work. CMX can now show **where things are**: assets, places and jobs have a position, a **Map** page shows everything on one screen, a planner can

@@ -182,11 +182,13 @@ public static class PlanningBoardEndpoints
                 q = q.Where(w => w.TeamId == team || w.Assignees.Any(a => crew.Contains(a.EmployeeId)));
             }
             // Three bounded reads: the range, the newest leftovers before it, and work without a date (not every open job there is).
+            // Each read ends its order with Number then Id (0.43.0): Guid v7 ids sort by their last bytes in SQL Server, so ties otherwise come back in a different order each time.
             var leftoverBefore = from < today ? from : today;
             var tasks = db.PmTasks.AsNoTracking();
-            var rows = (await Project(q.Where(w => (w.PlannedStart ?? w.DueDate) >= from && (w.PlannedStart ?? w.DueDate) <= to), tasks).ToListAsync(ct))
-                .Concat(await Project(q.Where(w => (w.PlannedStart ?? w.DueDate) < leftoverBefore).OrderByDescending(w => w.PlannedStart ?? w.DueDate).Take(MaxTray), tasks).ToListAsync(ct))
-                .Concat(await Project(q.Where(w => w.PlannedStart == null && w.DueDate == null).OrderByDescending(w => w.Priority).Take(MaxTray), tasks).ToListAsync(ct))
+            var rows = (await Project(q.Where(w => (w.PlannedStart ?? w.DueDate) >= from && (w.PlannedStart ?? w.DueDate) <= to)
+                    .OrderBy(w => w.PlannedStart ?? w.DueDate).ThenBy(w => w.Number).ThenBy(w => w.Id), tasks).ToListAsync(ct))
+                .Concat(await Project(q.Where(w => (w.PlannedStart ?? w.DueDate) < leftoverBefore).OrderByDescending(w => w.PlannedStart ?? w.DueDate).ThenBy(w => w.Number).ThenBy(w => w.Id).Take(MaxTray), tasks).ToListAsync(ct))
+                .Concat(await Project(q.Where(w => w.PlannedStart == null && w.DueDate == null).OrderByDescending(w => w.Priority).ThenBy(w => w.Number).ThenBy(w => w.Id).Take(MaxTray), tasks).ToListAsync(ct))
                 .ToList();
             var jobs = rows.Select(w => new BoardJob(w.Id, w.Number, w.Title, w.Priority, w.Status, w.SiteId, w.AssetId, w.AssetNumber, w.AssetName, w.Day, w.PlannedStart, w.DueAt,
                 SlaQueries.Work(settings, w.Priority, w.Status, w.StartBy, w.RespondedAt, w.DueAt, w.DueFromTarget, w.CompletedAt, now), w.EstimatedHours,
@@ -211,10 +213,10 @@ public static class PlanningBoardEndpoints
             var pms = (await perms.GetAsync(ctx.UserId!.Value)).Contains(Permissions.PmView)
                 ? (await PmEndpoints.ForecastAsync(db, from, to, siteId, ct, locationId: locationId)).Where(x => x.Date >= from && x.Date <= to).ToList()
                 : [];
-            var inRange = jobs.Where(j => j.Day >= from && j.Day <= to).ToList();
+            var inRange = jobs.Where(j => j.Day >= from && j.Day <= to).OrderBy(j => j.Day).ThenBy(j => j.Number, StringComparer.Ordinal).ThenBy(j => j.Id).ToList();
             // Not done on its day, before today and before the board's range: to be planned again.
-            var earlier = jobs.Where(j => j.Day < from && j.Day < today).OrderByDescending(j => j.Day).Take(MaxTray).ToList();
-            var unscheduled = jobs.Where(j => j.Day is null).OrderByDescending(j => j.Priority).Take(MaxTray).ToList();
+            var earlier = jobs.Where(j => j.Day < from && j.Day < today).OrderByDescending(j => j.Day).ThenBy(j => j.Number, StringComparer.Ordinal).ThenBy(j => j.Id).Take(MaxTray).ToList();
+            var unscheduled = jobs.Where(j => j.Day is null).OrderByDescending(j => j.Priority).ThenBy(j => j.Number, StringComparer.Ordinal).ThenBy(j => j.Id).Take(MaxTray).ToList();
             var marks = await MarksAsync(db, [.. inRange, .. earlier, .. unscheduled], today, now, ct);
             List<BoardJob> Marked(List<BoardJob> list) => marks.Count == 0 ? list
                 : list.Select(j => marks.TryGetValue(j.Id, out var m) ? j with { QualificationMark = m.Mark, QualificationText = m.Text, ToolText = m.Tools } : j).ToList();

@@ -6362,5 +6362,19 @@
     "remove": "Remove",
     "checkIns": "Check-ins",
     "checkedIn": "Checked in {{time}} · {{n}} m from the job"
+  },
+  "help": {
+    "forThisScreen": "Help for this screen",
+    "forThisScreenNew": "Help for this screen, with something new in What's new",
+    "menuItem": "Help and guides",
+    "newDot": "Something new in What's new",
+    "loadFailed": "Help could not load. Check the connection and try again.",
+    "whatsNew": "What's new",
+    "pictures": {
+      "row": "Help pictures on this phone: {{have}} of {{total}} ({{mb}} MB)",
+      "download": "Download now",
+      "saveData": "Data Saver is on, so pictures are not downloaded.",
+      "none": "No help pictures on this phone yet."
+    }
   }
 }

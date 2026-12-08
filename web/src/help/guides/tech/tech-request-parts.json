@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "tech-request-parts",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Request parts for a job", "ar": "اطلب قطع غيار لعمل" },
+  "summary": {
+    "en": "Ask the store for the parts a job needs, even offline. The store sets them aside and tells you when they are ready.",
+    "ar": "اطلب من المخزن القطع التي يحتاجها العمل، حتى بلا شبكة، فيجهّزها المخزن ويخبرك حين تصبح جاهزة."
+  },
+  "keywords": {
+    "en": ["request parts", "spare parts", "parts request", "order parts", "store", "material", "reserve", "need parts"],
+    "ar": ["طلب قطع", "قطع غيار", "طلب قطع غيار", "طلب مواد", "المخزن", "خامات", "حجز", "محتاج قطع"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.request-parts",
+      "text": { "en": "Tap **[[techStock.requestParts]]** on the **[[techStock.parts]]** card of the job.",
+                "ar": "اضغط **[[techStock.requestParts]]** في بطاقة **[[techStock.parts]]** داخل العمل." } },
+    { "shot": "search", "anchor": "tech.part-search.input",
+      "text": { "en": "Type the part number, its name or its barcode.",
+                "ar": "اكتب رقم القطعة أو اسمها أو الباركود الخاص بها." } },
+    { "shot": "search", "anchor": "tech.part-search.first",
+      "text": { "en": "Tap the part in the list.",
+                "ar": "اضغط القطعة في القائمة." } },
+    { "shot": "filled", "anchor": "tech.parts.qty",
+      "text": { "en": "Enter how many you need under **[[techStock.quantity]]**. The store at the job's site is already chosen.",
+                "ar": "أدخل العدد الذي تحتاجه في خانة **[[techStock.quantity]]**، ومخزن موقع العمل مختار مسبقًا." } },
+    { "shot": "filled", "anchor": "tech.parts.needed-by",
+      "text": { "en": "Choose a date under **[[techStock.neededBy]]** if the parts must be ready by then.",
+                "ar": "اختر تاريخًا في خانة **[[techStock.neededBy]]** إن كانت القطع مطلوبة قبل موعد محدد." } },
+    { "shot": "filled", "anchor": "tech.parts.request-send",
+      "text": { "en": "Tap **[[techStock.sendRequest]]**.",
+                "ar": "اضغط **[[techStock.sendRequest]]**." } },
+    { "shot": "sent", "anchor": "tech.job.parts", "note": "info",
+      "text": { "en": "The part shows **[[techStock.request.requested]]** on the job. The request is saved on the phone and syncs later.",
+                "ar": "تظهر القطعة في العمل بعلامة **[[techStock.request.requested]]**، ويُحفظ الطلب على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-parts-ready", "tech-find-part", "tech-hold-job", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-request-parts-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.job.request-parts"]] },
+      { "id": "search", "do": [["click", "tech.job.request-parts"], ["fill", "tech.part-search.input", "CPL-JAW-L100"], ["wait", "tech.part-search.first"]] },
+      { "id": "filled", "do": [["click", "tech.part-search.first"], ["fill", "tech.parts.qty", "2"]] },
+      { "id": "sent", "do": [["offline", true], ["click", "tech.parts.request-send"], ["scroll", "tech.job.parts"]] }
+    ]
+  }
+}

@@ -23,6 +23,10 @@ describe('e-mail confirmation screens (0.29.0)', () => {
     expect(html).toContain('Send the link again');
   });
 
+  it('the frame marks its version line so the help pictures hide it (picture fix 2)', () => {
+    expect(renderHtml(<CheckEmailPanel email="ali@example.com" />)).toMatch(/<p[^>]*data-help-mask[^>]*>Version /);
+  });
+
   it('resending posts the typed address, once, to the resend endpoint', async () => {
     post.mockResolvedValue({ ok: true });
     await resendConfirmation('ali@example.com');

@@ -105,6 +105,44 @@ public class SignUpConfirmationTests(ConfirmFixture fx) : IClassFixture<ConfirmF
     }
 
     [SkippableFact]
+    public async Task Confirming_signs_in_the_new_owner_never_a_person_of_another_organization()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        // 0.43.0: a person of another organization whose id sorts first on the whole server. SQL Server compares a uniqueidentifier's
+        // bytes 10–15, then 8–9, first, so 8 random bytes followed by 8 zero bytes sort before every v7 id (byte 8 carries its variant bit).
+        var otherOrg = Guid.CreateVersion7();
+        var bytes = new byte[16];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes.AsSpan(0, 8));
+        var plantedId = new Guid(bytes);
+        using (var scope = fx.Factory!.Services.CreateScope())
+        {
+            var opts = scope.ServiceProvider.GetRequiredService<DbContextOptions<CmmsDbContext>>();
+            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>();
+            await using var db = new CmmsDbContext(opts, new FixedTenantContext(otherOrg, source: "Web"));
+            await TenantProvisioning.CreateAsync(db, hasher, otherOrg, "Other Co", "Other Admin", Addr("other"), "Passw0rd!x");
+            var planted = TenantProvisioning.NewUser(otherOrg, "Planted", Addr("planted"));
+            planted.Id = plantedId; // an active person: neither a service nor a support account
+            db.Users.Add(planted);
+            await db.SaveChangesAsync();
+        }
+        // The planted person really is the server's first person, so an unscoped owner query picks them every time.
+        Assert.Equal(plantedId, await DbAsync(fx, db => db.Users.People().OrderBy(u => u.Id).Select(u => u.Id).FirstAsync()));
+
+        var c = fx.Client();
+        var email = Addr("owner");
+        await Ok(await Register(c, email));
+        var newOrg = await DbAsync(fx, db => db.Users.IgnoreQueryFilters().Where(u => u.Email == email).Select(u => u.TenantId).FirstAsync());
+        Assert.NotEqual(otherOrg, newOrg);
+        await Ok(await c.PostAsJsonAsync("/api/auth/confirm-email", new { token = await TokenAsync(fx, email) }));
+
+        // The browser that used the link is signed in as the new organization's owner, in the new organization.
+        var me = await Ok(await c.GetAsync("/api/auth/me"));
+        Assert.Equal(email, me.GetProperty("user").GetProperty("email").GetString());
+        Assert.Equal(newOrg, me.GetProperty("tenant").GetProperty("id").GetGuid());
+        Assert.NotEqual(plantedId, me.GetProperty("user").GetProperty("id").GetGuid());
+    }
+
+    [SkippableFact]
     public async Task A_confirmed_sign_up_has_maps_on()
     {
         Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");

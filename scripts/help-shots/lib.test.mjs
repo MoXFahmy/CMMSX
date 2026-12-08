@@ -1,0 +1,578 @@
+// The help capture library's tests (plan Task 8). No npm: `node --test scripts/help-shots/lib.test.mjs`, here in Docker and in CI's infra job.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import * as lib from './lib.mjs';
+
+const source = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+
+test('parseArgs: a version, and --only with its ids', () => {
+  assert.deepEqual(lib.parseArgs(['0.43.0']), { version: '0.43.0', only: null });
+  assert.deepEqual(lib.parseArgs(['0.43.0', '--only', 'tech-scan,tech-gps']), { version: '0.43.0', only: ['tech-scan', 'tech-gps'] });
+  assert.deepEqual(lib.parseArgs(['0.43.0', '--only', 'tech-gps,tech-gps']), { version: '0.43.0', only: ['tech-gps'] });
+});
+
+test('parseArgs: wrong arguments are errors', () => {
+  for (const argv of [[], ['0.43'], ['v0.43.0'], ['0.043.0'], ['0.43.0', '--only'], ['0.43.0', '--only', ''], ['0.43.0', '--only', 'Tech-X'],
+    ['0.43.0', '--only', 'tech-x,'], ['0.43.0', '--all'], ['0.43.0', '--only', 'tech-x', 'more']]) {
+    const r = lib.parseArgs(argv);
+    assert.ok('error' in r, `${JSON.stringify(argv)} should be an error`);
+    assert.match(r.error, /help-shots\.sh X\.Y\.Z/);
+  }
+});
+
+test('fnv1a: the 32-bit FNV-1a of the UTF-8 bytes', () => {
+  assert.equal(lib.fnv1a(''), 0x811c9dc5);
+  assert.equal(lib.fnv1a('a'), 0xe40c292c);
+  assert.equal(lib.fnv1a('foobar'), 0xbf9cf968);
+});
+
+test('splitWorkers: stable, every id in exactly one worker of its language, each list sorted', () => {
+  const ids = ['tech-start-job', 'tech-scan', 'tech-gps', 'start-admin', 'tech-sign-in', 'tech-offline', 'tech-ai-fill', 'tech-cancel', 'tech-a', 'tech-b'];
+  const a = lib.splitWorkers(ids, 'en');
+  assert.deepEqual(Object.keys(a).sort(), ['en-1', 'en-2']);
+  assert.deepEqual(lib.splitWorkers([...ids].reverse(), 'en'), a);
+  assert.deepEqual([...a['en-1'], ...a['en-2']].sort(), [...ids].sort());
+  for (const list of Object.values(a)) assert.deepEqual(list, [...list].sort());
+  for (const id of ids) assert.ok(a[`en-${(lib.fnv1a(id) % 2) + 1}`].includes(id));
+  const ar = lib.splitWorkers(ids, 'ar');
+  assert.deepEqual(ar['ar-1'], a['en-1']);
+  assert.deepEqual(ar['ar-2'], a['en-2']);
+});
+
+test('isMutating and MUTATING (equal to the guide format)', () => {
+  assert.equal(lib.isMutating(['click', 'tech.jobs.first']), true);
+  assert.equal(lib.isMutating(['goto', '/tech']), false);
+  assert.equal(lib.isMutating(['open', 'tech.shell.help']), false);
+  const format = source('../../web/src/help/format.ts');
+  const literal = format.match(/export const MUTATING[^=]*=\s*\[([^\]]*)\]/)[1];
+  assert.deepEqual([...literal.matchAll(/'([a-z]+)'/g)].map((m) => m[1]), lib.MUTATING);
+});
+
+test('waitOver (Task 15 fix): wait ends at one visible match, gone at none; gone is an action of the guide format and changes nothing', () => {
+  assert.equal(lib.waitOver('wait', 1), true);
+  assert.equal(lib.waitOver('wait', 0), false);
+  assert.equal(lib.waitOver('wait', 2), false);
+  assert.equal(lib.waitOver('gone', 0), true);
+  assert.equal(lib.waitOver('gone', 1), false);
+  assert.equal(lib.waitOver('gone', 2), false);
+  assert.equal(lib.isMutating(['gone', 'tech.tools.return-save']), false);
+  const format = source('../../web/src/help/format.ts');
+  assert.match(format.match(/export const ACTIONS[^=]*=\s*\{([^}]*)\}/)[1], /\bgone: 1\b/);
+  assert.match(format.match(/export const ANCHOR_ACTIONS[^=]*=[^\]]*\[([^\]]*)\]/)[1], /'gone'/);
+  const capture = source('capture.mjs');
+  assert.match(capture, /case 'gone': await goneFrom\(/);
+});
+
+test('guideMutates: a mutating action in any shot, or a script', () => {
+  const g = (shots, script) => ({ id: 'tech-x', capture: { user: 'technician', start: '/tech', shots, ...(script ? { script } : {}) } });
+  assert.equal(lib.guideMutates(g([{ id: 'a', do: [['goto', '/tech'], ['open', 'tech.shell.help']] }])), false);
+  assert.equal(lib.guideMutates(g([{ id: 'a', do: [] }, { id: 'b', do: [['fill', 'x.y', 'z']] }])), true);
+  assert.equal(lib.guideMutates(g([], 'scenarios/tech-x.mjs')), true);
+});
+
+test('claimCheck: two guides on one fixture are refused when either changes data', () => {
+  const msg = 'tech-a and tech-b both use fixture x; a guide that changes data needs its own records.';
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: true }, { guide: 'tech-b', fixtures: ['x'], mutating: true }]), [msg]);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: false }, { guide: 'tech-b', fixtures: ['x'], mutating: false }]), []);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-b', fixtures: ['x'], mutating: false }, { guide: 'tech-a', fixtures: ['x', 'x'], mutating: true }]), [msg]);
+  assert.deepEqual(lib.claimCheck([{ guide: 'tech-a', fixtures: ['x'], mutating: true }, { guide: 'tech-b', fixtures: ['y'], mutating: true }]), []);
+});
+
+test('fillPath fills {name} and throws on an unknown name', () => {
+  assert.equal(lib.fillPath('/tech/jobs/{job}?s={site}', { job: 'j1', site: 's2' }, 'tech-x'), '/tech/jobs/j1?s=s2');
+  assert.equal(lib.fillPath('no names', {}, 'tech-x'), 'no names');
+  assert.throws(() => lib.fillPath('/x/{nope}', { job: 'j1' }, 'tech-x'), { message: 'Unknown fixture {nope} in tech-x.' });
+});
+
+test('resolveText (E41): the language, then [[key]] labels from the locale', () => {
+  assert.equal(lib.resolveText({ en: 'a', ar: 'ب' }, 'ar', {}, 'tech-x'), 'ب');
+  assert.equal(lib.resolveText('[[priority.High]]', 'en', { priority: { High: 'High' } }, 'tech-x'), 'High');
+  assert.throws(() => lib.resolveText('[[a.b.c]]', 'en', {}, 'tech-x'), { message: 'Unknown label a.b.c in tech-x.' });
+  assert.throws(() => lib.resolveText('[[priority]]', 'en', { priority: { High: 'High' } }, 'tech-x'), { message: 'Unknown label priority in tech-x.' });
+  assert.equal(lib.resolveText(lib.fillPath('{part} [[x]]', { part: 'P-1' }, 'tech-x'), 'en', { x: 'X' }, 'tech-x'), 'P-1 X');
+  assert.equal(lib.resolveText('{email}', 'en', {}, 'tech-x'), '{email}');
+});
+
+test('boxesFor: CSS pixels to picture pixels from the crop corner (Review Focus 4)', () => {
+  const phone = { x: 0, y: 0, width: 360, height: 780 };
+  assert.deepEqual(lib.boxesFor({ 'tech.jobs.first': { x: 10, y: 20, width: 100, height: 40 } }, phone, 2), { 'tech.jobs.first': [20, 40, 200, 80] });
+  const main = { x: 260, y: 64, width: 1020, height: 736 };
+  assert.deepEqual(lib.boxesFor({ 'wo.save': { x: 300, y: 100, width: 80, height: 32 } }, main, 1), { 'wo.save': [40, 36, 80, 32] });
+  const region = { x: 476, y: 176, width: 168, height: 88 };
+  assert.deepEqual(lib.boxesFor({ 'wo.card': { x: 500, y: 200, width: 120, height: 40 } }, region, 1), { 'wo.card': [24, 24, 120, 40] });
+  assert.deepEqual(lib.boxesFor({ 'wo.half': { x: 1200, y: 700, width: 200, height: 200 } }, main, 1), { 'wo.half': [940, 636, 80, 100] });
+  assert.deepEqual(lib.boxesFor({ 'tech.x.y': { x: 10.4, y: 20.6, width: 99.5, height: 40.2 } }, phone, 2), { 'tech.x.y': [21, 41, 199, 81] });
+  assert.throws(() => lib.boxesFor({ 'wo.away': { x: 10, y: 10, width: 100, height: 40 } }, main, 1), { message: 'Anchor wo.away is outside the picture.' });
+});
+
+test('freeBand, clearOfBars, scrollIntoBand: the bars that stay on the screen (picture fix 1, M3 and S13)', () => {
+  // The phone: header and No-signal strip at the top (0–92), Pause / Finish bar (652–716) and tabs (716–780) at the bottom.
+  const band = lib.freeBand([{ y: 0, height: 92 }, { y: 652, height: 64 }, { y: 716, height: 64 }], 780);
+  assert.deepEqual(band, { top: 92, bottom: 652 });
+  assert.deepEqual(lib.freeBand([], 780), { top: 0, bottom: 780 });
+  // A box runs over the bottom bars: cut to the band, its x and width kept; one wholly under a bar has nothing left.
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 400, width: 336, height: 360 }, band), { x: 12, y: 400, width: 336, height: 252 });
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 40, width: 336, height: 100 }, band), { x: 12, y: 92, width: 336, height: 48 });
+  assert.deepEqual(lib.clearOfBars({ x: 12, y: 200, width: 336, height: 40 }, band), { x: 12, y: 200, width: 336, height: 40 });
+  assert.equal(lib.clearOfBars({ x: 12, y: 660, width: 336, height: 20 }, band), null);
+  // Scrolling: down past the bottom bar (M3: the range line under Pause / Finish), up from under the header, none when clear.
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 660, width: 300, height: 20 }, band), 36);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 60, width: 300, height: 20 }, band), -40);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 20 }, band), 0);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 20 }, band, 0), 0);
+  // Taller than the band: its top just below the header, never further.
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 300, width: 300, height: 900 }, band), 200);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: -200, width: 300, height: 900 }, band), -300);
+  assert.equal(lib.scrollIntoBand({ x: 0, y: 100, width: 300, height: 900 }, band), 0);
+});
+
+test('keepPlan (I2): add, keep on an equal raw sha, measure the same size, rewrite another size', () => {
+  const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
+  assert.equal(lib.keepPlan(undefined, old), 'add');
+  assert.equal(lib.keepPlan(old, { ...old }), 'keep');
+  assert.equal(lib.keepPlan(old, { ...old, raw: 'b'.repeat(64) }), 'measure');
+  assert.equal(lib.keepPlan(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }), 'rewrite');
+  // A measured picture without a ratio (it could not be compared) rewrites; keepDecision follows keepPlan otherwise.
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, null), 'rewrite');
+  assert.equal(lib.keepDecision(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }, 0), 'rewrite');
+});
+
+test('keepDecision: equal sha or < 0.2 % changed keeps the old picture', () => {
+  const old = { raw: 'a'.repeat(64), w: 720, h: 1560 };
+  assert.equal(lib.keepDecision(old, { ...old }, null), 'keep');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, 0.0019), 'keep');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, 0.002), 'rewrite');
+  assert.equal(lib.keepDecision(old, { raw: 'b'.repeat(64), w: 720, h: 1500 }, null), 'rewrite');
+  assert.equal(lib.keepDecision(old, { ...old, raw: 'b'.repeat(64) }, null), 'rewrite');
+  assert.equal(lib.keepDecision(undefined, old, null), 'add');
+});
+
+test('budgetCheck: a warning above 15 MB rewritten, a stop above 40 unless allowed, over above 20 MB in all', () => {
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 16, totalMB: 10, allowChurn: false }), { warn: true, stop: false, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: false }), { warn: true, stop: true, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 41, totalMB: 10, allowChurn: true }), { warn: true, stop: false, over: false });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 1, totalMB: 21, allowChurn: false }), { warn: false, stop: false, over: true });
+  assert.deepEqual(lib.budgetCheck({ rewrittenMB: 15, totalMB: 20, allowChurn: false }), { warn: false, stop: false, over: false });
+  assert.equal(lib.TOTAL_BUDGET_MB, 20);
+});
+
+test('requestRule (D14): the app, the recorded map hosts, everything else aborted', () => {
+  const hosts = ['https://tiles.openfreemap.org'];
+  assert.equal(lib.requestRule('http://localhost:8080/api/x', hosts), 'app');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/index-A1.js', hosts, 'script'), 'app');
+  assert.equal(lib.requestRule('https://tiles.openfreemap.org/planet/1/2/3.pbf', hosts), 'tile');
+  assert.equal(lib.requestRule('https://example.com/x', hosts), 'abort');
+  assert.equal(lib.requestRule('http://localhost:18089/api/x', hosts), 'abort');
+  assert.equal(lib.requestRule('https://tiles.openfreemap.org.evil.test/x', hosts), 'abort');
+  assert.equal(lib.requestRule('not a url', hosts), 'abort');
+  // Risk 1: the phone's background download of help pictures (fetch) is refused; a picture shown on a page (img) loads.
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'fetch'), 'abort');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'xhr'), 'abort');
+  assert.equal(lib.requestRule('http://localhost:8080/assets/help/job-AbC1.webp', hosts, 'image'), 'app');
+});
+
+test('redact replaces every secret, every time', () => {
+  const s = ['Pa55word-1Aa1!', 'other/secret+x'];
+  assert.equal(lib.redact('a Pa55word-1Aa1! b Pa55word-1Aa1! c other/secret+x', s), 'a [redacted] b [redacted] c [redacted]');
+  assert.equal(lib.redact(`url ?p=${encodeURIComponent('other/secret+x')}`, s), 'url ?p=[redacted]');
+  assert.equal(lib.redact('nothing here', ['', undefined, 'zz']), 'nothing here');
+  assert.equal(lib.redact(new Error('boom Pa55word-1Aa1!'), s), 'Error: boom [redacted]');
+});
+
+test('rgbaToY4m: the YUV4MPEG2 header and the right frame size', () => {
+  const rgba = new Uint8Array([255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255]);
+  const y4m = lib.rgbaToY4m(rgba, 2, 2, 3);
+  const header = 'YUV4MPEG2 W2 H2 F30:1 C420\n';
+  assert.equal(y4m.subarray(0, header.length).toString('latin1'), header);
+  assert.equal(y4m.length, header.length + 3 * ('FRAME\n'.length + 2 * 2 + 1 + 1));
+  const frame = y4m.subarray(header.length, header.length + 6 + 6);
+  assert.equal(frame.subarray(0, 6).toString('latin1'), 'FRAME\n');
+  assert.deepEqual([...frame.subarray(6, 10)], [235, 16, 16, 235]); // white and black luma (BT.601, studio range)
+  assert.deepEqual([...frame.subarray(10, 12)], [128, 128]); // grey: no colour
+  assert.throws(() => lib.rgbaToY4m(new Uint8Array(3 * 2 * 4), 3, 2, 1), /even/);
+});
+
+test('qrFrame: the code centred on white, whole modules', () => {
+  const modules = { size: 2, data: [1, 0, 0, 1] };
+  const px = lib.qrFrame(modules, 20, 10);
+  assert.equal(px.length, 20 * 10 * 4);
+  const at = (x, y) => px[(y * 20 + x) * 4];
+  assert.equal(at(0, 0), 255);
+  assert.equal(at(9, 4), 0); // the first module (dark): scale 1 at 10 px high (2 modules and a 4-module margin each side)
+  assert.equal(at(10, 4), 255);
+  assert.equal(at(10, 5), 0);
+});
+
+test('percentile: nearest rank', () => {
+  assert.equal(lib.percentile([5, 1, 4, 2, 3, 10, 9, 8, 7, 6], 50), 5);
+  assert.equal(lib.percentile([5, 1, 4, 2, 3, 10, 9, 8, 7, 6], 95), 10);
+  assert.equal(lib.percentile([3], 95), 3);
+  assert.ok(Number.isNaN(lib.percentile([], 50)));
+});
+
+test('fixtures: the order puts what a fixture names first, and refuses unknown or circular names', () => {
+  const fx = {
+    'site-cai': { lookup: '/api/sites', as: 'admin', where: { code: 'CAI' }, pick: 'first', field: 'id' },
+    'tech-x-wo': { create: '/api/work-orders', as: 'engineer', body: { siteId: '{site-cai}', assetId: '{asset-first}' }, then: [{ post: '/api/work-orders/{id}/assign', body: {} }], field: 'id' },
+    'asset-first': { lookup: '/api/assets/lookup?siteId={site-cai}', as: 'admin', pick: 'first', field: 'id' },
+    unused: { lookup: '/api/x', as: 'admin', pick: 'first', field: 'id' },
+  };
+  assert.deepEqual([...lib.fixtureRefs(fx['tech-x-wo'])].sort(), ['asset-first', 'site-cai']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['tech-x-wo'])), ['site-cai', 'asset-first', 'tech-x-wo']);
+  assert.throws(() => lib.fixtureOrder(fx, new Set(['nope'])), { message: 'Unknown fixture nope.' });
+  assert.throws(() => lib.fixtureOrder({ a: { lookup: '/x/{b}' }, b: { lookup: '/y/{a}' } }, new Set(['a'])), /circle/);
+  assert.throws(() => lib.fixtureOrder({ a: { lookup: '/x/{zz}' } }, new Set(['a'])), { message: 'Unknown fixture {zz} in a.' });
+});
+
+test('fixtures (I1): a then.put reference and a where reference are resolved first, even later in the file and not otherwise needed', () => {
+  const fx = {
+    'wo-x-order': {
+      create: '/api/work-orders', body: { title: 'x' },
+      then: [{ put: '/api/work-orders/{id}/assignee', body: { personId: '{z-tech}' } }, { post: '/api/work-orders/{id}/start', body: {} }],
+    },
+    'part-in-store': { lookup: '/api/parts', where: { storeId: '{z-store}', name: { en: '{z-name} bearing', ar: 'محمل {z-name}' } } },
+    'z-tech': { lookup: '/api/employees', where: { code: 'T001' } },
+    'z-store': { lookup: '/api/stores', where: { code: 'CAI-MAIN' } },
+    'z-name': { lookup: '/api/x', field: 'code' },
+  };
+  assert.deepEqual([...lib.fixtureRefs(fx['wo-x-order'])], ['z-tech']);
+  assert.deepEqual([...lib.fixtureRefs(fx['part-in-store'])].sort(), ['z-name', 'z-store']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['wo-x-order'])), ['z-tech', 'wo-x-order']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['part-in-store'])), ['z-store', 'z-name', 'part-in-store']);
+  assert.deepEqual(lib.fixtureOrder(fx, new Set(['part-in-store', 'wo-x-order'])), ['z-tech', 'wo-x-order', 'z-store', 'z-name', 'part-in-store']);
+  // then steps: {id} is the new record, other names are fixtures, bilingual bodies by language.
+  const calls = lib.thenCalls({ then: [{ put: '/api/work-orders/{id}/assignee', body: { personId: '{z-tech}', note: { en: 'Hi', ar: 'أهلا' } } }, { post: '/api/work-orders/{id}/start' }] }, 'ar', { 'z-tech': 'p7' }, 'w1', 'wo-x-order');
+  assert.deepEqual(calls, [
+    { method: 'PUT', path: '/api/work-orders/w1/assignee', body: { personId: 'p7', note: 'أهلا' } },
+    { method: 'POST', path: '/api/work-orders/w1/start', body: {} },
+  ]);
+  assert.throws(() => lib.thenCalls({ then: [{ body: {} }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: each "then" needs "post" or "put", not both.' });
+  assert.throws(() => lib.thenCalls({ then: [{ put: '/a/{nope}' }] }, 'en', {}, 'w1', 'f'), { message: 'Unknown fixture {nope} in f.' });
+});
+
+test('fixtures (Task 15): a then step may send a multipart form, its files canned and its other fields filled', () => {
+  const spec = { then: [{ post: '/api/permits/{id}/issue', form: { answers: ['Yes', 'No'], note: { en: 'By {z-tech}', ar: 'من {z-tech}' }, validTo: '2026-05-12T15:00:00Z', issuer: { file: 'signature' } } }] };
+  assert.deepEqual([...lib.fixtureRefs(spec)], ['z-tech']);
+  const [call] = lib.thenCalls(spec, 'ar', { 'z-tech': 'p7' }, 'pm1', 'tech-x-permit');
+  assert.deepEqual(call, {
+    method: 'POST', path: '/api/permits/pm1/issue',
+    form: { answers: '["Yes","No"]', note: 'من p7', validTo: '2026-05-12T15:00:00Z', issuer: { file: 'signature' } },
+  });
+  const parts = lib.multipartOf(call.form);
+  assert.equal(parts.answers, '["Yes","No"]');
+  assert.equal(parts.issuer.name, 'signature.png');
+  assert.equal(parts.issuer.mimeType, 'image/png');
+  assert.deepEqual([...parts.issuer.buffer.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.throws(() => lib.thenCalls({ then: [{ post: '/a/{id}', body: {}, form: {} }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: a "then" step sends a body or a form, not both.' });
+  assert.throws(() => lib.thenCalls({ then: [{ post: '/a/{id}', form: { photo: { file: 'photo' } } }] }, 'en', {}, 'w1', 'f'), { message: 'Fixture f: form field photo names no known file (signature).' });
+});
+
+test('lookupValue (I1): where is filled before matching, plain and bilingual', () => {
+  const parts = { items: [
+    { id: 'p1', storeId: 's1', name: 'Pump bearing', nameAr: 'محمل المضخة' },
+    { id: 'p2', storeId: 's2', name: 'Pump bearing', nameAr: 'محمل المضخة' },
+    { id: 'p3', storeId: 's2', name: 'Fan belt', nameAr: 'سير المروحة' },
+  ] };
+  const values = { 'z-store': 's2', 'z-other': 's1', 'z-name': 'Pump' };
+  assert.equal(lib.lookupValue(parts, { where: { storeId: '{z-store}' } }, 'en', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue(parts, { where: { storeId: { ne: '{z-other}' } } }, 'en', values, 'f'), 'p2');
+  // A bilingual where value: each organization's language picks its side (the API answers an Arabic organization in Arabic).
+  const arParts = { items: parts.items.map((p) => ({ ...p, name: p.nameAr })) };
+  const bi = { where: { storeId: '{z-store}', name: { en: 'Fan belt', ar: 'سير المروحة' } } };
+  assert.equal(lib.lookupValue(parts, bi, 'en', values, 'f'), 'p3');
+  assert.equal(lib.lookupValue(arParts, bi, 'ar', values, 'f'), 'p3');
+  assert.throws(() => lib.lookupValue(parts, bi, 'ar', values, 'f'), { message: 'Fixture f: no record matches.' });
+  assert.equal(lib.lookupValue(arParts, { where: { name: { en: '{z-name} bearing', ar: 'محمل المضخة' } }, field: { en: 'name', ar: 'nameAr' } }, 'ar', values, 'f'), 'محمل المضخة');
+  assert.equal(lib.lookupValue(parts, { where: { nameAr: { en: 'unused', ar: 'محمل المضخة' }, storeId: { ne: '{z-other}' } } }, 'ar', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue(parts, { where: { name: '{z-name} bearing' }, pick: 2 }, 'en', values, 'f'), 'p2');
+  assert.equal(lib.lookupValue({ jobs: [{ id: 'j2', number: 'WO-2' }, { id: 'j1', number: 'WO-1' }] }, { in: 'jobs', sort: 'number' }, 'en', {}, 'f'), 'j1');
+  assert.throws(() => lib.lookupValue(parts, { where: { storeId: '{z-nope}' } }, 'en', values, 'f'), { message: 'Unknown fixture {z-nope} in f.' });
+});
+
+test('ownFixtureProblems (M8): a guide that changes data names only its own <guide-id>-* fixtures', () => {
+  const claims = [
+    { guide: 'tech-close-job', fixtures: ['tech-close-job-wo', 'site-cai'], mutating: true },
+    { guide: 'tech-read', fixtures: ['site-cai', 'asset-first'], mutating: false },
+    { guide: 'tech-x', fixtures: ['tech-xy-wo', 'tech-x-wo', 'tech-x-wo'], mutating: true },
+  ];
+  assert.deepEqual(lib.ownFixtureProblems(claims), [
+    'tech-close-job changes data, so it uses fixtures of its own (tech-close-job-…), not site-cai.',
+    'tech-x changes data, so it uses fixtures of its own (tech-x-…), not tech-xy-wo.',
+  ]);
+  assert.deepEqual(lib.ownFixtureProblems([{ guide: 'tech-x', fixtures: ['tech-x-wo'], mutating: true }]), []);
+});
+
+test('fixtures: list, pick, where, sort and the bilingual field (E41)', () => {
+  assert.deepEqual(lib.listOf([1, 2]), [1, 2]);
+  assert.deepEqual(lib.listOf({ items: [3], total: 1 }), [3]);
+  assert.deepEqual(lib.listOf({ jobs: [4] }, 'jobs'), [4]);
+  assert.throws(() => lib.listOf({ x: 1 }), /not a list/);
+  const list = [{ id: 'a', code: 'ALX', onHand: 0, number: 'WO-00010' }, { id: 'b', code: 'CAI', onHand: 2, number: 'WO-00002' }, { id: 'c', code: 'DXB', onHand: 5, number: 'WO-00003' }];
+  assert.equal(lib.pickRecord(list, { pick: 'first' }, 'f').id, 'a');
+  assert.equal(lib.pickRecord(list, { pick: 2 }, 'f').id, 'b');
+  assert.equal(lib.pickRecord(list, { where: { code: 'CAI' } }, 'f').id, 'b');
+  assert.equal(lib.pickRecord(list, { where: { onHand: { gt: 2 } } }, 'f').id, 'c');
+  assert.equal(lib.pickRecord(list, { sort: 'number' }, 'f').id, 'b');
+  assert.throws(() => lib.pickRecord(list, { where: { code: 'ZZZ' } }, 'f'), { message: 'Fixture f: no record matches.' });
+  assert.throws(() => lib.pickRecord(list, { pick: 4 }, 'f'), { message: 'Fixture f: record 4 asked for, 3 found.' });
+  const asset = { id: 'x', name: 'Centrifugal Pump', nameAr: 'مضخة طرد مركزي', code: 'P-1' };
+  const bi = { en: 'name', ar: 'nameAr' };
+  assert.equal(lib.fieldValue(asset, bi, 'ar', 'f'), 'مضخة طرد مركزي');
+  assert.equal(lib.fieldValue(asset, bi, 'en', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue({ ...asset, nameAr: '' }, bi, 'ar', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue({ ...asset, nameAr: null }, bi, 'ar', 'f'), 'Centrifugal Pump');
+  assert.equal(lib.fieldValue(asset, undefined, 'en', 'f'), 'x');
+  assert.throws(() => lib.fieldValue(asset, 'missing', 'en', 'f'), { message: 'Fixture f: the record has no missing.' });
+});
+
+test('fillValue: bilingual strings by language, {name} everywhere, other values untouched', () => {
+  const body = { title: { en: 'Noisy pump', ar: 'مضخة مزعجة' }, siteId: '{site}', n: 2, tags: ['{site}', { en: 'a', ar: 'ب' }], due: null, ok: true };
+  assert.deepEqual(lib.fillValue(body, 'ar', { site: 's1' }, 'f'), { title: 'مضخة مزعجة', siteId: 's1', n: 2, tags: ['s1', 'ب'], due: null, ok: true });
+  assert.throws(() => lib.fillValue({ a: '{x}' }, 'en', {}, 'f'), { message: 'Unknown fixture {x} in f.' });
+});
+
+test('crops: rounded out to whole CSS pixels inside the viewport, padded regions', () => {
+  const vp = { width: 1280, height: 800 };
+  assert.deepEqual(lib.roundCrop({ x: 259.5, y: 63.6, width: 1020.2, height: 900 }, vp), { x: 259, y: 63, width: 1021, height: 737 });
+  assert.deepEqual(lib.roundCrop(lib.padRect({ x: 10, y: 10, width: 100, height: 50 }, 24), vp), { x: 0, y: 0, width: 134, height: 84 });
+  assert.throws(() => lib.roundCrop({ x: 1300, y: 0, width: 10, height: 10 }, vp), /outside the screen/);
+  assert.equal(lib.cropName({ id: 'a', do: [] }, 'phone'), 'page');
+  assert.equal(lib.cropName({ id: 'a', do: [] }, 'desktop'), 'main');
+  assert.equal(lib.cropName({ id: 'a', do: [], crop: 'region:wo.card' }, 'desktop'), 'region:wo.card');
+});
+
+test('stepAnchors: the anchors a shot must show, with their step numbers', () => {
+  const guide = { id: 'tech-x', steps: [{ shot: 'list', anchor: 'tech.jobs.first' }, { shot: 'list' }, { shot: null, noShot: 'not possible here' }, { shot: 'job', anchor: 'tech.job.start' }, { shot: 'list', anchor: 'tech.jobs.first' }] };
+  assert.deepEqual(lib.stepAnchors(guide, 'list'), [{ step: 1, anchor: 'tech.jobs.first' }, { step: 5, anchor: 'tech.jobs.first' }]);
+  assert.deepEqual(lib.stepAnchors(guide, 'job'), [{ step: 4, anchor: 'tech.job.start' }]);
+});
+
+test('manifests: file names, sorted text, and what a run deletes', () => {
+  assert.equal(lib.shotFile('phone', 'tech-x', 'list'), 'phone/tech-x/list.webp');
+  const e = (f) => ({ file: f, w: 1, h: 1, scale: 1, boxes: {}, raw: 'a'.repeat(64) });
+  const text = lib.manifestText({ version: '0.43.0', frozenAt: lib.FROZEN_AT, shots: { 'tech-b/x': e('phone/tech-b/x.webp'), 'tech-a/y': e('phone/tech-a/y.webp') } });
+  assert.ok(text.endsWith('}\n'));
+  assert.ok(text.indexOf('tech-a/y') < text.indexOf('tech-b/x'));
+  assert.deepEqual(JSON.parse(text).version, '0.43.0');
+  const old = { 'tech-a/y': e(''), 'tech-a/gone': e(''), 'tech-b/x': e(''), 'tech-c/z': e('') };
+  const made = new Set(['tech-a/y', 'tech-b/x']);
+  assert.deepEqual(lib.staleKeys(old, made, null), ['tech-a/gone', 'tech-c/z']);
+  assert.deepEqual(lib.staleKeys(old, made, ['tech-a']), ['tech-a/gone']);
+});
+
+test('planLanguage (M1): a full run sweeps every unnamed file; --only removes only its own; nothing in use is deleted', () => {
+  const e = (f) => ({ file: f, w: 1, h: 1, scale: 1, boxes: {}, raw: f });
+  const r = (f, decision, bytes, replaces = null) => ({ entry: e(f), decision, bytes, replaces });
+  const old = { 'tech-a/x': e('phone/tech-a/x.webp'), 'tech-a/gone': e('phone/tech-a/gone.webp'), 'tech-b/y': e('phone/tech-b/y.webp') };
+  const onDisk = { 'phone/tech-a/x.webp': 10, 'phone/tech-a/gone.webp': 7, 'phone/tech-b/y.webp': 30, 'phone/orphan/z.webp': 5 };
+
+  // A full run: tech-b was not captured (its guide is gone), the orphan is swept, the stale manifest key without a file is not "deleted".
+  const full = lib.planLanguage({
+    old: { ...old, 'tech-c/nofile': e('phone/tech-c/nofile.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'keep', 10)], ['tech-d/new', r('phone/tech-d/new.webp', 'add', 20)]]),
+    only: null, onDisk,
+  });
+  assert.deepEqual(Object.keys(full.shots).sort(), ['tech-a/x', 'tech-d/new']);
+  assert.deepEqual(full.remove, ['phone/orphan/z.webp', 'phone/tech-a/gone.webp', 'phone/tech-b/y.webp']);
+  assert.deepEqual([full.kept, full.added, full.rewritten, full.writtenBytes, full.totalBytes], [1, 1, 0, 20, 30]);
+
+  // --only tech-a: tech-a/gone is stale and removed; tech-b and the orphan stay; tech-b's file counts in the total.
+  const only = lib.planLanguage({ old, results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'rewrite', 15)]]), only: ['tech-a'], onDisk });
+  assert.deepEqual(Object.keys(only.shots).sort(), ['tech-a/x', 'tech-b/y']);
+  assert.equal(only.shots['tech-b/y'], old['tech-b/y']);
+  assert.deepEqual(only.remove, ['phone/tech-a/gone.webp']);
+  assert.deepEqual([only.kept, only.added, only.rewritten, only.writtenBytes, only.totalBytes], [0, 0, 1, 15, 45]);
+
+  // A picture that moved (desktop → phone) deletes the file it moved from, unless another shot still names that file.
+  const moved = lib.planLanguage({
+    old: { 'tech-a/x': e('desktop/tech-a/x.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'add', 12, 'desktop/tech-a/x.webp')]]),
+    only: ['tech-a'], onDisk: { 'desktop/tech-a/x.webp': 9 },
+  });
+  assert.deepEqual(moved.remove, ['desktop/tech-a/x.webp']);
+  const shared = lib.planLanguage({
+    old: { 'tech-a/x': e('desktop/tech-a/x.webp'), 'tech-b/y': e('desktop/tech-a/x.webp') },
+    results: new Map([['tech-a/x', r('phone/tech-a/x.webp', 'add', 12, 'desktop/tech-a/x.webp')]]),
+    only: ['tech-a'], onDisk: { 'desktop/tech-a/x.webp': 9 },
+  });
+  assert.deepEqual(shared.remove, []);
+});
+
+test('map tiles: recorded paths, content types and the tiles a view needs', () => {
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/styles/liberty'), 'tiles.openfreemap.org/styles/liberty.body');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/planet/2025/14/9614/6804.pbf?x=1'), 'tiles.openfreemap.org/planet/2025/14/9614/6804.pbf');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf'), 'tiles.openfreemap.org/fonts/Noto%20Sans%20Regular/0-255.pbf');
+  assert.equal(lib.tilePath('https://tiles.openfreemap.org/'), 'tiles.openfreemap.org/index.body');
+  assert.equal(lib.tilePath('https://a.test/x/%2e%2e/y'), 'a.test/y.body'); // the URL parser has already removed the dot segments
+  assert.equal(lib.tilePath('data:text/plain,x'), null);
+  assert.equal(lib.tilePath('not a url'), null);
+  assert.equal(lib.contentTypeFor('h/a/b.pbf', 0x1a), 'application/x-protobuf');
+  assert.equal(lib.contentTypeFor('h/s/sprite@2x.png', 0x89), 'image/png');
+  assert.equal(lib.contentTypeFor('h/s/sprite.json', 0x7b), 'application/json');
+  assert.equal(lib.contentTypeFor('h/styles/liberty.body', 0x7b), 'application/json');
+  assert.equal(lib.contentTypeFor('h/x.body', 0x00), 'application/octet-stream');
+  const [x, y] = lib.lonLatToTile(31.2357, 30.0444, 14);
+  assert.equal(Math.floor(x), 9613);
+  assert.equal(Math.floor(y), 6757);
+  const r = lib.tileRange({ lon: 31.2357, lat: 30.0444, zoom: 16, w: 1280, h: 800 }, 14, 1);
+  assert.deepEqual(r, { z: 14, x0: 9612, x1: 9614, y0: 6756, y1: 6758 });
+  const z = lib.fitZoom({ west: 29.9187, south: 25.2048, east: 55.2708, north: 31.2001 }, 1280, 800, 40);
+  assert.ok(z > 4.5 && z < 5.5, `fit zoom ${z}`);
+});
+
+test('the capture page setup: the CSS and the storage guard (risk 1)', () => {
+  for (const rule of ['transition: none', 'animation: none', 'caret-color: transparent', '.mantine-Notifications-root', '[data-help-mask]', 'scrollbar-width: none'])
+    assert.ok(lib.CAPTURE_CSS.includes(rule), rule);
+  class FakeStorage {
+    constructor() { this.m = new Map(); }
+    setItem(k, v) { this.m.set(k, String(v)); }
+  }
+  const ctx = { Storage: FakeStorage };
+  vm.runInNewContext(lib.captureInitSource(), ctx);
+  const s = new FakeStorage();
+  s.setItem('cmx.help.offline.en', '{"have":1,"total":1,"bytes":1}');
+  s.setItem('cmx.help.offline.ar', 'x');
+  s.setItem('cmx.help.seen', '0.43.0');
+  assert.deepEqual([...s.m.keys()], ['cmx.help.seen']);
+});
+
+test('a new browser starts in the guide language, and a language chosen later stays (M2)', () => {
+  const store = () => {
+    const m = new Map();
+    return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+  };
+  const fresh = store();
+  vm.runInNewContext(lib.languageInitSource('ar'), { localStorage: fresh });
+  assert.equal(fresh.m.get('cmx.language'), 'ar');
+  const switched = store();
+  switched.setItem('cmx.language', 'en');
+  vm.runInNewContext(lib.languageInitSource('ar'), { localStorage: switched });
+  assert.equal(switched.m.get('cmx.language'), 'en', 'a language already on the device is kept');
+  vm.runInNewContext(lib.languageInitSource('en'), {}); // no storage: nothing to do
+  assert.throws(() => lib.languageInitSource('fr'), /unknown language fr/);
+});
+
+test('the camera tracker counts the streams a page opens and stops', async () => {
+  const track = () => ({ stops: 0, stop() { this.stops += 1; } });
+  const streams = [];
+  const navigator = { mediaDevices: { async getUserMedia() { const s = { tracks: [track(), track()], getTracks() { return this.tracks; } }; streams.push(s); return s; } } };
+  const ctx = { navigator };
+  vm.runInNewContext(lib.cameraTrackerSource(), ctx);
+  const state = vm.runInNewContext('__cmxCamera', ctx);
+  assert.deepEqual({ ...state }, { opened: 0, live: 0 });
+  const s = await navigator.mediaDevices.getUserMedia({ video: true });
+  assert.deepEqual({ ...state }, { opened: 1, live: 1 });
+  s.getTracks()[0].stop();
+  assert.equal(state.live, 1, 'one track still runs');
+  s.getTracks()[1].stop();
+  s.getTracks()[1].stop(); // a second stop counts once
+  assert.deepEqual({ ...state }, { opened: 1, live: 0 });
+  assert.equal(streams[0].tracks[1].stops, 2, 'the real stop still runs');
+  vm.runInNewContext(lib.cameraTrackerSource(), { navigator: {} }); // no camera API: nothing to do
+});
+
+test('users and the Store keeper role', () => {
+  assert.deepEqual(Object.keys(lib.USERS), ['admin', 'engineer', 'technician', 'storekeeper', 'requester']);
+  assert.equal(lib.USERS.technician.name, 'Ahmed Hassan');
+  assert.equal(lib.USERS.technician.person.code, 'T001');
+  assert.equal(lib.emailFor('storekeeper', 'ar-2'), 'karim.saleh@ar-2.demo-suit.test');
+  const tech = ['dashboard.view', 'requests.create', 'workorders.view', 'workorders.create', 'workorders.execute', 'inventory.view', 'inventory.transact'];
+  assert.deepEqual(lib.storeKeeperPermissions(tech), ['dashboard.view', 'inventory.transact', 'inventory.view', 'purchasing.receive', 'workorders.view']);
+  assert.deepEqual(lib.ORGS, ['en-1', 'en-2', 'ar-1', 'ar-2']);
+  assert.equal(lib.orgLang('ar-2'), 'ar');
+});
+
+test('signaturePath: a fixed stroke inside the pad', () => {
+  const pts = lib.signaturePath({ x: 10, y: 20, width: 200, height: 100 });
+  assert.ok(pts.length >= 8);
+  for (const p of pts) assert.ok(p.x > 10 && p.x < 210 && p.y > 20 && p.y < 120);
+  assert.deepEqual(lib.signaturePath({ x: 10, y: 20, width: 200, height: 100 }), pts);
+});
+
+test('source check: help-shots.sh never shows SA_PASSWORD, capture.mjs prints only through redact', () => {
+  const sh = source('../help-shots.sh');
+  assert.doesNotMatch(sh, /^\s*set\s+-[a-wyz]*x/m, 'no set -x');
+  assert.doesNotMatch(sh, /^\s*set\s+-o\s+xtrace/m, 'no set -o xtrace');
+  for (const line of sh.split('\n').filter((l) => l.includes('SA_PASSWORD'))) {
+    assert.doesNotMatch(line, /\becho\b|\bprintf\b|>|\btee\b|\bcat\b/, `SA_PASSWORD line: ${line}`);
+  }
+  assert.match(sh, /openssl rand -hex 16/);
+  assert.match(sh, /^export COMPOSE_PROJECT_NAME=cmx-help SQL_PORT=14339 APP_PORT=18089 MAIL_UI_PORT=18029$/m);
+  // capture.mjs prints in exactly one way: console.log or console.error of lib.redact(text, SECRETS), inside its say() and fail() helpers;
+  // no call of those helpers names a password.
+  const cap = source('./capture.mjs');
+  const calls = cap.match(/console\.\w+\([^\n]*/g) ?? [];
+  assert.ok(calls.length > 0);
+  for (const c of calls) assert.match(c, /^console\.(log|error)\(lib\.redact\(text, SECRETS\)\)/, c);
+  assert.doesNotMatch(cap, /\b(say|fail)\([^;\n]*\b(passwords?|SA_PASSWORD)\b/);
+  assert.doesNotMatch(cap, /process\.(stdout|stderr)\.write/);
+  // M2: Node's own report of an unhandled failure would print an unredacted stack; both go through fail().
+  assert.match(cap, /^process\.on\('unhandledRejection', \(e\) => fail\(\.\.\.failure\(e\)\)\);$/m);
+  assert.match(cap, /^process\.on\('uncaughtException', \(e\) => fail\(\.\.\.failure\(e\)\)\);$/m);
+  for (const file of ['./record-tiles.mjs']) assert.doesNotMatch(source(file), /password|SA_PASSWORD/i);
+});
+
+test('passwordFillProblem (M4): {password} goes only into a password field', () => {
+  assert.equal(lib.passwordFillProblem('{password}', 'password'), null);
+  assert.equal(lib.passwordFillProblem('{password}', 'text'), '{password} goes only into a password field; this field is text.');
+  assert.equal(lib.passwordFillProblem({ en: 'x', ar: '{password}' }, 'textarea'), '{password} goes only into a password field; this field is textarea.');
+  assert.equal(lib.passwordFillProblem('{email}', 'email'), null);
+  assert.equal(lib.passwordFillProblem('Pump {passwordless}', 'text'), null);
+  assert.equal(lib.passwordFillProblem('', 'text'), null);
+});
+
+test('pageErrorMessage (M3): the label and the first error, with a count of the rest', () => {
+  assert.equal(lib.pageErrorMessage('tech-x shot list, action 2 (click a)', []), null);
+  assert.equal(lib.pageErrorMessage('tech-x shot list', ['Failed to fetch dynamically imported module']), 'tech-x shot list: the page failed: Failed to fetch dynamically imported module');
+  assert.equal(lib.pageErrorMessage('tech-x shot list', ['a', 'b', 'c']), 'tech-x shot list: the page failed: a (and 2 more)');
+});
+
+test('addressedTo (0.43.0): only a message to the exact address, case aside; a looser search match is never taken', () => {
+  const to = (...addresses) => ({ ID: 'm1', To: addresses.map((Address) => ({ Name: '', Address })) });
+  const email = lib.emailFor('admin', 'en-1');
+  assert.equal(lib.addressedTo(to(email), email), true);
+  assert.equal(lib.addressedTo(to(email.toUpperCase()), email), true);
+  assert.equal(lib.addressedTo(to('someone@other.test', email), email), true);
+  // What Mailpit's `to:` search also finds: an address that contains this one, or one this one contains.
+  assert.equal(lib.addressedTo(to(`x.${email}`), email), false);
+  assert.equal(lib.addressedTo(to(`${email}.other`), email), false);
+  assert.equal(lib.addressedTo(to(email.slice(1)), email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1', Cc: [{ Name: '', Address: email }], To: [] }, email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1', To: null }, email), false);
+  assert.equal(lib.addressedTo({ ID: 'm1' }, email), false);
+  assert.equal(lib.addressedTo(to(''), ''), false);
+  // The runner reads only such messages for the sign-up link.
+  assert.match(source('./capture.mjs'), /\.filter\(\(s\) => lib\.addressedTo\(s, email\)\)/);
+});
+
+test('map files (T3): one recorded style path, the same in the library, help-shots.sh, compose.yml and capture.mjs', () => {
+  assert.equal(lib.mapStyleFile(), 'tiles.openfreemap.org/styles/liberty.body');
+  assert.equal(lib.MAP_FILES_MISSING, 'Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header).');
+  const sh = source('../help-shots.sh');
+  assert.ok(sh.includes(`"$ROOT/scripts/help-shots/tiles/${lib.mapStyleFile()}"`), 'help-shots.sh checks the recorded style');
+  assert.ok(sh.includes(`echo "${lib.MAP_FILES_MISSING}" >&2`), 'help-shots.sh gives the message');
+  assert.ok(sh.indexOf(lib.mapStyleFile()) < sh.indexOf('docker build'), 'the check comes before anything is built');
+  assert.match(source('./compose.yml'), new RegExp(`^\\s+Maps__StyleUrl: ${lib.MAP_STYLE_URL}$`, 'm'));
+  assert.match(source('./capture.mjs'), /existsSync\(join\(SRC, 'tiles', lib\.mapStyleFile\(\)\)\)\) throw new RunError\(lib\.MAP_FILES_MISSING\)/);
+  assert.match(source('./record-tiles.mjs'), /const STYLE_URL = lib\.MAP_STYLE_URL;/);
+  // T1: the recorded files stay out of git, the folder's .gitkeep stays in; T2: the app image's context leaves the capture out.
+  const gitignore = source('../../.gitignore');
+  assert.match(gitignore, /^scripts\/help-shots\/tiles\/\*$/m);
+  assert.match(gitignore, /^!scripts\/help-shots\/tiles\/\.gitkeep$/m);
+  assert.match(source('../../.dockerignore'), /^scripts\/help-shots$/m);
+});
+
+test('the capture image and container (M5, M6): only the package files in the build context, and every variable read is set', () => {
+  const ignore = source('./.dockerignore').split('\n').filter((l) => l && !l.startsWith('#'));
+  assert.deepEqual(ignore, ['*', '!package*.json']);
+  const copies = [...source('./Dockerfile').matchAll(/^COPY\s+(.+)\s+\S+$/gm)].flatMap((m) => m[1].split(/\s+/));
+  assert.deepEqual(copies, ['package.json', 'package-lock.json']);
+  // The capture service's environment and what capture.mjs reads from process.env are the same set.
+  const compose = source('./compose.yml');
+  const env = compose.slice(compose.lastIndexOf('\n  capture:')).split(/\n    environment:\n/)[1];
+  const set = [...env.matchAll(/^ {6}([A-Z_]+):/gm)].map((m) => m[1]).sort();
+  const read = [...new Set([...source('./capture.mjs').matchAll(/process\.env\.([A-Z_]+)/g)].map((m) => m[1]))].sort();
+  assert.deepEqual(set, read);
+});

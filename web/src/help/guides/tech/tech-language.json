@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "id": "tech-language",
+  "kind": "task",
+  "device": "phone",
+  "module": "tech",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech/sync"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Switch the app to Arabic or English", "ar": "غيّر لغة التطبيق إلى العربية أو الإنجليزية" },
+  "summary": {
+    "en": "Read CMX in the language you know best. The app changes at once and keeps your choice on every device.",
+    "ar": "اختر اللغة التي تقرؤها بسهولة، فيتغير التطبيق فورًا ويحتفظ باختيارك على كل أجهزتك."
+  },
+  "keywords": {
+    "en": ["language", "arabic", "english", "translate", "right to left", "switch language", "change language"],
+    "ar": ["اللغة", "العربية", "الإنجليزية", "عربي", "انجليزي", "تغيير اللغة", "ترجمة"]
+  },
+  "steps": [
+    { "shot": "sync", "anchor": "tech.nav.sync",
+      "text": { "en": "Tap **[[tech.sync]]** at the bottom.",
+                "ar": "اضغط **[[tech.sync]]** أسفل الشاشة." } },
+    { "shot": "sync", "anchor": "tech.sync.language",
+      "text": { "en": "Tap the language you want next to **[[common.language]]**. It shows only when you have signal.",
+                "ar": "اضغط اللغة التي تريدها بجوار **[[common.language]]**، ولا يظهر هذا الخيار إلا عند وجود اتصال." } },
+    { "shot": null, "noShot": "The capture does not press the switch, so its language stays the same.",
+      "text": { "en": "The app changes at once, and your jobs refresh in the new language. Your account keeps the choice on every device.",
+                "ar": "يتغير التطبيق فورًا، وتظهر أعمالك باللغة الجديدة، ويحتفظ حسابك باختيارك على كل أجهزتك." } }
+  ],
+  "related": ["tech-offline", "tech-two-step", "tech-help"],
+  "capture": {
+    "user": "technician",
+    "start": "/tech/sync",
+    "shots": [
+      { "id": "sync", "do": [["wait", "tech.sync.language"]] }
+    ]
+  }
+}

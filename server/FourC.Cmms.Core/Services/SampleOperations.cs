@@ -76,15 +76,16 @@ public static class SampleOperations
         var start = today.AddDays(-364);
         var sites = await db.Sites.AsNoTracking().OrderBy(s => s.Code).ToListAsync(ct);
         if (sites.Count == 0) return new { skipped = true };
+        // Assets, failure codes and employees are read in a fixed order, so the same seed picks the same records every time (help pictures repeat).
         // Assets without a category are treated as mechanical.
-        var assets = await db.Assets.AsNoTracking().Where(a => a.Status != AssetStatus.Disposed).Select(a => new { a.Id, a.SiteId, a.LocationId, a.Name, Cat = a.Category!.Code ?? "", a.Criticality }).ToListAsync(ct);
+        var assets = await db.Assets.AsNoTracking().Where(a => a.Status != AssetStatus.Disposed).OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).Select(a => new { a.Id, a.SiteId, a.LocationId, a.Name, Cat = a.Category!.Code ?? "", a.Criticality }).ToListAsync(ct);
         if (assets.Count == 0) return new { skipped = true };
         var trades = await db.Trades.AsNoTracking().ToDictionaryAsync(t => t.Code, t => t.Id, ct);
-        var failures = await db.FailureCodes.AsNoTracking().ToListAsync(ct);
+        var failures = await db.FailureCodes.AsNoTracking().OrderBy(f => f.Code).ThenBy(f => f.Id).ToListAsync(ct);
         Guid? Trade(string cat) => trades.GetValueOrDefault(cat switch { "HVAC" => "HVAC", "ELEC" or "FIRE" or "IT" => "ELEC", "PLMB" => "PLMB", _ => "MECH" }) is var g && g != Guid.Empty ? g : null;
 
         // ---- people
-        var employees = await db.Employees.Where(e => e.IsActive).ToListAsync(ct);
+        var employees = await db.Employees.Where(e => e.IsActive).OrderBy(e => e.Code).ThenBy(e => e.Id).ToListAsync(ct);
         if (employees.Count < 4)
         {
             var people = new (string Name, string Trade, decimal Rate, bool Contractor, string? Company)[]

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "tech-complete",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Complete a job and record the cause", "ar": "أكمل العمل وسجّل سبب العطل" },
+  "summary": {
+    "en": "Say what you did, why it failed and which failure code fits, then complete the job on the phone.",
+    "ar": "اذكر ما فعلته وسبب العطل ورمز العطل المناسب، ثم أكمل العمل من الهاتف."
+  },
+  "keywords": {
+    "en": ["complete", "finish", "close job", "done", "work done", "cause", "failure code", "symptom", "remedy", "completion"],
+    "ar": ["إكمال", "إنهاء العمل", "إغلاق العمل", "تم", "العمل المنجز", "السبب", "رمز العطل", "العَرَض", "المعالجة", "خلصت الشغلانة"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.finish",
+      "text": { "en": "Tap **[[tech.finishJob]]** at the bottom of the job when the work is done.",
+                "ar": "اضغط **[[tech.finishJob]]** أسفل الشاشة عند الانتهاء." } },
+    { "shot": "sheet", "anchor": "tech.complete.work-done",
+      "text": { "en": "Write what you found and what you did under **[[tech.workDone]]**.",
+                "ar": "اكتب ما وجدته وما فعلته في خانة **[[tech.workDone]]**." } },
+    { "shot": "sheet", "anchor": "tech.complete.cause",
+      "text": { "en": "Write why it failed under **[[tech.cause]]**.",
+                "ar": "اكتب سبب العطل في خانة **[[tech.cause]]**." } },
+    { "shot": "sheet", "anchor": "tech.complete.code",
+      "text": { "en": "Choose the failure code under **[[tech.failureCode]]**. Add **[[codes.symptom]]** and **[[codes.remedy]]** codes if your organization uses them.",
+                "ar": "اختر رمز العطل من قائمة **[[tech.failureCode]]**، وأضف رمزَي **[[codes.symptom]]** و**[[codes.remedy]]** إن كانت مؤسستك تستخدمهما." } },
+    { "shot": "ready", "anchor": "tech.complete.send",
+      "text": { "en": "Tap **[[tech.complete]]** at the bottom of the sheet. If it is grey, the orange box above it says what is missing.",
+                "ar": "اضغط **[[tech.complete]]** أسفل النموذج، وإن كان الزر رماديًا فالمربع البرتقالي فوقه يذكر ما ينقص." } },
+    { "shot": "sent", "anchor": "tech.nav.jobs", "note": "info",
+      "text": { "en": "You are back on **[[tech.myJobs]]**. The completed job is saved on the phone and syncs later.",
+                "ar": "تعود إلى **[[tech.myJobs]]**، ويُحفظ العمل المكتمل على الهاتف ويُرسل لاحقًا." } }
+  ],
+  "related": ["tech-sign-off", "tech-ai-fill", "tech-downtime", "tech-hours", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-complete-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.finish"]] },
+      { "id": "sheet", "do": [
+        ["click", "tech.job.finish"],
+        ["fill", "tech.complete.work-done", {
+          "en": "Found a cracked air hose at the compressor outlet. Replaced the hose and tightened the clamps. No leak after 10 minutes.",
+          "ar": "وجدت خرطوم هواء مشقوقًا عند مخرج الضاغط، فاستبدلته وأحكمت المشابك. لا تسريب بعد 10 دقائق."
+        }],
+        ["fill", "tech.complete.cause", { "en": "The hose had cracked from age and heat.", "ar": "تشقق الخرطوم بسبب قِدمه والحرارة." }],
+        ["select", "tech.complete.code", "WEAR · Wear and tear"]
+      ] },
+      { "id": "ready", "do": [["scroll", "tech.complete.send"]] },
+      { "id": "sent", "do": [["click", "tech.complete.send"], ["wait", "tech.jobs.search"]] }
+    ]
+  }
+}

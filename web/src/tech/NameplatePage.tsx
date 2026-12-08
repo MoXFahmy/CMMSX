@@ -86,12 +86,12 @@ export function NameplatePage() {
             )}
             <Group gap={6}>
               {/* The camera, or photos already on the phone (capture alone opens only the camera on Android). */}
-              <Button size="sm" variant="light" leftSection={<IconCamera size={16} />} disabled={shots.length >= MAX_PHOTOS} onClick={() => camera.current?.click()}>{t('tech.takePhoto')}</Button>
+              <Button data-help="tech.nameplate.photo" size="sm" variant="light" leftSection={<IconCamera size={16} />} disabled={shots.length >= MAX_PHOTOS} onClick={() => camera.current?.click()}>{t('tech.takePhoto')}</Button>
               <Button size="sm" variant="default" leftSection={<IconPhoto size={16} />} disabled={shots.length >= MAX_PHOTOS} onClick={() => gallery.current?.click()}>{t('tech.pickPhoto')}</Button>
             </Group>
             <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void pick(e.currentTarget.files)} />
             <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e.currentTarget.files)} />
-            <Button disabled={shots.length === 0} loading={busy} onClick={() => void send()}>{t('nameplate.send')}</Button>
+            <Button data-help="tech.nameplate.send" disabled={shots.length === 0} loading={busy} onClick={() => void send()}>{t('nameplate.send')}</Button>
             {!online && <Text fz="xs" c="dimmed">{t('techNameplate.willRead')}</Text>}
           </Stack>
         </Card>

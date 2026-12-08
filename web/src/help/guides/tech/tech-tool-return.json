@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tech-tool-return",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/tools", "/tech/jobs/:id"],
+  "permissions": ["inventory.transact"],
+  "offline": true,
+  "title": { "en": "Return a tool", "ar": "أعِد أداة" },
+  "summary": {
+    "en": "Bring a tool back to the crib and record the return. Every tool out to you is listed in one place.",
+    "ar": "أعِد الأداة إلى المخزن وسجّل إعادتها. تظهر كل الأدوات المصروفة لك في مكان واحد."
+  },
+  "keywords": {
+    "en": ["return tool", "tool", "bring back", "my tools", "tool crib", "overdue", "hours used", "check in"],
+    "ar": ["إعادة أداة", "أداة", "أدواتي", "مخزن الأدوات", "متأخرة", "ساعات الاستخدام", "إرجاع", "عدة"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.jobs.tools",
+      "text": { "en": "Tap **[[tech.tools.mine]]** on your jobs list. The button shows while you hold a tool or one is planned for your jobs.",
+                "ar": "اضغط **[[tech.tools.mine]]** في قائمة أعمالك. يظهر الزر ما دامت لديك أداة أو أداة مخططة لأعمالك." } },
+    { "shot": "mine", "anchor": "tech.tools.return",
+      "text": { "en": "Tap **[[qual.tools.return]]** on the tool you bring back.",
+                "ar": "اضغط **[[qual.tools.return]]** على الأداة التي تعيدها." } },
+    { "shot": "form", "anchor": "tech.tools.return-save",
+      "text": { "en": "Tap **[[qual.tools.return]]** to confirm. A tool that was out for no job asks for no hours.",
+                "ar": "اضغط **[[qual.tools.return]]** للتأكيد. لا تُطلب ساعات لأداة لم تُصرف لعمل." } },
+    { "shot": "returned", "anchor": "tech.tools.list", "note": "info",
+      "text": { "en": "Check that the tool has left the list. The return is saved on the phone and syncs later.",
+                "ar": "تأكّد من اختفاء الأداة من القائمة. تُحفظ الإعادة على الهاتف وتُرسل لاحقًا." } },
+    { "shot": null, "noShot": "The tool in this example was out for no job, so no job card shows it.", "note": "tip",
+      "text": { "en": "Return a job's tool from the job's **[[qual.tools.tab]]** card. It also asks for the **[[qual.tools.hours]]**.",
+                "ar": "أعِد أداة العمل من بطاقة **[[qual.tools.tab]]** داخل العمل، وستُطلب منك **[[qual.tools.hours]]** أيضًا." } }
+  ],
+  "related": ["tech-crew-hours", "tech-tool-out", "tech-my-day", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "unit": "tech-tool-return-unit" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.tools"]] },
+      { "id": "mine", "do": [["goto", "/tech/tools"], ["wait", "tech.tools.mine"]] },
+      { "id": "form", "do": [["click", "tech.tools.return"], ["wait", "tech.tools.return-save"]] },
+      { "id": "returned", "do": [["offline", true], ["click", "tech.tools.return-save"], ["gone", "tech.tools.return-save"], ["wait", "tech.tools.mine"]] }
+    ]
+  }
+}

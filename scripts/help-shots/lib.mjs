@@ -1,0 +1,740 @@
+/**
+ * The help capture's pure logic (spec §10, plan D14 and D21–D23, Task 8). No npm imports and no input or output: capture.mjs and
+ * record-tiles.mjs do the work, and lib.test.mjs checks everything here (`node --test`, in Docker and in CI's infra job).
+ */
+
+/** The app as the capture browser sees it: the `capture` service shares the app container's network (D15). */
+export const APP_ORIGIN = 'http://localhost:8080';
+/** The instant the stack starts at (Exact values "Clock"); both manifests carry it. */
+export const FROZEN_AT = '2026-05-12T07:00:00Z';
+/** Exact values "Pictures": total ≤ 20 MB at 0.43.0; a warning above 15 MB rewritten; a stop above 40 MB rewritten. */
+export const TOTAL_BUDGET_MB = 20;
+export const WARN_REWRITTEN_MB = 15;
+export const STOP_REWRITTEN_MB = 40;
+/** The keep rule: fewer than 0.2 % of the pixels changed (pixelmatch threshold 0.1) keeps the old picture. */
+export const KEEP_RATIO = 0.002;
+export const PIXEL_THRESHOLD = 0.1;
+/** WebP quality 75, effort 6, no metadata, ≤ 150 KB; above, the next quality down, to 50. */
+export const WEBP = { qualities: [75, 70, 65, 60, 55, 50], effort: 6, maxBytes: 150 * 1024 };
+/** The speed probe's 12 queries (spec §10 "The run" 6, Task 8) and its limit (Exact values "Search": p95 ≤ 80 ms at 4× throttling). */
+export const PROBE_QUERIES = ['work order', 'WO', 'loto', 'meter', 'maintenence', 'stock', 'اوامر العمل', 'امر عمل', 'قطع غيار', 'عداد', 'تصريح', 'مخزن'];
+export const PROBE_LIMIT_MS = 80;
+
+/** The four capture organizations (D22), each "Demo Suit", each owned by one worker. */
+export const ORGS = ['en-1', 'en-2', 'ar-1', 'ar-2'];
+export const orgLang = (org) => org.slice(0, 2);
+
+/**
+ * The five users of every organization (Exact values "Capture organizations"). `person` is the person record the user is linked to:
+ * Ahmed Hassan T001 comes with the sample data; the others are made after it (B12). The requester has no person; the name is ours.
+ */
+export const USERS = {
+  admin: { name: 'Nadia Farouk', role: 'Administrator', person: { code: 'A001', jobTitle: 'Maintenance administrator' } },
+  engineer: { name: 'Samir Nabil', role: 'Maintenance Manager', person: { code: 'M001', jobTitle: 'Maintenance engineer' } },
+  technician: { name: 'Ahmed Hassan', role: 'Technician', person: { code: 'T001', seeded: true } },
+  storekeeper: { name: 'Karim Saleh', role: 'Store keeper', person: { code: 'S001', jobTitle: 'Store keeper', site: 'CAI' } },
+  requester: { name: 'Hoda Mansour', role: 'Requester', person: null },
+};
+/** The custom role's name in each language (a role name is data: the Arabic organizations see it in Arabic). */
+export const STORE_KEEPER_ROLE = { en: 'Store keeper', ar: 'أمين المخزن' };
+
+/** A user's sign-in address: unique across the four organizations (sign-in looks the address up before it knows the organization). */
+export const emailFor = (user, org) => `${USERS[user].name.toLowerCase().replace(/\s+/g, '.')}@${org}.demo-suit.test`;
+
+/**
+ * The Store keeper role (Task 8): the Technician role without doing or raising work, plus receiving, which the phone's receive route
+ * checks (TechActions.cs:406 `po.receive`; TechEndpoints.cs:352 lists open purchase orders only with it). Counting needs
+ * `inventory.transact` (TechActions.cs:450, TechEndpoints.cs:348) and the stock screen `workorders.view` (TechEndpoints.cs:365): both stay.
+ */
+export function storeKeeperPermissions(technician) {
+  const drop = new Set(['workorders.execute', 'workorders.create', 'requests.create']);
+  return [...new Set([...technician.filter((p) => !drop.has(p)), 'purchasing.receive'])].sort();
+}
+
+const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+/** The guide id rule (Exact values), as web/src/help/format.ts has it. */
+export const GUIDE_ID_RE = /^[a-z]+(-[a-z0-9]+){1,5}$/;
+const USAGE = 'Usage: scripts/help-shots.sh X.Y.Z [--only id[,id…]]';
+
+/** `X.Y.Z [--only id[,id…]]` (help-shots.sh passes its arguments on). */
+export function parseArgs(argv) {
+  const [version, ...rest] = argv;
+  if (!version || !SEMVER_RE.test(version)) return { error: `${USAGE}: the first argument must be a version like 0.43.0.` };
+  if (rest.length === 0) return { version, only: null };
+  if (rest[0] !== '--only' || rest.length !== 2) return { error: `${USAGE}: only --only and one list of guide ids may follow the version.` };
+  const ids = rest[1].split(',');
+  const bad = ids.find((id) => !GUIDE_ID_RE.test(id));
+  if (bad !== undefined) return { error: `${USAGE}: '${bad}' is not a guide id.` };
+  return { version, only: [...new Set(ids)] };
+}
+
+/** The 32-bit FNV-1a hash of a string's UTF-8 bytes. */
+export function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(s)) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/** Each guide goes to `<lang>-1` or `<lang>-2` by `fnv1a(id) % 2`, so it lands in the same organization every run (D22); lists in id order. */
+export function splitWorkers(ids, lang) {
+  const out = { [`${lang}-1`]: [], [`${lang}-2`]: [] };
+  for (const id of [...new Set(ids)].sort()) out[`${lang}-${(fnv1a(id) % 2) + 1}`].push(id);
+  return out;
+}
+
+/** The actions that can change data (D21), as web/src/help/format.ts `MUTATING` has them (a test keeps the two equal). */
+export const MUTATING = ['click', 'fill', 'select', 'check', 'sign', 'scan', 'press'];
+export const isMutating = (action) => MUTATING.includes(action[0]);
+/** A guide changes data when any shot has a mutating action, or when it runs a script (which can do anything). */
+export const guideMutates = (guide) => Boolean(guide.capture.script) || guide.capture.shots.some((s) => s.do.some(isMutating));
+
+/**
+ * When a wait on an anchor is over, from how many elements with it are visible: `wait` at exactly one, `gone` (Task 15 fix) at none, for a
+ * tap whose result removes something (a dialog closed, a row gone) and so has no new anchor to wait for.
+ */
+export const waitOver = (action, visible) => (action === 'gone' ? visible === 0 : visible === 1);
+
+/**
+ * D21: a guide that changes data must have its records to itself. Each claim is a guide, the fixtures (or resolved record ids) it uses,
+ * and whether it changes data; the answer is one message per pair of guides sharing a fixture where either changes data, sorted.
+ */
+export function claimCheck(claims) {
+  const users = new Map();
+  for (const c of claims) {
+    for (const f of new Set(c.fixtures)) {
+      if (!users.has(f)) users.set(f, new Map());
+      const byGuide = users.get(f);
+      byGuide.set(c.guide, (byGuide.get(c.guide) ?? false) || c.mutating);
+    }
+  }
+  const out = [];
+  for (const [f, byGuide] of users) {
+    const guides = [...byGuide.keys()].sort();
+    for (let i = 0; i < guides.length; i++) {
+      for (let j = i + 1; j < guides.length; j++) {
+        if (byGuide.get(guides[i]) || byGuide.get(guides[j]))
+          out.push(`${guides[i]} and ${guides[j]} both use fixture ${f}; a guide that changes data needs its own records.`);
+      }
+    }
+  }
+  return out.sort();
+}
+
+const TOKEN_RE = /\{([a-zA-Z][a-zA-Z0-9_-]*)\}/g;
+
+/** `{name}` → `values[name]`. An unknown name throws "Unknown fixture {name} in <owner>." (owner: the guide or fixture being filled). */
+export function fillPath(template, values, owner = 'the guide') {
+  return template.replace(TOKEN_RE, (_, name) => {
+    if (!Object.prototype.hasOwnProperty.call(values, name)) throw new Error(`Unknown fixture {${name}} in ${owner}.`);
+    return String(values[name]);
+  });
+}
+
+/** True for `{ en, ar }` with two strings and nothing else (a bilingual value, D21). */
+export const isBi = (v) =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).sort().join() === 'ar,en' && typeof v.en === 'string' && typeof v.ar === 'string';
+
+const getPath = (obj, path) => path.split('.').reduce((o, k) => (o !== null && typeof o === 'object' ? o[k] : undefined), obj);
+
+/**
+ * E41: the text in the guide's language, then each `[[key]]` replaced by the locale's label at that dot path. An unknown key, or one that
+ * is not a label (a group of labels), throws "Unknown label a.b.c in <guide>.". `{email}` and other `{name}`s are left alone.
+ */
+export function resolveText(text, lang, locale, guide) {
+  const picked = typeof text === 'string' ? text : text[lang];
+  return picked.replace(/\[\[([a-zA-Z0-9_.-]+)\]\]/g, (_, key) => {
+    const v = getPath(locale, key);
+    if (typeof v !== 'string') throw new Error(`Unknown label ${key} in ${guide}.`);
+    return v;
+  });
+}
+
+/**
+ * Anchor boxes in picture pixels (D23): each rect (CSS pixels, from the viewport's corner) clipped to the crop, measured from the crop's
+ * top-left corner and scaled by the device pixel ratio. Edges are rounded, so neighbouring boxes never overlap by a rounding. A rect wholly
+ * outside the crop throws "Anchor x is outside the picture.".
+ */
+export function boxesFor(rects, crop, dpr) {
+  const out = {};
+  for (const [anchor, r] of Object.entries(rects)) {
+    const x0 = Math.max(r.x, crop.x);
+    const y0 = Math.max(r.y, crop.y);
+    const x1 = Math.min(r.x + r.width, crop.x + crop.width);
+    const y1 = Math.min(r.y + r.height, crop.y + crop.height);
+    if (x1 <= x0 || y1 <= y0) throw new Error(`Anchor ${anchor} is outside the picture.`);
+    const left = Math.round((x0 - crop.x) * dpr);
+    const top = Math.round((y0 - crop.y) * dpr);
+    out[anchor] = [left, top, Math.round((x1 - crop.x) * dpr) - left, Math.round((y1 - crop.y) * dpr) - top];
+  }
+  return out;
+}
+
+/**
+ * Picture fix 1 (M3, S13, S15): the bars that stay on the screen while the page scrolls under them, such as the phone's header, its
+ * Pause / Finish bar and its tabs. `bars` are their rects (viewport CSS pixels, y and height); one whose middle is in the screen's upper
+ * half closes the free band from the top, any other from the bottom. The band is the part of the screen a control can be seen in.
+ */
+export function freeBand(bars, vh) {
+  let top = 0;
+  let bottom = vh;
+  for (const b of bars) {
+    if (b.y + b.height / 2 < vh / 2) top = Math.max(top, b.y + b.height);
+    else bottom = Math.min(bottom, b.y);
+  }
+  return { top, bottom };
+}
+
+/** The part of `rect` in the band (its y and height cut to it, x and width kept), or null when all of it is under the bars. */
+export function clearOfBars(rect, band) {
+  const y0 = Math.max(rect.y, band.top);
+  const y1 = Math.min(rect.y + rect.height, band.bottom);
+  return y1 > y0 ? { ...rect, y: y0, height: y1 - y0 } : null;
+}
+
+/**
+ * How far the page scrolls down (negative: up) for `rect` to sit in the band with `margin` to spare: 0 when it does. A rect taller than
+ * the band keeps its top edge in view: it is scrolled until its top is just below the top bars, never further.
+ */
+export function scrollIntoBand(rect, band, margin = 8) {
+  const top = band.top + margin;
+  const bottom = band.bottom - margin;
+  if (rect.y < top) return rect.y - top;
+  if (rect.y + rect.height > bottom) return Math.min(rect.y + rect.height - bottom, rect.y - top);
+  return 0;
+}
+
+/**
+ * The first half of the keep rule (D23): 'add' with no old picture, 'keep' when the raw sha256 (of the capture's RGBA, before WebP) is
+ * equal, 'measure' when the size is the same and the pixels need comparing, 'rewrite' when the size changed.
+ */
+export function keepPlan(old, next) {
+  if (!old) return 'add';
+  if (old.raw === next.raw) return 'keep';
+  return old.w === next.w && old.h === next.h ? 'measure' : 'rewrite';
+}
+
+/**
+ * The keep rule (Exact values): keepPlan, then a measured picture keeps when fewer than 0.2 % of its pixels changed. `changedRatio` compares
+ * like with like: the committed WebP decoded against the new capture encoded with the same WEBP ladder and decoded (encoder ringing is
+ * then the same on both sides). It is null when it was not measured.
+ */
+export function keepDecision(old, next, changedRatio) {
+  const p = keepPlan(old, next);
+  if (p !== 'measure') return p;
+  return changedRatio !== null && changedRatio < KEEP_RATIO ? 'keep' : 'rewrite';
+}
+
+export function budgetCheck({ rewrittenMB, totalMB, allowChurn }) {
+  return { warn: rewrittenMB > WARN_REWRITTEN_MB, stop: rewrittenMB > STOP_REWRITTEN_MB && !allowChurn, over: totalMB > TOTAL_BUDGET_MB };
+}
+
+/**
+ * D14: what the capture browser does with a request. The app's own requests go through, except the phone's background download of help
+ * pictures (a fetch of /assets/help/, risk 1: it fills the picture cache and the Sync row's count differently from run to run); a picture
+ * shown on a page is an image request and loads. The recorded map hosts are answered from tiles/. Everything else is aborted.
+ */
+export function requestRule(url, mapHosts, resourceType) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'abort';
+  }
+  if (u.origin === APP_ORIGIN) return (resourceType === 'fetch' || resourceType === 'xhr') && u.pathname.startsWith('/assets/help/') ? 'abort' : 'app';
+  return mapHosts.includes(u.origin) ? 'tile' : 'abort';
+}
+
+/** Every occurrence of every secret (and its URL-encoded form) replaced; every message the runner prints passes through this. */
+export function redact(text, secrets) {
+  let out = String(text);
+  const forms = secrets.filter((s) => typeof s === 'string' && s.length > 0).flatMap((s) => [s, encodeURIComponent(s)]);
+  for (const f of [...new Set(forms)].sort((a, b) => b.length - a.length)) out = out.split(f).join('[redacted]');
+  return out;
+}
+
+/**
+ * A run's password goes only into a password field (`input type=password`, which shows dots), so it can never be seen in a committed
+ * picture. `text` is a `fill` action's text (a string or `{ en, ar }`); `fieldType` is the field's input type, or its tag name in lower case
+ * for a textarea. The problem as a message, or null.
+ */
+export function passwordFillProblem(text, fieldType) {
+  const parts = typeof text === 'string' ? [text] : isBi(text) ? [text.en, text.ar] : [];
+  const wants = parts.some((p) => [...p.matchAll(TOKEN_RE)].some((m) => m[1] === 'password'));
+  return wants && fieldType !== 'password' ? `{password} goes only into a password field; this field is ${fieldType}.` : null;
+}
+
+/** The failure for the page errors (uncaught exceptions in the app) seen during `label`, or null when there were none. */
+export function pageErrorMessage(label, errors) {
+  if (errors.length === 0) return null;
+  return `${label}: the page failed: ${errors[0]}${errors.length > 1 ? ` (and ${errors.length - 1} more)` : ''}`;
+}
+
+/**
+ * Whether a Mailpit search summary (`To: [{ Name, Address }]`) is addressed to `email`: one of its To addresses equals it, case aside.
+ * Mailpit's `to:` search also finds addresses that merely contain the one asked for, so the runner takes only messages that pass this
+ * (0.43.0): another organization's e-mail is never used.
+ */
+export function addressedTo(message, email) {
+  const want = String(email ?? '').trim().toLowerCase();
+  const to = Array.isArray(message?.To) ? message.To : [];
+  return want.length > 0 && to.some((t) => typeof t?.Address === 'string' && t.Address.trim().toLowerCase() === want);
+}
+
+/** The map style compose.yml's Maps__StyleUrl names; record-tiles.mjs records it, and a capture without it stops (map guides need it). */
+export const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+/** The recorded style under tiles/ (help-shots.sh checks this path before it builds anything). */
+export const mapStyleFile = () => tilePath(MAP_STYLE_URL);
+export const MAP_FILES_MISSING = 'Map files are missing: run scripts/help-shots/record-tiles.mjs first (see its header).';
+
+/**
+ * A raw YUV4MPEG2 video for Chromium's fake camera (`--use-file-for-fake-video-capture`): `frames` copies of one RGBA picture, 4:2:0,
+ * BT.601 studio range. Alpha is laid over white. Width and height must be even.
+ */
+export function rgbaToY4m(rgba, w, h, frames) {
+  if (w % 2 || h % 2) throw new Error('The fake camera picture needs an even width and height.');
+  const px = (i) => {
+    const a = rgba[i + 3] / 255;
+    return [0, 1, 2].map((k) => (rgba[i + k] * a + 255 * (1 - a)) / 255);
+  };
+  const y = Buffer.alloc(w * h);
+  const u = Buffer.alloc((w / 2) * (h / 2));
+  const v = Buffer.alloc((w / 2) * (h / 2));
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) {
+      const [r, g, b] = px((row * w + col) * 4);
+      y[row * w + col] = Math.round(16 + 65.481 * r + 128.553 * g + 24.966 * b);
+    }
+  }
+  for (let row = 0; row < h; row += 2) {
+    for (let col = 0; col < w; col += 2) {
+      let r = 0, g = 0, b = 0;
+      for (const [dr, dc] of [[0, 0], [0, 1], [1, 0], [1, 1]]) {
+        const [pr, pg, pb] = px(((row + dr) * w + col + dc) * 4);
+        r += pr / 4; g += pg / 4; b += pb / 4;
+      }
+      const at = (row / 2) * (w / 2) + col / 2;
+      u[at] = Math.round(128 - 37.797 * r - 74.203 * g + 112 * b);
+      v[at] = Math.round(128 + 112 * r - 93.786 * g - 18.214 * b);
+    }
+  }
+  const frame = Buffer.concat([Buffer.from('FRAME\n', 'latin1'), y, u, v]);
+  return Buffer.concat([Buffer.from(`YUV4MPEG2 W${w} H${h} F30:1 C420\n`, 'latin1'), ...Array.from({ length: frames }, () => frame)]);
+}
+
+/**
+ * A QR code (qrcode's `create(...).modules`: `size` and row-major `data`, 1 = dark) drawn black on white in a w × h RGBA picture: whole
+ * pixels per module, as large as fits with the 4-module quiet zone on every side, centred.
+ */
+export function qrFrame(modules, w, h) {
+  const scale = Math.max(1, Math.floor(Math.min(w, h) / (modules.size + 8)));
+  const side = modules.size * scale;
+  const ox = Math.floor((w - side) / 2);
+  const oy = Math.floor((h - side) / 2);
+  const out = new Uint8Array(w * h * 4).fill(255);
+  for (let my = 0; my < modules.size; my++) {
+    for (let mx = 0; mx < modules.size; mx++) {
+      if (!modules.data[my * modules.size + mx]) continue;
+      for (let dy = 0; dy < scale; dy++) {
+        for (let dx = 0; dx < scale; dx++) {
+          const i = ((oy + my * scale + dy) * w + ox + mx * scale + dx) * 4;
+          out[i] = 0; out[i + 1] = 0; out[i + 2] = 0;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The nearest-rank percentile (NaN for no values). */
+export function percentile(values, p) {
+  if (values.length === 0) return NaN;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length, Math.max(1, Math.ceil((p / 100) * sorted.length))) - 1];
+}
+
+// ---- fixtures (D21, D48; Task 8 "fixtures.json format")
+
+/**
+ * The fixture names a fixture refers to with `{name}`: in its lookup or create path, its body, its `where` values (plain or bilingual) and
+ * each `then` step's post or put path, body and form. `{id}` in a `then` step is the record just made (or looked up), not a fixture.
+ */
+export function fixtureRefs(spec) {
+  const out = new Set();
+  const walk = (v) => {
+    if (typeof v === 'string') for (const m of v.matchAll(TOKEN_RE)) out.add(m[1]);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+  };
+  walk([spec.lookup, spec.create, spec.body, spec.where]);
+  for (const t of spec.then ?? []) {
+    for (const m of `${t.post ?? ''} ${t.put ?? ''} ${JSON.stringify(t.body ?? {})} ${JSON.stringify(t.form ?? {})}`.matchAll(TOKEN_RE)) {
+      if (m[1] !== 'id') out.add(m[1]);
+    }
+  }
+  return out;
+}
+
+/** The order to resolve `needed` in: fixtures.json's order, with what a fixture refers to before it. Unknown names and circles throw. */
+export function fixtureOrder(fixtures, needed) {
+  for (const n of needed) if (!Object.prototype.hasOwnProperty.call(fixtures, n)) throw new Error(`Unknown fixture ${n}.`);
+  const order = [];
+  const state = new Map();
+  const visit = (name, path) => {
+    if (state.get(name) === 'done') return;
+    if (state.get(name) === 'busy') throw new Error(`Fixtures ${[...path, name].join(', ')} refer to each other in a circle.`);
+    state.set(name, 'busy');
+    for (const dep of fixtureRefs(fixtures[name])) {
+      if (!Object.prototype.hasOwnProperty.call(fixtures, dep)) throw new Error(`Unknown fixture {${dep}} in ${name}.`);
+      visit(dep, [...path, name]);
+    }
+    state.set(name, 'done');
+    order.push(name);
+  };
+  for (const name of Object.keys(fixtures)) if (needed.has(name)) visit(name, []);
+  return order;
+}
+
+/** The list in an API answer: the answer itself, its `items` (a page), or the dot path `in` (e.g. "jobs" of /api/tech/bundle). */
+export function listOf(answer, inPath) {
+  const list = inPath ? getPath(answer, inPath) : Array.isArray(answer) ? answer : answer?.items;
+  if (!Array.isArray(list)) throw new Error(`The answer is not a list${inPath ? ` at ${inPath}` : ''}.`);
+  return list;
+}
+
+const COMPARE = { gt: (a, b) => a > b, gte: (a, b) => a >= b, lt: (a, b) => a < b, lte: (a, b) => a <= b, ne: (a, b) => a !== b };
+const matches = (record, where = {}) => Object.entries(where).every(([path, want]) => {
+  const have = getPath(record, path);
+  if (want !== null && typeof want === 'object') return Object.entries(want).every(([op, b]) => COMPARE[op]?.(have, b) ?? false);
+  return have === want;
+});
+
+/**
+ * A lookup's record: the list in the API's own order (or sorted ascending by `sort`), filtered by `where` (field equality, or
+ * `{ gt | gte | lt | lte | ne: value }`), then `pick`: "first" or a 1-based index (D48).
+ */
+export function pickRecord(list, { where, pick = 'first', sort } = {}, owner) {
+  let rows = list.filter((r) => matches(r, where));
+  if (sort) rows = [...rows].sort((a, b) => String(getPath(a, sort)).localeCompare(String(getPath(b, sort)), 'en', { numeric: true }));
+  const n = pick === 'first' ? 1 : pick;
+  if (!Number.isInteger(n) || n < 1) throw new Error(`Fixture ${owner}: pick is "first" or a number from 1.`);
+  if (rows.length === 0) throw new Error(`Fixture ${owner}: no record matches.`);
+  if (n > rows.length) throw new Error(`Fixture ${owner}: record ${n} asked for, ${rows.length} found.`);
+  return rows[n - 1];
+}
+
+/**
+ * The fixture's value from its record: `field` (default "id"), or `{ en, ar }` naming a field per organization language, where an empty
+ * Arabic field falls back to the English one, as the app shows `NameAr` (E41).
+ */
+export function fieldValue(record, field = 'id', lang, owner) {
+  const path = typeof field === 'string' ? field : field[lang];
+  let v = getPath(record, path);
+  if (typeof field !== 'string' && lang === 'ar' && (v === null || v === undefined || v === '')) v = getPath(record, field.en);
+  if (v === null || v === undefined || typeof v === 'object') throw new Error(`Fixture ${owner}: the record has no ${typeof field === 'string' ? field : `${field.en}/${field.ar}`}.`);
+  return String(v);
+}
+
+/** A fixture body or path for one organization: bilingual values by language, `{name}` filled in every string, the rest as it is. */
+export function fillValue(value, lang, values, owner) {
+  if (typeof value === 'string') return fillPath(value, values, owner);
+  if (isBi(value)) return fillPath(value[lang], values, owner);
+  if (Array.isArray(value)) return value.map((v) => fillValue(v, lang, values, owner));
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fillValue(v, lang, values, owner)]));
+  return value;
+}
+
+/**
+ * A lookup fixture's value from the API's answer (D48): `where` is filled first (bilingual values by language, `{name}` from the fixtures
+ * already resolved, as strings), then the record is picked and its field read.
+ */
+export function lookupValue(answer, spec, lang, values, owner) {
+  const where = spec.where === undefined ? undefined : fillValue(spec.where, lang, values, owner);
+  const record = pickRecord(listOf(answer, spec.in), { where, pick: spec.pick, sort: spec.sort }, owner);
+  return fieldValue(record, spec.field, lang, owner);
+}
+
+/**
+ * The files a `then` step's form may send, by name (Task 15): `signature` is a 1×1 PNG, the picture a signature pad would send (the server
+ * stores a signature as given and checks only that it is there).
+ */
+export const FORM_FILES = {
+  signature: { name: 'signature.png', mimeType: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
+};
+
+/**
+ * A `then` step's multipart form (Task 15, the permit issue): each field filled like a body. `{ "file": name }` is one of FORM_FILES; any other
+ * value that is not a string (a list, an object, a number) is sent as its JSON text.
+ */
+function formFields(form, lang, values, owner) {
+  return Object.fromEntries(Object.entries(form).map(([k, raw]) => {
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw) && 'file' in raw) {
+      if (Object.keys(raw).length !== 1 || !Object.prototype.hasOwnProperty.call(FORM_FILES, raw.file)) {
+        throw new Error(`Fixture ${owner}: form field ${k} names no known file (${Object.keys(FORM_FILES).join(', ')}).`);
+      }
+      return [k, { file: raw.file }];
+    }
+    const v = fillValue(raw, lang, values, owner);
+    return [k, typeof v === 'string' ? v : JSON.stringify(v)];
+  }));
+}
+
+/**
+ * A fixture's `then` steps for the record `id` (a create's new record, or a lookup's value): `{ method, path, body }` or, for a step with a
+ * multipart `form`, `{ method, path, form }`; paths, bodies and forms filled (`{id}` and fixtures).
+ */
+export function thenCalls(spec, lang, values, id, owner) {
+  return (spec.then ?? []).map((t) => {
+    if (Boolean(t.post) === Boolean(t.put)) throw new Error(`Fixture ${owner}: each "then" needs "post" or "put", not both.`);
+    if (t.body !== undefined && t.form !== undefined) throw new Error(`Fixture ${owner}: a "then" step sends a body or a form, not both.`);
+    const v = { ...values, id };
+    const call = { method: t.post ? 'POST' : 'PUT', path: fillValue(t.post ?? t.put, lang, v, owner) };
+    return t.form !== undefined ? { ...call, form: formFields(t.form, lang, v, owner) } : { ...call, body: fillValue(t.body ?? {}, lang, v, owner) };
+  });
+}
+
+/** A filled form as Playwright's `multipart` option: strings as they are, each `{ file }` as its name, type and bytes. */
+export function multipartOf(form) {
+  return Object.fromEntries(Object.entries(form).map(([k, v]) => {
+    if (typeof v === 'string') return [k, v];
+    const f = FORM_FILES[v.file];
+    return [k, { name: f.name, mimeType: f.mimeType, buffer: Buffer.from(f.base64, 'base64') }];
+  }));
+}
+
+/**
+ * Task 8 "fixtures.json format": the shared lookups are for read-only guides only. A guide that changes data names only fixtures of its
+ * own, `<guide-id>-<thing>`; its fixtures may still refer to shared ones (`{site-cai}` in a body). One message per wrong name, sorted.
+ */
+export function ownFixtureProblems(guides) {
+  const out = [];
+  for (const g of guides) {
+    if (!g.mutating) continue;
+    for (const f of new Set(g.fixtures)) {
+      if (!f.startsWith(`${g.guide}-`)) out.push(`${g.guide} changes data, so it uses fixtures of its own (${g.guide}-…), not ${f}.`);
+    }
+  }
+  return out.sort();
+}
+
+// ---- shots
+
+/** The crop of a shot: its own, or the full phone screen, or the desktop's main area (Exact values "Pictures"). */
+export const cropName = (shot, device) => shot.crop ?? (device === 'phone' ? 'page' : 'main');
+
+/** A rect grown by `pad` CSS pixels on every side (the `region:` crop: the anchor's card plus 24 px, D37). */
+export const padRect = (r, pad) => ({ x: r.x - pad, y: r.y - pad, width: r.width + 2 * pad, height: r.height + 2 * pad });
+
+/** A crop rounded out to whole CSS pixels and cut to the viewport, so the picture's size is the same every run. */
+export function roundCrop(r, viewport) {
+  const x0 = Math.max(0, Math.floor(r.x));
+  const y0 = Math.max(0, Math.floor(r.y));
+  const x1 = Math.min(viewport.width, Math.ceil(r.x + r.width));
+  const y1 = Math.min(viewport.height, Math.ceil(r.y + r.height));
+  if (x1 <= x0 || y1 <= y0) throw new Error('The crop is outside the screen.');
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** The anchors a shot's picture must show: each step (1-based) that names this shot and an anchor. */
+export const stepAnchors = (guide, shotId) =>
+  guide.steps.flatMap((s, i) => (s.shot === shotId && s.anchor ? [{ step: i + 1, anchor: s.anchor }] : []));
+
+export const shotKey = (guideId, shotId) => `${guideId}/${shotId}`;
+/** D23: `<device>/<guideId>/<shotId>.webp`, under `web/src/help/shots/<lang>/`. */
+export const shotFile = (device, guideId, shotId) => `${device}/${guideId}/${shotId}.webp`;
+
+/** A manifest as written: two-space JSON with the shots in key order and a final newline, so a run that changes nothing changes no byte. */
+export function manifestText(m) {
+  const shots = Object.fromEntries(Object.keys(m.shots).sort().map((k) => [k, m.shots[k]]));
+  return `${JSON.stringify({ version: m.version, frozenAt: m.frozenAt, shots }, null, 2)}\n`;
+}
+
+/** The manifest keys a run removes: a full run (scope null) every key it did not make; `--only` only those of its guides (D34). */
+export function staleKeys(oldShots, made, scope) {
+  return Object.keys(oldShots).filter((k) => !made.has(k) && (scope === null || scope.includes(k.split('/')[0]))).sort();
+}
+
+/**
+ * One language's end of the run (D23, D34), touching nothing: from the old manifest's shots, the run's results (key → { entry, decision,
+ * bytes, replaces }), `only` (null for a full run) and the .webp files on disk (path under shots/<lang>/ → bytes), the new manifest's shots,
+ * the files to delete (sorted) and the counts and bytes. A full run deletes every file on disk the new manifest does not name; `--only`
+ * deletes only its guides' stale pictures and the files its pictures moved from. A file still named by a shot is never deleted.
+ */
+export function planLanguage({ old, results, only, onDisk }) {
+  const stale = staleKeys(old, new Set(results.keys()), only);
+  const shots = only ? Object.fromEntries(Object.entries(old).filter(([k]) => !stale.includes(k))) : {};
+  const out = { shots, remove: [], kept: 0, rewritten: 0, added: 0, writtenBytes: 0, totalBytes: 0 };
+  for (const [k, r] of results) {
+    shots[k] = r.entry;
+    if (r.decision === 'keep') out.kept += 1;
+    else {
+      out[r.decision === 'add' ? 'added' : 'rewritten'] += 1;
+      out.writtenBytes += r.bytes;
+    }
+  }
+  const used = new Set(Object.values(shots).map((e) => e.file));
+  const candidates = new Set([...stale.map((k) => old[k].file), ...[...results.values()].map((r) => r.replaces).filter(Boolean)]);
+  if (!only) for (const f of Object.keys(onDisk)) candidates.add(f);
+  out.remove = [...candidates].filter((f) => !used.has(f) && Object.prototype.hasOwnProperty.call(onDisk, f)).sort();
+  for (const [k, e] of Object.entries(shots)) out.totalBytes += results.get(k)?.bytes ?? onDisk[e.file] ?? 0;
+  return out;
+}
+
+/** A signature drawn on a pad (the `sign` action): the same stroke every run, inside the pad's middle. */
+export function signaturePath(box) {
+  const pts = [[0.12, 0.62], [0.2, 0.35], [0.27, 0.7], [0.36, 0.3], [0.44, 0.66], [0.52, 0.42], [0.6, 0.6], [0.7, 0.36], [0.8, 0.58], [0.88, 0.45]];
+  return pts.map(([fx, fy]) => ({ x: box.x + fx * box.width, y: box.y + fy * box.height }));
+}
+
+// ---- maps (spec §10 "Determinism" 4)
+
+/**
+ * Where record-tiles.mjs keeps a map file and capture.mjs looks for it: `<host>/<path>` under tiles/, the query dropped. A name without an
+ * extension (a style, a TileJSON) gets `.body`, so `planet` and `planet/…/1.pbf` can both exist. Only http and https addresses.
+ */
+export function tilePath(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  let path = u.pathname.replace(/^\/+/, '');
+  if (path === '' || path.endsWith('/')) path += 'index';
+  const segments = path.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) return null;
+  if (!segments.at(-1).includes('.')) path += '.body';
+  return `${u.host}/${path}`;
+}
+
+const TYPES = { pbf: 'application/x-protobuf', mvt: 'application/vnd.mapbox-vector-tile', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', json: 'application/json' };
+/** The content type a recorded map file is served with: by its extension; a `.body` file starting with `{` is JSON. */
+export function contentTypeFor(path, firstByte) {
+  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  if (ext === 'body') return firstByte === 0x7b ? 'application/json' : 'application/octet-stream';
+  return TYPES[ext] ?? 'application/octet-stream';
+}
+
+/** Web Mercator tile coordinates (fractional) of a point at zoom z. */
+export function lonLatToTile(lon, lat, z) {
+  const n = 2 ** z;
+  const rad = (lat * Math.PI) / 180;
+  return [((lon + 180) / 360) * n, ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n];
+}
+
+/**
+ * The tiles of zoom `tileZoom` a w × h CSS-pixel map at `zoom` centred on lon, lat shows (512-pixel tiles, as MapLibre draws vector
+ * sources), plus `margin` tiles each side, inside the world.
+ */
+export function tileRange({ lon, lat, zoom, w, h }, tileZoom, margin = 1, tileSize = 512) {
+  const [cx, cy] = lonLatToTile(lon, lat, tileZoom);
+  const scale = 2 ** (zoom - tileZoom) * tileSize;
+  const max = 2 ** tileZoom - 1;
+  const clamp = (v) => Math.min(max, Math.max(0, v));
+  return {
+    z: tileZoom,
+    x0: clamp(Math.floor(cx - w / scale / 2) - margin), x1: clamp(Math.floor(cx + w / scale / 2) + margin),
+    y0: clamp(Math.floor(cy - h / scale / 2) - margin), y1: clamp(Math.floor(cy + h / scale / 2) + margin),
+  };
+}
+
+/** The zoom at which a box fits a w × h map with `padding` pixels each side (512-pixel tiles), as MapLibre's fitBounds works it out. */
+export function fitZoom({ west, south, east, north }, w, h, padding = 0) {
+  const [x0, y0] = lonLatToTile(west, north, 0);
+  const [x1, y1] = lonLatToTile(east, south, 0);
+  return Math.log2(Math.min((w - 2 * padding) / ((x1 - x0) * 512), (h - 2 * padding) / ((y1 - y0) * 512)));
+}
+
+// ---- the capture page
+
+/**
+ * Injected into every capture page (spec §10 "Determinism" 3, D43): no transitions, animations or caret, no scrollbars, no notifications,
+ * and the version label (and anything else marked `data-help-mask`) hidden.
+ */
+export const CAPTURE_CSS = [
+  '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; scroll-behavior: auto !important; }',
+  '* { scrollbar-width: none !important; }',
+  '::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }',
+  '.mantine-Notifications-root { display: none !important; }',
+  '[data-help-mask] { visibility: hidden !important; }',
+].join('\n');
+
+/**
+ * The init script of every capture context: the CSS above, and risk 1's guard. The phone writes `cmx.help.offline.<lang>` (the Sync row's
+ * "Help pictures on this phone: X of Y") after every sync; X and Y depend on the pictures of the build under capture, so the run before
+ * a release and the run after it would show different counts. The guard drops that one write, so the row always reads "No help pictures on
+ * this phone yet." (together with requestRule, which refuses the download itself).
+ */
+export function captureInitSource() {
+  return `(() => {
+  try {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (String(key).startsWith('cmx.help.offline.')) return;
+      return set.call(this, key, value);
+    };
+  } catch { /* no Storage here */ }
+  if (typeof document === 'undefined') return;
+  const css = ${JSON.stringify(CAPTURE_CSS)};
+  const add = () => {
+    if (document.querySelector('style[data-help-capture]')) return;
+    const style = document.createElement('style');
+    style.setAttribute('data-help-capture', '');
+    style.textContent = css;
+    (document.head || document.documentElement).appendChild(style);
+  };
+  if (document.documentElement) add();
+  document.addEventListener('DOMContentLoaded', add);
+})();`;
+}
+
+/**
+ * The init script that gives a new browser the guide's language before anyone signs in (M2). The sign-in page speaks the language last
+ * used on the device (`cmx.language`, web/src/language.ts); a capture browser is new, so without this the Arabic guide's sign-in page
+ * would be English. Only when the device has none yet, so a language a step switches to stays.
+ */
+export function languageInitSource(lang) {
+  if (lang !== 'en' && lang !== 'ar') throw new Error(`languageInitSource: unknown language ${lang}`);
+  return `(() => {
+  try {
+    if (localStorage.getItem('cmx.language') === null) localStorage.setItem('cmx.language', ${JSON.stringify(lang)});
+  } catch { /* no storage here */ }
+})();`;
+}
+
+/**
+ * The init script that lets the `scan` action know when the camera has read its code: it counts the camera streams the page opened
+ * (`__cmxCamera.opened`) and how many are still running (`live`). The scan page stops the camera when it reads a code, so "opened, and
+ * none live" (or a new address) means the code was read.
+ */
+export function cameraTrackerSource() {
+  return `(() => {
+  const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+  if (!md || typeof md.getUserMedia !== 'function') return;
+  const state = { opened: 0, live: 0 };
+  Object.defineProperty(globalThis, '__cmxCamera', { value: state });
+  const open = md.getUserMedia.bind(md);
+  md.getUserMedia = async (constraints) => {
+    const stream = await open(constraints);
+    const tracks = stream.getTracks();
+    let left = tracks.length;
+    state.opened += 1;
+    state.live += left > 0 ? 1 : 0;
+    for (const track of tracks) {
+      const stop = track.stop.bind(track);
+      let stopped = false;
+      track.stop = () => {
+        stop();
+        if (stopped) return;
+        stopped = true;
+        left -= 1;
+        if (left === 0) state.live -= 1;
+      };
+    }
+    return stream;
+  };
+})();`;
+}

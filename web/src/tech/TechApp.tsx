@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Chip, Group, Indicator, Loader, Modal, Radio, SegmentedControl, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Card, Center, Chip, Group, Indicator, Loader, Modal, Radio, SegmentedControl, Stack, Switch, Text, TextInput, Title, UnstyledButton, useComputedColorScheme, useMantineColorScheme, VisuallyHidden } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { changeLabelKey } from './changeLabel';
@@ -40,6 +40,15 @@ import { MapPanel } from './MapPanel';
 import { distanceLabel, jobsForChip, located, mapViewShows, measureFix, nearestFirst, notOnMapText, openTheNearest, reportPlace, suggestionsAt } from './techMap';
 import { distanceM, type LatLng } from '@/map/geo';
 import { getFix } from '@/map/gps';
+import { LazyBoundary } from '@/components/LazyBoundary';
+import { HelpButton } from '@/help/shell/HelpButton';
+import { HelpPicturesRow, useHelpPictures } from '@/help/shell/HelpPicturesRow';
+import { HelpProvider } from '@/help/shell/HelpProvider';
+import { useHelpDot } from '@/help/shell/useHelpDot';
+import { helpFirst } from '@/help/shell/anchor';
+
+// The phone's help pages (0.43.0, D1): loaded when first opened, never with the first page (D2).
+const TechHelpPages = lazy(() => import('@/help/tech/TechHelpPages'));
 
 /** Fingerprint/face lock (0.11.0): locked when the app opens or comes back after 5 minutes, if switched on and the phone can. */
 function useLock(ready: boolean) {
@@ -100,7 +109,7 @@ function BiometricSetting() {
     try { localStorage.setItem(BIOMETRIC_KEY, next ? '1' : '0'); } catch { /* the setting just won't stick */ }
     setOn(next);
   };
-  return <Switch label={t('techLock.setting')} description={t('techLock.settingHint')} checked={on} onChange={(e) => void change(e.currentTarget.checked)} />;
+  return <Switch data-help="tech.sync.fingerprint" label={t('techLock.setting')} description={t('techLock.settingHint')} checked={on} onChange={(e) => void change(e.currentTarget.checked)} />;
 }
 
 /** "Two-step sign-in" (0.30.0): the same page as the full app's My account; it needs a connection, so it shows only while online. */
@@ -109,10 +118,35 @@ function TwoStepLink() {
   const { online } = useTech();
   if (!online) return null;
   return (
-    <Group justify="space-between" wrap="nowrap" gap="sm">
+    <Group justify="space-between" wrap="nowrap" gap="sm" data-help="tech.sync.two-step">
       <Text fz="sm">{t('twoStep.title')}</Text>
       <Anchor fz="sm" href="/account/two-step" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('myTwoStep.manage')}</Anchor>
     </Group>
+  );
+}
+
+/**
+ * The Sync page's help (0.43.0, spec §7): "Help and guides", "What's new" with the dot while there is something unseen, and the help
+ * pictures kept on this phone with Download now (only with signal).
+ */
+function HelpRows() {
+  const { t, i18n } = useTranslation();
+  const { online } = useTech();
+  const dot = useHelpDot();
+  const pictures = useHelpPictures(i18n.language === 'ar' ? 'ar' : 'en');
+  return (
+    <>
+      <Anchor component={Link} to="/tech/help" fz="sm" data-help="tech.sync.help">{t('help.menuItem')}</Anchor>
+      <Group gap={6} wrap="nowrap">
+        <Anchor component={Link} to="/tech/help/new" fz="sm" data-help="tech.sync.whats-new">
+          {t('help.whatsNew')}
+          {/* The dot's words for a screen reader (the dot alone is only seen). */}
+          {dot && <VisuallyHidden>{t('help.newDot')}</VisuallyHidden>}
+        </Anchor>
+        {dot && <Box w={8} h={8} bg="red.6" style={{ borderRadius: 4 }} aria-hidden />}
+      </Group>
+      <HelpPicturesRow state={pictures.state} saveData={pictures.saveData} busy={pictures.busy} onDownload={online ? pictures.download : undefined} />
+    </>
   );
 }
 
@@ -132,35 +166,41 @@ function TechShell() {
   if (phase !== 'ready') return <PhaseScreen phase={phase} />;
   if (locked.locked) return <LockScreen onUnlock={locked.unlock} />;
   return (
-    <Box mih="100vh" pb={TECH_NAV_HEIGHT + 8} bg="var(--cmx-canvas)" className="tech-shell">
-      <div className="tech-top">
-        <Header />
-        <SyncStrip />
-      </div>
-      <Box p="sm" maw={720} mx="auto">
-        {support ? <SupportStrip support={support} mb="sm" /> : <SupportBanner names={supportVisits} mb="sm" />}
-        <SubscriptionBanner subscription={subscription} mb="sm" />
-        <Routes>
-          <Route path="/tech" element={<MyJobsPage />} />
-          <Route path="/tech/jobs/:id" element={<JobPage />} />
-          <Route path="/tech/sync" element={<SyncPage />} />
-          <Route path="/tech/day" element={<DayPage />} />
-          <Route path="/tech/qualifications" element={<MyQualificationsPage />} />
-          <Route path="/tech/tools" element={<MyToolsPage />} />
-          <Route path="/tech/scan" element={<ScanPage />} />
-          <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
-          <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
-          <Route path="/tech/nameplate-reading/:id" element={<NameplateReviewPage />} />
-          <Route path="/tech/stock" element={<StockSearchPage />} />
-          <Route path="/tech/parts/:id" element={<PartPage />} />
-          <Route path="/tech/counts/:id" element={<CountPage />} />
-          <Route path="/tech/receive" element={<ReceivePage />} />
-          <Route path="/tech/new-work-order" element={<NewWorkOrderPage />} />
-          <Route path="*" element={<MyJobsPage />} />
-        </Routes>
+    // The help shell (0.43.0): the header's "?", the ? key and the help sheet, only once the phone is ready and unlocked.
+    <HelpProvider variant="phone">
+      <Box mih="100vh" pb={TECH_NAV_HEIGHT + 8} bg="var(--cmx-canvas)" className="tech-shell">
+        <div className="tech-top">
+          <Header />
+          <SyncStrip />
+        </div>
+        <Box p="sm" maw={720} mx="auto">
+          {support ? <SupportStrip support={support} mb="sm" /> : <SupportBanner names={supportVisits} mb="sm" />}
+          <SubscriptionBanner subscription={subscription} mb="sm" />
+          <Routes>
+            <Route path="/tech" element={<MyJobsPage />} />
+            <Route path="/tech/jobs/:id" element={<JobPage />} />
+            <Route path="/tech/sync" element={<SyncPage />} />
+            <Route path="/tech/day" element={<DayPage />} />
+            <Route path="/tech/qualifications" element={<MyQualificationsPage />} />
+            <Route path="/tech/tools" element={<MyToolsPage />} />
+            <Route path="/tech/scan" element={<ScanPage />} />
+            <Route path="/tech/place/:kind/:id" element={<PlacePage />} />
+            <Route path="/tech/nameplate/:assetId" element={<NameplatePage />} />
+            <Route path="/tech/nameplate-reading/:id" element={<NameplateReviewPage />} />
+            <Route path="/tech/stock" element={<StockSearchPage />} />
+            <Route path="/tech/parts/:id" element={<PartPage />} />
+            <Route path="/tech/counts/:id" element={<CountPage />} />
+            <Route path="/tech/receive" element={<ReceivePage />} />
+            <Route path="/tech/new-work-order" element={<NewWorkOrderPage />} />
+            <Route path="/tech/help" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="home" /></Suspense></LazyBoundary>} />
+            <Route path="/tech/help/new" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="new" /></Suspense></LazyBoundary>} />
+            <Route path="/tech/help/:id" element={<LazyBoundary message="help.loadFailed"><Suspense fallback={<Loader />}><TechHelpPages page="guide" /></Suspense></LazyBoundary>} />
+            <Route path="*" element={<MyJobsPage />} />
+          </Routes>
+        </Box>
+        <BottomNav />
       </Box>
-      <BottomNav />
-    </Box>
+    </HelpProvider>
   );
 }
 
@@ -182,16 +222,21 @@ function Header() {
         <Text fz="xs" c="dimmed" truncate>{fullName}</Text>
       </div>
       <Group gap={0} wrap="nowrap">
-        <Badge variant="light" color={online ? 'teal' : 'gray'} me={4} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}>
+        {/* Below 25em only the icon shows, so the title keeps some room beside the help button; the word stays for a screen reader (styles.css). */}
+        <Badge
+          data-help="tech.shell.status" variant="light" color={online ? 'teal' : 'gray'} me={4} leftSection={online ? <IconCloudCheck size={12} /> : <IconCloudOff size={12} />}
+          className="tech-badge" classNames={{ label: 'tech-badge-label' }}
+        >
           {online ? t('tech.online') : t('tech.offline')}
         </Badge>
         {/* The full app needs a connection; without one it would only fail. */}
-        {online && <Anchor fz="xs" px={4} href="/" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('tech.fullApp')}</Anchor>}
+        {online && <Anchor data-help="tech.shell.full-app" fz="xs" px={4} href="/" onClick={() => { try { localStorage.setItem(MODE_KEY, 'full'); } catch { /* private mode */ } }}>{t('tech.fullApp')}</Anchor>}
         <Indicator label={waiting} size={16} offset={10} disabled={waiting === 0} color={queue.some((c) => c.state === 'failed') ? 'red' : 'orange'}>
-          <ActionIcon component={Link} to="/tech/sync" size={48} variant="subtle" color="gray" aria-label={t('tech.sync')}><IconTransferVertical size={20} /></ActionIcon>
+          <ActionIcon data-help="tech.shell.sync" component={Link} to="/tech/sync" size={48} variant="subtle" color="gray" aria-label={t('tech.sync')}><IconTransferVertical size={20} /></ActionIcon>
         </Indicator>
+        <HelpButton phone />
         <NightToggle />
-        <ActionIcon size={48} variant="subtle" color="gray" onClick={confirmSignOut} aria-label={t('tech.signOut')}><IconLogout size={20} /></ActionIcon>
+        <ActionIcon data-help="tech.shell.sign-out" size={48} variant="subtle" color="gray" onClick={confirmSignOut} aria-label={t('tech.signOut')}><IconLogout size={20} /></ActionIcon>
       </Group>
     </Group>
   );
@@ -203,7 +248,7 @@ function NightToggle() {
   const { toggleColorScheme } = useMantineColorScheme();
   const night = useComputedColorScheme('light') === 'dark';
   return (
-    <ActionIcon size={48} variant="subtle" color="gray" onClick={() => toggleColorScheme()} aria-label={t('tech.nightMode')} aria-pressed={night}>
+    <ActionIcon data-help="tech.shell.night" size={48} variant="subtle" color="gray" onClick={() => toggleColorScheme()} aria-label={t('tech.nightMode')} aria-pressed={night}>
       {night ? <IconSun size={20} /> : <IconMoon size={20} />}
     </ActionIcon>
   );
@@ -217,7 +262,7 @@ function SyncStrip() {
   if (!kind) return null;
   const text = kind === 'waiting' ? t('tech.syncWaiting', { count: queue.length }) : queue.length > 0 ? t('tech.syncStrip', { count: queue.length }) : t('tech.noSignal');
   return (
-    <Group gap={8} wrap="nowrap" px={16} mih={32} className="tech-sync-strip" role="status">
+    <Group gap={8} wrap="nowrap" px={16} mih={32} className="tech-sync-strip" role="status" data-help="tech.shell.strip">
       {kind === 'offline' ? <IconCloudOff size={16} aria-hidden /> : <IconTransferVertical size={16} aria-hidden />}
       <Text fz={12} fw={500} truncate>{text}</Text>
     </Group>
@@ -228,14 +273,14 @@ function BottomNav() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const items = [
-    { to: '/tech', icon: IconList, label: t('tech.myJobs'), active: pathname === '/tech' || pathname === '/tech/' || pathname.startsWith('/tech/jobs') },
-    { to: '/tech/scan', icon: IconScan, label: t('tech.scan'), active: pathname.startsWith('/tech/scan') || pathname.startsWith('/tech/place') },
-    { to: '/tech/sync', icon: IconTransferVertical, label: t('tech.sync'), active: pathname.startsWith('/tech/sync') },
+    { help: { 'data-help': 'tech.nav.jobs' }, to: '/tech', icon: IconList, label: t('tech.myJobs'), active: pathname === '/tech' || pathname === '/tech/' || pathname.startsWith('/tech/jobs') },
+    { help: { 'data-help': 'tech.nav.scan' }, to: '/tech/scan', icon: IconScan, label: t('tech.scan'), active: pathname.startsWith('/tech/scan') || pathname.startsWith('/tech/place') },
+    { help: { 'data-help': 'tech.nav.sync' }, to: '/tech/sync', icon: IconTransferVertical, label: t('tech.sync'), active: pathname.startsWith('/tech/sync') },
   ];
   return (
     <Group grow gap={0} wrap="nowrap" className="tech-nav" style={{ height: `calc(${TECH_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))` }}>
       {items.map((i) => (
-        <UnstyledButton key={i.to} component={Link} to={i.to} h={TECH_NAV_HEIGHT} className="tech-nav-item" data-active={i.active || undefined} aria-current={i.active ? 'page' : undefined}>
+        <UnstyledButton key={i.to} {...i.help} component={Link} to={i.to} h={TECH_NAV_HEIGHT} className="tech-nav-item" data-active={i.active || undefined} aria-current={i.active ? 'page' : undefined}>
           <Stack gap={2} align="center"><i.icon size={22} /><Text fz={12} fw={i.active ? 600 : 500} c="inherit">{i.label}</Text></Stack>
         </UnstyledButton>
       ))}
@@ -268,12 +313,12 @@ function PhaseScreen({ phase }: { phase: Phase }) {
 }
 
 /** A job in the list: number, title, asset, priority, status and due; with Nearest first, its distance (the nearest marked). */
-function JobCard({ job: j, pending, distance, nearest }: { job: TechJob; pending: boolean; distance?: string | null; nearest?: boolean }) {
+function JobCard({ job: j, pending, distance, nearest, index }: { job: TechJob; pending: boolean; distance?: string | null; nearest?: boolean; index: number }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const overdue = groupOf(j) === 'overdue';
   return (
-    <Card withBorder p="sm" onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer', ...(nearest ? { borderColor: 'var(--mantine-color-blue-6)', borderWidth: 2 } : {}) }}>
+    <Card withBorder p="sm" {...helpFirst(index, 'tech.jobs.first')} onClick={() => navigate(`/tech/jobs/${j.id}`)} style={{ cursor: 'pointer', ...(nearest ? { borderColor: 'var(--mantine-color-blue-6)', borderWidth: 2 } : {}) }}>
       <Group justify="space-between" wrap="nowrap" align="flex-start">
         <div style={{ minWidth: 0 }}>
           <Group gap={6}><Text fz={13} fw={600}><CodeText>{j.number}</CodeText></Text>{pending && <StatusChip tone="warning" label={t('tech.unsent')} />}</Group>
@@ -336,25 +381,25 @@ function MyJobsPage() {
     <Stack gap="sm">
       {problem && <Alert color="orange" p="xs">{problem === 'server' ? t('tech.refreshServerProblem') : problem}</Alert>}
       <Group gap="xs" wrap="nowrap">
-        <TextInput size="lg" style={{ flex: 1, minWidth: 0 }} leftSection={<IconSearch size={18} />} placeholder={t('tech.searchJobs')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-        <Button variant="light" leftSection={<IconClock size={16} />} onClick={() => navigate('/tech/day')}>{t('techDay.title')}</Button>
-        <Button variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/stock')}>{t('techStock.stock')}</Button>
+        <TextInput data-help="tech.jobs.search" size="lg" style={{ flex: 1, minWidth: 0 }} leftSection={<IconSearch size={18} />} placeholder={t('tech.searchJobs')} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+        <Button data-help="tech.jobs.day" variant="light" leftSection={<IconClock size={16} />} onClick={() => navigate('/tech/day')}>{t('techDay.title')}</Button>
+        <Button data-help="tech.jobs.stock" variant="light" leftSection={<IconPackage size={16} />} onClick={() => navigate('/tech/stock')}>{t('techStock.stock')}</Button>
       </Group>
       {/* 0.41.0: shown only once something is set up (a qualification recorded, a tool held or planned), at the size of the buttons above. */}
       {(showMyQualifications(bundle) || showMyTools(bundle)) && (
         <Group gap="xs">
-          {showMyQualifications(bundle) && <Button variant="light" leftSection={<IconCertificate size={16} />} onClick={() => navigate('/tech/qualifications')}>{t('tech.qualifications.title')}</Button>}
-          {showMyTools(bundle) && <Button variant="light" leftSection={<IconTool size={16} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
+          {showMyQualifications(bundle) && <Button data-help="tech.jobs.qualifications" variant="light" leftSection={<IconCertificate size={16} />} onClick={() => navigate('/tech/qualifications')}>{t('tech.qualifications.title')}</Button>}
+          {showMyTools(bundle) && <Button data-help="tech.jobs.tools" variant="light" leftSection={<IconTool size={16} />} onClick={() => navigate('/tech/tools')}>{t('tech.tools.mine')}</Button>}
         </Group>
       )}
       {/* 0.42.0: with maps on, the list or the map, nearest first and the nearest job, from one fix taken when pressed. */}
       {mapsOn && (
         <Stack gap="xs">
           <SegmentedControl fullWidth value={view} onChange={(v) => setView(v as 'list' | 'map')}
-            data={[{ value: 'list', label: t('techMap.list') }, { value: 'map', label: t('map.title') }]} />
+            data={[{ value: 'list', label: <span data-help="tech.jobs.list">{t('techMap.list')}</span> }, { value: 'map', label: <span data-help="tech.jobs.map">{t('map.title')}</span> }]} />
           <Group gap="xs" grow>
             {view === 'list' && <Button variant={fix ? 'filled' : 'light'} leftSection={<IconCurrentLocation size={16} />} loading={locating === 'nearest'} onClick={() => void locate('nearest')}>{t('techMap.nearestFirst')}</Button>}
-            <Button variant="light" leftSection={<IconNavigation size={16} />} disabled={!anyLocated} loading={locating === 'open'} onClick={() => void locate('open')}>{t('techMap.openNearest')}</Button>
+            <Button data-help="tech.jobs.nearest" variant="light" leftSection={<IconNavigation size={16} />} disabled={!anyLocated} loading={locating === 'open'} onClick={() => void locate('open')}>{t('techMap.openNearest')}</Button>
           </Group>
         </Stack>
       )}
@@ -369,29 +414,30 @@ function MyJobsPage() {
           </Chip.Group>
           <MapPanel styleUrl={map.styleUrl} online={online} h={420} jobs={mapJobs} fix={fix} spot={spot} onOpenJob={openJob} onLongPress={setSpot} />
           {notOnMapText(chipJobs.notOnMap, t) && <Text fz="xs" c="dimmed">{notOnMapText(chipJobs.notOnMap, t)}</Text>}
-          <Text fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
+          <Text data-help="tech.jobs.map-hint" fz="xs" c="dimmed">{t('techMap.holdToReport')}</Text>
         </Stack>
       ) : mapsOn && view === 'map' ? (
         <MapWaiting shows={mapViewShows({ map, online, failed: mapFailed || !!problem, busy })} onRetry={() => void refresh()} />
       ) : nearest ? (
         <Stack gap={6}>
           {nearest.map((x, i) => (
-            <JobCard key={x.job.id} job={x.job} pending={pending.has(x.job.id)} nearest={i === 0 && x.point !== null}
+            <JobCard key={x.job.id} index={i} job={x.job} pending={pending.has(x.job.id)} nearest={i === 0 && x.point !== null}
               distance={x.point && fix ? distanceLabel(distanceM(fix, x.point), t) : null} />
           ))}
         </Stack>
       ) : (
-        <>
+        // One element around the groups, the same gap as the page, for the help's box over all of them (0.43.0).
+        <Stack gap="sm" data-help="tech.jobs.groups">
           {groups.length === 0 && <Text c="dimmed" ta="center" py="xl">{t('tech.noJobs')}</Text>}
-          {groups.map(({ g, items }) => (
+          {groups.map(({ g, items }, gi) => (
             <Stack key={g} gap={6}>
               <Text className="cmx-label" c={g === 'overdue' ? 'var(--cmx-stopped-fg)' : undefined}>{t(`tech.group.${g}`)} · {items.length}</Text>
-              {items.map((j) => <JobCard key={j.id} job={j} pending={pending.has(j.id)} />)}
+              {items.map((j, ji) => <JobCard key={j.id} index={groups.slice(0, gi).reduce((n, x) => n + x.items.length, 0) + ji} job={j} pending={pending.has(j.id)} />)}
             </Stack>
           ))}
-        </>
+        </Stack>
       )}
-      {bundle?.can?.createWorkOrders && <Anchor fz="sm" ta="center" onClick={() => navigate('/tech/new-work-order')}>{t('techJob.newWorkOrder')}</Anchor>}
+      {bundle?.can?.createWorkOrders && <Anchor data-help="tech.jobs.new" fz="sm" ta="center" onClick={() => navigate('/tech/new-work-order')}>{t('techJob.newWorkOrder')}</Anchor>}
       {lastRefresh && <Text fz="xs" c="dimmed" ta="center">{t('tech.updated', { when: fromNow(new Date(lastRefresh).toISOString()) })}</Text>}
       {map && <ReportSheet spot={spot} map={map} places={places} canCreateWorkOrders={!!bundle?.can?.createWorkOrders} onClose={() => setSpot(null)} />}
     </Stack>
@@ -480,18 +526,19 @@ function SyncPage() {
       <PausedNotice />
       <BiometricSetting />
       <TwoStepLink />
+      <HelpRows />
       <Card withBorder p="sm">
         <Group justify="space-between">
           <div>
             <Text fw={600}>{online ? t('tech.online') : t('tech.offline')}</Text>
             <Text fz="xs" c="dimmed">{lastRefresh ? t('tech.lastRefresh', { when: fmtDateTime(new Date(lastRefresh).toISOString()) }) : t('tech.neverRefreshed')}</Text>
           </div>
-          <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={busy} onClick={() => { void drainNow(true); void refresh(); }}>{t('tech.refreshNow')}</Button>
+          <Button data-help="tech.sync.refresh" size="xs" variant="default" leftSection={<IconRefresh size={14} />} loading={busy} onClick={() => { void drainNow(true); void refresh(); }}>{t('tech.refreshNow')}</Button>
         </Group>
-        {online && <Group mt="xs" justify="space-between"><Text fz="sm">{t('common.language')}</Text><LanguageSwitch onChanged={() => void refresh()} /></Group>}
+        {online && <Group mt="xs" justify="space-between" data-help="tech.sync.language"><Text fz="sm">{t('common.language')}</Text><LanguageSwitch onChanged={() => void refresh()} /></Group>}
         {problem && <Alert color="orange" mt="xs" p="xs">{problem === 'server' ? t('tech.refreshServerProblem') : problem}</Alert>}
       </Card>
-      <Text className="cmx-label">{t('tech.waiting')} · {sorted.length}</Text>
+      <Text className="cmx-label" data-help="tech.sync.queue">{t('tech.waiting')} · {sorted.length}</Text>
       {sorted.length === 0 && <Text c="dimmed" fz="sm" ta="center" py="md">{t('tech.allSent')}</Text>}
       {sorted.map((c) => (
         <Card key={c.clientId} withBorder p="sm">

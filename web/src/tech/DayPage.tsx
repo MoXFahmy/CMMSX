@@ -10,6 +10,7 @@ import { HoursModal } from './JobPage';
 import { CodeText } from '@/components/CodeText';
 import { useTech } from './useTech';
 import { assetLabel, stateText, toCheck } from './nameplate';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** My day (0.19.0): my hours per job for a day of the last 30, against the hours I have that day; hours are added offline. */
 export function DayPage() {
@@ -27,10 +28,10 @@ export function DayPage() {
   return (
     <Stack gap="sm">
       <Group justify="space-between" wrap="nowrap">
-        <ActionIcon variant="default" size="lg" disabled={date <= oldest} onClick={() => setDate(dayjs(date).subtract(1, 'day').format('YYYY-MM-DD'))} aria-label={t('planning.previous')}>
+        <ActionIcon data-help="tech.day.prev" variant="default" size="lg" disabled={date <= oldest} onClick={() => setDate(dayjs(date).subtract(1, 'day').format('YYYY-MM-DD'))} aria-label={t('planning.previous')}>
           <IconChevronLeft size={18} className="mirror-rtl" /></ActionIcon>
         <Text fw={700}>{date === today ? t('techDay.today') : dayjs(date).format('dddd D MMM')}</Text>
-        <ActionIcon variant="default" size="lg" disabled={date >= today} onClick={() => setDate(dayjs(date).add(1, 'day').format('YYYY-MM-DD'))} aria-label={t('planning.next')}>
+        <ActionIcon data-help="tech.day.next" variant="default" size="lg" disabled={date >= today} onClick={() => setDate(dayjs(date).add(1, 'day').format('YYYY-MM-DD'))} aria-label={t('planning.next')}>
           <IconChevronRight size={18} className="mirror-rtl" /></ActionIcon>
       </Group>
       <Card withBorder p="sm">
@@ -54,8 +55,8 @@ export function DayPage() {
         </Card>
       )}
       {day.rows.length === 0 && <Text c="dimmed" ta="center" py="lg">{t('techDay.nothing')}</Text>}
-      {day.rows.map((r) => (
-        <Card key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>
+      {day.rows.map((r, n) => (
+        <Card {...helpFirst(n, 'tech.day.job')} key={r.workOrderId} withBorder p="sm" onClick={() => !r.readOnly && navigate(`/tech/jobs/${r.workOrderId}`)} style={{ cursor: r.readOnly ? undefined : 'pointer' }}>
           <Group justify="space-between" wrap="nowrap" align="flex-start">
             <div style={{ minWidth: 0 }}>
               <Group gap={6}><Text fz={13} fw={600}><CodeText>{r.number}</CodeText></Text>{r.readOnly && <Badge size="xs" color="gray" variant="light">{t('techDay.finished')}</Badge>}</Group>
@@ -63,7 +64,7 @@ export function DayPage() {
               <Text fz="sm">{t('techDay.hours', { hours: fmtQty(r.hours) })}{r.overtimeHours > 0 && ` + ${t('techDay.overtime', { hours: fmtQty(r.overtimeHours) })}`}</Text>
             </div>
             {!r.readOnly && (
-              <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={(e) => { e.stopPropagation(); setAdding(r.workOrderId); }}>{t('techDay.addHours')}</Button>
+              <Button {...helpFirst(n, 'tech.day.hours')} size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={(e) => { e.stopPropagation(); setAdding(r.workOrderId); }}>{t('techDay.addHours')}</Button>
             )}
           </Group>
         </Card>

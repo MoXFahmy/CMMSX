@@ -113,4 +113,147 @@ check "a malformed VERSION fails" 1 tag_release "$c3"
 equals "no tag is made for it" "" "$(git -C "$work" ls-remote --tags origin | grep -v 'v0\.0\.1')"
 check "no commit given fails" 1 tag_release
 
+# ---- 0.43.0: help checks (What's new, screenshots, --no-shots, the owner's check list) ----
+t22=$(mktemp -d)
+args_result() { parse_release_args "$@" && echo "$RELEASE_NEW $RELEASE_NO_BUMP $RELEASE_NO_SHOTS"; }
+equals "args: version only" "0.43.0 0 0" "$(args_result 0.43.0)"
+equals "args: --no-shots --no-bump" "0.43.1 1 1" "$(args_result 0.43.1 --no-shots --no-bump)"
+equals "args: --no-bump --no-shots" "0.43.1 1 1" "$(args_result 0.43.1 --no-bump --no-shots)"
+equals "args: --no-shots only" "0.43.1 0 1" "$(args_result 0.43.1 --no-shots)"
+check "args: a repeated flag fails" 1 parse_release_args 0.43.1 --no-shots --no-shots
+check "args: an unknown option fails" 1 parse_release_args 0.43.0 --bogus
+check "args: a flag without a version fails" 1 parse_release_args --no-shots
+check "args: a short version fails" 1 parse_release_args 0.43
+check "args: no arguments fails" 1 parse_release_args
+
+equals "prev_patch 0.43.1" "0.43.0" "$(prev_patch 0.43.1)"
+equals "prev_patch 1.0.10" "1.0.9" "$(prev_patch 1.0.10)"
+check "prev_patch 0.43.0 fails" 1 prev_patch 0.43.0
+
+mkdir -p "$t22/wn"
+printf '{"version":"0.43.0","date":"2026-12-07","items":[]}\n' > "$t22/wn/0.43.0.json"
+printf '{"version":"0.42.0","date":"2026-12-01","items":[]}\n' > "$t22/wn/0.43.1.json"
+check "whats_new_present: matching file passes" 0 whats_new_present "$t22/wn" 0.43.0
+check "whats_new_present: missing file fails" 1 whats_new_present "$t22/wn" 0.44.0
+check "whats_new_present: wrong version inside fails" 1 whats_new_present "$t22/wn" 0.43.1
+
+mkdir -p "$t22/s1" "$t22/s2" "$t22/s3" "$t22/s4"
+for l in en ar; do printf '{"version":"0.43.0"}\n' > "$t22/s1/$l.json"; printf '{"version":"0.0.0"}\n' > "$t22/s3/$l.json"; done
+printf '{"version":"0.43.0"}\n' > "$t22/s2/en.json"; printf '{"version":"0.42.0"}\n' > "$t22/s2/ar.json"
+printf '{"version":"0.43.0"}\n' > "$t22/s4/en.json"
+equals "shots_version reads the version" "0.43.0" "$(shots_version "$t22/s1/en.json")"
+equals "shots_version of a missing file is empty" "" "$(shots_version "$t22/nope.json")"
+check "shots_match: both at 0.43.0 pass" 0 shots_match "$t22/s1" 0.43.0
+check "shots_match: ar at 0.42.0 fails" 1 shots_match "$t22/s2" 0.43.0
+check "shots_match: 0.0.0 fails" 1 shots_match "$t22/s3" 0.43.0
+check "shots_match: a missing manifest fails" 1 shots_match "$t22/s4" 0.43.0
+
+cat > "$t22/CHANGELOG.md" <<'EOT'
+## [0.43.1] - 2026-12-08
+
+### Fixed
+- A thing.
+
+Help screenshots: unchanged from 0.43.0.
+
+## [0.43.2] - 2026-12-09
+
+### Fixed
+- Another thing.
+
+## [0.43.3] - 2026-12-10
+
+Help screenshots: unchanged from 0.42.9.
+
+## [0.44.0] - 2026-12-11
+
+Help screenshots: unchanged from 0.43.9.
+EOT
+check "no_shots_line_ok: the line passes" 0 no_shots_line_ok "$t22/CHANGELOG.md" 0.43.1
+check "no_shots_line_ok: no line fails" 1 no_shots_line_ok "$t22/CHANGELOG.md" 0.43.2
+check "no_shots_line_ok: the wrong previous version fails" 1 no_shots_line_ok "$t22/CHANGELOG.md" 0.43.3
+check "no_shots_line_ok: X.Y.0 fails" 1 no_shots_line_ok "$t22/CHANGELOG.md" 0.44.0
+
+# help_check_list over a throwaway repo
+hr="$t22/repo"
+git init -q -b main "$hr"
+mkdir -p "$hr/web/src/help/guides/tech" "$hr/web/src/help/whats-new"
+guide() { # guide <id> <since> <en> <ar>
+  printf '{"id":"%s","since":"%s","title":{"en":"%s","ar":"%s"}}\n' "$1" "$2" "$3" "$4" > "$hr/web/src/help/guides/tech/$1.json"
+}
+wn_file() { # wn_file <version> <en title> <ar title>
+  printf '{"version":"%s","date":"2026-12-07","items":[{"roles":["all"],"title":{"en":"%s","ar":"%s"},"text":{"en":"x","ar":"س"}}]}\n' "$1" "$2" "$3" > "$hr/web/src/help/whats-new/$1.json"
+}
+row_of() { printf '%s\n' "$2" | awk -v pat="$1" 'index($0, pat) { print NR; exit }'; } # line number of the first line holding pat
+guide tech-a 0.42.0 "Guide A" "دليل أ"
+guide tech-b 0.42.0 "Guide B" "دليل ب"
+guide tech-d 0.43.0 "Guide D" "دليل د"
+wn_file 0.42.0 "Old thing" "شيء قديم"
+git -C "$hr" add -A && git -C "$hr" commit -q -m one && git -C "$hr" tag v0.42.0
+guide tech-b 0.42.0 "Guide B edited" "دليل ب معدل"
+guide tech-c 0.43.0 "Guide C" "دليل ج"
+wn_file 0.43.0 "New thing" "شيء جديد"
+git -C "$hr" add -A && git -C "$hr" commit -q -m two
+out=$(help_check_list "$hr" web/src/help 0.43.0 v0.42.0)
+contains "check list: title" "# CMX 0.43.0 help to check" "$out"
+contains "check list: guide count" "## Guides (3)" "$out"
+contains "check list: changed guide is listed" "tech-b" "$out"
+contains "check list: new guide is listed" "tech-c" "$out"
+contains "check list: unchanged guide with since 0.43.0 is listed" "tech-d" "$out"
+contains "check list: Arabic title of tech-b" "دليل ب معدل" "$out"
+contains "check list: Arabic title of tech-c" "دليل ج" "$out"
+contains "check list: Arabic title of tech-d" "دليل د" "$out"
+contains "check list: link shown" "/help/tech-c" "$out"
+not_contains "check list: unchanged guide is left out" "tech-a" "$out"
+check "check list: guides are sorted by id" 0 test "$(row_of tech-b "$out")" -lt "$(row_of tech-c "$out")" -a "$(row_of tech-c "$out")" -lt "$(row_of tech-d "$out")"
+contains "check list: What's new count" "## What's new (1)" "$out"
+contains "check list: What's new item listed" "New thing" "$out"
+contains "check list: Arabic What's new title" "شيء جديد" "$out"
+not_contains "check list: unchanged What's new file is left out" "Old thing" "$out"
+all=$(help_check_list "$hr" web/src/help 0.43.0 "")
+contains "check list without a tag lists every guide" "## Guides (4)" "$all"
+contains "check list without a tag lists tech-a" "tech-a" "$all"
+contains "check list without a tag counts What's new" "## What's new (2)" "$all"
+check "check list without a tag: What's new sorted by release" 0 test "$(row_of "Old thing" "$all")" -lt "$(row_of "New thing" "$all")"
+check "check list without a tag: guides sorted by id" 0 test "$(row_of tech-a "$all")" -lt "$(row_of tech-b "$all")"
+
+# Under pipefail (as release.sh runs), a grep that stops at its first match must not fail the writer feeding it.
+big="$t22/BIG.md"
+{
+  printf '## [0.43.1] - 2026-12-08\n\nHelp screenshots: unchanged from 0.43.0.\n\n'
+  i=0; while [ "$i" -lt 800 ]; do printf -- '- A long changelog line number %d that pads the section well beyond twenty kilobytes of text.\n' "$i"; i=$((i + 1)); done
+} > "$big"
+check "the big CHANGELOG section is over 20 KB" 0 test "$(wc -c < "$big")" -gt 20000
+n=0; bad=0
+while [ "$n" -lt 15 ]; do (set -o pipefail; no_shots_line_ok "$big" 0.43.1) || bad=$((bad + 1)); n=$((n + 1)); done
+equals "no_shots_line_ok passes on a big section under pipefail (15 runs)" "0" "$bad"
+# 600 guides in a long-named folder: the changed-files list is over 64 KB, more than a pipe holds.
+longdir="$hr/web/src/help/guides/zz-$(printf 'long-folder-name-%.0s' 1 2 3 4 5 6)"
+mkdir -p "$longdir"
+i=0; while [ "$i" -lt 600 ]; do
+  printf '{"id":"tech-z%d","since":"0.42.0","title":{"en":"Z %d","ar":"ز %d"}}\n' "$i" "$i" "$i" > "$longdir/tech-z$i.json"; i=$((i + 1))
+done
+git -C "$hr" add -A && git -C "$hr" commit -q -m three
+n=0; bad=0
+while [ "$n" -lt 3 ]; do
+  big_out=$(set -o pipefail; help_check_list "$hr" web/src/help 0.43.1 v0.42.0 2>&1) || bad=$((bad + 1))
+  case $big_out in *"## Guides (602)"*) ;; *) bad=$((bad + 1)) ;; esac
+  n=$((n + 1))
+done
+equals "help_check_list lists every changed guide, a large list, under pipefail (3 runs)" "0" "$bad"
+
+# release.sh itself: usage, and the help checks come before anything is built or written
+usage=$(bash ./release.sh 2>&1); usage_rc=$?
+contains "release.sh usage names --no-shots" "[--no-shots]" "$usage"
+equals "release.sh with no arguments exits 1" "1" "$usage_rc"
+line_of() { awk -v pat="$1" 'index($0, pat) { print NR; exit }' ./release.sh; }
+wn_line=$(line_of 'whats_new_present '); sm_line=$(line_of 'shots_match '); fd_line=$(line_of 'find_drive_dir)')
+ns_line=$(line_of 'no_shots_line_ok ')
+hc_line=$(line_of 'help_check_list ')
+check "release.sh builds the help check list before the Drive folder" 0 test -n "$hc_line" -a "${hc_line:-999}" -lt "${fd_line:-0}"
+check "release.sh checks What's new before the Drive folder" 0 test -n "$wn_line" -a -n "$fd_line" -a "${wn_line:-999}" -lt "${fd_line:-0}"
+check "release.sh checks screenshots before the Drive folder" 0 test -n "$sm_line" -a "${sm_line:-999}" -lt "${fd_line:-0}"
+check "release.sh checks the --no-shots line before the Drive folder" 0 test -n "$ns_line" -a "${ns_line:-999}" -lt "${fd_line:-0}"
+rm -rf "$t22"
+
 if [ "$failures" -eq 0 ]; then echo "All release tests passed."; else echo "$failures failing"; exit 1; fi

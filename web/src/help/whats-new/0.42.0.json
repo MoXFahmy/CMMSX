@@ -1,0 +1,64 @@
+{
+  "version": "0.42.0",
+  "date": "2026-12-06",
+  "items": [
+    {
+      "roles": ["technician"],
+      "title": { "en": "Your jobs on the map", "ar": "أعمالك على الخريطة" },
+      "text": {
+        "en": "Switch your jobs between List and Map, see the nearest first, and get directions and a round's walking order. Check in, where it is on, records only how far you are from the job.",
+        "ar": "بدّل عرض أعمالك بين «قائمة» و«الخريطة»، واعرض «الأقرب أولاً»، واحصل على «الاتجاهات» و«ترتيب المرور» لجولتك. أما «تسجيل الحضور»، حيث يكون مفعّلًا، فيسجّل بُعدك عن العمل فقط."
+      },
+      "guide": "tech-map"
+    },
+    {
+      "roles": ["technician"],
+      "title": { "en": "Save a position from where you stand", "ar": "احفظ الموقع من مكان وقوفك" },
+      "text": {
+        "en": "Stand at an asset and use Set to my position to save it from your phone's location. A position less accurate than 100 metres is refused. In the Android app, this needs its new version.",
+        "ar": "قف عند الأصل واستخدم «اضبط على موقعي» لحفظ موقعه من موقع هاتفك. يُرفض الموقع إذا كانت دقته أسوأ من 100 متر، ويلزم لذلك في تطبيق أندرويد إصداره الجديد."
+      },
+      "guide": "tech-gps"
+    },
+    {
+      "roles": ["engineer", "admin", "storekeeper", "requester"],
+      "title": { "en": "The Map page", "ar": "صفحة الخريطة" },
+      "text": {
+        "en": "Once an administrator switches maps on, one map shows assets by status or health, today's, this week's and overdue work, and permits, with counts of what is not on it. It shows only what you may see.",
+        "ar": "بعد أن يشغّل المسؤول الخرائط، تعرض خريطة واحدة الأصول حسب الحالة أو الصحة، وأعمال اليوم وهذا الأسبوع والأعمال المتأخرة، والتصاريح، مع عدد ما ليس عليها. ولا تعرض إلا ما يحق لك رؤيته."
+      }
+    },
+    {
+      "roles": ["engineer"],
+      "title": { "en": "Give the jobs in an area", "ar": "أسند أعمال منطقة كاملة" },
+      "text": {
+        "en": "Once an administrator switches maps on, select an area on the work layer and give its jobs to a person or a crew, up to 500 at a time. Use the right mouse button on the map to report a problem at that spot.",
+        "ar": "بعد أن يشغّل المسؤول الخرائط، حدّد منطقة على طبقة الأعمال وأسند أعمالها إلى شخص أو طاقم، حتى 500 عمل في المرة. واستخدم زر الفأرة الأيمن على الخريطة للإبلاغ عن مشكلة في تلك النقطة."
+      }
+    },
+    {
+      "roles": ["engineer", "admin"],
+      "title": { "en": "Pipelines, roads and cables along a line", "ar": "خطوط الأنابيب والطرق والكابلات على امتداد الخط" },
+      "text": {
+        "en": "Linear assets have a start and end in km and a line. Jobs and requests carry a chainage, and the asset's page shows Along the line with every open job.",
+        "ar": "للأصول الخطية بداية ونهاية بالكيلومتر وخط على الخريطة. وتحمل الأعمال والطلبات «المسافة على الخط»، وتعرض صفحة الأصل «على امتداد الخط» مع كل عمل مفتوح."
+      }
+    },
+    {
+      "roles": ["engineer", "admin", "technician"],
+      "title": { "en": "Positions, never a trail", "ar": "مواقع على الخريطة دون تتبّع لتنقّلك" },
+      "text": {
+        "en": "Sites, locations and assets can have a position: type it, pick it on the map or use your device's position. CMX keeps a position only when a person saves one.",
+        "ar": "يمكن أن يكون للمواقع والأماكن والأصول موقع على الخريطة: اكتبه أو اختره على الخريطة أو استخدم موقع جهازك. ولا يحفظ CMX موقعًا إلا عندما يحفظه شخص بنفسه."
+      }
+    },
+    {
+      "roles": ["admin"],
+      "title": { "en": "Switch maps on", "ar": "شغّل الخرائط" },
+      "text": {
+        "en": "Nothing changes until an administrator switches maps on in Settings › Organization › Maps. Settings › Phones and devices lists every signed-in phone with its last sync.",
+        "ar": "لا يتغيّر شيء حتى يشغّل مسؤول النظام الخرائط من «الإعدادات › المؤسسة › الخرائط». وتعرض «الإعدادات › الهواتف والأجهزة» كل هاتف مسجَّل الدخول مع آخر مزامنة له."
+      }
+    }
+  ]
+}

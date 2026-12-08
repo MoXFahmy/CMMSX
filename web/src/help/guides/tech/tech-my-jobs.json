@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "tech-my-jobs",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Find today's jobs", "ar": "اعثر على أعمال اليوم" },
+  "summary": {
+    "en": "Your jobs are grouped by when they are due. Search for a job, open it, and refresh the list to get new work.",
+    "ar": "تُجمَع أعمالك حسب موعد استحقاقها. ابحث عن العمل الذي تريده وافتحه، وحدّث القائمة لتصلك الأعمال الجديدة."
+  },
+  "keywords": {
+    "en": ["my jobs", "job list", "work orders", "overdue", "due today", "search", "find a job", "refresh", "new jobs", "not sent yet"],
+    "ar": ["أعمالي", "قائمة الأعمال", "أوامر العمل", "متأخرة", "مستحقة اليوم", "بحث", "شغلانة", "تحديث", "أعمال جديدة", "لم يُرسل بعد"]
+  },
+  "steps": [
+    { "shot": "groups", "anchor": "tech.jobs.groups",
+      "text": { "en": "See your jobs grouped by due date: **[[tech.group.overdue]]**, **[[tech.group.today]]**, **[[tech.group.week]]** and **[[tech.group.later]]**.",
+                "ar": "تظهر أعمالك مجمّعة حسب موعد الاستحقاق: **[[tech.group.overdue]]**، ثم **[[tech.group.today]]**، ثم **[[tech.group.week]]**، ثم **[[tech.group.later]]**." } },
+    { "shot": "jobs", "anchor": "tech.jobs.search",
+      "text": { "en": "Type a job number, title or asset in the search box to find a job.",
+                "ar": "اكتب رقم العمل أو عنوانه أو اسم الأصل في مربع البحث لتجده." } },
+    { "shot": "jobs", "anchor": "tech.jobs.first",
+      "text": { "en": "Tap a job to open it.",
+                "ar": "اضغط أي عمل لفتحه." } },
+    { "shot": "jobs", "anchor": "tech.jobs.day",
+      "text": { "en": "Tap **[[techDay.title]]** to see the jobs and hours of any day.",
+                "ar": "اضغط **[[techDay.title]]** لترى الأعمال والساعات في أي يوم." } },
+    { "shot": "sync", "anchor": "tech.sync.refresh",
+      "text": { "en": "Tap **[[tech.refreshNow]]** on the **[[tech.sync]]** page to get new jobs. The arrows at the top open that page.",
+                "ar": "اضغط **[[tech.refreshNow]]** في صفحة **[[tech.sync]]** لتصلك الأعمال الجديدة، وتفتح هذه الصفحة من السهمين أعلى الشاشة." } },
+    { "shot": "jobs", "note": "info",
+      "text": { "en": "A job marked **[[tech.unsent]]** has changes still on this phone. They are sent by themselves when there is signal.",
+                "ar": "العمل الذي يحمل علامة **[[tech.unsent]]** فيه تغييرات ما زالت على هذا الهاتف، وتُرسل تلقائيًا عند توفّر الشبكة." } }
+  ],
+  "related": ["tech-open-job", "tech-offline", "start-technician"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "overdue": "tech-my-jobs-overdue", "today": "tech-my-jobs-today", "week": "tech-my-jobs-week", "later": "tech-my-jobs-later" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.first"]] },
+      { "id": "groups", "do": [["fill", "tech.jobs.search", { "en": "sprinkler", "ar": "رشاشات" }], ["scroll", "tech.jobs.groups"]] },
+      { "id": "sync", "do": [["goto", "/tech/sync"], ["wait", "tech.sync.refresh"]] }
+    ]
+  }
+}

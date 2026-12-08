@@ -3,8 +3,11 @@
 #
 #   scripts/release.sh 0.1.0            new version: writes VERSION, builds the signed APK, commits "Release v0.1.0"
 #   scripts/release.sh 0.0.0 --no-bump  release the version already in VERSION (first release)
+#   scripts/release.sh 0.43.1 --no-shots  a patch release with no screen change: skips the help screenshot check
+#                                         (the CHANGELOG section must say "Help screenshots: unchanged from 0.43.0.")
 #
-# Before running: add a "## [X.Y.Z] - YYYY-MM-DD" section to CHANGELOG.md and commit your work.
+# Before running: add a "## [X.Y.Z] - YYYY-MM-DD" section to CHANGELOG.md, add web/src/help/whats-new/X.Y.Z.json, run
+# scripts/help-shots.sh X.Y.Z (unless --no-shots) and commit your work.
 # Afterwards: push main from GitHub Desktop; the cloud app deploys itself and GitHub then tags the commit vX.Y.Z
 # (scripts/tag-release.sh). The APK and release notes are in the Drive folder under Releases/vX.Y.Z/.
 #
@@ -19,16 +22,14 @@ source scripts/release-lib.sh
 
 die() { echo "release: $*" >&2; exit 1; }
 
-NEW=${1:-}
-MODE=${2:-}
-is_semver "$NEW" || die "usage: scripts/release.sh X.Y.Z [--no-bump]"
+parse_release_args "$@" || die "usage: scripts/release.sh X.Y.Z [--no-bump] [--no-shots]"
+NEW=$RELEASE_NEW
 CURRENT=$(tr -d '[:space:]' < VERSION)
 
 [ -z "$(git status --porcelain)" ] || die "the working tree has uncommitted changes; commit or stash them first."
-if [ "$MODE" = "--no-bump" ]; then
+if [ "$RELEASE_NO_BUMP" -eq 1 ]; then
   [ "$NEW" = "$CURRENT" ] || die "--no-bump releases the current version ($CURRENT), not $NEW."
 else
-  [ -z "$MODE" ] || die "unknown option $MODE"
   version_gt "$NEW" "$CURRENT" || die "$NEW must be higher than the current version $CURRENT."
 fi
 if git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then die "tag v$NEW already exists."; fi
@@ -39,6 +40,22 @@ else
   echo "release: could not reach GitHub to check for a v$NEW tag; continuing." >&2
 fi
 changelog_has CHANGELOG.md "$NEW" || die "add a '## [$NEW] - $(date +%Y-%m-%d)' section to CHANGELOG.md first."
+whats_new_present web/src/help/whats-new "$NEW" || die "add web/src/help/whats-new/$NEW.json (What's new in English and Arabic) first."
+if [ "$RELEASE_NO_SHOTS" -eq 1 ]; then
+  PREV=$(prev_patch "$NEW") || die "--no-shots is only for patch releases (X.Y.Z with Z above 0)."
+  no_shots_line_ok CHANGELOG.md "$NEW" || die "with --no-shots, the CHANGELOG section must hold the line: Help screenshots: unchanged from $PREV."
+else
+  shots_match web/src/help/shots "$NEW" || die "the help screenshots are for $(shots_version web/src/help/shots/en.json | grep . || echo missing) (English) and $(shots_version web/src/help/shots/ar.json | grep . || echo missing) (Arabic); run scripts/help-shots.sh $NEW and commit them first."
+fi
+
+# The owner's check of the new and changed help (the Arabic above all): built now, so a malformed guide or What's new
+# file stops the release before anything is built or committed; written to the release folder at the end.
+if git rev-parse -q --verify "refs/tags/v$CURRENT" >/dev/null; then
+  PREV_TAG="v$CURRENT"
+else
+  PREV_TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+fi
+HELP_CHECK=$(help_check_list "$ROOT" web/src/help "$NEW" "$PREV_TAG") || die "could not list the help to check (a malformed guide or What's new file?)."
 
 DRIVE=$(find_drive_dir) || die "Drive folder not found; set RELEASE_DRIVE_DIR to the '1000 CMX' folder."
 SIGNING_DIR=${RELEASE_SIGNING_DIR:-$DRIVE/_private/android-signing}
@@ -54,7 +71,7 @@ export CMMS_KEYSTORE
 [ -f "$CMMS_KEYSTORE" ] || die "signing key not found: $CMMS_KEYSTORE"
 
 # Build first, so a failed build leaves no commit behind.
-if [ "$MODE" != "--no-bump" ]; then
+if [ "$RELEASE_NO_BUMP" -eq 0 ]; then
   printf '%s\n' "$NEW" > VERSION
   trap 'echo "release: failed; undo the version change with: git checkout VERSION" >&2' ERR
 fi
@@ -71,7 +88,7 @@ CERTS=$(docker run --rm -v "$ROOT/mobile/out":/out:ro cmms-android-build sh -c "
 cert_matches "$CERTS" "$RELEASE_CERT_SHA256" || die "the APK is not signed with the release certificate (${RELEASE_CERT_SHA256:0:8}…). Check the signing key in Drive › _private."
 trap - ERR
 
-if [ "$MODE" != "--no-bump" ]; then
+if [ "$RELEASE_NO_BUMP" -eq 0 ]; then
   git add VERSION
   git commit -q -m "Release v$NEW"
 fi
@@ -94,7 +111,10 @@ cp "$APK" "$OUT/"
   echo "3. Open **CMX** and sign in with your usual account. A newer version installs over this one and keeps you signed in."
 } > "$OUT/RELEASE-NOTES.md"
 
+printf '%s\n' "$HELP_CHECK" > "$OUT/CMX $NEW help to check.md"
+
 echo
 echo "Released CMX $NEW"
 echo "  APK and notes: Drive > 01 CMMS > 1000 CMX > Releases > v$NEW"
+echo "  Help to check (Arabic): $OUT/CMX $NEW help to check.md"
 echo "  Next: push main from GitHub Desktop. The cloud app deploys itself, then GitHub tags the commit v$NEW."

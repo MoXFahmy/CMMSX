@@ -35,8 +35,17 @@ public static class SamplePermits
         await db.SaveChangesAsync(ct);
         if (await db.Permits.AnyAsync(ct)) return 0;
 
-        var pump = await db.Assets.Where(a => a.Name == "Centrifugal Pump").OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct)
-            ?? await db.Assets.Where(a => a.Name.Contains("Pump")).OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).FirstOrDefaultAsync(ct);
+        // The pumps in a fixed order (AssetNumber is sequential per organization; CreatedAt is the same on every asset and Id is random in its sort bytes).
+        var pumps = await db.Assets.Where(a => a.Name == "Centrifugal Pump").OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
+        if (pumps.Count == 0) pumps = await db.Assets.Where(a => a.Name.Contains("Pump")).OrderBy(a => a.AssetNumber).ThenBy(a => a.Id).ToListAsync(ct);
+        // The first pump whose site has the work the three permits need (two open orders, one finished); else simply the first pump.
+        var pump = pumps.FirstOrDefault();
+        foreach (var candidate in pumps)
+        {
+            var onSite = await db.WorkOrders.Where(w => w.SiteId == candidate.SiteId).GroupBy(w => w.Status).Select(g => new { Status = g.Key, N = g.Count() }).ToListAsync(ct);
+            int Count(params WorkOrderStatus[] st) => onSite.Where(x => st.Contains(x.Status)).Sum(x => x.N);
+            if (Count(WorkOrderStatus.Open, WorkOrderStatus.InProgress) >= 2 && Count(WorkOrderStatus.Open) >= 1 && Count(WorkOrderStatus.Completed, WorkOrderStatus.Closed) >= 1) { pump = candidate; break; }
+        }
         if (pump is null) return 0;
         var elec = await db.PermitTypes.FirstOrDefaultAsync(t => t.Code == "ELEC", ct);
         var hot = await db.PermitTypes.FirstOrDefaultAsync(t => t.Code == "HOT", ct);
@@ -70,8 +79,8 @@ public static class SamplePermits
         async Task<WorkOrder?> Newest(WorkOrderStatus status, params Guid?[] chosen)
         {
             var exclude = chosen.Where(x => x is not null).Select(x => x!.Value).ToList(); // no nulls: NOT IN (…, NULL) matches nothing
-            return await db.WorkOrders.Where(w => w.AssetId == pump.Id && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).FirstOrDefaultAsync(ct)
-                ?? await db.WorkOrders.Where(w => w.SiteId == pump.SiteId && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).FirstOrDefaultAsync(ct);
+            return await db.WorkOrders.Where(w => w.AssetId == pump.Id && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Number).FirstOrDefaultAsync(ct)
+                ?? await db.WorkOrders.Where(w => w.SiteId == pump.SiteId && w.Status == status && !exclude.Contains(w.Id)).OrderByDescending(w => w.CreatedAt).ThenBy(w => w.Number).FirstOrDefaultAsync(ct);
         }
         var open = await Newest(WorkOrderStatus.Open);
         // Running work: the sample's history has none in progress, so the next open work order is started two hours ago (written directly, as history is).

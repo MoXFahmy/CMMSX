@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "id": "tech-downtime",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Record when the asset stopped and ran again", "ar": "سجّل متى توقف الأصل ومتى عاد للعمل" },
+  "summary": {
+    "en": "Record when the job's asset stopped and when it ran again, even offline.",
+    "ar": "سجّل وقت توقف أصل العمل ووقت عودته للعمل، حتى بلا شبكة."
+  },
+  "keywords": {
+    "en": ["downtime", "stopped", "breakdown", "asset down", "back running", "availability", "stop time", "running"],
+    "ar": ["توقف", "وقت التوقف", "عطل", "الأصل متوقف", "عاد للعمل", "الإتاحة", "الماكينة واقفة", "داون تايم"]
+  },
+  "steps": [
+    { "shot": "card", "anchor": "tech.downtime.stop",
+      "text": { "en": "Tap **[[techJob.assetStopped]]** on the job when the asset stops working.",
+                "ar": "اضغط **[[techJob.assetStopped]]** في شاشة العمل حين يتوقف الأصل." } },
+    { "shot": "stop", "anchor": "tech.downtime.when",
+      "text": { "en": "Check the time under **[[techJob.when]]**. Change it if the asset stopped earlier.",
+                "ar": "راجع الوقت في خانة **[[techJob.when]]**، وغيّره إن كان الأصل قد توقف قبل ذلك." } },
+    { "shot": "stop", "anchor": "tech.downtime.save",
+      "text": { "en": "Tap **[[common.save]]**.",
+                "ar": "اضغط **[[common.save]]**." } },
+    { "shot": "down", "anchor": "tech.downtime.back",
+      "text": { "en": "Tap **[[techJob.backRunning]]** when the asset works again. Completing the job also ends the stop.",
+                "ar": "اضغط **[[techJob.backRunning]]** حين يعمل الأصل من جديد، علمًا بأن إكمال العمل ينهي التوقف أيضًا." } },
+    { "shot": "back", "anchor": "tech.downtime.save",
+      "text": { "en": "Tap **[[common.save]]**. Change the time first if the asset started earlier.",
+                "ar": "اضغط **[[common.save]]**، وغيّر الوقت أولًا إن كان الأصل قد عاد للعمل في وقت أسبق." } },
+    { "shot": "running", "anchor": "tech.job.downtime", "note": "info",
+      "text": { "en": "Both times are saved on the phone and sync later. The card changes once they have synced.",
+                "ar": "يُحفظ الوقتان على الهاتف ويُرسلان لاحقًا، وتتغير البطاقة بعد إرسالهما." } },
+    { "shot": "running", "note": "tip",
+      "text": { "en": "Keep both times accurate. The stop counts as downtime and lowers the asset's availability.",
+                "ar": "احرص على دقة الوقتين، فمدة التوقف تُحسب ضمن توقفات الأصل وتُنقص من إتاحته." } }
+  ],
+  "related": ["tech-ai-fill", "tech-complete", "tech-hours", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-downtime-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "card", "do": [["goto", "/tech/jobs/{job}"], ["scroll", "tech.downtime.stop"]] },
+      { "id": "stop", "do": [["click", "tech.downtime.stop"], ["wait", "tech.downtime.when"]] },
+      { "id": "down", "do": [["click", "tech.downtime.save"], ["scroll", "tech.downtime.back"]] },
+      { "id": "back", "do": [["click", "tech.downtime.back"], ["wait", "tech.downtime.when"]] },
+      { "id": "running", "do": [["click", "tech.downtime.save"], ["scroll", "tech.downtime.stop"]] }
+    ]
+  }
+}

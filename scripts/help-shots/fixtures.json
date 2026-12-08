@@ -1,0 +1,822 @@
+{
+  "//": [
+    "The records the help guides use (plan D21, D48), resolved per capture organization in this file's order by capture.mjs.",
+    "A lookup: { \"lookup\": GET path, \"as\": user, \"in\": dot path of the list in the answer, \"where\": { field: value | { \"gt\" | \"gte\" | \"lt\" | \"lte\" | \"ne\": value } }, \"sort\": field, \"pick\": \"first\" | n (1-based), \"field\": \"id\" | name | { \"en\": name, \"ar\": Arabic name } }.",
+    "A create: { \"create\": POST path, \"as\": user, \"body\": {...}, \"then\": [{ \"post\" | \"put\": path with {id}, \"body\": {...} }], \"field\": \"id\" }.",
+    "A lookup may have \"then\" steps too, sent as its user once the record is found: {id} is the value it found (a lock row put on, for example).",
+    "A \"then\" step may send a multipart \"form\" instead of a body: each field filled like a body, { \"file\": \"signature\" } a canned picture (lib.mjs FORM_FILES), any value that is not a string sent as its JSON text.",
+    "Paths, bodies, \"where\" values and \"then\" steps may name other fixtures as {name}: those are resolved first and filled in as strings. Any string, \"where\" values included, may be { \"en\": ..., \"ar\": ... }. \"as\" defaults to admin. A \"//\" key in a fixture is a note.",
+    "A guide that changes data names only fixtures of its own, <guide-id>-<thing> (capture.mjs refuses others); those may still refer to the shared lookups.",
+    "The lookups below are shared: read-only guides only."
+  ],
+  "site-cai": { "lookup": "/api/sites", "as": "admin", "where": { "code": "CAI" }, "pick": "first", "field": "id" },
+  "store-main": { "lookup": "/api/stores", "as": "admin", "where": { "code": "CAI-MAIN" }, "pick": "first", "field": "id" },
+  "asset-first": { "lookup": "/api/assets/lookup", "as": "admin", "pick": "first", "field": "id" },
+  "part-first-in-stock": {
+    "lookup": "/api/parts?storeId={store-main}&activeOnly=true&pageSize=100",
+    "as": "admin",
+    "where": { "onHand": { "gt": 0 }, "isSerialTracked": false, "isTool": false },
+    "pick": "first",
+    "field": "id"
+  },
+  "job-first-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "sort": "number", "pick": "first", "field": "id" },
+  "job-open-technician": { "lookup": "/api/tech/bundle", "as": "technician", "in": "jobs", "where": { "status": "Open" }, "sort": "number", "pick": "first", "field": "id" },
+  "site-alx": { "lookup": "/api/sites", "as": "admin", "where": { "code": "ALX" }, "pick": "first", "field": "id" },
+  "employee-t001": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T001" }, "pick": "first", "field": "id" },
+  "store-alx": { "lookup": "/api/stores", "as": "admin", "where": { "code": "ALX-MAIN" }, "pick": "first", "field": "id" },
+  "tech-offline-job": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the workshop lights", "ar": "افحص إنارة الورشة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-start-job-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Grease the loading dock door rollers", "ar": "شحّم بكرات باب رصيف التحميل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-hold-job-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the leaking valve in the pump room", "ar": "استبدل الصمام المسرّب في غرفة المضخات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-checklist-point": {
+    "create": "/api/measurement-points",
+    "as": "admin",
+    "body": {
+      "code": "HELP-PRESS",
+      "name": { "en": "Fire pump outlet pressure", "ar": "ضغط خرج مضخة الحريق" },
+      "kind": "Pressure",
+      "unit": "bar",
+      "decimals": 1,
+      "validMin": 0,
+      "validMax": 16,
+      "alertLow": 3,
+      "alertHigh": 5
+    },
+    "field": "id"
+  },
+  "tech-checklist-template": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-PUMP-W",
+      "name": { "en": "Weekly fire pump check", "ar": "الفحص الأسبوعي لمضخة الحريق" },
+      "stepDetails": [
+        { "description": { "en": "Check the pump and its pipes for leaks.", "ar": "افحص المضخة وأنابيبها بحثًا عن تسريب." }, "type": "Check" },
+        { "description": { "en": "Read the outlet pressure.", "ar": "اقرأ ضغط الخرج." }, "type": "Number", "measurementPointId": "{tech-checklist-point}" },
+        { "description": { "en": "Take a photo of the pressure gauge.", "ar": "التقط صورة لمقياس الضغط." }, "type": "Check", "photoRequired": true }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-checklist-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Weekly fire pump check", "ar": "الفحص الأسبوعي لمضخة الحريق" },
+      "type": "Preventive",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "templateId": "{tech-checklist-template}"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-meter-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09001",
+      "name": { "en": "Workshop air compressor", "ar": "ضاغط هواء الورشة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "then": [{ "post": "/api/meters", "body": { "code": "MTR-HELP-01", "name": { "en": "Running hours", "ar": "ساعات التشغيل" }, "assetId": "{id}", "unit": { "en": "h", "ar": "ساعة" }, "isActive": true } }],
+    "field": "id"
+  },
+  "tech-photos-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the transfer pump base", "ar": "افحص قاعدة مضخة النقل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-comment-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the noise from the conveyor motor", "ar": "افحص الصوت الصادر من محرك السير الناقل" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-hours-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the filters on the air handling unit", "ar": "غيّر فلاتر وحدة مناولة الهواء" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-downtime-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09002",
+      "name": { "en": "Wash pump", "ar": "مضخة الغسيل" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-downtime-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Repair the leaking seal on the wash pump", "ar": "أصلح مانع التسرب في مضخة الغسيل" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-downtime-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-ai-fill-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the noisy belt on the cooling water pump", "ar": "أصلح صوت السير في مضخة مياه التبريد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-complete-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the leaking air hose on the compressor", "ar": "أصلح خرطوم الهواء المسرّب في الضاغط" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-sign-off-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fix the cold room door that does not close", "ar": "أصلح باب غرفة التبريد الذي لا يُغلق" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-cancel-engineer": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "M001" }, "pick": "first", "field": "id" },
+  "tech-cancel-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Fit a new lamp at the old store entrance", "ar": "ركّب مصباحًا جديدًا عند مدخل المخزن القديم" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{tech-cancel-engineer}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-add-steps-task": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-BELT",
+      "name": { "en": "Conveyor belt check", "ar": "فحص سير الناقل" },
+      "stepDetails": [
+        { "description": { "en": "Check the belt for cracks and wear.", "ar": "افحص السير بحثًا عن تشققات أو تآكل." }, "type": "Check" },
+        { "description": { "en": "Check the belt tension.", "ar": "افحص شدّ السير." }, "type": "Check" },
+        { "description": { "en": "Clean the rollers and the frame.", "ar": "نظّف البكرات والهيكل." }, "type": "Check" }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-add-steps-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Service the packing line conveyor", "ar": "أجرِ صيانة لسير خط التعبئة" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-new-wo-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09003",
+      "name": { "en": "Workshop extractor fan", "ar": "مروحة شفط الورشة" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Low",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-request-parts-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the worn coupling on the mixer drive", "ar": "استبدل عنصر القارنة المتآكل في محرك الخلاط" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-parts-ready-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the V-belts on the supply fan", "ar": "غيّر سيور مروحة الإمداد" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-parts-ready-part": { "lookup": "/api/parts/lookup?search=BELT-SPB-1800", "as": "admin", "where": { "partNumber": "BELT-SPB-1800" }, "pick": "first", "field": "id" },
+  "tech-parts-ready-line": {
+    "create": "/api/work-orders/{tech-parts-ready-wo}/planned-parts",
+    "as": "admin",
+    "body": { "partId": "{tech-parts-ready-part}", "storeId": "{store-alx}", "quantity": 2 },
+    "then": [
+      { "post": "/api/inventory/pick-list/stage", "body": { "lineId": "{id}", "quantity": 2 } },
+      { "post": "/api/inventory/pick-list/ready", "body": { "storeId": "{store-alx}", "workOrderIds": ["{tech-parts-ready-wo}"] } }
+    ],
+    "field": "id"
+  },
+  "tech-find-part-part": {
+    "lookup": "/api/tech/stock",
+    "as": "technician",
+    "in": "parts",
+    "where": { "isSerialTracked": false, "isKit": false, "isShelfItem": false },
+    "pick": 3,
+    "field": "partNumber"
+  },
+  "tech-units-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09004",
+      "name": { "en": "Bottle conveyor", "ar": "سير نقل الزجاجات" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-units-part": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "GM-075",
+      "name": { "en": "Gear motor 0.75 kW", "ar": "محرك تروس 0.75 كيلوواط" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 850,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "GM-24-0815" } }],
+    "field": "id"
+  },
+  "tech-units-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the gear motor on the bottle conveyor", "ar": "استبدل محرك التروس في سير نقل الزجاجات" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-units-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-receive-supplier": { "lookup": "/api/suppliers/lookup", "as": "admin", "where": { "code": "COOL" }, "pick": "first", "field": "id" },
+  "tech-receive-part-1": { "lookup": "/api/parts/lookup?search=FLT-AHU-592", "as": "admin", "where": { "partNumber": "FLT-AHU-592" }, "pick": "first", "field": "id" },
+  "tech-receive-part-2": { "lookup": "/api/parts/lookup?search=FLT-BAG-F7", "as": "admin", "where": { "partNumber": "FLT-BAG-F7" }, "pick": "first", "field": "id" },
+  "tech-receive-po": {
+    "create": "/api/purchase-orders",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{tech-receive-supplier}",
+      "shippingCost": 0,
+      "lines": [
+        {
+          "partId": "{tech-receive-part-1}",
+          "description": { "en": "Panel filter G4 592x592x48", "ar": "فلتر لوحي G4 مقاس 592x592x48" },
+          "unitOfMeasure": "EA",
+          "quantity": 20,
+          "unitPrice": 16.5,
+          "discountPercent": 0,
+          "storeId": "{store-main}"
+        },
+        {
+          "partId": "{tech-receive-part-2}",
+          "description": { "en": "Bag filter F7 592x592x600", "ar": "فلتر كيسي F7 مقاس 592x592x600" },
+          "unitOfMeasure": "EA",
+          "quantity": 10,
+          "unitPrice": 42,
+          "discountPercent": 0,
+          "storeId": "{store-main}"
+        }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "number"
+  },
+  "tech-count-list": {
+    "create": "/api/stock-counts",
+    "as": "storekeeper",
+    "body": { "storeId": "{store-main}", "name": { "en": "Spot count, electrical shelf", "ar": "جرد سريع لرف الكهرباء" } },
+    "field": "id"
+  },
+  "tech-scan-asset": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 2, "field": "id" },
+  "tech-scan-number": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 2, "field": "assetNumber" },
+  "tech-report-asset": { "lookup": "/api/tech/places", "as": "technician", "in": "assets", "sort": "assetNumber", "pick": 4, "field": "id" },
+  "tech-nameplate-asset": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09005",
+      "name": { "en": "Conveyor drive motor", "ar": "محرك إدارة السير الناقل" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-my-day-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Inspect the fire pump room", "ar": "افحص غرفة مضخات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2, "overtimeHours": 0 } }
+    ],
+    "field": "id"
+  },
+  "tech-safety-steps-template": {
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-ROOF-FAN",
+      "name": { "en": "Rooftop exhaust fan cleaning", "ar": "تنظيف مروحة الشفط على السطح" },
+      "stepDetails": [
+        { "description": { "en": "Wear a harness and clip it to the anchor point before you go on the roof.", "ar": "ارتدِ حزام الأمان واربطه بنقطة التثبيت قبل الصعود إلى السطح." }, "type": "Check", "beforeStart": true },
+        { "description": { "en": "Clean the fan blades and the guard.", "ar": "نظّف ريش المروحة وواقيها." }, "type": "Check" },
+        { "description": { "en": "Check the belt tension.", "ar": "افحص شدّ السير." }, "type": "Check" }
+      ]
+    },
+    "field": "id"
+  },
+  "tech-safety-steps-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Clean the rooftop exhaust fan", "ar": "نظّف مروحة الشفط على السطح" },
+      "type": "Preventive",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "templateId": "{tech-safety-steps-template}"
+    },
+    "field": "id"
+  },
+  "tech-permit-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "HGT" }, "pick": "first", "field": "id" },
+  "tech-permit-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the high-bay lamps in the warehouse", "ar": "استبدل مصابيح السقف العالي في المستودع" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-permit-permit": {
+    "//": "Asked for and issued by the engineer (the issuer can't be the holder), held by Ahmed Hassan; work at height needs no qualification.",
+    "create": "/api/work-orders/{tech-permit-wo}/permits",
+    "as": "engineer",
+    "body": {
+      "permitTypeId": "{tech-permit-type}",
+      "description": { "en": "Lamp change from a scissor lift, 9 m up.", "ar": "تغيير المصابيح من رافعة مقصية على ارتفاع 9 أمتار." },
+      "holderEmployeeId": "{employee-t001}"
+    },
+    "then": [
+      {
+        "post": "/api/permits/{id}/issue",
+        "form": { "answers": ["Yes", "Yes", "Yes"], "validTo": "2026-05-12T16:00:00Z", "issuer": { "file": "signature" }, "receiver": { "file": "signature" } }
+      }
+    ],
+    "field": "id"
+  },
+  "tech-lock-apply-point-1": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B07", "where": { "en": "MCC-1 breaker 7", "ar": "القاطع 7 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-apply-point-2": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "AIR-V03", "where": { "en": "Compressed air valve 3", "ar": "صمام الهواء المضغوط 3" },
+      "energyType": "Pneumatic", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-apply-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the drive belt on the packing machine", "ar": "استبدل سير الإدارة في ماكينة التغليف" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/work-orders/{id}/safety-items",
+        "body": { "items": [{ "isolationPointId": "{tech-lock-apply-point-1}", "fromAi": false }, { "isolationPointId": "{tech-lock-apply-point-2}", "fromAi": false }] }
+      }
+    ],
+    "field": "id"
+  },
+  "tech-lock-check-point": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B09", "where": { "en": "MCC-1 breaker 9", "ar": "القاطع 9 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "TryStart", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-check-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the worn rollers on conveyor 2", "ar": "استبدل البكرات البالية في السير الناقل 2" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/safety-items", "body": { "items": [{ "isolationPointId": "{tech-lock-check-point}", "fromAi": false }] } }],
+    "field": "id"
+  },
+  "tech-lock-check-lock": {
+    "//": "The job's one lock row, put on by Ahmed Hassan and not yet checked.",
+    "lookup": "/api/work-orders/{tech-lock-check-wo}/safety",
+    "as": "technician",
+    "in": "isolations",
+    "pick": "first",
+    "field": "id",
+    "then": [{ "post": "/api/work-orders/{tech-lock-check-wo}/isolations/{id}/apply", "body": { "lockNumber": "L-021" } }]
+  },
+  "tech-lock-remove-point": {
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "code": "MCC1-B11", "where": { "en": "MCC-1 breaker 11", "ar": "القاطع 11 في لوحة MCC-1" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "tech-lock-remove-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearing on extract fan 4", "ar": "استبدل محمل مروحة الشفط 4" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/safety-items", "body": { "items": [{ "isolationPointId": "{tech-lock-remove-point}", "fromAi": false }] } }],
+    "field": "id"
+  },
+  "tech-lock-remove-lock": {
+    "//": "The job's one lock row, put on and checked by Ahmed Hassan; the work then starts, so it is in progress when the guide takes the lock off.",
+    "lookup": "/api/work-orders/{tech-lock-remove-wo}/safety",
+    "as": "technician",
+    "in": "isolations",
+    "pick": "first",
+    "field": "id",
+    "then": [
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/isolations/{id}/apply", "body": { "lockNumber": "L-031" } },
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/isolations/{id}/verify" },
+      { "post": "/api/work-orders/{tech-lock-remove-wo}/status", "body": { "status": "InProgress" } }
+    ]
+  },
+  "tech-my-qualifications-fa": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "FA" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-cse": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "CSE-T" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-fork": { "lookup": "/api/qualifications", "as": "admin", "where": { "code": "FORK" }, "pick": "first", "field": "id" },
+  "tech-my-qualifications-records": {
+    "//": "Ahmed Hassan's three records on 12 May 2026: first aid valid, confined space training ending in 18 days, the forklift licence ended.",
+    "create": "/api/employees/{employee-t001}/qualifications",
+    "as": "admin",
+    "body": { "qualificationId": "{tech-my-qualifications-fa}", "number": "FA-25-0310", "issuedOn": "2025-03-10", "expiresOn": "2027-03-09" },
+    "then": [
+      { "post": "/api/employees/{employee-t001}/qualifications", "body": { "qualificationId": "{tech-my-qualifications-cse}", "number": "CS-24-1187", "issuedOn": "2024-05-30", "expiresOn": "2026-05-30" } },
+      { "post": "/api/employees/{employee-t001}/qualifications", "body": { "qualificationId": "{tech-my-qualifications-fork}", "number": "FL-23-0412", "issuedOn": "2023-04-20", "expiresOn": "2026-04-19" } }
+    ],
+    "field": "id"
+  },
+  "tech-tool-out-tool": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "TW-200",
+      "name": { "en": "Torque wrench 40–200 Nm", "ar": "مفتاح عزم 40–200 نيوتن متر" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 4200,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 10
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "TW-26-0107" } }],
+    "field": "id"
+  },
+  "tech-tool-out-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Tighten the gearbox mounting bolts on mixer 2", "ar": "اربط مسامير تثبيت صندوق التروس في الخلاط 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/tools", "body": { "partId": "{tech-tool-out-tool}", "storeId": "{store-alx}", "quantity": 1, "plannedHours": 2 } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }
+    ],
+    "field": "id"
+  },
+  "tech-tool-return-tool": {
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "MM-01",
+      "name": { "en": "Digital multimeter", "ar": "جهاز قياس متعدد رقمي" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 1600,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 5
+    },
+    "field": "id"
+  },
+  "tech-tool-return-unit": {
+    "//": "A multimeter unit found in the ALX crib and checked out to Ahmed Hassan himself, not for a job, so its return asks no hours.",
+    "create": "/api/parts/{tech-tool-return-tool}/units/found",
+    "as": "admin",
+    "body": { "storeId": "{store-alx}", "serial": "MM-25-0442" },
+    "then": [{ "post": "/api/tools/{id}/checkout", "body": { "employeeId": "{employee-t001}" } }],
+    "field": "id"
+  },
+  "tech-crew-hours-mona": { "lookup": "/api/employees/lookup", "as": "admin", "where": { "code": "T002" }, "pick": "first", "field": "id" },
+  "tech-crew-hours-team": {
+    "//": "Ahmed Hassan is the crew's lead and one of its members, so the phone lets him log the crew's hours (LogCrew, TechEndpoints.cs:249).",
+    "create": "/api/teams",
+    "as": "admin",
+    "body": {
+      "code": "HELP-CREW",
+      "name": { "en": "Mechanical crew B", "ar": "الطاقم الميكانيكي ب" },
+      "siteId": "{site-alx}",
+      "memberIds": ["{employee-t001}", "{tech-crew-hours-mona}"],
+      "isActive": true,
+      "leadEmployeeId": "{employee-t001}"
+    },
+    "field": "id"
+  },
+  "tech-crew-hours-wo": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Realign the pump and motor on cooling tower 1", "ar": "أعد محاذاة المضخة والمحرك في برج التبريد 1" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "teamId": "{tech-crew-hours-team}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "tech-gps-asset": {
+    "//": "A new asset with no position of its own, so setting it asks nothing first.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09006",
+      "name": { "en": "Rooftop chiller 2", "ar": "مبرد السطح 2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "tech-map-asset": {
+    "//": "An asset with a position picked on the map, at the Alexandria site, so a job on it is a pin and Open the nearest works.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09007",
+      "name": { "en": "Boiler feed pump 2", "ar": "مضخة تغذية الغلاية 2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "Medium",
+      "warrantyType": "None",
+      "latitude": 31.2032,
+      "longitude": 29.9105,
+      "positionSource": "Map"
+    },
+    "field": "id"
+  },
+  "tech-map-wo": {
+    "//": "Ahmed Hassan's job on that asset, due today, so it shows under Today on the map.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the vibration on boiler feed pump 2", "ar": "افحص اهتزاز مضخة تغذية الغلاية 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assetId": "{tech-map-asset}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-overdue": {
+    "//": "Four of Ahmed Hassan's jobs that the guide finds by one word, due in each group of the list: overdue, today, this week, later (S7).",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Flush the sprinkler riser drain", "ar": "اغسل تصريف صاعد رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-08"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-today": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Check the sprinkler pump pressure", "ar": "افحص ضغط مضخة رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-week": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the sprinkler heads in store 2", "ar": "استبدل رؤوس رشاشات الحريق في المخزن 2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-14"
+    },
+    "field": "id"
+  },
+  "tech-my-jobs-later": {
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Test the sprinkler alarm valve", "ar": "اختبر صمام إنذار رشاشات الحريق" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-26"
+    },
+    "field": "id"
+  }
+}

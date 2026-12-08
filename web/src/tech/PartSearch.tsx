@@ -5,6 +5,7 @@ import { IconSearch } from '@tabler/icons-react';
 import { findPart, searchParts } from './stock';
 import { useTech } from './useTech';
 import type { StockPart } from './types';
+import { helpFirst } from '@/help/shell/anchor';
 
 /** Search the phone's copy of parts (also typed or scanned codes). */
 export function PartSearch({ onPick, autoFocus }: { onPick: (p: StockPart) => void; autoFocus?: boolean }) {
@@ -15,11 +16,11 @@ export function PartSearch({ onPick, autoFocus }: { onPick: (p: StockPart) => vo
   const found = exact ? [exact] : searchParts(stock, text);
   return (
     <Stack gap="xs">
-      <TextInput leftSection={<IconSearch size={16} />} placeholder={t('techStock.searchParts')} value={text} onChange={(e) => setText(e.currentTarget.value)} data-autofocus={autoFocus} />
+      <TextInput data-help="tech.part-search.input" leftSection={<IconSearch size={16} />} placeholder={t('techStock.searchParts')} value={text} onChange={(e) => setText(e.currentTarget.value)} data-autofocus={autoFocus} />
       {!stock && <Text fz="sm" c="dimmed">{t('techStock.noCopy')}</Text>}
       {text.trim() && found.length === 0 && stock && <Text fz="sm" c="dimmed">{t('techStock.noMatch')}</Text>}
-      {found.map((p) => (
-        <Card key={p.id} withBorder p="xs" onClick={() => onPick(p)} style={{ cursor: 'pointer' }}>
+      {found.map((p, n) => (
+        <Card key={p.id} {...helpFirst(n, 'tech.part-search.first')} withBorder p="xs" onClick={() => onPick(p)} style={{ cursor: 'pointer' }}>
           <Text fz="sm" fw={600}>{p.partNumber}</Text><Text fz="xs" c="dimmed">{p.name}</Text>
         </Card>
       ))}

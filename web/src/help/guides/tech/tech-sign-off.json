@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "tech-sign-off",
+  "kind": "task",
+  "device": "phone",
+  "module": "work-orders",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech/jobs/:id"],
+  "permissions": ["workorders.execute"],
+  "offline": true,
+  "title": { "en": "Sign the job with the person who asked for it", "ar": "وقّع العمل مع الشخص الذي طلبه" },
+  "summary": {
+    "en": "When you complete a job, sign it yourself and have the customer or supervisor sign too.",
+    "ar": "عند إكمال العمل، وقّع عليه بنفسك واطلب من العميل أو المشرف أن يوقّع أيضًا."
+  },
+  "keywords": {
+    "en": ["sign", "signature", "sign off", "customer", "supervisor", "handover", "complete", "approve"],
+    "ar": ["توقيع", "وقّع", "تسليم", "العميل", "المشرف", "استلام", "إكمال", "إمضاء"]
+  },
+  "steps": [
+    { "shot": "job", "anchor": "tech.job.finish",
+      "text": { "en": "Tap **[[tech.finishJob]]** and fill in the sheet, at least **[[tech.workDone]]**. The signature boxes are at the bottom.",
+                "ar": "اضغط **[[tech.finishJob]]** واملأ النموذج، ولا تترك خانة **[[tech.workDone]]** فارغة. مربعات التوقيع في أسفل النموذج." } },
+    { "shot": "signed", "anchor": "tech.complete.my-signature",
+      "text": { "en": "Sign with your finger in the **[[tech.mySignature]]** box.",
+                "ar": "وقّع بإصبعك في مربع **[[tech.mySignature]]**." } },
+    { "shot": "signed", "anchor": "tech.complete.signer",
+      "text": { "en": "Type the name of the person who asked for the work under **[[tech.signerName]]**.",
+                "ar": "اكتب اسم الشخص الذي طلب العمل في خانة **[[tech.signerName]]**." } },
+    { "shot": "signed", "anchor": "tech.complete.their-signature",
+      "text": { "en": "Hand them the phone to sign in the **[[tech.theirSignature]]** box.",
+                "ar": "ناوله الهاتف ليوقّع في مربع **[[tech.theirSignature]]**." } },
+    { "shot": "signed", "note": "tip",
+      "text": { "en": "Tap **[[tech.clear]]** above a box to do that signature again.",
+                "ar": "اضغط **[[tech.clear]]** فوق أي مربع لإعادة ذلك التوقيع." } },
+    { "shot": "signed", "anchor": "tech.complete.send",
+      "text": { "en": "Tap **[[tech.complete]]**.",
+                "ar": "اضغط **[[tech.complete]]**." } },
+    { "shot": "sent", "anchor": "tech.nav.jobs", "note": "info",
+      "text": { "en": "The job and both signatures are saved on the phone and sync later.",
+                "ar": "يُحفظ العمل والتوقيعان على الهاتف ويُرسلان لاحقًا." } }
+  ],
+  "related": ["tech-cancel", "tech-complete", "tech-ai-fill", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-sign-off-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "job", "do": [["goto", "/tech/jobs/{job}"], ["wait", "tech.job.finish"]] },
+      { "id": "signed", "do": [
+        ["click", "tech.job.finish"],
+        ["fill", "tech.complete.work-done", {
+          "en": "Adjusted the door hinges and replaced the worn door seal. The door now closes fully.",
+          "ar": "ضبطت مفصلات الباب واستبدلت جلدة الإحكام المتآكلة، وأصبح الباب يُغلق تمامًا."
+        }],
+        ["scroll", "tech.complete.send"],
+        ["sign", "tech.complete.my-signature"],
+        ["fill", "tech.complete.signer", { "en": "Samir Nabil", "ar": "سمير نبيل" }],
+        ["sign", "tech.complete.their-signature"],
+        ["scroll", "tech.complete.send"]
+      ] },
+      { "id": "sent", "do": [["click", "tech.complete.send"], ["wait", "tech.jobs.search"]] }
+    ]
+  }
+}

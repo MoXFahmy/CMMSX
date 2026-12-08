@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "tech-find-part",
+  "kind": "task",
+  "device": "phone",
+  "module": "inventory",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech/stock", "/tech/parts/:id"],
+  "permissions": ["inventory.view"],
+  "offline": true,
+  "title": { "en": "Find a part and see its stock", "ar": "ابحث عن قطعة واعرف رصيدها" },
+  "summary": {
+    "en": "Search the parts on your phone, even offline, and see how many each store holds and in which bin.",
+    "ar": "ابحث في القطع المحفوظة على هاتفك، حتى بلا شبكة، واعرف الكمية في كل مخزن والرف الذي توجد فيه."
+  },
+  "keywords": {
+    "en": ["find part", "stock", "on hand", "how many", "bin", "store", "part number", "barcode", "search part"],
+    "ar": ["البحث عن قطعة", "المخزون", "الرصيد", "الكمية المتاحة", "الرف", "المخزن", "رقم القطعة", "الباركود", "فيه كام"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.jobs.stock",
+      "text": { "en": "Tap **[[techStock.stock]]** at the top of **[[tech.myJobs]]**.",
+                "ar": "اضغط **[[techStock.stock]]** أعلى شاشة **[[tech.myJobs]]**." } },
+    { "shot": "search", "anchor": "tech.part-search.input",
+      "text": { "en": "Type the part number, its name or its barcode.",
+                "ar": "اكتب رقم القطعة أو اسمها أو الباركود الخاص بها." } },
+    { "shot": "search", "anchor": "tech.part-search.first",
+      "text": { "en": "Tap the part in the list.",
+                "ar": "اضغط القطعة في القائمة." } },
+    { "shot": "part", "anchor": "tech.part.stock",
+      "text": { "en": "Read how many each store holds. The bin, where the store has one, follows the store's code.",
+                "ar": "اطّلع على الكمية في كل مخزن، ويظهر الرف بعد رمز المخزن إن كان له رف." } },
+    { "shot": "part", "note": "info",
+      "text": { "en": "The quantities are the phone's copy from its last sync. Search works without signal too.",
+                "ar": "الكميات من نسخة الهاتف في آخر مزامنة، والبحث يعمل أيضًا دون شبكة." } }
+  ],
+  "related": ["tech-units", "tech-receive", "tech-request-parts", "tech-scan", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "part": "tech-find-part-part" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.stock"]] },
+      { "id": "search", "do": [["click", "tech.jobs.stock"], ["fill", "tech.part-search.input", "{part}"], ["wait", "tech.part-search.first"]] },
+      { "id": "part", "do": [["click", "tech.part-search.first"], ["wait", "tech.part.stock"]] }
+    ]
+  }
+}

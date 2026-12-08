@@ -8,3 +8,5 @@ server/FourC.Cmms.Api/wwwroot
 docs
 infra
 deploy
+# The help capture (0.43.0) builds from its own context; the app image never needs it (or its map files)
+scripts/help-shots

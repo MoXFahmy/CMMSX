@@ -1,0 +1,21 @@
+{
+  "route": "**/api/ai/report",
+  "body": {
+    "workDone": {
+      "en": "Replaced the worn drive belt and set the belt tension. Ran the pump for 10 minutes with no noise or vibration.",
+      "ar": "استبدلت سير الإدارة المتآكل وضبطت شدّه، ثم شغّلت المضخة 10 دقائق دون صوت أو اهتزاز."
+    },
+    "causeDetails": {
+      "en": "The belt was worn and slipped on the pulley under load.",
+      "ar": "كان السير متآكلًا فانزلق على البكرة تحت الحمل."
+    },
+    "symptom": null,
+    "cause": null,
+    "remedy": null,
+    "hours": 1.5,
+    "parts": [],
+    "symptomConfidence": null,
+    "causeConfidence": null,
+    "remedyConfidence": null
+  }
+}

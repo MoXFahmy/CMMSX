@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "tech-two-step",
+  "kind": "task",
+  "device": "phone",
+  "module": "account",
+  "roles": ["technician", "storekeeper"],
+  "since": "0.43.0",
+  "routes": ["/tech/sync", "/account/two-step"],
+  "permissions": [],
+  "offline": true,
+  "title": { "en": "Set up two-step sign-in", "ar": "فعّل تسجيل الدخول بخطوتين" },
+  "summary": {
+    "en": "Protect your account with a code from an authenticator app, as well as your password.",
+    "ar": "احمِ حسابك برمز من تطبيق المصادقة إلى جانب كلمة المرور."
+  },
+  "keywords": {
+    "en": ["two-step", "2fa", "two factor", "authenticator", "security", "code", "recovery codes", "mfa", "otp"],
+    "ar": ["خطوتين", "التحقق بخطوتين", "المصادقة", "تطبيق المصادقة", "الأمان", "رمز", "رموز الاسترداد", "كود", "حماية الحساب"]
+  },
+  "steps": [
+    { "shot": "sync", "anchor": "tech.sync.two-step",
+      "text": { "en": "Tap **[[myTwoStep.manage]]** next to **[[twoStep.title]]** on **[[tech.sync]]**. It shows only when you have signal.",
+                "ar": "اضغط **[[myTwoStep.manage]]** بجوار **[[twoStep.title]]** في صفحة **[[tech.sync]]**، ولا يظهر هذا الخيار إلا عند وجود اتصال." } },
+    { "shot": "page", "anchor": "account.two-step.start",
+      "text": { "en": "Tap **[[myTwoStep.setUpAuthenticator]]**.",
+                "ar": "اضغط **[[myTwoStep.setUpAuthenticator]]**." } },
+    { "shot": null, "noShot": "The authenticator app is outside CMX.",
+      "text": { "en": "Tap **[[twoStepSetup.openApp]]**. Your authenticator app opens and adds your CMX account.",
+                "ar": "اضغط **[[twoStepSetup.openApp]]**، فيفتح تطبيق المصادقة ويضيف حسابك في CMX." } },
+    { "shot": null, "noShot": "The capture does not press set-up, so the account stays as it is.",
+      "text": { "en": "Type the code from the authenticator app in **[[twoStepSetup.codeLabel]]**, then tap **[[twoStepSetup.confirm]]**.",
+                "ar": "اكتب الرمز الظاهر في تطبيق المصادقة في خانة **[[twoStepSetup.codeLabel]]**، ثم اضغط **[[twoStepSetup.confirm]]**." } },
+    { "shot": null, "noShot": "Recovery codes appear only after a real set-up, which the capture does not do.", "note": "warning",
+      "text": { "en": "Tap **[[twoStepSetup.download]]** to keep your recovery codes. They show only once, and they let you in if you lose the phone.",
+                "ar": "اضغط **[[twoStepSetup.download]]** لحفظ رموز الاسترداد. لا تظهر إلا مرة واحدة، وبها تدخل إلى حسابك إذا فقدت هاتفك." } },
+    { "shot": null, "noShot": "Recovery codes appear only after a real set-up, which the capture does not do.",
+      "text": { "en": "Tick **[[twoStepSetup.saved]]**, then tap **[[twoStepSetup.continue]]**.",
+                "ar": "حدّد **[[twoStepSetup.saved]]**، ثم اضغط **[[twoStepSetup.continue]]**." } },
+    { "shot": "page", "anchor": "shell.account",
+      "text": { "en": "Tap your initials at the top, then **[[tech.title]]**, to go back to your jobs.",
+                "ar": "اضغط الأحرف الأولى من اسمك أعلى الشاشة، ثم **[[tech.title]]** للعودة إلى أعمالك." } }
+  ],
+  "related": ["tech-language", "tech-fingerprint", "tech-sign-in"],
+  "capture": {
+    "user": "technician",
+    "start": "/tech/sync",
+    "shots": [
+      { "id": "sync", "do": [["wait", "tech.sync.two-step"]] },
+      { "id": "page", "do": [["goto", "/account/two-step"], ["wait", "account.two-step.start"]] }
+    ]
+  }
+}

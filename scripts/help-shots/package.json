@@ -1,0 +1,13 @@
+{
+  "name": "cmx-help-shots",
+  "private": true,
+  "type": "module",
+  "description": "The help screenshot runner (scripts/help-shots.sh); never shipped.",
+  "dependencies": {
+    "@playwright/test": "1.65.2",
+    "pixelmatch": "8.0.0",
+    "pngjs": "7.0.0",
+    "qrcode": "1.5.4",
+    "sharp": "0.35.6"
+  }
+}

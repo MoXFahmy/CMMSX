@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "tech-map",
+  "kind": "learn",
+  "device": "phone",
+  "module": "maps",
+  "roles": ["technician"],
+  "since": "0.43.0",
+  "routes": ["/tech"],
+  "permissions": ["workorders.view"],
+  "offline": true,
+  "title": { "en": "See your jobs on a map and open the nearest", "ar": "اعرض أعمالك على الخريطة وافتح أقربها" },
+  "summary": {
+    "en": "See your jobs as pins on a map, and open the one nearest to you.",
+    "ar": "اعرض أعمالك كدبابيس على الخريطة، وافتح أقربها إليك."
+  },
+  "keywords": {
+    "en": ["map", "jobs map", "nearest job", "pins", "location", "where", "today", "this week", "route", "position"],
+    "ar": ["خريطة", "خريطة الأعمال", "أقرب عمل", "دبابيس", "الموقع", "أين", "اليوم", "هذا الأسبوع", "المسار"]
+  },
+  "steps": [
+    { "shot": "jobs", "anchor": "tech.jobs.map", "note": "info",
+      "text": { "en": "Tap **[[map.title]]** above your jobs. It shows when maps are on for your organization.",
+                "ar": "اضغط **[[map.title]]** أعلى قائمة أعمالك. يظهر هذا الخيار عند تفعيل الخرائط لمؤسستك." } },
+    { "shot": "map", "anchor": "tech.map.drawn",
+      "text": { "en": "Find your jobs as pins on the map. It first shows **[[map.today]]**; **[[map.thisWeek]]** and **[[techMap.allMyJobs]]** show more. A search narrows the map as it does the list.",
+                "ar": "ابحث عن أعمالك كدبابيس على الخريطة. تعرض الخريطة أولًا أعمال **[[map.today]]**، ويعرض **[[map.thisWeek]]** و**[[techMap.allMyJobs]]** المزيد. والبحث يضيّق الخريطة كما يضيّق القائمة." } },
+    { "shot": "map", "anchor": "tech.jobs.nearest",
+      "text": { "en": "Tap **[[techMap.openNearest]]** to open the job closest to you. It uses the phone's position, and works once a job has a place on the map.",
+                "ar": "اضغط **[[techMap.openNearest]]** لفتح أقرب عمل إليك. يعتمد ذلك على موقع هاتفك، ويعمل الزر عندما يكون لأحد أعمالك موقع على الخريطة." } },
+    { "shot": "hint", "anchor": "tech.jobs.map-hint", "note": "tip",
+      "text": { "en": "Read the hint under the map: **[[techMap.holdToReport]]**",
+                "ar": "اقرأ التلميح أسفل الخريطة: **[[techMap.holdToReport]]**" } },
+    { "shot": "list", "anchor": "tech.jobs.list",
+      "text": { "en": "Tap **[[techMap.list]]** to go back to the list.",
+                "ar": "اضغط **[[techMap.list]]** للعودة إلى القائمة." } }
+  ],
+  "related": ["tech-gps", "tech-my-jobs", "tech-report", "tech-offline"],
+  "capture": {
+    "user": "technician",
+    "fixtures": { "job": "tech-map-wo" },
+    "start": "/tech",
+    "shots": [
+      { "id": "jobs", "do": [["wait", "tech.jobs.map"]] },
+      { "id": "map", "do": [["fill", "tech.jobs.search", { "en": "boiler feed", "ar": "تغذية الغلاية" }], ["click", "tech.jobs.map"], ["wait", "tech.map.drawn"], ["wait", "tech.jobs.nearest"]] },
+      { "id": "hint", "do": [["scroll", "tech.jobs.map-hint"]] },
+      { "id": "list", "do": [["click", "tech.jobs.list"], ["gone", "tech.map.drawn"], ["scroll", "tech.jobs.list"]] }
+    ]
+  }
+}

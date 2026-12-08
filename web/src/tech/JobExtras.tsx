@@ -32,17 +32,17 @@ export function StopCard({ job }: { job: TechJob }) {
     setAction(null);
   };
   return (
-    <Card><Stack gap="xs">
+    <Card data-help="tech.job.downtime"><Stack gap="xs">
       <Group justify="space-between">
         <Text fz="sm">{down ? t('techJob.downSince', { when: fmtDateTime(down) }) : t('techJob.running')}</Text>
         {down
-          ? <Button size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
-          : <Button size="xs" color="red" variant="light" leftSection={<IconHandStop size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.start'); }}>{t('techJob.assetStopped')}</Button>}
+          ? <Button data-help="tech.downtime.back" size="xs" leftSection={<IconPlayerPlay size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.end'); }}>{t('techJob.backRunning')}</Button>
+          : <Button data-help="tech.downtime.stop" size="xs" color="red" variant="light" leftSection={<IconHandStop size={14} />} onClick={() => { setWhen(new Date()); setAction('downtime.start'); }}>{t('techJob.assetStopped')}</Button>}
       </Group>
       <Modal opened={!!action} onClose={() => setAction(null)} title={action === 'downtime.end' ? t('techJob.backRunning') : t('techJob.assetStopped')}>
         <Stack>
-          <DateTimePicker label={t('techJob.when')} valueFormat={dateTimeFormat()} value={when ? new Date(when) : null} onChange={setWhen} maxDate={new Date()} />
-          <Button onClick={send}>{t('common.save')}</Button>
+          <DateTimePicker data-help="tech.downtime.when" label={t('techJob.when')} valueFormat={dateTimeFormat()} value={when ? new Date(when) : null} onChange={setWhen} maxDate={new Date()} />
+          <Button data-help="tech.downtime.save" onClick={send}>{t('common.save')}</Button>
         </Stack>
       </Modal>
     </Stack></Card>
@@ -74,24 +74,24 @@ export function JobActions({ job }: { job: TechJob }) {
   };
   const pmTasks = stock?.pmTasks ?? [];
   return (
-    <Group gap="xs">
-      {pmTasks.length > 0 && <Button size="xs" variant="light" leftSection={<IconListCheck size={14} />} onClick={() => setChecklist(true)}>{t('techJob.addChecklist')}</Button>}
+    <Group gap="xs" data-help="tech.job.actions">
+      {pmTasks.length > 0 && <Button data-help="tech.job.add-steps" size="xs" variant="light" leftSection={<IconListCheck size={14} />} onClick={() => setChecklist(true)}>{t('techJob.addChecklist')}</Button>}
       <Button size="xs" variant="light" leftSection={<IconFileUpload size={14} />} onClick={() => fileInput.current?.click()}>{t('techJob.attachFile')}</Button>
       <input ref={fileInput} type="file" accept={FILE_ACCEPT} hidden multiple onChange={(e) => void attach(e.currentTarget.files)} />
-      {bundle?.can?.cancel && <Button size="xs" variant="subtle" color="red" leftSection={<IconX size={14} />} onClick={() => (cancelBlocked(job) ? notifyError(new Error(t('tech.safety.cancelBlocked'))) : setCancelling(true))}>{t('techJob.cancelJob')}</Button>}
+      {bundle?.can?.cancel && <Button data-help="tech.job.cancel" size="xs" variant="subtle" color="red" leftSection={<IconX size={14} />} onClick={() => (cancelBlocked(job) ? notifyError(new Error(t('tech.safety.cancelBlocked'))) : setCancelling(true))}>{t('techJob.cancelJob')}</Button>}
       <Modal opened={checklist} onClose={() => setChecklist(false)} title={t('techJob.addChecklist')}>
         <Stack>
-          <Select label={t('techJob.pmTask')} searchable data={pmTasks.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} value={task} onChange={setTask}
+          <Select data-help="tech.add-steps.task" label={t('techJob.pmTask')} searchable data={pmTasks.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} value={task} onChange={setTask}
             filter={placeFilter(new Map(pmTasks.map((p) => [p.id, p.otherName])))} />
           {task && <Stack gap={2}>{pmTasks.find((p) => p.id === task)?.steps.map((s, i) => <Text key={i} fz="sm">{i + 1}. {s}</Text>)}</Stack>}
-          <Button disabled={!task} onClick={() => { void send('tasks.fromPm', { pmTaskId: task }); setChecklist(false); setTask(null); }}>{t('techJob.addSteps')}</Button>
+          <Button data-help="tech.add-steps.save" disabled={!task} onClick={() => { void send('tasks.fromPm', { pmTaskId: task }); setChecklist(false); setTask(null); }}>{t('techJob.addSteps')}</Button>
         </Stack>
       </Modal>
       <Modal opened={cancelling} onClose={() => setCancelling(false)} title={t('techJob.cancelJob')}>
         <Stack>
-          {(stock?.cancelReasons.length ?? 0) > 0 && <Select label={t('wo.cancelReason')} required data={stock!.cancelReasons.map((r) => ({ value: r.id, label: r.name }))} value={reason} onChange={setReason} />}
+          {(stock?.cancelReasons.length ?? 0) > 0 && <Select data-help="tech.cancel.reason" label={t('wo.cancelReason')} required data={stock!.cancelReasons.map((r) => ({ value: r.id, label: r.name }))} value={reason} onChange={setReason} />}
           <Textarea label={t('common.notes')} autosize value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-          <Button color="red" disabled={(stock?.cancelReasons.length ?? 0) > 0 && !reason} onClick={() => {
+          <Button data-help="tech.cancel.save" color="red" disabled={(stock?.cancelReasons.length ?? 0) > 0 && !reason} onClick={() => {
             void send('status.change', { status: 'Cancelled', cancelReasonId: reason, note: note.trim() || null }); setCancelling(false);
           }}>{t('techJob.cancelJob')}</Button>
         </Stack>
@@ -134,18 +134,18 @@ export function NewWorkOrderPage() {
     <Stack>
       <Anchor fz="sm" onClick={() => navigate('/tech')}><Group gap={2}><IconChevronLeft size={14} className="mirror-rtl" />{t('tech.myJobs')}</Group></Anchor>
       <Title order={4}>{t('techJob.newWorkOrder')}</Title>
-      <TextInput label={t('techJob.whatToDo')} required value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
+      <TextInput data-help="tech.new-wo.what" label={t('techJob.whatToDo')} required value={title} onChange={(e) => setTitle(e.currentTarget.value)} data-autofocus />
       <Textarea label={t('common.description')} autosize value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
       <Select label={t('priority.label')} data={listItems('priority', t, priority)} value={priority} onChange={setPriority} />
       {(bundle?.symptoms ?? []).length > 0 && <Select label={t('codes.symptom')} clearable searchable
         data={(bundle?.symptoms ?? []).map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} value={symptom} onChange={setSymptom} />}
-      <Select label={t('wo.asset')} searchable clearable filter={placeFilter(new Map((places?.assets ?? []).map((a) => [a.id, a.otherName])))}
+      <Select data-help="tech.new-wo.asset" label={t('wo.asset')} searchable clearable filter={placeFilter(new Map((places?.assets ?? []).map((a) => [a.id, a.otherName])))}
         data={(places?.assets ?? []).map((a) => ({ value: a.id, label: `${a.assetNumber} · ${a.name}` }))} value={asset} onChange={(v) => { setAsset(v); if (v) setLocation(null); }} />
       {!asset && <Select label={t('wo.location')} searchable clearable filter={placeFilter(new Map((places?.locations ?? []).map((l) => [l.id, l.otherName])))}
         data={(places?.locations ?? []).map((l) => ({ value: l.id, label: l.path ?? l.name }))} value={location} onChange={setLocation} />}
       {spotSite && <Text fz="xs" c="dimmed">{t('assets.site')}: {places?.sites?.find((s) => s.id === spotSite)?.name ?? ''}</Text>}
       <SpotFields linear={linear} from={from} to={to} onFrom={setFrom} onTo={setTo} spot={spot} onRemoveSpot={() => setSpot(null)} />
-      <Button disabled={!title.trim() || !site} onClick={save}>{t('techJob.createWorkOrder')}</Button>
+      <Button data-help="tech.new-wo.create" disabled={!title.trim() || !site} onClick={save}>{t('techJob.createWorkOrder')}</Button>
     </Stack>
   );
 }

@@ -30,7 +30,8 @@ export function AuthFrame({ title, subtitle, children }: { title: string; subtit
         </Paper>
         <Group justify="center"><LanguageSwitch saveToAccount={false} /></Group>
         {showTrustLink(trust) && <Text ta="center" fz="xs"><Anchor component={Link} to="/trust">{t('trust.link')}</Anchor></Text>}
-        <Text c="dimmed" fz="xs" ta="center">{appVersionLabel(t)}</Text>
+        {/* The help pictures hide the version (data-help-mask, CAPTURE_CSS), so a release doesn't change the sign-in picture. */}
+        <Text c="dimmed" fz="xs" ta="center" data-help-mask>{appVersionLabel(t)}</Text>
       </Stack>
     </Center>
   );
@@ -375,11 +376,11 @@ export function LoginPage() {
           {presetEmail && <Alert color="teal" variant="light">{t('auth.passwordSaved')}</Alert>}
           {expired && <Alert color="yellow" variant="light">{t('auth.passwordExpiredNotice')}</Alert>}
           {limitEnded && <Alert color="yellow" variant="light">{endedText(t, limitEnded.kind, limitEnded.minutes)}</Alert>}
-          <TextInput label={t('auth.email')} type="email" autoComplete="username" required {...form.getInputProps('email')} />
-          <PasswordInput label={t('auth.password')} autoComplete="current-password" required {...form.getInputProps('password')} />
+          <TextInput data-help="auth.login.email" label={t('auth.email')} type="email" autoComplete="username" required {...form.getInputProps('email')} />
+          <PasswordInput data-help="auth.login.password" label={t('auth.password')} autoComplete="current-password" required {...form.getInputProps('password')} />
           <Anchor component={Link} to="/forgot-password" fz="sm" ta="end">{t('auth.forgotLink')}</Anchor>
           <Checkbox label={t('auth.rememberMe')} {...form.getInputProps('rememberMe', { type: 'checkbox' })} />
-          <Button type="submit" loading={busy} fullWidth>{t('auth.signIn')}</Button>
+          <Button data-help="auth.login.submit" type="submit" loading={busy} fullWidth>{t('auth.signIn')}</Button>
           {passkeys && (
             <Stack gap={4}>
               <PasskeyButton email={form.values.email} rememberMe={form.values.rememberMe} technician={technician}
