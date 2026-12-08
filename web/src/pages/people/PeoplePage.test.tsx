@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { useForm } from '@mantine/form';
 import '@/i18n';
 import { renderHtml } from '@/test/render';
-import { EmployeeFields, blankEmployee, employeeSave } from './PeoplePage';
+import { EmployeeFields, blankEmployee, employeeSave, type EmployeeValues } from './PeoplePage';
 
 const Harness = ({ shadow }: { shadow: boolean }) => {
-  const form = useForm({ initialValues: { ...blankEmployee, fullName: 'Ann Tech', userId: 'u1' } });
+  const form = useForm<EmployeeValues>({ initialValues: { ...blankEmployee, fullName: 'Ann Tech', userId: 'u1' } });
   return <EmployeeFields form={form} shadow={shadow} trades={[]} sites={[]} companies={[]} editing={null} orgHours={[]}
     users={[{ id: 'u1', fullName: 'Ann Login', email: 'ann@example.test', isServiceAccount: false } as never]} />;
 };
