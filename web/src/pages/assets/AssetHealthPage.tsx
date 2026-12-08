@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useDirection } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 import { DataTable } from 'mantine-datatable';
+import { helpFirst } from '@/help/shell/anchor';
 import dayjs from 'dayjs';
 import { IconDownload, IconFilterOff, IconSearch } from '@tabler/icons-react';
 import { get, toQuery } from '@/api/client';
@@ -182,7 +183,7 @@ function ListTab({ params, change }: TabProps) {
   return (
     <Stack>
       <Card p="sm">
-        <Group gap="xs" align="flex-end" wrap="wrap">
+        <Group data-help="health.list.filters" gap="xs" align="flex-end" wrap="wrap">
           <TextInput placeholder={t('assetHealth.searchPlaceholder')} leftSection={<IconSearch size={16} />} value={filters.search ?? ''} onChange={(e) => set({ search: e.currentTarget.value || null })} w={{ base: '100%', sm: 240 }} />
           <ScopeFilters params={params} change={set} />
           <MultiSelect placeholder={filters.criticality ? undefined : t('criticality.label')} data={listItems('criticality', t, null, true)} value={filters.criticality ? filters.criticality.split(',') : []}
@@ -195,7 +196,7 @@ function ListTab({ params, change }: TabProps) {
             value={filters.likelihood} clearable onChange={(v) => set({ likelihood: v })} w={{ base: '100%', xs: 170 }} />
           <Group gap={6} ms="auto">
             {active > 0 && <Button variant="default" leftSection={<IconFilterOff size={16} />} onClick={() => change({ siteId: null, categoryId: null, criticality: null, band: null, consequence: null, likelihood: null, search: null, page: null })}>{t('common.clear')}</Button>}
-            <Button component="a" href={xlsx} download variant="default" leftSection={<IconDownload size={16} />}>{t('assetHealth.exportXlsx')}</Button>
+            <Button data-help="health.list.export" component="a" href={xlsx} download variant="default" leftSection={<IconDownload size={16} />}>{t('assetHealth.exportXlsx')}</Button>
           </Group>
         </Group>
       </Card>
@@ -216,7 +217,7 @@ type HealthListRowRecord = HealthListResponse['rows'][number];
 
 function columns(t: (k: string, o?: Record<string, unknown>) => string, siteLabel: string) {
   return [
-    { accessor: 'assetNumber', title: t('assets.number'), noWrap: true, width: 130, render: (r: HealthListRowRecord) => <Anchor component={Link} to={`/assets/${r.assetId}`} fw={600} fz="sm">{r.assetNumber}</Anchor> },
+    { accessor: 'assetNumber', title: t('assets.number'), noWrap: true, width: 130, render: (r: HealthListRowRecord, i: number) => <Anchor {...helpFirst(i, 'health.list.first')} component={Link} to={`/assets/${r.assetId}`} fw={600} fz="sm">{r.assetNumber}</Anchor> },
     { accessor: 'name', title: t('common.name'), width: 240, render: (r: HealthListRowRecord) => <Text fz="sm" lineClamp={1}>{r.name}</Text> },
     { accessor: 'siteName', title: siteLabel, noWrap: true },
     { accessor: 'categoryName', title: t('assets.category'), noWrap: true, render: (r: HealthListRowRecord) => r.categoryName ?? '—' },
@@ -227,7 +228,7 @@ function columns(t: (k: string, o?: Record<string, unknown>) => string, siteLabe
     { accessor: 'likelihood', title: t('assetHealth.col.likelihood'), textAlign: 'center' as const, render: (r: HealthListRowRecord) => r.likelihood ?? '—' },
     { accessor: 'risk', title: t('assetHealth.col.risk'), noWrap: true, render: (r: HealthListRowRecord) => r.risk === null || !r.riskBand ? '—'
       : <Badge color={riskTone(r.riskBand)} variant="light">{r.risk} · {t(`healthTab.riskBand.${r.riskBand}`)}</Badge> },
-    { accessor: 'topContributor', title: t('assetHealth.col.top'), noWrap: true, render: (r: HealthListRowRecord) => r.topContributor ? t(`healthTab.contributorName.${r.topContributor}`) : '—' },
+    { accessor: 'topContributor', title: t('assetHealth.col.top'), noWrap: true, render: (r: HealthListRowRecord, i: number) => <span {...helpFirst(i, 'health.list.reasons')}>{r.topContributor ? t(`healthTab.contributorName.${r.topContributor}`) : '—'}</span> },
     { accessor: 'endOfLife', title: t('assetHealth.col.endOfLife'), noWrap: true, render: (r: HealthListRowRecord) => fmtDate(r.endOfLife) },
     { accessor: 'mrr', title: t('assetHealth.col.mrr'), noWrap: true, render: (r: HealthListRowRecord) => r.mrr === null ? '—'
       : <Group gap={4} wrap="nowrap" justify="flex-end"><Text fz="sm">{fmtNumber(r.mrr)}%</Text>{r.mrrFlag && <Badge color="orange" variant="light" size="sm">{t('healthTab.mrrFlag')}</Badge>}</Group> },

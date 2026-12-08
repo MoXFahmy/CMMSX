@@ -306,7 +306,7 @@ export function AccountTwoStepPage() {
               <Title order={5}>{t('myTwoStep.codesTitle')}</Title>
               <Text fz="sm" c="dimmed">{t('myTwoStep.codesLeft', { count: state.recoveryCodesLeft })}</Text>
             </div>
-            <Button variant="default" onClick={() => setDialog('codes')}>{t('myTwoStep.makeNewCodes')}</Button>
+            <Button data-help="account.two-step.new-codes" variant="default" onClick={() => setDialog('codes')}>{t('myTwoStep.makeNewCodes')}</Button>
           </Group>
           {state.recoveryCodesLeft <= 2 && <Alert color="yellow" variant="light">{t('myTwoStep.fewCodes')}</Alert>}
         </Stack></Card>
@@ -319,7 +319,7 @@ export function AccountTwoStepPage() {
               <Title order={5}>{t('myTwoStep.passkeysTitle')}</Title>
               <Text fz="sm" c="dimmed">{t('myTwoStep.passkeysHint')}</Text>
             </div>
-            {passkeysOffered && <Button variant="default" leftSection={<IconFingerprint size={16} />} onClick={() => setDialog('addPasskey')}>{t('myTwoStep.addPasskey')}</Button>}
+            {passkeysOffered && <Button data-help="account.two-step.passkey" variant="default" leftSection={<IconFingerprint size={16} />} onClick={() => setDialog('addPasskey')}>{t('myTwoStep.addPasskey')}</Button>}
           </Group>
           {!passkeysOffered && <Alert color="gray" variant="light">{t('myTwoStep.passkeysWebOnly')}</Alert>}
           {state.passkeys.length === 0 && <Text fz="sm" c="dimmed">{t('myTwoStep.noPasskeys')}</Text>}

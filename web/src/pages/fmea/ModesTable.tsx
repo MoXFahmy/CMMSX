@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { FailureModeRow, RpnBandName } from '@/api/types';
 import { pick } from '@/components/bilingual';
 import { fmtNumber } from '@/components/utils';
+import { helpFirst } from '@/help/shell/anchor';
 import { bandColor, bandOfName } from './fmea';
 
 /** The RPN with its band colour. Always carries the tooltip that says what an RPN is. */
@@ -34,15 +35,15 @@ export function ModesTable({ rows, onOpen }: { rows: FailureModeRow[]; onOpen: (
             <Table.Th ta="center" title={t('fmea.severityLabel')}>{t('fmea.s')}</Table.Th>
             <Table.Th ta="center" title={t('fmea.occurrenceLabel')}>{t('fmea.o')}</Table.Th>
             <Table.Th ta="center" title={t('fmea.detectionLabel')}>{t('fmea.d')}</Table.Th>
-            <Table.Th ta="center"><Tooltip label={t('fmea.rpnTip')} multiline w={260} withArrow><span>{t('fmea.rpn')}</span></Tooltip></Table.Th>
+            <Table.Th ta="center"><Tooltip label={t('fmea.rpnTip')} multiline w={260} withArrow><span data-help="fmea.modes.rpn">{t('fmea.rpn')}</span></Tooltip></Table.Th>
             <Table.Th ta="end">{t('fmea.codes')}</Table.Th>
             <Table.Th ta="end">{t('fmea.breakdowns')}</Table.Th>
             <Table.Th ta="end">{t('fmea.tasksAdopted')}</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {rows.map((r) => (
-            <Table.Tr key={r.id} style={{ cursor: 'pointer', opacity: r.isActive ? 1 : 0.6 }} tabIndex={0} onClick={() => onOpen(r.id)}
+          {rows.map((r, ri) => (
+            <Table.Tr key={r.id} {...helpFirst(ri, 'fmea.modes.first')} style={{ cursor: 'pointer', opacity: r.isActive ? 1 : 0.6 }} tabIndex={0} onClick={() => onOpen(r.id)}
               onKeyDown={(e) => { if (e.key === 'Enter') onOpen(r.id); }}>
               <Table.Td>
                 <Group gap={6} wrap="wrap">

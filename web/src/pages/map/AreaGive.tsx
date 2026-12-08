@@ -110,13 +110,13 @@ export function AreaGive({ jobs, siteId, filters, onGiven, onClose }: {
       <Group gap="xs" wrap="nowrap" align="flex-end">
         <Select size="xs" flex={1} searchable clearable placeholder={t('wo.filterAssignee')} value={personId} onChange={setPersonId}
           data={(people ?? []).map((p) => ({ value: p.id, label: p.fullName }))} />
-        <Button size="xs" disabled={!canGive || !personId} loading={busy}
+        <Button data-help="map.give-person" size="xs" disabled={!canGive || !personId} loading={busy}
           onClick={() => person && give({ addAssigneeIds: [person.id] }, person.fullName)}>{t('map.giveToPerson')}</Button>
       </Group>
       <Group gap="xs" wrap="nowrap" align="flex-end">
         <Select size="xs" flex={1} searchable clearable placeholder={t('teams.team')} value={teamId} onChange={setTeamId}
           data={(teams ?? []).map((x) => ({ value: x.id, label: x.leadName ? `${x.name} · ${t('map.lead', { name: x.leadName })}` : x.name }))} />
-        <Button size="xs" disabled={!canGive || !teamId} loading={busy}
+        <Button data-help="map.give-crew" size="xs" disabled={!canGive || !teamId} loading={busy}
           onClick={() => team && give({ addTeamId: team.id }, team.name)}>{t('map.giveToCrew')}</Button>
       </Group>
     </Stack>

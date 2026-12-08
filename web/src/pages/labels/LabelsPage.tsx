@@ -59,11 +59,11 @@ export function LabelsPage() {
         .label img { width: ${s.qrMm}mm; height: ${s.qrMm}mm; flex: none; }
         @media print { .no-print { display: none !important; } .label { border: none; } }
       `}</style>
-      <LayoutChooser layout={layout} matched={matched} layouts={layouts} onChange={choose} />
+      <LayoutChooser helpProps={{ 'data-help': 'labels.page.layout' }} layout={layout} matched={matched} layouts={layouts} onChange={choose} />
       {mixed && <Group justify="center" className="no-print"><Text fz="sm" c="orange">{t('print.firstLabelDecides')}</Text></Group>}
       <Group justify="center" my="md" className="no-print">
         <Text fz="sm" c="dimmed">{t('labels.count', { count: labels.length })}</Text>
-        <Button leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>{t('labels.print')}</Button>
+        <Button data-help="labels.page.print" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>{t('labels.print')}</Button>
       </Group>
       {sheets(labels, layout.labelSize).map((page, n) => (
       <div className="label-sheet" key={n}>

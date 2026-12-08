@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError, get, post } from '@/api/client';
+import { helpFirst } from '@/help/shell/anchor';
 import { countryName } from './countryName';
 import { fmtDateTime, fromNow, notifyError, notifySuccess } from './utils';
 
@@ -55,8 +56,8 @@ export function DevicesModal({ opened, onClose, user }: { opened: boolean; onClo
       <Stack>
         <Text fz="sm" c="dimmed">{t('devices.hint')}</Text>
         <DevicesNote error={error} empty={(data ?? []).length === 0} />
-        {(data ?? []).map((d) => (
-          <Group key={d.id} justify="space-between" wrap="nowrap">
+        {(data ?? []).map((d, i) => (
+          <Group key={d.id} {...helpFirst(i, 'account.devices.list')} justify="space-between" wrap="nowrap">
             <div>
               <Group gap={6}><Text fw={600} fz="sm">{d.deviceName}</Text>{d.current && <Badge size="xs" variant="light">{t('devices.thisDevice')}</Badge>}</Group>
               <Text fz="xs" c="dimmed">{t('devices.seen', { last: fromNow(d.lastSeenAt), first: fmtDateTime(d.createdAt) })}</Text>
@@ -66,7 +67,7 @@ export function DevicesModal({ opened, onClose, user }: { opened: boolean; onClo
           </Group>
         ))}
         {!user && (data ?? []).some((d) => !d.current) && (
-          <Button variant="default" color="red" onClick={() => void signOutOthers()}>{t('devices.signOutOthers')}</Button>
+          <Button data-help="account.devices.sign-out-others" variant="default" color="red" onClick={() => void signOutOthers()}>{t('devices.signOutOthers')}</Button>
         )}
         {!user && <Button variant="light" color="red" onClick={() => void signOutEverywhere()}>{t('devices.signOutEverywhere')}</Button>}
       </Stack>

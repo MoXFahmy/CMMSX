@@ -110,7 +110,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
     <Group gap={6}>
       <Menu position="bottom-end" width={280}>
         <Menu.Target>
-          <Button variant={active ? 'light' : 'default'} leftSection={<IconBookmark size={16} />} maw={220}>
+          <Button data-help="list.views" variant={active ? 'light' : 'default'} leftSection={<IconBookmark size={16} />} maw={220}>
             <Text fz="sm" truncate>{active ? active.name : t('list.views')}</Text>
           </Button>
         </Menu.Target>
@@ -123,7 +123,7 @@ export function ListTools<T>({ list, lp, cols, exportPath, exportQuery, total, d
             </Menu.Item>
           ))}
           <Menu.Divider />
-          <Menu.Item leftSection={<IconDeviceFloppy size={14} />} onClick={() => openDialog('new')}>{t('list.saveView')}</Menu.Item>
+          <Menu.Item data-help="list.save-view" leftSection={<IconDeviceFloppy size={14} />} onClick={() => openDialog('new')}>{t('list.saveView')}</Menu.Item>
           {active && (
             <>
               <Menu.Item leftSection={<IconPencil size={14} />} onClick={() => openDialog('rename', active)}>{t('list.renameView')}</Menu.Item>

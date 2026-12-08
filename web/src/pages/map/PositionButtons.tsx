@@ -28,10 +28,12 @@ export type PickedPosition = { lat: number; lng: number; source: PositionSource;
  * 0.42.0 (§2): the buttons under a position's latitude and longitude. **Pick on map** (the dialog), **Use my position** (the device's
  * fix, once, shown with its accuracy, refused over 100 m) when `gps`, and **Clear** when `onClear` is given and there is a position.
  */
-export function PositionButtons({ start, siteId, hasPosition, gps = false, onPicked, onClear, onPicking }: {
+export function PositionButtons({ start, siteId, hasPosition, gps = false, onPicked, onClear, onPicking, pickHelp, mineHelp }: {
   start: LatLng | null; siteId?: string | null; hasPosition: boolean; gps?: boolean; onPicked: (p: PickedPosition) => void; onClear?: () => void;
   /** Told when the picker opens and closes, so a form modal under it can hold its own Escape (every open modal closes on one Escape). */
   onPicking?: (picking: boolean) => void;
+  /** The help anchors of the two buttons, passed by each form as an object with one data-help key so the literal stays beside the form it belongs to (0.44.0). */
+  pickHelp?: { 'data-help'?: string }; mineHelp?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
@@ -55,8 +57,8 @@ export function PositionButtons({ start, siteId, hasPosition, gps = false, onPic
   return (
     <Stack gap={4}>
       <Group gap="xs">
-        <Button size="xs" variant="default" onClick={() => { setProblem(null); pick(true); }}>{t('map.pickOnMap')}</Button>
-        {gps && <Button size="xs" variant="default" loading={busy} onClick={useMyPosition}>{t('map.useMyPosition')}</Button>}
+        <Button {...pickHelp} size="xs" variant="default" onClick={() => { setProblem(null); pick(true); }}>{t('map.pickOnMap')}</Button>
+        {gps && <Button {...mineHelp} size="xs" variant="default" loading={busy} onClick={useMyPosition}>{t('map.useMyPosition')}</Button>}
         {hasPosition && onClear && <Button size="xs" variant="subtle" color="gray" onClick={() => { setProblem(null); onClear(); }}>{t('common.clear')}</Button>}
       </Group>
       {problem && <Text fz="xs" c="red" role="alert">{problem}</Text>}

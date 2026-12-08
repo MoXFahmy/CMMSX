@@ -7,6 +7,7 @@ import { useCodeList } from '@/components/CodeSelect';
 import { pick } from '@/components/bilingual';
 import { notifySuccess } from '@/components/utils';
 import { bandNameOf } from './fmea';
+import { helpFirst } from '@/help/shell/anchor';
 import { RpnChip } from './ModesTable';
 
 /** An item's draft, as the server stored it. */
@@ -54,11 +55,11 @@ export function DraftReview({ detail, canManage, act, onClose }: {
   return (
     <Stack gap="md">
       <Text fz="sm" c="dimmed">{t('fmea.draftReview.hint')}</Text>
-      {items.map((i) => {
+      {items.map((i, ii) => {
         const m = modeOf(i);
         const rpn = m.severity * m.occurrence * m.detection;
         return (
-          <Card key={i.id} withBorder padding="sm" opacity={i.state === 'Open' ? 1 : 0.6}>
+          <Card key={i.id} {...helpFirst(ii, 'fmea.draft.first')} withBorder padding="sm" opacity={i.state === 'Open' ? 1 : 0.6}>
             <Stack gap={6}>
               <Group justify="space-between" align="flex-start" wrap="nowrap">
                 <Checkbox fw={600} label={m.name} checked={i.state === 'Open' && ticked.has(i.id)} disabled={i.state !== 'Open' || !live || !canManage}
@@ -97,7 +98,7 @@ export function DraftReview({ detail, canManage, act, onClose }: {
         <Group gap="sm">
           <Button variant="default" onClick={onClose}>{t('common.close')}</Button>
           {canManage && <Button variant="light" color="gray" loading={busy} disabled={!live || rest.length === 0} onClick={() => void dismiss()}>{t('fmea.draftReview.dismissRest')}</Button>}
-          {canManage && <Button loading={busy} disabled={!live || chosen.length === 0} onClick={() => void add()}>{t('fmea.draftReview.addTicked')}</Button>}
+          {canManage && <Button data-help="fmea.draft.add-ticked" loading={busy} disabled={!live || chosen.length === 0} onClick={() => void add()}>{t('fmea.draftReview.addTicked')}</Button>}
         </Group>
       </Group>
     </Stack>

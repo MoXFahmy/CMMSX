@@ -50,6 +50,9 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+// "Request work" is drawn twice on the page (the header button, and the menu item when the person can also make work orders): one literal (E31).
+const REQUEST_WORK_HELP = { 'data-help': 'asset.page.request-work' };
+
 export function AssetDetailPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
@@ -99,17 +102,17 @@ export function AssetDetailPage() {
           {a.downSince && <span style={{ cursor: 'pointer', display: 'inline-flex' }} onClick={() => setTab('downtime')}><StatusChip tone="stopped" label={t('downtime.down')} /></span>}</Group>}
         subtitle={<><CodeText>{a.assetNumber}</CodeText>{a.category && <> · {a.category.name}</>}{a.legacyRef && <> · <Badge size="xs" variant="outline" color="gray">4CSQL</Badge></>}</>}
         actions={<>
-          {can(P.assetsEdit) && <Button leftSection={<IconEdit size={16} />} component={Link} to={`/assets/${a.id}/edit`}>{t('common.edit')}</Button>}
+          {can(P.assetsEdit) && <Button data-help="asset.page.edit" leftSection={<IconEdit size={16} />} component={Link} to={`/assets/${a.id}/edit`}>{t('common.edit')}</Button>}
           {can(P.woCreate) && <Button variant="default" leftSection={<IconTool size={16} />} component={Link} to={`/work-orders/new?assetId=${a.id}`}>{t('wo.createFromAsset')}</Button>}
-          {!can(P.woCreate) && can(P.requestsCreate) && <Button variant="default" leftSection={<IconClipboardText size={16} />} onClick={request.open}>{t('assets.requestWork')}</Button>}
-          {can(P.assetsTransfer) && !isUnit && <Button variant="default" leftSection={<IconArrowsTransferUp size={16} />} onClick={transfer.open}>{t('assets.transfer')}</Button>}
+          {!can(P.woCreate) && can(P.requestsCreate) && <Button {...REQUEST_WORK_HELP} variant="default" leftSection={<IconClipboardText size={16} />} onClick={request.open}>{t('assets.requestWork')}</Button>}
+          {can(P.assetsTransfer) && !isUnit && <Button data-help="asset.page.transfer" variant="default" leftSection={<IconArrowsTransferUp size={16} />} onClick={transfer.open}>{t('assets.transfer')}</Button>}
           {(can(P.assetsCreate) || can(P.assetsDelete) || canMakeUnit) && (
             <Menu position="bottom-end">
-              <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+              <Menu.Target><ActionIcon data-help="asset.page.actions" variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
-                {can(P.requestsCreate) && can(P.woCreate) && <Menu.Item leftSection={<IconClipboardText size={16} />} onClick={request.open}>{t('assets.requestWork')}</Menu.Item>}
+                {can(P.requestsCreate) && can(P.woCreate) && <Menu.Item {...REQUEST_WORK_HELP} leftSection={<IconClipboardText size={16} />} onClick={request.open}>{t('assets.requestWork')}</Menu.Item>}
                 {can(P.assetsCreate) && <Menu.Item leftSection={<IconCopy size={16} />} onClick={duplicate}>{t('assets.duplicate')}</Menu.Item>}
-                {can(P.assetsCreate) && <Menu.Item leftSection={<IconPlus size={16} />} component={Link} to={`/assets/new?parentId=${a.id}`}>{t('assets.addComponent')}</Menu.Item>}
+                {can(P.assetsCreate) && <Menu.Item data-help="asset.menu.add-component" leftSection={<IconPlus size={16} />} component={Link} to={`/assets/new?parentId=${a.id}`}>{t('assets.addComponent')}</Menu.Item>}
                 {canMakeUnit && <Menu.Item leftSection={<IconBarcode size={16} />} onClick={() => setMakingUnit(true)}>{t('units.makeUnit')}</Menu.Item>}
                 {can(P.assetsDelete) && !isUnit && <><Menu.Divider /><Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={remove}>{t('common.delete')}</Menu.Item></>}
               </Menu.Dropdown>
@@ -119,19 +122,19 @@ export function AssetDetailPage() {
       <Tabs value={tab} onChange={setTab} keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="overview">{t('assets.overview')}</Tabs.Tab>
-          {otherFields.length > 0 && <Tabs.Tab value="specs">{t('assets.otherFields')}</Tabs.Tab>}
-          <Tabs.Tab value="components" rightSection={a.childCount ? <Badge size="xs" variant="default">{a.childCount}</Badge> : null}>{t('assets.components')}</Tabs.Tab>
-          {can(P.woView) && <Tabs.Tab value="work">{t('assets.workOrders')}</Tabs.Tab>}
-          <Tabs.Tab value="downtime" rightSection={a.downSince ? <StatusChip tone="stopped" label={t('downtime.down')} /> : null}>{t('downtime.tab')}</Tabs.Tab>
-          <Tabs.Tab value="parts">{t('assetParts.tab')}</Tabs.Tab>
-          {can(P.pmView) && <Tabs.Tab value="pm">{t('pm.maintenancePlan')}</Tabs.Tab>}
-          <Tabs.Tab value="measurements">{t('measurements.tab')}</Tabs.Tab>
-          {can(P.woView) && <Tabs.Tab value="costs">{t('costs.tab')}</Tabs.Tab>}
-          <Tabs.Tab value="health">{t('healthTab.tab')}</Tabs.Tab>
-          <Tabs.Tab value="safety">{t('safety.plan.tab')}</Tabs.Tab>
-          <Tabs.Tab value="files">{t('assets.files')}</Tabs.Tab>
-          <Tabs.Tab value="transfers">{t('assets.transfers')}</Tabs.Tab>
-          <Tabs.Tab value="history">{t('assets.history')}</Tabs.Tab>
+          {otherFields.length > 0 && <Tabs.Tab data-help="asset.tab.specs" value="specs">{t('assets.otherFields')}</Tabs.Tab>}
+          <Tabs.Tab data-help="asset.tab.components" value="components" rightSection={a.childCount ? <Badge size="xs" variant="default">{a.childCount}</Badge> : null}>{t('assets.components')}</Tabs.Tab>
+          {can(P.woView) && <Tabs.Tab data-help="asset.tab.work" value="work">{t('assets.workOrders')}</Tabs.Tab>}
+          <Tabs.Tab data-help="asset.tab.downtime" value="downtime" rightSection={a.downSince ? <StatusChip tone="stopped" label={t('downtime.down')} /> : null}>{t('downtime.tab')}</Tabs.Tab>
+          <Tabs.Tab data-help="asset.tab.parts" value="parts">{t('assetParts.tab')}</Tabs.Tab>
+          {can(P.pmView) && <Tabs.Tab data-help="asset.tab.pm" value="pm">{t('pm.maintenancePlan')}</Tabs.Tab>}
+          <Tabs.Tab data-help="asset.tab.measurements" value="measurements">{t('measurements.tab')}</Tabs.Tab>
+          {can(P.woView) && <Tabs.Tab data-help="asset.tab.costs" value="costs">{t('costs.tab')}</Tabs.Tab>}
+          <Tabs.Tab data-help="asset.tab.health" value="health">{t('healthTab.tab')}</Tabs.Tab>
+          <Tabs.Tab data-help="asset.tab.safety" value="safety">{t('safety.plan.tab')}</Tabs.Tab>
+          <Tabs.Tab data-help="asset.tab.files" value="files">{t('assets.files')}</Tabs.Tab>
+          <Tabs.Tab data-help="asset.tab.transfers" value="transfers">{t('assets.transfers')}</Tabs.Tab>
+          <Tabs.Tab data-help="asset.tab.history" value="history">{t('assets.history')}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="overview">
           <Grid gutter="lg">
@@ -212,7 +215,7 @@ export function AssetDetailPage() {
         <Tabs.Panel value="components">
           <Card p={0}>
             <Group justify="space-between" p="md"><Title order={5}>{t('assets.components')}</Title>
-              {can(P.assetsCreate) && <Button size="xs" leftSection={<IconPlus size={14} />} component={Link} to={`/assets/new?parentId=${a.id}`}>{t('assets.addComponent')}</Button>}</Group>
+              {can(P.assetsCreate) && <Button data-help="asset.components.add" size="xs" leftSection={<IconPlus size={14} />} component={Link} to={`/assets/new?parentId=${a.id}`}>{t('assets.addComponent')}</Button>}</Group>
             <DataTable minHeight={120} records={children ?? []} noRecordsText={t('assets.noComponents')} highlightOnHover rowClassName={() => 'clickable-row'}
               onRowClick={({ record }) => navigate(`/assets/${record.id}`)}
               columns={[
@@ -222,7 +225,7 @@ export function AssetDetailPage() {
           </Card>
         </Tabs.Panel>
         <Tabs.Panel value="work">
-          <Card p={0}>
+          <Card data-help="asset.work.list" p={0}>
             <DataTable minHeight={140} fetching={wosLoading} records={wos?.items ?? []} noRecordsText={t('wo.emptyTitle')} highlightOnHover rowClassName={() => 'clickable-row'}
               onRowClick={({ record }) => navigate(`/work-orders/${record.id}`)}
               columns={[
@@ -278,7 +281,7 @@ export function AssetDetailPage() {
             )}
           </Card>
         </Tabs.Panel>
-        <Tabs.Panel value="history"><Card><AuditTimeline entityType="Asset" entityId={a.id} /></Card></Tabs.Panel>
+        <Tabs.Panel value="history"><Card data-help="asset.history.list"><AuditTimeline entityType="Asset" entityId={a.id} /></Card></Tabs.Panel>
       </Tabs>
       <TransferModal opened={transferOpen} onClose={transfer.close} asset={a} />
       <RequestFormModal opened={requestOpen} onClose={request.close} assetId={a.id} />
@@ -305,12 +308,12 @@ function TransferModal({ opened, onClose, asset }: { opened: boolean; onClose: (
     <Modal opened={opened} onClose={onClose} title={t('assets.transferTitle', { name: asset.assetNumber })} size="lg">
       <form onSubmit={submit}>
         <Stack>
-          <PlacePicker mode="form" withAsset={false} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: null }}
+          <PlacePicker helpProps={{ 'data-help': 'asset.transfer.to' }} mode="form" withAsset={false} value={{ siteId: form.values.siteId, locationId: form.values.locationId, assetId: null }}
             onChange={(pv) => form.setValues({ siteId: pv.siteId, locationId: pv.locationId })}
             errors={{ siteId: form.errors.siteId, locationId: form.errors.locationId }} />
-          <Textarea label={t('assets.transferReason')} autosize minRows={2} {...form.getInputProps('reason')} />
-          {asset.childCount > 0 && <Checkbox label={t('assets.includeChildren', { count: asset.childCount })} {...form.getInputProps('includeChildren', { type: 'checkbox' })} />}
-          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('assets.transfer')}</Button></Group>
+          <Textarea data-help="asset.transfer.reason" label={t('assets.transferReason')} autosize minRows={2} {...form.getInputProps('reason')} />
+          {asset.childCount > 0 && <Checkbox data-help="asset.transfer.children" label={t('assets.includeChildren', { count: asset.childCount })} {...form.getInputProps('includeChildren', { type: 'checkbox' })} />}
+          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="asset.transfer.save" type="submit" loading={form.submitting}>{t('assets.transfer')}</Button></Group>
         </Stack>
       </form>
     </Modal>

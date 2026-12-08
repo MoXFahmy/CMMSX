@@ -139,7 +139,7 @@ export function WidgetForm({ opened, initial, adding, onSave, onClose }: { opene
           {shown && problem && <Text c="red" fz="sm">{t(problem)}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button type="submit">{adding ? t('common.add') : t('common.apply')}</Button>
+            <Button data-help="dash.widget.save" type="submit">{adding ? t('common.add') : t('common.apply')}</Button>
           </Group>
         </Stack>
       </form>

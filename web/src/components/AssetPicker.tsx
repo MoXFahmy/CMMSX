@@ -17,7 +17,7 @@ type Option = AssetOption;
 const PAGE = 30;
 const MORE = '__more';
 
-export function AssetPicker({ value, onChange, onPick, label, description, excludeId, siteId, locationId, initial, error }: {
+export function AssetPicker({ value, onChange, onPick, label, description, excludeId, siteId, locationId, initial, error, helpProps }: {
   value: string | null; onChange: (v: string | null) => void; label: string; description?: string; excludeId?: string; initial?: Option | null; error?: React.ReactNode;
   /** Also receives the chosen asset's number, name and place (null when cleared). */
   onPick?: (o: Option | null) => void;
@@ -25,6 +25,8 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
   siteId?: string | null;
   /** Only offer assets at this location and below it. */
   locationId?: string | null;
+  /** The help anchor of the box, passed by the screen as an object with one data-help key (0.44.0). */
+  helpProps?: { 'data-help'?: string };
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -52,7 +54,7 @@ export function AssetPicker({ value, onChange, onPick, label, description, exclu
     return items;
   }, [data, initial, hasNextPage, debounced, siteId, t]);
   return (
-    <Select label={label} description={description} data={options} value={value} searchable clearable
+    <Select {...helpProps} label={label} description={description} data={options} value={value} searchable clearable
       onChange={(id) => {
         if (id === MORE) { keepOpen.current = true; void fetchNextPage(); return; } // never stored as the value
         onChange(id);

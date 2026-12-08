@@ -53,7 +53,7 @@ export function ProposalRow({ row, canManage, showFile = true, onReview }: { row
       </Stack>
       <Group gap="xs" wrap="nowrap">
         {showRetry(row, canManage) && <Button size="compact-sm" variant="light" onClick={() => void retry()}>{t('fmea.proposals.tryAgain')}</Button>}
-        {row.status === 'Ready' && <Button size="compact-sm" onClick={() => onReview(row.id)}>{t('fmea.proposals.review')}</Button>}
+        {row.status === 'Ready' && <Button data-help="fmea.proposals.review" size="compact-sm" onClick={() => onReview(row.id)}>{t('fmea.proposals.review')}</Button>}
       </Group>
     </Group>
   );

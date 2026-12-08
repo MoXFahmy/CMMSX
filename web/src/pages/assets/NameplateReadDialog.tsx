@@ -134,7 +134,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
           <Text size="sm">{t('nameplate.photosHint')}</Text>
           <Text size="xs" c="dimmed">{t('nameplate.frameHint')}</Text>
           {files.length < MAX_PHOTOS && (
-            <Dropzone onDrop={add} onReject={reject} accept={PHOTO_TYPES} maxSize={MAX_BYTES} multiple loading={sending}>
+            <Dropzone data-help="asset.nameplate.drop" onDrop={add} onReject={reject} accept={PHOTO_TYPES} maxSize={MAX_BYTES} multiple loading={sending}>
               <Group justify="center" gap="md" mih={90} style={{ pointerEvents: 'none' }}>
                 <IconCamera size={36} stroke={1.4} color="var(--cmx-action)" />
                 <Stack gap={0}><Text fw={500}>{t('nameplate.drop')}</Text><Text fz="sm" c="dimmed">{t('nameplate.dropTypes')}</Text></Stack>
@@ -156,7 +156,7 @@ export function NameplateReadDialog({ asset, readingId: firstId, onClose }: Prop
           )}
           <Group justify="flex-end" gap="xs">
             <Button variant="default" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button onClick={() => void send()} disabled={files.length === 0} loading={sending}>{t('nameplate.send')}</Button>
+            <Button data-help="asset.nameplate.send" onClick={() => void send()} disabled={files.length === 0} loading={sending}>{t('nameplate.send')}</Button>
           </Group>
         </Stack>
       );

@@ -74,20 +74,20 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
       <form onSubmit={submit}>
         <Stack>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
-            <TextInput label={`${terms.site} ${t('common.name').toLowerCase()}`} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="loc.site.code" label={t('common.code')} required maxLength={50} {...form.getInputProps('code')} />
+            <TextInput data-help="loc.site.name" label={`${terms.site} ${t('common.name').toLowerCase()}`} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
           </SimpleGrid>
           <TextInput label={t('locations.address')} {...form.getInputProps('address')} />
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
             <TextInput label={t('locations.city')} {...form.getInputProps('city')} />
             <TextInput label={t('locations.country')} {...form.getInputProps('country')} />
-            <TextInput label={t('locations.timeZone')} placeholder="Africa/Cairo" {...form.getInputProps('timeZone')} />
+            <TextInput data-help="loc.site.time-zone" label={t('locations.timeZone')} placeholder="Africa/Cairo" {...form.getInputProps('timeZone')} />
           </SimpleGrid>
           <SimpleGrid cols={2}>
             <NumberInput label={t('locations.latitude')} decimalScale={6} min={-90} max={90} {...form.getInputProps('latitude')} />
             <NumberInput label={t('locations.longitude')} decimalScale={6} min={-180} max={180} {...form.getInputProps('longitude')} />
           </SimpleGrid>
-          {maps && <PositionButtons hasPosition={false} siteId={site?.id} onPicking={setPicking}
+          {maps && <PositionButtons pickHelp={{ 'data-help': 'loc.site.pick-map' }} hasPosition={false} siteId={site?.id} onPicking={setPicking}
             start={isPosition(Number(form.values.latitude), Number(form.values.longitude)) && form.values.latitude !== '' && form.values.longitude !== ''
               ? { lat: Number(form.values.latitude), lng: Number(form.values.longitude) } : null}
             onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng })} />}
@@ -125,7 +125,7 @@ export function SiteFormModal({ opened, onClose, site, onSaved }: { opened: bool
               </Accordion.Panel>
             </Accordion.Item>
           </Accordion>
-          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="loc.site.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack>
       </form>
     </Modal>
@@ -186,16 +186,16 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             <Select label={terms.site} required searchable data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))}
               {...form.getInputProps('siteId')} onChange={(v) => { form.setFieldValue('siteId', v); form.setFieldValue('parentId', null); }} />
-            <Select label={t('locations.parent')} placeholder={t('locations.topLevel')} clearable searchable data={parentOpts} {...form.getInputProps('parentId')}
+            <Select data-help="loc.form.parent" label={t('locations.parent')} placeholder={t('locations.topLevel')} clearable searchable data={parentOpts} {...form.getInputProps('parentId')}
               comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-            <TextInput label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
+            <TextInput data-help="loc.form.code" label={t('common.code')} required {...form.getInputProps('code')} />
+            <TextInput data-help="loc.form.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} />
             <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={300} style={{ gridColumn: 'span 2' }} {...form.getInputProps('nameAr')} />
           </SimpleGrid>
           <SimpleGrid cols={2}>
-            <Select label={t('common.type')} required data={LOCATION_TYPES.map((x) => ({ value: x, label: t(`locationType.${x}`) }))} {...form.getInputProps('type')} />
+            <Select data-help="loc.form.type" label={t('common.type')} required data={LOCATION_TYPES.map((x) => ({ value: x, label: t(`locationType.${x}`) }))} {...form.getInputProps('type')} />
             <Select label={t('criticality.label')} required data={listItems('criticality', t, form.values.criticality)} {...form.getInputProps('criticality')} />
           </SimpleGrid>
           <CostCentrePicker value={form.values.costCentreId} onChange={(v) => form.setFieldValue('costCentreId', v)} siteId={siteId}
@@ -210,12 +210,12 @@ export function LocationFormModal({ opened, onClose, location, init, onSaved }: 
           {maps && <>
             {positionText && <Text fz="sm" c="dimmed">{positionText}</Text>}
             {rough && <Text fz="xs" c="dimmed">{rough}</Text>}
-            <PositionButtons gps start={here} onPicking={setPicking} siteId={siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
+            <PositionButtons pickHelp={{ 'data-help': 'loc.form.pick-map' }} mineHelp={{ 'data-help': 'loc.form.my-position' }} gps start={here} onPicking={setPicking} siteId={siteId} hasPosition={form.values.latitude !== '' || form.values.longitude !== ''}
               onPicked={(p) => form.setValues({ latitude: p.lat, longitude: p.lng, positionSource: p.source, positionAccuracyM: p.accuracyM })}
               onClear={() => form.setValues({ latitude: '', longitude: '', positionSource: null, positionAccuracyM: null })} />
           </>}
           <Checkbox label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
-          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
+          <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="loc.form.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>
         </Stack>
       </form>
     </Modal>

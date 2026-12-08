@@ -30,7 +30,7 @@ export function AssetCosts({ assetId, hasComponents }: { assetId: string; hasCom
       <Group justify="space-between">
         <Text fz="sm" c="dimmed">{data.costPerHour === null ? t('costs.noRate')
           : `${t('costs.rate', { cost: money(data.costPerHour) })}${data.fromCategory ? ` · ${t('costs.fromCategory')}` : ''}`}</Text>
-        {hasComponents && <Switch label={t('rep.withComponents')} checked={components} onChange={(e) => setComponents(e.currentTarget.checked)} />}
+        {hasComponents && <Switch data-help="asset.costs.with-components" label={t('rep.withComponents')} checked={components} onChange={(e) => setComponents(e.currentTarget.checked)} />}
       </Group>
       <Card>
         <BarChart h={260} data={chart} dataKey="year" {...axes} type="stacked" withLegend valueFormatter={(v) => fmtPrice(v, currency, 0)} {...chartTheme} series={[
@@ -38,7 +38,7 @@ export function AssetCosts({ assetId, hasComponents }: { assetId: string; hasCom
           { name: 'other', label: t('costs.other'), color: costSeries[2] }, { name: 'contractor', label: t('contractors.cost'), color: costSeries[3] }, { name: 'downtime', label: t('costs.downtime'), color: costSeries[4] }]} />
       </Card>
       <Card p={0}>
-        <Table striped verticalSpacing="xs" fz="sm">
+        <Table data-help="asset.costs.table" striped verticalSpacing="xs" fz="sm">
           <Table.Thead><Table.Tr>
             <Table.Th>{t('rep.year')}</Table.Th><Table.Th ta="end">{t('costs.labour')}</Table.Th><Table.Th ta="end">{t('costs.parts')}</Table.Th>
             <Table.Th ta="end">{t('costs.other')}</Table.Th><Table.Th ta="end">{t('contractors.cost')}</Table.Th><Table.Th ta="end">{t('costs.downtimeHours')}</Table.Th><Table.Th ta="end">{t('costs.downtime')}</Table.Th>

@@ -23,6 +23,12 @@ import { pick, pickNote } from '@/components/bilingual';
 
 type Node = TreeNode;
 
+// A control drawn in more than one place carries one literal through a shared props object (E31): "New site" in the header and in the empty state, and the same panel buttons for a site and for a location.
+const NEW_SITE_HELP = { 'data-help': 'loc.list.new-site' };
+const ACTIONS_HELP = { 'data-help': 'loc.tree.actions' };
+const EDIT_HELP = { 'data-help': 'loc.menu.edit' };
+const VIEW_ASSETS_HELP = { 'data-help': 'loc.panel.view-assets' };
+
 export function LocationsPage() {
   const { t } = useTranslation();
   const { terms, can } = useAuth();
@@ -51,7 +57,7 @@ export function LocationsPage() {
         actions={can(P.locationsManage) && (
           <>
             <TranslateButton list="locations" refresh={[['locations'], ['hierarchy']]} />
-            <Button variant="default" leftSection={<IconPlus size={16} />} onClick={() => { setEditSite(null); siteM.open(); }}>{t('locations.newSite')}</Button>
+            <Button {...NEW_SITE_HELP} variant="default" leftSection={<IconPlus size={16} />} onClick={() => { setEditSite(null); siteM.open(); }}>{t('locations.newSite')}</Button>
             <Button leftSection={<IconFolderPlus size={16} />} disabled={!h?.sites.length}
               onClick={() => openNewLocation(selSite ?? h?.locations.find((l) => l.id === selLoc)?.siteId ?? h!.sites[0].id, selLoc)}>{t('locations.newLocation')}</Button>
           </>
@@ -59,7 +65,7 @@ export function LocationsPage() {
       {h && h.sites.length === 0 ? (
         <Card p="xl"><Stack align="center" ta="center"><ThemeIcon size={52} radius="xl" variant="light"><IconMapPin size={28} /></ThemeIcon>
           <Title order={4}>{t('locations.noSites')}</Title><Text c="dimmed">{t('locations.noSitesBody')}</Text>
-          {can(P.locationsManage) && <Button onClick={() => { setEditSite(null); siteM.open(); }}>{t('locations.newSite')}</Button>}</Stack></Card>
+          {can(P.locationsManage) && <Button {...NEW_SITE_HELP} onClick={() => { setEditSite(null); siteM.open(); }}>{t('locations.newSite')}</Button>}</Stack></Card>
       ) : (
         <Grid gutter="lg">
           <Grid.Col span={{ base: 12, md: 4 }}>
@@ -107,12 +113,12 @@ function SitePanel({ id, tree, onSelect, onEdit, onAddChild }: { id: string; tre
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Group wrap="nowrap"><SiteIcon size={44} /><Stack gap={0}><Title order={3}>{s.name}</Title><Text c="dimmed" fz="sm">{terms.site} · {s.code}{!s.isActive && ` · ${t('common.inactive')}`}</Text></Stack></Group>
           <Group gap="xs" wrap="nowrap">
-            <Button variant="default" component={Link} to={`/assets?siteId=${s.id}`} leftSection={<IconBox size={16} />}>{t('locations.viewAssets')}</Button>
+            <Button {...VIEW_ASSETS_HELP} variant="default" component={Link} to={`/assets?siteId=${s.id}`} leftSection={<IconBox size={16} />}>{t('locations.viewAssets')}</Button>
             {can(P.locationsManage) && (
               <Menu position="bottom-end">
-                <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+                <Menu.Target><ActionIcon {...ACTIONS_HELP} variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Item leftSection={<IconEdit size={16} />} onClick={() => onEdit(s)}>{t('common.edit')}</Menu.Item>
+                  <Menu.Item {...EDIT_HELP} leftSection={<IconEdit size={16} />} onClick={() => onEdit(s)}>{t('common.edit')}</Menu.Item>
                   <Menu.Item leftSection={<IconFolderPlus size={16} />} onClick={() => onAddChild(s)}>{t('locations.newLocation')}</Menu.Item>
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={remove}>{t('common.delete')}</Menu.Item>
@@ -184,10 +190,10 @@ function LocationPanel({ id, onSelect, onSelectSite, onEdit, onAddChild }: { id:
           <Group wrap="nowrap"><ThemeIcon size={44} variant="light" radius="md"><LocationTypeIcon type={l.type} size={24} /></ThemeIcon>
             <Stack gap={0}><Title order={3}>{pick(l.name, l.nameAr)}</Title><Text c="dimmed" fz="sm">{t(`locationType.${l.type}`)} · {l.code}{!l.isActive && ` · ${t('common.inactive')}`}</Text></Stack></Group>
           <Group gap="xs" wrap="nowrap">
-            <Button variant="default" component={Link} to={`/assets?locationId=${l.id}`} leftSection={<IconBox size={16} />}>{t('locations.viewAssets')}</Button>
-            {mapsOn(me) && l.position && <Button variant="default" component={Link} to={`/map?locationId=${l.id}`} leftSection={<IconMapPin size={16} />}>{t('map.showOnMap')}</Button>}
+            <Button {...VIEW_ASSETS_HELP} variant="default" component={Link} to={`/assets?locationId=${l.id}`} leftSection={<IconBox size={16} />}>{t('locations.viewAssets')}</Button>
+            {mapsOn(me) && l.position && <Button data-help="loc.panel.map" variant="default" component={Link} to={`/map?locationId=${l.id}`} leftSection={<IconMapPin size={16} />}>{t('map.showOnMap')}</Button>}
             <Menu position="bottom-end">
-              <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('labels.printLabels')}><IconQrcode size={16} /></ActionIcon></Menu.Target>
+              <Menu.Target><ActionIcon data-help="loc.menu.labels" variant="default" size="lg" aria-label={t('labels.printLabels')}><IconQrcode size={16} /></ActionIcon></Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item onClick={() => openLabels('location', [l.id])}>{t('labels.printLabel')}</Menu.Item>
                 <Menu.Item onClick={() => openLabels('location', [l.id], true)}>{t('labels.withSubLocations')}</Menu.Item>
@@ -195,10 +201,10 @@ function LocationPanel({ id, onSelect, onSelectSite, onEdit, onAddChild }: { id:
             </Menu>
             {can(P.locationsManage) && (
               <Menu position="bottom-end">
-                <Menu.Target><ActionIcon variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
+                <Menu.Target><ActionIcon {...ACTIONS_HELP} variant="default" size="lg" aria-label={t('common.actions')}><IconDots size={16} /></ActionIcon></Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Item leftSection={<IconEdit size={16} />} onClick={() => onEdit(l)}>{t('common.edit')} / {t('locations.move')}</Menu.Item>
-                  <Menu.Item leftSection={<IconFolderPlus size={16} />} onClick={() => onAddChild(l)}>{t('locations.addChild')}</Menu.Item>
+                  <Menu.Item {...EDIT_HELP} leftSection={<IconEdit size={16} />} onClick={() => onEdit(l)}>{t('common.edit')} / {t('locations.move')}</Menu.Item>
+                  <Menu.Item data-help="loc.menu.add-child" leftSection={<IconFolderPlus size={16} />} onClick={() => onAddChild(l)}>{t('locations.addChild')}</Menu.Item>
                   <Menu.Divider />
                   <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={remove}>{t('common.delete')}</Menu.Item>
                 </Menu.Dropdown>

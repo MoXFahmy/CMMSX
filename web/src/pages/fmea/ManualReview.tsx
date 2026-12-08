@@ -123,7 +123,7 @@ export function ManualReview({ detail, canAdd, canDismiss, act, onClose }: {
         <Group gap="sm">
           <Button variant="default" onClick={onClose}>{t('common.close')}</Button>
           {canDismiss && <Button variant="light" color="gray" loading={busy} disabled={!live || toDismiss.length === 0} onClick={() => void dismiss()}>{t(canAdd ? 'fmea.draftReview.dismissRest' : 'fmea.manualReview.dismissTicked')}</Button>}
-          {canAdd && <Button loading={busy} disabled={!live || chosen.length === 0 || chosen.some((i) => !codeOf(i.id).trim() || !rows[i.id].name.trim())} onClick={() => void add()}>{t('fmea.draftReview.addTicked')}</Button>}
+          {canAdd && <Button data-help="fmea.manual.add" loading={busy} disabled={!live || chosen.length === 0 || chosen.some((i) => !codeOf(i.id).trim() || !rows[i.id].name.trim())} onClick={() => void add()}>{t('fmea.draftReview.addTicked')}</Button>}
         </Group>
       </Group>
     </Stack>

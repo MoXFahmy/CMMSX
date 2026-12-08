@@ -29,6 +29,8 @@ export type MapViewProps = {
   compact?: boolean;
   /** The height (default: fill the parent). */
   h?: number | string;
+  /** The help anchor of the map box, passed by the screen as an object with one data-help key (0.44.0). */
+  helpProps?: { 'data-help'?: string };
   /** The map once created (null when it goes), for fitting, events and drawing. */
   onMap?: (map: MapLibreMap | null) => void;
   /** Told when the map switches to the blank style (true, with Try again) and back on Try again (false). */
@@ -95,7 +97,7 @@ export function FallbackBanner({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '100%', onMap, onFallback, banner = true }: MapViewProps) {
+export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '100%', onMap, onFallback, banner = true, helpProps }: MapViewProps) {
   const { t, i18n } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -232,7 +234,7 @@ export function MapView({ styleUrl, sources = NO_SOURCES, compact = false, h = '
   }, [styleUrl, compact, t, i18n]);
 
   return (
-    <div data-map-view="" style={{ position: 'relative', width: '100%', height: h }}>
+    <div data-map-view="" {...helpProps} style={{ position: 'relative', width: '100%', height: h }}>
       <div ref={box} style={{ width: '100%', height: '100%' }} />
       {failed && <Center pos="absolute" inset={0}><Text c="dimmed" fz="sm">{t('map.loadFailed')}</Text></Center>}
       {banner && blank && styleUrl && <FallbackBanner onRetry={() => retryRef.current()} />}

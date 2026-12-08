@@ -116,12 +116,12 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
         <Stack gap="md">
           {!editable && <Alert color="gray" variant="light">{t('fmea.readOnly')}</Alert>}
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label={t('fmea.name')} required maxLength={200} readOnly={!editable} value={form.name} error={errors.name} onChange={(e) => setField('name', e.currentTarget.value)} />
+            <TextInput data-help="fmea.mode.name" label={t('fmea.name')} required maxLength={200} readOnly={!editable} value={form.name} error={errors.name} onChange={(e) => setField('name', e.currentTarget.value)} />
             <TextInput label={t('bilingual.nameAr')} dir="rtl" maxLength={200} readOnly={!editable} value={form.nameAr ?? ''} onChange={(e) => setField('nameAr', e.currentTarget.value)} />
           </SimpleGrid>
-          <Textarea label={t('fmea.effect')} autosize minRows={2} maxLength={1000} readOnly={!editable} value={form.effect ?? ''} onChange={(e) => setField('effect', e.currentTarget.value)} />
+          <Textarea data-help="fmea.mode.effect" label={t('fmea.effect')} autosize minRows={2} maxLength={1000} readOnly={!editable} value={form.effect ?? ''} onChange={(e) => setField('effect', e.currentTarget.value)} />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <Textarea label={t('fmea.causes')} autosize minRows={2} maxLength={1000} readOnly={!editable} value={form.causes ?? ''} onChange={(e) => setField('causes', e.currentTarget.value)} />
+            <Textarea data-help="fmea.mode.causes" label={t('fmea.causes')} autosize minRows={2} maxLength={1000} readOnly={!editable} value={form.causes ?? ''} onChange={(e) => setField('causes', e.currentTarget.value)} />
             <Textarea label={t('fmea.controls')} autosize minRows={2} maxLength={1000} readOnly={!editable} value={form.controls ?? ''} onChange={(e) => setField('controls', e.currentTarget.value)} />
           </SimpleGrid>
 
@@ -132,9 +132,9 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
                 <RpnChip rpn={rpn} band={bandNameOf(rpn)} />
               </Group>
               <SimpleGrid cols={{ base: 1, sm: 3 }}>
-                <RatingSelect label={t('fmea.severityLabel')} hints={SEVERITY_HINTS} value={form.severity} disabled={!editable} onChange={(v) => setField('severity', v)} />
+                <RatingSelect helpProps={{ 'data-help': 'fmea.mode.severity' }} label={t('fmea.severityLabel')} hints={SEVERITY_HINTS} value={form.severity} disabled={!editable} onChange={(v) => setField('severity', v)} />
                 <Stack gap={4}>
-                  <RatingSelect label={t('fmea.occurrenceLabel')} hints={OCCURRENCE_HINTS} value={form.occurrence} disabled={!editable} onChange={(v) => setField('occurrence', v)} />
+                  <RatingSelect helpProps={{ 'data-help': 'fmea.mode.occurrence' }} label={t('fmea.occurrenceLabel')} hints={OCCURRENCE_HINTS} value={form.occurrence} disabled={!editable} onChange={(v) => setField('occurrence', v)} />
                   {history && (
                     <Group gap={6} wrap="wrap">
                       <Text fz="xs" c="dimmed" style={{ flex: '1 1 160px' }}>{historyLine(history, t, (form.failureCodeIds ?? []).length)}</Text>
@@ -144,7 +144,7 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
                     </Group>
                   )}
                 </Stack>
-                <RatingSelect label={t('fmea.detectionLabel')} hints={DETECTION_HINTS} value={form.detection} disabled={!editable} onChange={(v) => setField('detection', v)} />
+                <RatingSelect helpProps={{ 'data-help': 'fmea.mode.detection' }} label={t('fmea.detectionLabel')} hints={DETECTION_HINTS} value={form.detection} disabled={!editable} onChange={(v) => setField('detection', v)} />
               </SimpleGrid>
             </Stack>
           </Card>
@@ -157,7 +157,7 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
                 <Text fw={600}>{t('fmea.tasks')} ({tasks.length})</Text>
                 <Text fz="xs" c="dimmed">{t('fmea.tasksHint')}</Text>
               </div>
-              {editable && tasks.length < MAX_TASKS && <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setField('tasks', [...tasks, blankTask()])}>{t('fmea.addTask')}</Button>}
+              {editable && tasks.length < MAX_TASKS && <Button data-help="fmea.mode.add-task" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setField('tasks', [...tasks, blankTask()])}>{t('fmea.addTask')}</Button>}
             </Group>
             {errors.tasks && <Text c="red" fz="sm">{errors.tasks}</Text>}
             {tasks.map((k, i) => (
@@ -173,7 +173,7 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
             <Group gap="sm">
               {editable && <Switch label={t('common.active')} checked={form.isActive ?? true} onChange={(e) => setField('isActive', e.currentTarget.checked)} />}
               <Button variant="default" onClick={onClose}>{editable ? t('common.cancel') : t('common.close')}</Button>
-              {editable && <Button loading={busy} onClick={() => void save()}>{t('common.save')}</Button>}
+              {editable && <Button data-help="fmea.mode.save" loading={busy} onClick={() => void save()}>{t('common.save')}</Button>}
             </Group>
           </Group>
         </Stack>
@@ -196,10 +196,10 @@ function useHistory(categoryId: string, codeIds: string[], saved: FmeaHistoryVie
   return data ?? saved;
 }
 
-function RatingSelect({ label, hints, value, disabled, onChange }: { label: string; hints: string[]; value: number; disabled: boolean; onChange: (v: number) => void }) {
+function RatingSelect({ label, hints, value, disabled, onChange, helpProps }: { helpProps?: { 'data-help'?: string }; label: string; hints: string[]; value: number; disabled: boolean; onChange: (v: number) => void }) {
   const { t } = useTranslation();
   return (
-    <Select label={label} allowDeselect={false} disabled={disabled} value={String(value)} onChange={(v) => v && onChange(Number(v))}
+    <Select {...helpProps} label={label} allowDeselect={false} disabled={disabled} value={String(value)} onChange={(v) => v && onChange(Number(v))}
       data={RATINGS.map((n) => ({ value: String(n), label: ratingLabel(hints, n, t) }))} comboboxProps={{ width: 'max-content', position: 'bottom-start' }} />
   );
 }
@@ -262,7 +262,7 @@ function TaskCard({ task, editable, template, onAdopt, onChange, onRemove }: {
             <Text fz="sm">{t('fmea.template')}: {template
               ? <Anchor component={Link} to={`/pm/templates/${template.id}`}>{template.code} · {template.name}</Anchor>
               : <Text component="span" c="dimmed">{t('fmea.noTemplate')}</Text>}</Text>
-            {onAdopt && <Tooltip label={t('fmea.adopt.savedHint')} withArrow><Button size="compact-sm" variant="light" onClick={onAdopt}>{t('fmea.adopt.button')}</Button></Tooltip>}
+            {onAdopt && <Tooltip label={t('fmea.adopt.savedHint')} withArrow><Button data-help="fmea.mode.adopt" size="compact-sm" variant="light" onClick={onAdopt}>{t('fmea.adopt.button')}</Button></Tooltip>}
           </Group>
         )}
       </Stack>

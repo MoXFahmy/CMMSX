@@ -14,7 +14,7 @@ export function BulkBar({ count, onClear, children }: { count: number; onClear: 
   const { t } = useTranslation();
   if (count === 0) return null;
   return (
-    <Card p="xs" mb="sm" bg="var(--cmx-selected)">
+    <Card data-help="list.bulk" p="xs" mb="sm" bg="var(--cmx-selected)">
       <Group gap="xs">
         <Text fz="sm" fw={600} ms="xs">{t('common.selected', { count })}</Text>
         {count > BULK_MAX ? <Text fz="sm" c="red">{t('list.tooMany', { max: BULK_MAX })}</Text> : children}

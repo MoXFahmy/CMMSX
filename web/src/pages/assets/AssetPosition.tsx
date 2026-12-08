@@ -32,7 +32,7 @@ export function AssetPosition({ a }: { a: AssetDetail }) {
               <Text fz="sm" data-testid="position-line">{line}</Text>
               {rough && <Text fz="xs" c="dimmed">{rough}</Text>}
             </Stack>
-            <Button component={Link} to={`/map?assetId=${a.id}`} variant="default" size="xs" leftSection={<IconMapPin size={14} />}>{t('map.showOnMap')}</Button>
+            <Button data-help="asset.page.map" component={Link} to={`/map?assetId=${a.id}`} variant="default" size="xs" leftSection={<IconMapPin size={14} />}>{t('map.showOnMap')}</Button>
           </Group>
         </Card>
       )}

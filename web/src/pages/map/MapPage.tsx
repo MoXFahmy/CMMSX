@@ -392,15 +392,15 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
     <ScrollArea type="auto" style={{ flex: 1 }} offsetScrollbars>
       <Stack gap="sm" p="sm">
         <Tabs value={tab} onChange={changeTab}>
-          <Tabs.List grow>
+          <Tabs.List data-help="map.tabs" grow>
             {tabs.map((x) => <Tabs.Tab key={x} value={x}>{x === 'assets' ? terms.assets : x === 'work' ? t('map.work') : t('nav.permits')}</Tabs.Tab>)}
           </Tabs.List>
         </Tabs>
-        <Select size="xs" label={terms.site} placeholder={t('common.all')} data={sites} value={siteId} onChange={changeSite} clearable searchable />
+        <Select data-help="map.site" size="xs" label={terms.site} placeholder={t('common.all')} data={sites} value={siteId} onChange={changeSite} clearable searchable />
         {tab === 'assets' && (
           <Stack gap={4}>
             <Text fz="xs" fw={500}>{t('map.colourBy')}</Text>
-            <SegmentedControl size="xs" fullWidth value={colour} onChange={(v) => { setColour(v as ColourBy); setPopup(null); }}
+            <SegmentedControl data-help="map.colour" size="xs" fullWidth value={colour} onChange={(v) => { setColour(v as ColourBy); setPopup(null); }}
               data={[{ value: 'status', label: t('common.status') }, { value: 'health', label: t('map.health') }]} />
           </Stack>
         )}
@@ -409,7 +409,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
           <Stack gap={4}>
             <Group gap={6} wrap="nowrap" justify="space-between">
               <Text fz="xs" fw={500}>{t('map.selectArea')}</Text>
-              <Button.Group>
+              <Button.Group data-help="map.select-area">
                 <Button size="compact-xs" variant={tool === 'rectangle' ? 'filled' : 'default'} onClick={() => startTool('rectangle')}>{t('map.rectangle')}</Button>
                 <Button size="compact-xs" variant={tool === 'polygon' ? 'filled' : 'default'} onClick={() => startTool('polygon')}>{t('map.polygon')}</Button>
               </Button.Group>
@@ -426,7 +426,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
         )}
         {canReport && (
           <Stack gap={4}>
-            <Button size="xs" variant={tool === 'report' ? 'filled' : 'light'} onClick={() => startTool('report')}>{t('map.report')}</Button>
+            <Button data-help="map.report-here" size="xs" variant={tool === 'report' ? 'filled' : 'light'} onClick={() => startTool('report')}>{t('map.report')}</Button>
             {tool === 'report' && <Text fz="xs" c="dimmed">{t('map.tapToReport')}</Text>}
           </Stack>
         )}
@@ -437,11 +437,11 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
           </Paper>
         )}
         {answer && answer.notOnMap > 0 && (
-          <Anchor component={Link} to={notOnMapLink(tab, tab === 'work' ? filters : { siteId }, today)} fz="sm">{t('map.notOnMap', { n: fmtNumber(answer.notOnMap) })}</Anchor>
+          <Anchor data-help="map.not-on-map" component={Link} to={notOnMapLink(tab, tab === 'work' ? filters : { siteId }, today)} fz="sm">{t('map.notOnMap', { n: fmtNumber(answer.notOnMap) })}</Anchor>
         )}
         {answer?.truncated && <Text fz="xs" c="orange">{t('map.truncated', { n: fmtNumber(truncatedCap(tab)) })}</Text>}
         {focusJobMissing(focus, rows.work, !!workAnswer.data) && <Text fz="xs" c="orange" role="status">{t('map.jobNotOnMap')}</Text>}
-        <Stack gap={2}>
+        <Stack data-help="map.list" gap={2}>
           {loading && <Loader size="xs" />}
           {answer && listed.rows.length === 0 && <Text fz="xs" c="dimmed">{t('map.noneInView')}</Text>}
           {listed.rows.map((row) => <ListRow key={rowView(tab, row, colour, t).to} view={rowView(tab, row, colour, t)} />)}
@@ -455,7 +455,7 @@ function MapScreen({ styleUrl }: { styleUrl: string }) {
     <Stack gap={0} mih={480} h="calc(100dvh - 56px - 2 * var(--mantine-spacing-lg))">
       <PageHeader title={t('map.title')} />
       <MapLayout side={side} panel={panel} blank={blank} onRetry={() => retryRef.current()}>
-        <MapView styleUrl={styleUrl} sources={sources} onMap={setMap} banner={false}
+        <MapView helpProps={{ 'data-help': 'map.canvas' }} styleUrl={styleUrl} sources={sources} onMap={setMap} banner={false}
           onFallback={(isBlank, retry) => { setBlank(isBlank); retryRef.current = retry; }} />
         {(report || popup) && (
           <Box pos="absolute" bottom={32} style={{ insetInlineStart: 8, zIndex: 3, width: 'min(340px, calc(100% - 16px))' }}>

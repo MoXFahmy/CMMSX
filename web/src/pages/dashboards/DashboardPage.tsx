@@ -75,9 +75,9 @@ function DashboardBody() {
         subtitle={!data.mine && data.ownerName ? t('rep.saved.by', { name: data.ownerName }) : undefined}
         badge={data.sharedRoleIds.length > 0 ? <Badge variant="light">{t('rep.saved.shared')}</Badge> : undefined}
         actions={live && <>
-          {data.canEdit && <Button variant="default" leftSection={<IconPencil size={16} />} onClick={startEdit}>{t('common.edit')}</Button>}
-          {can(P.dashboardsManage) && <Button variant="default" leftSection={<IconMailForward size={16} />} onClick={() => setScheduling(true)}>{t('rep.schedule.sendByEmail')}</Button>}
-          {can(P.dashboardsManage) && <Button variant="default" leftSection={<IconCopy size={16} />} loading={copy.isPending} onClick={() => copy.mutate()}>{t('dashboards.copy')}</Button>}
+          {data.canEdit && <Button data-help="dash.page.edit" variant="default" leftSection={<IconPencil size={16} />} onClick={startEdit}>{t('common.edit')}</Button>}
+          {can(P.dashboardsManage) && <Button data-help="dash.page.email" variant="default" leftSection={<IconMailForward size={16} />} onClick={() => setScheduling(true)}>{t('rep.schedule.sendByEmail')}</Button>}
+          {can(P.dashboardsManage) && <Button data-help="dash.page.copy" variant="default" leftSection={<IconCopy size={16} />} loading={copy.isPending} onClick={() => copy.mutate()}>{t('dashboards.copy')}</Button>}
           {data.canDelete && <Button variant="default" color="red" leftSection={<IconTrash size={16} />} onClick={() => confirmDelete(data.name, () => remove.mutateAsync())}>{t('common.delete')}</Button>}
         </>} />
       {editing

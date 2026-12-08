@@ -9,6 +9,9 @@ import type { Attachment } from '@/api/types';
 import { confirmDelete } from './confirm';
 import { fmtBytes, fromNow, notifyError, notifySuccess } from './utils';
 
+// One literal for the file list (E39): it frames the photo grid, or, with no photos, the first document.
+const LIST_HELP = { 'data-help': 'files.list' };
+
 export function Attachments({ entityType, entityId, canEdit, onChanged }: { entityType: string; entityId: string; canEdit: boolean; onChanged?: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -44,7 +47,7 @@ export function Attachments({ entityType, entityId, canEdit, onChanged }: { enti
   return (
     <Stack>
       {canEdit && (
-        <Dropzone onDrop={upload} loading={busy} maxSize={25 * 1024 * 1024} onReject={() => notifyError(new Error('File too large (max 25 MB)'))}>
+        <Dropzone data-help="files.upload" onDrop={upload} loading={busy} maxSize={25 * 1024 * 1024} onReject={() => notifyError(new Error('File too large (max 25 MB)'))}>
           <Group justify="center" gap="md" mih={90} style={{ pointerEvents: 'none' }}>
             <IconCloudUpload size={36} stroke={1.4} color="var(--cmx-action)" />
             <Stack gap={0}><Text fw={500}>{t('assets.dropFiles')}</Text><Text fz="sm" c="dimmed">{t('assets.dropHint')}</Text></Stack>
@@ -53,7 +56,7 @@ export function Attachments({ entityType, entityId, canEdit, onChanged }: { enti
       )}
       {data && data.length === 0 && <Text c="dimmed" fz="sm">{t('assets.noFiles')}</Text>}
       {images.length > 0 && (
-        <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }}>
+        <SimpleGrid {...LIST_HELP} cols={{ base: 2, sm: 3, md: 4 }}>
           {images.map((a) => (
             <Card key={a.id} p={0} style={{ overflow: 'hidden' }}>
               <Anchor href={`/api/attachments/${a.id}/content`} target="_blank"><Image src={`/api/attachments/${a.id}/content`} h={140} fit="cover" alt={a.fileName} /></Anchor>
@@ -66,8 +69,8 @@ export function Attachments({ entityType, entityId, canEdit, onChanged }: { enti
           ))}
         </SimpleGrid>
       )}
-      {docs.map((a) => (
-        <Group key={a.id} justify="space-between" wrap="nowrap" p="xs" style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }}>
+      {docs.map((a, i) => (
+        <Group key={a.id} {...(i === 0 && images.length === 0 ? LIST_HELP : {})} justify="space-between" wrap="nowrap" p="xs" style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }}>
           <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
             <IconFile size={22} stroke={1.5} />
             <Stack gap={0} style={{ minWidth: 0 }}>
