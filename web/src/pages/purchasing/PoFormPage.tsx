@@ -179,7 +179,7 @@ export function PoFormPage() {
             <Title order={5} mb="md">{t('po.order')}</Title>
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
               <Select data-help="pur.order.supplier" label={t('po.supplier')} required searchable data={(suppliers ?? []).map((s) => ({ value: s.id, label: `${s.name} (${s.code})` }))} value={v.supplierId} onChange={onSupplier} error={form.errors.supplierId} />
-              <Select label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
+              <Select data-help="pur.order.site" label={terms.site} required data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} {...form.getInputProps('siteId')} />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, sm: 3 }} mt="sm">
               <DateInput label={t('po.orderDate')} required valueFormat="DD MMM YYYY" {...form.getInputProps('orderDate')} />

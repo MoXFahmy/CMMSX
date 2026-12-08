@@ -62,8 +62,8 @@ export function ContractorCategoriesSettings({ editable }: { editable: boolean }
       </Table>
       <Modal opened={opened} onClose={m.close} title={editing ? t('contractorCategories.edit') : t('contractorCategories.new')}>
         <form onSubmit={submit}><Stack>
-          <TextInput label={t('common.code')} required {...form.getInputProps('code')} />
-          <TextInput label={t('common.name')} required {...form.getInputProps('name')} />
+          <TextInput data-help="settings.contractor-categories.code" label={t('common.code')} required {...form.getInputProps('code')} />
+          <TextInput data-help="settings.contractor-categories.name" label={t('common.name')} required {...form.getInputProps('name')} />
           <NumberInput label={t('contractorCategories.defaultRate')} description={t('contractorCategories.rateHint', { currency })} min={0} decimalScale={2} {...form.getInputProps('defaultRate')} />
           <Switch label={t('common.active')} {...form.getInputProps('isActive', { type: 'checkbox' })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button><Button data-help="settings.contractor-categories.save" type="submit" loading={form.submitting}>{t('common.save')}</Button></Group>

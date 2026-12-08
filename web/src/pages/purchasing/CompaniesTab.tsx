@@ -73,7 +73,7 @@ export function CompaniesTab() {
   return (
     <Card p={0}>
       <Group p="md" gap="xs" wrap="wrap">
-        <TextInput placeholder={t('po.searchSuppliers')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} w={240} />
+        <TextInput data-help="pur.companies.search" placeholder={t('po.searchSuppliers')} leftSection={<IconSearch size={16} />} value={search} onChange={(e) => { setSearch(e.currentTarget.value); setPage(1); }} w={240} />
         <SegmentedControl size="xs" value={role} onChange={(v) => { setRole(v as typeof role); setPage(1); }}
           data={[{ value: 'all', label: t('companies.all') }, { value: 'supplier', label: t('companies.role.supplier') }, { value: 'contractor', label: t('companies.role.contractor') },
             { value: 'manufacturer', label: t('companies.role.manufacturer') }]} />
@@ -99,7 +99,7 @@ export function CompaniesTab() {
         ]} />
       <Modal opened={opened} onClose={m.close} title={editingId ? t('companies.edit') : t('companies.new')} size="xl">
         <form onSubmit={submit}><Stack>
-          <SimpleGrid cols={3}><TextInput label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="pur.company.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
+          <SimpleGrid cols={3}><TextInput data-help="pur.company.code" label={t('common.code')} required {...form.getInputProps('code')} /><TextInput data-help="pur.company.name" label={t('common.name')} required style={{ gridColumn: 'span 2' }} {...form.getInputProps('name')} /></SimpleGrid>
           <div data-help="pur.company.roles">
             <Text fz="sm" fw={500} mb={4}>{t('companies.roles')}</Text>
             <Group>
@@ -109,7 +109,7 @@ export function CompaniesTab() {
             </Group>
             {form.errors.isSupplier && <Text fz="xs" c="red" mt={4}>{form.errors.isSupplier}</Text>}
           </div>
-          <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.contact')} {...form.getInputProps('contactName')} /><TextInput label={t('settings.email')} type="email" {...form.getInputProps('email')} /><TextInput label={t('settings.phone')} {...form.getInputProps('phone')} /></SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.contact')} {...form.getInputProps('contactName')} /><TextInput data-help="pur.company.email" label={t('settings.email')} type="email" {...form.getInputProps('email')} /><TextInput label={t('settings.phone')} {...form.getInputProps('phone')} /></SimpleGrid>
           <Textarea label={t('po.address')} autosize minRows={2} {...form.getInputProps('address')} />
           <SimpleGrid cols={{ base: 1, sm: 3 }}><TextInput label={t('po.city')} {...form.getInputProps('city')} /><TextInput label={t('po.country')} {...form.getInputProps('country')} /><TextInput label={t('po.taxNumber')} {...form.getInputProps('taxNumber')} /></SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}><TextInput label={t('po.paymentTerms')} placeholder={t('po.termsPlaceholder')} {...form.getInputProps('paymentTerms')} /><TextInput label={t('po.currency')} placeholder={currency} maxLength={3} {...form.getInputProps('currency')} /></SimpleGrid>

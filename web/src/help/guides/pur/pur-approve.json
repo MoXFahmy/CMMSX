@@ -37,7 +37,7 @@
       "text": { "en": "Nobody approves a request they raised. An order above your **[[settings.approvalLimit]]** waits for someone with a higher limit.",
                 "ar": "لا يعتمد أحد طلبًا قدّمه بنفسه. والأمر الذي تتجاوز قيمته الحدَّ المسجّل لك في حقل **[[settings.approvalLimit]]** ينتظر من له حد أعلى." } }
   ],
-  "related": ["pur-request", "pur-overview", "pur-proposal", "inv-undo"],
+  "related": ["pur-request", "pur-overview", "pur-proposal", "inv-undo", "pur-levels"],
   "capture": {
     "user": "engineer",
     "fixtures": { "request": "pur-approve-request", "order": "pur-approve-order" },

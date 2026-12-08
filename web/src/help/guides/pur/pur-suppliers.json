@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "pur-suppliers",
+  "kind": "task",
+  "device": "desktop",
+  "module": "purchasing",
+  "roles": ["storekeeper", "admin"],
+  "since": "0.44.0",
+  "routes": ["/purchasing/companies", "/settings/contractor-categories"],
+  "permissions": ["suppliers.manage"],
+  "title": { "en": "Add a supplier, its catalogue and categories", "ar": "أضف موردًا وكتالوج قطعه وفئات المقاولين" },
+  "summary": {
+    "en": "Add a company with its roles and e-mail, see the parts it supplies, and keep the list of contractor categories.",
+    "ar": "أضف شركة بأدوارها وبريدها الإلكتروني، واطّلع على القطع التي توردها، وحافظ على قائمة فئات المقاولين."
+  },
+  "keywords": {
+    "en": ["supplier", "new supplier", "company", "vendor", "contractor", "manufacturer", "supplier catalogue", "parts supplied", "supplier e-mail", "contractor categories", "hourly rate"],
+    "ar": ["مورد", "مورد جديد", "شركة", "بائع", "مقاول", "مصنع", "كتالوج المورد", "القطع التي يوردها", "بريد المورد", "فئات المقاولين", "سعر الساعة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "pur.companies.new",
+      "text": { "en": "On **[[po.tabs.companies]]**, press **[[companies.new]]**.",
+                "ar": "في تبويب **[[po.tabs.companies]]**، اضغط زر **[[companies.new]]**." } },
+    { "shot": "form", "anchor": "pur.company.name",
+      "text": { "en": "Fill in **[[common.code]]**, **[[common.name]]** and **[[settings.email]]**, where orders are sent. The other details are optional.",
+                "ar": "املأ حقول **[[common.code]]** و**[[common.name]]** و**[[settings.email]]**، فإليه تُرسل الأوامر. وباقي البيانات اختيارية." } },
+    { "shot": "form", "anchor": "pur.company.roles",
+      "text": { "en": "Under **[[companies.roles]]**, **[[companies.role.supplier]]** is ticked. Also tick **[[companies.role.contractor]]** or **[[companies.role.manufacturer]]** if it fits.",
+                "ar": "في قسم **[[companies.roles]]**، تكون خانة **[[companies.role.supplier]]** محددة. وضع علامة في خانة **[[companies.role.contractor]]** أو خانة **[[companies.role.manufacturer]]** إن انطبق ذلك." } },
+    { "shot": "save", "anchor": "pur.company.save",
+      "text": { "en": "Press **[[common.save]]**.",
+                "ar": "اضغط زر **[[common.save]]**." } },
+    { "shot": "catalogue", "anchor": "pur.company.catalogue",
+      "text": { "en": "Select the company again in the list. **[[catalogue.partsSupplied]]** lists its parts, packs and prices, added on each part's **[[catalogue.title]]** tab.",
+                "ar": "اختر الشركة مرة أخرى من القائمة. يعرض قسم **[[catalogue.partsSupplied]]** قطعها وعبواتها وأسعارها، وتُضاف من تبويب **[[catalogue.title]]** في صفحة كل قطعة." } },
+    { "shot": "categories", "anchor": "settings.contractor-categories.new",
+      "text": { "en": "In **[[nav.settings]]** › **[[contractorCategories.title]]**, press **[[contractorCategories.new]]** to add a kind of contractor work.",
+                "ar": "من صفحة **[[nav.settings]]**، تبويب **[[contractorCategories.title]]**، اضغط زر **[[contractorCategories.new]]** لإضافة نوع من أعمال المقاولين." } },
+    { "shot": "category", "anchor": "settings.contractor-categories.save",
+      "text": { "en": "Fill in **[[common.code]]** and **[[common.name]]**, then press **[[common.save]]**. Each contractor can have its own hourly rate for the category.",
+                "ar": "املأ حقلي **[[common.code]]** و**[[common.name]]**، ثم اضغط زر **[[common.save]]**. ويمكن أن يكون لكل مقاول سعر ساعة خاص به لهذه الفئة." } }
+  ],
+  "related": ["pur-order", "pur-send", "con-add", "wo-contractors"],
+  "capture": {
+    "user": "admin",
+    "start": "/purchasing/companies",
+    "shots": [
+      { "id": "list", "do": [["goto", "/purchasing/companies"], ["wait", "pur.companies.new"]] },
+      { "id": "form", "do": [
+        ["click", "pur.companies.new"],
+        ["wait", "pur.company.name"],
+        ["fill", "pur.company.code", "DSEAL"],
+        ["fill", "pur.company.name", { "en": "Delta Seals (sample)", "ar": "دلتا للحشوات (عينة)" }],
+        ["fill", "pur.company.email", "sales@demo-suit.example"],
+        ["check", "pur.company.roles"]
+      ], "crop": "modal" },
+      { "id": "save", "do": [["scroll", "pur.company.save"]], "crop": "modal" },
+      { "id": "catalogue", "do": [
+        ["click", "pur.company.save"],
+        ["gone", "pur.company.save"],
+        ["fill", "pur.companies.search", "ZZZ"],
+        ["gone", "pur.companies.first"],
+        ["fill", "pur.companies.search", "DSEAL"],
+        ["wait", "pur.companies.first"],
+        ["click", "pur.companies.first"],
+        ["wait", "pur.company.catalogue"],
+        ["scroll", "pur.company.catalogue"]
+      ], "crop": "modal" },
+      { "id": "categories", "do": [["goto", "/settings/contractor-categories"], ["wait", "settings.contractor-categories.new"]] },
+      { "id": "category", "do": [
+        ["click", "settings.contractor-categories.new"],
+        ["wait", "settings.contractor-categories.save"],
+        ["fill", "settings.contractor-categories.code", "INSUL"],
+        ["fill", "settings.contractor-categories.name", { "en": "Insulation", "ar": "العزل الحراري" }]
+      ], "crop": "modal" }
+    ]
+  }
+}

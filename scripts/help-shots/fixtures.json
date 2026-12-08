@@ -2731,5 +2731,152 @@
     },
     "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
     "field": "id"
+  },
+  "pur-order-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30). The order form lists it as its name and code, which the guide selects in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "GTP",
+      "name": { "en": "Giza Transmission Parts", "ar": "الجيزة لقطع نقل الحركة" },
+      "email": "orders.gtp@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-order-part": {
+    "//": "The guide's own tyre coupling with no stock and no levels, so it is never in the re-order proposal. The guide puts 6 of it on a draft order it never submits.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "CPL-TYRE-F70",
+      "name": { "en": "Tyre coupling F70", "ar": "وصلة إطار مرنة F70" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 85,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-send-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs). Its e-mail is on demo-suit.example (E30); the send dialog shows it and the guide never presses Send.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "SSP",
+      "name": { "en": "Seal Supplies (sample)", "ar": "توريدات الحشوات (عينة)" },
+      "email": "orders@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-send-order": {
+    "//": "An order Karim Saleh made at the Cairo site for the guide's own supplier and submitted (PurchasingEndpoints.cs). One service line, so nothing moves in stock. pur-send-approved approves it.",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-send-supplier}",
+      "expectedDate": "2026-05-19",
+      "shippingCost": 0,
+      "lines": [
+        { "description": { "en": "Mechanical seal kit for 45 mm pump shaft", "ar": "طقم مانع تسرب ميكانيكي لعمود مضخة 45 مم" }, "unitOfMeasure": "SET", "quantity": 4, "unitPrice": 140, "discountPercent": 0 }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-send-approved": {
+    "//": "Nadia Farouk, not the requester, approves pur-send-order: found among the guide's own supplier's orders, then approved (PurchasingEndpoints.cs approve). Demo Suit has no approval levels, so one purchasing.approve holder within the limit approves; the capture users have no limit. A refusal answers 400 and fails the run. Its value is the order's id.",
+    "lookup": "/api/purchase-orders?supplierId={pur-send-supplier}",
+    "as": "admin",
+    "where": { "id": "{pur-send-order}" },
+    "pick": "first",
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "id"
+  },
+  "pur-receive-supplier": {
+    "//": "The guide's own supplier (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30).",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "VHT",
+      "name": { "en": "Valve House Trading", "ar": "بيت الصمامات للتجارة" },
+      "email": "sales.vht@demo-suit.example",
+      "isSupplier": true,
+      "isContractor": false,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "pur-receive-part": {
+    "//": "The guide's own ball valve with no stock and no levels, so it is never in the re-order proposal. The guide receives 4 of the 6 ordered into CAI-MAIN.",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "VLV-BALL-50",
+      "name": { "en": "Ball valve DN50 PN16", "ar": "صمام كروي DN50 PN16" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 95,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false
+    },
+    "field": "id"
+  },
+  "pur-receive-order": {
+    "//": "An order Karim Saleh made at the Cairo site for 6 of the guide's own ball valve into CAI-MAIN, and submitted (PurchasingEndpoints.cs). pur-receive-approved approves it. It is not sent: sending needs the organization's e-mail on, which the capture leaves off, and no guide sends (E30).",
+    "create": "/api/purchase-orders",
+    "as": "storekeeper",
+    "body": {
+      "siteId": "{site-cai}",
+      "supplierId": "{pur-receive-supplier}",
+      "expectedDate": "2026-05-12",
+      "shippingCost": 0,
+      "lines": [
+        { "partId": "{pur-receive-part}", "description": { "en": "Ball valve DN50 PN16", "ar": "صمام كروي DN50 PN16" }, "unitOfMeasure": "EA", "quantity": 6, "unitPrice": 95, "discountPercent": 0, "storeId": "{store-main}" }
+      ]
+    },
+    "then": [{ "post": "/api/purchase-orders/{id}/submit", "body": {} }],
+    "field": "id"
+  },
+  "pur-receive-approved": {
+    "//": "Nadia Farouk, not the requester, approves pur-receive-order: found among the guide's own supplier's orders, then approved (PurchasingEndpoints.cs approve), as pur-send-approved does. A refusal answers 400 and fails the run. Its value is the order's id.",
+    "lookup": "/api/purchase-orders?supplierId={pur-receive-supplier}",
+    "as": "admin",
+    "where": { "id": "{pur-receive-order}" },
+    "pick": "first",
+    "then": [{ "post": "/api/purchase-orders/{id}/approve", "body": {} }],
+    "field": "id"
+  },
+  "con-add-company": {
+    "//": "The guide's own contractor company (PurchasingEndpoints.cs), e-mail on demo-suit.example (E30); the contract form lists contractors only, and the guide selects it by its name in each language.",
+    "create": "/api/suppliers",
+    "as": "admin",
+    "body": {
+      "code": "CCS",
+      "name": { "en": "Coldline Chiller Services", "ar": "كولدلاين لخدمات المبردات" },
+      "email": "service.ccs@demo-suit.example",
+      "isSupplier": false,
+      "isContractor": true,
+      "isManufacturer": false,
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "con-add-type": {
+    "//": "The guide's own contract type (PeopleEndpoints.cs MapLookup /contract-types), named in each language; Demo Suit's types (MAINT, INSP, LEASE, WARR) are named in English only (E41).",
+    "create": "/api/contract-types",
+    "as": "admin",
+    "body": { "code": "FULL", "name": { "en": "Full service", "ar": "خدمة شاملة" }, "isActive": true },
+    "field": "id"
   }
 }

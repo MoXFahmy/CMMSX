@@ -152,6 +152,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'pur.order.submit', 'pur.order.approve', 'pur.order.send', 'pur.order.print', 'pur.order.receive', 'pur.order.actions',
     'pur.receive.date', 'pur.receive.note', 'pur.receive.qty', 'pur.receive.post',
     'pur.companies.new', 'pur.companies.first', 'pur.company.name', 'pur.company.roles', 'pur.company.catalogue', 'pur.company.save',
+    'pur.order.site', 'pur.send.to', 'pur.send.go', 'pur.print.page', 'pur.companies.search', 'pur.company.code', 'pur.company.email',
   ],
   appr: ['appr.list.first', 'appr.list.approve'],
   con: [
@@ -192,6 +193,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'settings.cost-centres.new', 'settings.cost-centres.parent', 'settings.cost-centres.save',
     'settings.purchasing.new-level', 'settings.purchasing.amount', 'settings.purchasing.approver', 'settings.purchasing.try', 'settings.purchasing.save',
     'settings.contractor-categories.new', 'settings.contractor-categories.save', 'settings.contracts.save',
+    'settings.purchasing.name', 'settings.contractor-categories.code', 'settings.contractor-categories.name',
     'settings.roles.new', 'settings.roles.first', 'settings.roles.tabs', 'settings.roles.permissions', 'settings.roles.save', 'settings.roles.home',
     'settings.api-keys.new', 'settings.api-keys.name', 'settings.api-keys.read-only', 'settings.api-keys.expires', 'settings.api-keys.make',
     'settings.security.tabs', 'settings.security.overview', 'settings.security.password', 'settings.security.two-step', 'settings.security.sessions', 'settings.security.save',

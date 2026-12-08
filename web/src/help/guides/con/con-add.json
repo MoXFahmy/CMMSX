@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "con-add",
+  "kind": "task",
+  "device": "desktop",
+  "module": "contracts",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/contracts/new", "/contracts", "/contracts/:id", "/contracts/:id/edit", "/settings/contract-types", "/settings/contracts"],
+  "permissions": ["contracts.manage"],
+  "title": { "en": "Record a service contract and follow its end date", "ar": "سجّل عقد خدمة وتابع تاريخ انتهائه" },
+  "summary": {
+    "en": "Record a contractor's service contract with its dates, value and notice period. CMX flags it before it ends or renews.",
+    "ar": "سجّل عقد خدمة مع مقاول بتواريخه وقيمته ومدة الإشعار. وينبّهك CMX قبل أن ينتهي أو يتجدد."
+  },
+  "keywords": {
+    "en": ["contract", "service contract", "maintenance contract", "new contract", "contractor", "end date", "renewal", "auto renew", "notice period", "alert", "contract type", "needing attention"],
+    "ar": ["عقد", "عقد خدمة", "عقد صيانة", "عقد جديد", "مقاول", "تاريخ الانتهاء", "تجديد", "تجديد تلقائي", "مدة الإشعار", "تنبيه", "نوع العقد", "تحتاج إلى متابعة"]
+  },
+  "steps": [
+    { "shot": "list", "anchor": "con.list.new",
+      "text": { "en": "On **[[contracts.title]]**, press **[[contracts.new]]**.",
+                "ar": "في صفحة **[[contracts.title]]**، اضغط زر **[[contracts.new]]**." } },
+    { "shot": "form", "anchor": "con.form.title",
+      "text": { "en": "Fill in the **[[contracts.contractTitle]]**, then select the **[[contracts.company]]** and **[[common.type]]**. Only companies marked **[[companies.role.contractor]]** are listed.",
+                "ar": "املأ حقل **[[contracts.contractTitle]]**، ثم اختر من قائمتي **[[contracts.company]]** و**[[common.type]]**. ولا تظهر إلا الشركات المحددة لها خانة **[[companies.role.contractor]]**." } },
+    { "shot": "form", "anchor": "con.form.end",
+      "text": { "en": "Fill in **[[contracts.start]]**, **[[contracts.end]]** and **[[contracts.value]]**.",
+                "ar": "املأ حقول **[[contracts.start]]** و**[[contracts.end]]** و**[[contracts.value]]**." } },
+    { "shot": "notice", "anchor": "con.form.notice",
+      "text": { "en": "If it renews itself, turn on **[[contracts.autoRenew]]**, then fill in **[[contracts.noticeDays]]**. **[[contracts.alertDays]]** is how many days before that deadline, or the end, it needs attention.",
+                "ar": "إن كان يتجدد تلقائيًا، ففعّل خيار **[[contracts.autoRenew]]**، ثم املأ حقل **[[contracts.noticeDays]]**. ويحدد حقل **[[contracts.alertDays]]** كم يومًا قبل ذلك الموعد، أو قبل الانتهاء، يحتاج العقد إلى متابعة." } },
+    { "shot": "save", "anchor": "con.form.save",
+      "text": { "en": "If it covers particular assets, add them under **[[contracts.coveredAssets]]**. Then press **[[common.save]]**.",
+                "ar": "إن كان العقد يغطي أصولًا بعينها، فأضفها في قسم **[[contracts.coveredAssets]]**. ثم اضغط زر **[[common.save]]**." } },
+    { "shot": "list", "anchor": "con.list.attention",
+      "text": { "en": "Back on **[[contracts.title]]**, tick **[[contracts.needingAttention]]** to list the contracts near their notice deadline or end.",
+                "ar": "وفي صفحة **[[contracts.title]]**، ضع علامة في خانة **[[contracts.needingAttention]]** لعرض العقود التي اقترب موعد إشعارها أو انتهاؤها." } },
+    { "shot": "types", "anchor": "settings.lookup.new",
+      "text": { "en": "Contract types are a shared list. In **[[nav.settings]]** › **[[contracts.types]]**, press **[[contracts.newType]]** to add one.",
+                "ar": "أنواع العقود قائمة مشتركة. من صفحة **[[nav.settings]]**، تبويب **[[contracts.types]]**، اضغط زر **[[contracts.newType]]** لإضافة نوع." } }
+  ],
+  "related": ["pur-suppliers", "wo-contractors", "wo-costs"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "company": "con-add-company", "type": "con-add-type" },
+    "start": "/contracts",
+    "shots": [
+      { "id": "list", "do": [["goto", "/contracts"], ["wait", "con.list.new"]] },
+      { "id": "form", "do": [
+        ["open", "con.list.new"],
+        ["wait", "con.form.title"],
+        ["fill", "con.form.title", { "en": "Chiller service 2026", "ar": "عقد صيانة المبرد 2026" }],
+        ["select", "con.form.company", { "en": "Coldline Chiller Services", "ar": "كولدلاين لخدمات المبردات" }],
+        ["select", "con.form.type", { "en": "Full service", "ar": "خدمة شاملة" }],
+        ["fill", "con.form.start", "2026-01-01"],
+        ["press", "Escape"],
+        ["fill", "con.form.end", "2026-12-31"],
+        ["press", "Escape"],
+        ["fill", "con.form.value", "120000"]
+      ] },
+      { "id": "notice", "do": [
+        ["check", "con.form.auto-renew"],
+        ["fill", "con.form.notice", "60"],
+        ["fill", "con.form.alert", "30"],
+        ["scroll", "con.form.notice"]
+      ] },
+      { "id": "save", "do": [["scroll", "con.form.save"]] },
+      { "id": "types", "do": [["goto", "/settings/contract-types"], ["wait", "settings.lookup.new"]] }
+    ]
+  }
+}

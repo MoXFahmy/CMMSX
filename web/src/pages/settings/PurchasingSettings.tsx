@@ -105,7 +105,7 @@ export function PurchasingSettings() {
               value={form.values.siteId ?? ''} onChange={(v) => form.setFieldValue('siteId', v || null)} description={t('approvals.setHint')} />
             <Select label={t('approvals.orderType')} data={[{ value: '', label: t('approvals.allTypes') }, ...(types ?? []).filter((x) => x.isActive).map((x) => ({ value: x.id, label: x.name }))]}
               value={form.values.orderTypeId ?? ''} onChange={(v) => form.setFieldValue('orderTypeId', v || null)} error={form.errors.orderTypeId} />
-            <TextInput label={t('approvals.name')} placeholder={t('approvals.namePlaceholder')} required {...form.getInputProps('name')} />
+            <TextInput data-help="settings.purchasing.name" label={t('approvals.name')} placeholder={t('approvals.namePlaceholder')} required {...form.getInputProps('name')} />
             <NumberInput data-help="settings.purchasing.amount" label={t('approvals.minAmount')} description={t('approvals.minAmountHint', { currency })} min={0} thousandSeparator decimalScale={2} {...form.getInputProps('minAmount')} />
             <div><Text fz="sm" fw={500} mb={4}>{t('approvals.rule')}</Text>
               <SegmentedControl data={[{ value: 'Any', label: t('approvals.ruleAny') }, { value: 'All', label: t('approvals.ruleAll') }]} {...form.getInputProps('rule')} /></div>

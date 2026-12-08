@@ -363,6 +363,23 @@ const CATALOGUE: Row[] = [
     permissions: ['purchasing.approveRequests', 'purchasing.approve'], user: 'engineer',
   },
   { n: 138, id: 'pur-proposal', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper'], routes: ['/purchasing/proposal'], permissions: ['purchasing.create'], user: 'storekeeper' },
+  {
+    n: 139, id: 'pur-order', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper'],
+    routes: ['/purchasing/orders/new', '/purchasing/orders', '/purchasing/orders/:id/edit'], permissions: ['purchasing.create'], user: 'storekeeper',
+  },
+  { n: 140, id: 'pur-send', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper'], routes: ['/purchasing/orders/:id'], permissions: ['purchasing.create'], user: 'storekeeper' },
+  { n: 141, id: 'pur-receive', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper'], routes: ['/purchasing/orders/:id'], permissions: ['purchasing.receive'], user: 'storekeeper' },
+  // Task 15 (G10). pur-suppliers: companies and contractor categories both gate on suppliers.manage (ContractorEndpoints.cs, SettingsPage.tsx), not
+  // settings.manage (the brief's), so the storekeeper, who has no settings.manage, keeps its place in roles.
+  {
+    n: 142, id: 'pur-suppliers', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['storekeeper', 'admin'],
+    routes: ['/purchasing/companies', '/settings/contractor-categories'], permissions: ['suppliers.manage'], user: 'admin',
+  },
+  { n: 143, id: 'pur-levels', area: 'pur', kind: 'task', device: 'desktop', module: 'purchasing', roles: ['admin'], routes: ['/settings/purchasing'], permissions: ['settings.manage'], user: 'admin' },
+  {
+    n: 144, id: 'con-add', area: 'con', kind: 'task', device: 'desktop', module: 'contracts', roles: ['engineer', 'admin'],
+    routes: ['/contracts/new', '/contracts', '/contracts/:id', '/contracts/:id/edit', '/settings/contract-types', '/settings/contracts'], permissions: ['contracts.manage'], user: 'admin',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

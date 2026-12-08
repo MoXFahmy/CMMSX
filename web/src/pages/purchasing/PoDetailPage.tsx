@@ -9,7 +9,7 @@ import { del, get, post } from '@/api/client';
 import { helpFirst } from '@/help/shell/anchor';
 import type { PoDetail } from '@/api/types';
 import { P, useAuth } from '@/auth/AuthContext';
-import { modals } from '@mantine/modals';
+import { modals, type ConfirmModalProps } from '@mantine/modals';
 import { PageHeader } from '@/components/PageHeader';
 import { PoStatusBadge } from '@/components/InventoryBadges';
 import { useStores } from '@/components/PartPicker';
@@ -76,8 +76,10 @@ export function PoDetailPage() {
             <Button data-help="pur.order.send" variant="default" leftSection={<IconMailForward size={16} />} onClick={() => {
               if (!o.supplier.email) { notifyError(new Error(t('po.noSupplierEmail'))); return; }
               modals.openConfirmModal({
-                title: t('po.sendTitle'), children: <Text size="sm">{t('po.sendBody', { number: o.number, email: o.supplier.email })}</Text>,
+                title: t('po.sendTitle'), children: <Text data-help="pur.send.to" size="sm">{t('po.sendBody', { number: o.number, email: o.supplier.email })}</Text>,
                 labels: { confirm: t('po.send'), cancel: t('common.cancel') },
+                // A data-* key is not in the confirm button's props type, so the object is cast; the modal puts these props on its confirm button.
+                confirmProps: { 'data-help': 'pur.send.go' } as ConfirmModalProps['confirmProps'],
                 onConfirm: async () => { try { await post(`/purchase-orders/${o.id}/send`); notifySuccess(t('po.sentTo', { email: o.supplier.email })); } catch (e) { notifyError(e); } },
               });
             }}>{t('po.sendToSupplier')}</Button>
@@ -299,7 +301,7 @@ export function PoPrintPage() {
   if (!o || !layout) return <Center h={300}><Loader /></Center>;
   const logoUrl = me?.tenant.settings.logoVersion ? `/api/settings/logo?v=${me.tenant.settings.logoVersion}` : null;
   return (
-    <div className="print-doc">
+    <div data-help="pur.print.page" className="print-doc">
       <PageSize size={layout.paperSize} />
       <LayoutChooser layout={layout} matched={matched} layouts={layouts} onChange={choose} />
       <PoBody o={o} layout={layout} orgName={me?.tenant.name ?? ''} terms={terms} logoUrl={logoUrl} language={i18n.language} />
