@@ -257,12 +257,14 @@ describe('the live link and shadow sync (0.45.0)', () => {
     expect(html).toContain('Last test: passed 8 Dec 2026, 12:06');
   });
 
-  it('disables Save and says to stop the shadow sync first while one is on', () => {
+  it('keeps Save enabled and Remove disabled while a shadow sync is on', () => {
     const on = render(view({ shadow: { since: '2026-12-01T10:00:00Z', startedBy: 'Mohamed' } }), true);
-    expect(on).toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Save/);
-    expect(on).toContain('Stop shadow sync first.');
+    expect(on).not.toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Save/);
+    expect(on).toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Remove/);
+    expect(on).toContain('Shadow sync uses the saved link from the next sync.');
     const off = render(view(), true);
     expect(off).not.toMatch(/<button[^>]*disabled[^>]*>(<span[^>]*>)*Save/);
+    expect(off).not.toContain('Shadow sync uses the saved link');
   });
 
   it('never puts a saved password (or any link detail) into the form', () => {

@@ -47,7 +47,7 @@ function LinkFormCard({ clientId, saved, shadow, disabled, act }: { clientId: st
         <PasswordInput label="Password" size="xs" autoComplete="new-password" description={saved ? PASSWORD_SAVED : undefined} value={form.password} onChange={set('password')} disabled={disabled} />
       </SimpleGrid>
       {problem && <Text c="red" fz="sm" role="alert">{problem}</Text>}
-      <Group gap="xs"><Button size="compact-sm" variant="default" onClick={() => void save()} disabled={disabled || shadow}>Save</Button>{shadow && <Text fz="sm" c="dimmed" role="status">{StopShadowFirst}</Text>}</Group>
+      <Group gap="xs"><Button size="compact-sm" variant="default" onClick={() => void save()} disabled={disabled}>Save</Button>{shadow && <Text fz="sm" c="dimmed" role="status">Shadow sync uses the saved link from the next sync. To use another server or database, stop shadow sync first.</Text>}</Group>
     </Stack>
   );
 }
