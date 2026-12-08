@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "wo-safety",
+  "kind": "task",
+  "device": "desktop",
+  "module": "work-orders",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/work-orders/:id"],
+  "permissions": ["workorders.edit", "workorders.execute"],
+  "title": { "en": "Add permits and locks to a work order", "ar": "أضف التصاريح والأقفال إلى أمر العمل" },
+  "summary": {
+    "en": "Bring the asset's permit types and isolation points onto a work order, then ask for the permit. Work can't start until both are ready.",
+    "ar": "انقل أنواع التصاريح ونقاط العزل الخاصة بالأصل إلى أمر العمل، ثم اطلب التصريح. ولا يبدأ العمل قبل أن يجهز الاثنان."
+  },
+  "keywords": {
+    "en": ["permit", "work permit", "permit to work", "isolation", "isolation points", "lockout", "loto", "lock out tag out", "locks", "safety plan", "sign off"],
+    "ar": ["تصريح", "تصريح عمل", "تصريح العمل", "العزل", "نقاط العزل", "الإغلاق والتعليق", "عزل الطاقة", "قفل وبطاقة", "الأقفال", "خطة السلامة", "اعتماد"]
+  },
+  "steps": [
+    { "shot": "tab", "anchor": "wo.tab.safety", "note": "warning",
+      "text": { "en": "On the work order, select **[[safety.plan.tab]]**.",
+                "ar": "في أمر العمل، اختر **[[safety.plan.tab]]**." } },
+    { "shot": "plan", "anchor": "wo.safety.add-from-plan", "note": "warning",
+      "text": { "en": "Press **[[safety.wo.addFromPlan]]** to copy the asset's permit types and isolation points. It shows only when the job lacks some.",
+                "ar": "اضغط **[[safety.wo.addFromPlan]]** لنسخ أنواع التصاريح ونقاط العزل الخاصة بالأصل. ولا يظهر إلا إذا كان أمر العمل ينقصه بعضها." } },
+    { "shot": "added", "anchor": "wo.safety.points", "note": "warning",
+      "text": { "en": "**[[safety.wo.locks]]** now lists each point to isolate. Work can't start until every lock is on and checked.",
+                "ar": "يعرض قسم **[[safety.wo.locks]]** الآن كل نقطة يجب عزلها. ولا يبدأ العمل حتى يُركّب كل قفل ويُتحقق منه." } },
+    { "shot": "request", "anchor": "wo.safety.request-permit", "note": "warning",
+      "text": { "en": "Press **[[safety.wo.requestPermit]]** to ask for the permit. Work can't start until it is issued.",
+                "ar": "اضغط **[[safety.wo.requestPermit]]** لطلب التصريح. ولا يبدأ العمل حتى يصدر التصريح." } },
+    { "shot": "permit", "anchor": "permit.request.type", "note": "warning",
+      "text": { "en": "Fill in **[[safety.wo.permitType]]**, **[[safety.wo.permitDescription]]** and **[[safety.wo.holder]]**, then press **[[safety.wo.requestPermit]]**.",
+                "ar": "املأ **[[safety.wo.permitType]]** و**[[safety.wo.permitDescription]]** و**[[safety.wo.holder]]**، ثم اضغط **[[safety.wo.requestPermit]]**." } },
+    { "shot": null, "noShot": "Sign off appears only after every lock has come off, which the phone guides show.", "note": "warning",
+      "text": { "en": "After every lock has come off, press **[[safety.wo.signOff]]** in **[[safety.wo.locks]]**. The job can't be completed before that.",
+                "ar": "بعد إزالة كل الأقفال، اضغط **[[safety.wo.signOff]]** في قسم **[[safety.wo.locks]]**. ولا يمكن إكمال أمر العمل قبل ذلك." } }
+  ],
+  "related": ["asset-safety", "tech-lock-apply", "tech-lock-check", "tech-lock-remove", "tech-permit"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "wo": "wo-safety-wo" },
+    "start": "/work-orders/{wo}",
+    "shots": [
+      { "id": "tab", "do": [["goto", "/work-orders/{wo}"], ["tab", "safety"], ["wait", "wo.safety.request-permit"]] },
+      { "id": "plan", "do": [["scroll", "wo.safety.add-from-plan"]] },
+      { "id": "added", "do": [["click", "wo.safety.add-from-plan"], ["gone", "wo.safety.add-from-plan"], ["scroll", "wo.safety.points"]] },
+      { "id": "request", "do": [["scroll", "wo.safety.request-permit"]] },
+      { "id": "permit", "do": [["open", "wo.safety.request-permit"], ["wait", "permit.request.type"]], "crop": "modal" }
+    ]
+  }
+}

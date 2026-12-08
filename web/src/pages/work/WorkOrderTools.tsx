@@ -148,15 +148,15 @@ function PlanToolDialog({ w, line, onClose, onDone }: { w: WorkOrderDetail; line
   return (
     <Modal opened onClose={onClose} title={t(line ? 'qual.tools.editPlanned' : 'qual.tools.plan')}>
       <form onSubmit={submit}><Stack gap="sm">
-        <Select label={t('qual.tools.tool')} required searchable disabled={!!line} data={choices} searchValue={search} onSearchChange={setSearch} filter={({ options }) => options} nothingFoundMessage={t('common.noRecords')}
+        <Select data-help="wo.tools.tool" label={t('qual.tools.tool')} required searchable disabled={!!line} data={choices} searchValue={search} onSearchChange={setSearch} filter={({ options }) => options} nothingFoundMessage={t('common.noRecords')}
           {...form.getInputProps('partId')} onChange={(id) => { form.setFieldValue('partId', id); setPicked(choices.find((c) => c.value === id) ?? null); }} />
         <Select label={t('qual.tools.store')} placeholder={t('qual.tools.defaultStore')} clearable searchable data={storeOpts} {...form.getInputProps('storeId')} />
         <Group grow align="flex-start">
           <NumberInput label={t('qual.tools.quantity')} min={1} max={MAX_TOOL_QUANTITY} allowDecimal={false} {...form.getInputProps('quantity')} />
-          <NumberInput label={t('qual.tools.plannedHours')} min={0} max={MAX_PLANNED_HOURS} step={0.25} decimalScale={2} {...form.getInputProps('plannedHours')} />
+          <NumberInput data-help="wo.tools.hours" label={t('qual.tools.plannedHours')} min={0} max={MAX_PLANNED_HOURS} step={0.25} decimalScale={2} {...form.getInputProps('plannedHours')} />
         </Group>
         <TextInput label={t('qual.tools.notes')} maxLength={MAX_TOOL_NOTES} {...form.getInputProps('notes')} />
-        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit">{t('common.save')}</Button></Group>
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>{t('common.cancel')}</Button><Button data-help="wo.tools.save" type="submit">{t('common.save')}</Button></Group>
       </Stack></form>
     </Modal>
   );

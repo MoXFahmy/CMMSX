@@ -1572,5 +1572,275 @@
       { "post": "/api/work-orders/{id}/labor", "body": { "employeeId": "{employee-t001}", "workDate": "2026-05-12", "hours": 2.5, "overtimeHours": 0 } }
     ],
     "field": "id"
+  },
+  "wo-hold-wo": {
+    "//": "The guide's own job in progress (WorkOrderEndpoints.cs); the guide's pictures put it on hold.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the bearing on rooftop exhaust fan EF-3", "ar": "تغيير محمل مروحة الشفط EF-3 على السطح" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [{ "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } }],
+    "field": "id"
+  },
+  "wo-hold-cancel-wo": {
+    "//": "The guide's own open job; the guide's pictures open its cancel form and send nothing.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Paint the handrails on the mezzanine stairs", "ar": "دهان درابزين سلم الميزانين" },
+      "type": "Corrective",
+      "priority": "Low",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-hold-reopen-wo": {
+    "//": "The guide's own completed job (WorkOrderEndpoints.cs), so its header offers Reopen; read-only in the pictures.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Stop the oil leak on air compressor C-2", "ar": "إيقاف تسريب الزيت في ضاغط الهواء C-2" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "InProgress" } },
+      { "post": "/api/work-orders/{id}/status", "body": { "status": "Completed", "completionNotes": { "en": "Drain plug gasket replaced; no leak after a test run.", "ar": "تم تغيير حشية سدادة التصريف، ولا تسريب بعد التشغيل التجريبي." } } }
+    ],
+    "field": "id"
+  },
+  "wo-print-wo": {
+    "//": "The guide's own open job with three tasks (WorkOrderEndpoints.cs), so the job card shows tasks with empty result columns; read-only.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Lubricate the drive chain on packing conveyor PC-4", "ar": "تشحيم سلسلة الإدارة في سير التعبئة PC-4" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12",
+      "tasks": [
+        { "en": "Clean the old grease off the chain", "ar": "نظّف الشحم القديم من السلسلة" },
+        { "en": "Oil the chain along its full length", "ar": "زيّت السلسلة على طولها كاملًا" },
+        { "en": "Measure the chain sag and write it down", "ar": "قِس ارتخاء السلسلة وسجّله" }
+      ]
+    },
+    "field": "id"
+  },
+  "wo-safety-asset": {
+    "//": "The guide's own pump (AssetEndpoints.cs); its safety plan is filled after the job is made, so the job offers Add from the plan.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09118",
+      "name": { "en": "Condensate pump P-310", "ar": "مضخة المتكثفات P-310" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wo-safety-point-1": {
+    "//": "The pump motor's breaker (SafetyLibraryEndpoints.cs).",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "assetId": "{wo-safety-asset}", "code": "MCC3-B12", "where": { "en": "MCC-3 breaker 12", "ar": "القاطع 12 في لوحة MCC-3" },
+      "energyType": "Electrical", "lockType": "BreakerLock", "verifyMethod": "VoltageTest", "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-safety-point-2": {
+    "//": "The pump's suction valve (SafetyLibraryEndpoints.cs).",
+    "create": "/api/isolation-points",
+    "as": "admin",
+    "body": {
+      "siteId": "{site-alx}", "assetId": "{wo-safety-asset}", "code": "CND-V07", "where": { "en": "Condensate suction valve 7", "ar": "صمام سحب المتكثفات 7" },
+      "energyType": "Process", "lockType": "ValveLock", "verifyMethod": "BleedPoint", "isActive": true
+    },
+    "field": "id"
+  },
+  "wo-safety-permit-type": { "lookup": "/api/permit-types", "as": "admin", "where": { "code": "ELEC" }, "pick": "first", "field": "id" },
+  "wo-safety-wo": {
+    "//": "The guide's own open job on the pump, with no one on it (ELEC needs a licence). The asset's plan gets the permit type and both points after the job is made (SafetyPlanEndpoints.cs), so the job lacks them.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the coupling on condensate pump P-310", "ar": "تغيير وصلة مضخة المتكثفات P-310" },
+      "type": "Corrective",
+      "priority": "High",
+      "siteId": "{site-alx}",
+      "assetId": "{wo-safety-asset}",
+      "dueDate": "2026-05-12"
+    },
+    "then": [
+      {
+        "post": "/api/assets/{wo-safety-asset}/safety-items",
+        "body": { "items": [
+          { "permitTypeId": "{wo-safety-permit-type}", "fromAi": false },
+          { "isolationPointId": "{wo-safety-point-1}", "fromAi": false },
+          { "isolationPointId": "{wo-safety-point-2}", "fromAi": false }
+        ] }
+      }
+    ],
+    "field": "id"
+  },
+  "wo-qualifications-wo": {
+    "//": "The guide's own open job for Ahmed Hassan, a mechanic without the electrical licence (SampleOperations.cs, SampleQualifications.cs).",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Replace the damaged cable gland on pump motor P-104", "ar": "تغيير جلبة الكابل التالفة في محرك المضخة P-104" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wo-qualifications-need": {
+    "//": "The sample electrical licence (SampleQualifications.cs), its name in the organization's language.",
+    "lookup": "/api/qualifications",
+    "as": "admin",
+    "where": { "code": "ELIC" },
+    "pick": "first",
+    "field": { "en": "name", "ar": "nameAr" }
+  },
+  "wo-tools-tool": {
+    "//": "The guide's own tool part with one unit in the Alexandria store (InventoryEndpoints.cs, ToolEndpoints.cs).",
+    "create": "/api/parts",
+    "as": "admin",
+    "body": {
+      "partNumber": "HBP-10",
+      "name": { "en": "Hydraulic bearing puller", "ar": "ساحب محامل هيدروليكي" },
+      "unitOfMeasure": "EA",
+      "standardPrice": 6800,
+      "isCritical": false,
+      "isShelfItem": false,
+      "allowNegativeStock": false,
+      "isSerialTracked": true,
+      "isTool": true,
+      "toolRate": 15
+    },
+    "then": [{ "post": "/api/parts/{id}/units/found", "body": { "storeId": "{store-alx}", "serial": "HBP-26-0031" } }],
+    "field": "id"
+  },
+  "wo-tools-wo": {
+    "//": "The guide's own open job; the guide's pictures plan the puller on it.",
+    "create": "/api/work-orders",
+    "as": "admin",
+    "body": {
+      "title": { "en": "Change the bearings on mixer motor M-5", "ar": "تغيير محامل محرك الخلاط M-5" },
+      "type": "Corrective",
+      "priority": "Medium",
+      "siteId": "{site-alx}",
+      "assigneeIds": ["{employee-t001}"],
+      "dueDate": "2026-05-12"
+    },
+    "field": "id"
+  },
+  "wg-track-template": {
+    "//": "The shutdown's own work template (PmEndpoints.cs).",
+    "create": "/api/pm-tasks",
+    "as": "admin",
+    "body": {
+      "code": "HELP-SHUT-BH",
+      "name": { "en": "Boiler house shutdown checks", "ar": "فحوص إيقاف غرفة الغلايات" },
+      "steps": [
+        { "en": "Check the coupling for wear", "ar": "افحص الوصلة بحثًا عن التآكل" },
+        { "en": "Grease the bearings", "ar": "شحّم المحامل" },
+        { "en": "Run it and note any vibration", "ar": "شغّلها وسجّل أي اهتزاز" }
+      ],
+      "isActive": true
+    },
+    "field": "id"
+  },
+  "wg-track-asset-1": {
+    "//": "The shutdown's own assets (AssetEndpoints.cs), so no sample asset gains a work order.",
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09119",
+      "name": { "en": "Boiler feed pump BFP-1", "ar": "مضخة تغذية الغلاية BFP-1" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-asset-2": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09120",
+      "name": { "en": "Boiler feed pump BFP-2", "ar": "مضخة تغذية الغلاية BFP-2" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-asset-3": {
+    "create": "/api/assets",
+    "as": "admin",
+    "body": {
+      "assetNumber": "AST-09121",
+      "name": { "en": "Boiler burner fan BF-1", "ar": "مروحة حارق الغلاية BF-1" },
+      "siteId": "{site-alx}",
+      "status": "Active",
+      "criticality": "High",
+      "warrantyType": "None"
+    },
+    "field": "id"
+  },
+  "wg-track-pm": {
+    "//": "A yearly group PM over the three assets, for Ahmed Hassan (PmEndpoints.cs), generated for 12 May: one group, one work order per asset (WorkGroups.cs).",
+    "create": "/api/pm-schedules",
+    "as": "admin",
+    "body": {
+      "name": { "en": "Boiler house annual shutdown", "ar": "الإيقاف السنوي لغرفة الغلايات" },
+      "siteId": "{site-alx}",
+      "priority": "High",
+      "pmTaskId": "{wg-track-template}",
+      "assigneeIds": ["{employee-t001}"],
+      "type": "FixedInterval",
+      "basis": "Scheduled",
+      "frequency": 1,
+      "unit": "Year",
+      "workPeriodDays": 3,
+      "wholeMonth": false,
+      "leadDays": 0,
+      "startDate": "2026-05-12",
+      "timeBased": false,
+      "extraTasks": [],
+      "assetIds": ["{wg-track-asset-1}", "{wg-track-asset-2}", "{wg-track-asset-3}"],
+      "multiAssetMode": "Group"
+    },
+    "then": [{ "post": "/api/pm/generate", "body": { "until": "2026-05-12", "scheduleIds": ["{id}"] } }],
+    "field": "id"
+  },
+  "wg-track-group": {
+    "//": "The group the shutdown PM made; read-only (wg-track and wg-create only look at it).",
+    "lookup": "/api/work-groups",
+    "as": "admin",
+    "where": { "pmScheduleId": "{wg-track-pm}" },
+    "pick": "first",
+    "field": "id"
   }
 }

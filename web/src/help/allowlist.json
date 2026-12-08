@@ -39,7 +39,6 @@
   {"screen": "/pm/review", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/pm/schedules", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/pm/schedules/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/pm/schedules/new", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/pm/tasks", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/pm/templates/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/purchasing", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
@@ -94,7 +93,5 @@
   {"screen": "/settings/units", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/settings/users", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
   {"screen": "/settings/your-data", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/soon/:module", "reason": "A placeholder for modules not built yet; it has nothing to explain."},
-  {"screen": "/work-groups", "reason": "Help 2 (0.44.0) writes the guide for this screen."},
-  {"screen": "/work-groups/:id", "reason": "Help 2 (0.44.0) writes the guide for this screen."}
+  {"screen": "/soon/:module", "reason": "A placeholder for modules not built yet; it has nothing to explain."}
 ]

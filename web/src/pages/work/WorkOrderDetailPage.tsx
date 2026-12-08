@@ -165,7 +165,7 @@ export function WorkOrderDetailPage() {
           <Tabs.Tab data-help="wo.tab.labor" value="labor" rightSection={w.labor.length ? <Badge size="xs" variant="default">{hoursText(w.totals.laborHours)}</Badge> : null}>{t('wo.labor')}</Tabs.Tab>
           <Tabs.Tab data-help="wo.tab.contractors" value="contractors" rightSection={(w.contractors?.length ?? 0) > 0 ? <Badge size="xs" variant="default">{w.contractors.length}</Badge> : null}>{t('contractors.title')}</Tabs.Tab>
           {can(P.inventoryView) && <Tabs.Tab data-help="wo.tab.parts" value="parts" rightSection={w.parts.length ? <Badge size="xs" variant="default">{w.parts.length}</Badge> : null}>{t('wo.parts')}</Tabs.Tab>}
-          {showToolsTab(w) && <Tabs.Tab value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
+          {showToolsTab(w) && <Tabs.Tab data-help="wo.tab.tools" value="tools" rightSection={w.tools.out.length ? <Badge size="xs" color="orange">{w.tools.out.length}</Badge> : null}>{t('qual.tools.tab')}</Tabs.Tab>}
           <Tabs.Tab data-help="wo.tab.costs" value="costs">{t('wo.costs')}</Tabs.Tab>
           <Tabs.Tab data-help="wo.tab.safety" value="safety" rightSection={w.safety?.openItems ? <Badge size="xs" color="orange">{w.safety.openItems}</Badge> : null}>{t('safety.plan.tab')}</Tabs.Tab>
           <Tabs.Tab data-help="wo.tab.activity" value="activity">{t('wo.activity')}</Tabs.Tab>
