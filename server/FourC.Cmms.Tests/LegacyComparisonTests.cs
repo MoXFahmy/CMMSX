@@ -28,7 +28,10 @@ public class LegacyComparisonTests(ApiFixture fx) : IClassFixture<ApiFixture>
         "INSERT INTO assets (AssetNumber, AssetDescription, DowntimeCostPerHour) VALUES (N'', N'An asset with no number', 0);" +
         "INSERT INTO employees (EmployeeNO, FirstName) VALUES (N'', N'An employee with no number');" +
         "INSERT INTO worequest (RequestNo, ProblemDesc) VALUES (N'', N'A request with no number');" +
-        "INSERT INTO workorders (WorkorderNo, ProblemDescription) VALUES (N'', N'A work order with no number');";
+        "INSERT INTO workorders (WorkorderNo, ProblemDescription) VALUES (N'', N'A work order with no number');" +
+        // A PM schedule whose task is not in 4CSQL and a purchase order whose supplier is not: the importer makes neither, so neither is counted.
+        "INSERT INTO pmschedule (PMNo, PMName, AssetNo, ChecklistNo, PeriodDays, FreqUnits, Frequency, PMActive) VALUES (N'PMX1', N'A schedule with no task', N'A001', N'NO-SUCH-TASK', 1, 28, 1, 1);" +
+        "INSERT INTO purchase_req_master (pr_no, pr_date, status_id, supplier_no) VALUES (N'PRX1', '2024-03-01', 3, N'NO-SUCH-SUPPLIER');";
 
     [SkippableFact]
     public async Task An_unchanged_source_matches_everywhere()
@@ -54,10 +57,19 @@ public class LegacyComparisonTests(ApiFixture fx) : IClassFixture<ApiFixture>
                 Assert.Equal(120m, Row(report, "assets").Source); // not 121: the row with no number is not counted (R18)
                 Assert.Equal(300m, Row(report, "workOrders").Source);
                 Assert.Equal(80m, Row(report, "parts").Source);
+                // The synthetic database holds these exactly: 2 sites; 6 locations (the 3 departments are not locations); 5 employees; 2 suppliers; 1 purchase order (PRX1 has no supplier).
+                Assert.Equal(2m, Row(report, "sites").Source);
+                Assert.Equal(6m, Row(report, "locations").Source);
+                Assert.Equal(5m, Row(report, "people").Source);
+                Assert.Equal(2m, Row(report, "suppliers").Source);
+                Assert.Equal(1m, Row(report, "purchaseOrders").Source);
                 // Time and meter schedules, a round split by site as its parts: what the first import made, not the keys the run saw.
                 Assert.Equal(Created(first, "PM schedule"), (int)Row(report, "pmSchedules").Source);
                 Assert.True(Row(report, "pmSchedules").Source > 0);
-                Assert.True(Row(report, "openWorkOrders").Source > 0);
+                // PMX1 (no task) is skipped: the key counts what was made, so it is neither above the first import's number nor off CMX's.
+                Assert.Equal(Row(report, "pmSchedules").Cmx, Row(report, "pmSchedules").Source);
+                var open = Row(report, "openWorkOrders").Source;
+                Assert.InRange(open, 1m, 299m); // some work orders are open, not all of them
                 Assert.True(Row(report, "stockOnHand").Source > 0);
                 Assert.Empty(report.StockDiffs);
                 Assert.Equal(0, report.StockDiffCount);
@@ -157,6 +169,46 @@ public class LegacyComparisonTests(ApiFixture fx) : IClassFixture<ApiFixture>
             Assert.Equal(Enumerable.Range(0, 50).Select(i => (decimal)(80 - i)), report.StockDiffs.Select(d => d.Stored - d.Cmx));
             Assert.All(report.StockDiffs, d => Assert.Equal(d.Cmx, d.Ledger));
             Assert.False(Row(report, "stockOnHand").Matches);
+        }
+        finally
+        {
+            await Synthetic4Csql.DropAsync(source);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Open_work_orders_follow_a_status_change_and_show_a_held_removal()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        using var scope = fx.Factory!.Services.CreateScope();
+        var options = Options(scope);
+        var tenantId = await LegacyKit.TenantAsync(options);
+        var source = await Synthetic4Csql.CreateAsync(Sql);
+        try
+        {
+            var first = await LegacyKit.ImportAsync(source, options, tenantId);
+            var before = Row(first, "openWorkOrders");
+            Assert.True(before.Matches);
+
+            // Five open work orders (status 1, Open) are closed in 4CSQL (status 4): both sides lose exactly five.
+            await LegacyKit.ExecAsync(source,
+                "UPDATE workorders SET WorkStatus = 4 WHERE WorkorderNo IN (SELECT TOP 5 WorkorderNo FROM workorders WHERE WorkStatus = 1 ORDER BY WorkorderNo);");
+            var sync = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
+            var closed = Row(sync, "openWorkOrders");
+            Assert.Equal(before.Source - 5, closed.Source);
+            Assert.Equal(before.Cmx - 5, closed.Cmx);
+            Assert.True(closed.Matches);
+            Assert.Equal(300m, Row(sync, "workOrders").Source); // closing a work order does not remove it
+
+            // 4CSQL returns no work order at all: the guard holds the removal, CMX keeps them, and the open count shows the difference.
+            await LegacyKit.ExecAsync(source, "DELETE FROM workorders;");
+            var held = await LegacyKit.ImportAsync(source, options, tenantId, Sync);
+            Assert.Contains(held.Held, h => h.Kind == "Work order");
+            var open = Row(held, "openWorkOrders");
+            Assert.Equal(0m, open.Source);
+            Assert.Equal(closed.Cmx, open.Cmx);
+            Assert.False(open.Matches);
+            Assert.False(Row(held, "workOrders").Matches);
         }
         finally
         {
