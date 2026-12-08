@@ -1,4 +1,4 @@
-<Button data-help="settings.asset-groups.save" loading={busy} disabled={!editing.code.trim() || !editing.name.trim()} onClick={save}>import { useState } from 'react';
+import { useState } from 'react';
 import { ActionIcon, Button, Card, Group, Modal, Select, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -81,7 +81,7 @@ export function AssetGroupsSettings({ editable }: { editable: boolean }) {
             data={(h?.sites ?? []).map((s) => ({ value: s.id, label: s.name }))} value={editing.siteId} onChange={(v) => setEditing({ ...editing, siteId: v })} />
           <Switch label={t('common.active')} checked={editing.isActive} onChange={(e) => setEditing({ ...editing, isActive: e.currentTarget.checked })} />
           <Group justify="flex-end"><Button variant="default" onClick={m.close}>{t('common.cancel')}</Button>
-            <Button loading={busy} disabled={!editing.code.trim() || !editing.name.trim()} onClick={save}>{t('common.save')}</Button></Group>
+            <Button data-help="settings.asset-groups.save" loading={busy} disabled={!editing.code.trim() || !editing.name.trim()} onClick={save}>{t('common.save')}</Button></Group>
         </Stack>
       </Modal>
       {members && <MembersModal group={members} editable={editable} onClose={() => setMembers(null)} />}
