@@ -15,6 +15,7 @@ internal sealed class MirrorBook(bool mirror)
     private readonly Dictionary<string, List<object>> _doomed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _managed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<MirrorChange>> _pending = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<string>> _made = new(StringComparer.Ordinal);
 
     /// <summary>Whether the run is a mirror sync (<see cref="LegacyImportOptions.Mirror"/>).</summary>
     public bool Mirror => mirror;
@@ -64,6 +65,20 @@ internal sealed class MirrorBook(bool mirror)
 
     /// <summary>How many distinct 4CSQL keys of <paramref name="kind"/> this run read.</summary>
     public int SourceCount(string kind) => SeenOf(kind).Count;
+
+    /// <summary>
+    /// A 4CSQL row of <paramref name="kind"/> became (or already was) the CMX record with the key <paramref name="legacyRef"/>. Kinds whose
+    /// rows are <see cref="Seen"/> before a rule that may skip them (a PM without its task, an order without its supplier) count what they
+    /// make here, so the comparison of Task 7 sets 4CSQL's rows against the records the importer makes of them, not against the rows it left out.
+    /// </summary>
+    public void Made(string kind, string legacyRef)
+    {
+        if (!_made.TryGetValue(kind, out var refs)) _made[kind] = refs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        refs.Add(legacyRef);
+    }
+
+    /// <summary>How many distinct CMX records of <paramref name="kind"/> this run made from 4CSQL rows (<see cref="Made"/>).</summary>
+    public int MadeCount(string kind) => _made.TryGetValue(kind, out var refs) ? refs.Count : 0;
 
     /// <summary>The rows of <paramref name="kind"/> marked <see cref="Doomed"/>.</summary>
     public IReadOnlyList<object> DoomedOf(string kind) => _doomed.TryGetValue(kind, out var rows) ? rows : [];

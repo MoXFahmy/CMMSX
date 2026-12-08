@@ -33,6 +33,15 @@ public sealed class LegacyReport
     public bool Mirror { get; set; }
     /// <summary>The kinds whose removals the guard held back (a mirror sync only), in the order the Remove stage met them.</summary>
     public List<LegacyHeld> Held { get; init; } = [];
+    /// <summary>
+    /// 4CSQL's count next to CMX's for twelve keys (sites, locations, assets, people, requests, workOrders, openWorkOrders, pmSchedules, parts,
+    /// stockOnHand, suppliers, purchaseOrders), in that order, built at the end of every run (<see cref="LegacyComparison"/>, 0.45.0).
+    /// </summary>
+    public List<LegacyComparisonRow> Comparison { get; init; } = [];
+    /// <summary>The parts whose 4CSQL stored balance and CMX on-hand quantity differ: at most 50, the largest difference first.</summary>
+    public List<LegacyStockDiff> StockDiffs { get; init; } = [];
+    /// <summary>How many parts differ in all (<see cref="StockDiffs"/> lists the first 50).</summary>
+    public int StockDiffCount { get; set; }
 
     public void Created(string kind)
     {

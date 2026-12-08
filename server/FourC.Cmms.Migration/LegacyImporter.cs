@@ -274,8 +274,8 @@ public static class LegacyImporter
         {
             run.Advance();
             var number = Trunc(K(r.AssetNumber), 100)!;
-            book.Seen("Asset", $"asset:{number}");
             if (number.Length == 0) { report.Warn("Skipped an asset with an empty asset number."); continue; }
+            book.Seen("Asset", $"asset:{number}"); // R18: a row without a key can make no record, so it is not seen
             var loc = locByCode.GetValueOrDefault(K(r.LocationNo)) ?? Dept(r.SiteCode, r.DepartmentNo);
             var site = loc is not null ? siteByRef.Values.First(s => s.Id == loc.SiteId) : SiteFor(r.SiteCode);
             if (!string.IsNullOrWhiteSpace(r.LocationNo) && !locByCode.ContainsKey(K(r.LocationNo))) report.Warn($"Asset {number}: location '{r.LocationNo}' not found.");
@@ -402,6 +402,9 @@ public static class LegacyImporter
             if (RemovedOf("Stock movement") > 0 || RemovedOf("Stock level") > 0 || (book.PendingOf("Stock movement").Count > 0 && !report.Held.Any(h => h.Kind == "Stock movement")))
                 await InventoryImport.RecomputeBalancesAsync(db, tenantId, b.Size, ct);
         }
+
+        // The comparison of CMX with 4CSQL, after the Remove stage and the balances it left (0.45.0): every run builds it, mirror or not.
+        await LegacyComparison.BuildAsync(db, tenantId, report, book, work, materials, ct);
 
         // One activity line for the whole run (0.29.7): its records have none of their own, and show "Imported from 4CSQL" in their history.
         report.Seconds = sw.Elapsed.TotalSeconds;

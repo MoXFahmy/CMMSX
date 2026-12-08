@@ -230,6 +230,7 @@ static partial class InventoryImport
             var key = $"pr:{K(r.pr_no)}";
             book.Seen("Purchase order", key);
             if (Clean(r.supplier_no) is not { } sno || !suppliers.TryGetValue(sno, out var sup)) { report.Warn($"PR {r.pr_no}: supplier '{r.supplier_no}' not found, skipped."); continue; }
+            book.Made("Purchase order", key);
             if (!poByRef.TryGetValue(key, out var o))
             {
                 var number = Trunc(Clean(r.po_no) ?? $"PR-{K(r.pr_no)}", 50)!;

@@ -235,6 +235,7 @@ static class PmImport
             if (!schedByCode.TryGetValue(code, out var s)) { s = new PmSchedule { Code = code, Name = "" }; db.PmSchedules.Add(s); schedByCode[code] = s; report.Created("PM schedule"); }
             else report.Updated("PM schedule");
             s.LegacyRef = legacyRef;
+            book.Made("PM schedule", legacyRef);
             return s;
         }
         // Timing, task, multiple-PM rules: the same for single-target schedules and rounds.
@@ -274,7 +275,14 @@ static class PmImport
         // or the round column not read) has each part it had seen as it is, so a sync keeps them; one it rebuilds sees the parts it makes.
         var splitRefs = schedules.Select(s => s.LegacyRef).OfType<string>().Where(r => r.StartsWith("pm:", StringComparison.OrdinalIgnoreCase) && r.Contains('@'))
             .GroupBy(r => r[3..r.LastIndexOf('@')], ci).ToDictionary(g => g.Key, g => g.ToList(), ci);
-        void SeeSplits(string pmNo) { foreach (var r in splitRefs.GetValueOrDefault(pmNo) ?? []) book.Seen("PM schedule", r); }
+        void SeeSplits(string pmNo)
+        {
+            foreach (var r in splitRefs.GetValueOrDefault(pmNo) ?? [])
+            {
+                book.Seen("PM schedule", r);
+                book.Made("PM schedule", r); // the part stays as it is, standing for 4CSQL's round
+            }
+        }
         var roundsUnknown = w.Skipped.Contains("pmschedule.ismultipleasset");
         foreach (var p in w.PmSchedules.Where(p => !string.IsNullOrWhiteSpace(p.PMNo)))
         {

@@ -79,6 +79,25 @@ static partial class WorkImport
         }
     }
 
+    /// <summary>
+    /// The CMX status (and hold reason) a 4CSQL work order status maps to, by the status's description. The work order pass maps with it, and the
+    /// run's comparison counts the open 4CSQL work orders with it (Task 7).
+    /// </summary>
+    internal static (WorkOrderStatus, HoldReason?) MapStatusOf(LegacyWork w, int? id)
+    {
+        var n = (id is { } i ? w.Statuses.GetValueOrDefault(i) : null)?.ToLowerInvariant() ?? "";
+        if (n.Contains("cancel")) return (WorkOrderStatus.Cancelled, null);
+        if (n.Contains("close")) return (WorkOrderStatus.Closed, null);
+        if (n.Contains("complete")) return (WorkOrderStatus.Completed, null);
+        if (n.Contains("part")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForParts);
+        if (n.Contains("approv")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForApproval);
+        if (n.Contains("access")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForAccess);
+        if (n.Contains("contract")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForContractor);
+        if (n.Contains("wait") || n.Contains("hold")) return (WorkOrderStatus.OnHold, HoldReason.Other);
+        if (n.Contains("progress") || n.Contains("acknowledg") || n.Contains("start")) return (WorkOrderStatus.InProgress, null);
+        return (WorkOrderStatus.Open, null);
+    }
+
     public static async Task RunAsync(CmmsDbContext db, Guid tenantId, LegacyWork w, LegacyReport report, ImportProgress run, ImportBatcher b, MirrorBook book,
         Func<string?, Site> siteFor, IReadOnlyDictionary<string, Location> locByCode, IReadOnlyDictionary<string, Asset> assetByNumber)
     {
@@ -129,8 +148,8 @@ static partial class WorkImport
         foreach (var e in w.Employees)
         {
             run.Advance();
-            book.Seen("Employee", $"employee:{Trunc(K(e.EmployeeNO), 50)}");
             if (string.IsNullOrWhiteSpace(e.EmployeeNO)) continue;
+            book.Seen("Employee", $"employee:{Trunc(K(e.EmployeeNO), 50)}"); // R18: a row without a key is not seen
             var code = Trunc(K(e.EmployeeNO), 50)!;
             if (!empByNo.TryGetValue(code, out var emp)) { emp = new Employee { Code = code, FullName = "" }; db.Employees.Add(emp); empByNo[code] = emp; report.Created("Employee"); }
             else report.Updated("Employee");
@@ -163,20 +182,7 @@ static partial class WorkImport
             return n.Contains("emergen") ? WorkPriority.Urgent : n.Contains("urgent") || n.Contains("safety") || n.Contains("high") ? WorkPriority.High
                 : n.Contains("routine") || n.Contains("low") ? WorkPriority.Low : WorkPriority.Medium;
         }
-        (WorkOrderStatus, HoldReason?) MapStatus(int? id)
-        {
-            var n = (id is { } i ? w.Statuses.GetValueOrDefault(i) : null)?.ToLowerInvariant() ?? "";
-            if (n.Contains("cancel")) return (WorkOrderStatus.Cancelled, null);
-            if (n.Contains("close")) return (WorkOrderStatus.Closed, null);
-            if (n.Contains("complete")) return (WorkOrderStatus.Completed, null);
-            if (n.Contains("part")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForParts);
-            if (n.Contains("approv")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForApproval);
-            if (n.Contains("access")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForAccess);
-            if (n.Contains("contract")) return (WorkOrderStatus.OnHold, HoldReason.WaitingForContractor);
-            if (n.Contains("wait") || n.Contains("hold")) return (WorkOrderStatus.OnHold, HoldReason.Other);
-            if (n.Contains("progress") || n.Contains("acknowledg") || n.Contains("start")) return (WorkOrderStatus.InProgress, null);
-            return (WorkOrderStatus.Open, null);
-        }
+        (WorkOrderStatus, HoldReason?) MapStatus(int? id) => MapStatusOf(w, id);
         static (string Title, string? Description) Split(string? text, string fallback)
         {
             var t = (text ?? "").Trim();
@@ -210,8 +216,8 @@ static partial class WorkImport
         foreach (var r in w.Requests)
         {
             run.Advance();
-            book.Seen("Work request", $"wr:{Trunc(K(r.RequestNo), 50)}");
             if (string.IsNullOrWhiteSpace(r.RequestNo)) continue;
+            book.Seen("Work request", $"wr:{Trunc(K(r.RequestNo), 50)}"); // R18
             var number = Trunc(K(r.RequestNo), 50)!;
             if (!requests.TryGetValue(number, out var wr)) { wr = new WorkRequest { Number = number, Title = "" }; db.WorkRequests.Add(wr); requests[number] = wr; report.Created("Work request"); }
             else { b.Track(wr); report.Updated("Work request"); }
@@ -238,8 +244,8 @@ static partial class WorkImport
         foreach (var r in w.WorkOrders)
         {
             run.Advance();
-            book.Seen("Work order", $"wo:{Trunc(K(r.WorkorderNo), 50)}");
             if (string.IsNullOrWhiteSpace(r.WorkorderNo)) continue;
+            book.Seen("Work order", $"wo:{Trunc(K(r.WorkorderNo), 50)}"); // R18
             var number = Trunc(K(r.WorkorderNo), 50)!;
             if (!woByNo.TryGetValue(number, out var wo)) { wo = new WorkOrder { Number = number, Title = "" }; db.WorkOrders.Add(wo); woByNo[number] = wo; report.Created("Work order"); }
             else { b.Track(wo); report.Updated("Work order"); }
