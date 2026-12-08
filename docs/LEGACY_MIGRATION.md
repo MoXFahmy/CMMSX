@@ -11,6 +11,10 @@ Both run the same importer. It works with 4CSQL 6.6x – 6.108 schemas (it reads
 and columns may be missing). It has been run end to end against three customer databases on **4CSQL 6.108.1.1**, from the command
 line and from the console; see *Results* below.
 
+**From a live link (0.45.0).** For a client that keeps working in 4CSQL for weeks or months first, CMX can read the client's **live** 4CSQL
+database over a private network with a read-only login, and keep its copy in step every night until switch day. That is a third way, and
+it has its own runbook: [SHADOW_SYNC.md](SHADOW_SYNC.md). It brings records deleted in 4CSQL across too, which the backup path below does not.
+
 What the importer does with each 4CSQL table is under [Mapping](#mapping). The screens themselves are described in
 [CLIENT_CONSOLE.md](CLIENT_CONSOLE.md#data-import).
 
