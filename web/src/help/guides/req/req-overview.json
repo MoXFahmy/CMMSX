@@ -20,7 +20,7 @@
   "steps": [
     { "shot": "list", "anchor": "req.list.new",
       "text": { "en": "Whoever sees a problem presses **[[wr.new]]** and describes it.",
-                "ar": "يضغط من يرى مشكلة **[[wr.new]]** ويصفها." } },
+                "ar": "من يرى مشكلة يضغط **[[wr.new]]** ويصفها." } },
     { "shot": "list", "anchor": "req.list.first",
       "text": { "en": "Select a request to open it. Its status is **[[wrStatus.New]]**, **[[wrStatus.Approved]]**, **[[wrStatus.Closed]]**, **[[wrStatus.Rejected]]** or **[[wrStatus.Cancelled]]**.",
                 "ar": "اختر طلبًا لفتحه. وتكون حالته **[[wrStatus.New]]** أو **[[wrStatus.Approved]]** أو **[[wrStatus.Closed]]** أو **[[wrStatus.Rejected]]** أو **[[wrStatus.Cancelled]]**." } },
@@ -30,7 +30,7 @@
     { "shot": "open", "anchor": "req.page.reject",
       "text": { "en": "Or the manager presses **[[wr.reject]]** and gives a reason. The requester sees that reason.",
                 "ar": "أو يضغط المدير **[[wr.reject]]** ويذكر السبب. ويرى مقدم الطلب هذا السبب." } },
-    { "shot": null, "noShot": "The requester's own view is the subject of the guide on following a request.",
+    { "shot": null, "noShot": "Following a request and answering the requester has a guide of its own.",
       "text": { "en": "The requester follows the request and its work order. Both sides can write under **[[requestLoop.comments]]**.",
                 "ar": "يتابع مقدم الطلب طلبه وأمر العمل الناتج عنه. ويمكن للطرفين الكتابة في **[[requestLoop.comments]]**." } }
   ],
@@ -40,7 +40,7 @@
     "start": "/work-requests",
     "shots": [
       { "id": "list", "do": [["wait", "req.list.first"]] },
-      { "id": "open", "do": [["open", "req.list.first"], ["scroll", "req.page.approve"]], "crop": "drawer" }
+      { "id": "open", "do": [["open", "req.list.first"], ["scroll", "req.page.approve"]], "crop": "page" }
     ]
   }
 }

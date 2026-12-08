@@ -192,7 +192,7 @@ const CATALOGUE: Row[] = [
     permissions: ['requests.manage'], user: 'engineer',
   },
   {
-    n: 80, id: 'req-follow', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer', 'requester'], routes: ['/work-requests'],
+    n: 80, id: 'req-follow', area: 'req', kind: 'task', device: 'desktop', module: 'work-requests', roles: ['engineer'], routes: ['/work-requests'],
     permissions: ['requests.create'], user: 'engineer',
   },
 ];

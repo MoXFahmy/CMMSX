@@ -23,7 +23,7 @@
                 "ar": "افتح فئة الأصول، ثم اختر **[[fmea.tab.manuals]]**." } },
     { "shot": "tab", "anchor": "fmea.manuals.upload",
       "text": { "en": "Press **[[fmea.manuals.upload]]**, then choose the manual's PDF file, up to 20 MB.",
-                "ar": "اضغط **[[fmea.manuals.upload]]**، ثم اختر ملف PDF للدليل، بحجم 20 ميجابايت كحد أقصى." } },
+                "ar": "اضغط **[[fmea.manuals.upload]]**، ثم اختر ملف PDF للدليل، لا يزيد حجمه على 20 ميجابايت." } },
     { "shot": "uploaded", "anchor": "fmea.manuals.first",
       "text": { "en": "On the manual's card, press **[[fmea.manuals.readWithAi]]**.",
                 "ar": "في بطاقة الدليل، اضغط **[[fmea.manuals.readWithAi]]**." } },
@@ -32,7 +32,7 @@
                 "ar": "تظهر القراءة على البطاقة بعد انتظار قصير. وعندما تصبح حالتها **[[fmea.proposals.status.Ready]]**، اضغط **[[fmea.proposals.review]]**." } },
     { "shot": "review", "anchor": "fmea.manual.add",
       "text": { "en": "Check each template against the manual, then press **[[fmea.draftReview.addTicked]]**. Untick a template to leave it out.",
-                "ar": "راجع كل قالب مقابل الدليل، ثم اضغط **[[fmea.draftReview.addTicked]]**. وأزل التحديد عن أي قالب لتستبعده." } },
+                "ar": "طابِق كل قالب مع الدليل، ثم اضغط **[[fmea.draftReview.addTicked]]**. وأزل التحديد عن أي قالب لتستبعده." } },
     { "shot": "proposals", "anchor": "fmea.proposals.review", "note": "info",
       "text": { "en": "Readings and AI drafts also wait under **[[fmea.tab.proposals]]**. Nothing changes until someone presses **[[fmea.draftReview.addTicked]]**.",
                 "ar": "تنتظر القراءات ومسودات الذكاء الاصطناعي أيضًا في **[[fmea.tab.proposals]]**. ولا يتغير شيء حتى يضغط أحد **[[fmea.draftReview.addTicked]]**." } }

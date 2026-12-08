@@ -29,7 +29,7 @@
                 "ar": "يساوي **[[fmea.rpn]]** الشدة × الحدوث × الاكتشاف، ويُقدَّر كل منها من 1 إلى 10. وتظهر الأنماط الأعلى خطرًا أولًا." } },
     { "shot": "modes", "anchor": "fmea.page.tabs",
       "text": { "en": "**[[fmea.tab.manuals]]** holds the makers' manuals. **[[fmea.tab.proposals]]** holds what the AI drafted or read, for a person to check.",
-                "ar": "يضم تبويب **[[fmea.tab.manuals]]** أدلة الشركات المصنّعة. ويضم تبويب **[[fmea.tab.proposals]]** ما صاغه الذكاء الاصطناعي أو قرأه، ليراجعه شخص." } },
+                "ar": "يضم تبويب **[[fmea.tab.manuals]]** أدلة الشركات المصنّعة. ويضم تبويب **[[fmea.tab.proposals]]** ما صاغه الذكاء الاصطناعي أو قرأه، لمراجعته قبل إضافته." } },
     { "shot": "modes",
       "text": { "en": "Each mode's **[[fmea.tasks]]** can become PM work. The **[[fmea.tasksAdopted]]** column counts those already made into work templates.",
                 "ar": "يمكن أن تصبح **[[fmea.tasks]]** لكل نمط أعمال صيانة وقائية. ويَعُدّ عمود **[[fmea.tasksAdopted]]** ما صار منها قوالب عمل." } }

@@ -23,7 +23,7 @@
                 "ar": "افتح فئة الأصول، ثم اضغط **[[fmea.newMode]]**." } },
     { "shot": "editor", "anchor": "fmea.mode.name",
       "text": { "en": "Type a short **[[fmea.name]]** for the failure, such as Seal leak.",
-                "ar": "اكتب **[[fmea.name]]** قصيرًا للفشل، مثل تسريب من الحشوة." } },
+                "ar": "اكتب **[[fmea.name]]** مختصرًا يصف الفشل، مثل: تسريب من الحشوة." } },
     { "shot": "editor", "anchor": "fmea.mode.effect",
       "text": { "en": "Under **[[fmea.effect]]**, say what happens when it fails.",
                 "ar": "في **[[fmea.effect]]**، اذكر ما يحدث عند الفشل." } },

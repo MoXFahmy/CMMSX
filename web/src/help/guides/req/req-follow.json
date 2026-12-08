@@ -4,7 +4,7 @@
   "kind": "task",
   "device": "desktop",
   "module": "work-requests",
-  "roles": ["engineer", "requester"],
+  "roles": ["engineer"],
   "since": "0.44.0",
   "routes": ["/work-requests"],
   "permissions": ["requests.create"],
@@ -44,10 +44,10 @@
     "start": "/work-requests",
     "shots": [
       { "id": "list", "do": [["tab", "Approved"], ["wait", "req.list.first"]] },
-      { "id": "open", "do": [["goto", "/work-requests?tab=Approved&open={request}"], ["scroll", "req.page.work-order"]], "crop": "drawer" },
-      { "id": "thread", "do": [["scroll", "req.loop.comment"]], "crop": "drawer" },
-      { "id": "reply", "do": [["fill", "req.loop.comment", { "en": "Seal ordered, fitting on Thursday.", "ar": "طلبنا الحشوة، والتركيب يوم الخميس." }]], "crop": "drawer" },
-      { "id": "sent", "do": [["click", "req.loop.send"], ["scroll", "req.loop.comment"]], "crop": "drawer" }
+      { "id": "open", "do": [["goto", "/work-requests?tab=Approved&open={request}"], ["scroll", "req.page.work-order"]], "crop": "page" },
+      { "id": "thread", "do": [["scroll", "req.loop.comment"]], "crop": "page" },
+      { "id": "reply", "do": [["fill", "req.loop.comment", { "en": "Seal ordered, fitting on Thursday.", "ar": "طلبنا الحشوة، والتركيب يوم الخميس." }]], "crop": "page" },
+      { "id": "sent", "do": [["click", "req.loop.send"], ["scroll", "req.loop.comment"]], "crop": "page" }
     ]
   }
 }
