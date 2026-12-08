@@ -379,7 +379,7 @@ public static class LegacyImporter
         await InventoryImport.RunAsync(db, tenantId, materials, report, run, b, book, SiteFor, baseCurrency);
         run.Start("PM parts", work.ChecklistParts.Count);
         run.Log($"Legacy PM parts: {work.ChecklistParts.Count} rows");
-        await PmPartsImport.RunAsync(db, tenantId, work, report, b);
+        await PmPartsImport.RunAsync(db, tenantId, work, report, b, book);
         // Brands, models and units from what was migrated (0.21.0): the tool writes texts straight to the database.
         run.Start("Lists");
         var (newBrands, newModels, newUnits) = await ReferenceLists.ReconcileAsync(db, tenantId, ct, options.BatchSize);
@@ -396,6 +396,11 @@ public static class LegacyImporter
                 await RemoveKindAsync(db, tenantId, kind, book, report, b, options.ApplyRemovals, kind.SourceTables.Any(skippedTables.Contains));
                 await b.EndAsync(); // saved per kind (R10): a parent kind later in the list sees what this one removed (children first, D9)
             }
+            // A ledger row or a store level removed, or an opening balance staged for after the removals: every level's balance is its ledger
+            // total again, worked out by the same code as the materials pass (D10).
+            int RemovedOf(string kind) => report.Counts.GetValueOrDefault(kind)?.Removed ?? 0;
+            if (RemovedOf("Stock movement") > 0 || RemovedOf("Stock level") > 0 || (book.PendingOf("Stock movement").Count > 0 && !report.Held.Any(h => h.Kind == "Stock movement")))
+                await InventoryImport.RecomputeBalancesAsync(db, tenantId, b.Size, ct);
         }
 
         // One activity line for the whole run (0.29.7): its records have none of their own, and show "Imported from 4CSQL" in their history.
@@ -474,8 +479,11 @@ public static class LegacyImporter
         var hold = MirrorGuard.Decide(cmxCount, book.SourceCount(kind.Kind), ids.Count, sourceSkipped, applyRemovals);
         if (Held(kind, book, report, hold, ids.Count, sourceSkipped)) return;
         var removed = 0;
+        // A row with no organization of its own (a PM task's steps and parts, an order's lines) is found by id: the ids are the organization's.
+        var set = db.Set<T>().IgnoreQueryFilters();
+        if (typeof(ITenantOwned).IsAssignableFrom(typeof(T))) set = set.Where(x => EF.Property<Guid>(x, nameof(ITenantOwned.TenantId)) == tenantId);
         foreach (var page in ids.Chunk(MaxIds))
-            foreach (var row in await db.Set<T>().IgnoreQueryFilters().Where(x => EF.Property<Guid>(x, nameof(ITenantOwned.TenantId)) == tenantId && page.Contains(x.Id)).ToListAsync(ct))
+            foreach (var row in await set.Where(x => page.Contains(x.Id)).ToListAsync(ct))
             {
                 db.Remove(row);
                 removed++;
