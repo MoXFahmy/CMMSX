@@ -39,6 +39,12 @@ namespace FourC.Cmms.Api.Features;
 /// the live organization as "CWorks (operator)".</item>
 /// <item>The report goes into the job's row and the job is <c>Done</c>.</item>
 /// </list>
+/// A job of the client's live link (0.45.0, <see cref="LegacyImportJob.LinkId"/>) opens the link instead of downloading and restoring: the link
+/// and its secret are read (gone: <see cref="LegacyImportTexts.LinkGone"/>), the link is opened read-only (<see cref="LinkConnection.Build"/>) and
+/// its login probed (D13), every failure a fixed text (D12). Then a test reports what the server and the database are (<see cref="LinkFacts"/>), a
+/// check and an import run as for a backup, and a sync is an import that mirrors (it removes what 4CSQL no longer has, D7). A link lost later in
+/// the run ends the job with <see cref="LegacyImportTexts.LinkUnreachable"/>, before the Remove stage; once the link is open, no error's own words
+/// reach the job's row (they can name the link's server or login).
 /// It ends as soon as the row says the job isn't running any more: it reads the row at every batch the importer saves (its progress callback)
 /// and at every beat, and a job the console is stopping ends <c>Stopped</c>; whatever was saved stays (6.8). Its last word (Done, Failed) is
 /// written only while the job is still <c>Running</c>, so it never overwrites what the console or the scheduler decided. Whatever happens, it
@@ -50,6 +56,8 @@ public static class ImportMachineWork
     public const string DownloadStage = "Downloading the backup";
     public const string RestoreStage = "Restoring the backup";
     public const string PrepareStage = "Preparing the check";
+    /// <summary>0.45.0: a job of the live link opens it and checks its login here, instead of the download and the restore.</summary>
+    public const string ConnectStage = "Connecting to the live link";
 
     /// <summary>How often the machine writes where it is (the scheduler fails a job silent for 10 minutes), unless <c>Import:HeartbeatSeconds</c> says.</summary>
     public static readonly TimeSpan HeartbeatEvery = TimeSpan.FromSeconds(30);
@@ -125,7 +133,7 @@ public static class ImportMachineWork
             job = await Jobs(db).AsNoTracking().SingleAsync(j => j.Id == jobId, ct);
         }
         log.LogInformation("4CSQL job {JobId} ({Kind}) running", job.Id, job.Kind);
-        using var machineRun = new MachineRun(job, config, sp.GetRequiredService<IBackupStore>(), live, log, observe, ct);
+        using var machineRun = new MachineRun(job, config, sp.GetRequiredService<IBackupStore>(), sp.GetRequiredService<ILegacyLinkSecrets>(), live, log, observe, ct);
         await machineRun.RunAsync();
     }
 
@@ -159,6 +167,7 @@ public static class ImportMachineWork
         private readonly LegacyImportJob _job;
         private readonly IConfiguration _config;
         private readonly IBackupStore _store;
+        private readonly ILegacyLinkSecrets _secrets;
         private readonly DbContextOptions<CmmsDbContext> _live;
         private readonly ILogger _log;
         private readonly Action<LegacyProgress>? _observe;
@@ -168,15 +177,18 @@ public static class ImportMachineWork
         private readonly Lock _gate = new();
         private readonly string _workFile, _sqlFile, _master, _legacyCs, _checkCs;
         private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-        private LegacyProgress _at = new(DownloadStage, 0, LegacyImporter.Stages.Count, 0, 0);
+        private LegacyProgress _at;
         private string? _logged;
+        /// <summary>The run has opened (or is opening) the client's live link: from then on no error's own words are shown (D12).</summary>
+        private bool _onLink;
         /// <summary>For the report, when the backup file held several backups: which one was restored.</summary>
         private string? _restoreNote;
 
-        public MachineRun(LegacyImportJob job, IConfiguration config, IBackupStore store, DbContextOptions<CmmsDbContext> live, ILogger log,
+        public MachineRun(LegacyImportJob job, IConfiguration config, IBackupStore store, ILegacyLinkSecrets secrets, DbContextOptions<CmmsDbContext> live, ILogger log,
             Action<LegacyProgress>? observe, CancellationToken ct)
         {
-            (_job, _config, _store, _live, _log, _observe) = (job, config, store, live, log, observe);
+            (_job, _config, _store, _secrets, _live, _log, _observe) = (job, config, store, secrets, live, log, observe);
+            _at = new LegacyProgress(job.LinkId is null ? DownloadStage : ConnectStage, 0, LegacyImporter.Stages.Count, 0, 0);
             _stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var workDir = config["Import:WorkDir"] is { Length: > 0 } w ? w : Path.Combine(Path.GetTempPath(), "cmx-import");
             var sqlDir = config["Import:SqlWorkDir"] is { Length: > 0 } q ? q : workDir;
@@ -218,9 +230,10 @@ public static class ImportMachineWork
             }
             catch (Exception e)
             {
-                // The type and the stack trace only: a database error's message can carry a server's address. The operator reads the message.
+                // The type and the stack trace only: a database error's message can carry a server's address. The operator reads the message, but
+                // only its type once the live link is open: SQL Server's words can name the link's server or login (D12).
                 _log.LogError("4CSQL job {JobId} failed ({Error}) {StackTrace}", _job.Id, e.GetType().Name, e.StackTrace);
-                await FailAsync(string.Format(LegacyImportTexts.MachineError, Words(e.GetBaseException().Message)));
+                await FailAsync(string.Format(LegacyImportTexts.MachineError, _onLink ? e.GetType().Name : Words(e.GetBaseException().Message)));
             }
             finally
             {
@@ -232,8 +245,14 @@ public static class ImportMachineWork
 
         private async Task WorkAsync()
         {
-            // A large import waits for the night, and the client may have been suspended, deleted or set live meanwhile: nothing is downloaded then.
-            if (_job.Kind == LegacyJobKind.Import) await RulesAsync();
+            // A large import waits for the night, and the client may have been suspended, deleted or set live meanwhile (or, for a sync, shadow
+            // sync stopped): nothing is downloaded or read then.
+            if (_job.Kind is LegacyJobKind.Import or LegacyJobKind.Sync) await RulesAsync();
+            if (_job.LinkId is not null)
+            {
+                await LinkWorkAsync();
+                return;
+            }
 
             await StageAsync(DownloadStage);
             if (_master.Length == 0) MachineSql(_config); // throws, with what is missing
@@ -254,17 +273,112 @@ public static class ImportMachineWork
             await using (var probe = new SqlCommand("SELECT CASE WHEN OBJECT_ID(N'workorders', N'U') IS NOT NULL AND OBJECT_ID(N'assets', N'U') IS NOT NULL THEN 1 ELSE 0 END", legacy))
                 if ((int)(await probe.ExecuteScalarAsync(Token))! != 1) throw new Refusal("not 4CSQL", LegacyImportTexts.Not4Csql);
 
-            if (_job.Kind == LegacyJobKind.Check) await CheckAsync(legacy);
-            else await ImportAsync(legacy);
+            await ReadAsync(legacy);
         }
 
-        /// <summary>The rules for an import, checked again now; a refusal ends the job with the rule's words.</summary>
+        /// <summary>What the job does with 4CSQL once it is open, the restored backup or the live link alike.</summary>
+        private Task ReadAsync(SqlConnection legacy) => _job.Kind switch
+        {
+            LegacyJobKind.TestLink => TestLinkAsync(legacy),
+            LegacyJobKind.Check => CheckAsync(legacy),
+            _ => ImportAsync(legacy), // an import, or a sync (an import that mirrors)
+        };
+
+        /// <summary>
+        /// The live link, in place of the download and the restore (0.45.0): the link and its secret are read (a link removed since the job was
+        /// queued, or its secret, is <see cref="LegacyImportTexts.LinkGone"/>), the link is opened and its login probed (D13; a failure to open is
+        /// one of D12's fixed texts), then 4CSQL is read as a restored backup is. A failure of the link later in the run is
+        /// <see cref="LegacyImportTexts.LinkUnreachable"/>: the run ends there, so a sync never reaches its Remove stage after a partial read.
+        /// </summary>
+        private async Task LinkWorkAsync()
+        {
+            await StageAsync(ConnectStage);
+            if (_job.Kind == LegacyJobKind.Check && _master.Length == 0) MachineSql(_config); // a check needs the machine's SQL Server: throws, with what is missing
+            LegacyLink? link;
+            await using (var db = Root(_live))
+                link = await db.LegacyLinks.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(l => l.Id == _job.LinkId && l.TenantId == _job.TenantId, Token);
+            if (link is null || await _secrets.ReadAsync(link.SecretName, Token) is not { } details) throw new Refusal("link gone", LegacyImportTexts.LinkGone);
+
+            _onLink = true;
+            await using var legacy = new SqlConnection(LinkConnection.Build(details));
+            string? refused;
+            try
+            {
+                await legacy.OpenAsync(Token);
+                refused = await LinkConnection.ProbeAsync(legacy, Token);
+            }
+            catch (Exception e) when (!Token.IsCancellationRequested)
+            {
+                throw LinkFailed(LinkConnection.CodeOf(LinkConnection.SqlNumber(e), e), e);
+            }
+            if (refused is not null) throw new Refusal("link refused by its probe", refused);
+
+            try
+            {
+                await ReadAsync(legacy);
+            }
+            catch (Exception e) when (!Token.IsCancellationRequested && e is not Refusal && FromLink(legacy, e))
+            {
+                throw LinkFailed(LinkFailure.Unreachable, e);
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="e"/> is the link's: the link is no longer open (lost, or closed by SQL Server's error; <c>Legacy.Try</c> rethrows
+        /// such an error instead of skipping the table), or a SQL error inside it came over the link's connection. Anything else (the live database,
+        /// the machine's own SQL Server, the importer) is not the link's.
+        /// </summary>
+        private static bool FromLink(SqlConnection link, Exception e)
+        {
+            if (link.State != ConnectionState.Open) return true;
+            var id = link.ClientConnectionId;
+            return SqlErrors(e).Any(x => x.ClientConnectionId == id);
+        }
+
+        private static IEnumerable<SqlException> SqlErrors(Exception? e)
+        {
+            for (var depth = 0; e is not null && depth < 8; depth++, e = e.InnerException)
+            {
+                if (e is SqlException sql) yield return sql;
+                if (e is AggregateException many)
+                    foreach (var inner in many.InnerExceptions.SelectMany(SqlErrors)) yield return inner;
+            }
+        }
+
+        /// <summary>A failure of the link: D12's fixed text for the job, and its log line (the code and SQL Server's error number, never its words).</summary>
+        private static Refusal LinkFailed(LinkFailure failure, Exception e) =>
+            new($"link failed: {LinkConnection.CodeName(failure)} (SQL error {LinkConnection.SqlNumber(e)?.ToString(CultureInfo.InvariantCulture) ?? "none"})",
+                LinkConnection.TextOf(failure));
+
+        /// <summary>A test of the link: what the server and the database are (<see cref="LinkFacts"/>), as the job's report. Nothing else is read.</summary>
+        private async Task TestLinkAsync(SqlConnection legacy)
+        {
+            var facts = await LinkConnection.FactsAsync(legacy, Token);
+            if (await SaveDoneAsync(JsonSerializer.Serialize(facts, FactsJson), measuredMb: null))
+                _log.LogInformation("4CSQL job {JobId} ({Kind}) done in {Seconds} s", _job.Id, _job.Kind, Math.Round(_clock.Elapsed.TotalSeconds));
+        }
+
+        /// <summary>
+        /// The rules for an import (<see cref="LegacyImportRules.CanImport"/>) or a sync (<see cref="LegacyImportRules.CanSync"/>), checked again now; a
+        /// refusal ends the job with the rule's words. An import from the link counts only a check of it since it was last saved (D5).
+        /// </summary>
         private async Task RulesAsync()
         {
             await using var db = new CmmsDbContext(_live, new FixedTenantContext(_job.TenantId, source: "Import"));
-            var check = await LegacyImportRules.LastCheckAsync(db, _job.BackupId!.Value, Token);
-            var facts = await LegacyImportRules.FactsAsync(db, LegacyImportRules.LimitMb(_config), check, Token);
-            if (LegacyImportRules.CanImport(facts) is { } refusal) throw new Refusal("refused by the import rules", refusal);
+            var limitMb = LegacyImportRules.LimitMb(_config);
+            if (_job.Kind == LegacyJobKind.Sync)
+            {
+                if (LegacyImportRules.CanSync(await LegacyImportRules.SyncFactsAsync(db, limitMb, Token)) is { } no) throw new Refusal("refused by the sync rules", no);
+                return;
+            }
+            var source = LegacySource.Of(_job);
+            DateTimeOffset? since = null;
+            if (source.LinkId is { } linkId)
+                since = await db.LegacyLinks.AsNoTracking().Where(l => l.Id == linkId).Select(l => (DateTimeOffset?)l.SavedAt).FirstOrDefaultAsync(Token)
+                    ?? throw new Refusal("link gone", LegacyImportTexts.LinkGone);
+            var check = await LegacyImportRules.LastCheckAsync(db, source, since, Token);
+            var facts = await LegacyImportRules.FactsAsync(db, limitMb, check, Token);
+            if (LegacyImportRules.CanImport(facts, source) is { } refusal) throw new Refusal("refused by the import rules", refusal);
         }
 
         /// <summary>
@@ -386,17 +500,21 @@ public static class ImportMachineWork
             return await DatabaseSize.UsedPagesAsync(db, Token) ?? 0;
         }
 
-        /// <summary>The import: into the live organization, which goes into setup first if it isn't being set up yet.</summary>
+        /// <summary>
+        /// The import: into the live organization, which goes into setup first if it isn't being set up yet. A sync (0.45.0) is an import that mirrors:
+        /// it also removes what 4CSQL no longer has, in its last stage, behind the removal guard (past it this once when the job says so, D7).
+        /// </summary>
         private async Task ImportAsync(SqlConnection legacy)
         {
-            // Again, now that the backup is restored: a large restore takes a while.
+            // Again, now that the backup is restored (a large restore takes a while) or the link is open.
             await RulesAsync();
             // The machine can't reach the app's memory cache: the write gate's cached standing expires within 30 s, and the organization holds no work
             // data at this point (a first import is allowed only into one that holds none).
             await using (var db = Root(_live))
                 await db.Tenants.Where(t => t.Id == _job.TenantId && t.SetupSince == null)
                     .ExecuteUpdateAsync(s => s.SetProperty(t => t.SetupSince, DateTimeOffset.UtcNow), Token);
-            var report = await LegacyImporter.RunAsync(legacy, _live, _job.TenantId, new LegacyImportOptions(Actor), this, Token);
+            var options = _job.Kind == LegacyJobKind.Sync ? new LegacyImportOptions(Actor, Mirror: true, ApplyRemovals: _job.ApplyRemovals) : new LegacyImportOptions(Actor);
+            var report = await LegacyImporter.RunAsync(legacy, _live, _job.TenantId, options, this, Token);
             await DoneAsync(report, measuredMb: null);
         }
 
@@ -490,10 +608,17 @@ public static class ImportMachineWork
         /// <summary>Done, with the report (and a check's measured size), while the job is still running; a Stop that came at the very end wins.</summary>
         private async Task DoneAsync(LegacyReport report, long? measuredMb)
         {
+            if (_restoreNote is { } note) report.Warnings.Insert(0, note); // first: it says which backup the rest is about
+            if (!await SaveDoneAsync(JsonSerializer.Serialize(report), measuredMb)) return;
+            _log.LogInformation("4CSQL job {JobId} ({Kind}) done in {Seconds} s: {Records} records, {Warnings} warnings, {MeasuredMb} MB measured",
+                _job.Id, _job.Kind, Math.Round(_clock.Elapsed.TotalSeconds), report.Counts.Values.Sum(c => c.Created + c.Updated), report.Warnings.Count, measuredMb);
+        }
+
+        /// <summary>The job's row says Done with <paramref name="json"/> as its report, while it is still running; false when a Stop at the very end won.</summary>
+        private async Task<bool> SaveDoneAsync(string json, long? measuredMb)
+        {
             LegacyProgress at;
             lock (_gate) at = _at;
-            if (_restoreNote is { } note) report.Warnings.Insert(0, note); // first: it says which backup the rest is about
-            var json = JsonSerializer.Serialize(report);
             var now = DateTimeOffset.UtcNow;
             await using var db = Root(_live);
             if (await Jobs(db).Where(j => j.Id == _job.Id && j.Status == LegacyJobStatus.Running)
@@ -503,10 +628,9 @@ public static class ImportMachineWork
                         CancellationToken.None) == 0)
             {
                 await EndStoppedAsync();
-                return;
+                return false;
             }
-            _log.LogInformation("4CSQL job {JobId} ({Kind}) done in {Seconds} s: {Records} records, {Warnings} warnings, {MeasuredMb} MB measured",
-                _job.Id, _job.Kind, Math.Round(_clock.Elapsed.TotalSeconds), report.Counts.Values.Sum(c => c.Created + c.Updated), report.Warnings.Count, measuredMb);
+            return true;
         }
 
         /// <summary>Failed with <paramref name="error"/>, while the job is still running (not over a Stop or the scheduler's own verdict).</summary>
@@ -559,6 +683,7 @@ public static class ImportMachineWork
                     }
                 }
             }
+            if (_job.BackupId is null) return; // a job of the live link downloads nothing
             try { File.Delete(_workFile); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -572,6 +697,9 @@ public static class ImportMachineWork
             _beats.Dispose();
         }
     }
+
+    /// <summary>A test's facts as the console reads them (camelCase, as every answer of the app).</summary>
+    private static readonly JsonSerializerOptions FactsJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>A message on one line: SQL Server's words come over several.</summary>
     private static string Words(string message) => Regex.Replace(message, @"\s+", " ").Trim();

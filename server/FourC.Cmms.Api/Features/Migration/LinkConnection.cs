@@ -1,8 +1,16 @@
 using System.Globalization;
 using System.Security.Authentication;
+using FourC.Cmms.Migration;
 using Microsoft.Data.SqlClient;
 
 namespace FourC.Cmms.Api.Features;
+
+/// <summary>
+/// What a test of the live link found (0.45.0), the job's report: SQL Server's version and edition, the database's name and size (its files, in
+/// MB), the 4CSQL version it holds (null when it doesn't say) and whether snapshot isolation is on (the run reads under a snapshot only then). Never
+/// the server, the login or the password.
+/// </summary>
+public sealed record LinkFacts(string SqlVersion, string Edition, string Database, long SizeMb, string? LegacyVersion, bool Snapshot);
 
 /// <summary>Why opening or probing a client's live 4CSQL link failed, in the few ways CMX tells the operator about (D12).</summary>
 public enum LinkFailure { Unreachable, LoginFailed, Tls }
@@ -62,6 +70,31 @@ public static class LinkConnection
         }
         await using var tables = new SqlCommand(Is4CsqlSql, c);
         return Convert.ToInt32(await tables.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) == 1 ? null : LegacyImportTexts.Not4Csql;
+    }
+
+    /// <summary>What a test reads of the server and the database, in one batch; nothing of the client's data.</summary>
+    private const string FactsSql =
+        "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(128)), CAST(SERVERPROPERTY('Edition') AS nvarchar(128)), DB_NAME(), " +
+        "(SELECT CAST(SUM(CAST(size AS bigint)) * 8 / 1024 AS bigint) FROM sys.database_files), " +
+        "(SELECT CAST(snapshot_isolation_state AS int) FROM sys.databases WHERE database_id = DB_ID())";
+
+    /// <summary>The facts of an open, probed link (<see cref="LinkFacts"/>). A SQL error is not caught here, as for <see cref="ProbeAsync"/>.</summary>
+    public static async Task<LinkFacts> FactsAsync(SqlConnection c, CancellationToken ct)
+    {
+        string version, edition, database;
+        long sizeMb;
+        bool snapshot;
+        await using (var facts = new SqlCommand(FactsSql, c))
+        await using (var r = await facts.ExecuteReaderAsync(ct))
+        {
+            await r.ReadAsync(ct);
+            version = r.IsDBNull(0) ? "" : r.GetString(0);
+            edition = r.IsDBNull(1) ? "" : r.GetString(1);
+            database = r.IsDBNull(2) ? "" : r.GetString(2);
+            sizeMb = r.IsDBNull(3) ? 0 : r.GetInt64(3);
+            snapshot = !r.IsDBNull(4) && r.GetInt32(4) == 1;
+        }
+        return new LinkFacts(version, edition, database, sizeMb, await Legacy.VersionAsync(c, ct: ct), snapshot);
     }
 
     /// <summary>The fixed text for a failure to open (or read) the link: what went wrong, never in the error's own words.</summary>

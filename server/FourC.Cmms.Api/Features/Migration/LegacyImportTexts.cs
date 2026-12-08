@@ -52,7 +52,10 @@ public static class LegacyImportTexts
     public const string NoOwnLink = "That client has no live link of its own.";
     public const string StopShadowFirst = "Stop shadow sync first.";
     public const string UseSyncNow = "Use Sync now.";
-    public const string NoLink = "This client has no live link.";
+    public const string NoLink = "Save the live link first.";
+    public const string NotShadow = "Shadow sync is off for this client.";
+    /// <summary>D5: an import from the link needs a check of it that passed since the link was last saved.</summary>
+    public const string LinkNotChecked = "Check the data from the live link first.";
     public const string LinkFromSelf = "Choose another client's link.";
     public const string LinkChangedMeanwhile = "The link was changed at the same moment. Try again.";
     public const string EnterServer = "Enter the 4CSQL server's address (up to 253 characters).";

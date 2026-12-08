@@ -43,13 +43,20 @@ public sealed class ImportMachineFixture : ApiFixture
     /// <summary>Fails the machine's live connection on demand, as a database that is down does.</summary>
     public LiveOutage Outage { get; } = new();
 
+    /// <summary>Everything the app and the machine log (0.45.0: the link tests look for what must never be there).</summary>
+    public CapturedLogs Logs { get; } = new();
+
     protected override void Configure(IWebHostBuilder b)
     {
         b.UseSetting("Import:MachineSql", Sql);
         b.UseSetting("Import:WorkDir", WorkDir);
         b.UseSetting("Import:SqlWorkDir", SqlDir ?? WorkDir);
         b.UseSetting("Import:HeartbeatSeconds", "1"); // the tests watch beats happen while a job runs
-        b.ConfigureTestServices(s => s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage));
+        b.ConfigureTestServices(s =>
+        {
+            s.AddKeyedSingleton<IInterceptor>(ImportMachineWork.LiveInterceptorsKey, Outage);
+            s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(Logs);
+        });
     }
 
     private Task<byte[]>? _synthetic, _empty, _severalSets;
