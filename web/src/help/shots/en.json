@@ -1,7 +1,1483 @@
 {
-  "version": "0.43.0",
+  "version": "0.44.0",
   "frozenAt": "2026-05-12T07:00:00Z",
   "shots": {
+    "acct-language/header": {
+      "file": "desktop/acct-language/header.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.color-scheme": [
+          1088,
+          11,
+          30,
+          34
+        ]
+      },
+      "raw": "2231187889be9b4e20cfaf452b3ce1a629d4bd23708d30536d7356b8615e91be"
+    },
+    "acct-language/menu": {
+      "file": "desktop/acct-language/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.account": [
+          1128,
+          12,
+          136,
+          32
+        ],
+        "account.menu.language": [
+          1049,
+          107,
+          210,
+          44
+        ]
+      },
+      "raw": "f3c565b512bf014a5b19c38d4f50356ec9c5d140d33d90617457652ab6e8acc6"
+    },
+    "acct-security/devices": {
+      "file": "desktop/acct-security/devices.webp",
+      "w": 620,
+      "h": 336,
+      "scale": 1,
+      "boxes": {
+        "account.devices.list": [
+          16,
+          119,
+          588,
+          41
+        ],
+        "account.devices.sign-out-others": [
+          16,
+          232,
+          588,
+          36
+        ]
+      },
+      "raw": "7bac825e30f34123398969562a476c70a2f2084f3c00e786e68b9a960588986b"
+    },
+    "acct-security/menu": {
+      "file": "desktop/acct-security/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.account": [
+          1128,
+          12,
+          136,
+          32
+        ]
+      },
+      "raw": "f3c565b512bf014a5b19c38d4f50356ec9c5d140d33d90617457652ab6e8acc6"
+    },
+    "acct-security/password": {
+      "file": "desktop/acct-security/password.webp",
+      "w": 440,
+      "h": 260,
+      "scale": 1,
+      "boxes": {
+        "account.password.current": [
+          17,
+          83,
+          406,
+          34
+        ],
+        "account.password.save": [
+          354,
+          208,
+          70,
+          36
+        ]
+      },
+      "raw": "69db28b51cca09b03f595ec99ae3609880a1248944ec58fb194629e87baf6e5b"
+    },
+    "acct-security/two-step": {
+      "file": "desktop/acct-security/two-step.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "account.two-step.start": [
+          746,
+          189,
+          221,
+          36
+        ],
+        "account.two-step.passkey": [
+          817,
+          314,
+          150,
+          36
+        ]
+      },
+      "raw": "2467f964ba87ebf02904d1fa199c52e9c0f013737eb1493c3fe0ade780342104"
+    },
+    "asset-add/form": {
+      "file": "desktop/asset-add/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.number": [
+          289,
+          270,
+          194,
+          36
+        ],
+        "asset.form.category": [
+          289,
+          414,
+          194,
+          36
+        ],
+        "asset.form.criticality": [
+          708,
+          414,
+          194,
+          36
+        ],
+        "asset.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "82d946bc8564f90074ee596913d921992ed244badd28c10ff2f1d0df445d3a3f"
+    },
+    "asset-add/list": {
+      "file": "desktop/asset-add/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.list.new": [
+          1135,
+          76,
+          125,
+          36
+        ]
+      },
+      "raw": "07c4903f998a67d9f2cab5fba7afd97033a70a1d130eceb26165fc7965cb6c0a"
+    },
+    "asset-add/place": {
+      "file": "desktop/asset-add/place.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.location": [
+          603,
+          663,
+          299,
+          36
+        ],
+        "asset.form.parent": [
+          289,
+          756,
+          298,
+          36
+        ]
+      },
+      "raw": "96988513056584feb3a30ab7a758b2de3c39150a08f93cc86d0914a42a719939"
+    },
+    "asset-compare/bulk": {
+      "file": "desktop/asset-compare/bulk.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.list.select-all": [
+          279,
+          493,
+          20,
+          20
+        ],
+        "asset.list.compare": [
+          1066,
+          389,
+          101,
+          30
+        ]
+      },
+      "raw": "b17f351dc450c841d51080435568fe12ce6a7c2d0967641d47bb38ba240b67c2"
+    },
+    "asset-compare/diff": {
+      "file": "desktop/asset-compare/diff.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.compare.table": [
+          281,
+          219,
+          966,
+          190
+        ]
+      },
+      "raw": "c7bc511cc18c2e062cdf2e14d71cacf9a4075dd652db381f52f89e6cc2498733"
+    },
+    "asset-compare/table": {
+      "file": "desktop/asset-compare/table.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.compare.table": [
+          281,
+          219,
+          966,
+          403
+        ],
+        "asset.compare.only-differences": [
+          281,
+          187,
+          191,
+          20
+        ]
+      },
+      "raw": "ed62fdd7d1e13292e48eb841d6961e4487edbe5f581e1e53731f061f771456eb"
+    },
+    "asset-components/form": {
+      "file": "desktop/asset-components/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.number": [
+          289,
+          270,
+          194,
+          36
+        ],
+        "asset.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "2ea6a0e87fa42565050579badc542eb8044fcf7eeac156c67ad847179a753bc7"
+    },
+    "asset-components/parent": {
+      "file": "desktop/asset-components/parent.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.parent": [
+          289,
+          756,
+          298,
+          36
+        ]
+      },
+      "raw": "06a7875f5027ba899f13af706456780ae70a3244f609791328e7e3e7963a9664"
+    },
+    "asset-components/tab": {
+      "file": "desktop/asset-components/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.components": [
+          360,
+          174,
+          113,
+          36
+        ],
+        "asset.components.add": [
+          1106,
+          279,
+          137,
+          30
+        ]
+      },
+      "raw": "5a0a1dfb8475a80f327b7d242ebe33cbdd309642ed60c6ceab2b2bff6a2ac3a5"
+    },
+    "asset-components/tree": {
+      "file": "desktop/asset-components/tree.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.components": [
+          360,
+          174,
+          142,
+          38
+        ]
+      },
+      "raw": "cc18dbf02bdb6cc0febe98e98e01cb82e050b2ac91feeda20a6a31f6abbe3957"
+    },
+    "asset-downtime/down": {
+      "file": "desktop/asset-downtime/down.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.downtime.running": [
+          321,
+          347,
+          141,
+          36
+        ],
+        "asset.downtime.availability": [
+          268,
+          416,
+          320,
+          110
+        ]
+      },
+      "raw": "f0df39d31411991fec864959b50f95bd9b370f048a05f6cc23450a302056774e"
+    },
+    "asset-downtime/form": {
+      "file": "desktop/asset-downtime/form.webp",
+      "w": 440,
+      "h": 318,
+      "scale": 1,
+      "boxes": {
+        "asset.downtime.reason": [
+          16,
+          192,
+          408,
+          57
+        ],
+        "asset.downtime.save": [
+          354,
+          265,
+          70,
+          36
+        ]
+      },
+      "raw": "966433def02e13e7bd7a2f4bdea2e0ab6a3feb0ef1dee20b0da68bcbff3078e3"
+    },
+    "asset-downtime/tab": {
+      "file": "desktop/asset-downtime/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.downtime": [
+          581,
+          174,
+          97,
+          36
+        ],
+        "asset.downtime.add": [
+          1135,
+          475,
+          108,
+          30
+        ]
+      },
+      "raw": "cbeb90db9c579d5b745421c736695594a77ca9fec85411b3767c3aadcc341307"
+    },
+    "asset-edit-move/edit": {
+      "file": "desktop/asset-edit-move/edit.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.save": [
+          1133,
+          98,
+          127,
+          36
+        ]
+      },
+      "raw": "f3d07acf831945a277ce423bcc75ad7179fd9b6f16c34f6442b36d39f0df7560"
+    },
+    "asset-edit-move/moved": {
+      "file": "desktop/asset-edit-move/moved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.transfers": [
+          391,
+          212,
+          91,
+          36
+        ]
+      },
+      "raw": "7122563d403c8759bfdeb99566b9733aa75da3d56a39744545eee2940d5c7d61"
+    },
+    "asset-edit-move/page": {
+      "file": "desktop/asset-edit-move/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.page.edit": [
+          823,
+          98,
+          83,
+          36
+        ],
+        "asset.page.transfer": [
+          1103,
+          98,
+          113,
+          36
+        ]
+      },
+      "raw": "913c257babf880ff8c2e51bef7dd1dc1c15dd93df9d0fc432ce92a70974622b9"
+    },
+    "asset-edit-move/transfer": {
+      "file": "desktop/asset-edit-move/transfer.webp",
+      "w": 620,
+      "h": 318,
+      "scale": 1,
+      "boxes": {
+        "asset.transfer.location": [
+          318,
+          83,
+          286,
+          36
+        ],
+        "asset.transfer.children": [
+          16,
+          229,
+          20,
+          20
+        ],
+        "asset.transfer.save": [
+          511,
+          265,
+          93,
+          36
+        ]
+      },
+      "raw": "464c27c3d19ced4c3c1e246b35090e91a7eab1e5721fbcff23e289dcc25956dc"
+    },
+    "asset-history/costs": {
+      "file": "desktop/asset-history/costs.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.costs": [
+          1040,
+          174,
+          68,
+          38
+        ],
+        "asset.costs.with-components": [
+          1080,
+          265,
+          180,
+          20
+        ]
+      },
+      "raw": "7f01a1983fd8a2abbf3e1159d08658b0d54a8548b17e457db4a45df774616b3e"
+    },
+    "asset-history/history": {
+      "file": "desktop/asset-history/history.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.history.list": [
+          268,
+          264,
+          992,
+          253
+        ]
+      },
+      "raw": "385fa78e3a5e025aaf347bda3c624fea4e5e1126477210ec8616b137ab55da71"
+    },
+    "asset-history/table": {
+      "file": "desktop/asset-history/table.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.costs.table": [
+          269,
+          455,
+          990,
+          337
+        ]
+      },
+      "raw": "e973cddc25048b63c0ddaae044c873d52b785031d2cee46b949699224046f95e"
+    },
+    "asset-history/work": {
+      "file": "desktop/asset-history/work.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.work": [
+          502,
+          174,
+          108,
+          38
+        ],
+        "asset.work.list": [
+          268,
+          264,
+          992,
+          222
+        ]
+      },
+      "raw": "6cc11acb88eca8032de16812061b6ff425ba2f5bbf473ec505aba357e5246d11"
+    },
+    "asset-labels/bulk": {
+      "file": "desktop/asset-labels/bulk.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.list.select-first": [
+          279,
+          536,
+          20,
+          20
+        ],
+        "asset.list.labels": [
+          941,
+          389,
+          115,
+          30
+        ]
+      },
+      "raw": "f27f43dc7cd844182c17dbdde01d01b01f4baa7b6088780eb01e7549077dc6fb"
+    },
+    "asset-labels/places": {
+      "file": "desktop/asset-labels/places.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.menu.labels": [
+          1161,
+          198,
+          34,
+          34
+        ]
+      },
+      "raw": "689787707dc316b30b46c67320e2ccdb5f459dcbefdc6647e08cb803b7dbb8ab"
+    },
+    "asset-labels/sheet": {
+      "file": "desktop/asset-labels/sheet.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "labels.page.print": [
+          624,
+          16,
+          90,
+          36
+        ]
+      },
+      "raw": "750ef79ca083a46aa5c98a1c6c7abb225819018c45a9681a30c3881896142e42"
+    },
+    "asset-measurements/form": {
+      "file": "desktop/asset-measurements/form.webp",
+      "w": 440,
+      "h": 260,
+      "scale": 1,
+      "boxes": {
+        "asset.measurements.value": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "asset.measurements.save": [
+          354,
+          208,
+          70,
+          36
+        ]
+      },
+      "raw": "aa89a971a295fd44e38fc0c42ce3bd689ebd12bcfcb0cdf560520013e03164b5"
+    },
+    "asset-measurements/saved": {
+      "file": "desktop/asset-measurements/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.measurements.chart": [
+          289,
+          335,
+          950,
+          220
+        ]
+      },
+      "raw": "4ee1de7a87da4cfee14bcff8d0419b77b3e738b6114222821490cca0d2d7dae4"
+    },
+    "asset-measurements/tab": {
+      "file": "desktop/asset-measurements/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.measurements": [
+          885,
+          174,
+          126,
+          36
+        ],
+        "asset.measurements.chart": [
+          289,
+          335,
+          950,
+          220
+        ],
+        "asset.measurements.add": [
+          1122,
+          289,
+          117,
+          30
+        ]
+      },
+      "raw": "a9de518f870cc671ad48504a4f9255ec0236bccf274dfe83d1e9c695f72658df"
+    },
+    "asset-overview/health": {
+      "file": "desktop/asset-overview/health.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.health": [
+          1079,
+          174,
+          74,
+          36
+        ]
+      },
+      "raw": "227e4c51e6fad812168b3b80e1dadd1ca3bf41a9f376d4d1f010d8b23b430b44"
+    },
+    "asset-overview/page": {
+      "file": "desktop/asset-overview/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.page.actions": [
+          1226,
+          99,
+          34,
+          34
+        ],
+        "asset.tab.components": [
+          360,
+          174,
+          113,
+          36
+        ],
+        "asset.tab.work": [
+          473,
+          174,
+          108,
+          36
+        ],
+        "asset.tab.downtime": [
+          581,
+          174,
+          97,
+          36
+        ],
+        "asset.tab.parts": [
+          678,
+          174,
+          64,
+          36
+        ],
+        "asset.tab.pm": [
+          742,
+          174,
+          143,
+          36
+        ]
+      },
+      "raw": "2ae01bffe6cb43fbc40daf6f950b0fbe934095a879ee53fa9d724ee9d0092694"
+    },
+    "asset-parts-files/edit": {
+      "file": "desktop/asset-parts-files/edit.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.parts.save": [
+          1186,
+          287,
+          57,
+          30
+        ]
+      },
+      "raw": "dbb5bf74f715150d0947d8623758b2bfbd810a06e9c6612ba4b768a0dbeabf1a"
+    },
+    "asset-parts-files/files": {
+      "file": "desktop/asset-parts-files/files.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.files": [
+          268,
+          210,
+          123,
+          36
+        ],
+        "files.upload": [
+          289,
+          283,
+          950,
+          124
+        ]
+      },
+      "raw": "b32e1fd88d6a2c3b36fb7a92cd79ec43ef6f68432aa81e59d9be1164a7f690de"
+    },
+    "asset-parts-files/parts": {
+      "file": "desktop/asset-parts-files/parts.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.parts": [
+          678,
+          174,
+          64,
+          36
+        ],
+        "asset.parts.edit": [
+          1132,
+          287,
+          111,
+          30
+        ],
+        "asset.parts.copy-from": [
+          934,
+          287,
+          188,
+          30
+        ]
+      },
+      "raw": "d72d0db0d9cb50a4f9b7a2be05bd6dd00434f99c63778324c7333076abb7b5cc"
+    },
+    "asset-parts-files/uploaded": {
+      "file": "desktop/asset-parts-files/uploaded.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "files.list": [
+          289,
+          423,
+          950,
+          62
+        ]
+      },
+      "raw": "3e7ee66fa57c29548280f09f1e383d13d8afb3065a19289b3cfc33d1cee58487"
+    },
+    "asset-safety/add-point": {
+      "file": "desktop/asset-safety/add-point.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.safety.new-point": [
+          1082,
+          729,
+          157,
+          30
+        ]
+      },
+      "raw": "2f7714b91f7b882bc1581bbfe7d34dfd097992a304f05802c1e7e236bce843ab"
+    },
+    "asset-safety/new": {
+      "file": "desktop/asset-safety/new.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "settings.safety.point-energy": [
+          16,
+          507,
+          185,
+          36
+        ]
+      },
+      "raw": "85ac56b41a3a6970fa79240f919a16cd937113fed3ea7ca015b1f0c11c844a59"
+    },
+    "asset-safety/plan": {
+      "file": "desktop/asset-safety/plan.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.tab.safety": [
+          1153,
+          174,
+          72,
+          36
+        ],
+        "asset.safety.points": [
+          289,
+          673,
+          950,
+          127
+        ],
+        "asset.safety.suggest": [
+          1102,
+          291,
+          137,
+          30
+        ]
+      },
+      "raw": "b3eba093711f4138dc9d21d3d73516fb40d2bf2f71677664d6451fc02ce9b0bb"
+    },
+    "asset-safety/suggest": {
+      "file": "desktop/asset-safety/suggest.webp",
+      "w": 620,
+      "h": 360,
+      "scale": 1,
+      "boxes": {
+        "asset.safety.suggestions": [
+          16,
+          120,
+          588,
+          172
+        ]
+      },
+      "raw": "a4500cd1abf306bb939a0f9f333e8d0dd27d710d7e152812af60402abafb2da7"
+    },
+    "asset-specs/dialog": {
+      "file": "desktop/asset-specs/dialog.webp",
+      "w": 620,
+      "h": 310,
+      "scale": 1,
+      "boxes": {
+        "asset.nameplate.drop": [
+          16,
+          122,
+          588,
+          124
+        ]
+      },
+      "raw": "62a21c70802e54f8d5742746f513d6cd077f9504724d6bd11d1e304237def0cd"
+    },
+    "asset-specs/photo": {
+      "file": "desktop/asset-specs/photo.webp",
+      "w": 620,
+      "h": 432,
+      "scale": 1,
+      "boxes": {
+        "asset.nameplate.send": [
+          462,
+          380,
+          142,
+          36
+        ]
+      },
+      "raw": "77e3cfdb081601a4796708c83e5331ab0774631570e4aab8c505bf7391d95962"
+    },
+    "asset-specs/result": {
+      "file": "desktop/asset-specs/result.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "asset.nameplate.review": [
+          16,
+          60,
+          588,
+          660
+        ]
+      },
+      "raw": "28cf9b91c53a8192858a7af6ca1965d2a0f49271fbe105f31844cb354b50a905"
+    },
+    "asset-specs/specs": {
+      "file": "desktop/asset-specs/specs.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.specs.fields": [
+          289,
+          654,
+          613,
+          42
+        ],
+        "asset.specs.read": [
+          759,
+          608,
+          143,
+          30
+        ]
+      },
+      "raw": "e9eacff64a042d8a83e5a9147f983334334b906c6c6c5a2e7b869432b8f5d3a0"
+    },
+    "dash-cards/added": {
+      "file": "desktop/dash-cards/added.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "dash.edit.width": [
+          1041,
+          361,
+          116,
+          26
+        ],
+        "dash.edit.move": [
+          1189,
+          360,
+          28,
+          28
+        ],
+        "dash.edit.done": [
+          268,
+          563,
+          90,
+          36
+        ]
+      },
+      "raw": "7bdd8a2ce03db69d1a6a1889b58cf0fcf7602554cb73eca3248952314693645c"
+    },
+    "dash-cards/done": {
+      "file": "desktop/dash-cards/done.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "dash.page.email": [
+          836,
+          98,
+          166,
+          36
+        ]
+      },
+      "raw": "9101af3728be8eb80bb5f76972f9a09888cd04f361fe6bacf1631005490b659d"
+    },
+    "dash-cards/page": {
+      "file": "desktop/dash-cards/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "dash.page.edit": [
+          743,
+          98,
+          83,
+          36
+        ]
+      },
+      "raw": "3b7c2aed6c26dcc0b0dcb32af85727e377cf7a161ac0087cf82b81ceb4ed6545"
+    },
+    "dash-cards/pick": {
+      "file": "desktop/dash-cards/pick.webp",
+      "w": 620,
+      "h": 486,
+      "scale": 1,
+      "boxes": {
+        "dash.widget.type": [
+          16,
+          61,
+          588,
+          408
+        ]
+      },
+      "raw": "2de0deaf843eb8dbd847af7872911a12d782f0a3d7561e7c18d1698a56f797fd"
+    },
+    "dash-cards/settings": {
+      "file": "desktop/dash-cards/settings.webp",
+      "w": 620,
+      "h": 478,
+      "scale": 1,
+      "boxes": {
+        "dash.widget.save": [
+          541,
+          425,
+          63,
+          36
+        ]
+      },
+      "raw": "cf4a99ea95c203c96cddc6dfbaaa59849c581cae3096736a32ab33821ef25c1d"
+    },
+    "dash-make/editor": {
+      "file": "desktop/dash-make/editor.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "dash.form.share": [
+          298,
+          284,
+          910,
+          23
+        ],
+        "dash.edit.add": [
+          268,
+          384,
+          141,
+          36
+        ],
+        "dash.edit.done": [
+          268,
+          436,
+          90,
+          36
+        ]
+      },
+      "raw": "2e2b4e77acd090fb1a82fe8e48a02ae821f4fb00d55beaedfa30c1d5d02dcdfa"
+    },
+    "dash-make/form": {
+      "file": "desktop/dash-make/form.webp",
+      "w": 440,
+      "h": 186,
+      "scale": 1,
+      "boxes": {
+        "dash.form.name": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "dash.form.save": [
+          342,
+          134,
+          82,
+          36
+        ]
+      },
+      "raw": "098c0fcae95ac662316a48ca2fecc507b60e952285c44b4b6acee559b9dbe337"
+    },
+    "dash-make/list": {
+      "file": "desktop/dash-make/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.nav": [
+          0,
+          56,
+          248,
+          744
+        ],
+        "dash.list.new": [
+          1101,
+          76,
+          159,
+          36
+        ]
+      },
+      "raw": "9b3369fec69f91e5c9d658c938fbc83a38c09209445466d5ccd5f417a128a64a"
+    },
+    "fmea-ai/add": {
+      "file": "desktop/fmea-ai/add.webp",
+      "w": 780,
+      "h": 666,
+      "scale": 1,
+      "boxes": {
+        "fmea.draft.add-ticked": [
+          658,
+          614,
+          106,
+          36
+        ]
+      },
+      "raw": "8cb3d4b94c32da8fb77926e169712c5f8e4393c9f9673ce63fcd503702a9bcc3"
+    },
+    "fmea-ai/page": {
+      "file": "desktop/fmea-ai/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.page.ai-draft": [
+          970,
+          98,
+          108,
+          36
+        ]
+      },
+      "raw": "eb13cda11741de0b5db596907f4fc3b549d110440fcc3c30044fc1f51d1afb05"
+    },
+    "fmea-ai/proposals": {
+      "file": "desktop/fmea-ai/proposals.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.proposals.review": [
+          1184,
+          274,
+          65,
+          26
+        ]
+      },
+      "raw": "62ebb6781600e1aaa8fa89193e70ef71dafcb18f965c50939dfec88a0e0de470"
+    },
+    "fmea-ai/review": {
+      "file": "desktop/fmea-ai/review.webp",
+      "w": 780,
+      "h": 666,
+      "scale": 1,
+      "boxes": {
+        "fmea.draft.first": [
+          16,
+          98,
+          748,
+          242
+        ]
+      },
+      "raw": "8cb3d4b94c32da8fb77926e169712c5f8e4393c9f9673ce63fcd503702a9bcc3"
+    },
+    "fmea-manual/proposals": {
+      "file": "desktop/fmea-manual/proposals.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.proposals.review": [
+          1184,
+          274,
+          65,
+          26
+        ]
+      },
+      "raw": "c9d7761fe39638f85faea7aa3aae3b1ba5ace93a9ba638c53d158866936d485f"
+    },
+    "fmea-manual/read": {
+      "file": "desktop/fmea-manual/read.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.proposals.review": [
+          1171,
+          388,
+          65,
+          26
+        ]
+      },
+      "raw": "d99a459edd8f40efa66f1a4f602ef6082d99f8c96a05bc34d35da3a4cd129ce7"
+    },
+    "fmea-manual/review": {
+      "file": "desktop/fmea-manual/review.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "fmea.manual.add": [
+          658,
+          668,
+          106,
+          36
+        ]
+      },
+      "raw": "4e821f4b99c11fc6daf57a508d32d87c027851b7987f8ca59c7d6f0e0bf14797"
+    },
+    "fmea-manual/tab": {
+      "file": "desktop/fmea-manual/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.page.tabs": [
+          268,
+          174,
+          992,
+          36
+        ],
+        "fmea.manuals.upload": [
+          1094,
+          230,
+          166,
+          36
+        ]
+      },
+      "raw": "1ca2e916181bd71ec7dca258253beda5a564c7d82f7bd45b6f1a68d8a2aba3ad"
+    },
+    "fmea-manual/uploaded": {
+      "file": "desktop/fmea-manual/uploaded.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.manuals.first": [
+          268,
+          289,
+          992,
+          66
+        ]
+      },
+      "raw": "e3a830a473778a19f86df8b60d9a9ae9e5390e476c9428da50bd6a40ad91d3b0"
+    },
+    "fmea-overview/list": {
+      "file": "desktop/fmea-overview/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.list.first": [
+          278,
+          255,
+          83,
+          20
+        ]
+      },
+      "raw": "ef57047f3f304005e2573a4552c32b6769527504695b53a821673f288a3065ca"
+    },
+    "fmea-overview/modes": {
+      "file": "desktop/fmea-overview/modes.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.modes.first": [
+          268,
+          320,
+          992,
+          47
+        ],
+        "fmea.modes.rpn": [
+          657,
+          293,
+          27,
+          15
+        ],
+        "fmea.page.tabs": [
+          268,
+          174,
+          992,
+          36
+        ]
+      },
+      "raw": "251f7a55dd8838ef6a3b6a038440bd7c89ad0561b8d98ea4c7a1b8f45df72156"
+    },
+    "fmea-rate/editor": {
+      "file": "desktop/fmea-rate/editor.webp",
+      "w": 780,
+      "h": 698,
+      "scale": 1,
+      "boxes": {
+        "fmea.mode.name": [
+          16,
+          82,
+          366,
+          36
+        ],
+        "fmea.mode.effect": [
+          16,
+          155,
+          748,
+          57
+        ],
+        "fmea.mode.causes": [
+          16,
+          250,
+          366,
+          57
+        ]
+      },
+      "raw": "24700125d00de39568e764cd265673ace2fb986c01334327939327be02c3a1c0"
+    },
+    "fmea-rate/page": {
+      "file": "desktop/fmea-rate/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.page.new-mode": [
+          1088,
+          98,
+          172,
+          36
+        ]
+      },
+      "raw": "2e345b891097aaca143a4892b8b585e20b1cab23a4fc345c622a71bc37dbca74"
+    },
+    "fmea-rate/rated": {
+      "file": "desktop/fmea-rate/rated.webp",
+      "w": 780,
+      "h": 698,
+      "scale": 1,
+      "boxes": {
+        "fmea.mode.severity": [
+          29,
+          396,
+          230,
+          36
+        ]
+      },
+      "raw": "8e188f606c49692495c4a94f0b0f8e583e3f22c532ea9c47131df85666afb5a8"
+    },
+    "fmea-rate/save": {
+      "file": "desktop/fmea-rate/save.webp",
+      "w": 780,
+      "h": 698,
+      "scale": 1,
+      "boxes": {
+        "fmea.mode.save": [
+          694,
+          646,
+          70,
+          36
+        ]
+      },
+      "raw": "8e188f606c49692495c4a94f0b0f8e583e3f22c532ea9c47131df85666afb5a8"
+    },
+    "fmea-rate/saved": {
+      "file": "desktop/fmea-rate/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.modes.rpn": [
+          558,
+          293,
+          28,
+          15
+        ]
+      },
+      "raw": "795157aef8ff0e1dc150556bc88efa0636390fa9d99c8906fccc0cb5d99b82db"
+    },
+    "fmea-template/adopt": {
+      "file": "desktop/fmea-template/adopt.webp",
+      "w": 668,
+      "h": 642,
+      "scale": 1,
+      "boxes": {
+        "fmea.adopt.template": [
+          40,
+          122,
+          588,
+          34
+        ],
+        "fmea.adopt.every": [
+          40,
+          473,
+          110,
+          36
+        ],
+        "fmea.adopt.save": [
+          437,
+          565,
+          191,
+          36
+        ]
+      },
+      "raw": "6abd15cb16a3bbc83f1b86651a57e9a68596f3b28d21608dcdcde0ddc5dc3223"
+    },
+    "fmea-template/mode": {
+      "file": "desktop/fmea-template/mode.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "fmea.mode.add-task": [
+          656,
+          270,
+          108,
+          30
+        ],
+        "fmea.mode.adopt": [
+          580,
+          603,
+          171,
+          26
+        ]
+      },
+      "raw": "105e52ef755ac609185db0b5413de57de14dc3d41ee0a81743eb3eda26abe538"
+    },
+    "fmea-template/page": {
+      "file": "desktop/fmea-template/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "fmea.modes.first": [
+          268,
+          320,
+          992,
+          47
+        ]
+      },
+      "raw": "c5885a6759785eab86830e4dca650bea2bf50db6dc1781b4b29bd57e64cc0207"
+    },
+    "health-read/asset": {
+      "file": "desktop/health-read/asset.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.health.score": [
+          268,
+          294,
+          992,
+          146
+        ]
+      },
+      "raw": "e710f98f125f0814e74cfa38f05d3e4bdc9c06eea59bdcdf51b1c86da3d22f3d"
+    },
+    "health-read/inputs": {
+      "file": "desktop/health-read/inputs.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.health.inputs": [
+          268,
+          287,
+          992,
+          225
+        ]
+      },
+      "raw": "1071e0bf21732bd709697bffbac6d0af442986200b37e263658c25c46d044e71"
+    },
+    "health-read/list": {
+      "file": "desktop/health-read/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "health.list.first": [
+          279,
+          383,
+          71,
+          18
+        ],
+        "health.list.filters": [
+          281,
+          221,
+          966,
+          82
+        ],
+        "health.list.export": [
+          1110,
+          267,
+          137,
+          36
+        ]
+      },
+      "raw": "119c22e3d2b7e1600a1e5f913e8925e97c5f2af0945d72ecc75119d0ec4e317f"
+    },
+    "health-read/reasons": {
+      "file": "desktop/health-read/reasons.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "health.list.reasons": [
+          725,
+          383,
+          78,
+          18
+        ]
+      },
+      "raw": "c89d5cdf7e56a8908c13be545a6e9f399f46a930e4de02c8d72ab68ae67fe154"
+    },
     "help-use-help/drawer": {
       "file": "desktop/help-use-help/drawer.webp",
       "w": 388,
@@ -73,12 +1549,3013 @@
       "boxes": {
         "shell.help-menu": [
           1049,
-          264,
+          284,
           210,
           33
         ]
       },
-      "raw": "f8985c9386db9320f3d23139e9b242d556cfb6ceec6ef3f4e62f43e99543152d"
+      "raw": "837e31c040c382afcd2c57cd65b142d7611e883cbda6746906e2fca5165a875f"
+    },
+    "home-overview/menu": {
+      "file": "desktop/home-overview/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "home.counter-menu": [
+          394,
+          181,
+          22,
+          22
+        ]
+      },
+      "raw": "bbd261d2a3ca1d803186b45dcd51bfed93ba1cf9bb62c94e6f430ee60849becd"
+    },
+    "home-overview/overview": {
+      "file": "desktop/home-overview/overview.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.nav": [
+          0,
+          56,
+          248,
+          744
+        ],
+        "home.counters": [
+          268,
+          152,
+          992,
+          118
+        ]
+      },
+      "raw": "d62c9874255f144c82f9d9fe396b266180aaf6fbc5f1f5ecb1b5046dfaf971b3"
+    },
+    "home-overview/sections": {
+      "file": "desktop/home-overview/sections.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "home.sections": [
+          268,
+          182,
+          992,
+          437
+        ]
+      },
+      "raw": "7b5e532cf3e923edeff5b251c17692624ac5ff7f7a6b19182014e13fde22f5c4"
+    },
+    "inv-count/drawer": {
+      "file": "desktop/inv-count/drawer.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.counts.post": [
+          1109,
+          60,
+          155,
+          36
+        ]
+      },
+      "raw": "bb98ca6b4ac0fde8eed6b8b5aa7d718c0132f66b6e5c396f2406faee2214a0b3"
+    },
+    "inv-count/list": {
+      "file": "desktop/inv-count/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.counts.new": [
+          1096,
+          240,
+          164,
+          36
+        ]
+      },
+      "raw": "8921b82d44c0a0ad2bf3147d080e58b50ae873e3cf7ae43df97e07b31c099fab"
+    },
+    "inv-count/listed": {
+      "file": "desktop/inv-count/listed.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.counts.first": [
+          279,
+          334,
+          99,
+          18
+        ]
+      },
+      "raw": "8921b82d44c0a0ad2bf3147d080e58b50ae873e3cf7ae43df97e07b31c099fab"
+    },
+    "inv-count/new": {
+      "file": "desktop/inv-count/new.webp",
+      "w": 440,
+      "h": 260,
+      "scale": 1,
+      "boxes": {
+        "inv.counts.store": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "inv.counts.open": [
+          16,
+          208,
+          408,
+          36
+        ]
+      },
+      "raw": "7866d56a351cddd87dc0619edacba535144acb7081c81b629c5f74241000efcc"
+    },
+    "inv-cycle/abc": {
+      "file": "desktop/inv-cycle/abc.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.abc.recalculate": [
+          281,
+          299,
+          165,
+          36
+        ]
+      },
+      "raw": "bc5ecdf41482f37ba2ce1c7d0ac1e401cbe74a26c4fc4dea5e12c1961ce55e88"
+    },
+    "inv-cycle/cycle": {
+      "file": "desktop/inv-cycle/cycle.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.cycle.list": [
+          268,
+          299,
+          992,
+          304
+        ],
+        "inv.cycle.today": [
+          1080,
+          320,
+          163,
+          36
+        ]
+      },
+      "raw": "818cbc4aca30f84a5bd70cbde8a2f81a58c0a2654b20d292cf19bea3bf168a2a"
+    },
+    "inv-issue/issue": {
+      "file": "desktop/inv-issue/issue.webp",
+      "w": 620,
+      "h": 550,
+      "scale": 1,
+      "boxes": {
+        "inv.tx.part": [
+          16,
+          82,
+          588,
+          36
+        ],
+        "inv.tx.work-order": [
+          16,
+          372,
+          588,
+          36
+        ],
+        "inv.tx.qty": [
+          16,
+          249,
+          588,
+          36
+        ]
+      },
+      "raw": "c32580256883d2ae57eb49e72e7260c5589bc5641451ff0822df5acf703a0b74"
+    },
+    "inv-issue/menu": {
+      "file": "desktop/inv-issue/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.page.stock-movement": [
+          664,
+          76,
+          166,
+          36
+        ],
+        "inv.movement.issue": [
+          621,
+          158,
+          204,
+          34
+        ],
+        "inv.movement.return": [
+          621,
+          192,
+          204,
+          33
+        ]
+      },
+      "raw": "f182c71a78cdff2155b09a565932b743426079193a7baa3e207b0da3cd226a2a"
+    },
+    "inv-issue/return": {
+      "file": "desktop/inv-issue/return.webp",
+      "w": 620,
+      "h": 550,
+      "scale": 1,
+      "boxes": {
+        "inv.tx.save": [
+          469,
+          498,
+          135,
+          36
+        ]
+      },
+      "raw": "abbd9d7d1869b209dbdcbb4d9fe6a084e0eb2c0b045a27cbe2478cd9a4cf2d08"
+    },
+    "inv-kits/edit": {
+      "file": "desktop/inv-kits/edit.webp",
+      "w": 620,
+      "h": 382,
+      "scale": 1,
+      "boxes": {
+        "inv.kits.add-part": [
+          16,
+          246,
+          107,
+          30
+        ],
+        "inv.kits.part": [
+          16,
+          194,
+          408,
+          36
+        ],
+        "inv.kits.per-kit": [
+          440,
+          120,
+          120,
+          36
+        ],
+        "inv.kits.save": [
+          534,
+          329,
+          70,
+          36
+        ]
+      },
+      "raw": "f7ff731a795dd3bbfc8b3a49da9ef240f9e84134a47559350299d0a582ccb974"
+    },
+    "inv-kits/ready": {
+      "file": "desktop/inv-kits/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.kits.assemble": [
+          285,
+          448,
+          86,
+          30
+        ]
+      },
+      "raw": "34d186f73e9ee43713144177b644f8f48c67325d87a85a7d003523499e70a1fa"
+    },
+    "inv-kits/tab": {
+      "file": "desktop/inv-kits/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.tab-kits": [
+          376,
+          296,
+          50,
+          36
+        ],
+        "inv.kits.make": [
+          1132,
+          373,
+          111,
+          30
+        ]
+      },
+      "raw": "480b4b8b319b27d5281edba26819999a3fed99523d95228be2f5e056c2a4e663"
+    },
+    "inv-levels/all": {
+      "file": "desktop/inv-levels/all.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.levels.table": [
+          268,
+          645,
+          992,
+          155
+        ],
+        "inv.levels.propose": [
+          268,
+          593,
+          171,
+          36
+        ],
+        "inv.levels.recalculate": [
+          618,
+          593,
+          164,
+          36
+        ]
+      },
+      "raw": "b2fe6193f88c67ae5a6b78d7b63c6b73223fc58a3278a0d526f77cfe326dc1ea"
+    },
+    "inv-levels/edit": {
+      "file": "desktop/inv-levels/edit.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part.min": [
+          541,
+          763,
+          80,
+          30
+        ]
+      },
+      "raw": "28f9daf802b62c1c1cf486da3bd4ff17e7e85a7d7d8bca5a52e6aa1de52c2c3f"
+    },
+    "inv-levels/menu": {
+      "file": "desktop/inv-levels/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.actions": [
+          1226,
+          99,
+          34,
+          34
+        ]
+      },
+      "raw": "0ef01516f43452b2f462cd2c7dc4901ce1a0242addfa71b877a4863b2b7d934f"
+    },
+    "inv-levels/part": {
+      "file": "desktop/inv-levels/part.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.tab-levels": [
+          268,
+          296,
+          108,
+          36
+        ]
+      },
+      "raw": "21a5408d6522d216441b6e258f76b481705e623966a629f6a4342f21e8fd1274"
+    },
+    "inv-levels/why": {
+      "file": "desktop/inv-levels/why.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.levels.explain": [
+          676,
+          497,
+          106,
+          36
+        ]
+      },
+      "raw": "a0de26ccb7c63d5991ca14ccd428f44aad6fddad90432fa6aab5f7b654798b35"
+    },
+    "inv-overview/parts": {
+      "file": "desktop/inv-overview/parts.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.parts.first": [
+          323,
+          426,
+          80,
+          18
+        ],
+        "inv.parts.search": [
+          281,
+          253,
+          260,
+          36
+        ],
+        "inv.parts.below-reorder": [
+          951,
+          261,
+          20,
+          20
+        ],
+        "inv.page.stock-movement": [
+          664,
+          76,
+          166,
+          36
+        ],
+        "inv.tabs": [
+          268,
+          152,
+          992,
+          72
+        ]
+      },
+      "raw": "95592b6bb1bc097091bc0da3a24d94572cbfe5d363be581e56616151faae908f"
+    },
+    "inv-part/form": {
+      "file": "desktop/inv-part/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part.number": [
+          289,
+          237,
+          194,
+          36
+        ],
+        "inv.part.store": [
+          279,
+          744,
+          142,
+          30
+        ],
+        "inv.part.price": [
+          961,
+          256,
+          278,
+          36
+        ],
+        "inv.part.serial": [
+          961,
+          796,
+          20,
+          4
+        ],
+        "inv.part.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "bf01f0a1fad8a58d673d9b38a6c769d63fcb544edeef203463f7d5c210c7becf"
+    },
+    "inv-part/list": {
+      "file": "desktop/inv-part/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.parts.new": [
+          1143,
+          76,
+          117,
+          36
+        ]
+      },
+      "raw": "95592b6bb1bc097091bc0da3a24d94572cbfe5d363be581e56616151faae908f"
+    },
+    "inv-part/saved": {
+      "file": "desktop/inv-part/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.levels": [
+          268,
+          348,
+          992,
+          158
+        ]
+      },
+      "raw": "497cb52d9a23941f3e60db8137ef4cc5e360c8264168ff7d362188237a36c805"
+    },
+    "inv-pick/list": {
+      "file": "desktop/inv-pick/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.pick.store": [
+          268,
+          261,
+          220,
+          36
+        ],
+        "inv.pick.day": [
+          504,
+          261,
+          207,
+          36
+        ],
+        "inv.pick.first": [
+          268,
+          365,
+          992,
+          98
+        ],
+        "inv.pick.print": [
+          1170,
+          261,
+          90,
+          36
+        ],
+        "inv.pick.stage": [
+          279,
+          427,
+          20,
+          20
+        ]
+      },
+      "raw": "4a9d5442d71cb89a4d4674714d6501d4125f9726ad313e4b2adb5b45f1ab81bf"
+    },
+    "inv-pick/staged": {
+      "file": "desktop/inv-pick/staged.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.pick.ready-all": [
+          1053,
+          313,
+          207,
+          36
+        ]
+      },
+      "raw": "48e71efebd6a5277594c45bebe939f8e807175c3b1ab4ea02353fd83840bac56"
+    },
+    "inv-receive/done": {
+      "file": "desktop/inv-receive/done.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.transactions.first": [
+          494,
+          350,
+          220,
+          21
+        ]
+      },
+      "raw": "703e5ee8b1e409566c0501b3bec21b9e9621309c0487c6172d9f92aaf378a88f"
+    },
+    "inv-receive/modal": {
+      "file": "desktop/inv-receive/modal.webp",
+      "w": 620,
+      "h": 500,
+      "scale": 1,
+      "boxes": {
+        "inv.tx.store": [
+          16,
+          155,
+          286,
+          36
+        ],
+        "inv.tx.qty": [
+          16,
+          229,
+          286,
+          36
+        ],
+        "inv.tx.save": [
+          477,
+          448,
+          127,
+          36
+        ]
+      },
+      "raw": "24c23fd56a7035c063f935f0893db0d6e8cb5141938d91e09ed2adb0da52a3b2"
+    },
+    "inv-receive/part": {
+      "file": "desktop/inv-receive/part.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.receive": [
+          1189,
+          440,
+          60,
+          22
+        ]
+      },
+      "raw": "29eef8d2fb23e38ddc35784f215513f2dcbdf904767f7db18a17e12ce996f21e"
+    },
+    "inv-shortages/list": {
+      "file": "desktop/inv-shortages/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.shortages.list": [
+          268,
+          240,
+          992,
+          192
+        ],
+        "inv.shortages.first": [
+          323,
+          344,
+          68,
+          18
+        ]
+      },
+      "raw": "3cd32e6b1ca8a93d04dab29d548f77f59955b484b33c6f01ce2406064c5cd09c"
+    },
+    "inv-stock-take/page": {
+      "file": "desktop/inv-stock-take/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.stock-take.start": [
+          285,
+          257,
+          260,
+          36
+        ]
+      },
+      "raw": "bd211e8cfdd1c7554f27f0c6a261281dc562960105b4ef68d8092346f475d9d8"
+    },
+    "inv-stock-take/sheet": {
+      "file": "desktop/inv-stock-take/sheet.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.counts.qty": [
+          1009,
+          401,
+          130,
+          30
+        ],
+        "inv.stock-take.post": [
+          1053,
+          257,
+          190,
+          36
+        ]
+      },
+      "raw": "6bbfe069ad9cdd62d58f695abafb533510d416957bbf51a1a819cc01bc184b5a"
+    },
+    "inv-stores/inventory": {
+      "file": "desktop/inv-stores/inventory.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.inventory.cycle": [
+          289,
+          428,
+          950,
+          20
+        ]
+      },
+      "raw": "aef02959225180864cb2a9ee3c79b31760ab95201382fae92186325e47b92ed8"
+    },
+    "inv-stores/store": {
+      "file": "desktop/inv-stores/store.webp",
+      "w": 440,
+      "h": 484,
+      "scale": 1,
+      "boxes": {
+        "inv.store.code": [
+          16,
+          82,
+          125,
+          36
+        ],
+        "inv.store.staging": [
+          16,
+          344,
+          408,
+          36
+        ],
+        "inv.store.save": [
+          354,
+          432,
+          70,
+          36
+        ]
+      },
+      "raw": "22412035b1ec3012e5cc8437f9549d0185c61bc74e66200f136a699f732b0544"
+    },
+    "inv-stores/stores": {
+      "file": "desktop/inv-stores/stores.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.stores.new": [
+          1136,
+          257,
+          107,
+          30
+        ]
+      },
+      "raw": "912f74fe64792508a898767286dd114aae69bbad52216510375e3884f8d4c95b"
+    },
+    "inv-stores/unit": {
+      "file": "desktop/inv-stores/unit.webp",
+      "w": 440,
+      "h": 370,
+      "scale": 1,
+      "boxes": {
+        "settings.units.save": [
+          354,
+          318,
+          70,
+          36
+        ]
+      },
+      "raw": "617cac8e4e9a1c33df6464db8f2856667d1910a8078f75bfaa19aba0ff6859e2"
+    },
+    "inv-stores/units": {
+      "file": "desktop/inv-stores/units.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.units.new": [
+          289,
+          432,
+          99,
+          30
+        ]
+      },
+      "raw": "512cdc24f4a227afe214a127ff1ecc7f46e8a5fb723585d78e98c51580106412"
+    },
+    "inv-tools/back": {
+      "file": "desktop/inv-tools/back.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.tools.first": [
+          279,
+          294,
+          79,
+          18
+        ],
+        "inv.tools.overdue": [
+          285,
+          191,
+          170,
+          30
+        ],
+        "inv.tools.return": [
+          1120,
+          311,
+          54,
+          22
+        ],
+        "inv.tools.lost": [
+          1180,
+          311,
+          69,
+          22
+        ]
+      },
+      "raw": "56f1d4e869639de49cd029c3c2fcc69b9aee00e4fce84b8c49006b5bed2a01de"
+    },
+    "inv-tools/list": {
+      "file": "desktop/inv-tools/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.tools.checkout": [
+          1142,
+          311,
+          107,
+          22
+        ]
+      },
+      "raw": "46cddd9e26df9a1cacb0149210e4defbf0af3aa491a0ca5984d348ed297e260e"
+    },
+    "inv-tools/out": {
+      "file": "desktop/inv-tools/out.webp",
+      "w": 440,
+      "h": 444,
+      "scale": 1,
+      "boxes": {
+        "inv.tools.to": [
+          16,
+          115,
+          408,
+          36
+        ],
+        "inv.tools.due": [
+          16,
+          274,
+          408,
+          36
+        ]
+      },
+      "raw": "516290786784921c2479ca5095a3c709ab68b8ae90280306cc25ea5009cb19d3"
+    },
+    "inv-transfer/list": {
+      "file": "desktop/inv-transfer/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.transfers.new": [
+          1093,
+          257,
+          150,
+          36
+        ]
+      },
+      "raw": "f1e2e8d59f756e29dcf4341af1946ab91c6cce0378315aec0d07416d95bce23d"
+    },
+    "inv-transfer/open": {
+      "file": "desktop/inv-transfer/open.webp",
+      "w": 780,
+      "h": 362,
+      "scale": 1,
+      "boxes": {
+        "inv.ship.receive": [
+          675,
+          309,
+          89,
+          36
+        ]
+      },
+      "raw": "c50c8b6e5bf581f3741d1834fe17d0a107648ced933b9e20fad09d78615b2222"
+    },
+    "inv-transfer/sent": {
+      "file": "desktop/inv-transfer/sent.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.transfers.first": [
+          269,
+          347,
+          990,
+          42
+        ]
+      },
+      "raw": "19f6597763766cc02e8ec3db3b70dbce73effbe97fbf1203d6b556388d6b9e27"
+    },
+    "inv-transfer/ship": {
+      "file": "desktop/inv-transfer/ship.webp",
+      "w": 620,
+      "h": 492,
+      "scale": 1,
+      "boxes": {
+        "inv.ship.from": [
+          16,
+          120,
+          286,
+          36
+        ],
+        "inv.ship.to": [
+          318,
+          120,
+          286,
+          36
+        ],
+        "inv.ship.part": [
+          16,
+          268,
+          282,
+          36
+        ],
+        "inv.ship.send": [
+          537,
+          439,
+          67,
+          36
+        ]
+      },
+      "raw": "b9f85cee860629896f709b521ca457c1d6f370c252d34f9f9ddfe8a10bacb78b"
+    },
+    "inv-undo/change": {
+      "file": "desktop/inv-undo/change.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.change.details": [
+          268,
+          246,
+          992,
+          113
+        ],
+        "inv.change.withdraw": [
+          1139,
+          98,
+          121,
+          36
+        ]
+      },
+      "raw": "4f50a5daa811ef024a760d8fc117a59f245375dbca968bcf3e8b5d8c29d9fd31"
+    },
+    "inv-undo/list": {
+      "file": "desktop/inv-undo/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.changes.first": [
+          279,
+          463,
+          78,
+          18
+        ]
+      },
+      "raw": "a553a354de055e5d36ef5354c273a4d4f62e44eb7211dc677482c8dc772795ae"
+    },
+    "inv-units/menu": {
+      "file": "desktop/inv-units/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-units.repair": [
+          1127,
+          548,
+          117,
+          33
+        ]
+      },
+      "raw": "8aedd0ea54d5a6e14c224a7a16cc7098e875717f1aec92f55afbe018b84bfe7b"
+    },
+    "inv-units/part": {
+      "file": "desktop/inv-units/part.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.part-page.tab-units": [
+          376,
+          296,
+          65,
+          36
+        ],
+        "inv.part-units.add": [
+          1147,
+          365,
+          96,
+          30
+        ],
+        "inv.part-units.first": [
+          319,
+          469,
+          87,
+          18
+        ]
+      },
+      "raw": "2ad6b71164fe5bb962efb09544d2f3f85b9a61977b4ba387b03b24abe8e5da28"
+    },
+    "inv-units/units": {
+      "file": "desktop/inv-units/units.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "inv.units.search": [
+          285,
+          167,
+          220,
+          30
+        ],
+        "inv.units.first": [
+          279,
+          269,
+          51,
+          18
+        ],
+        "inv.units.ending": [
+          699,
+          172,
+          211,
+          20
+        ]
+      },
+      "raw": "82fba85e53d6ec68a9e0146c39952f2679409c4b8955d014494824e3eabd2933"
+    },
+    "loc-add/form": {
+      "file": "desktop/loc-add/form.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "loc.form.parent": [
+          318,
+          82,
+          286,
+          36
+        ],
+        "loc.form.type": [
+          16,
+          303,
+          286,
+          36
+        ]
+      },
+      "raw": "595f4929d8b4af035b8040193050c4f88e45d5eadbf37074b795299bc0617709"
+    },
+    "loc-add/list": {
+      "file": "desktop/loc-add/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.list.new-site": [
+          994,
+          76,
+          114,
+          36
+        ]
+      },
+      "raw": "c9e3c44778e0ee750e74fff4a5debddfebce41689d693564b16fb6d62d6682db"
+    },
+    "loc-add/menu": {
+      "file": "desktop/loc-add/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.menu.add-child": [
+          1076,
+          278,
+          158,
+          33
+        ]
+      },
+      "raw": "32e26325af7b6d956372e77e649ac5dd451f79bd5c9ea93c185fa59d0de201f9"
+    },
+    "loc-add/save": {
+      "file": "desktop/loc-add/save.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "loc.form.save": [
+          534,
+          668,
+          70,
+          36
+        ]
+      },
+      "raw": "9ca8336d4d898e729c3484d8129b4c698c74b190d015a5dd4aaa80d48ddf1ad1"
+    },
+    "loc-add/saved": {
+      "file": "desktop/loc-add/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "4bc8867604a4c93bc3e4de82ef51faa3a1075ea6b23990fd6fae5f5e7b69e212"
+    },
+    "loc-add/site": {
+      "file": "desktop/loc-add/site.webp",
+      "w": 620,
+      "h": 666,
+      "scale": 1,
+      "boxes": {
+        "loc.site.time-zone": [
+          419,
+          229,
+          185,
+          36
+        ]
+      },
+      "raw": "582cd1917400e30f3e4693256bf96d10fadfa588265d0e4b7af3c426a9c577c5"
+    },
+    "loc-overview/menu": {
+      "file": "desktop/loc-overview/menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.menu.add-child": [
+          1076,
+          278,
+          158,
+          33
+        ]
+      },
+      "raw": "5f6894c6f733b48a48f726fd2c9ef407a2e43a8085caaffd04b0c41eae7824d4"
+    },
+    "loc-overview/panel": {
+      "file": "desktop/loc-overview/panel.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.panel.view-assets": [
+          862,
+          197,
+          135,
+          36
+        ],
+        "loc.panel.map": [
+          1007,
+          197,
+          144,
+          36
+        ],
+        "loc.menu.labels": [
+          1161,
+          198,
+          34,
+          34
+        ]
+      },
+      "raw": "c3eb3f69c50a1897de9338c59d0542f50d9a2f6b7aa26927e0ffac6eb7aa7d06"
+    },
+    "loc-overview/tree": {
+      "file": "desktop/loc-overview/tree.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "loc.tree.first": [
+          281,
+          211,
+          291,
+          30
+        ]
+      },
+      "raw": "c9e3c44778e0ee750e74fff4a5debddfebce41689d693564b16fb6d62d6682db"
+    },
+    "map-place/form": {
+      "file": "desktop/map-place/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.pick-map": [
+          289,
+          457,
+          99,
+          30
+        ]
+      },
+      "raw": "61a9444f50e8142813ce91bd6c4c1766ee9a240877f33d1c84dbd49ba0412ca0"
+    },
+    "map-place/import": {
+      "file": "desktop/map-place/import.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.import.template": [
+          289,
+          495,
+          227,
+          36
+        ]
+      },
+      "raw": "beee295ef4d5f2f6e0415bdd791b70f583a719fb287375005f74431c3ff01b19"
+    },
+    "map-place/location": {
+      "file": "desktop/map-place/location.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "loc.form.pick-map": [
+          16,
+          586,
+          99,
+          30
+        ],
+        "loc.form.my-position": [
+          125,
+          586,
+          118,
+          30
+        ]
+      },
+      "raw": "4bf3769d2f1eb4de19c3c0b5dda03181eb1f5e2643dcd8a93f316e3ee1476abd"
+    },
+    "map-place/pick": {
+      "file": "desktop/map-place/pick.webp",
+      "w": 780,
+      "h": 578,
+      "scale": 1,
+      "boxes": {
+        "map.pick.canvas": [
+          16,
+          94,
+          748,
+          420
+        ],
+        "map.pick.save": [
+          619,
+          526,
+          145,
+          36
+        ]
+      },
+      "raw": "b4a26ca86ef71bac3d374861a2444e618617d965e75a43fbab150f1a293c8f58"
+    },
+    "map-place/save": {
+      "file": "desktop/map-place/save.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "asset.form.save": [
+          1133,
+          98,
+          127,
+          36
+        ]
+      },
+      "raw": "efcee342a6cc4fd962eaf1489b75e172171b178c59dd08343810d5c990fc6449"
+    },
+    "map-view/assets": {
+      "file": "desktop/map-view/assets.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "shell.nav": [
+          0,
+          56,
+          248,
+          744
+        ],
+        "map.site": [
+          281,
+          211,
+          302,
+          30
+        ],
+        "map.colour": [
+          281,
+          275,
+          302,
+          32
+        ],
+        "map.list": [
+          281,
+          361,
+          302,
+          439
+        ]
+      },
+      "raw": "26aa4ed630c8fd4fdc7e6bbd565eb52a8c6966bb7d3b9e90edce274a35a602fc"
+    },
+    "map-view/permits": {
+      "file": "desktop/map-view/permits.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "map.tabs": [
+          281,
+          141,
+          302,
+          36
+        ]
+      },
+      "raw": "e8bfa696158c022ec369b312bb87a5944b15f2cddfcc9a4ba03c764c2670878f"
+    },
+    "map-view/work": {
+      "file": "desktop/map-view/work.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "map.tabs": [
+          281,
+          141,
+          302,
+          36
+        ]
+      },
+      "raw": "f948251a6fa6a859f6bd41ccb2a9b1c741d22877378910d8e206fdb546f1edd9"
+    },
+    "permit-board/board": {
+      "file": "desktop/permit-board/board.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.board.columns": [
+          268,
+          204,
+          992,
+          504
+        ],
+        "permit.board.list": [
+          1135,
+          76,
+          125,
+          36
+        ]
+      },
+      "raw": "52b0032edd7f0152d11dc3a541c748e769e615309a32ae67b4ea2ad9e3040df9"
+    },
+    "permit-board/list": {
+      "file": "desktop/permit-board/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.list.board": [
+          1163,
+          76,
+          97,
+          36
+        ]
+      },
+      "raw": "c0362f683054cc68f726c4955924cbe00aeaac53e7b2b74b74463569b3acecc8"
+    },
+    "permit-issue/approved": {
+      "file": "desktop/permit-issue/approved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.gas": [
+          1002,
+          98,
+          158,
+          36
+        ],
+        "permit.page.issue": [
+          780,
+          98,
+          74,
+          36
+        ]
+      },
+      "raw": "ab59fec0409641ef9ecc764f2aa71c51515fa315cf080b2450b35b72e41286cd"
+    },
+    "permit-issue/issue": {
+      "file": "desktop/permit-issue/issue.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "permit.dialog.questions": [
+          16,
+          60,
+          588,
+          145
+        ]
+      },
+      "raw": "4762643055b4ca4729709f72e9433a463f072fe8dec043783d362f9bd8836b3a"
+    },
+    "permit-issue/page": {
+      "file": "desktop/permit-issue/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.approve": [
+          762,
+          98,
+          92,
+          36
+        ]
+      },
+      "raw": "a9002a0a3869f4d3da76c05844a7b66bedf4d49878c8f795d29aa6d4cb018f47"
+    },
+    "permit-issue/sign": {
+      "file": "desktop/permit-issue/sign.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "permit.dialog.save": [
+          530,
+          668,
+          74,
+          36
+        ]
+      },
+      "raw": "79572e480c8ddd2998cb079312c953e95f8c3649ccf0f0c020c6dad0c7f68d32"
+    },
+    "permit-overview/list": {
+      "file": "desktop/permit-overview/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.list.first": [
+          279,
+          291,
+          100,
+          22
+        ],
+        "permit.list.filters": [
+          269,
+          153,
+          990,
+          68
+        ],
+        "permit.list.board": [
+          1163,
+          76,
+          97,
+          36
+        ]
+      },
+      "raw": "8022db34e512b5dfe4de009bf45d691cf995d5a54c12a99332c2f9f6fdca166e"
+    },
+    "permit-print/page": {
+      "file": "desktop/permit-print/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.print": [
+          1170,
+          98,
+          90,
+          36
+        ]
+      },
+      "raw": "c727012fee3a668f457d7453ab2553da842ec45afa53065f1d15f2ed0791d488"
+    },
+    "permit-print/sheet": {
+      "file": "desktop/permit-print/sheet.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.print.page": [
+          160,
+          0,
+          960,
+          800
+        ]
+      },
+      "raw": "907a5c3362126353b5f8f5f1beef01de39291169f3854f58195f89abe4892642"
+    },
+    "permit-request/filled": {
+      "file": "desktop/permit-request/filled.webp",
+      "w": 440,
+      "h": 620,
+      "scale": 1,
+      "boxes": {
+        "permit.request.type": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "permit.request.description": [
+          16,
+          152,
+          408,
+          57
+        ],
+        "permit.request.holder": [
+          16,
+          310,
+          408,
+          36
+        ],
+        "permit.request.save": [
+          287,
+          567,
+          137,
+          36
+        ]
+      },
+      "raw": "08968caa36334ca781484161762a6a59b5645248a870384d74a7da0f6248c823"
+    },
+    "permit-request/sent": {
+      "file": "desktop/permit-request/sent.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.safety.permits": [
+          268,
+          419,
+          992,
+          189
+        ]
+      },
+      "raw": "ba79f7dabe52dda7c88744d65f8df2265698bb0d224d387217c1f57ce17255ad"
+    },
+    "permit-request/tab": {
+      "file": "desktop/permit-request/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.safety": [
+          827,
+          238,
+          101,
+          38
+        ],
+        "wo.safety.request-permit": [
+          289,
+          482,
+          135,
+          30
+        ]
+      },
+      "raw": "267cbb8a1153c50ffa6a8210c6cc45577c66faf835f64371d384715d4a0d5592"
+    },
+    "permit-suspend/close": {
+      "file": "desktop/permit-suspend/close.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.close": [
+          918,
+          98,
+          74,
+          36
+        ]
+      },
+      "raw": "33a1f437773381b9531ac47b9edc23bba212f654364a76705b18055ed26f3519"
+    },
+    "permit-suspend/closing": {
+      "file": "desktop/permit-suspend/closing.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "permit.dialog.save": [
+          530,
+          668,
+          74,
+          36
+        ]
+      },
+      "raw": "4d143869f3fb3cc60b909b8b6bae5046ea8154653b7dbc3ac4aab214eb9ecef8"
+    },
+    "permit-suspend/handback": {
+      "file": "desktop/permit-suspend/handback.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "permit.dialog.hand-back": [
+          16,
+          206,
+          588,
+          36
+        ]
+      },
+      "raw": "b101fe94ce40f906606ae49398c6385f2dfe88352981bc51f8a8d72193ee6b83"
+    },
+    "permit-suspend/page": {
+      "file": "desktop/permit-suspend/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.suspend": [
+          814,
+          98,
+          94,
+          36
+        ]
+      },
+      "raw": "521aa9386c04dfff03da52ecdf11d47927afc16d3f281f81985dc26e7999ae71"
+    },
+    "permit-suspend/suspend": {
+      "file": "desktop/permit-suspend/suspend.webp",
+      "w": 440,
+      "h": 260,
+      "scale": 1,
+      "boxes": {
+        "permit.dialog.reason": [
+          16,
+          138,
+          408,
+          57
+        ],
+        "permit.dialog.save": [
+          330,
+          207,
+          94,
+          36
+        ]
+      },
+      "raw": "748f594dcd4279af6af0affeca030c14f19a787f6f8765d13db2f7eb7c891937"
+    },
+    "permit-suspend/suspended": {
+      "file": "desktop/permit-suspend/suspended.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "permit.page.issue": [
+          813,
+          98,
+          95,
+          36
+        ]
+      },
+      "raw": "240f7dd1220018535fa51cebd47e7608f229b4071be8bb3c11588a309fc5bbcb"
+    },
+    "plan-availability/filled": {
+      "file": "desktop/plan-availability/filled.webp",
+      "w": 620,
+      "h": 658,
+      "scale": 1,
+      "boxes": {
+        "plan.availability.type": [
+          16,
+          82,
+          588,
+          36
+        ],
+        "plan.availability.employee": [
+          16,
+          206,
+          588,
+          36
+        ],
+        "plan.availability.from": [
+          16,
+          280,
+          286,
+          36
+        ]
+      },
+      "raw": "de83c84c77ce93dbcd3e0704e69b75078df9841f6e13799fbe9a6c911c739060"
+    },
+    "plan-availability/page": {
+      "file": "desktop/plan-availability/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.availability.add": [
+          1021,
+          76,
+          239,
+          36
+        ]
+      },
+      "raw": "5d4ff405b41f8c1b9e0677d47a099c7a281679b531661f1214c2166c6c463593"
+    },
+    "plan-availability/ready": {
+      "file": "desktop/plan-availability/ready.webp",
+      "w": 620,
+      "h": 658,
+      "scale": 1,
+      "boxes": {
+        "plan.availability.save": [
+          534,
+          605,
+          70,
+          36
+        ]
+      },
+      "raw": "de83c84c77ce93dbcd3e0704e69b75078df9841f6e13799fbe9a6c911c739060"
+    },
+    "plan-availability/saved": {
+      "file": "desktop/plan-availability/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "2425c4268486d264b7fd999e937ea4979c9645b15795a7ada31c4ceed1b8249c"
+    },
+    "plan-availability/types": {
+      "file": "desktop/plan-availability/types.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "settings.lookup.new": [
+          1077,
+          345,
+          166,
+          30
+        ]
+      },
+      "raw": "0ef4398ee14ee3b7364a7a73d73599ef17505af081502cf0034b2a827bd84882"
+    },
+    "plan-board/board": {
+      "file": "desktop/plan-board/board.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.week": [
+          645,
+          192,
+          127,
+          30
+        ],
+        "plan.board.trade": [
+          513,
+          262,
+          160,
+          30
+        ],
+        "plan.board.jobs": [
+          1000,
+          352,
+          260,
+          448
+        ]
+      },
+      "raw": "31c14f363b53fa9e062b33bef52972233c7d102912b30a0574696ece6cd89060"
+    },
+    "plan-board/people": {
+      "file": "desktop/plan-board/people.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.first-person": [
+          268,
+          56,
+          180,
+          744
+        ],
+        "plan.board.away": [
+          420,
+          391,
+          18,
+          18
+        ]
+      },
+      "raw": "8742ec5c735c0cf84b80aaadb36a41f90e0e9612a18d9a6074c12c1ce14681fd"
+    },
+    "plan-board/trays": {
+      "file": "desktop/plan-board/trays.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.first-job": [
+          1011,
+          378,
+          238,
+          44
+        ]
+      },
+      "raw": "a4fcbdd56689be88693922350c63bf8787e9ce40c5057fdb39416f855e66a155"
+    },
+    "plan-crew/grouped": {
+      "file": "desktop/plan-crew/grouped.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.group-team": [
+          1049,
+          276,
+          123,
+          16
+        ]
+      },
+      "raw": "5c165c1cdfa32b5306f812ddabc18ea6c9e0c1b2a84bea19f5087edfce44dea0"
+    },
+    "plan-crew/team": {
+      "file": "desktop/plan-crew/team.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.first-team": [
+          268,
+          589,
+          180,
+          24
+        ]
+      },
+      "raw": "e1d3410a496db17b9e98c55700df3dc3602ba29de9a77b10ee3017b78cdc11b2"
+    },
+    "plan-crew/trays": {
+      "file": "desktop/plan-crew/trays.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.board.first-job": [
+          1011,
+          378,
+          238,
+          44
+        ]
+      },
+      "raw": "e1d3410a496db17b9e98c55700df3dc3602ba29de9a77b10ee3017b78cdc11b2"
+    },
+    "plan-map/area": {
+      "file": "desktop/plan-map/area.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "map.area": [
+          281,
+          600,
+          302,
+          200
+        ]
+      },
+      "raw": "ec02b1de71a0d4eab38badd044f85ddb0ccb1370ef2030072045bd1133d763ab"
+    },
+    "plan-map/given": {
+      "file": "desktop/plan-map/given.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "map.give-person": [
+          451,
+          623,
+          121,
+          30
+        ],
+        "map.give-crew": [
+          462,
+          663,
+          110,
+          30
+        ]
+      },
+      "raw": "15b50441b90a0e59fb953a537d72b8757e7149985bbb970dc7f41f19d9a7c100"
+    },
+    "plan-map/work": {
+      "file": "desktop/plan-map/work.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "map.tabs": [
+          281,
+          141,
+          302,
+          36
+        ],
+        "map.select-area": [
+          448,
+          524,
+          135,
+          22
+        ],
+        "map.canvas": [
+          620,
+          128,
+          640,
+          652
+        ]
+      },
+      "raw": "4b8ae7c36a1803282c056d52060324e006990a05798ec7559d905b2fe1804f19"
+    },
+    "plan-timesheet/day": {
+      "file": "desktop/plan-timesheet/day.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.timesheet.tabs": [
+          268,
+          152,
+          992,
+          36
+        ],
+        "plan.timesheet.me": [
+          281,
+          213,
+          220,
+          30
+        ],
+        "plan.timesheet.first": [
+          1161,
+          312,
+          28,
+          28
+        ],
+        "plan.timesheet.add": [
+          651,
+          441,
+          87,
+          30
+        ]
+      },
+      "raw": "fc606d4eb995b2d846acbb40271fa8f2e76b502ae19d133e311a1880c98fb248"
+    },
+    "plan-timesheet/edit": {
+      "file": "desktop/plan-timesheet/edit.webp",
+      "w": 440,
+      "h": 260,
+      "scale": 1,
+      "boxes": {
+        "plan.timesheet.hours": [
+          16,
+          82,
+          196,
+          36
+        ],
+        "plan.timesheet.save": [
+          354,
+          208,
+          70,
+          36
+        ]
+      },
+      "raw": "8cd8770f48b8858f8fad31231f211f29a39dc1202a0570ae9b2509512f7a0fb6"
+    },
+    "plan-timesheet/week": {
+      "file": "desktop/plan-timesheet/week.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "plan.timesheet.tabs": [
+          268,
+          152,
+          992,
+          36
+        ]
+      },
+      "raw": "550ab1400de3187906513416ad9d692cf007ce02117840853e635e4605b4c045"
+    },
+    "pm-calendars/form": {
+      "file": "desktop/pm-calendars/form.webp",
+      "w": 620,
+      "h": 346,
+      "scale": 1,
+      "boxes": {
+        "pm.calendars.code": [
+          16,
+          82,
+          185,
+          36
+        ],
+        "pm.calendars.dates": [
+          16,
+          184,
+          588,
+          58
+        ],
+        "pm.calendars.save": [
+          534,
+          294,
+          70,
+          36
+        ]
+      },
+      "raw": "747cccf43aadb8b8db3ea5ec9c1c811bb28b7caad9363396aee658600776c511"
+    },
+    "pm-calendars/list": {
+      "file": "desktop/pm-calendars/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.calendars.new": [
+          1115,
+          233,
+          128,
+          30
+        ]
+      },
+      "raw": "8636d0582370fc581d5b50f658fd2772a0960ea547e0653a256707db6b2a20bf"
+    },
+    "pm-calendars/saved": {
+      "file": "desktop/pm-calendars/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.calendars.first": [
+          279,
+          327,
+          87,
+          21
+        ]
+      },
+      "raw": "4cefda97aa056d68135f8113e76b79ca3c5801cbfb7ea83c9b267115aa30342c"
+    },
+    "pm-forecast/forecast": {
+      "file": "desktop/pm-forecast/forecast.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.forecast.range": [
+          268,
+          208,
+          992,
+          99
+        ],
+        "pm.forecast.chart": [
+          268,
+          323,
+          992,
+          477
+        ]
+      },
+      "raw": "c09a35f2769ea49e4abc7de95cd4a3422cf50006ee005d311486842e5c59e10b"
+    },
+    "pm-generate/preview": {
+      "file": "desktop/pm-generate/preview.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.generate.until": [
+          289,
+          320,
+          200,
+          36
+        ],
+        "pm.generate.list": [
+          268,
+          393,
+          992,
+          407
+        ],
+        "pm.generate.create": [
+          850,
+          320,
+          213,
+          36
+        ]
+      },
+      "raw": "433ce99ac9b97ada01dc920d146d0878803b6632519ab69011494070f4541954"
+    },
+    "pm-groups/form": {
+      "file": "desktop/pm-groups/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.code": [
+          289,
+          197,
+          194,
+          36
+        ]
+      },
+      "raw": "c4f562b100591bd2bce7b6d8091f4214b3257ab9607e76374c368bf5bf3b7071"
+    },
+    "pm-groups/ready": {
+      "file": "desktop/pm-groups/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "f44aa715bd793e9ef1db981c40f899a19f62883713a9cccb87236f8fc8ada1be"
+    },
+    "pm-groups/target": {
+      "file": "desktop/pm-groups/target.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.assets": [
+          268,
+          226,
+          655,
+          432
+        ],
+        "pm.form.group": [
+          289,
+          382,
+          495,
+          36
+        ],
+        "pm.form.multi-mode": [
+          800,
+          386,
+          102,
+          32
+        ]
+      },
+      "raw": "287e349ada088d36faaad285048fb1e23c1f4c638b061f65fc1fb26c3046b631"
+    },
+    "pm-groups/when": {
+      "file": "desktop/pm-groups/when.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.every": [
+          289,
+          756,
+          194,
+          36
+        ]
+      },
+      "raw": "88dac75cefeb695fc5a3b157882d11e5196d501e2abb26256f35a84ff1753517"
+    },
+    "pm-meter/asset": {
+      "file": "desktop/pm-meter/asset.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.asset": [
+          289,
+          756,
+          298,
+          36
+        ]
+      },
+      "raw": "cb8826db02daee1f0a21b8064b9d4aa2e564b44b694df332d6c1f3230e6cc7d2"
+    },
+    "pm-meter/form": {
+      "file": "desktop/pm-meter/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.code": [
+          289,
+          197,
+          194,
+          36
+        ]
+      },
+      "raw": "3f72542da74b95cbb630f56e65520a663fc40b0c11e627daf663f9ac7a2a68bb"
+    },
+    "pm-meter/meter": {
+      "file": "desktop/pm-meter/meter.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.meter": [
+          289,
+          577,
+          298,
+          36
+        ],
+        "pm.form.next-reading": [
+          499,
+          647,
+          193,
+          36
+        ]
+      },
+      "raw": "fdb2418682cb8baf74a641bf3213fcea9f39a947d7f1c2c0556334c4a2170367"
+    },
+    "pm-meter/meters": {
+      "file": "desktop/pm-meter/meters.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.meters.first": [
+          279,
+          312,
+          74,
+          18
+        ]
+      },
+      "raw": "ecb46b204ede44a72ce8771e5474f6e2cd75d53f2ce48e873bb9460e6fd4cd1e"
+    },
+    "pm-meter/ready": {
+      "file": "desktop/pm-meter/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "74cbfdf499faeb60c3144de5b3ec30bc4915e2b3f8a234c9b2444d6e56e1a29f"
+    },
+    "pm-meter/type": {
+      "file": "desktop/pm-meter/type.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.type-meter": [
+          603,
+          357,
+          299,
+          85
+        ]
+      },
+      "raw": "039ce45656e0a32c7d06d635844bcdaeb2b2d8fd7128c2d32f6e2aaf60106053"
+    },
+    "pm-overview/generate": {
+      "file": "desktop/pm-overview/generate.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.generate.list": [
+          268,
+          393,
+          992,
+          218
+        ]
+      },
+      "raw": "6841a0c21aa1b30b1246de13d197bc25c5345b155ada2c26f46e0860265a667b"
+    },
+    "pm-overview/schedules": {
+      "file": "desktop/pm-overview/schedules.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.tabs": [
+          268,
+          152,
+          992,
+          36
+        ],
+        "pm.schedules.first": [
+          323,
+          435,
+          66,
+          22
+        ]
+      },
+      "raw": "a0557631f3ead5527ea656002eb2e899e802186d505e787cab3a4fca8153d559"
+    },
+    "pm-overview/tasks": {
+      "file": "desktop/pm-overview/tasks.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.tasks.first": [
+          279,
+          327,
+          135,
+          21
+        ]
+      },
+      "raw": "8d8db0777467ae635207ce000fe3c7bd20ff64f781a006db4b0062150742018b"
+    },
+    "pm-points/form": {
+      "file": "desktop/pm-points/form.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "pm.points.code": [
+          16,
+          82,
+          239,
+          36
+        ],
+        "pm.points.limits": [
+          16,
+          207,
+          748,
+          77
+        ]
+      },
+      "raw": "9b64132973e3503e06eddbdd03759622f52fd0d20c2315d37da291faf7d775ff"
+    },
+    "pm-points/meters": {
+      "file": "desktop/pm-points/meters.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.meters.log": [
+          1147,
+          311,
+          102,
+          22
+        ]
+      },
+      "raw": "ecb46b204ede44a72ce8771e5474f6e2cd75d53f2ce48e873bb9460e6fd4cd1e"
+    },
+    "pm-points/points": {
+      "file": "desktop/pm-points/points.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.points.new": [
+          1055,
+          233,
+          188,
+          30
+        ]
+      },
+      "raw": "ba04edad989e9fd6cfc1bbe677e639da16c1c2a5d6e78d6d92bae12c652edc5b"
+    },
+    "pm-points/reading": {
+      "file": "desktop/pm-points/reading.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.meters.reading": [
+          856,
+          122,
+          196,
+          36
+        ],
+        "pm.meters.confirm": [
+          856,
+          236,
+          408,
+          36
+        ]
+      },
+      "raw": "e52673fed4f4bb70a4116c5ed0186d9e928d42633a2d797dfad6f867f648e473"
+    },
+    "pm-points/ready": {
+      "file": "desktop/pm-points/ready.webp",
+      "w": 780,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "pm.points.save": [
+          694,
+          668,
+          70,
+          36
+        ]
+      },
+      "raw": "1b13cbf8944827953647336320182012b3bb91a42d64c721910a25a547a3ad5e"
+    },
+    "pm-review/review": {
+      "file": "desktop/pm-review/review.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.review.show": [
+          511,
+          302,
+          240,
+          36
+        ],
+        "pm.review.first": [
+          291,
+          482,
+          160,
+          22
+        ]
+      },
+      "raw": "bea9d395826c08500597112a2893a8806da9cde2e3e38e170eb7b45250a112f0"
+    },
+    "pm-template/form": {
+      "file": "desktop/pm-template/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.template.code": [
+          289,
+          197,
+          194,
+          36
+        ],
+        "pm.template.title": [
+          289,
+          359,
+          613,
+          36
+        ],
+        "pm.template.trade": [
+          708,
+          499,
+          194,
+          36
+        ]
+      },
+      "raw": "64de2d7a0854b35a6caa1c4d65c96924f06157530fa5eaa8a63497141b4606b0"
+    },
+    "pm-template/list": {
+      "file": "desktop/pm-template/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.tasks.new": [
+          1114,
+          233,
+          129,
+          30
+        ]
+      },
+      "raw": "17702171efc1b8b25aa7b39fc5e5e86ec183efc5d8f8e2bda26522808eec4102"
+    },
+    "pm-template/parts": {
+      "file": "desktop/pm-template/parts.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.template.parts": [
+          268,
+          477,
+          655,
+          129
+        ]
+      },
+      "raw": "912d34cb2e3c681cef8bdbf470f45e2c0abf07a2aff0142242b49bed47c30833"
+    },
+    "pm-template/ready": {
+      "file": "desktop/pm-template/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.template.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "64de2d7a0854b35a6caa1c4d65c96924f06157530fa5eaa8a63497141b4606b0"
+    },
+    "pm-template/steps": {
+      "file": "desktop/pm-template/steps.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.template.add-step": [
+          802,
+          400,
+          100,
+          36
+        ]
+      },
+      "raw": "912d34cb2e3c681cef8bdbf470f45e2c0abf07a2aff0142242b49bed47c30833"
+    },
+    "pm-time/asset": {
+      "file": "desktop/pm-time/asset.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.asset": [
+          289,
+          756,
+          298,
+          36
+        ]
+      },
+      "raw": "a039c989c49163cb7f55c27c8e2fc95aa89a6cd39844f1f2f7a83150fd3072ad"
+    },
+    "pm-time/form": {
+      "file": "desktop/pm-time/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.code": [
+          289,
+          197,
+          194,
+          36
+        ],
+        "pm.form.template": [
+          289,
+          340,
+          194,
+          36
+        ]
+      },
+      "raw": "a4a137cb2b67790705cb2e8028f55a917029d7178b25b519ce78e9dcec61bb06"
+    },
+    "pm-time/ready": {
+      "file": "desktop/pm-time/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "677c77110c9a6fce800637202fbb4946e3930197d19037eef3906b6051404426"
+    },
+    "pm-time/when": {
+      "file": "desktop/pm-time/when.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.every": [
+          289,
+          682,
+          194,
+          36
+        ],
+        "pm.form.basis": [
+          708,
+          682,
+          194,
+          36
+        ],
+        "pm.form.lead-days": [
+          708,
+          773,
+          194,
+          27
+        ]
+      },
+      "raw": "ab3eefc372b47741307c1bf3844b99898975c5f2a315b48a5c3ecb282ba1ff50"
+    },
+    "pur-approve/mine": {
+      "file": "desktop/pur-approve/mine.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "appr.list.first": [
+          279,
+          265,
+          65,
+          18
+        ],
+        "appr.list.approve": [
+          1059,
+          269,
+          97,
+          30
+        ]
+      },
+      "raw": "65403bfd5d2f27566059de674fcc421b6bf03dbf5403147777d73fbc2b1f860b"
+    },
+    "pur-approve/order": {
+      "file": "desktop/pur-approve/order.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.order.approve": [
+          1004,
+          98,
+          112,
+          36
+        ]
+      },
+      "raw": "0be4e0987f3fb4ca382b2f0cba1e2f023bd58f90db1ddccf8c2f4dee71a59b0f"
+    },
+    "pur-approve/request": {
+      "file": "desktop/pur-approve/request.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.request.approve": [
+          992,
+          98,
+          112,
+          36
+        ]
+      },
+      "raw": "cc3d5d4e16eec5fc5739c7427866e4a3f9456b8f87ae4bb6083b924334f72228"
+    },
+    "pur-overview/orders": {
+      "file": "desktop/pur-overview/orders.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.orders.first": [
+          279,
+          434,
+          64,
+          18
+        ]
+      },
+      "raw": "b3cbe77f63763d484ea3ec4eed0bc88c6008fcf77ce2ab5837d7597fe32a6c4f"
+    },
+    "pur-overview/requests": {
+      "file": "desktop/pur-overview/requests.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.tabs": [
+          268,
+          152,
+          992,
+          36
+        ],
+        "pur.requests.first": [
+          279,
+          392,
+          64,
+          18
+        ]
+      },
+      "raw": "9bedfba09275126c9bffcc2e91567dc972fb0b5bf1cff4ecddf6e40a86daec80"
+    },
+    "pur-proposal/proposal": {
+      "file": "desktop/pur-proposal/proposal.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.proposal.tick": [
+          279,
+          379,
+          20,
+          20
+        ],
+        "pur.proposal.order": [
+          1060,
+          220,
+          187,
+          36
+        ]
+      },
+      "raw": "de71be534a4180deb94074ebaf3267ea5dbc8be6ab54ca6d568e2066d008fd90"
+    },
+    "pur-proposal/supplier": {
+      "file": "desktop/pur-proposal/supplier.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.proposal.qty": [
+          817,
+          374,
+          110,
+          30
+        ],
+        "pur.proposal.first": [
+          947,
+          374,
+          210,
+          30
+        ]
+      },
+      "raw": "772ec291e232375dc67a2a1f6cffd798d41fcef9017247ff3574e3c65717e232"
+    },
+    "pur-request/form": {
+      "file": "desktop/pur-request/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.request.site": [
+          289,
+          197,
+          306,
+          36
+        ],
+        "pur.request.line-part": [
+          315,
+          494,
+          230,
+          36
+        ],
+        "pur.request.line-qty": [
+          846,
+          494,
+          70,
+          36
+        ],
+        "pur.request.add-line": [
+          1148,
+          411,
+          95,
+          30
+        ],
+        "pur.request.save": [
+          1155,
+          98,
+          105,
+          36
+        ]
+      },
+      "raw": "77cac5355129361323cceda885dd9f38b64578d0cff36059419b245f7d7cb8b8"
+    },
+    "pur-request/list": {
+      "file": "desktop/pur-request/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.new-request": [
+          921,
+          76,
+          140,
+          36
+        ]
+      },
+      "raw": "5d2fba5205ca126e081c9412c15299dbf7dd44a2d427c80667c7ffe5e9918f5e"
+    },
+    "pur-request/saved": {
+      "file": "desktop/pur-request/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pur.request.submit": [
+          1030,
+          98,
+          186,
+          36
+        ]
+      },
+      "raw": "662744c5deef1ce71fafe88ddade8c0cb02808926277cca44542cbf5acd27a28"
+    },
+    "req-follow/list": {
+      "file": "desktop/req-follow/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.list.first": [
+          279,
+          412,
+          105,
+          22
+        ]
+      },
+      "raw": "35b9a5c2515b476409b0bbc790480a1226dee5ebf694efcd3486eb6d1d593bf4"
+    },
+    "req-follow/open": {
+      "file": "desktop/req-follow/open.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.page.work-order": [
+          693,
+          559,
+          554,
+          22
+        ]
+      },
+      "raw": "72aafe5e401a575712b3d13b9668ed6baa122ec673d2f900e2825ec9051ff125"
+    },
+    "req-follow/reply": {
+      "file": "desktop/req-follow/reply.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.loop.comment": [
+          676,
+          756,
+          487,
+          36
+        ],
+        "req.loop.send": [
+          1173,
+          756,
+          91,
+          36
+        ]
+      },
+      "raw": "c327df300cacb603fc777df5e55e99da5d21ecc6b377a79c30b867715e6656a1"
+    },
+    "req-follow/sent": {
+      "file": "desktop/req-follow/sent.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.loop.list": [
+          676,
+          498,
+          588,
+          211
+        ]
+      },
+      "raw": "5d442d11cffbb0445ee8f8ffd1fe0e63778577d63438727107988265494bec36"
+    },
+    "req-follow/thread": {
+      "file": "desktop/req-follow/thread.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.loop.list": [
+          676,
+          653,
+          588,
+          139
+        ]
+      },
+      "raw": "82d64ea2d254becde6731b1e433d441e99ca66991e66276162c5d99051f8e7da"
+    },
+    "req-overview/list": {
+      "file": "desktop/req-overview/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.list.new": [
+          1113,
+          76,
+          147,
+          36
+        ],
+        "req.list.first": [
+          279,
+          412,
+          105,
+          22
+        ]
+      },
+      "raw": "2509b1c9f9b663f6be8a6ee193bddd26e33ad9e64b48d484d07d243fe9dbea75"
+    },
+    "req-overview/open": {
+      "file": "desktop/req-overview/open.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.page.approve": [
+          676,
+          573,
+          245,
+          36
+        ],
+        "req.page.reject": [
+          937,
+          573,
+          99,
+          36
+        ]
+      },
+      "raw": "ef10dc36d8947c2c9655e998f3b214df7ac05d3994572795b4109c632b0bf19c"
+    },
+    "req-review/approve": {
+      "file": "desktop/req-review/approve.webp",
+      "w": 620,
+      "h": 408,
+      "scale": 1,
+      "boxes": {
+        "req.approve.priority": [
+          16,
+          82,
+          185,
+          36
+        ],
+        "req.approve.save": [
+          379,
+          355,
+          225,
+          36
+        ]
+      },
+      "raw": "d96efc9f53b0547e117079813919408328ade89db13d564e46c231ee11aa1453"
+    },
+    "req-review/done": {
+      "file": "desktop/req-review/done.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.page.work-order": [
+          693,
+          559,
+          554,
+          22
+        ]
+      },
+      "raw": "7554e7085bb3f902d12ba1ed015e3760a6c9fc5fd279b1a0e13d0a71cc5e7a8c"
+    },
+    "req-review/list": {
+      "file": "desktop/req-review/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.list.first": [
+          279,
+          412,
+          105,
+          22
+        ]
+      },
+      "raw": "1ceeb0781bd83212771082722448fa360b40e727643b7ecd2636ffb5864d4d77"
+    },
+    "req-review/open": {
+      "file": "desktop/req-review/open.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.page.approve": [
+          676,
+          535,
+          245,
+          36
+        ],
+        "req.page.reject": [
+          937,
+          535,
+          99,
+          36
+        ]
+      },
+      "raw": "a42728de5c7648637cc7f521cd97deff4943d1076053a72a6436a3fc99c7856c"
+    },
+    "req-submit/filled": {
+      "file": "desktop/req-submit/filled.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "req.form.asset": [
+          16,
+          419,
+          286,
+          36
+        ],
+        "req.form.down": [
+          16,
+          674,
+          20,
+          20
+        ]
+      },
+      "raw": "0a1fc8654b98ba45a57c1e9cae5744b4ceafe2292c8c44f7ea6bbe59f1bd4964"
+    },
+    "req-submit/form": {
+      "file": "desktop/req-submit/form.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "req.form.type": [
+          16,
+          82,
+          588,
+          36
+        ],
+        "req.form.what": [
+          16,
+          155,
+          588,
+          36
+        ]
+      },
+      "raw": "951d9b397ef952e97c7fa3416e48bd872c64ef5dee5d0646d741284f1a859c5a"
+    },
+    "req-submit/informed": {
+      "file": "desktop/req-submit/informed.webp",
+      "w": 620,
+      "h": 720,
+      "scale": 1,
+      "boxes": {
+        "req.form.keep-informed": [
+          29,
+          566,
+          540,
+          22
+        ],
+        "req.form.submit": [
+          477,
+          668,
+          127,
+          36
+        ]
+      },
+      "raw": "97cedcd53d367e37d9f14a62a4fba4a93b36f832d5db437a6813b82138c44f6d"
+    },
+    "req-submit/list": {
+      "file": "desktop/req-submit/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "req.list.new": [
+          1113,
+          76,
+          147,
+          36
+        ]
+      },
+      "raw": "1017ed958b9bde5705489201177a34a29fabe2de0f192165a60934e212026c5e"
     },
     "start-admin/bar": {
       "file": "desktop/start-admin/bar.webp",
@@ -140,7 +4617,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "74312816958861942370aa7fed46c09492483cf2369747dc3e4cb669029093a3"
+      "raw": "af0550173990f92e09fd1ff080d6b016807014e0e926fb89e976972dc0e432f8"
     },
     "start-engineer/bar": {
       "file": "desktop/start-engineer/bar.webp",
@@ -163,7 +4640,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "ad348a0c4939e3bc01d31afb53a26becc38c96a1489c6286deabd84fa74a54c6"
+      "raw": "2231187889be9b4e20cfaf452b3ce1a629d4bd23708d30536d7356b8615e91be"
     },
     "start-engineer/orders": {
       "file": "desktop/start-engineer/orders.webp",
@@ -171,7 +4648,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "bab34c6a41faa7111580f41f6c1cc4fa84a1ac43225d1237b743b0e857c41360"
+      "raw": "5c08f68d6282ce12122cd6c02ff95c9f03d0ccde2b905b6db86320c33ed86a8e"
     },
     "start-engineer/planning": {
       "file": "desktop/start-engineer/planning.webp",
@@ -179,7 +4656,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "d8762fa37c8c02b4cdc1203aae88ab86bc81b761690cca488553a6fefd900957"
+      "raw": "58629c2ff079c724cc308529b63c58271ad935601c4698ace1896a204ec69395"
     },
     "start-engineer/pm": {
       "file": "desktop/start-engineer/pm.webp",
@@ -218,7 +4695,7 @@
           34
         ]
       },
-      "raw": "6543882b9b11ca671ab5b1564bce2f634fb2b2af9fd120410ce82f8f3bbd692c"
+      "raw": "62a90b9febc87ddbcb787a4ba1184694d1cd25bf75e545f7ffa847de8ac236a7"
     },
     "start-storekeeper/counts": {
       "file": "desktop/start-storekeeper/counts.webp",
@@ -226,7 +4703,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "6543882b9b11ca671ab5b1564bce2f634fb2b2af9fd120410ce82f8f3bbd692c"
+      "raw": "62a90b9febc87ddbcb787a4ba1184694d1cd25bf75e545f7ffa847de8ac236a7"
     },
     "start-storekeeper/inventory": {
       "file": "desktop/start-storekeeper/inventory.webp",
@@ -235,13 +4712,13 @@
       "scale": 1,
       "boxes": {
         "inv.page.stock-movement": [
-          992,
+          664,
           76,
           166,
           36
         ]
       },
-      "raw": "6c69241c51e2f6accac40aff265ea88ed29b971217d34375a589b7fe6f604aac"
+      "raw": "c8cc6c0c4a1a46f76f3429cdbc5eaac4017107ce315b4ad834c7edd0345463f7"
     },
     "start-storekeeper/movement": {
       "file": "desktop/start-storekeeper/movement.webp",
@@ -250,13 +4727,13 @@
       "scale": 1,
       "boxes": {
         "inv.page.receive": [
-          949,
+          621,
           125,
           204,
           33
         ]
       },
-      "raw": "b8dc5a2769f2570d0c0194f4fbb64b6480f09f8456e4cc2069d66e505057e713"
+      "raw": "6b358045d1c0526397173bcd2ba255722491ba68719e151008de744cadaaa958"
     },
     "start-storekeeper/part": {
       "file": "desktop/start-storekeeper/part.webp",
@@ -264,7 +4741,7 @@
       "h": 800,
       "scale": 1,
       "boxes": {},
-      "raw": "9ff77807912c758af23605270330c23241adade5856686cf2d247f2458f5ad0f"
+      "raw": "6a27471265ea525ef94244b2eaef84a08153e586ac91a4bab4c98205e49edfce"
     },
     "start-technician/job": {
       "file": "phone/start-technician/job.webp",
@@ -1367,7 +5844,7 @@
           37
         ]
       },
-      "raw": "e00b37a8a873d5271608fb64849754c334ac5a5707992226f92fe23ca54f20ea"
+      "raw": "26cbbb5a6e37cb9810458cb5d2fe9769bd9840139bf427a4478839c6f07d3526"
     },
     "tech-map/jobs": {
       "file": "phone/tech-map/jobs.webp",
@@ -1397,7 +5874,7 @@
           36
         ]
       },
-      "raw": "136c183f2e3104206303d39397e7fab6cec3e578650453f7dbf05ea589d34bab"
+      "raw": "b35bfcaadffe7d37c8af0252c683bfb9c88fd0c5eb1f3df7523a966bc98a9794"
     },
     "tech-map/map": {
       "file": "phone/tech-map/map.webp",
@@ -1418,7 +5895,7 @@
           96
         ]
       },
-      "raw": "bc3714d7be6b7a0ffdf7e171beaab47981d49e7591c4afe88ed5e456e7c60944"
+      "raw": "86d9fd0ffc07adf3e687bed8caa59e95f198b98e591ec6e1b39277665032bbe1"
     },
     "tech-meter/place": {
       "file": "phone/tech-meter/place.webp",
@@ -1481,7 +5958,7 @@
           96
         ]
       },
-      "raw": "f9205d4f5bfcbe78395568e6f979f322bdbece698064c5cb9c60b60d22051d37"
+      "raw": "4b8396ba9fd9f43837890756a3497e6092524e91cc4a171894c0840596ac4084"
     },
     "tech-my-day/earlier": {
       "file": "phone/tech-my-day/earlier.webp",
@@ -1716,12 +6193,12 @@
       "boxes": {
         "tech.jobs.new": [
           24,
-          1288,
+          1287,
           672,
-          43
+          44
         ]
       },
-      "raw": "5ca4b74bc0b80494de669c0e58b9466834b51fb737e948426fb77514f377bba2"
+      "raw": "448de59434b0aef0fff704081e1d2f2b12e02189d1286d41652c5a59b685f73d"
     },
     "tech-offline/back": {
       "file": "phone/tech-offline/back.webp",
@@ -2328,7 +6805,7 @@
           72
         ]
       },
-      "raw": "44bd5a7b1e1127736b968797ab19a549d02bc9c747574496c0287368bdcf6df3"
+      "raw": "79d78192b8ff0869be83e867684a51ee6b4923878b3d2dd6891fcaa5455c911f"
     },
     "tech-sign-in/jobs": {
       "file": "phone/tech-sign-in/jobs.webp",
@@ -2677,6 +7154,1091 @@
         ]
       },
       "raw": "ca0806add9ad6a11ec292984a8293022c9ff386bc27b3c7a93750cbe867701dd"
+    },
+    "wg-create/form": {
+      "file": "desktop/wg-create/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.form.assets": [
+          268,
+          224,
+          655,
+          401
+        ],
+        "pm.form.multi-mode": [
+          800,
+          384,
+          102,
+          32
+        ]
+      },
+      "raw": "0767e894cb9b5925d39082b49aa2d5077d6280233393ddb4f7175f68004a7933"
+    },
+    "wg-create/list": {
+      "file": "desktop/wg-create/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wg.list.first": [
+          279,
+          262,
+          78,
+          22
+        ]
+      },
+      "raw": "d5be654c94ca1294f461795ade4c68656c5caa6ac5db91e284d950870a15bc53"
+    },
+    "wg-create/pm": {
+      "file": "desktop/wg-create/pm.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "pm.schedules.new": [
+          1089,
+          76,
+          171,
+          36
+        ]
+      },
+      "raw": "a0557631f3ead5527ea656002eb2e899e802186d505e787cab3a4fca8153d559"
+    },
+    "wg-track/comment": {
+      "file": "desktop/wg-track/comment.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wg.page.comment": [
+          964,
+          724,
+          194,
+          36
+        ]
+      },
+      "raw": "fa9b12740fd4a3cfe284533ab2277f6880abf991cfbb5f65feac54ab2a750ac9"
+    },
+    "wg-track/page": {
+      "file": "desktop/wg-track/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wg.page.progress": [
+          269,
+          231,
+          653,
+          232
+        ],
+        "wg.page.assign": [
+          911,
+          98,
+          81,
+          36
+        ],
+        "wg.page.report": [
+          1002,
+          98,
+          118,
+          36
+        ],
+        "wg.page.status": [
+          1130,
+          98,
+          130,
+          36
+        ],
+        "wg.page.due": [
+          964,
+          300,
+          195,
+          36
+        ]
+      },
+      "raw": "fa9b12740fd4a3cfe284533ab2277f6880abf991cfbb5f65feac54ab2a750ac9"
+    },
+    "wo-assign/actions": {
+      "file": "desktop/wo-assign/actions.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.page.edit": [
+          1084,
+          146,
+          171,
+          33
+        ]
+      },
+      "raw": "2517bfd735327f5b1809b0f87d4386b52b01bfced75b09bab9f6d0dd5f112a97"
+    },
+    "wo-assign/bulk": {
+      "file": "desktop/wo-assign/bulk.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "list.bulk": [
+          268,
+          341,
+          992,
+          52
+        ]
+      },
+      "raw": "1280c5d42184bea60de0b345e1a96d7470f75499f7270af423d75586062ff4f0"
+    },
+    "wo-assign/edit": {
+      "file": "desktop/wo-assign/edit.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.trade": [
+          708,
+          630,
+          194,
+          36
+        ],
+        "wo.form.assignees": [
+          977,
+          343,
+          227,
+          22
+        ],
+        "wo.form.team": [
+          964,
+          266,
+          275,
+          36
+        ]
+      },
+      "raw": "dbd02719cf589bc4c058c9da890cb3c58454fbd37dd8d33ba8e6d8b74b48227c"
+    },
+    "wo-assign/picked": {
+      "file": "desktop/wo-assign/picked.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.save": [
+          1133,
+          98,
+          127,
+          36
+        ]
+      },
+      "raw": "dbc3bfdbcd0f87434fd0b8ed49ae1869777264f3b479264c4e404d4847673b1d"
+    },
+    "wo-complete/done": {
+      "file": "desktop/wo-complete/done.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.close": [
+          1005,
+          98,
+          94,
+          36
+        ]
+      },
+      "raw": "f0f8205cb9f56ff7334db5e0fdd13afeae77cbdb8e35571288634462a27c97f6"
+    },
+    "wo-complete/page": {
+      "file": "desktop/wo-complete/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.complete": [
+          1096,
+          98,
+          120,
+          36
+        ]
+      },
+      "raw": "89e65f6e6a319fe33c0728c60a38f8513ac65da6a789fa20c91e270319ea2679"
+    },
+    "wo-complete/sheet": {
+      "file": "desktop/wo-complete/sheet.webp",
+      "w": 620,
+      "h": 662,
+      "scale": 1,
+      "boxes": {
+        "wo.complete.notes": [
+          16,
+          83,
+          588,
+          79
+        ],
+        "wo.complete.cause": [
+          16,
+          319,
+          286,
+          57
+        ]
+      },
+      "raw": "7a0e6940d5e5236a28ea509747d03207a09017fc5c1dc87b3e174659d0dc60fd"
+    },
+    "wo-complete/sheet-end": {
+      "file": "desktop/wo-complete/sheet-end.webp",
+      "w": 620,
+      "h": 698,
+      "scale": 1,
+      "boxes": {
+        "wo.complete.down": [
+          16,
+          610,
+          286,
+          20
+        ],
+        "wo.complete.save": [
+          484,
+          646,
+          120,
+          36
+        ]
+      },
+      "raw": "6637434b8d677c506dbb8840aae349ebda1a28c30478685571aae86b5dc35071"
+    },
+    "wo-contractors/form": {
+      "file": "desktop/wo-contractors/form.webp",
+      "w": 620,
+      "h": 520,
+      "scale": 1,
+      "boxes": {
+        "wo.contractors.company": [
+          16,
+          82,
+          286,
+          36
+        ],
+        "wo.contractors.hours": [
+          16,
+          229,
+          185,
+          36
+        ],
+        "wo.contractors.done": [
+          16,
+          323,
+          185,
+          36
+        ],
+        "wo.contractors.save": [
+          534,
+          468,
+          70,
+          36
+        ]
+      },
+      "raw": "34929f655172a7cbafb57225e91c659744358df4c320dbae3cb6d2f8e4895239"
+    },
+    "wo-contractors/saved": {
+      "file": "desktop/wo-contractors/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.costs": [
+          751,
+          238,
+          105,
+          38
+        ]
+      },
+      "raw": "61bf5d4f9e7e3b8edfc86f4270295ef50c724ab2c4d97585d0ee4edb2d1c68f8"
+    },
+    "wo-contractors/tab": {
+      "file": "desktop/wo-contractors/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.contractors": [
+          486,
+          238,
+          106,
+          36
+        ],
+        "wo.contractors.add": [
+          1111,
+          307,
+          132,
+          30
+        ]
+      },
+      "raw": "27d8d3cbc243157f9c8638b6eab525adea2c82a7e67b2d958e3857b3fed56e34"
+    },
+    "wo-costs/costs": {
+      "file": "desktop/wo-costs/costs.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.costs": [
+          818,
+          204,
+          105,
+          38
+        ],
+        "wo.costs.totals": [
+          268,
+          258,
+          992,
+          308
+        ],
+        "wo.costs.add": [
+          1132,
+          756,
+          111,
+          36
+        ]
+      },
+      "raw": "e4bb481bbe96027d002a833ae4ccca936d03217f76a8882c2cef01f964be7cd2"
+    },
+    "wo-create/filled": {
+      "file": "desktop/wo-create/filled.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.asset": [
+          289,
+          756,
+          298,
+          36
+        ],
+        "wo.form.type": [
+          289,
+          527,
+          194,
+          36
+        ]
+      },
+      "raw": "a648788a26db3b6957933cb28b00705bd39ebeb0998855752f770f0ed68781b3"
+    },
+    "wo-create/form": {
+      "file": "desktop/wo-create/form.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.template": [
+          289,
+          197,
+          613,
+          36
+        ],
+        "wo.form.title": [
+          289,
+          266,
+          613,
+          36
+        ]
+      },
+      "raw": "4a5adacad32b76c3c5ab6cf706fc4c4d0e93688cc9bfc83c7c997259794bb8ed"
+    },
+    "wo-create/list": {
+      "file": "desktop/wo-create/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.list.new": [
+          1098,
+          76,
+          162,
+          36
+        ]
+      },
+      "raw": "a986158d627089037c6d35306ac0d2dba31cfcbd01d9069116ee2edab3ed1f0f"
+    },
+    "wo-create/ready": {
+      "file": "desktop/wo-create/ready.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.save": [
+          1178,
+          98,
+          82,
+          36
+        ]
+      },
+      "raw": "5d0a90e399b5cd8e4dc889b68201741840b35f7205baf6ace0a446c1d0b5dc17"
+    },
+    "wo-create/saved": {
+      "file": "desktop/wo-create/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.page.status": [
+          268,
+          174,
+          126,
+          20
+        ]
+      },
+      "raw": "324738ea4982a5e1d11c8fda09ad3b106f4eb69765283a8ad11ababe740d96c2"
+    },
+    "wo-find/filters": {
+      "file": "desktop/wo-find/filters.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.list.search": [
+          281,
+          234,
+          240,
+          36
+        ],
+        "wo.list.filters": [
+          281,
+          213,
+          966,
+          103
+        ]
+      },
+      "raw": "9905f6cfeb9eb78a458ed9e30a2c4b38e8dd3af73443baf11a0932cfd74b5d62"
+    },
+    "wo-find/searched": {
+      "file": "desktop/wo-find/searched.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.list.first": [
+          323,
+          439,
+          64,
+          18
+        ]
+      },
+      "raw": "be444c86483c4be4a456d0e4e7a0cc5555cb40dcc7eadf8aac9bbad345bc4f7e"
+    },
+    "wo-find/views": {
+      "file": "desktop/wo-find/views.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "list.views": [
+          1030,
+          280,
+          97,
+          36
+        ],
+        "list.save-view": [
+          852,
+          372,
+          270,
+          33
+        ]
+      },
+      "raw": "89bd617185b529ff175ae8fe756168a537deaee98085a4e74716fb87c82780aa"
+    },
+    "wo-hold/cancel": {
+      "file": "desktop/wo-hold/cancel.webp",
+      "w": 440,
+      "h": 282,
+      "scale": 1,
+      "boxes": {
+        "wo.cancel.reason": [
+          16,
+          83,
+          408,
+          36
+        ]
+      },
+      "raw": "130741b2a5cda6b6b80a25844b1c8b4694438f63fbc46a173db73ada0ead9a66"
+    },
+    "wo-hold/cancel-menu": {
+      "file": "desktop/wo-hold/cancel-menu.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.cancel": [
+          1084,
+          246,
+          171,
+          33
+        ]
+      },
+      "raw": "1fecbea29601014609dad3b9422f077f356fe395ae7d32354ab6f83db4642fa3"
+    },
+    "wo-hold/held": {
+      "file": "desktop/wo-hold/held.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.start": [
+          940,
+          98,
+          146,
+          36
+        ]
+      },
+      "raw": "853b833bf7dac28176facf83d75c0167eb347b5bd7952f69c509a9d1c9c4fcf8"
+    },
+    "wo-hold/hold": {
+      "file": "desktop/wo-hold/hold.webp",
+      "w": 440,
+      "h": 282,
+      "scale": 1,
+      "boxes": {
+        "wo.hold.reason": [
+          16,
+          83,
+          408,
+          36
+        ],
+        "wo.hold.save": [
+          314,
+          229,
+          110,
+          36
+        ]
+      },
+      "raw": "0ee32d5834baf5d2bc0e751df9723915c59eef101d0e15880443bdf0f5151278"
+    },
+    "wo-hold/page": {
+      "file": "desktop/wo-hold/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.hold": [
+          956,
+          98,
+          130,
+          36
+        ]
+      },
+      "raw": "fb3f9af64fe8519fed7571a292f617f9915775b2eb4629b0d2545b2c238b04d9"
+    },
+    "wo-hold/reopen": {
+      "file": "desktop/wo-hold/reopen.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.status.start": [
+          1109,
+          98,
+          107,
+          36
+        ]
+      },
+      "raw": "a9ed2ce137bdbb2b4f36eeb7b72960eeac848a75b067db468c8d16cc137e39ec"
+    },
+    "wo-labor/filled": {
+      "file": "desktop/wo-labor/filled.webp",
+      "w": 440,
+      "h": 408,
+      "scale": 1,
+      "boxes": {
+        "wo.labor.who": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "wo.labor.hours": [
+          16,
+          230,
+          196,
+          36
+        ],
+        "wo.labor.overtime": [
+          228,
+          230,
+          196,
+          36
+        ],
+        "wo.labor.save": [
+          354,
+          355,
+          70,
+          36
+        ]
+      },
+      "raw": "21adc440e0c10607f1d04a9c1ae62ddb44a1381731a9723cbb502c0471e7afdc"
+    },
+    "wo-labor/saved": {
+      "file": "desktop/wo-labor/saved.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.labor": [
+          411,
+          238,
+          121,
+          38
+        ]
+      },
+      "raw": "73364a51a57fd0b0fef85a26988c14a43fb5d1eadf7ccbdb5b730b2ee807f10e"
+    },
+    "wo-labor/tab": {
+      "file": "desktop/wo-labor/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.labor": [
+          411,
+          238,
+          75,
+          36
+        ],
+        "wo.labor.add": [
+          1134,
+          307,
+          109,
+          30
+        ]
+      },
+      "raw": "d694934549744294701abb45928ab4a9284fcecc374330cb4bcd525cdd4987cb"
+    },
+    "wo-overview/list": {
+      "file": "desktop/wo-overview/list.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.list.first": [
+          323,
+          404,
+          64,
+          18
+        ],
+        "wo.list.filters": [
+          281,
+          213,
+          966,
+          103
+        ]
+      },
+      "raw": "2b1b858eeab5852a2d7bcf568d48c4f34ecc0f9485eb64a3e227fe795b93e43d"
+    },
+    "wo-overview/page": {
+      "file": "desktop/wo-overview/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.page.status": [
+          268,
+          142,
+          180,
+          20
+        ],
+        "wo.tab.tasks": [
+          344,
+          206,
+          106,
+          38
+        ],
+        "wo.tab.labor": [
+          450,
+          206,
+          113,
+          38
+        ],
+        "wo.tab.parts": [
+          669,
+          206,
+          93,
+          38
+        ],
+        "wo.tab.costs": [
+          828,
+          206,
+          105,
+          38
+        ]
+      },
+      "raw": "2d0d1c09391f80e0f9ce638ce21bd1f195a979c072da2aff6082c9cea6ed51ef"
+    },
+    "wo-parts/form": {
+      "file": "desktop/wo-parts/form.webp",
+      "w": 440,
+      "h": 408,
+      "scale": 1,
+      "boxes": {
+        "wo.plan.part-pick": [
+          16,
+          82,
+          408,
+          36
+        ]
+      },
+      "raw": "516d3041e5937871dfcb666bdf19f0777d4c3ba559181536167b87a8d82fd6f0"
+    },
+    "wo-parts/issue": {
+      "file": "desktop/wo-parts/issue.webp",
+      "w": 620,
+      "h": 550,
+      "scale": 1,
+      "boxes": {
+        "inv.tx.save": [
+          478,
+          498,
+          126,
+          36
+        ]
+      },
+      "raw": "00d4165aa2ba189983af6e4fdc2a7507e0c051dcdebf2fcf66df8cc35bea9d32"
+    },
+    "wo-parts/issued": {
+      "file": "desktop/wo-parts/issued.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.parts.order": [
+          858,
+          508,
+          125,
+          30
+        ]
+      },
+      "raw": "f595752ff76afef7dd8aca89dab797a194c04bba011cf1b031cf37301bf4e0ce"
+    },
+    "wo-parts/planned": {
+      "file": "desktop/wo-parts/planned.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.page.pick-list": [
+          676,
+          98,
+          89,
+          36
+        ],
+        "wo.plan.issue": [
+          1179,
+          417,
+          22,
+          22
+        ]
+      },
+      "raw": "62ed91acb720529d62a5e388d07b4f1d7b5e78922025ee9f6d86dd4e294ef96d"
+    },
+    "wo-parts/tab": {
+      "file": "desktop/wo-parts/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.parts": [
+          592,
+          238,
+          64,
+          36
+        ],
+        "wo.plan.part": [
+          1132,
+          307,
+          111,
+          30
+        ]
+      },
+      "raw": "98f9bba32bc563444b89be0ad7e8a21e38fae7d7de66412abf90450f0707021f"
+    },
+    "wo-print/page": {
+      "file": "desktop/wo-print/page.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.page.print": [
+          775,
+          99,
+          34,
+          34
+        ]
+      },
+      "raw": "69c482361088cbf9afe95b4903936a59548149f42c6ba9c67dcc6afe22d52636"
+    },
+    "wo-print/sheet": {
+      "file": "desktop/wo-print/sheet.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.print.page": [
+          160,
+          0,
+          960,
+          800
+        ]
+      },
+      "raw": "d83af076f46d3a42df0bb4bca81bb82f9da6ab6959d1f20c6c6d3c027cdee0cf"
+    },
+    "wo-qualifications/chips": {
+      "file": "desktop/wo-qualifications/chips.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.qualifications.chips": [
+          964,
+          430,
+          131,
+          44
+        ]
+      },
+      "raw": "fcd8a36817ff37d30e854c1ebd57b6797ede07660dcc5ef02ddcbf1d1c5fe922"
+    },
+    "wo-qualifications/need": {
+      "file": "desktop/wo-qualifications/need.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.form.qualifications": [
+          964,
+          733,
+          275,
+          36
+        ]
+      },
+      "raw": "e1eabbf1b86af3353449fa331dfb145514c1819935d1290d83db6d06de534711"
+    },
+    "wo-qualifications/set": {
+      "file": "desktop/wo-qualifications/set.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {},
+      "raw": "fcd8a36817ff37d30e854c1ebd57b6797ede07660dcc5ef02ddcbf1d1c5fe922"
+    },
+    "wo-safety/added": {
+      "file": "desktop/wo-safety/added.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.safety.points": [
+          268,
+          555,
+          992,
+          237
+        ]
+      },
+      "raw": "112459a5f4cf5d644186d402bbae601adb276a0ec1c152031eae1ea073dd33ba"
+    },
+    "wo-safety/permit": {
+      "file": "desktop/wo-safety/permit.webp",
+      "w": 440,
+      "h": 620,
+      "scale": 1,
+      "boxes": {
+        "permit.request.type": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "permit.request.holder": [
+          16,
+          310,
+          408,
+          36
+        ]
+      },
+      "raw": "29d67e107826c0b394eda3ed77615096558232c55f7bc487071c23fa34ef3ccc"
+    },
+    "wo-safety/plan": {
+      "file": "desktop/wo-safety/plan.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.safety.add-from-plan": [
+          961,
+          694,
+          131,
+          30
+        ]
+      },
+      "raw": "5b6044f465fbcdfbf6c02403a7450e38d37d74866796b29c8e60bf17f15229eb"
+    },
+    "wo-safety/request": {
+      "file": "desktop/wo-safety/request.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.safety.request-permit": [
+          289,
+          488,
+          135,
+          30
+        ]
+      },
+      "raw": "112459a5f4cf5d644186d402bbae601adb276a0ec1c152031eae1ea073dd33ba"
+    },
+    "wo-safety/tab": {
+      "file": "desktop/wo-safety/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.safety": [
+          827,
+          238,
+          72,
+          36
+        ]
+      },
+      "raw": "5b6044f465fbcdfbf6c02403a7450e38d37d74866796b29c8e60bf17f15229eb"
+    },
+    "wo-tasks/added": {
+      "file": "desktop/wo-tasks/added.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tasks.first": [
+          289,
+          359,
+          858,
+          69
+        ],
+        "wo.tasks.all-ok": [
+          1062,
+          313,
+          85,
+          30
+        ]
+      },
+      "raw": "5ea8e1f5eaccd22452dc429f55d516ff42720df5c185096b38d5bf58f1a9fb62"
+    },
+    "wo-tasks/tab": {
+      "file": "desktop/wo-tasks/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.tasks": [
+          344,
+          238,
+          106,
+          38
+        ],
+        "wo.tasks.add": [
+          289,
+          582,
+          369,
+          36
+        ]
+      },
+      "raw": "74784366ad3b6ee7106a13fe358783bae4adb82a8b2d17c4fd6397cec6e7eb3b"
+    },
+    "wo-tasks/typed": {
+      "file": "desktop/wo-tasks/typed.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tasks.create": [
+          1047,
+          582,
+          100,
+          36
+        ]
+      },
+      "raw": "4d4d00574f3f20ee0ca017796a2fbf95efdb64db061bffa74cc3876663d2e90d"
+    },
+    "wo-tools/checkout": {
+      "file": "desktop/wo-tools/checkout.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tools.checkout": [
+          1103,
+          498,
+          140,
+          30
+        ]
+      },
+      "raw": "d03518e7d8a667ae5a2955e55e43ef9557857f7e3b4aa93a589c497264620e3b"
+    },
+    "wo-tools/form": {
+      "file": "desktop/wo-tools/form.webp",
+      "w": 440,
+      "h": 392,
+      "scale": 1,
+      "boxes": {
+        "wo.tools.tool": [
+          16,
+          82,
+          408,
+          36
+        ],
+        "wo.tools.hours": [
+          228,
+          222,
+          196,
+          36
+        ],
+        "wo.tools.save": [
+          354,
+          339,
+          70,
+          36
+        ]
+      },
+      "raw": "8aab87aa66f304ca01d87d01a32d832a9f0a838b19a9d8792d33a2c572615434"
+    },
+    "wo-tools/planned": {
+      "file": "desktop/wo-tools/planned.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tools.list": [
+          268,
+          290,
+          992,
+          175
+        ]
+      },
+      "raw": "d03518e7d8a667ae5a2955e55e43ef9557857f7e3b4aa93a589c497264620e3b"
+    },
+    "wo-tools/tab": {
+      "file": "desktop/wo-tools/tab.webp",
+      "w": 1280,
+      "h": 800,
+      "scale": 1,
+      "boxes": {
+        "wo.tab.tools": [
+          656,
+          238,
+          66,
+          36
+        ],
+        "wo.tools.add": [
+          1133,
+          307,
+          110,
+          30
+        ]
+      },
+      "raw": "65cf8872b370b8376efc77d7837078e9f15f8f2213e47ea752ce2cb5a21d1a98"
     }
   }
 }
