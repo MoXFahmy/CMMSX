@@ -20,10 +20,10 @@
   "steps": [
     { "shot": "page", "anchor": "permit.page.print", "note": "warning",
       "text": { "en": "On the permit, press **[[permits.print]]**. The sheet opens in a new tab.",
-                "ar": "في التصريح، اضغط **[[permits.print]]**. وتُفتح الورقة في تبويب جديد." } },
+                "ar": "في التصريح، اضغط زر **[[permits.print]]**. وتُفتح الورقة في تبويب جديد." } },
     { "shot": "sheet", "anchor": "permit.print.page", "note": "warning",
       "text": { "en": "It holds the permit's details, answers and signatures. Post it at the place of work.",
-                "ar": "وفيها بيانات التصريح وإجاباته وتوقيعاته. علّقها في مكان العمل." } },
+                "ar": "تعرض الورقة بيانات التصريح وإجاباته وتوقيعاته. علّقها في مكان العمل." } },
     { "shot": null, "noShot": "The browser's own print window is not part of the app, so it is not pictured.", "note": "warning",
       "text": { "en": "Your browser's print window opens by itself. Select the printer, then print.",
                 "ar": "تُفتح نافذة الطباعة في المتصفح تلقائيًا. اختر الطابعة، ثم اطبع." } }

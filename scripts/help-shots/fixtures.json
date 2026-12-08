@@ -1464,7 +1464,7 @@
     "field": "id"
   },
   "wo-labor-person": {
-    "//": "Rania Fawzy T007 (SampleOperations.cs: sites in code order ALX, CAI, DXB, one each in turn, so T007 is in Alexandria), a Mechanical technician the Who list of an Alexandria job offers, picked by name. No other guide uses her.",
+    "//": "Rania Fawzy T007 (SampleOperations.cs: sites in code order ALX, CAI, DXB, one each in turn, so T007 is in Alexandria), a Mechanical technician the Who list of an Alexandria job offers, picked by name. permit-print also names her, as the holder of its own permit (permit-print-holder); that logs no hours, so this guide's labour lines are unchanged.",
     "lookup": "/api/employees/lookup",
     "as": "admin",
     "where": { "code": "T007" },

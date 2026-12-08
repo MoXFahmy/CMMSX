@@ -10,8 +10,8 @@
   "permissions": ["workorders.edit"],
   "title": { "en": "Give a job to a whole crew", "ar": "أسند عملًا إلى طاقم كامل" },
   "summary": {
-    "en": "Group the planning board by team, then drop a job on a team to add its members in one move.",
-    "ar": "جمّع لوحة التخطيط حسب الفريق، ثم أفلت عملًا على فريق لإضافة أعضائه دفعة واحدة."
+    "en": "Group the planning board by team. Then drag a job onto a team's header to add its members at once.",
+    "ar": "جمّع لوحة التخطيط حسب الفريق. ثم اسحب عملًا إلى صف الفريق لإضافة أعضائه دفعة واحدة."
   },
   "keywords": {
     "en": ["crew", "team", "group by team", "plan a crew", "assign team", "team header", "drag to team", "qualification", "left off", "planning board"],
@@ -20,7 +20,7 @@
   "steps": [
     { "shot": "grouped", "anchor": "plan.board.group-team",
       "text": { "en": "On the planning board, turn on **[[planning.groupByTeam]]**.",
-                "ar": "في لوحة التخطيط، فعّل **[[planning.groupByTeam]]**." } },
+                "ar": "في لوحة التخطيط، فعّل مفتاح **[[planning.groupByTeam]]**." } },
     { "shot": "grouped", "anchor": "plan.board.first-team",
       "text": { "en": "Each team has a header row, with its members below it.",
                 "ar": "لكل فريق صف عنوان، وتحته أعضاؤه." } },
@@ -32,7 +32,7 @@
                 "ar": "ينضم الفريق إلى العمل، مع أعضائه الذين يعملون في موقع العمل." } },
     { "shot": null, "noShot": "The message shows only after a drag, which the capture does not make.",
       "text": { "en": "Anyone who lacks a qualification the job's permits need is left off. The message names them.",
-                "ar": "من يفتقر إلى مؤهل تحتاجه تصاريح العمل لا يُضاف. وتذكر الرسالة أسماءهم." } },
+                "ar": "من يفتقر إلى مؤهل تحتاجه تصاريح هذا العمل لا يُضاف. وتذكر الرسالة أسماءهم." } },
     { "shot": null, "noShot": "The mark shows only when someone on a job lacks a qualification, so it is not pictured.",
       "text": { "en": "A red mark on a card means someone on it lacks a qualification a permit needs. Hover over it to read why.",
                 "ar": "تعني العلامة الحمراء على البطاقة أن أحد المسندين إليها يفتقر إلى مؤهل يحتاجه تصريح. مرّر المؤشر فوقها لمعرفة السبب." } }

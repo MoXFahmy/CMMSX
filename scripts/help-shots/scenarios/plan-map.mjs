@@ -4,15 +4,20 @@
 // about 1.5 km from the site's own point, so a rectangle of 300 x 200 px around the centre takes in the three and no sample job. The
 // jobs are then given to Tarek Samir (plan-map-person, a Cairo technician, so the panel's person list, of the site's people, holds him):
 // a real change, which is why the guide's fixtures are all its own (plan-map-*).
-export default async ({ page, shot, act }) => {
+// The Rectangle tool's label (locales/en.json and ar.json, map.rectangle), so the button is found by its name, not by its place.
+const RECTANGLE = { en: 'Rectangle', ar: 'مستطيل' };
+
+export default async ({ page, shot, act, lang }) => {
   // The Work layer, its list of what is in view, and the area tools (shown to people who may edit work).
   await act(['wait', 'map.list']);
   await act(['wait', 'map.select-area']);
   await shot('work');
 
-  // Rectangle (the first of the two area tools), then a drag across the middle of the map. While the tool is on, the map does not pan
-  // and a drag of more than 6 px finishes the area (MapPage.tsx); the steps make the drag a real one, with moves in between.
-  await page.locator('[data-help="map.select-area"] button').first().click();
+  // Rectangle, then a drag across the middle of the map. While the tool is on, the map does not pan and a drag of more than 6 px
+  // finishes the area (MapPage.tsx); the steps make the drag a real one, with moves in between.
+  const rectangle = RECTANGLE[lang];
+  if (!rectangle) throw new Error(`plan-map: no Rectangle label for language ${lang}.`);
+  await page.locator('[data-help="map.select-area"]').getByRole('button', { name: rectangle, exact: true }).click();
   const canvas = await page.locator('[data-help="map.canvas"]').boundingBox();
   if (!canvas) throw new Error('plan-map: the map canvas has no box.');
   const cx = canvas.x + canvas.width / 2;

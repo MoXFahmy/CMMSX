@@ -20,10 +20,10 @@
   "steps": [
     { "shot": "work", "anchor": "map.tabs",
       "text": { "en": "On the map, select **[[map.work]]**.",
-                "ar": "في الخريطة، اختر **[[map.work]]**." } },
+                "ar": "في الخريطة، اختر تبويب **[[map.work]]**." } },
     { "shot": "work", "anchor": "map.select-area",
       "text": { "en": "Under **[[map.selectArea]]**, press **[[map.rectangle]]**.",
-                "ar": "ضمن **[[map.selectArea]]**، اضغط **[[map.rectangle]]**." } },
+                "ar": "في قسم **[[map.selectArea]]**، اضغط زر **[[map.rectangle]]**." } },
     { "shot": "work", "anchor": "map.canvas",
       "text": { "en": "Drag across the jobs on the map to draw the area.",
                 "ar": "اسحب فوق الأعمال على الخريطة لرسم المنطقة." } },
@@ -32,10 +32,10 @@
                 "ar": "تُسرد الأعمال التي داخل المنطقة، وكلها محددة. ألغِ تحديد ما تريد استبعاده." } },
     { "shot": "given", "anchor": "map.give-person",
       "text": { "en": "Select a person, then press **[[map.giveToPerson]]**. The panel then says how many jobs were given.",
-                "ar": "اختر شخصًا، ثم اضغط **[[map.giveToPerson]]**. وتذكر اللوحة بعدها عدد الأعمال التي أُسندت." } },
+                "ar": "اختر شخصًا، ثم اضغط زر **[[map.giveToPerson]]**. ويظهر في القسم نفسه عدد الأعمال التي أُسندت." } },
     { "shot": "given", "anchor": "map.give-crew",
       "text": { "en": "Or select a team, then press **[[map.giveToCrew]]**. The team joins each job, with its members who work at the site.",
-                "ar": "أو اختر فريقًا، ثم اضغط **[[map.giveToCrew]]**. وينضم الفريق إلى كل عمل، مع أعضائه الذين يعملون في الموقع." } }
+                "ar": "أو اختر فريقًا، ثم اضغط زر **[[map.giveToCrew]]**. وينضم الفريق إلى كل عمل، مع أعضائه الذين يعملون في الموقع." } }
   ],
   "related": ["plan-board", "plan-crew", "map-view"],
   "capture": {

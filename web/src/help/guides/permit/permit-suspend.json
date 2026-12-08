@@ -11,7 +11,7 @@
   "title": { "en": "Suspend, re-issue or close a permit", "ar": "علّق التصريح أو أعد إصداره أو أغلقه" },
   "summary": {
     "en": "Stop the work under a permit when something changes. Issue it again once it is safe, and close it when the job is done.",
-    "ar": "أوقف العمل المرتبط بالتصريح إذا تغيّر شيء. وأعد إصداره حين يصبح آمنًا، وأغلقه عند انتهاء العمل."
+    "ar": "أوقف العمل المرتبط بالتصريح إذا تغيّر شيء. وأعد إصداره حين يصبح العمل آمنًا، وأغلقه عند انتهاء العمل."
   },
   "keywords": {
     "en": ["suspend permit", "stop work", "re-issue permit", "reissue", "close permit", "hand back", "hand-back signature", "permit closed", "gas alarm", "ptw", "permit to work"],
@@ -20,25 +20,25 @@
   "steps": [
     { "shot": "page", "anchor": "permit.page.suspend", "note": "warning",
       "text": { "en": "If conditions change, stop the work first. Then press **[[permits.suspend]]**.",
-                "ar": "إذا تغيّرت الظروف، أوقف العمل أولًا. ثم اضغط **[[permits.suspend]]**." } },
+                "ar": "إذا تغيّرت الظروف، أوقف العمل أولًا. ثم اضغط زر **[[permits.suspend]]**." } },
     { "shot": "suspend", "anchor": "permit.dialog.reason", "note": "warning",
       "text": { "en": "Fill in **[[permits.reason]]** with what made you stop.",
-                "ar": "املأ **[[permits.reason]]** بما دعاك إلى الإيقاف." } },
+                "ar": "املأ حقل **[[permits.reason]]** بما دعاك إلى الإيقاف." } },
     { "shot": "suspend", "anchor": "permit.dialog.save", "note": "warning",
       "text": { "en": "Press **[[permits.suspend]]**. The work stays stopped until the permit is issued again.",
-                "ar": "اضغط **[[permits.suspend]]**. ويبقى العمل متوقفًا حتى يصدر التصريح من جديد." } },
+                "ar": "اضغط زر **[[permits.suspend]]**. ويبقى العمل متوقفًا حتى يصدر التصريح من جديد." } },
     { "shot": "suspended", "anchor": "permit.page.issue", "note": "warning",
       "text": { "en": "Re-issue only after the cause is cleared and checked. Then press **[[permits.reissue]]**: it asks for new answers and signatures.",
-                "ar": "لا تُعِد الإصدار إلا بعد إزالة السبب والتحقق من ذلك. ثم اضغط **[[permits.reissue]]**: ويطلب إجابات وتوقيعات جديدة." } },
+                "ar": "لا تُعِد الإصدار إلا بعد إزالة السبب والتحقق من ذلك. ثم اضغط زر **[[permits.reissue]]**، وسيطلب منك إجابات وتوقيعات جديدة." } },
     { "shot": "close", "anchor": "permit.page.close", "note": "warning",
       "text": { "en": "When the work is done, the locks are off and the area is clear, press **[[permits.close]]**.",
-                "ar": "عند انتهاء العمل وإزالة الأقفال وخلوّ المنطقة، اضغط **[[permits.close]]**." } },
+                "ar": "عند انتهاء العمل وإزالة الأقفال وخلوّ المنطقة، اضغط زر **[[permits.close]]**." } },
     { "shot": "handback", "anchor": "permit.dialog.hand-back", "note": "warning",
       "text": { "en": "Check the name in **[[permits.handBackBy]]**. Then have that person sign under **[[permits.handBackSignature]]**.",
-                "ar": "تحقق من الاسم في **[[permits.handBackBy]]**. ثم اطلب من هذا الشخص أن يوقّع في **[[permits.handBackSignature]]**." } },
+                "ar": "تحقق من الاسم في حقل **[[permits.handBackBy]]**. ثم اطلب من هذا الشخص أن يوقّع في خانة **[[permits.handBackSignature]]**." } },
     { "shot": "closing", "anchor": "permit.dialog.save", "note": "warning",
       "text": { "en": "Sign under **[[permits.issuerSignature]]**, then press **[[permits.close]]**. It stays off until both have signed.",
-                "ar": "وقّع في **[[permits.issuerSignature]]**، ثم اضغط **[[permits.close]]**. ويبقى الزر معطّلًا حتى يوقّع الاثنان." } }
+                "ar": "وقّع في خانة **[[permits.issuerSignature]]**، ثم اضغط زر **[[permits.close]]**. ويبقى الزر معطّلًا حتى يوقّع الاثنان." } }
   ],
   "related": ["permit-issue", "permit-overview", "permit-board", "permit-print", "wo-safety"],
   "capture": {
