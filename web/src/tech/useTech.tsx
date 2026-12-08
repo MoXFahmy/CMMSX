@@ -11,7 +11,7 @@ import { syncMap } from './mapSync';
 import type { TechBundle, TechMapData, TechPlaces, TechStock } from './types';
 import { registerTechWorker } from './worker';
 import { keepData } from './persist';
-import { stillPaused } from './pause';
+import { shadowRefusal, stillPaused } from './pause';
 import i18n from '@/i18n';
 import { applyListLabels } from '@/components/listLabels';
 import { markPasswordExpired } from '@/pages/auth/signIn';
@@ -346,6 +346,9 @@ export function TechProvider({ children }: { children: ReactNode }) {
   const addAll = useCallback<TechState['addAll']>(async (items) => {
     const id = user.current;
     if (!id) return;
+    // Shadow sync (0.45.0): refused at once, with nothing queued, because the server would never accept it.
+    const refused = shadowRefusal(subscription);
+    if (refused) { notifications.show({ color: 'orange', message: i18n.t(refused) }); return; }
     for (const { file, ...change } of items) {
       const clientId = crypto.randomUUID();
       await enqueue({ clientId, userId: id, at: new Date().toISOString(), ...change, fileKey: file ? clientId : undefined,
@@ -353,7 +356,7 @@ export function TechProvider({ children }: { children: ReactNode }) {
     }
     await reloadQueue();
     void drainNow(true);
-  }, [drainNow, reloadQueue]);
+  }, [drainNow, reloadQueue, subscription]);
   const add = useCallback<TechState['add']>((change, file) => addAll([{ ...change, file }]), [addAll]);
 
   const retry = useCallback(async (c: QueuedChange, force = false) => {

@@ -2685,7 +2685,41 @@
       "noCounts": "Nothing was saved.",
       "warnings": "Warnings",
       "noWarnings": "No warnings.",
-      "moreWarnings": "and {{count}} more not shown"
+      "moreWarnings": "and {{count}} more not shown",
+      "removed": "Removed",
+      "sync": {
+        "title": "4CSQL sync",
+        "lastCopy": "Last copy",
+        "noCopy": "No copy yet",
+        "inSource": "In 4CSQL",
+        "inCmx": "In CMX",
+        "matches": "Matches",
+        "differs": "Differs",
+        "stockDiffers": "Stock differs on {{count}} parts (warning only).",
+        "removedCount": "Removed: {{count}}",
+        "heldTitle": "Not removed",
+        "empty": "No syncs yet.",
+        "held": {
+          "skipped": "Kept: the 4CSQL table was skipped",
+          "empty": "Kept: 4CSQL returned none",
+          "tooMany": "Kept: more than 10 % would go",
+          "inUse": "Kept: other records still use it"
+        },
+        "rows": {
+          "sites": "Sites",
+          "locations": "Locations",
+          "assets": "Assets",
+          "people": "People",
+          "requests": "Work requests",
+          "workOrders": "Work orders",
+          "openWorkOrders": "Open work orders",
+          "pmSchedules": "PM schedules",
+          "parts": "Parts",
+          "stockOnHand": "Stock on hand",
+          "suppliers": "Suppliers",
+          "purchaseOrders": "Purchase orders"
+        }
+      }
     }
   },
   "downtime": {
@@ -4868,7 +4902,11 @@
     "readOnlyBanner": "Your CMX subscription ended on {{endsOn}}. You can view and export your data until {{until}}. Contact CWorks to renew.",
     "paused": "Your organization's CMX subscription has ended. These changes are kept on the phone and will be sent when it is renewed.",
     "setupBanner": "CWorks is moving your data from 4CSQL. You can look around; changes open when CWorks finishes.",
-    "setupPaused": "CWorks is moving your data from 4CSQL. These changes are kept on the phone and will be sent when CWorks finishes."
+    "setupPaused": "CWorks is moving your data from 4CSQL. These changes are kept on the phone and will be sent when CWorks finishes.",
+    "shadowBanner": "Your data is copied from 4CSQL every night (last copy: {{when}}). Keep working in 4CSQL; changes open in CMX on switch day.",
+    "shadowBannerNoCopy": "Your data is copied from 4CSQL every night. Keep working in 4CSQL; changes open in CMX on switch day.",
+    "practiceBanner": "Practice copy: nothing here is real, and nothing is sent to anyone.",
+    "shadowPhone": "Changes open in CMX on switch day. Keep working in 4CSQL for now."
   },
   "seats": {
     "officeOf_one": "{{used}} of {{count}} office user",
