@@ -34,7 +34,13 @@ export function useRefreshProposals() {
 }
 
 /** One proposal as a row: kind and file, status, who and when, the error, how many rows are open, added and dismissed, and its buttons. */
-export function ProposalRow({ row, canManage, showFile = true, onReview, index = 0 }: { index?: number; row: FmeaProposalRow; canManage: boolean; showFile?: boolean; onReview: (id: string) => void }) {
+/** Each proposal with its position among the Ready ones (the only rows with a Review button); others get 1. */
+export function withReadyIndex(rows: FmeaProposalRow[] | undefined, start = 0): [FmeaProposalRow, number][] | undefined {
+  let n = start;
+  return rows?.map((r) => [r, r.status === 'Ready' ? n++ : 1]);
+}
+
+export function ProposalRow({ row, canManage, showFile = true, onReview, index }: { index: number; row: FmeaProposalRow; canManage: boolean; showFile?: boolean; onReview: (id: string) => void }) {
   const { t } = useTranslation();
   const refresh = useRefreshProposals();
   const retry = async () => {
@@ -72,7 +78,7 @@ export function ProposalsTab({ categoryId }: { categoryId: string }) {
       {isLoading && <Loader size="sm" />}
       {isError && <Text c="red">{t('fmea.loadFailed')}</Text>}
       {data && data.length === 0 && <Text c="dimmed">{t('fmea.proposals.none')}</Text>}
-      {data?.map((r, ri) => <ProposalRow key={r.id} index={ri} row={r} canManage={can(P.fmeaManage)} onReview={setReviewing} />)}
+      {withReadyIndex(data)?.map(([r, ri]) => <ProposalRow key={r.id} index={ri} row={r} canManage={can(P.fmeaManage)} onReview={setReviewing} />)}
       {reviewing && <ProposalReview id={reviewing} onClose={() => setReviewing(null)} />}
     </Stack>
   );

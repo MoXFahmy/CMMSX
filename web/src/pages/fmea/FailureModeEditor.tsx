@@ -161,11 +161,11 @@ export function FailureModeEditor({ categoryId, categoryCode, modeId, readOnly, 
               {editable && tasks.length < MAX_TASKS && <Button data-help="fmea.mode.add-task" size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => setField('tasks', [...tasks, blankTask()])}>{t('fmea.addTask')}</Button>}
             </Group>
             {errors.tasks && <Text c="red" fz="sm">{errors.tasks}</Text>}
-            {tasks.map((k, i) => (
-              <TaskCard key={k.id ?? `new-${i}`} index={i} task={k} editable={editable} template={detail.data?.tasks.find((x) => x.id === k.id)?.template ?? null}
+            {(() => { let adoptable = 0; return tasks.map((k, i) => (
+              <TaskCard key={k.id ?? `new-${i}`} index={canAdopt && k.id && modeId ? adoptable++ : 1} task={k} editable={editable} template={detail.data?.tasks.find((x) => x.id === k.id)?.template ?? null}
                 onAdopt={canAdopt && k.id && modeId ? () => { const saved = detail.data?.tasks.find((x) => x.id === k.id); if (saved) setAdopting(saved); } : undefined}
                 onChange={(patch) => setTask(i, patch)} onRemove={() => setField('tasks', tasks.filter((_, n) => n !== i))} />
-            ))}
+            )); })()}
           </Stack>
 
           {otherErrors.length > 0 && <Alert color="red" variant="light">{otherErrors.map(([, m]) => m).join(' ')}</Alert>}
