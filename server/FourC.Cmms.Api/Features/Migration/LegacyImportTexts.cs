@@ -51,6 +51,8 @@ public static class LegacyImportTexts
     public const string NeedsPractice = "Only a practice copy can use another client's link.";
     public const string NoOwnLink = "That client has no live link of its own.";
     public const string StopShadowFirst = "Stop shadow sync first.";
+    /// <summary>A save during shadow sync that points the link at another server, port or database (R35); a new login or password is fine.</summary>
+    public const string ShadowSameTarget = "While shadow sync is on, the link can take a new login or password, not another server or database. Stop shadow sync first.";
     public const string UseSyncNow = "Use Sync now.";
     public const string NoLink = "Save the live link first.";
     public const string NotShadow = "Shadow sync is off for this client.";

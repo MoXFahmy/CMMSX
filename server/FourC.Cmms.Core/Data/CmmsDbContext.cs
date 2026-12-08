@@ -529,6 +529,7 @@ public class CmmsDbContext(DbContextOptions<CmmsDbContext> options, ITenantConte
             e.Property(x => x.SecretName).HasMaxLength(200);
             e.Property(x => x.SavedBy).HasMaxLength(200);
             e.Property(x => x.ShadowStartedByName).HasMaxLength(200);
+            e.Property(x => x.TargetHash).HasMaxLength(64);
             e.HasIndex(x => x.TenantId).IsUnique(); // one live link per client
         });
         b.Entity<FourC.Cmms.Core.Imports.LegacyImportJob>(e =>

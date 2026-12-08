@@ -13,6 +13,13 @@ public class LegacyLink : Entity, ITenantOwned
     public required string SecretName { get; set; }
     /// <summary>A practice client that uses another client's link: the client whose link owns the secret; null when this row owns it.</summary>
     public Guid? SharedFromTenantId { get; set; }
+    /// <summary>
+    /// Which server, port and database the saved details point at, as a keyed hash (lowercase hex HMAC-SHA-256 of the trimmed, lowercased
+    /// server, the port and the trimmed, lowercased database), so a save during shadow sync can tell a new login or password from a new target
+    /// without reading the secret back. Never the details themselves, never shown or logged; null on a row that uses another client's link
+    /// and on rows saved before it was kept.
+    /// </summary>
+    public string? TargetHash { get; set; }
     public DateTimeOffset SavedAt { get; set; }
     /// <summary>The operator's name, as shown in the console.</summary>
     public required string SavedBy { get; set; }

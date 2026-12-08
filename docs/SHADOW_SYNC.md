@@ -128,10 +128,13 @@ In the console, open the client, **Data import**, **Live link** (an Owner sees t
    4CSQL version, and whether snapshot isolation is on (see *Reading 4CSQL*).
 
 A change to the link, or a new link, needs a **new check** (below): a check older than the link's last save does not count.
-While shadow sync is on, the link can be saved again, for example with a new password after the 4CSQL login's password was changed (this is
-the fix for "4CSQL refused the login…" during nightly syncs). The next sync uses it; run **Test link** after saving. It cannot be removed until
-shadow sync is stopped. To point the link at a different server or database, stop shadow sync first: CMX cannot check this for you, because the
-app never reads the saved details back.
+While shadow sync is on, the link can be saved again with a **new login or password**, for example after the 4CSQL login's password was
+changed (this is the fix for "4CSQL refused the login…" during nightly syncs). The next sync uses it; run **Test link** after saving. A save that
+points the link at **another server, port or database** is refused with "While shadow sync is on, the link can take a new login or password, not
+another server or database. Stop shadow sync first." Nothing is saved or logged then. CMX tells the two apart without reading the saved details
+back: each save keeps a keyed hash of the server, port and database (never the details themselves, and never shown), and a server or database
+that differs only in capital letters or spaces at either end counts as the same. The link cannot be removed until shadow sync is stopped, and a
+client in shadow sync cannot **Use the link of** another client ("Stop shadow sync first.").
 
 ### What the link's messages mean
 

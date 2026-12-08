@@ -400,6 +400,100 @@ public class LegacyLinkTests(LegacyLinkFixture fx) : IClassFixture<LegacyLinkFix
         Assert.Equal("n3w;pass", (await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None))!.Password);
     }
 
+    private Task ShadowOnAsync(Guid client) =>
+        DbAsync(fx, db => db.Tenants.Where(t => t.Id == client).ExecuteUpdateAsync(s => s.SetProperty(t => t.ShadowSince, DateTimeOffset.UtcNow.AddDays(-1))));
+
+    private async Task<int> ChangedCountAsync(Guid client) => (await LogAsync(client)).Count(e => e.Action == "LegacyLinkChanged");
+
+    [SkippableFact]
+    public async Task During_shadow_sync_the_link_takes_a_new_login_but_keeps_its_server_and_database()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var org = await OrgAsync(fx, emailOn: false);
+        const string host = "Db-Ofoq.example.test";
+        await SavedAsync(await SaveAsync(owner, org.Tenant, Details(server: host)));
+        var hash = (await RowAsync(org.Tenant))!.TargetHash;
+        Assert.Matches("^[0-9a-f]{64}$", hash!);
+        await ShadowOnAsync(org.Tenant);
+
+        // The same target with a new login and password: saved, and the target's hash is the same.
+        await SavedAsync(await SaveAsync(owner, org.Tenant, Details(server: host, login: "ofoq_ro2", password: "n3w;pass")));
+        Assert.Equal(("ofoq_ro2", "n3w;pass"), ((await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None))!.Login, (await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None))!.Password));
+        Assert.Equal(hash, (await RowAsync(org.Tenant))!.TargetHash);
+        // A server or database that differs only in case or spaces is the same target.
+        await SavedAsync(await SaveAsync(owner, org.Tenant, Details(server: "  DB-OFOQ.Example.TEST ", database: " fourc", password: "n3w;pass")));
+        Assert.Equal(hash, (await RowAsync(org.Tenant))!.TargetHash);
+
+        // Another database, port or server is refused with the fixed text, before anything is saved or logged.
+        var before = await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None);
+        var changed = await ChangedCountAsync(org.Tenant);
+        foreach (var other in new[] { Details(server: host, database: "FourC_Old"), Details(server: host, port: 14330), Details(server: "10.1.2.3") })
+        {
+            var r = await SaveAsync(owner, org.Tenant, other);
+            Assert.Equal(ShadowSameTarget, await Refused(r, HttpStatusCode.BadRequest));
+        }
+        Assert.Equal("While shadow sync is on, the link can take a new login or password, not another server or database. Stop shadow sync first.", ShadowSameTarget);
+        Assert.Equal(before, await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None));
+        Assert.Equal(changed, await ChangedCountAsync(org.Tenant));
+        Assert.Equal(hash, (await RowAsync(org.Tenant))!.TargetHash);
+
+        // A row saved before the target was kept has no hash: any target is taken, and the row gets its hash.
+        await DbAsync(fx, db => db.LegacyLinks.IgnoreQueryFilters().Where(l => l.TenantId == org.Tenant).ExecuteUpdateAsync(s => s.SetProperty(l => l.TargetHash, (string?)null)));
+        await SavedAsync(await SaveAsync(owner, org.Tenant, Details(server: host, database: "FourC_Old")));
+        var kept = (await RowAsync(org.Tenant))!.TargetHash;
+        Assert.Matches("^[0-9a-f]{64}$", kept!);
+        Assert.NotEqual(hash, kept);
+        Assert.Equal("FourC_Old", (await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None))!.Database);
+    }
+
+    [SkippableFact]
+    public async Task Outside_shadow_sync_the_link_can_point_anywhere_and_its_hash_is_never_shown()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var org = await LinkedClientAsync(owner);
+        var first = (await RowAsync(org.Tenant))!.TargetHash!;
+
+        await SavedAsync(await SaveAsync(owner, org.Tenant, Details(database: "FourC_Other")));
+        var second = (await RowAsync(org.Tenant))!.TargetHash!;
+        Assert.Matches("^[0-9a-f]{64}$", second);
+        Assert.NotEqual(first, second);
+        Assert.Equal("FourC_Other", (await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None))!.Database);
+
+        // No answer, operator-log entry or log line carries the hash.
+        var link = await (await owner.GetAsync($"{Base(org.Tenant)}/link")).Content.ReadAsStringAsync();
+        var page = await (await owner.GetAsync(Base(org.Tenant))).Content.ReadAsStringAsync();
+        var log = string.Join('\n', (await LogAsync(org.Tenant)).Select(e => $"{e.Action}|{e.Changes}|{e.Reason}"));
+        foreach (var text in new[] { link, page })
+            Assert.DoesNotContain("targetHash", text, StringComparison.OrdinalIgnoreCase);
+        foreach (var h in new[] { first, second })
+            Assert.DoesNotContain(h, link + page + log + fx.Logs.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [SkippableFact]
+    public async Task A_client_in_shadow_sync_cannot_use_another_clients_link()
+    {
+        Skip.IfNot(fx.Enabled, "Set CMMS_TEST_SQL to run integration tests.");
+        var owner = await ConsoleAsync();
+        var source = await LinkedClientAsync(owner);
+        var org = await LinkedClientAsync(owner);
+        await MakePracticeAsync(org.Tenant); // only a direct change can put a practice copy in shadow sync; the share is refused all the same
+        await ShadowOnAsync(org.Tenant);
+
+        Assert.Equal(StopShadowFirst, await Refused(await owner.PutAsJsonAsync($"{Base(org.Tenant)}/link/shared", new { fromClientId = source.Tenant }), HttpStatusCode.BadRequest));
+        var row = (await RowAsync(org.Tenant))!;
+        Assert.Equal((SecretOf(org.Tenant), (Guid?)null), (row.SecretName, row.SharedFromTenantId));
+        Assert.NotNull(await Secrets.ReadAsync(SecretOf(org.Tenant), CancellationToken.None));
+        Assert.DoesNotContain(await LogAsync(org.Tenant), e => e.Action == "LegacyLinkShared");
+
+        // A live client in shadow sync is told the same.
+        var live = await LinkedClientAsync(owner);
+        await ShadowOnAsync(live.Tenant);
+        Assert.Equal(StopShadowFirst, await Refused(await owner.PutAsJsonAsync($"{Base(live.Tenant)}/link/shared", new { fromClientId = source.Tenant }), HttpStatusCode.BadRequest));
+        Assert.Null((await RowAsync(live.Tenant))!.SharedFromTenantId);
+    }
+
     [Fact]
     public async Task The_folder_store_keeps_details_whole_and_refuses_other_names()
     {

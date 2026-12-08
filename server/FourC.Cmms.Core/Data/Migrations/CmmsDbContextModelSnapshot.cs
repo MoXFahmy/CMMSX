@@ -3412,6 +3412,10 @@ namespace FourC.Cmms.Core.Data.Migrations
                     b.Property<Guid?>("SharedFromTenantId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("TargetHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uniqueidentifier");
 

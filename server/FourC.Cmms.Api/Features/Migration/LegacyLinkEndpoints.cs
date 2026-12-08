@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FourC.Cmms.Api.Infrastructure;
@@ -55,6 +58,15 @@ public static class LegacyLinkEndpoints
         return (new LegacyLinkDetails(server, port, database, login, req.Password), null);
     }
 
+    /// <summary>
+    /// Where the details point, as a keyed hash (R35): lowercase hex HMAC-SHA-256, keyed with <see cref="SecurityKeys.LinkTargetKey"/>, of the
+    /// trimmed, lowercased server, the port and the trimmed, lowercased database. The login and password are not part of it. Kept on the row
+    /// only to compare; never shown, logged or sent anywhere.
+    /// </summary>
+    internal static string TargetHash(byte[] key, LegacyLinkDetails details) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(string.Join('|',
+            details.Server.Trim().ToLowerInvariant(), details.Port.ToString(CultureInfo.InvariantCulture), details.Database.Trim().ToLowerInvariant()))));
+
     // ---------------- Reading ----------------
 
     /// <summary>
@@ -100,7 +112,9 @@ public static class LegacyLinkEndpoints
     /// <summary>
     /// Saves the client's own link (an Owner; <c>{ server, port, database, login, password }</c>, port 1433 when it isn't sent): the details go to
     /// the secrets store, the row keeps the secret's name, who saved it and when (a new save asks for a new check). A client that used another's
-    /// link now has its own. Logs <c>LegacyLinkSaved</c> the first time and <c>LegacyLinkChanged</c> after, with no details.
+    /// link now has its own. While shadow sync is on (R35) the link takes a new login or password but not another server, port or database:
+    /// that save is refused before anything is written or logged. Logs <c>LegacyLinkSaved</c> the first time and <c>LegacyLinkChanged</c>
+    /// after, with no details.
     /// </summary>
     private static async Task<IResult> SaveAsync(Guid id, SaveRequest req, HttpContext http, CancellationToken ct)
     {
@@ -113,16 +127,22 @@ public static class LegacyLinkEndpoints
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
         var me = await OperatorAuth.CurrentAsync(db, http.User, ct);
         var link = await db.LegacyLinks.FirstOrDefaultAsync(ct);
+        var target = TargetHash(sp.GetRequiredService<SecurityKeys>().LinkTargetKey, details);
+        // R35: shadow sync copies from the database the link points at, so during it the target stays; a row saved before the target was kept
+        // (no hash) can't be compared and is taken.
+        if (t.ShadowSince is not null && link?.TargetHash is { } saved && !string.Equals(saved, target, StringComparison.Ordinal))
+            return OperatorAuth.Problem(LegacyImportTexts.ShadowSameTarget);
 
         var name = await secrets.SaveAsync(id, details, ct);
         if (link is null)
         {
-            link = new LegacyLink { TenantId = id, SecretName = name, SavedAt = DateTimeOffset.UtcNow, SavedBy = me.FullName, SavedById = me.Id };
+            link = new LegacyLink { TenantId = id, SecretName = name, TargetHash = target, SavedAt = DateTimeOffset.UtcNow, SavedBy = me.FullName, SavedById = me.Id };
             db.LegacyLinks.Add(link);
         }
         else
         {
             link.SecretName = name;
+            link.TargetHash = target;
             link.SharedFromTenantId = null;
             link.SavedAt = DateTimeOffset.UtcNow;
             link.SavedBy = me.FullName;
@@ -149,8 +169,9 @@ public static class LegacyLinkEndpoints
 
     /// <summary>
     /// Makes a practice copy use another client's link (an Owner; <c>{ fromClientId }</c>, D4): only a practice client can, and only of a client
-    /// that has a link of its own. The row copies that link's secret name; no second secret is made. A link of its own that the copy had goes, with
-    /// its secret (and any copy that shared it). Logs <c>LegacyLinkShared</c>.
+    /// that has a link of its own. The row copies that link's secret name (and keeps no target hash: the source's row has it); no second secret is
+    /// made. A link of its own that the copy had goes, with its secret (and any copy that shared it). Refused while the client's shadow sync is on.
+    /// Logs <c>LegacyLinkShared</c>.
     /// </summary>
     private static async Task<IResult> ShareAsync(Guid id, ShareRequest req, HttpContext http, CancellationToken ct)
     {
@@ -159,6 +180,7 @@ public static class LegacyLinkEndpoints
         await using var db = LegacyImportEndpoints.ClientDb(sp, id);
         var t = await ConsoleClientEndpoints.Clients(db).AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (t is null) return OperatorAuth.Problem(ConsoleClientEndpoints.ClientNotFound, StatusCodes.Status404NotFound);
+        if (t.ShadowSince is not null) return OperatorAuth.Problem(LegacyImportTexts.StopShadowFirst); // its link must not move under the sync
         if (!t.Practice) return OperatorAuth.Problem(LegacyImportTexts.NeedsPractice);
         if (req.FromClientId is not { } from || from == id) return OperatorAuth.Problem(LegacyImportTexts.LinkFromSelf);
         // The source: a client that is not being deleted and has a link of its own.
@@ -179,6 +201,7 @@ public static class LegacyLinkEndpoints
         else
         {
             link.SecretName = source.SecretName;
+            link.TargetHash = null;
             link.SharedFromTenantId = source.Id;
             link.SavedAt = DateTimeOffset.UtcNow;
             link.SavedBy = me.FullName;

@@ -20,6 +20,7 @@ public sealed class SecurityKeys
         Configured = master is not null;
         RecoveryCodeKey = Derive(master ?? Unconfigured, "cmx/recovery-codes/v2");
         KeyRingKey = master is null ? null : Derive(master, "cmx/key-ring/v1");
+        LinkTargetKey = Derive(master ?? Unconfigured, "cmx/legacy-link-target/v1");
     }
 
     /// <summary>Whether a master key is set.</summary>
@@ -28,6 +29,8 @@ public sealed class SecurityKeys
     public byte[] RecoveryCodeKey { get; }
     /// <summary>The key that protects the data-protection key ring; null when no master key is set.</summary>
     public byte[]? KeyRingKey { get; }
+    /// <summary>The key a live 4CSQL link's target (server, port, database) is hashed with (0.45.0), so the hash alone names no server.</summary>
+    public byte[] LinkTargetKey { get; }
 
     /// <summary>Reads <c>Security:MasterKey</c>; a value shorter than 32 characters stops the start, naming the setting.</summary>
     public static SecurityKeys FromConfig(IConfiguration config)

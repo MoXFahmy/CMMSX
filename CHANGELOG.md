@@ -18,8 +18,8 @@ and look (the phone app too); a separate **practice copy** is where they try cha
 ### For CWorks (the console, Owners; Support only sees)
 - **Live link** on a client's **Data import**: the 4CSQL server, port, database, login and password, saved in AWS Secrets Manager and never shown
   again (the password is typed again with every save). **Test link** reports SQL Server's version and edition, the database's name and size, the
-  4CSQL version and whether snapshot isolation is on, and **refuses any login that can write**. Support sees only that a link is saved and when
-  it was last used. Link failures show fixed texts (the server didn't answer, the login was refused, TLS 1.2, the login can change the database),
+  4CSQL version and whether snapshot isolation is on, and **refuses any login that can write**. During shadow sync the link takes a new login or
+  password but not another server, port or database (stop shadow sync first). Support sees only that a link is saved and when it was last used. Link failures show fixed texts (the server didn't answer, the login was refused, TLS 1.2, the login can change the database),
   never what SQL Server said.
 - **Check** and **Import** take the live link as their source instead of a backup. **Start shadow sync** needs a checked link and runs the first
   import; **Sync now**, **Sync now and apply removals** (lets through "4CSQL returned none" and "more than 10 % at once" for that sync only; a
