@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "loc-overview",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "locations",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/locations"],
+  "permissions": ["locations.view"],
+  "title": { "en": "Locations: sites, buildings and areas", "ar": "الأماكن: المواقع والمباني والمناطق" },
+  "summary": {
+    "en": "Learn how places are arranged, from sites down to rooms, and what each place shows: its assets, its map and its QR label.",
+    "ar": "تعرّف على ترتيب الأماكن من المواقع وصولًا إلى الغرف، وعلى ما يعرضه كل مكان: أصوله وموقعه على الخريطة وملصق QR الخاص به."
+  },
+  "keywords": {
+    "en": ["locations", "sites", "buildings", "areas", "rooms", "hierarchy", "tree", "plant", "floor", "qr label", "where is"],
+    "ar": ["الأماكن", "المواقع", "المباني", "المناطق", "الغرف", "التسلسل", "الشجرة", "المصنع", "الطابق", "ملصق QR", "أين"]
+  },
+  "steps": [
+    { "shot": "tree", "anchor": "loc.tree.first",
+      "text": { "en": "Select a site in the tree to open it. Sites hold buildings, and buildings hold areas and rooms.",
+                "ar": "اختر موقعًا في الشجرة لفتحه. تضم المواقع مباني، وتضم المباني مناطق وغرفًا." } },
+    { "shot": "panel", "anchor": "loc.panel.view-assets",
+      "text": { "en": "Press **[[locations.viewAssets]]** on a place to list the assets kept there.",
+                "ar": "اضغط **[[locations.viewAssets]]** في صفحة المكان لعرض الأصول الموجودة فيه." } },
+    { "shot": "panel", "anchor": "loc.panel.map", "note": "info",
+      "text": { "en": "Press **[[map.showOnMap]]** to see the place on the map. The button shows while maps are on for your organization.",
+                "ar": "اضغط **[[map.showOnMap]]** لترى المكان على الخريطة، ويظهر هذا الزر ما دامت الخرائط مفعّلة في مؤسستك." } },
+    { "shot": "panel", "anchor": "loc.menu.labels",
+      "text": { "en": "Press the QR button, **[[labels.printLabels]]**, to print a label to stick up at the place.",
+                "ar": "اضغط زر QR، **[[labels.printLabels]]**، لطباعة ملصق تثبّته في المكان." } },
+    { "shot": "panel",
+      "text": { "en": "Read the place's **[[criticality.label]]** and **[[locations.notesToTechnician]]** below. Technicians see those notes on the phone, in each job here.",
+                "ar": "راجع **[[criticality.label]]** و**[[locations.notesToTechnician]]** في الأسفل؛ إذ يرى الفنيون هذه الملاحظات على الهاتف في كل عمل يخص هذا المكان." } },
+    { "shot": "menu", "anchor": "loc.menu.add-child",
+      "text": { "en": "Press **⋯** at the top of the place's page, then select **[[locations.addChild]]** to add a room or area inside it.",
+                "ar": "اضغط **⋯** أعلى صفحة المكان، ثم اختر **[[locations.addChild]]** لإضافة غرفة أو منطقة داخله." } }
+  ],
+  "related": ["loc-add", "map-view", "map-place"],
+  "capture": {
+    "user": "engineer",
+    "fixtures": { "area": "loc-overview-area" },
+    "start": "/locations",
+    "shots": [
+      { "id": "tree", "do": [["wait", "loc.tree.first"]] },
+      { "id": "panel", "do": [["goto", "/locations?loc={area}"], ["wait", "loc.panel.view-assets"]] },
+      { "id": "menu", "do": [["open", "loc.tree.actions"]], "crop": "page" }
+    ]
+  }
+}

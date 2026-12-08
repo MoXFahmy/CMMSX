@@ -107,6 +107,25 @@ const CATALOGUE: Row[] = [
   { n: 47, id: 'tech-crew-hours', area: 'tech', kind: 'task', device: 'phone', module: 'work-orders', roles: ['technician'], routes: ['/tech/jobs/:id'], permissions: ['workorders.execute'], user: 'technician' },
   { n: 48, id: 'tech-map', area: 'tech', kind: 'learn', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech'], permissions: ['workorders.view'], user: 'technician' },
   { n: 49, id: 'tech-gps', area: 'tech', kind: 'task', device: 'phone', module: 'maps', roles: ['technician'], routes: ['/tech/place/:kind/:id'], permissions: ['assets.edit'], user: 'engineer' },
+  // Help 2 (0.44.0), row = 49 + the spec's number (E5).
+  { n: 50, id: 'home-overview', area: 'home', kind: 'learn', device: 'desktop', module: 'dashboards', roles: ['engineer', 'storekeeper', 'admin'], routes: ['/'], permissions: [], user: 'engineer' },
+  { n: 51, id: 'dash-make', area: 'dash', kind: 'task', device: 'desktop', module: 'dashboards', roles: ['engineer'], routes: ['/dashboards'], permissions: ['dashboards.manage'], user: 'engineer' },
+  { n: 52, id: 'dash-cards', area: 'dash', kind: 'task', device: 'desktop', module: 'dashboards', roles: ['engineer'], routes: ['/dashboards/:id'], permissions: ['dashboards.manage'], user: 'engineer' },
+  {
+    n: 53, id: 'acct-security', area: 'acct', kind: 'task', device: 'desktop', module: 'account', roles: ['technician', 'engineer', 'storekeeper', 'admin', 'requester'],
+    routes: ['/account/two-step'], permissions: [], user: 'engineer',
+  },
+  {
+    n: 54, id: 'acct-language', area: 'acct', kind: 'task', device: 'desktop', module: 'account', roles: ['technician', 'engineer', 'storekeeper', 'admin', 'requester'],
+    routes: ['/'], permissions: [], user: 'engineer',
+  },
+  { n: 55, id: 'loc-overview', area: 'loc', kind: 'learn', device: 'desktop', module: 'locations', roles: ['engineer', 'admin'], routes: ['/locations'], permissions: ['locations.view'], user: 'engineer' },
+  { n: 56, id: 'loc-add', area: 'loc', kind: 'task', device: 'desktop', module: 'locations', roles: ['engineer', 'admin'], routes: ['/locations'], permissions: ['locations.manage'], user: 'engineer' },
+  { n: 57, id: 'map-view', area: 'map', kind: 'learn', device: 'desktop', module: 'maps', roles: ['engineer'], routes: ['/map'], permissions: ['assets.view'], user: 'engineer' },
+  {
+    n: 58, id: 'map-place', area: 'map', kind: 'task', device: 'desktop', module: 'maps', roles: ['engineer', 'admin'], routes: ['/assets/:id/edit', '/locations', '/settings/import'],
+    permissions: ['assets.edit'], user: 'admin',
+  },
 ];
 
 /** paths.json, in path order (D28). Later guide tasks append. */

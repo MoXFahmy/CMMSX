@@ -747,7 +747,8 @@
       "warrantyType": "None",
       "latitude": 31.2032,
       "longitude": 29.9105,
-      "positionSource": "Map"
+      "positionSource": "Map",
+      "managesPosition": true
     },
     "field": "id"
   },
@@ -817,6 +818,60 @@
       "assigneeIds": ["{employee-t001}"],
       "dueDate": "2026-05-26"
     },
+    "field": "id"
+  },
+  "home-overview-overdue": {
+    "//": "Two of the engineer's work order views shown on the home page (ViewEndpoints.cs), so My counters and a counter's menu are on the screen.",
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Overdue jobs", "ar": "الأعمال المتأخرة" }, "query": "view=overdue", "hiddenColumns": [], "isDefault": false },
+    "then": [{ "put": "/api/views/{id}/pin", "body": { "pinned": true } }],
+    "field": "id"
+  },
+  "home-overview-unassigned": {
+    "create": "/api/views",
+    "as": "engineer",
+    "body": { "list": "work-orders", "name": { "en": "Jobs nobody has yet", "ar": "أعمال لم تُسند بعد" }, "query": "view=unassigned", "hiddenColumns": [], "isDefault": false },
+    "then": [{ "put": "/api/views/{id}/pin", "body": { "pinned": true } }],
+    "field": "id"
+  },
+  "dash-cards-board": {
+    "//": "The engineer's dashboard DB-08 with one card, Work counters, that the guide edits (DashboardEndpoints.cs).",
+    "create": "/api/dashboards",
+    "as": "engineer",
+    "body": { "name": "DB-08", "widgets": [{ "id": "w1", "type": "card", "width": "half", "cardType": "work-summary" }], "sharedRoleIds": [] },
+    "field": "id"
+  },
+  "loc-overview-area": {
+    "//": "Production Line 1 in the Cairo plant's main building (SampleData.cs), whose panel the guide shows.",
+    "lookup": "/api/locations?search=CAI-MB-PL1",
+    "as": "admin",
+    "where": { "code": "CAI-MB-PL1" },
+    "pick": "first",
+    "field": "id"
+  },
+  "loc-add-building": {
+    "//": "The main building of the first site in the tree, Alexandria (SampleData.cs); the guide adds area B-12 under it.",
+    "lookup": "/api/locations?search=ALX-MB",
+    "as": "admin",
+    "where": { "code": "ALX-MB" },
+    "pick": "first",
+    "field": "id"
+  },
+  "map-place-asset": {
+    "//": "A sample asset with no position of its own (SampleData.cs sets none), whose edit page the guide shows.",
+    "lookup": "/api/assets?search=AST-00030",
+    "as": "admin",
+    "where": { "assetNumber": "AST-00030" },
+    "pick": "first",
+    "field": "id"
+  },
+  "map-place-location": {
+    "//": "The Cairo plant's compressor room (SampleData.cs), whose edit window the guide opens and does not save.",
+    "lookup": "/api/locations?search=CAI-UB-CMP",
+    "as": "admin",
+    "where": { "code": "CAI-UB-CMP" },
+    "pick": "first",
     "field": "id"
   }
 }

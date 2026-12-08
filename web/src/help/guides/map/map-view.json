@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "id": "map-view",
+  "kind": "learn",
+  "device": "desktop",
+  "module": "maps",
+  "roles": ["engineer"],
+  "since": "0.44.0",
+  "routes": ["/map"],
+  "permissions": ["assets.view"],
+  "title": { "en": "See locations, assets and work on the map", "ar": "اعرض الأماكن والأصول والأعمال على الخريطة" },
+  "summary": {
+    "en": "Find assets, work orders and live permits on the map, site by site, and colour the assets by status or by health.",
+    "ar": "اعثر على الأصول وأوامر العمل والتصاريح السارية على الخريطة موقعًا بموقع، ولوّن الأصول حسب الحالة أو حسب الصحة."
+  },
+  "keywords": {
+    "en": ["map", "maps", "where", "pins", "site", "asset health", "status", "work on the map", "permits", "nearby", "location"],
+    "ar": ["الخريطة", "خرائط", "أين", "دبابيس", "الموقع", "صحة الأصول", "الحالة", "الأعمال على الخريطة", "التصاريح", "قريب", "المكان"]
+  },
+  "steps": [
+    { "shot": "assets", "anchor": "shell.nav", "note": "info",
+      "text": { "en": "Select **[[nav.map]]** in the menu, under **[[nav.operations]]**. It shows while maps are on for your organization.",
+                "ar": "اختر **[[nav.map]]** من القائمة ضمن **[[nav.operations]]**، ويظهر ما دامت الخرائط مفعّلة في مؤسستك." } },
+    { "shot": "assets", "anchor": "map.site",
+      "text": { "en": "Select a site in **[[locations.site]]** to show only what is there.",
+                "ar": "اختر موقعًا في **[[locations.site]]** لتعرض ما فيه فقط." } },
+    { "shot": "assets", "anchor": "map.colour",
+      "text": { "en": "Select **[[common.status]]** or **[[map.health]]** under **[[map.colourBy]]** to colour the asset pins.",
+                "ar": "اختر **[[common.status]]** أو **[[map.health]]** تحت **[[map.colourBy]]** لتلوين دبابيس الأصول." } },
+    { "shot": "assets", "anchor": "map.list",
+      "text": { "en": "Select a row in the list to open that asset. The list holds what is in view on the map.",
+                "ar": "اختر صفًا من القائمة لتفتح الأصل، وتضم القائمة ما يظهر حاليًا على الخريطة." } },
+    { "shot": "work", "anchor": "map.tabs",
+      "text": { "en": "Select **[[map.work]]** to see work orders on the map, with filters such as due date, team and person.",
+                "ar": "اختر **[[map.work]]** لترى أوامر العمل على الخريطة، مع عوامل تصفية مثل موعد الاستحقاق والفريق والشخص." } },
+    { "shot": "permits", "anchor": "map.tabs",
+      "text": { "en": "Select **[[nav.permits]]** to see where permits to work are live now.",
+                "ar": "اختر **[[nav.permits]]** لترى أماكن تصاريح العمل السارية الآن." } },
+    { "shot": null, "noShot": "Every record in the sample data has a place on the map, so the count does not show.", "note": "tip",
+      "text": { "en": "Look under the filters for a count of records not on the map. Give them a position so they show here.",
+                "ar": "ابحث أسفل عوامل التصفية عن عدد السجلات غير الظاهرة على الخريطة، وحدّد مواقعها لتظهر هنا." } }
+  ],
+  "related": ["map-place", "loc-overview", "tech-map"],
+  "capture": {
+    "user": "engineer",
+    "start": "/map",
+    "shots": [
+      { "id": "assets", "do": [["wait", "map.canvas"]], "crop": "page" },
+      { "id": "work", "do": [["tab", "work"], ["wait", "map.list"]] },
+      { "id": "permits", "do": [["tab", "permits"], ["wait", "map.list"]] }
+    ]
+  }
+}

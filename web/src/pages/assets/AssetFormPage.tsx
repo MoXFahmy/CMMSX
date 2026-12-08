@@ -57,9 +57,6 @@ const empty: Values = {
 const d = (v?: string | null) => (v ? new Date(`${v}T00:00:00`) : null);
 const n = (v?: number | null) => (v === undefined || v === null ? '' : v);
 
-// The Save button is drawn twice (the header and the foot of the form): one literal (E31).
-const SAVE_HELP = { 'data-help': 'asset.form.save' };
-
 function Section({ title, children, helpProps }: { title: string; children: React.ReactNode; helpProps?: { 'data-help'?: string } }) {
   return <Card {...helpProps}><Title order={5} mb="md">{title}</Title><Stack gap="sm">{children}</Stack></Card>;
 }
@@ -178,7 +175,7 @@ export function AssetFormPage() {
     <form onSubmit={submit}>
       <PageHeader title={editing ? `${t('assets.edit')} · ${asset?.assetNumber}` : t('assets.new')}
         crumbs={[{ label: terms.assets, to: '/assets' }, ...(editing ? [{ label: asset?.assetNumber ?? '', to: `/assets/${id}` }] : [])]}
-        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...SAVE_HELP} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
+        actions={<><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button data-help="asset.form.save" type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></>} />
       <Grid gutter="lg">
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="lg">
@@ -303,7 +300,7 @@ export function AssetFormPage() {
           </Stack>
         </Grid.Col>
       </Grid>
-      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button {...SAVE_HELP} type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></Group>
+      <Group justify="flex-end" mt="lg"><Button variant="default" onClick={() => navigate(-1)}>{t('common.cancel')}</Button><Button type="submit" loading={form.submitting}>{editing ? t('common.saveChanges') : t('common.create')}</Button></Group>
     </form>
   );
 }

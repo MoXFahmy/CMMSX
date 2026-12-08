@@ -99,8 +99,9 @@ export function DashboardEditor({ draft, onChange, onSave, onCancel, saving, err
         <SimpleGrid data-help="dash.widget.type" cols={{ base: 1, sm: 2 }}>
           {WIDGET_TYPES.map((type) => {
             const Icon = TYPE_ICON[type];
+            // The guide dash-cards (0.44.0) picks KPI trends: the grid has no options to select by label, so that one button has its own anchor.
             return (
-              <UnstyledButton key={type} p="md" onClick={() => { setPicking(false); setForm({ widget: newWidget(type, widgets.map((x) => x.id)), adding: true }); }}
+              <UnstyledButton key={type} {...(type === 'kpi-trend' ? { 'data-help': 'dash.widget.kpi-trend' } : {})} p="md" onClick={() => { setPicking(false); setForm({ widget: newWidget(type, widgets.map((x) => x.id)), adding: true }); }}
                 style={{ border: '1px solid var(--cmx-line)', borderRadius: 'var(--mantine-radius-md)' }}>
                 <Group gap="sm" wrap="nowrap" align="flex-start">
                   <Icon size={22} style={{ flexShrink: 0 }} />

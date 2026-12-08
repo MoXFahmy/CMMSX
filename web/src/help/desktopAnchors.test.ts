@@ -19,7 +19,7 @@ export const DESKTOP_ANCHORS: Record<string, string[]> = {
     'dash.list.new', 'dash.list.first', 'dash.form.name', 'dash.form.share', 'dash.form.save',
     'dash.page.edit', 'dash.page.email', 'dash.page.copy',
     'dash.edit.add', 'dash.edit.width', 'dash.edit.move', 'dash.edit.done',
-    'dash.widget.type', 'dash.widget.save',
+    'dash.widget.type', 'dash.widget.save', 'dash.widget.kpi-trend',
   ],
   loc: [
     'loc.list.new-site', 'loc.tree.actions', 'loc.menu.edit', 'loc.menu.add-child', 'loc.menu.labels', 'loc.panel.view-assets', 'loc.panel.map',

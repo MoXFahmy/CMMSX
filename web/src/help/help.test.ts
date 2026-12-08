@@ -221,10 +221,11 @@ describe('proof: the screens (group 1)', () => {
       .toEqual(['Allowlist entry /tech/sync is stale: the screen has a guide now.']);
     expect(checkScreens(screens, guides, [...allow, { screen: '/gone', reason: HELP2_REASON }]))
       .toEqual(['Allowlist entry /gone is stale: the screen no longer exists.']);
-    const short = allow.map((e) => (e.screen === '/map' ? { ...e, reason: 'Later, maybe.' } : e));
-    expect(checkScreens(screens, guides, short)).toEqual(['Allowlist entry /map needs a reason of at least 15 characters with a space.']);
-    const noSpace = allow.map((e) => (e.screen === '/map' ? { ...e, reason: 'Help-2-writes-the-guide' } : e));
-    expect(checkScreens(screens, guides, noSpace)).toEqual(['Allowlist entry /map needs a reason of at least 15 characters with a space.']);
+    // /soon/:module stays on the allowlist for good (a placeholder page), so Help 2's guides, which delete entries such as /map, leave this proof alone.
+    const short = allow.map((e) => (e.screen === '/soon/:module' ? { ...e, reason: 'Later, maybe.' } : e));
+    expect(checkScreens(screens, guides, short)).toEqual(['Allowlist entry /soon/:module needs a reason of at least 15 characters with a space.']);
+    const noSpace = allow.map((e) => (e.screen === '/soon/:module' ? { ...e, reason: 'Help-2-writes-the-guide' } : e));
+    expect(checkScreens(screens, guides, noSpace)).toEqual(['Allowlist entry /soon/:module needs a reason of at least 15 characters with a space.']);
   });
 });
 

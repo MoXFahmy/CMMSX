@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "id": "map-place",
+  "kind": "task",
+  "device": "desktop",
+  "module": "maps",
+  "roles": ["engineer", "admin"],
+  "since": "0.44.0",
+  "routes": ["/assets/:id/edit", "/locations", "/settings/import"],
+  "permissions": ["assets.edit"],
+  "title": { "en": "Place a location or asset on the map, or import positions", "ar": "حدّد موقع مكان أو أصل على الخريطة، أو استورد المواقع" },
+  "summary": {
+    "en": "Pick an asset's or a place's position on the map, use your own position when you stand there, or import many positions at once.",
+    "ar": "حدّد موقع الأصل أو المكان على الخريطة، أو استخدم موقعك وأنت فيه، أو استورد مواقع كثيرة دفعة واحدة."
+  },
+  "keywords": {
+    "en": ["map", "position", "pin", "latitude", "longitude", "coordinates", "gps", "place on map", "pick on map", "import positions", "where"],
+    "ar": ["الخريطة", "الموقع", "دبوس", "خط العرض", "خط الطول", "الإحداثيات", "تحديد الموقع", "اختر على الخريطة", "استيراد المواقع", "موقعي", "أين"]
+  },
+  "steps": [
+    { "shot": "form", "anchor": "asset.form.pick-map",
+      "text": { "en": "Press **[[map.pickOnMap]]** under **[[map.position]]** on the asset's edit page.",
+                "ar": "اضغط **[[map.pickOnMap]]** تحت **[[map.position]]** في صفحة تعديل الأصل." } },
+    { "shot": "pick", "anchor": "map.pick.canvas",
+      "text": { "en": "Select the spot on the map to put the pin there, or drag the pin to it. Zoom in to place it exactly.",
+                "ar": "اختر النقطة على الخريطة لتضع الدبوس فيها، أو اسحب الدبوس إليها، وكبّر الخريطة لتضعه بدقة." } },
+    { "shot": "pick", "anchor": "map.pick.save",
+      "text": { "en": "Press **[[map.usePosition]]**. The latitude and longitude fill in for you.",
+                "ar": "اضغط **[[map.usePosition]]**، فيُملأ خط العرض وخط الطول تلقائيًا." } },
+    { "shot": "save", "anchor": "asset.form.save",
+      "text": { "en": "Press **[[common.saveChanges]]** at the top of the page to keep the position.",
+                "ar": "اضغط **[[common.saveChanges]]** أعلى الصفحة لحفظ الموقع." } },
+    { "shot": "location", "anchor": "loc.form.pick-map",
+      "text": { "en": "Set a place's position the same way: press **[[map.pickOnMap]]** in **[[locations.editLocation]]**.",
+                "ar": "حدّد موقع المكان بالطريقة نفسها: اضغط **[[map.pickOnMap]]** في نافذة **[[locations.editLocation]]**." } },
+    { "shot": "location", "anchor": "loc.form.my-position", "note": "tip",
+      "text": { "en": "Press **[[map.useMyPosition]]** instead when you stand at the place. CMX takes your device's position.",
+                "ar": "اضغط **[[map.useMyPosition]]** بدلًا من ذلك عندما تكون في المكان نفسه، فيأخذ CMX موقع جهازك." } },
+    { "shot": "import", "anchor": "settings.import.template", "note": "info",
+      "text": { "en": "Place many at once: press **[[import.template]]**, fill in its latitude and longitude columns, and import the file. Only administrators can import.",
+                "ar": "حدّد مواقع كثيرة دفعة واحدة: اضغط **[[import.template]]**، واملأ عمودَي خط العرض وخط الطول، ثم استورد الملف. والاستيراد متاح لمسؤولي النظام فقط." } }
+  ],
+  "related": ["map-view", "loc-add", "loc-overview"],
+  "capture": {
+    "user": "admin",
+    "fixtures": { "asset": "map-place-asset", "location": "map-place-location" },
+    "start": "/assets/{asset}/edit",
+    "shots": [
+      { "id": "form", "do": [["scroll", "asset.form.position"]] },
+      { "id": "pick", "do": [["open", "asset.form.pick-map"], ["wait", "map.pick.canvas"]], "crop": "modal" },
+      { "id": "save", "do": [["goto", "/assets/{asset}/edit"], ["wait", "asset.form.save"]] },
+      { "id": "location", "do": [["goto", "/locations?loc={location}"], ["open", "loc.tree.actions"], ["open", "loc.menu.edit"], ["scroll", "loc.form.pick-map"]], "crop": "modal" },
+      { "id": "import", "do": [["goto", "/settings/import"], ["wait", "settings.import.template"]] }
+    ]
+  }
+}
