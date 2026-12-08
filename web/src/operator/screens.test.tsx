@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MantineProvider } from '@mantine/core';
 import { renderHtml, renderSeeded } from '@/test/render';
+import { UseLinkConfirm, shareQuestion } from './LiveLink';
 import { DeletionCard, deletionProgress } from './DeletionsPage';
 import { DataImportBody } from './DataImportSection';
 import type { DataImportView, LegacyJob, LegacyJobDetail, LegacyLinkView } from './dataImport';
@@ -303,6 +306,33 @@ describe('the live link and shadow sync (0.45.0)', () => {
   it('names the link a practice client uses', () => {
     const html = render(view({ link: { ...link, sharedFrom: { id: 'c9', name: 'OFOQ Midar' } } }), true, true);
     expect(html).toContain('Using the link of OFOQ Midar');
+  });
+
+  it('asks before Use this link every time, naming both clients (M14-7)', () => {
+    expect(shareQuestion('OFOQ Practice', 'OFOQ Midar', false)).toBe('OFOQ Practice will use the live link of OFOQ Midar. Continue?');
+    expect(shareQuestion('OFOQ Practice', 'OFOQ Midar', true)).toBe('OFOQ Practice will use the live link of OFOQ Midar. The link saved for OFOQ Practice is deleted. Continue?');
+    // The modal as it opens (env="test" renders it in place): the question, Cancel and the confirm; nothing is sent by showing it.
+    let sent = 0;
+    const ask = (hasOwn: boolean) => renderToStaticMarkup(
+      <MantineProvider env="test">
+        <UseLinkConfirm opened onClose={() => {}} clientName="OFOQ Practice" otherName="OFOQ Midar" hasOwn={hasOwn} onConfirm={async () => { sent++; }} />
+      </MantineProvider>,
+    );
+    const first = ask(false);
+    expect(first).toContain('OFOQ Practice will use the live link of OFOQ Midar. Continue?');
+    expect(first).toContain('Use the link of OFOQ Midar');
+    for (const word of ['Cancel', 'Use that link']) expect(first).toContain(word);
+    const replacing = ask(true);
+    expect(replacing).toContain('Replace OFOQ Practice&#x27;s own link');
+    expect(replacing).toContain('The link saved for OFOQ Practice is deleted.');
+    expect(sent).toBe(0);
+    // Closed, it shows nothing; the page opens it only from Use this link.
+    expect(renderToStaticMarkup(
+      <MantineProvider env="test"><UseLinkConfirm opened={false} onClose={() => {}} clientName="OFOQ Practice" otherName="OFOQ Midar" hasOwn={false} onConfirm={async () => { sent++; }} /></MantineProvider>,
+    )).not.toContain('Continue?');
+    const page = render(view({ link: { ...link, saved: false, savedAt: null, savedBy: null, lastTest: null, lastUsedAt: null } }), true, true);
+    expect(page).toContain('Use this link');
+    expect(page).not.toContain('Continue?');
   });
 
   it('offers a Backup file / Live link choice for Check and Import, with the link as an option only once saved', () => {

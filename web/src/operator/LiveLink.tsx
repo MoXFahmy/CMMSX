@@ -52,23 +52,40 @@ function LinkFormCard({ clientId, saved, shadow, disabled, act }: { clientId: st
   );
 }
 
-/** A practice copy uses another client's link: it has no form of its own (D4). */
-function UseLinkOf({ clientId, clientName, hasOwn, disabled, act, onChanged }: { clientId: string; clientName: string; hasOwn: boolean; disabled: boolean; act: Act; onChanged: () => Promise<unknown> }) {
+/** The question asked before a practice copy uses another client's link (M14-7): both clients by name, and that its own link goes when it has one. */
+export const shareQuestion = (clientName: string, otherName: string, hasOwn: boolean): string =>
+  `${clientName} will use the live link of ${otherName}.${hasOwn ? ` The link saved for ${clientName} is deleted.` : ''} Continue?`;
+
+/** The confirm for Use this link: nothing is sent until it is confirmed. */
+export function UseLinkConfirm({ opened, onClose, clientName, otherName, hasOwn, onConfirm }: {
+  opened: boolean; onClose: () => void; clientName: string; otherName: string; hasOwn: boolean; onConfirm: () => Promise<unknown>;
+}) {
+  return (
+    <ConfirmModal opened={opened} onClose={onClose} title={hasOwn ? `Replace ${clientName}'s own link` : `Use the link of ${otherName}`}
+      confirmLabel="Use that link" color={hasOwn ? 'red' : 'blue'} onConfirm={onConfirm}>
+      {shareQuestion(clientName, otherName, hasOwn)}
+    </ConfirmModal>
+  );
+}
+
+/** A practice copy uses another client's link: it has no form of its own (D4). Use this link always asks first, naming both clients. */
+function UseLinkOf({ clientId, clientName, hasOwn, disabled, onChanged }: { clientId: string; clientName: string; hasOwn: boolean; disabled: boolean; onChanged: () => Promise<unknown> }) {
   const q = useQuery({ queryKey: CLIENTS_KEY, queryFn: () => operatorApi<ClientRow[]>('/clients') });
   const [from, setFrom] = useState('');
   const [asking, setAsking] = useState(false);
   const others = (q.data ?? []).filter((c) => c.id !== clientId).sort((a, b) => a.name.localeCompare(b.name));
-  const share = () => operatorApi(dataImportPath(clientId, '/link/shared'), { method: 'PUT', json: { fromClientId: from } });
-  const use = () => act('link-share', share, 'This practice copy now uses that link. Check the data next.');
+  const otherName = others.find((c) => c.id === from)?.name ?? '';
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
       <NativeSelect label="Use the link of" size="xs" w={260} value={from} onChange={(e) => setFrom(e.currentTarget.value)} disabled={disabled}
         data={[{ value: '', label: 'Choose a client' }, ...others.map((c) => ({ value: c.id, label: c.name }))]} />
-      <Button size="compact-sm" variant="default" disabled={disabled || !from} onClick={() => (hasOwn ? setAsking(true) : void use())}>Use this link</Button>
-      <ConfirmModal opened={asking} onClose={() => setAsking(false)} title={`Replace ${clientName}'s own link`} confirmLabel="Use that link"
-        onConfirm={async () => { await share(); await onChanged(); done('This practice copy now uses that link. Check the data next.'); }}>
-        The link saved for this client is deleted, and the link of the client you chose is used instead.
-      </ConfirmModal>
+      <Button size="compact-sm" variant="default" disabled={disabled || !from} onClick={() => setAsking(true)}>Use this link</Button>
+      <UseLinkConfirm opened={asking} onClose={() => setAsking(false)} clientName={clientName} otherName={otherName} hasOwn={hasOwn}
+        onConfirm={async () => {
+          await operatorApi(dataImportPath(clientId, '/link/shared'), { method: 'PUT', json: { fromClientId: from } });
+          await onChanged();
+          done('This practice copy now uses that link. Check the data next.');
+        }} />
     </Group>
   );
 }
@@ -99,7 +116,7 @@ export function LiveLinkPart({ clientId, clientName, view, owner, practice, disa
     <Stack gap={6}>
       <Text fw={600} fz="sm">Live link</Text>
       {practice
-        ? <UseLinkOf clientId={clientId} clientName={clientName} hasOwn={saved && !shared} disabled={disabled} act={act} onChanged={onChanged} />
+        ? <UseLinkOf clientId={clientId} clientName={clientName} hasOwn={saved && !shared} disabled={disabled} onChanged={onChanged} />
         : <LinkFormCard clientId={clientId} saved={saved} shadow={!!view.shadow} disabled={disabled} act={act} />}
       {saved && link && (
         <>
